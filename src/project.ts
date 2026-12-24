@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep, toNamespacedPath } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
-import { LocalizedError, RefusedError, unknownPersona, UsageError } from './args.js';
+import { RefusedError, unknownPersona, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectKey, projectName, readContextFile, reinPathProblem } from './context.js';
-import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, home, onDiskName, physical, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot } from './locations.js';
-import { copyNewFile, plain, readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
+import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, onDiskName, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot } from './locations.js';
+import { copyNewFile, readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { listNotes, NOTES_INDEX, notesProblem, writeIndex } from './notes.js';
@@ -24,12 +24,9 @@ import {
   inWorkTree,
   isIgnored,
   isLocalRule,
-  isStorageMode,
   readStorage,
   keepsOut,
   prepareSelfIgnored,
-  isBoardMode,
-  isSpecsMode,
   readBoardMode,
   readSpecsMode,
   writeChoice,
@@ -51,10 +48,8 @@ import {
   type IgnoreState,
   type StorageMode,
 } from './storage.js';
-import { diskOf, judgePlace, machineOf, repoPlace, repoPlaceRefusal, type Machine } from './team/place-rules.js';
-import { RunBusyError, runFolderName, withRunLock } from './team/registry.js';
-import { realGit } from './team/worktree.js';
-import { allProjectsChoice, chosenRunFolder, isChosenFolder, saveAllProjectsChoice, type ChoiceSource, type WorktreesChoice } from './worktrees-choice.js';
+import { RunBusyError, withRunLock } from './team/registry.js';
+import type { WorktreesChoice } from './worktrees-choice.js';
 
 /** `projects/<key>/project.json`: the folder whose private context a key holds (ADR 0003, section 2). */
 export interface ProjectRecord {
@@ -447,10 +442,10 @@ export interface ProjectStorage {
 
 /** The words of `rein project store` and the settings screen: the menu's catalog, English when none is given. */
 export type StorageTexts = MenuTexts['storage'];
-const EN: StorageTexts = MENU_TEXTS.en.storage;
+export const EN: StorageTexts = MENU_TEXTS.en.storage;
 
 /** What was wrong with `config.json`, in the user's language. */
-function problemText(t: StorageTexts, problem: ConfigProblem): string {
+export function problemText(t: StorageTexts, problem: ConfigProblem): string {
   if (problem.kind === 'unreadable') return t.configRead(problem.file, problem.message);
   return { json: t.configJson, object: t.configObject, value: t.configValue, board: t.configBoard, specs: t.configSpecs }[problem.kind](problem.file);
 }
@@ -594,7 +589,7 @@ export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, 
 }
 
 /** Where the project files of a mode are: the context and ADRs the setup and the architect write. */
-function storageDirs(root: string, key: string, mode: StorageMode, env: NodeJS.ProcessEnv): Record<'context' | 'adr', string> {
+export function storageDirs(root: string, key: string, mode: StorageMode, env: NodeJS.ProcessEnv): Record<'context' | 'adr', string> {
   const base = mode === 'repo' ? join(root, REIN_DIR) : projectKeyDir(key, env);
   return { context: contextFolder(base), adr: join(base, 'adr') };
 }
@@ -619,7 +614,7 @@ export function filesBelow(dir: string, path = '', t: StorageTexts = EN): string
  * The files of the project's `kind` that follow the storage mode. The folder of the context files holds personas too,
  * and a persona stays where it is: only a complement (a built-in's name, or `all`) moves (ADR 0017).
  */
-function storedFiles(dirs: Record<'context' | 'adr', string>, kind: 'context' | 'adr', t: StorageTexts): string[] {
+export function storedFiles(dirs: Record<'context' | 'adr', string>, kind: 'context' | 'adr', t: StorageTexts): string[] {
   const files = filesBelow(dirs[kind], '', t);
   if (kind === 'adr') return files;
   const names = new Set([ALL_COMPLEMENT, ...builtinPersonaNames()]);
@@ -1022,176 +1017,6 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     lines.unshift(t.keptNow(t.where[mode]));
   }
   if (members > 0 && own) lines.push(t.refresh(own));
-  return lines;
-}
-
-/** The names of the teams saved in `dir`, sorted; none when the folder is not there. */
-function savedTeamNames(dir: string): string[] {
-  try {
-    return readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length)).sort();
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The user's choice of where the worktrees of the project of `cwd` go, and whose it is (ADR 0005, section 9.1):
- * this project's, else the one for all projects, else none. A file that cannot be read stops what asks.
- */
-export function worktreesChoice(cwd: string, env: NodeJS.ProcessEnv = process.env): { choice?: WorktreesChoice; source: ChoiceSource; copyIgnored?: true } {
-  const file = recordFile(env, lookupProject(cwd, env).key);
-  const record = readRecord(file);
-  const own: unknown = record?.worktrees;
-  const all = allProjectsChoice(env);
-  if (own !== undefined) {
-    if (own !== 'repo' && !isChosenFolder(own)) throw new RefusedError(`${file}: "worktrees" is not a choice rein wrote; fix or delete it`);
-    const copy = own === 'repo' ? record!.worktreesCopyIgnored : own.copyIgnored;
-    return { choice: own, source: 'project', ...(copy === true ? { copyIgnored: true } : {}) };
-  }
-  return all ? { choice: all, source: 'all', ...(all.copyIgnored ? { copyIgnored: true } : {}) } : { source: 'default' };
-}
-
-/** Whose choice it is, and that ignored files are copied to it when the user allowed that. */
-const sourceShown = (t: StorageTexts, source: ChoiceSource, copyIgnored?: boolean): string =>
-  copyIgnored ? t.worktreesCopies(t.worktreesSources[source]) : t.worktreesSources[source];
-
-/** Where the worktrees of new teams go, as `rein project store` and, with its own `line`, the menu say it. */
-export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN, line = t.worktreesLine): string {
-  try {
-    const { choice, source, copyIgnored } = worktreesChoice(cwd, env);
-    const root = realRoot(contextRoot(cwd));
-    const place = choice === 'repo' ? repoPlace(root) : dirname(chosenRunFolder(choice, source, 'run', root));
-    return line(plain(place), sourceShown(t, source, copyIgnored));
-  } catch (err) {
-    if (!(err instanceof RefusedError)) throw err;
-    return err.message;
-  }
-}
-
-/** Keeps this project's choice in its record, or removes it. */
-function saveProjectWorktrees(cwd: string, env: NodeJS.ProcessEnv, choice: WorktreesChoice | undefined, t: StorageTexts, copyIgnored = false): void {
-  const lookup = lookupProject(cwd, env);
-  withProjectLock(
-    lookup.key,
-    env,
-    () => {
-      if (choice === undefined && readRecord(recordFile(env, lookup.key))?.worktrees === undefined) return;
-      const own = lookup.moved ? {} : { name: projectName(lookup.root), path: lookup.root, remote: originRemote(lookup.root) };
-      writeRecord(env, lookup.key, { ...own, worktrees: choice, worktreesCopyIgnored: choice === 'repo' && copyIgnored ? true : undefined });
-    },
-    t,
-  );
-}
-
-export interface WorktreesRequest {
-  /** A folder (absolute or `~/…`), `repo`, or `default`, which removes the choice. */
-  value: string;
-  allProjects?: boolean;
-  copyIgnored?: boolean;
-}
-
-export interface WorktreesOptions {
-  env?: NodeJS.ProcessEnv;
-  texts?: StorageTexts;
-  place?: MenuTexts['place'];
-  platform?: NodeJS.Platform;
-  machine?: Partial<Machine>;
-}
-
-/**
- * Sets where the worktrees of new teams go (ADR 0005, section 9.2), for the project of `cwd` or for all projects.
- * A folder is checked by the rules of section 9.6 with the folder an example run would have, and kept with its real
- * path and the mount point of its disk. Returns the lines to show; refuses before anything is written.
- */
-export function setWorktrees(cwd: string, request: WorktreesRequest, opts: WorktreesOptions = {}): string[] {
-  const { env = process.env, texts: t = EN, place = MENU_TEXTS.en.place } = opts;
-  const { value, allProjects = false, copyIgnored = false } = request;
-  const refuse = (why: string): never => {
-    throw new RefusedError(`${why} ${t.nothingChanged}`);
-  };
-  if ((opts.platform ?? process.platform) === 'win32') refuse(t.worktreesNotOnWindows);
-  // The choice says where rein writes: only the user's own terminal makes it.
-  if (insideSession(env)) refuse(t.worktreesInSession);
-  if (value === 'repo' && allProjects) refuse(t.worktreesRepoOneProject);
-  if (!allProjects && !isProject(cwd)) refuse(t.notProject(cwd));
-  const save = (choice: WorktreesChoice | undefined): void => {
-    if (allProjects) saveAllProjectsChoice(env, choice === 'repo' ? undefined : choice);
-    else saveProjectWorktrees(cwd, env, choice, t, copyIgnored);
-  };
-  const after = (): string[] => [
-    ...(allProjects && isProject(cwd) && worktreesChoice(cwd, env).source === 'project' ? [t.worktreesOwnWins] : []),
-    t.worktreesNextTeam,
-  ];
-  if (value === 'default') {
-    save(undefined);
-    return [...(isProject(cwd) ? [worktreesLine(cwd, env, t)] : []), ...after()];
-  }
-
-  const found = repositoryRoot(cwd);
-  const repo = found === undefined ? undefined : realRoot(found);
-  const root = repo ?? realRoot(cwd);
-  if (value === 'repo' && repo === undefined) refuse(t.worktreesRepoNeedsGit);
-  const named = value.startsWith('~/') ? join(home(), value.slice(2)) : value;
-  if (value !== 'repo' && !isAbsolute(named)) refuse(t.worktreesNotFull(value));
-
-  const run = `${runFolderName(root)}-team-01`;
-  const source = allProjects ? 'all' : 'project';
-  if (value === 'repo') {
-    const why = repoPlaceRefusal(root, place);
-    if (why) refuse(why);
-  }
-  const dir = value === 'repo' ? undefined : physical(resolve(named));
-  const runFolder = (choice: WorktreesChoice): string => chosenRunFolder(choice, source, run, root);
-  const folder = physical(runFolder(dir === undefined ? 'repo' : { dir, mount: dir }));
-  const judged = judgePlace({
-    folder,
-    cwds: [join(folder, 'developer-01', relative(root, realRoot(cwd)))],
-    repo,
-    env,
-    git: realGit(env),
-    claudeFolders: [],
-    texts: place,
-    machine: machineOf(opts.machine),
-  });
-  const [why] = [...judged.unsafe, ...judged.unfit];
-  if (why !== undefined) refuse(why);
-  let choice: WorktreesChoice = 'repo';
-  if (dir !== undefined) {
-    const disk = diskOf(dir, (path) => statSync(path).dev);
-    if ('unreadable' in disk) refuse(place.unreadable(plain(dir), disk.unreadable));
-    else if ('unwritable' in disk) refuse(place.unwritable(plain(dir)));
-    else choice = { dir, mount: disk.mount, ...(copyIgnored ? { copyIgnored: true } : {}) };
-  }
-  save(choice);
-  return [
-    t.worktreesLine(plain(choice === 'repo' ? repoPlace(root) : dirname(runFolder(choice))), sourceShown(t, source, copyIgnored)),
-    ...judged.warnings,
-    ...(choice === 'repo' ? [t.worktreesRepoWarning] : []),
-    ...after(),
-  ];
-}
-
-/** What `rein project store` says with no mode: the mode, git's view of `.rein/`, and the files each mode holds. */
-export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): string[] {
-  if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
-  const state = storageState(cwd, env, t);
-  const tracked = specsTracked(state.root, env);
-  const specs = shown(state.root, projectPaths(cwd, env, () => {}).specs);
-  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore], t.specsLine(tracked, specs), t.boardLine(readBoardMode(state.root).mode)];
-  const asked = readSpecsMode(state.root);
-  if (asked.problem) lines.push(problemText(t, asked.problem));
-  // Asked for, and not so: say why.
-  else if (asked.mode === 'tracked' && !tracked) lines.push(state.mode === 'repo' && inWorkTree(state.root) ? t.specsNotChosen : t.specsNeedRepo);
-  for (const where of ['project', 'user'] as const) {
-    const dir = where === 'project' ? join(state.root, REIN_DIR, 'teams') : join(reinConfigDir(env), 'teams');
-    lines.push(t.teamsLine(t.teamsWhere[where], where === 'project' || terminalWidth(process.stdout) !== undefined ? shown(state.root, dir) : dir, savedTeamNames(dir)));
-  }
-  for (const mode of ['external', 'repo'] as const) {
-    const dirs = storageDirs(state.root, state.key, mode, env);
-    const files = (['context', 'adr'] as const).map((kind) => t.inDir(storedFiles(dirs, kind, t).length, shown(state.root, dirs[kind])));
-    lines.push(t.statusLine(mode, files.join(', ')));
-  }
-  lines.push(worktreesLine(cwd, env, t));
   return lines;
 }
 
@@ -1682,68 +1507,6 @@ export function runContext(
   throw new UsageError(
     'Usage: rein context [status [<persona>]] | new [<all|persona>...] [--repo|--project|--global] | review | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
   );
-}
-
-/** `rein project …`, from the arguments after "project". */
-export function runProject(
-  argv: string[],
-  opts: Pick<StorageOptions, 'activeRuns' | 'activeMembers' | 'texts'> & Pick<WorktreesOptions, 'place' | 'platform' | 'machine'>,
-  cwd: string = process.cwd(),
-  env: NodeJS.ProcessEnv = process.env,
-  out: (line: string) => void = (line) => printOut(line),
-): void {
-  const t = opts.texts ?? EN;
-  const usage = new LocalizedError(t.usage, (texts) => texts.storage.usage);
-  const [command, ...args] = argv;
-  if (command !== 'store') throw usage;
-  const rest = [...args];
-  /** The value after `flag`, taken out of the arguments; undefined without the flag. */
-  const valueOf = <T extends string>(flag: string, is: (value: unknown) => value is T): T | undefined => {
-    const at = rest.indexOf(flag);
-    if (at < 0) return undefined;
-    const [, value] = rest.splice(at, 2);
-    if (!is(value)) throw usage;
-    return value;
-  };
-  const flag = (name: string): boolean => {
-    const at = rest.indexOf(name);
-    if (at >= 0) rest.splice(at, 1);
-    return at >= 0;
-  };
-  const worktrees = valueOf('--worktrees', (value): value is string => typeof value === 'string' && value !== '' && !value.startsWith('-'));
-  const allProjects = flag('--all-projects');
-  const copyIgnored = flag('--copy-ignored');
-  if (worktrees !== undefined) {
-    // On its own: it moves no file. `--copy-ignored` is about a folder.
-    if (rest.length || (copyIgnored && worktrees === 'default')) throw usage;
-    const request = { value: worktrees, allProjects, copyIgnored };
-    for (const line of setWorktrees(cwd, request, { env, texts: t, place: opts.place, platform: opts.platform, machine: opts.machine })) out(line);
-    return;
-  }
-  if (allProjects || copyIgnored) throw usage;
-  const specs = valueOf('--specs', isSpecsMode);
-  const board = valueOf('--board', isBoardMode);
-  const flags = rest.filter((arg) => arg.startsWith('-'));
-  const modes = rest.filter((arg) => !arg.startsWith('-'));
-  const gitignore = flags.includes('--gitignore') ? true : flags.includes('--no-gitignore') ? false : undefined;
-  if (flags.some((flag) => flag !== '--gitignore' && flag !== '--no-gitignore') || flags.length > 1 || modes.length > 1) throw usage;
-  const [mode] = modes;
-  if (mode === undefined && gitignore === undefined && specs === undefined && board === undefined) {
-    for (const line of storageStatus(cwd, env, t)) out(line);
-    return;
-  }
-  if (mode !== undefined && !isStorageMode(mode)) throw usage;
-  if (!isProject(cwd)) throw new RefusedError(`${t.notProject(cwd)} ${t.nothingChanged}`);
-  const { root } = projectStorage(cwd, env, t);
-  // Before anything moves: the two cannot both be had.
-  if (mode === 'external' && specs === 'tracked') throw new RefusedError(`${t.specsNeedRepo} ${t.nothingChanged}`);
-  if (mode !== undefined) {
-    for (const line of setStorage(root, mode, { ...opts, gitignore, env })) out(line);
-  } else if (gitignore !== undefined) {
-    for (const line of setGitignore(root, gitignore, { env, texts: t })) out(line);
-  }
-  if (specs !== undefined) for (const line of setSpecsMode(root, specs, { ...opts, env })) out(line);
-  if (board !== undefined) for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
 }
 
 /** The folder of the copies a guided session keeps until its review is done (ADR 0015, section 4). */

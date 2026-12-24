@@ -522,7 +522,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();
     const folder = realpathSync(tmpDir('rein-wt-'));
-    const { setWorktrees } = await import('../src/project.js');
+    const { setWorktrees } = await import('../src/project-worktrees.js');
     setWorktrees(cwd, { value: folder, copyIgnored: true });
     answers = around('worktrees', 'folder', folder);
     await runInteractive(catalog, 'claude', cwd);
