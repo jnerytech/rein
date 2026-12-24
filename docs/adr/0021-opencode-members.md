@@ -328,7 +328,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
      - The ports of the internet are not limited: that would break tools, and stop no one from sending data out by 443.
    - **Opening one address,** `host:port`, for a local or a company's model, or for a test database. It is kept for the project beside the consent, where no member sees it, and nothing in the repository can add one.
      - A provider whose address is on this machine or in a private network needs no second step: the consent's question says that this address is opened, and the yes opens it.
-     - For anything else, `rein opencode allow <host:port>`, with a yes in a terminal outside any session, as for the consent. With no address it lists them, and `--remove` takes one out. It counts from the member's next start.
+     - For anything else, `rein opencode allow <host:port>`, with a yes in a terminal outside any session, as for the consent. With no address it lists them, and `--remove` takes one out. It counts for members added from then on; a member that runs keeps what it had, an address taken out included, until it is removed and added again (opencode members are not started again).
      - Only that port is opened. A name that is opened may lead to a private address. No range and no `*` is accepted. Link-local addresses and `fd00:ec2::254` are never opened: in a cloud they give logins of the machine.
      - For an address of `127.0.0.1` the relay listens on the same port inside, as programs do not use a proxy for it. So a database works too, not only HTTP. The relay takes its own ports from those that are free after that.
    - **The screen** has a network of its own as well, in which only the port of the opencode server exists.
