@@ -433,7 +433,8 @@ rein team quota --limit 5h=70
   reset; the wait from the stop to the last of those resets is at most `--max-wait-hours` (6; exactly 6 resumes); fewer than `--max-resumes` (2) automatic
   resumes were done; the last one was more than 30 minutes ago; a rein process is up. The notice at the stop says "will resume at 14:10" or
   "stays stopped: the wait for the reset is longer than --max-wait-hours". The first reading after the reset is not trusted as zero: a team still high stops again,
-  and that counts as a resume. If one condition fails, nothing frees the team: the level stays, the hook goes on blocking, and the pane notice, `rein team status`
+  and that counts as a resume. A team that you stopped with `rein team stop` does not come back this way: at the reset its level goes down, for a lead that
+  you left open, and no member is started or woken. `rein team resume` brings it back. If one condition fails, nothing frees the team: the level stays, the hook goes on blocking, and the pane notice, `rein team status`
   and `rein team quota` say which condition (manual resume, resumes used up, less than 30 minutes, wait too long). Only `--continue` (or `--off`) frees it; a person at a terminal who runs `--continue`, a new limit or `--resume` counts the automatic resumes from zero
   (from inside a Claude Code session or with no terminal the change is written but the count is kept, so no session can renew the resumes). `--resume manual` and `--off` also stop the wait. Members whose session was closed (the hard brake, a restart) are started by the
   lead's process, as `rein team resume` does; if that would ask a question (the account, the network, a folder to trust), it starts nobody and says to run `rein team resume`.

@@ -145,7 +145,7 @@ export function planResumeSteps(
   resumedAt: string,
   resumeIds: Map<string, string | undefined>,
   ports: TeamPorts = realPorts(),
-  printCmd = false,
+  { printCmd = false, automatic = false }: { printCmd?: boolean; automatic?: boolean } = {},
 ): Plan {
   const steps: Step[] = [
     {
@@ -153,6 +153,8 @@ export function planResumeSteps(
       run: run.run,
       describe: `team run ${run.run} resumed at ${resumedAt}`,
       change: (latest) => {
+        // Only the user undoes a stop (ADR 0013). The automatic resume leaves the record as it is, and its plan ends at the first start.
+        if (automatic && latest.stoppedAt) return;
         latest.stoppedAt = null;
         latest.resumedAt = resumedAt;
         latest.options.specs = run.options.specs;
@@ -291,7 +293,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();
-  const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports, opts.printCmd === true);
+  const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports, { printCmd: opts.printCmd === true });
   if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
 
   if (opts.printCmd) {

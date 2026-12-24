@@ -193,10 +193,13 @@ export function quotaTick(
       if (!wasQuota) return undefined;
       const reset = was && isHeld(was.level) ? latestReset(was) : undefined;
       let blocked: ResumeBlock | undefined;
+      // A team the user stopped does not resume (decision 3): at its reset only the level goes, for a lead that is still open.
+      let freed = false;
       if (was && reset !== undefined && reset <= now) {
         // Every window that holds the team has passed its reset: the five conditions of decision 6 say whether it is freed.
         const verdict = resumeVerdict(was, wasQuota, now);
         if (!verdict.go) blocked = verdict.reason;
+        else if (mayResume && current.stoppedAt) freed = true;
         else if (mayResume) {
           const released = quotaLevel(wasQuota, meters, now, undefined, climb);
           const state: QuotaState = {
@@ -212,7 +215,7 @@ export function quotaTick(
           return { state, notices: [{ kind: 'resumed', state }] };
         }
       }
-      const level = quotaLevel(wasQuota, meters, now, was, climb);
+      const level = quotaLevel(wasQuota, meters, now, freed ? undefined : was, climb);
       const members = activeMembers(current);
       const notWoken = notWokenNow(was).map(([name, entry]): [string, NotWoken] => [name, { ...entry }]);
       const entering = !was || levelRank(was.level) < levelRank('checkpoint');
@@ -240,7 +243,7 @@ export function quotaTick(
         ...((pane ?? was?.pane) ? { pane: (pane ?? was?.pane)! } : {}),
       };
       // A held level that went down did so because the limit or the margins changed: that frees the team like `--continue`.
-      if (was && isHeld(was.level) && levelRank(state.level) < levelRank(was.level)) state.wakeAt = now;
+      if (!current.stoppedAt && was && isHeld(was.level) && levelRank(state.level) < levelRank(was.level)) state.wakeAt = now;
       const notices: Notice[] = [];
       // The lead's pane says once, per member and wake, that a member was not woken.
       if (who === 'lead') {
@@ -253,7 +256,7 @@ export function quotaTick(
       // A level is told once: when it is higher than the one told last. It falls with the level.
       if (levelRank(level.level) > levelRank(was?.notified ?? 'ok')) notices.push({ kind: 'level', level: level.level, state });
       if (state.blocked && was?.blocked !== state.blocked) notices.push({ kind: 'blocked', reason: state.blocked, at: reset! });
-      if (level.level === 'stopped' && levelRank(level.level) > levelRank(was?.notified ?? 'ok')) notices.push({ kind: 'forecast', state });
+      if (!current.stoppedAt && level.level === 'stopped' && levelRank(level.level) > levelRank(was?.notified ?? 'ok')) notices.push({ kind: 'forecast', state });
       if (level.level === 'ok') delete state.notified;
       else state.notified = level.level;
       // No reading in ten minutes: told once; the next reading clears it.
@@ -345,7 +348,8 @@ function brake(run: TeamRun, who: string, now: number, ports: TeamPorts, live: (
  * Not at start (the first tick only learns the value), and never in the lead's: the person is there.
  */
 function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, memory: WatchMemory, ports: TeamPorts, live: (member: { session: string }) => string | undefined): void {
-  if (who === 'lead') return;
+  // Nor any of a team the user stopped: one whose session could not be closed stays as it is.
+  if (who === 'lead' || run.stoppedAt) return;
   const at = state?.wakeAt ?? 0;
   if (memory.woken === undefined) {
     // At start the wake already seen is not acted on, but one from the last two minutes is: a member that was just brought back asks for it.
