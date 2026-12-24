@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
-import { endServer, isSameProcess, systemProcesses, type ProcessPorts } from '../../../src/team/opencode/process.js';
+import { endServer, isSameProcess, procInspect, systemProcesses, type ProcessPorts } from '../../../src/team/opencode/process.js';
 import { fakeOpencode } from './fake.js';
 
 const SERVER = { pid: 500, start: '123', port: 4100 };
@@ -131,9 +131,20 @@ describe.skipIf(process.platform !== 'linux')('ending a leftover server, with re
     const other = spawn('sleep', ['30']);
     children.push(other);
     await new Promise((resolve) => other.once('spawn', resolve));
+    // `spawn` is said while the program is still taking the process: its arguments come a moment later.
+    await expect.poll(() => typeof systemProcesses().inspect(other.pid!)).toBe('object');
     const server = { pid: other.pid!, start: systemProcesses().startOf(other.pid!)!, port: 4100 };
     expect((await endServer(server)).kept).toContain('not opencode serve');
     expect(isProcessAlive(other.pid!)).toBe(true);
+  });
+});
+
+describe('a process with no arguments', () => {
+  const stat = (state: string) => (name: string): string => (name === 'cmdline' ? '' : `12 (a b) c) ${state} 1 12 12 0`);
+
+  it('is gone as a zombie, and one rein cannot tell while it runs', () => {
+    expect(procInspect(process.pid, stat('Z'))).toBe('gone');
+    for (const state of ['R', 'S', 'D', 'T']) expect(procInspect(process.pid, stat(state))).toBe('unknown');
   });
 });
 

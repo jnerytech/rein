@@ -23,7 +23,7 @@ export interface ProcessPorts {
   alive(pid: number): boolean;
   /** When the process started; undefined when the system does not tell. */
   startOf(pid: number): string | undefined;
-  /** `gone` when there is no such process, or only its remains (a zombie has no arguments); `unknown` where rein cannot look. */
+  /** `gone` when there is no such process, or only its remains (a zombie); `unknown` where rein cannot look. */
   inspect(pid: number): ProcessInfo | 'gone' | 'unknown';
   /** Whether it, or a process under it, listens on this TCP port of this machine. */
   listens(pid: number, port: number): boolean;
@@ -36,11 +36,18 @@ const command = (file: string, args: string[]): string | undefined => {
   return run.status === 0 ? run.stdout.trim() : undefined;
 };
 
-function procInspect(pid: number): ProcessInfo | 'gone' | 'unknown' {
+/** A file of `/proc/<pid>`. */
+const procFile = (pid: number) => (name: string): string => readFileSync(`/proc/${pid}/${name}`, 'utf8');
+
+export function procInspect(pid: number, read = procFile(pid)): ProcessInfo | 'gone' | 'unknown' {
   try {
-    const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
+    const args = read('cmdline').split('\0');
     args.pop();
-    return args.length ? { uid: statSync(`/proc/${pid}`).uid, args } : 'gone';
+    if (args.length) return { uid: statSync(`/proc/${pid}`).uid, args };
+    // A zombie has no arguments, and neither has a process in the middle of its exec, which runs. The state follows the
+    // name, which may hold spaces and parentheses.
+    const stat = read('stat');
+    return /^[ZXx]/.test(stat.slice(stat.lastIndexOf(')') + 2)) ? 'gone' : 'unknown';
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     return code === 'ENOENT' || code === 'ESRCH' ? 'gone' : 'unknown';
