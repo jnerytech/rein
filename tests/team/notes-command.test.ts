@@ -111,6 +111,8 @@ describe('rein note', () => {
     const subjects = Array.from({ length: 30 }, (_, i) => `note-${i}`);
     const runs = await Promise.all(subjects.map((subject) => run(w, `about ${subject}\ntext`, subject)));
     expect(runs.filter((r) => r.status !== 0).map((r) => r.said)).toEqual([]);
+    // Each one saved in the project's folder: one that took another folder would leave the index short of its line.
+    expect(runs.filter((r) => !r.said.includes(`Saved ${w.folder}`)).map((r) => r.said)).toEqual([]);
     const index = readFileSync(join(w.folder, 'MEMORY.md'), 'utf8');
     expect(subjects.filter((subject) => !index.includes(`- [${subject}](${subject}.md) — about ${subject}\n`))).toEqual([]);
   }, 180_000);
