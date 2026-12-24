@@ -1,5 +1,5 @@
 /**
- * The file rein starts for a program it names itself (`tmux`, `git`, `claude`, `sh`). A relative or empty entry of
+ * The file rein starts for a program it names itself (`tmux`, `git`, `claude`, `sh`, `stty`). A relative or empty entry of
  * `PATH` stands for a folder of whatever project rein or a session works in, so a plain name could start a file of that
  * project: such an entry is never looked at. Imports only `node:`. `src/hooks/env-key.ts` runs alone and repeats
  * `programPath`, and a test keeps them equal.

@@ -15,6 +15,7 @@ import { sessionOf, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions, type RunMember, type TeamRun } from './registry.js';
 import { opencodeProgram } from './opencode/supervisor.js';
+import { resumeSuspended } from './pane-resume.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
 import { startFolder } from './tmux.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
@@ -134,6 +135,8 @@ export function runMemberSession(
     // The key of a `token` profile goes to `claude` alone, from the file: not into the command line, the record, or any tmux environment.
     env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run, ...(translated ? {} : profileEnv(profile, first.env)) },
     tick: quotaWatcher(run.run, member.name, ports),
+    // In its tmux pane nothing brings back a claude that Ctrl+Z suspended; native Windows has neither.
+    ...(ports.env.TMUX_PANE && process.platform !== 'win32' ? { beside: resumeSuspended } : {}),
     ...translatorBefore(profile, build, ports.env, run.options.lang, first.env),
   });
 }

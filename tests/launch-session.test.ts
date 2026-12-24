@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { launch, runSession } from '../src/launch.js';
@@ -56,6 +57,37 @@ describe('runSession (ADR 0015)', () => {
   it('passes the environment of the hooks to claude', async () => {
     const end = await runSession(node, ['-e', 'process.exit(process.env.REIN_TEST_X === "1" ? 0 : 9)'], { env: { REIN_TEST_X: '1' } });
     expect(end).toEqual({ code: 0 });
+  });
+});
+
+describe('what runs beside claude', () => {
+  it('gets its process, and is stopped when it ends', async () => {
+    const calls: unknown[] = [];
+    await runSession(node, ['-e', ''], { beside: (claude) => (calls.push(claude.pid), () => calls.push('stopped')) });
+    expect(calls).toEqual([expect.any(Number), 'stopped']);
+  });
+});
+
+// Windows has no signal that stops a process, and only Linux says in a file that one is stopped.
+describe.runIf(process.platform === 'linux')('a session whose claude is stopped by a signal', () => {
+  it.each(['SIGHUP', 'SIGTERM'] as const)('ends when rein gets %s', async (signal) => {
+    const ready = join(tmpDir(), 'pid');
+    const ended = runSession(node, ['-e', `require('node:fs').writeFileSync(${JSON.stringify(ready)}, String(process.pid)); setInterval(() => {}, 1000);`]);
+    await vi.waitFor(() => expect(existsSync(ready) && readFileSync(ready, 'utf8')).toBeTruthy());
+    const pid = Number(readFileSync(ready, 'utf8'));
+    let over = false;
+    try {
+      process.kill(pid, 'SIGSTOP');
+      // Until it is stopped: a signal of a lower number that is pending with SIGSTOP would be taken first, and end it.
+      await vi.waitFor(() => expect(readFileSync(`/proc/${pid}/stat`, 'utf8')).toContain(') T '));
+      // What the process gets from its own terminal or from `rein team stop`: only rein's handlers hear it.
+      process.emit(signal, signal);
+      void ended.then(() => (over = true));
+      await vi.waitFor(() => expect(over).toBe(true));
+      expect(await ended).toEqual({ signal });
+    } finally {
+      if (!over) process.kill(pid, 'SIGKILL');
+    }
   });
 });
 

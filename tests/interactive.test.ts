@@ -229,6 +229,16 @@ describe('main menu into the team menu', () => {
   });
 });
 
+describe('the command the menu shows', () => {
+  it('is written for the terminal: a PowerShell line on native Windows', async () => {
+    // Start, Persona, Language, Permissions, Model, Effort, Session, Name, Launch?
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    await runInteractive(catalog, 'claude', cwd);
+    const powershell = process.platform === 'win32' && !process.env.MSYSTEM;
+    expect(notes.at(-1)).toContain(powershell ? "'<rein settings>'" : ' <rein settings>');
+  });
+});
+
 describe('resuming from the menu', () => {
   it.each(['continue', 'resume'])('"%s" asks for this launch\'s system prompt, and shows it in the command', async (session) => {
     const claude = fakeProgram(join(cwd, 'claude'), `#!${process.execPath}\nconsole.log('  --system-prompt-snapshot <on|off>');\n`);

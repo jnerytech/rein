@@ -131,6 +131,20 @@ describe('rein team refresh', () => {
     expect(started()).toEqual([id('developer-01')]);
   });
 
+  it('does not stop a stuck member without --force, which restarts it', () => {
+    const { fake, session, id, refresh, started } = team();
+    fake.claude.live.set(session('developer-01'), 'stuck');
+
+    expect(() => refresh(['developer-01'])).toThrow(
+      new RefusedError('developer-01 is stuck (rein team status says how to let it go on): try again once it is idle.'),
+    );
+    expect(fake.host.probe(id('developer-01'))).toBe('running');
+    expect(started()).toEqual([]);
+
+    refresh(['developer-01'], { force: true });
+    expect(started()).toEqual([id('developer-01')]);
+  });
+
   it('restarts a member whose command has exited', () => {
     const { fake, session, id, refresh, started } = team();
     fake.claude.live.delete(session('developer-01'));

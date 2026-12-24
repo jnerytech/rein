@@ -5,7 +5,7 @@ import { printStatus, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
-import { keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
+import { describeEntry, keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { create, realGit, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { command } from '../fakes/repo.js';
@@ -145,6 +145,28 @@ describe('sweep: a member that stays', () => {
     t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'idle');
     expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'reset' });
     expect(tip(t.repo, t.branch('developer-01'))).toBe(tip(t.repo, 'main'));
+  });
+
+  it('says a stuck member is stuck, with what lets it go on', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    const before = tip(t.repo, t.branch('developer-01'));
+    t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'stuck');
+    const said = 'developer-01: merged, but stuck (its process is stopped): kill -CONT 1000 lets it go on, and a later sweep resets it';
+    for (const entries of [sweepRun(RUN, t.ports, { dryRun: true }), sweepRun(RUN, t.ports)]) {
+      expect(outcomes(entries)).toEqual({ 'developer-01': 'busy' });
+      expect(describeEntry(entries[0]!, 'main')).toBe(said);
+    }
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(before);
+  });
+
+  it('says it too of a member that was stopped after the checks, before the reset', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    t.ports.claude.live.set(sessionNameFor(RUN, 'developer-01'), 'stuck');
+    // The read the checks make once, before the member stopped.
+    t.ports.claude.liveStates = () => new Map([[sessionNameFor(RUN, 'developer-01'), 'idle']]);
+    expect(sweepRun(RUN, t.ports)).toMatchObject([{ outcome: 'busy', stuck: 1000 }]);
   });
 
   it('keeps a worktree with new commits that are not merged', () => {

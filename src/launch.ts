@@ -49,6 +49,8 @@ export interface LaunchHooks {
   onNotStarted?: () => void;
   /** Runs every `TICK_MS` while claude runs, on a timer that does not keep rein alive (the team's quota watcher). */
   tick?: () => void;
+  /** Starts what runs beside claude, given its process, and returns what stops it (a member's watch of its pane). */
+  beside?: (claude: ChildProcess) => () => void;
   /** Runs when claude has ended or did not start, and is waited for before `runSession` resolves: it stops the translator of an `openai` profile. */
   close?: () => Promise<void>;
   /**
@@ -227,12 +229,20 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     // The terminal sends Ctrl+C to claude too; rein just waits for it to finish.
     const ignore = (): void => {};
     process.on('SIGINT', ignore);
-    // A closed terminal sends SIGHUP: rein passes it on, and goes on to delete the file when claude ends.
-    const passTerm = (): void => void child.kill('SIGTERM');
-    const passHup = (): void => void child.kill('SIGHUP');
+    // A closed terminal sends SIGHUP: rein passes it on, and goes on to delete the file when claude ends. A process
+    // stopped by a signal handles none until it is continued; Windows has no such state, and no SIGCONT.
+    const stopBeside = hooks.beside?.(child);
+    const pass = (signal: NodeJS.Signals): void => {
+      stopBeside?.();
+      child.kill(signal);
+      if (process.platform !== 'win32') child.kill('SIGCONT');
+    };
+    const passTerm = (): void => pass('SIGTERM');
+    const passHup = (): void => pass('SIGHUP');
     process.on('SIGTERM', passTerm);
     process.on('SIGHUP', passHup);
     const release = (): void => {
+      stopBeside?.();
       process.off('SIGINT', ignore);
       process.off('SIGTERM', passTerm);
       process.off('SIGHUP', passHup);

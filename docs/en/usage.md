@@ -55,8 +55,9 @@ busy team lock, a worktree that cannot be made, a project record that cannot be 
 **The printed commands.** In a terminal of native Windows, the lines of `--print-cmd` are for PowerShell (Windows
 PowerShell and PowerShell 7, not `cmd.exe`); in Git Bash, and everywhere else, they are for a Unix shell. A PowerShell
 line that starts with `& { $PSNativeCommandArgumentPassing = 'Legacy';` has an argument with quotes of its own: paste the
-whole line, so that both versions hand it on the same way. A name in `<…>` stands for a text rein writes or builds when it
-runs: replace it before you run the line.
+whole line, so that both versions hand it on the same way. Two arguments of your own do not arrive as you gave them:
+PowerShell drops one that is only `--%`, and PowerShell 7 splits one that holds `\"` and a space and is not JSON. A name
+in `<…>` stands for a text rein writes or builds when it runs: replace it before you run the line.
 
 Everything else is passed to `claude` unchanged, in order:
 
