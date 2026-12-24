@@ -332,8 +332,10 @@ members are being brought back.
   started by the lead's process with the same steps `rein team resume` runs for members that are down
   (`planResume`, `planResumeSteps`, `src/team/resume.ts`), in the record's values, without the questions of
   ADR 0012 (account, network). If resume would ask one, the automatic resume does not start that member and
-  tells the user to run `rein team resume`. Without the lead's process nobody starts closed members: the
-  user's `rein team resume` does.
+  tells the user to run `rein team resume`. The lead's process does this at its next look after an automatic
+  resume, its own or one a member's process made while it was not looking. Without it nobody starts closed
+  members: the member that resumed names them in its notice, and the user's `rein team resume` does it
+  (2026-12-24).
 - **Waking a member.** A stopped member is idle, and an idle session runs nothing. Each member's own process
   starts its turn with a new optional method, `SessionHost.send?(id, text): boolean`, like `stopIfExited?`:
   a host that does not have it answers "no" and the notice tells the user to run `--continue` where it

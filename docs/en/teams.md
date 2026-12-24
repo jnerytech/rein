@@ -441,7 +441,8 @@ rein team quota --limit 5h=70
   you left open, and no member is started or woken. `rein team resume` brings it back. If one condition fails, nothing frees the team: the level stays, the hook goes on blocking, and the pane notice, `rein team status`
   and `rein team quota` say which condition (manual resume, resumes used up, less than 30 minutes, wait too long), or that the window has reset and no rein process resumed the team. Only `--continue` (or `--off`) frees it; a person at a terminal who runs `--continue`, a new limit or `--resume` counts the automatic resumes from zero
   (from inside a Claude Code session or with no terminal the change is written but the count is kept, so no session can renew the resumes). `--resume manual` and `--off` also stop the wait. Members whose session was closed (the hard brake, a restart) are started by the
-  lead's process, as `rein team resume` does; if that would ask a question (the account, the network, a folder to trust), it starts nobody and says to run `rein team resume`.
+  lead's process, as `rein team resume` does, also when a member's process resumed the team; if that would ask a question (the account, the network, a folder to trust), it starts nobody and says to run `rein team resume`.
+  With no lead checking, the notice of the resume names the members that stay closed and says to run `rein team resume`.
   If a member's input box is not empty or its editor mode is vim, the line that wakes it is not typed (a person's text is never mixed with it): the member stays idle and
   the team is not stopped, but nothing is silent: `rein team status` and `rein team quota` say "member not woken: <member>: its input box is not empty" (or vim mode, or a closed window) with the time, and
   the lead's pane says so once per member and wake, with what to run: `rein team attach <member>` and type there, or `rein team quota --continue` to try again.

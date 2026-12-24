@@ -38,6 +38,8 @@ describe('the empty input box', () => {
     expect(inputBoxEmpty(named().replace(`${'─'.repeat(55)} rein-test`, '── a name of two words, rein-test'))).toBe(true);
     expect(inputBoxEmpty(named('half a thought'))).toBe(false);
     expect(inputBoxEmpty(named('Press up to edit queued messages'))).toBe(false);
+    // The rule of a long draft scrolled out of sight.
+    expect(inputBoxEmpty(named().replace(/^─+ rein/m, '─── ↑ 31 more ───────── rein'))).toBe(false);
   });
 
   it('is not there with a draft, a second line, a dialog, no rules or a vim mode line', () => {

@@ -142,6 +142,8 @@ export interface WatchMemory {
   /** What each session showed at the last look, by session, window and reset (`key`). */
   shown?: Map<string, number>;
   woken?: number;
+  /** The last automatic resume the lead's process brought the closed members back for, or left as it is. */
+  reopened?: number;
 }
 
 /** How fast each window climbs, in percentage points per millisecond, from the first to the last of `samples`. */
@@ -231,6 +233,11 @@ export function quotaTick(
     const fresh = meters.some((r) => (r.fiveHour || r.sevenDay) && now - r.at <= MAX_READING_AGE_MS && r.at <= now + MAX_READING_AGE_MS);
     const started = Date.parse(run.resumedAt ?? run.startedAt);
     const climb = climbNow(memory, meters, now);
+    // At the first look, only a resume of the last two minutes is acted on.
+    if (memory.reopened === undefined) {
+      const at = cleanState(run.quotaState)?.lastResumeAt ?? 0;
+      memory.reopened = now - at > 2 * 60_000 ? at : 0;
+    }
     const live = (member: { session: string }): string | undefined => ports.claude.liveState(member.session);
     const pane = who === 'lead' ? paneOf(ports.env) : undefined;
     // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
@@ -326,6 +333,7 @@ export function quotaTick(
     if (!next(run) && flagOk) {
       brake(run, who, now, ports, live);
       wakeMember(run, who, recorded, memory, ports, live);
+      reopen(run, who, memory, ports, display);
       return 'on';
     }
     let notices: Notice[] = [];
@@ -349,7 +357,12 @@ export function quotaTick(
       let text: string | undefined;
       if (notice.kind === 'silent') text = t.silent;
       else if (notice.kind === 'level') text = textOf(notice.level, notice.state, t, run.options.lang);
-      else if (notice.kind === 'resumed') text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
+      else if (notice.kind === 'resumed') {
+        text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
+        // A member's process resumed: no lead's process is looking, and only that one reopens a closed member.
+        const closed = who === 'lead' ? [] : activeMembers(latest).filter((m) => memberHost(m, ports).probe(hostOf(m).id) !== 'running');
+        if (closed.length > 0) text = `${text} ${t.closedNoLead(closed.map((m) => m.name).join(', '))}`;
+      }
       else if (notice.kind === 'notWoken') text = t.notWoken(notice.member, words.notWokenWhy[notice.reason]);
       else if (notice.kind === 'blocked') text = t.blocked(when(notice.at), words.blockedWhy[notice.reason]);
       else {
@@ -359,8 +372,7 @@ export function quotaTick(
       }
       if (text && target) display(target, text);
     }
-    // The lead's process brings back the members whose session was closed; a member's cannot.
-    if (who === 'lead' && notices.some((n) => n.kind === 'resumed')) revive(runId, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));
+    reopen(latest, who, memory, ports, display);
     return 'on';
   } catch (err) {
     warn(`rein: quota watcher: ${plain((err as Error).message)}`);
@@ -427,6 +439,19 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
       current.quotaState = Object.keys(notWoken).length > 0 ? { ...others, notWoken } : others;
     });
   }
+}
+
+/**
+ * The lead's process brings back the members whose session was closed after an automatic resume, its own or one a
+ * member's process made while it was not looking; a member's cannot.
+ */
+function reopen(run: TeamRun, who: string, memory: WatchMemory, ports: TeamPorts, display: (pane: { socket: string; pane: string }, text: string) => void): void {
+  const state = cleanState(run.quotaState);
+  const at = state?.lastResumeAt;
+  if (who !== 'lead' || !state || isHeld(state.level) || at === undefined || at <= memory.reopened!) return;
+  memory.reopened = at;
+  const target = state.pane;
+  revive(run.run, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));
 }
 
 /**

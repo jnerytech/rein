@@ -445,7 +445,8 @@ rein team quota --limit 5h=70
   acabaram, menos de 30 minutos, espera longa), ou que a janela zerou e nenhum processo do rein retomou a equipe. Só `--continue` (ou `--off`) a libera; uma pessoa num terminal que rode `--continue`, novo limite ou `--resume` zera a conta das retomadas automáticas
   (de dentro de uma sessão do Claude Code ou sem terminal a mudança é gravada mas a conta é mantida, então nenhuma sessão renova as retomadas).
   `--resume manual` e `--off` também param a espera. Os membros com a sessão fechada (o freio duro, uma reinicialização) são iniciados pelo processo da líder, como o
-  `rein team resume` faz; se isso fizesse uma pergunta (a conta, a rede, uma pasta a confiar), ele não inicia ninguém e diz para rodar `rein team resume`.
+  `rein team resume` faz, também quando foi o processo de um membro que retomou a equipe; se isso fizesse uma pergunta (a conta, a rede, uma pasta a confiar), ele não inicia ninguém e diz para rodar `rein team resume`.
+  Sem uma líder conferindo, o aviso da retomada diz o nome dos membros que continuam fechados e pede `rein team resume`.
   Se a caixa de entrada de um membro não está vazia ou o modo do editor é vim, a linha que o acorda não é digitada (o texto de uma pessoa nunca se mistura com ela):
   o membro fica ocioso e a equipe não fica parada, mas nada fica em silêncio: `rein team status` e `rein team quota` dizem "membro não acordado: <membro>: a caixa de entrada dele não está vazia" (ou modo vim, ou janela fechada) com a hora, e
   o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.

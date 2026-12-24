@@ -21,8 +21,11 @@ const MAX_SETTINGS_BYTES = 1024 * 1024;
 const MAX_GLOBAL_CONFIG_BYTES = 16 * 1024 * 1024;
 
 const RULE = /^─{10,}$/;
-/** The upper rule of a named session (`--name`, `/rename`): Claude Code writes the name near its right end. */
-const NAMED_RULE = /^─{2,} \S.*? ─+$/;
+/**
+ * The upper rule of a named session (`--name`, `/rename`): Claude Code writes the name near its right end. Not the
+ * rule of a long draft scrolled out of sight, which says how many lines are above (`↑ 31 more`).
+ */
+const NAMED_RULE = /^─{2,} [^\s↑][^↑]*? ─+$/;
 /** Claude Code's prompt mark, then a space or a no-break space, then what is typed. */
 const PROMPT = /^❯[\s\u00a0]*(.*)$/;
 /** The mode line Claude Code draws under the box while a vim editor mode is on. */

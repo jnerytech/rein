@@ -274,7 +274,9 @@ function stillHeld(run: TeamRun, quota: QuotaOptions, now: number): string | und
   const reset = latestReset(recorded);
   if (reset === undefined || reset > now) return undefined;
   const verdict = resumeVerdict(recorded, quota, now);
-  return verdict.go ? t.notResumed(run.run, new Date(reset).toLocaleString(run.options.lang)) : t.blockedWhy[verdict.reason];
+  if (!verdict.go) return t.blockedWhy[verdict.reason];
+  // The watchers look every 15 s: in the first minute after the reset, none is late.
+  return now - reset < 60_000 ? undefined : t.notResumed(run.run, new Date(reset).toLocaleString(run.options.lang));
 }
 
 /** `5h 62/80 · 7d 31/60`, and the level: the line `rein team status` shows. Undefined without a limit. */

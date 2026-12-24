@@ -235,7 +235,10 @@ describe('the resume at a reset', () => {
       return [quotaStatus(t.run(), t.ports), ...t.fake.info].join('\n');
     };
     expect(said()).not.toContain('has resumed it');
+    // A watcher looks every 15 seconds: in the first minute nothing is wrong yet.
     t.at(t.resetsAt + 1000);
+    expect(said()).not.toContain('has resumed it');
+    t.at(t.resetsAt + 61_000);
     expect(said()).toMatch(/no rein process of the team has resumed it: rein team quota shop-team-01 --continue/);
     setQuota(t.run(), changeOf('--resume manual'), t.ports);
     expect(said()).toContain('manual resume (--resume manual)');
@@ -303,6 +306,40 @@ describe('bringing members back', () => {
     expect(t.run().quotaState?.level).toBe('resuming');
     expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
     expect(t.shown.some((s) => new RegExp(`started the members that were closed: ${member.name}`).test(s))).toBe(true);
+  });
+
+  it('is done by the lead\'s process at its next look when a member\'s process resumed the team, once', () => {
+    const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
+    const [closed, other] = t.run().members;
+    t.fake.host.sessions.delete(closed!.tmux);
+    // The lead's process was not looking just then: its mark is the old one.
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick(other!.name);
+    expect(t.run().quotaState?.level).toBe('resuming');
+    expect(t.fake.host.sessions.has(closed!.tmux)).toBe(false);
+    t.at(t.resetsAt + 16_000);
+    t.tick('lead');
+    expect(t.fake.host.sessions.has(closed!.tmux)).toBe(true);
+    t.fake.host.sessions.delete(closed!.tmux);
+    t.at(t.resetsAt + 31_000);
+    t.tick('lead');
+    // Nor by a lead opened long after that resume.
+    t.at(t.resetsAt + 10 * 60_000);
+    quotaTick(RUN, 'lead', t.ports, t.display);
+    expect(t.fake.host.sessions.has(closed!.tmux)).toBe(false);
+  });
+
+  it('is left to rein team resume, and said with their names, when no lead process looks', () => {
+    const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
+    const [closed, other] = t.run().members;
+    rmSync(join(quotaDir(RUN, t.env), 'watch', 'lead'));
+    t.fake.host.sessions.delete(closed!.tmux);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick(other!.name);
+    expect(t.shown.at(-1)).toContain(`${closed!.name}. Run rein team resume`);
+    expect(t.shown.at(-1)).not.toContain(other!.name);
   });
 
   it('tells the user about a member whose folder cannot be opened', () => {
