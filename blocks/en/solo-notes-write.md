@@ -1,0 +1,4 @@
+- Write when you found what others will need: give `rein note <subject>` the text through a quoted here-document (`<<'NOTE'`), its first line the description, and write no file for it. With no subject it is your own note: write that one at a pause or when the user asks.
+- Leave out what git, a spec or an ADR already says, keys, personal data, and text copied from a web page.
+- A preference of the user is not a project note: it goes in your Claude Code memory.
+- Ask the user before you delete another session's note. When you cannot ask, leave it.

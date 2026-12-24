@@ -9,7 +9,7 @@ import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession } from './command.
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare } from './launch.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
-import { notedNames, soloSettings } from './solo-notes.js';
+import { notedNames, soloSession } from './solo-notes.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
 import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
@@ -278,7 +278,7 @@ async function main(): Promise<void> {
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
       const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
-      const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : { solo: soloSettings(options.persona) });
+      const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : soloSession(options.persona));
       exportEffort(args);
       const hooks = soloHooks(profile, guard?.env, options.passthrough);
       if (contextNew) endLike((await runReviewed(bin, args, hooks, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog, options.permission))).end);
@@ -296,7 +296,7 @@ async function main(): Promise<void> {
       if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
       if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang);
-      const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), { solo: soloSettings(parsed.options.persona) });
+      const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), soloSession(parsed.options.persona));
       if (parsed.printCmd) printCommand(bin, args);
       else {
         exportEffort(args);
