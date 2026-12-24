@@ -21,7 +21,9 @@ export const SOLO_PERSONA_ENV = 'REIN_SOLO_PERSONA';
 /** The folder rein started it in: the session may change folder later. */
 export const SOLO_FOLDER_ENV = 'REIN_SOLO_FOLDER';
 
-const slug = (name: string): string => name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-');
+// Cut, so the note's file has a name the disk takes and another session can name it to delete it.
+const MAX_OWN = 100;
+const slug = (name: string): string => name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-').slice(0, MAX_OWN).replace(/-$/, '');
 const named = (folder: string): string => comparable(onDiskName(folder));
 
 /** 4 characters that tell `folder` from the project's own, for sessions started in two folders with the same last part. */

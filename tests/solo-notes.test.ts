@@ -6,7 +6,7 @@ import { prepare, runSession } from '../src/launch.js';
 import { noteText } from '../src/notes.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { suggestSessionName } from '../src/session-name.js';
-import { folderMark, notedNames, soloNoteName, soloSession } from '../src/solo-notes.js';
+import { folderMark, maySoloNoteBe, notedNames, soloNoteName, soloSession } from '../src/solo-notes.js';
 import { stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -74,6 +74,21 @@ describe('a single session with a persona', () => {
     expect(args.join('\n')).toContain('## Project notes');
   });
 
+  it("starts with a --settings of the user's own that has a wrong shape, and leaves that part as it is", () => {
+    const p = project();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const user of [{ hooks: { SessionStart: {} } }, { hooks: 'none' }, { permissions: { deny: 'Bash', allow: 7 } }, { permissions: 'all' }, { env: 'no' }]) {
+      const args = prepare(catalog, { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: ['--settings', JSON.stringify(user)] }, { ...soloSession('architect', p.root), cwd: p.root });
+      const settings = settingsOf(args) as unknown as Record<string, Record<string, unknown>>;
+      const [[part, value]] = Object.entries(user) as [[string, unknown]];
+      if (typeof value !== 'object') {
+        if (part !== 'env') expect(settings[part]).toBe(value);
+        else expect(Object.keys(settings.env!)).not.toContain('0');
+      } else for (const [key, mine] of Object.entries(value as object)) expect(settings[part]![key]).toEqual(mine);
+      expect([user, settings.env?.REIN_SOLO_PERSONA, args.filter((arg) => arg === '--settings').length]).toEqual([user, 'architect', 1]);
+    }
+  });
+
   it('is not said of a claude started from inside it', async () => {
     project();
     vi.stubEnv('REIN_SOLO_PERSONA', 'architect');
@@ -93,6 +108,23 @@ describe('a single session with a persona', () => {
     expect(suggestSessionName(p.web, 'architect', join(p.base, 'claude'), undefined, notedNames(p.web, 'architect'))).toBe('web-architect-04');
     p.note('solo_shop-architect-02');
     expect(notedNames(p.root, 'architect')).toEqual(['shop-architect-02']);
+  });
+
+  it('cuts a very long name, so the note can be written and another session can delete it', () => {
+    const p = project();
+    const session = { id: '0123abcd-ef', name: 'a'.repeat(260), nameSource: 'user' };
+    const own = soloNoteName(session, p.web);
+    expect(own.length).toBeLessThanOrEqual(128);
+    expect(maySoloNoteBe(own, session)).toBe(true);
+  });
+
+  it('marks a second worktree of the repository, so its note is not the first one\'s', () => {
+    const p = project();
+    sh(p.root, '-c', 'user.email=a@b', '-c', 'user.name=a', 'commit', '--quiet', '--allow-empty', '-m', 'first');
+    const other = join(p.base, 'other', 'shop');
+    sh(p.root, 'worktree', 'add', '--quiet', other);
+    expect(folderMark(p.root)).toBe('');
+    expect(folderMark(other)).toMatch(/^-[0-9a-f]{4}$/);
   });
 
   it('names its note after a name the user or rein gave, else after its id', () => {
