@@ -11,7 +11,7 @@ import { diskOf, judgePlace, machineOf, repoPlace, repoPlaceRefusal, type Machin
 import { runFolderName } from './team/registry.js';
 import { realGit } from './team/worktree.js';
 import { allProjectsChoice, chosenRunFolder, isChosenFolder, saveAllProjectsChoice, type ChoiceSource, type WorktreesChoice } from './worktrees-choice.js';
-import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN, isProject, withProjectLock } from './project.js';
+import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN_STORAGE_TEXTS, isProject, withProjectLock } from './project.js';
 
 /**
  * The user's choice of where the worktrees of the project of `cwd` go, and whose it is (ADR 0005, section 9.1):
@@ -35,7 +35,7 @@ const sourceShown = (t: StorageTexts, source: ChoiceSource, copyIgnored?: boolea
   copyIgnored ? t.worktreesCopies(t.worktreesSources[source]) : t.worktreesSources[source];
 
 /** Where the worktrees of new teams go, as `rein project store` and, with its own `line`, the menu say it. */
-export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN, line = t.worktreesLine): string {
+export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN_STORAGE_TEXTS, line = t.worktreesLine): string {
   try {
     const { choice, source, copyIgnored } = worktreesChoice(cwd, env);
     const root = realRoot(contextRoot(cwd));
@@ -83,7 +83,7 @@ export interface WorktreesOptions {
  * path and the mount point of its disk. Returns the lines to show; refuses before anything is written.
  */
 export function setWorktrees(cwd: string, request: WorktreesRequest, opts: WorktreesOptions = {}): string[] {
-  const { env = process.env, texts: t = EN, place = MENU_TEXTS.en.place } = opts;
+  const { env = process.env, texts: t = EN_STORAGE_TEXTS, place = MENU_TEXTS.en.place } = opts;
   const { value, allProjects = false, copyIgnored = false } = request;
   const refuse = (why: string): never => {
     throw new RefusedError(`${why} ${t.nothingChanged}`);

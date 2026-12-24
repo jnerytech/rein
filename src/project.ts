@@ -436,7 +436,7 @@ export interface ProjectStorage {
 
 /** The words of `rein project store` and the settings screen: the menu's catalog, English when none is given. */
 export type StorageTexts = MenuTexts['storage'];
-export const EN: StorageTexts = MENU_TEXTS.en.storage;
+export const EN_STORAGE_TEXTS: StorageTexts = MENU_TEXTS.en.storage;
 
 /** What was wrong with `config.json`, in the user's language. */
 export function problemText(t: StorageTexts, problem: ConfigProblem): string {
@@ -463,7 +463,7 @@ function inRein(t: StorageTexts, root: string, ...parts: string[]): void {
 }
 
 /** Reads where the project of `cwd` keeps its files. Writes nothing. */
-export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): ProjectStorage {
+export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN_STORAGE_TEXTS): ProjectStorage {
   const { root, key } = lookupProject(cwd, env);
   const { mode, problem } = readStorage(root);
   const notes: string[] = [];
@@ -572,7 +572,7 @@ export interface StorageState extends ProjectStorage {
 }
 
 /** Where a project's files are kept, and whether git ignores `.rein/`. Writes nothing, and works outside a project too. */
-export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): StorageState {
+export function storageState(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN_STORAGE_TEXTS): StorageState {
   const storage = projectStorage(cwd, env, t);
   const ignore = reinState(storage.root, storage.tracking);
   let ignoreFile = ignoreFileOf(storage.root);
@@ -589,7 +589,7 @@ export function storageDirs(root: string, key: string, mode: StorageMode, env: N
 }
 
 /** Every file below `dir`, as paths relative to it. A symbolic link is refused: rein does not move one. */
-export function filesBelow(dir: string, path = '', t: StorageTexts = EN): string[] {
+export function filesBelow(dir: string, path = '', t: StorageTexts = EN_STORAGE_TEXTS): string[] {
   let entries;
   try {
     entries = readdirSync(join(dir, path), { withFileTypes: true });
@@ -668,7 +668,7 @@ function refuseRunning(root: string, activeRuns: StorageOptions['activeRuns'], e
  * Runs `fn` holding the project's lock, `projects/<key>/store.lock`: one rein at a time switches the
  * project's files or takes its board.
  */
-export function withProjectLock<T>(key: string, env: NodeJS.ProcessEnv, fn: () => T, t: StorageTexts = EN, timeoutMs?: number): T {
+export function withProjectLock<T>(key: string, env: NodeJS.ProcessEnv, fn: () => T, t: StorageTexts = EN_STORAGE_TEXTS, timeoutMs?: number): T {
   const lock = { dir: projectKeyDir(key, env), timeoutMs };
   let held = false;
   try {
@@ -693,7 +693,7 @@ export function withProjectLock<T>(key: string, env: NodeJS.ProcessEnv, fn: () =
  */
 export function planStorage(root: string, mode: StorageMode, opts: StorageOptions): StoragePlan {
   const env = opts.env ?? process.env;
-  const t = opts.texts ?? EN;
+  const t = opts.texts ?? EN_STORAGE_TEXTS;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   refuseRunning(root, opts.activeRuns, env, t);
   const { key, mode: from, filesIn, tracking } = projectStorage(root, env, t);
@@ -816,7 +816,7 @@ type ChoiceOptions = Pick<StorageOptions, 'activeRuns' | 'env' | 'lockTimeoutMs'
 /** Runs `apply` under the project's lock, once nothing stands in the way of changing `config.json`. */
 function changeConfig(root: string, opts: ChoiceOptions, apply: (project: ProjectLookup, env: NodeJS.ProcessEnv, t: StorageTexts) => string[]): string[] {
   const env = opts.env ?? process.env;
-  const t = opts.texts ?? EN;
+  const t = opts.texts ?? EN_STORAGE_TEXTS;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   const project = lookupProject(root, env);
   const checked = () => {
@@ -919,7 +919,7 @@ function recordTracking(env: NodeJS.ProcessEnv, { root, key, moved }: ProjectLoo
  */
 export function setGitignore(root: string, on: boolean, opts: Pick<StorageOptions, 'env' | 'lockTimeoutMs' | 'texts'> = {}): string[] {
   const env = opts.env ?? process.env;
-  const t = opts.texts ?? EN;
+  const t = opts.texts ?? EN_STORAGE_TEXTS;
   if (!isProject(root)) throw new RefusedError(`${t.notProject(root)} ${t.nothingChanged}`);
   const project = lookupProject(root, env);
   const apply = () => {
@@ -942,7 +942,7 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
 
 function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, project: ProjectLookup): string[] {
   const env = opts.env ?? process.env;
-  const t = opts.texts ?? EN;
+  const t = opts.texts ?? EN_STORAGE_TEXTS;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
   const { from, place, moves, placed, stays } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);

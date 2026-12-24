@@ -9,7 +9,7 @@ import { worktreesLine, type WorktreesOptions, setWorktrees } from './project-wo
 import {
   specsTracked,
   type StorageTexts,
-  EN,
+  EN_STORAGE_TEXTS,
   problemText,
   shown,
   projectStorage,
@@ -35,7 +35,7 @@ function savedTeamNames(dir: string): string[] {
 }
 
 /** What `rein project store` says with no mode: the mode, git's view of `.rein/`, and the files each mode holds. */
-export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN): string[] {
+export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN_STORAGE_TEXTS): string[] {
   if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
   const state = storageState(cwd, env, t);
   const tracked = specsTracked(state.root, env);
@@ -66,7 +66,7 @@ export function runProject(
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => printOut(line),
 ): void {
-  const t = opts.texts ?? EN;
+  const t = opts.texts ?? EN_STORAGE_TEXTS;
   const usage = new LocalizedError(t.usage, (texts) => texts.storage.usage);
   const [command, ...args] = argv;
   if (command !== 'store') throw usage;

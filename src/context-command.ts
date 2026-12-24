@@ -25,7 +25,7 @@ import {
   lookupProject,
   linkProject,
   ignoreReinDir,
-  EN,
+  EN_STORAGE_TEXTS,
   projectStorage,
   movedHint,
   contextFiles,
@@ -163,7 +163,7 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   } finally {
     // An edit that wrote nothing leaves nothing, which would otherwise block a later `promote`.
     if (created && !open && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
-    else if (layer === 'repo' && isIgnored(path)) out(EN.onlyHere);
+    else if (layer === 'repo' && isIgnored(path)) out(EN_STORAGE_TEXTS.onlyHere);
     else if (layer === 'project') {
       // So the file is still found if the folder moves. A project that seems to have moved is left
       // unrecorded, or no session would ask about it again.
@@ -275,7 +275,7 @@ function sayMoved(moved: string, to: string, out: (line: string) => void): void 
   if (!isIgnored(to)) out(`${moved} The repository shares it now: review it before you commit.`);
   else {
     out(moved);
-    out(EN.onlyHere);
+    out(EN_STORAGE_TEXTS.onlyHere);
   }
 }
 
