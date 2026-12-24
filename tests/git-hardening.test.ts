@@ -91,6 +91,8 @@ describe('only the hardened call sites start git, and they pass GIT_NO_PROGRAMS'
   // The two places rein resolves and starts git itself: the central runGit, and the standalone profile-key hook that
   // imports only `node:` and so repeats the hardening. Any new place would resolve git the same way and show up here.
   const allowed = new Set(['locations.ts', join('hooks', 'env-key.ts')]);
+  // Finds git to run it inside an isolated member's view alone: what it runs outside goes through runGit.
+  const inside = join('team', 'opencode', 'repository.ts');
   const resolves = /programPath\(\s*['"]git['"]|\bgitProgram\s*\(|(?:spawnSync|spawn|execFileSync|execFile|execSync)\(\s*['"]git(?:\.exe|\.com)?['"]/;
 
   function walk(dir: string, prefix = ''): string[] {
@@ -104,8 +106,15 @@ describe('only the hardened call sites start git, and they pass GIT_NO_PROGRAMS'
   const files = walk(srcDir);
 
   it('no source file outside the hardened sites resolves or starts git', () => {
-    const offenders = files.filter((rel) => !allowed.has(rel) && resolves.test(readFileSync(join(srcDir, rel), 'utf8')));
+    const offenders = files.filter((rel) => !allowed.has(rel) && rel !== inside && resolves.test(readFileSync(join(srcDir, rel), 'utf8')));
     expect(offenders).toEqual([]);
+  });
+
+  it('the one that finds git for an isolation starts none outside, and runs it inside with programs switched off', () => {
+    const source = readFileSync(join(srcDir, inside), 'utf8');
+    expect(source).not.toMatch(/spawnSync\([^)]*git|programPath[^\n]*spawn/);
+    expect(source).toContain('${SWITCHED_OFF.map(quoted)');
+    expect(source).toContain("[...SWITCHED_OFF, 'upload-pack'");
   });
 
   it('each hardened site passes GIT_NO_PROGRAMS to git', () => {
