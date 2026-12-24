@@ -184,8 +184,13 @@ later needs `refresh` to open its sessions again (decision 9). A tick:
      members. A change of a window's limit or margins that lowers the level counts as `--continue`. Never
      because a reading is old or missing, so a stopped team does not come back because a member stopped
      answering. The next reading after `resuming` sets the level, with the released windows read as new.
-     A window's reset time is the farthest one the fresh readings name, and a held window's never goes back:
-     a member can write a meter file, and an earlier time there must not free the team sooner (2026-12-24).
+     A window's reset time is the farthest one the fresh readings name for that window: one a whole window
+     past that of the highest share is the next window's, and one farther ahead than the window lasts is not
+     kept. A held window keeps the time it got, or takes the first that can be one when it has none, so its
+     resume waits for that reset even when the next window's first answer arrives before this clock reaches it
+     (2026-12-24). A member can write a meter file. The cost that remains: a false earlier time that is the
+     only fresh reading at the moment the level is reached frees the team early and spends one automatic
+     resume, and the next readings stop it again.
 3. Acts (decisions 4 to 6). A member's process acts on its own member only and never sends anything to
    another member's session. The lead's process is the only one that closes a member's session (the hard
    brake) and brings members back (decision 6).

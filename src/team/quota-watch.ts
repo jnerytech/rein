@@ -448,7 +448,8 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
 function reopen(run: TeamRun, who: string, memory: WatchMemory, ports: TeamPorts, display: (pane: { socket: string; pane: string }, text: string) => void): void {
   const state = cleanState(run.quotaState);
   const at = state?.lastResumeAt;
-  if (who !== 'lead' || !state || isHeld(state.level) || at === undefined || at <= memory.reopened!) return;
+  // A time ahead of the clock is not a resume that happened: remembered, it would hide every one that does.
+  if (who !== 'lead' || !state || isHeld(state.level) || at === undefined || at <= memory.reopened! || at > ports.now().getTime()) return;
   memory.reopened = at;
   const target = state.pane;
   revive(run.run, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));

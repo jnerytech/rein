@@ -330,6 +330,20 @@ describe('bringing members back', () => {
     expect(t.fake.host.sessions.has(closed!.tmux)).toBe(false);
   });
 
+  it('is not kept from the next one by a resume time written ahead of the clock', () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!;
+    const resumedAt = (at: number) => t.ports.runs.update(RUN, (r) => void (r.quotaState = { level: 'ok', windows: {}, lastResumeAt: at, pane }));
+    t.meter('5h', 1, t.resetsAt);
+    resumedAt(NOW.getTime() + 100 * HOUR);
+    t.tick();
+    t.fake.host.sessions.delete(member.tmux);
+    t.at(NOW.getTime() + 15_000);
+    resumedAt(NOW.getTime() + 15_000);
+    t.tick();
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+  });
+
   it('is left to rein team resume, and said with their names, when no lead process looks', () => {
     const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
     const [closed, other] = t.run().members;

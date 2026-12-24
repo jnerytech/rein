@@ -62,7 +62,7 @@ describe('quota levels', () => {
   });
 
   // A member can write a meter file: an earlier reset time in one must not bring the team's resume forward.
-  it('takes the farthest reset the fresh readings name, and never moves a held one back', () => {
+  it('takes the farthest reset the fresh readings name, and keeps a held one', () => {
     const forged: QuotaReading = { at: NOW, fiveHour: { pct: 100, resetsAt: NOW + 5000 } };
     const atOnce = quotaLevel(options, [reading(79), forged], NOW);
     expect(atOnce.level).toBe('stopped');
@@ -71,6 +71,27 @@ describe('quota levels', () => {
     expect(quotaLevel(options, [forged], NOW + 1000, held).windows['5h']?.resetsAt).toBe(LATER);
     // Once its reset has passed, a held window keeps that time, whatever the next window says.
     expect(quotaLevel(options, [{ at: LATER + 1, fiveHour: { pct: 3, resetsAt: LATER + 18_000_000 } }], LATER + 1, held).windows['5h']?.resetsAt).toBe(LATER);
+  });
+
+  // The first answer of the next window arrives before this clock reaches the reset: a clock a little behind is enough.
+  it('does not take the reset of the next window, held or about to be', () => {
+    const next: QuotaReading = { at: NOW, fiveHour: { pct: 1, resetsAt: LATER + 18_000_000 } };
+    expect(quotaLevel(options, [reading(79), next], NOW).windows['5h']?.resetsAt).toBe(LATER);
+    const held = quotaLevel(options, [reading(79)], NOW);
+    expect(quotaLevel(options, [reading(79), next], NOW + 1000, held).windows['5h']?.resetsAt).toBe(LATER);
+    expect(quotaLevel(options, [next], NOW + 1000, held).windows['5h']?.resetsAt).toBe(LATER);
+  });
+
+  it('keeps no reset time farther ahead than the window lasts, and takes the first that can be one', () => {
+    const absurd = (pct: number): QuotaReading => ({ at: NOW, fiveHour: { pct, resetsAt: NOW + 9999 * 3_600_000 } });
+    expect(quotaLevel(options, [reading(79), absurd(0)], NOW).windows['5h']?.resetsAt).toBe(LATER);
+    expect(quotaLevel(options, [reading(79), absurd(100)], NOW).windows['5h']?.resetsAt).toBe(LATER);
+    // The share still counts: a clock that is far behind must not turn the limit off.
+    const only = quotaLevel(options, [absurd(79)], NOW);
+    expect(only.level).toBe('stopped');
+    expect(only.windows['5h']).toMatchObject({ pct: 79 });
+    expect(only.windows['5h']?.resetsAt).toBeUndefined();
+    expect(quotaLevel(options, [reading(79)], NOW + 1000, only).windows['5h']?.resetsAt).toBe(LATER);
   });
 
   it('lets a warning go down by the numbers', () => {
