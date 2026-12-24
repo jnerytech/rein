@@ -89,7 +89,6 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | --- | --- |
 | [Usage](docs/en/usage.md) | Options, model and effort, cost tiers, Remote Control, compaction, the menu, session names, environment variables |
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
-| [Gateway profiles](docs/en/profiles.md) | A company model gateway in `REIN_*` files, one profile for each session or team member |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |
 | [Teams](docs/en/teams.md) | Start a team, the lead, how work flows, team options and files |
@@ -97,7 +96,15 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | [Team lifecycle](docs/en/team-lifecycle.md) | Dynamic teams, add, remove, bring back, resume and delete runs |
 | [Team notes](docs/en/team-notes.md) | What one session learns reaches the others and stays after the team ends |
 | [The rein hub](docs/en/hub.md) | The table above the prompt with each session's state, context and cost |
-| [rein from another AI program](docs/en/mcp.md) | The MCP server: Claude Desktop or Claude Code asks about your teams and uses your personas |
 | [Development](docs/en/development.md) | Clone, check, CI and release |
 | [Persona method](docs/persona-methodology.md) | How the built-in personas are written (English only) |
 | [Decisions](docs/adr) | Architecture decision records (English only) |
+
+## Advanced
+
+You do not need these to use a team.
+
+| Document | What it covers |
+| --- | --- |
+| [Gateway profiles](docs/en/profiles.md) | A company model gateway in `REIN_*` files, one profile for each session or team member |
+| [rein from another AI program](docs/en/mcp.md) | The MCP server: Claude Desktop or Claude Code asks about your teams and uses your personas |

@@ -124,8 +124,8 @@ off: keep teams on separate parts of the code.
 name, state, number of members, start time and quota level, and for the lead and each member the persona, state, model,
 effort, branch, context use and estimated cost, as the [hub](hub.md) last wrote them. Times are in the local time of this
 machine, with the offset, and `stateMeanings` says what each state found means. It leaves out full paths, tmux and
-session names, process ids, the account, the gateway, network options and the board. The [MCP server](mcp.md) gives the same
-data to another AI program.
+session names, process ids, the account, the gateway, network options and the board. [Another AI program](mcp.md) can get the same
+data.
 
 **One change at a time per team.** `add`, `remove`, `resume` and `stop` take a lock on the team's record
 (`<run>.lock` next to it in the state folder), so two of them never overwrite each other's changes. A
@@ -214,24 +214,9 @@ context and cost while they work, use the [rein hub](hub.md#watching-the-team-th
 lead's prompt. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
 
-**The team's tools.** The lead and every member on Claude Code also get tools from rein, through a small MCP
-server of the session: `team_status` and `read_board` show the session's own team and its board, and `write_note` writes
-one of the [team notes](team-notes.md). Once you set up another program for the project (a `rein opencode login`, or
-your yes to a provider), or in a team that had a member on one, they also get `send_message`. It writes to a session
-that `SendMessage` cannot reach, a member on another program than Claude Code, and the text arrives as written; between
-two Claude Code sessions it answers with the session to use with `SendMessage`. Which tools a session has is settled
-when it starts: one that was already running writes to such a member with `rein team tell`.
-
-There is nothing to set up: rein gives the server to the team's sessions alone, and your own MCP servers stay. The server
-is named `rein-team-` and eight characters of the run's own, so that a server of yours or of a project does not take its
-place. Claude Code asks no permission for these tools. So in the `default` permission mode too, a Claude session with
-`send_message` can send text to a member on another company's model without asking you. The same text through
-`rein team tell`, a shell command, is asked about.
-
-Where a company manages the MCP servers with a `managed-mcp.json` file, Claude Code takes no other, so rein leaves its
-server out and the sessions write with `rein team tell` and `rein note`. Each session has one more process, of about 11 MB of memory at the start and 13 MB after use; a
-tool call starts a second one for a fraction of a second. This is not [`rein mcp`](mcp.md), which gives your teams to a
-program outside them.
+**The team's tools.** The lead and every member also get tools from rein: `team_status` and `read_board` show the
+session's own team and its board, and `write_note` writes one of the [team notes](team-notes.md). There is nothing to set
+up, and Claude Code asks no permission for them.
 
 **Session defaults.** The lead and every member start with
 [compaction at 400K](usage.md#context-window-compaction-at-400k) (a team can choose
@@ -258,7 +243,7 @@ or `--mode <mode>` to change it for all of them, and run teams only in repositor
 
 **Options** for starting a team: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--tier <t>` ([cost tier](usage.md#cost-tiers)), `--model <m>`, `--effort <e>`,
-`--autocompact <w>` ([window](#compaction-window-per-session)), `--profile <name>`/`--profiles <persona|member>=<name>,...`/`--no-env` ([gateway profiles](profiles.md#profiles-in-a-team)), `--safe`/`--mode <m>`, `--no-worktrees`
+`--autocompact <w>` ([window](#compaction-window-per-session)), `--safe`/`--mode <m>`, `--no-worktrees`
 ([Where members work](worktrees.md#where-members-work-git-worktrees)), `--save <name>` (in a git project it saves in the repository's `.rein/teams`, with the
 rest of the project's files; elsewhere, or when the project keeps its files outside the repository, in `~/.config/rein/teams`.
 `--project` and `--user` choose the place, and work only with `--save`), and `--print-cmd` to see the commands without starting anything.

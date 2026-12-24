@@ -2,6 +2,8 @@
 
 [← rein](README.md) · [English](../en/profiles.md)
 
+Avançado: você não precisa desta página para usar uma equipe.
+
 **Nesta página**
 
 - [Crie um perfil](#crie-um-perfil)

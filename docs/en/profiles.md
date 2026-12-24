@@ -2,6 +2,8 @@
 
 [← rein](../../README.md) · [Português (Brasil)](../pt-BR/profiles.md)
 
+Advanced: you do not need this page to use a team.
+
 **On this page**
 
 - [Set up a profile](#set-up-a-profile)

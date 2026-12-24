@@ -2,6 +2,8 @@
 
 [← rein](README.md) · [English](../en/mcp.md)
 
+Avançado: você não precisa desta página para usar uma equipe.
+
 **Nesta página**
 
 - [O que é](#o-que-é)
