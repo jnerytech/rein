@@ -11,7 +11,8 @@ import { leadArgs } from '../../src/team/session-args.js';
 import { teamDescription } from '../../src/team/member.js';
 import { createRun } from '../../src/team/run-factory.js';
 import { leadSettings, absoluteRulePath } from '../../src/team/lead-settings.js';
-import { stateDir } from '../../src/team/registry.js';
+import { stateDir, withRunLock } from '../../src/team/registry.js';
+import { realPorts } from '../../src/team/ports.js';
 import { worktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import type { HostSpec } from '../../src/team/host.js';
@@ -345,8 +346,9 @@ describe('resume', () => {
 });
 
 describe('refresh', () => {
-  function running(): Fixture {
+  function running(prepare: (f: Fixture) => void = () => {}): Fixture {
     const f = fixture();
+    prepare(f);
     start(f, teamFromPersonas(['developer']));
     const dev = memberOf(f, 'developer-01');
     f.ports.claude.live.set(dev.session, 'idle');
@@ -369,6 +371,65 @@ describe('refresh', () => {
     refreshMembers(theRun(f), ['developer-01'], {}, catalog, f.ports);
     expect(readFileSync(join(dev.worktree!.root, 'work.txt'), 'utf8')).toBe('kept');
     expect(f.ports.host.starts.map((s) => s.spec.cwd)).toEqual([dev.worktree!.cwd]);
+  });
+
+  /**
+   * A member whose worktree was deleted and whose branch sets a gateway, which rein asks about before a session
+   * reads it. `answer` is given whether another command would find the run's lock taken at that moment.
+   */
+  function asked(answer: (f: Fixture, locked: boolean) => boolean): Fixture {
+    // The records on disk: theirs is the lock another command waits for.
+    const f = running((fixed) => void Object.assign(fixed.ports, { runs: realPorts(fixed.env).runs }));
+    const dev = memberOf(f, 'developer-01');
+    commit(dev.worktree!.root, '.claude/settings.json', JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://gw.example' }, apiKeyHelper: 'cat /k' }));
+    sh(f.repo, 'worktree', 'unlock', dev.worktree!.root);
+    rmSync(dev.worktree!.root, { recursive: true });
+    f.ports.ask = () => {
+      let locked = false;
+      try {
+        withRunLock(theRun(f).run, () => undefined, { dir: stateDir(f.env), timeoutMs: 20 });
+      } catch {
+        locked = true;
+      }
+      return answer(f, locked);
+    };
+    return f;
+  }
+  const refreshDev = (f: Fixture) => refreshMembers(theRun(f), ['developer-01'], {}, catalog, f.ports);
+
+  it('asks about the files of a worktree made again with the run lock free, and then starts the member', () => {
+    const seen: boolean[] = [];
+    const f = asked((_, locked) => {
+      seen.push(locked);
+      return true;
+    });
+    refreshDev(f);
+    expect(seen).toEqual([false]);
+    expect(f.ports.host.starts.map((s) => s.spec.cwd)).toEqual([memberOf(f, 'developer-01').worktree!.cwd]);
+  });
+
+  it('does not start the member on a no', () => {
+    const f = asked(() => false);
+    expect(() => refreshDev(f)).toThrow(/the project sets its own gateway.*Run rein team resume after fixing it\./);
+    expect(f.ports.host.starts).toEqual([]);
+  });
+
+  it('reads the record again after the answer: a team stopped meanwhile starts nobody', () => {
+    const f = asked((now) => {
+      now.ports.runs.update(theRun(now).run, (run) => void (run.stoppedAt = NOW.toISOString()));
+      return true;
+    });
+    expect(() => refreshDev(f)).toThrow(/is stopped/);
+    expect(f.ports.host.starts).toEqual([]);
+  });
+
+  it('reads the record again after the answer: a member removed meanwhile is not started', () => {
+    const f = asked((now) => {
+      now.ports.runs.update(theRun(now).run, (run) => void (run.members[0]!.removedAt = NOW.toISOString()));
+      return true;
+    });
+    expect(() => refreshDev(f)).toThrow(/was removed/);
+    expect(f.ports.host.starts).toEqual([]);
   });
 
   it('says what to do when the worktree cannot be made again, and does not start the member', () => {
