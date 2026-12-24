@@ -8,8 +8,15 @@ import { spawnSync } from 'node:child_process';
 import { ended, timeLeft } from './deadline.js';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
-import { programPath } from './program-path.js';
+import { basename, delimiter, dirname, join, posix, resolve } from 'node:path';
+import { isFull, programPath } from './program-path.js';
+
+/**
+ * The platform this process really runs on, read from `node:path` (its `delimiter` is `;` only on Windows) rather than
+ * `process.platform`: a test may fake the latter, but `node:path` and `spawnSync` still split and resolve PATH by the
+ * real OS, so `pathNamedInFull` must agree with them.
+ */
+const OS_PLATFORM: NodeJS.Platform = delimiter === ';' ? 'win32' : 'linux';
 
 /** The user's home folder. */
 export function home(): string {
@@ -63,17 +70,51 @@ export interface GitResult {
 }
 
 /**
+ * The config that stops git running a program a repository names, prepended to every call: the open repository is
+ * untrusted (a team member's worktree, or a folder the user chose), and rein never wants its file-system monitor to run,
+ * nor to step into a submodule on its own. It leaves `core.hooksPath` alone: `git worktree add` keeps the user's
+ * post-checkout hook (ADR 0005), and where rein reads a member's own content it turns hooks off itself (`SWITCHED_OFF`
+ * in `team/worktree.ts` and `team/copy.ts`). It does not touch content filters (`filter.*`), which git-lfs and the user's
+ * own filters need. The last `-c` wins, so a caller that already passes these (ADR 0021/0023) is unchanged.
+ */
+export const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false'] as const;
+
+/**
+ * `path`, a `PATH` list, with only the folders named in full kept, in order: an empty entry and a relative one such as
+ * `.` are dropped, so a program git runs for a repository (a content filter, a diff or merge driver) named by a bare
+ * word resolves to an installation (git-lfs and the like), never to the folder git works in. On Windows a folder is
+ * read as `pathFolders` reads it — quotes may wrap one that holds `;` — and such a folder is kept quoted. git itself is
+ * still found: on Windows its folder is a full path and stays, elsewhere `programPath` resolves it to a full path.
+ */
+export function pathNamedInFull(path: string, platform: NodeJS.Platform = OS_PLATFORM): string {
+  if (platform === 'win32') {
+    const entries = path.match(/(?:"[^"]*"|[^;"])+/g) ?? [];
+    return entries
+      .map((entry) => entry.replaceAll('"', ''))
+      .filter(isFull)
+      .map((entry) => (entry.includes(';') ? `"${entry}"` : entry))
+      .join(';');
+  }
+  return path
+    .split(':')
+    .filter((entry) => entry !== '' && posix.isAbsolute(entry))
+    .join(':');
+}
+
+/**
  * Runs `git -C <cwd> <args>` with `input` on its standard input (and, with `timeout`, killed after that many milliseconds), in `env` less `GIT_REPOSITORY_ENV`:
- * git works on the repository of `cwd`, whatever rein inherited. `index` is the index file it works on in place of the
- * repository's.
+ * git works on the repository of `cwd`, whatever rein inherited. It runs no file-system monitor and does not step into a submodule on its own (`GIT_NO_PROGRAMS`), and no program named by a bare
+ * word comes from the folder it works in (`pathNamedInFull`). `index` is the index file it works on in place of the repository's.
  */
 export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number; index?: string } = {}): GitResult {
   const env = { ...(opts.env ?? process.env) };
   dropGitRepositoryEnv(env);
+  // Windows spells it `Path`, so the name is matched however it is written (as `pathFolders` does).
+  for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH' && env[key] !== undefined) env[key] = pathNamedInFull(env[key]);
   if (opts.index !== undefined) env.GIT_INDEX_FILE = opts.index;
   const program = programPath('git', env);
   if (program === undefined) return { ok: false, status: null, out: '', err: 'git was not found in a folder that PATH names in full' };
-  const run = spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout ?? timeLeft(), killSignal: 'SIGKILL' });
+  const run = spawnSync(program, [...GIT_NO_PROGRAMS, '-C', cwd, ...args], { encoding: 'utf8', env, input: opts.input, maxBuffer: 1 << 26, timeout: opts.timeout ?? timeLeft(), killSignal: 'SIGKILL' });
   ended(run.error);
   return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
 }

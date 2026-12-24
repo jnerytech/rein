@@ -11,7 +11,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { accessSync, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, statSync, type BigIntStats } from 'node:fs';
-import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
+import { basename, delimiter, dirname, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAX_BYTES = 64 * 1024;
@@ -139,6 +139,28 @@ function open(file: string): Opened {
   }
 }
 
+/** The same flags as `GIT_NO_PROGRAMS` in src/locations.ts (this file imports only `node:`): no file-system monitor, no submodule stepped into on its own. */
+const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false'];
+
+/** The platform this process really runs on, read from `node:path` as `OS_PLATFORM` in src/locations.ts is: a test may fake `process.platform`, but PATH is split and resolved by the real OS. */
+const OS_PLATFORM: NodeJS.Platform = delimiter === ';' ? 'win32' : 'linux';
+
+/** `pathNamedInFull` of src/locations.ts, repeated here (this file imports only `node:`): `path` with only the folders it names in full, so no program named by a bare word is resolved from the folder git works in. */
+export function pathNamedInFull(path: string, platform: NodeJS.Platform = OS_PLATFORM): string {
+  if (platform === 'win32') {
+    const entries = path.match(/(?:"[^"]*"|[^;"])+/g) ?? [];
+    return entries
+      .map((entry) => entry.replaceAll('"', ''))
+      .filter((entry) => /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/]+[^\\/])/.test(entry))
+      .map((entry) => (entry.includes(';') ? `"${entry}"` : entry))
+      .join(';');
+  }
+  return path
+    .split(':')
+    .filter((entry) => entry !== '' && posix.isAbsolute(entry))
+    .join(':');
+}
+
 /** `programPath('git', env)` of src/program-path.ts, repeated here: the `git` of a folder `PATH` names in full, never one of the project. */
 export function gitProgram(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string | undefined {
   const runs = (file: string): boolean => {
@@ -175,11 +197,12 @@ function gitProblem(file: string, env: NodeJS.ProcessEnv): string | undefined {
   if (!hasGitDir(dir)) return undefined;
   const clean = { ...env };
   for (const name of GIT_REPOSITORY_ENV) delete clean[name];
+  for (const key of Object.keys(clean)) if (key.toUpperCase() === 'PATH' && clean[key] !== undefined) clean[key] = pathNamedInFull(clean[key]);
   const unknown = `git cannot say whether ${file} is tracked, so no key is given.`;
   const git = gitProgram(clean);
   if (git === undefined) return unknown;
   const ask = (...args: string[]) => {
-    const run = spawnSync(git, ['-C', dir, ...args], { encoding: 'utf8', env: clean, timeout: GIT_TIMEOUT_MS });
+    const run = spawnSync(git, [...GIT_NO_PROGRAMS, '-C', dir, ...args], { encoding: 'utf8', env: clean, timeout: GIT_TIMEOUT_MS });
     return { status: run.status, out: run.stdout ?? '' };
   };
   const tracked = `${file} is now tracked by git, so no key is given.`;
