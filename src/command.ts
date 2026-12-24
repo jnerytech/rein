@@ -243,7 +243,7 @@ function isJson(text: string): boolean {
 /** The same JSON with no backslash before a quote, which PowerShell 7 counts another way than Windows PowerShell. */
 function quoteSafeJson(arg: string): string {
   if (!isJson(arg)) return arg;
-  return arg.replace(/\\(.)(?=("?))/g, (escape, char: string, quote: string) => (char === '"' ? '\\u0022' : char === '\\' && quote ? '\\u005c' : escape));
+  return arg.replaceAll(/\\(.)(?=("?))/g, (escape, char: string, quote: string) => (char === '"' ? '\\u0022' : char === '\\' && quote ? '\\u005c' : escape));
 }
 
 /**
@@ -255,7 +255,7 @@ function powershellArg(arg: string): string {
   if (/^-{0,2}[A-Za-z0-9][A-Za-z0-9_-]*$/.test(arg)) return arg;
   if (!needsOwnQuotes(arg)) return psString(arg);
   const inner = quoteSafeJson(arg)
-    .replace(/(\\*)"/g, '$1$1""')
+    .replaceAll(/(\\*)"/g, '$1$1""')
     .replace(/\\+$/, '$&$&');
   return psString(`"${inner}"`);
 }

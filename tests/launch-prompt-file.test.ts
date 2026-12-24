@@ -9,6 +9,7 @@ import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { tmpDir } from './fakes/tmp.js';
 import { fakeProgram } from './fakes/program.js';
+import { terminalShell } from '../src/command.js';
 
 // ADR 0003, section 5: a command line of Windows holds 32,767 characters, so the system prompt goes to claude in a file of mode 600
 // that lives as long as the session.
@@ -158,11 +159,13 @@ describe('the system prompt file of a session', () => {
       process.argv = ['node', 'rein', '--developer', '--print-cmd'];
       // Importing the command line runs it.
       await import('../src/cli.js');
-      // With claude installed, the line starts with its program by its full path.
-      await vi.waitFor(() => expect(printed.at(-1)).toMatch(/^(claude|['"]?\/.*\/claude['"]?|['"]?[A-Za-z]:\\.*claude\.exe['"]?) /), { timeout: 10_000 });
+      // With claude installed, the line starts with its program by its full path; PowerShell calls a quoted one with `&`.
+      const powershell = terminalShell() === 'powershell';
+      const program = powershell ? /^(& \{ \$PSNativeCommandArgumentPassing = 'Legacy'; )?(claude|& '.*claude(\.exe)?') / : /^(claude|['"]?\/.*\/claude['"]?) /;
+      await vi.waitFor(() => expect(printed.at(-1)).toMatch(program), { timeout: 10_000 });
 
       const lines = printed.join('\n').split('\n');
-      expect(lines.at(-1)).toContain(' --append-system-prompt-file <system prompt> ');
+      expect(lines.at(-1)).toContain(powershell ? " --append-system-prompt-file '<system prompt>' " : ' --append-system-prompt-file <system prompt> ');
       expect(lines.at(-1)!.length).toBeLessThan(2_000);
       expect(lines.filter((line) => line === '#   - Say "não" to %PATH% and $HOME, then \\ go on.')).toHaveLength(1000);
       expect(lines.filter((line) => !line.startsWith('#'))).toEqual([lines.at(-1)]);
