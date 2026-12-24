@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { pathNamedInFull, runGit } from '../src/locations.js';
+import { GIT_NO_PROGRAMS, pathNamedInFull, runGit } from '../src/locations.js';
 import { pathNamedInFull as envKeyPathNamedInFull, readProfileKey } from '../src/hooks/env-key.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -71,6 +71,37 @@ describe('the git of the profile-key hook', () => {
   });
 });
 
+describe('what git is given by the hardened call sites', () => {
+  /** A repository, and a `git` first on PATH that only writes down what each call of it was given. */
+  function recorded() {
+    const r = repo();
+    const log = join(r.base, 'calls');
+    const folder = join(r.base, 'bin');
+    mkdirSync(folder);
+    write(join(folder, 'git'), `#!/bin/sh\necho "$*" >> ${JSON.stringify(log)}\nexit 1\n`);
+    chmodSync(join(folder, 'git'), 0o755);
+    const env = { ...GIT_ENV, PATH: `${folder}${delimiter}${GIT_ENV.PATH ?? ''}` };
+    return { ...r, env, calls: () => readFileSync(log, 'utf8').trim().split('\n') };
+  }
+  const first = `${GIT_NO_PROGRAMS.join(' ')} -C `;
+
+  it.skipIf(!POSIX_MODES)('runGit starts it with GIT_NO_PROGRAMS', () => {
+    const r = recorded();
+    runGit(r.dir, ['status'], { env: r.env });
+    expect(r.calls()).toEqual([`${first}${r.dir} status`]);
+  });
+
+  it.skipIf(!POSIX_MODES)('the profile-key hook starts each of its calls with the same', () => {
+    const r = recorded();
+    const file = join(r.dir, '.env');
+    write(file, 'REIN_GATEWAY_URL=https://gw.example\nREIN_GATEWAY_KEY=not-a-key\n');
+    chmodSync(file, 0o600);
+    readProfileKey([file], 'https://gw.example', 'env', r.env);
+    expect(r.calls().length).toBeGreaterThan(1);
+    for (const call of r.calls()) expect(call.startsWith(first), call).toBe(true);
+  });
+});
+
 describe("the profile-key hook's own copy of pathNamedInFull stays equal to the one in locations", () => {
   const cases = [
     ['/usr/bin:.:/bin::rel:/opt/x', 'linux'],
@@ -108,9 +139,11 @@ describe('only the hardened call sites start git, and they pass GIT_NO_PROGRAMS'
     expect(offenders).toEqual([]);
   });
 
-  it('each hardened site passes GIT_NO_PROGRAMS to git', () => {
+  it('every git call of a hardened site starts with GIT_NO_PROGRAMS', () => {
     for (const rel of allowed) {
-      expect(readFileSync(join(srcDir, rel), 'utf8')).toContain('GIT_NO_PROGRAMS');
+      const calls = readFileSync(join(srcDir, rel), 'utf8').match(/\bspawnSync\(.*/g) ?? [];
+      expect(calls, rel).not.toEqual([]);
+      for (const call of calls) expect(call, rel).toMatch(/^spawnSync\(\w+, \[\.\.\.GIT_NO_PROGRAMS, /);
     }
   });
 });
