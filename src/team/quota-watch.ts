@@ -17,7 +17,19 @@ import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, writeFlag } f
 import { activeMembers, hostOf, type TeamRun } from './registry.js';
 import { memberHost } from './ports.js';
 import { tmuxProgram } from './tmux.js';
-import { latestReset, resumeVerdict, reviveMembers } from './quota-resume.js';
+import { latestReset, resumeVerdict } from './quota-verdict.js';
+
+/** Brings back the members whose session is closed (`reviveMembers`, in `quota-resume.ts`). */
+type Revive = (runId: string, ports: TeamPorts, tell: (message: string) => void) => void;
+
+// Given by `launch.ts`, not imported: it starts sessions, and starting the lead's installs this watcher.
+let revive: Revive = () => {
+  throw new Error('The automatic resume was not given to the quota watcher.');
+};
+
+export function reviveWith(given: Revive): void {
+  revive = given;
+}
 
 /** The same failure is told again after this long, if it lasts. */
 export const WARN_AGAIN_MS = 10 * 60_000;
@@ -311,7 +323,7 @@ export function quotaTick(
       if (text && target) display(target, text);
     }
     // The lead's process brings back the members whose session was closed; a member's cannot.
-    if (who === 'lead' && notices.some((n) => n.kind === 'resumed')) reviveMembers(runId, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));
+    if (who === 'lead' && notices.some((n) => n.kind === 'resumed')) revive(runId, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));
     return 'on';
   } catch (err) {
     warn(`rein: quota watcher: ${plain((err as Error).message)}`);
