@@ -215,16 +215,18 @@ export function quotaTick(
           return { state, notices: [{ kind: 'resumed', state }] };
         }
       }
-      const level = quotaLevel(wasQuota, meters, now, freed ? undefined : was, climb);
+      // What still holds: nothing of a stretch that ended, so a level reached again is timed from now.
+      const held = freed ? undefined : was;
+      const level = quotaLevel(wasQuota, meters, now, held, climb);
       const members = activeMembers(current);
       const notWoken = notWokenNow(was).map(([name, entry]): [string, NotWoken] => [name, { ...entry }]);
-      const entering = !was || levelRank(was.level) < levelRank('checkpoint');
-      let since = was && was.level === level.level ? (was.since ?? now) : now;
+      const entering = !held || levelRank(held.level) < levelRank('checkpoint');
+      let since = held && held.level === level.level ? (held.since ?? now) : now;
       let idleAtStart: string[] | undefined;
       if (level.level === 'checkpoint') {
         // Checkpoint and checkpointed are one stretch: the members save, and the team is `checkpointed` once every one has.
-        since = !entering && was ? (was.since ?? now) : now;
-        idleAtStart = entering ? members.filter((m) => live(m) === 'idle').map((m) => m.name) : was?.idleAtStart;
+        since = !entering && held ? (held.since ?? now) : now;
+        idleAtStart = entering ? members.filter((m) => live(m) === 'idle').map((m) => m.name) : held?.idleAtStart;
         const saved = (m: { name: string; session: string }): boolean =>
           idleAtStart?.includes(m.name) === true || (live(m) === 'idle' && (readCheckpoint(runId, ports.env, m.name)?.at ?? 0) > since);
         if (was?.level === 'checkpointed' || members.every(saved)) level.level = 'checkpointed';

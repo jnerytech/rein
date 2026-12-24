@@ -332,6 +332,22 @@ describe('a team the user stopped', () => {
     expect(t.shown.slice(before).filter((s) => /resume \d|started the members|will resume/.test(s))).toEqual([]);
   });
 
+  it('frees the lead again at the next reset, when it was still at the stop level after the first', () => {
+    // Stopped by the quota two hours before the reset, then by the user.
+    const t = stoppedBy('5h', 2);
+    stopRun(t.run(), t.ports);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 79, t.resetsAt + 5 * HOUR);
+    t.tick();
+    // A stretch of its own: the wait for the next reset is counted from now, not from the stop before.
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped', since: t.resetsAt + 1000 });
+    t.at(t.resetsAt + 5 * HOUR + 1000);
+    t.meter('5h', 1, t.resetsAt + 10 * HOUR);
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'ok' });
+    expect(t.run().quotaState?.blocked).toBeUndefined();
+  });
+
   it('is not brought back by a revive that was decided before the stop', () => {
     const t = stoppedByUser();
     expect(reviveMembers(RUN, t.ports, () => {})).toEqual([]);
