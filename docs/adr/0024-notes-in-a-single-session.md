@@ -2,7 +2,7 @@
 id: "0024"
 title: "A single session reads and writes the project's notes, and has a short /pause"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-23
 related: ["0004", "0018", "0022", "0023"]
 supersedes: []
@@ -102,6 +102,8 @@ The team's flow and its `/pause`; `write_note` for a team; the folder, the forma
 - **One-way doors:** none that is hard. The command's name goes in prompts once 0.54.0 is out.
 
 ## Implementation plan
+
+**On 2026-12-23** the change of the command's name is done, and in 0.54.0. Steps 1 to 4 are not in `main` yet.
 
 **Before 0.54.0,** as part of the task that polishes `/pause`: `rein team note` becomes `rein note` in the code, the prompts, the lead's persona and the guide. In a session with no team it still refuses. So no release ever has the old name.
 

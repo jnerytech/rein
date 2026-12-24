@@ -2,7 +2,7 @@
 id: "0025"
 title: "The basic path of rein, and what is advanced"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-23
 related: ["0018", "0020", "0021", "0022", "0023", "0024"]
 supersedes: []
@@ -116,6 +116,8 @@ Nothing of this asks a question or stops a team. The noise is in texts, and the 
 - No one-way door: each part can be undone alone.
 
 ## Implementation plan
+
+**On 2026-12-23 the three steps are done** (merged in 9f4386b). What is left comes with step 1f of ADR 0021: the page on members on opencode with its line in the README, `rein opencode` in the help, and the line that `rein team add --program` prints.
 
 After 0.54.0, each step alone:
 

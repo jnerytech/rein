@@ -2,7 +2,7 @@
 id: "0021"
 title: "opencode as a team member: rein runs its server, carries its messages and reports its state"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-23
 related: ["0001", "0002", "0004", "0005", "0006", "0012", "0013", "0014", "0018", "0019", "0020"]
 supersedes: []

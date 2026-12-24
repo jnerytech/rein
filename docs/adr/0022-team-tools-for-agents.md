@@ -4,7 +4,7 @@ title: "Agents talk to their team through rein's own tools"
 status: accepted
 implementation: partial
 date: 2026-12-23
-related: ["0004", "0011", "0020", "0021"]
+related: ["0004", "0011", "0020", "0021", "0025"]
 supersedes: []
 superseded-by: null
 refs: ["src/mcp/tools.ts", "src/mcp/server.ts", "src/team/tell.ts", "src/team/mail.ts", "src/command.ts", "https://modelcontextprotocol.io/specification/2026-07-28"]
@@ -59,7 +59,7 @@ Not tried: the server inside the isolation of ADR 0021, and a real model of open
 
 | Session | `send_message` | `team_status` | `read_board` | Which team |
 |---|---|---|---|---|
-| lead, Claude member | yes | yes | yes | its own. The tools have no `team` argument |
+| lead, Claude member | yes, where another program is set up (ADR 0025, section 3) | yes | yes | its own. The tools have no `team` argument |
 | opencode member | yes | yes | yes | its own |
 | a session of the user outside a team, opened with `rein` | yes, with `team` | yes, with `team` | yes, with `team` | the teams of its project. `list_teams` too |
 
@@ -129,7 +129,7 @@ Not tried: the server inside the isolation of ADR 0021, and a real model of open
 
 ## Implementation plan
 
-Nothing here delays ADR 0021. Each step ships alone. **On 2026-12-23 step 1 is done** (merged in b354a9b); steps 2 to 4 are not started.
+Nothing here delays ADR 0021. Each step ships alone. **On 2026-12-23 step 1 is done** (merged in b354a9b); steps 2 to 4 are not started. Step 3 waits until the user asks for it (ADR 0025, section 4).
 
 1. **Sessions of the team on Claude Code.** `send_message`, the small server, `--mcp-config` in the sessions, and one line in the prompts. Small. Done.
    *Verify:* a text with `$(…)`, quotes and `</team-message>` arrives as written; a field for the sender is refused; another team's name reaches nothing; the user's own servers still work; no permission is asked.
