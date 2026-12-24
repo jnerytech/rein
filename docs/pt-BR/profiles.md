@@ -172,6 +172,7 @@ rein team --members developer,reviewer --profile empresa-a --profiles reviewer=e
 rein team add developer --profile empresa-b
 ```
 
+- **Uma equipe sem perfil** usa a conta da [pasta do Claude Code dela](usage.md#a-conta-de-uma-equipe). Um gateway definido no `settings.json` dessa pasta exige um `apiKeyHelper` ali, que dá a chave: então nem um login no claude.ai nem um provedor de nuvem ligado ali conta.
 - **O perfil da equipe** vem da ordem acima (`--profile`, o salvo, os arquivos).
 - **O perfil de um membro** é o primeiro de: `rein team add <persona> --profile <nome>`; `--profiles <persona|membro>=<nome>,...` no começo (o nome de um membro vale mais que o de uma persona); o perfil da equipe.
 - **Um membro nunca muda de perfil.** Para mudar, remova o membro e adicione outro. Assim o código de cada sessão vai para uma conta só.
@@ -180,7 +181,7 @@ rein team add developer --profile empresa-b
 - **Uma equipe retomada mantém as contas.** Em `resume`, `refresh` e `add`, o rein lê os arquivos de novo e compara o nome e o endereço de cada perfil. Se o endereço mudou, ele para, e num terminal pergunta uma vez se é o mesmo gateway num endereço novo, mostrando o endereço inteiro e dizendo que a chave vai para lá. Se o perfil ou a chave sumiu, ele para e nomeia o arquivo. Uma equipe que começou sem perfil nunca pega o que os arquivos têm agora.
 - **Um perfil `openai` funciona numa equipe.** Cada processo sobe o seu próprio tradutor, veja [acima](#use-um-gateway-que-fala-a-api-da-openai).
 - **As ideias de nome seguem o perfil.** O menu pede nomes de equipe ao Claude (haiku). Com um perfil, o pedido vai para o gateway e a chave dele, nunca para a sua conta, e só quando o perfil nomeia um modelo. Se o gateway recusar, ou a pergunta de primeiro uso do perfil ainda estiver por vir, o rein oferece as ideias dele.
-- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`claude.ai`, `gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo.
+- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo. Um login no claude.ai não é nomeado, e a coluna fica de fora enquanto todas as sessões estão nele.
 
 Uma execução de equipe com perfis tem um registro de versão 5 ou maior. Um rein anterior à versão 5 não consegue retomá-la.
 

@@ -172,6 +172,7 @@ rein team --members developer,reviewer --profile empresa-a --profiles reviewer=e
 rein team add developer --profile empresa-b
 ```
 
+- **A team without a profile** uses the account of [its Claude Code folder](usage.md#a-teams-account). A gateway set in that folder's `settings.json` needs an `apiKeyHelper` there, which gives the key: then neither a claude.ai login nor a cloud provider switched on there counts.
 - **The team's profile** comes from the order above (`--profile`, the saved one, the files).
 - **A member's profile** is the first of: `rein team add <persona> --profile <name>`; `--profiles <persona|member>=<name>,...` at the start (a member name wins over a persona name); the team's profile.
 - **A member never changes profile.** To change it, remove the member and add another. Each session's code then goes to one account only.
@@ -180,7 +181,7 @@ rein team add developer --profile empresa-b
 - **A resumed team keeps its accounts.** At `resume`, `refresh` and `add`, rein reads the files again and compares each profile's name and address. If the address changed, it stops, and in a terminal asks once whether it is the same gateway at a new address, showing the whole address and saying the key will go there. If the profile or its key is gone, it stops and names the file. A team that started without a profile never takes the one the files have now.
 - **A profile with `openai` works in a team.** Each process starts its own translator, see [above](#use-a-gateway-that-speaks-the-openai-api).
 - **The name ideas follow the profile.** The menu asks Claude (haiku) for team names. With a profile, the question goes to its gateway and key, never to your own account, and only when the profile names a model. If the gateway refuses it, or the profile's first-use question is still to come, rein offers its own ideas.
-- **See who uses what.** `rein team status` and `rein team list` print the team's profile with its host, and the [hub](hub.md) shows an account column with each session's profile; a session with no profile shows its login instead (`claude.ai`, `gateway <host>`, `Anthropic API key`), and a solo session shows it beside the model.
+- **See who uses what.** `rein team status` and `rein team list` print the team's profile with its host, and the [hub](hub.md) shows an account column with each session's profile; a session with no profile shows its login instead (`gateway <host>`, `Anthropic API key`), and a solo session shows it beside the model. A claude.ai login is not named, and the column is left out while every session is on it.
 
 A team run with profiles has a record of version 5 or later. A rein older than version 5 cannot resume it.
 

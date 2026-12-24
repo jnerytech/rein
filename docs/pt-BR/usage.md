@@ -167,12 +167,11 @@ para uma equipe.
 
 A pasta precisa ter a conta inteira, ou o rein para antes de abrir qualquer coisa e diz o que falta:
 
-- um gateway no `settings.json` dela exige um `apiKeyHelper` ali, que dá a chave;
-- sem gateway, ela exige um `apiKeyHelper`, um `CLAUDE_CODE_OAUTH_TOKEN` no `env` desse arquivo ou um login no
+- para o endereço da própria Anthropic, ela exige um `apiKeyHelper`, um `CLAUDE_CODE_OAUTH_TOKEN` no `env` desse arquivo ou um login no
   claude.ai (abra o `claude` com essa pasta e use `/login`);
 - um provedor de nuvem ligado nesse `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
-  `_ANTHROPIC_GOOGLE_CLOUD` ou `_MANTLE`, com `1`, `true`, `yes` ou `on`), sem gateway, é usado como está, e o rein não
-  o confere. Com gateway, só o `apiKeyHelper` conta;
+  `_ANTHROPIC_GOOGLE_CLOUD` ou `_MANTLE`, com `1`, `true`, `yes` ou `on`), é usado como está, e o rein não
+  o confere;
 - qualquer outro `CLAUDE_CODE_USE_*` ligado nesse `env` (`CLAUDE_CODE_USE_GATEWAY`, por exemplo) faz o rein parar, e a
   mensagem o nomeia: o rein não sabe o que ele muda na conta. Tire-o, ou ponha `0`. Os poucos que não mudam a conta
   (`_CCR_V2`, `_COWORK_PLUGINS`, `_NATIVE_FILE_SEARCH`, `_POWERSHELL_TOOL`) não têm problema.
@@ -191,7 +190,7 @@ o da partida da sessão: abra a sessão de novo. Mudar só a chave não derruba 
 
 **Uma conta que o seu terminal exporta.** Se o terminal exporta um endereço ou uma credencial que o `settings.json` da
 pasta não define (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK`…), a equipe não os usa. O rein
-pergunta uma vez, com **não** como padrão, dizendo a pasta, a conta dela (o host do gateway ou o claude.ai) e as
+pergunta uma vez, com **não** como padrão, dizendo a pasta, a conta dela (o host para onde ela envia, ou o claude.ai) e as
 variáveis que ele ignora, nunca os valores. Um sim fica no `project.json` privado do projeto, para aquela pasta, aquele
 host e aquela origem da credencial, e vale também quando uma variável tem outro valor ou quando há uma variável a
 menos. O rein pergunta de novo quando aparece uma variável nova, ou a pasta, o host ou a origem mudam. Depois de um
@@ -227,11 +226,11 @@ dentro de uma sessão do Claude Code para por um proxy ou certificado que a past
 abre de dentro de uma sessão não guarda nenhuma dessas variáveis.
 
 **O que uma equipe perde.** Uma equipe não usa o `--settings` que você passa, uma chave ou um endereço do terminal, uma
-conta diferente para um membro, nem o gateway próprio de um projeto. Para ter outra conta numa equipe, abra-a de um
+conta diferente para um membro, nem um endereço do projeto. Para ter outra conta numa equipe, abra-a de um
 terminal cujo `CLAUDE_CONFIG_DIR` aponte para uma pasta com essa conta.
 
 **Antes de trocar a conta de uma pasta** (o endereço, a chave ou um `/login`), feche as sessões que a usam, as das
-equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao gateway antigo, e um
+equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao endereço antigo, e um
 `/login` em outra conta muda as sessões abertas também.
 
 **O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de cima, e outra conta claude.ai logada na

@@ -167,12 +167,11 @@ provider). A `--settings` you pass is not used by a team.
 
 The folder has to hold the whole account, or rein stops before it starts anything and says what is missing:
 
-- a gateway in its `settings.json` needs an `apiKeyHelper` there, which gives the key;
-- without a gateway, it needs an `apiKeyHelper`, a `CLAUDE_CODE_OAUTH_TOKEN` in the `env` of that file, or a
+- for Anthropic's own address, it needs an `apiKeyHelper`, a `CLAUDE_CODE_OAUTH_TOKEN` in the `env` of that file, or a
   claude.ai login (open `claude` with that folder and use `/login`);
 - a cloud provider switched on in that `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
-  `_ANTHROPIC_GOOGLE_CLOUD` or `_MANTLE`, set to `1`, `true`, `yes` or `on`), without a gateway, is used as it is, and
-  rein does not check it. With a gateway, only the `apiKeyHelper` counts;
+  `_ANTHROPIC_GOOGLE_CLOUD` or `_MANTLE`, set to `1`, `true`, `yes` or `on`) is used as it is, and
+  rein does not check it;
 - any other `CLAUDE_CODE_USE_*` switched on in that `env` (`CLAUDE_CODE_USE_GATEWAY`, for one) stops rein, and the
   message names it: rein does not know what it changes in the account. Take it out, or set it to `0`. The few that do
   not change the account (`_CCR_V2`, `_COWORK_PLUGINS`, `_NATIVE_FILE_SEARCH`, `_POWERSHELL_TOOL`) are fine.
@@ -191,7 +190,7 @@ the one the session started with: open the session again. Changing only the key 
 
 **An account your terminal exports.** If your terminal exports an address or a credential that the folder's
 `settings.json` does not set (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK`…), the team does
-not use it. rein asks once, with **no** as the default, naming the folder, its account (the gateway's host or
+not use it. rein asks once, with **no** as the default, naming the folder, its account (the host it sends to, or
 claude.ai) and the variables it ignores, never their values. A yes is kept in the project's private `project.json`,
 for that folder, host and source of the credential, and holds also when a variable has another value or when there
 is one variable less. rein asks again when a new variable appears, or the folder, the host or the source changes.
@@ -228,11 +227,11 @@ a terminal. A new team started inside a Claude Code session stops for a proxy or
 set. A tmux server that rein opens from inside a session holds none of these variables.
 
 **What a team loses.** A team does not use the `--settings` you pass, a key or address of your terminal, a different
-account for one member, or a project's own gateway. To have another account for a team, start it from a terminal whose
+account for one member, or an address of the project's. To have another account for a team, start it from a terminal whose
 `CLAUDE_CONFIG_DIR` points to a folder with that account.
 
 **Before you change the account of a folder** (its address, its key or a `/login`), close the sessions that use it,
-those of teams too. If the key changes before the address, an open session sends the new key to the old gateway, and a
+those of teams too. If the key changes before the address, an open session sends the new key to the old address, and a
 `/login` to another account changes the open sessions too.
 
 **What this does not cover** is the same as for a solo session, and the risks are the ones above, and another claude.ai
