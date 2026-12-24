@@ -10,6 +10,7 @@ Advanced: you do not need this page to use a team.
 - [Add a member](#add-a-member)
 - [What the provider receives](#what-the-provider-receives)
 - [What the member can and cannot do](#what-the-member-can-and-cannot-do)
+- [Its network](#its-network)
 - [Working with it](#working-with-it)
 - [Limits](#limits)
 
@@ -57,16 +58,11 @@ opencode's format. That folder takes providers only.
 ## What the member can and cannot do
 
 **On Linux and WSL the member runs where your logins cannot be seen,** so it cannot push or publish with your
-logins.
+logins. This needs `ip` (from iproute2) and `perl`, on an x86-64 or ARM 64 processor.
 
-- It can still read a password that is inside the project, a `.env` included, and send it over the network,
-  which stays open for the model.
-- **It reaches the internet, but not this computer or your local network.** A program that ignores the proxy
-  settings has no network. To let it use one address, such as a test database, run
-  `rein opencode allow 127.0.0.1:5432` in a terminal outside any session. It counts from the member's next
-  start. A local model needs no such step: your yes to the provider opens its address.
-- **An address that you open answers the member as it answers you.** In a database with no password it can
-  read, change and delete.
+- It can still read a password that is inside the project, a `.env` included, and send it anywhere on the
+  internet.
+- It reaches the internet, but not this computer or your local network: see [its network](#its-network).
 - It can read one login of yours: the one you typed into opencode for this project, which opencode needs.
 - rein treats only the known publishing files of npm, Yarn, Python and Rust.
 - It has no Docker, no `sudo`, and no private repository or package.
@@ -84,6 +80,48 @@ member read its branch before anybody installs, builds or tests it.
 
 **It never pushes, tags, publishes, releases or merges.** A `devops` on opencode builds and runs checks: keep
 a Claude member, or yourself, to integrate.
+
+## Its network
+
+On Linux and WSL the member has a network of its own, with one way out: a proxy of rein's.
+
+- **It reaches the whole internet**, on any port. What follows protects your computer and your local network,
+  not the content of the project.
+- **This computer and your local network are refused:** your router and your other machines too.
+- **Only programs that use an HTTP proxy get out.** rein sets it for the member: `git` over HTTPS and `npm`
+  use it, `ssh` does not. If you have a proxy of your own, rein's goes through it. rein does not start a member
+  when the address of your proxy holds a login.
+
+To let the members use one address, such as a test database, run this in the project, in a terminal outside
+any session:
+
+```sh
+rein opencode allow 127.0.0.1:5432             # asks, then opens this host and port
+rein opencode allow                            # lists what is open
+rein opencode allow --remove 127.0.0.1:5432    # closes it
+```
+
+- **What it opens:** one host and one port. There are no ranges and no `*`. Write a service of this computer as
+  `127.0.0.1:<port>` or `localhost:<port>`: any program of the member reaches it, a database driver too. An
+  address elsewhere on your network is reached only over HTTP and HTTPS, or by programs that tunnel through the
+  proxy. The member has to use the name or address that you wrote.
+- **For whom:** every opencode member of this project, on any provider. Your Claude members are not affected. The
+  list is kept in your own state folder, so a project that you download cannot open anything.
+- **A model on your computer or network** needs no `allow`: your yes to its provider opens that provider's
+  address, to the members on that provider only.
+- **When it counts:** for members added after you run it. A running member keeps what it had, also after
+  `--remove`. An opencode member is not started again, so to change what one reaches, run
+  `rein team remove <name>` and add a new one.
+
+What it does not protect:
+
+- **An address that you open answers the member as it answers you.** In a database with no password it can
+  read, change and delete.
+- **A name that you open is followed wherever it points,** to this computer or your network too. Open only names
+  that you trust.
+- Link-local and cloud metadata addresses, such as `169.254.169.254`, are never opened.
+- Without the isolation (macOS, native Windows, or a Linux that does not allow it) there is no separate network:
+  the member reaches what you reach, and `allow` changes nothing.
 
 ## Working with it
 

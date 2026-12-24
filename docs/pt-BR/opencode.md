@@ -10,6 +10,7 @@ Avançado: você não precisa desta página para usar uma equipe.
 - [Adicionar um membro](#adicionar-um-membro)
 - [O que o provedor recebe](#o-que-o-provedor-recebe)
 - [O que o membro pode e não pode fazer](#o-que-o-membro-pode-e-não-pode-fazer)
+- [A rede dele](#a-rede-dele)
 - [Trabalhando com ele](#trabalhando-com-ele)
 - [Limites](#limites)
 
@@ -58,16 +59,11 @@ Um provedor que o opencode não conhece, como um modelo local, vai no `opencode.
 ## O que o membro pode e não pode fazer
 
 **No Linux e no WSL o membro roda onde os seus logins não aparecem,** então ele não consegue fazer push nem
-publicar com os seus logins.
+publicar com os seus logins. Isso precisa do `ip` (do iproute2) e do `perl`, num processador x86-64 ou ARM 64.
 
-- Ele ainda pode ler uma senha que esteja dentro do projeto, um `.env` incluído, e enviá-la pela rede, que
-  fica aberta para o modelo.
-- **Ele alcança a internet, mas não este computador nem a sua rede local.** Um programa que ignora as
-  configurações de proxy fica sem rede. Para liberar um endereço, como um banco de testes, rode
-  `rein opencode allow 127.0.0.1:5432` num terminal fora de qualquer sessão. Vale a partir do próximo início do
-  membro. Um modelo local não precisa disso: o seu sim ao provedor já libera o endereço dele.
-- **Um endereço que você libera responde ao membro como responde a você.** Num banco sem senha, ele pode ler,
-  mudar e apagar os dados.
+- Ele ainda pode ler uma senha que esteja dentro do projeto, um `.env` incluído, e enviá-la para qualquer
+  lugar da internet.
+- Ele alcança a internet, mas não este computador nem a sua rede local: veja [a rede dele](#a-rede-dele).
 - Ele pode ler um login seu: o que você digitou no opencode para este projeto, porque o opencode precisa dele.
 - O rein trata só os arquivos de publicação conhecidos de npm, Yarn, Python e Rust.
 - Ele não tem Docker, `sudo`, nem repositório ou pacote privado.
@@ -86,6 +82,48 @@ um membro Claude que leia o branch dele antes que alguém instale, compile ou te
 
 **Ele nunca faz push, tag, publicação, release nem merge.** Um `devops` no opencode compila e roda as
 checagens: deixe um membro Claude, ou você, para integrar.
+
+## A rede dele
+
+No Linux e no WSL o membro tem uma rede própria, com uma única saída: um proxy do rein.
+
+- **Ele alcança a internet inteira**, em qualquer porta. O que vem abaixo protege o seu computador e a sua rede
+  local, não o conteúdo do projeto.
+- **Este computador e a sua rede local são recusados:** o seu roteador e as suas outras máquinas também.
+- **Só saem os programas que usam um proxy HTTP.** O rein o define para o membro: o `git` por HTTPS e o `npm`
+  o usam, o `ssh` não. Se você tem um proxy seu, o do rein passa por ele. O rein não inicia um membro quando o
+  endereço do seu proxy contém um login.
+
+Para deixar os membros usarem um endereço, como um banco de testes, rode isto no projeto, num terminal fora de
+qualquer sessão:
+
+```sh
+rein opencode allow 127.0.0.1:5432             # pergunta e então abre este host e esta porta
+rein opencode allow                            # lista o que está aberto
+rein opencode allow --remove 127.0.0.1:5432    # fecha
+```
+
+- **O que ele abre:** um host e uma porta. Não há faixas nem `*`. Escreva um serviço deste computador como
+  `127.0.0.1:<porta>` ou `localhost:<porta>`: qualquer programa do membro o alcança, um driver de banco também.
+  Um endereço em outro lugar da sua rede só é alcançado por HTTP e HTTPS, ou por programas que abrem um túnel
+  pelo proxy. O membro precisa usar o nome ou o endereço que você escreveu.
+- **Para quem:** todos os membros opencode deste projeto, em qualquer provedor. Os seus membros Claude não mudam.
+  A lista fica na sua pasta de estado, então um projeto que você baixa não consegue abrir nada.
+- **Um modelo no seu computador ou na sua rede** não precisa de `allow`: o seu sim ao provedor dele libera o
+  endereço desse provedor, só para os membros que o usam.
+- **Quando vale:** para os membros adicionados depois que você roda o comando. Um membro em execução continua com
+  o que tinha, também depois do `--remove`. Um membro opencode não é iniciado de novo, então para mudar o que um
+  alcança, rode `rein team remove <name>` e adicione um novo.
+
+O que ele não protege:
+
+- **Um endereço que você libera responde ao membro como responde a você.** Num banco sem senha, ele pode ler,
+  mudar e apagar os dados.
+- **Um nome que você libera é seguido para onde apontar,** para este computador ou a sua rede também. Libere só
+  nomes em que você confia.
+- Endereços link-local e de metadados de nuvem, como `169.254.169.254`, nunca são abertos.
+- Sem o isolamento (macOS, Windows nativo ou um Linux que não o permite) não há rede separada: o membro alcança o
+  que você alcança, e o `allow` não muda nada.
 
 ## Trabalhando com ele
 
