@@ -5,12 +5,12 @@
  * rein writes there. Where the context and the ADRs go also depends on what this machine's user
  * chose to track (`projectStorage`, src/project.ts).
  */
-import { lstatSync, mkdirSync, unlinkSync } from 'node:fs';
+import { linkSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
 import { git, runGit } from './locations.js';
-import { readRegular, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
+import { readRegular, removeFile, tempPathOf, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
 export const STORAGE_MODES = ['external', 'repo'] as const;
@@ -330,14 +330,33 @@ export function trackedNotes(root: string): string[] {
   });
 }
 
-/** Writes `text` in `file` unless something is there: the user may have written it differently. */
-export function writeNew(file: string, text: string): boolean {
+/**
+ * Writes `text` in `file` unless something is there: the user may have written it differently. False then.
+ * The file appears with its text, by a hard link to a temporary file: another rein that reads a `.gitignore` while it
+ * is created and still empty takes it to let git in, and puts its files in another folder. A disk with no hard links
+ * gets the file written in place.
+ */
+export function writeNew(file: string, text: string, link: typeof linkSync = linkSync): boolean {
+  if (lstatSync(file, { throwIfNoEntry: false })) return false;
+  const tmp = tempPathOf(file);
   try {
-    writeNewFile(file, text);
+    writeNewFile(tmp, text);
+    try {
+      link(tmp, file);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') throw err;
+      writeNewFile(file, text);
+    }
     return true;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     return false;
+  } finally {
+    try {
+      removeFile(tmp);
+    } catch {
+      // Never made, or Windows still holds it: nothing reads what is left, and the file is written.
+    }
   }
 }
 

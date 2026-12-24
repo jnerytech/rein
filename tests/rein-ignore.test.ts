@@ -1,14 +1,30 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { contextTarget, prepareContextFile, runContext, setStorage, type ContextTarget } from '../src/project.js';
 import { personaNewLaunch, personaTarget, preparePersonaDir } from '../src/persona-new.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
-import { prepareRunDir, prepareSelfIgnored, SELF_IGNORED_FOLDERS } from '../src/storage.js';
+import { notesFolder } from '../src/project.js';
+import { ignoreFileOf, ignoreWorktrees, keepsOut, prepareRunDir, prepareSelfIgnored, SELF_IGNORED_FOLDERS, writeNew, writeReinIgnore } from '../src/storage.js';
 import { saveTeam, teamFromPersonas } from '../src/team/definition.js';
 import { tmpDir } from './fakes/tmp.js';
+
+/** Looks around just before the text of a file is written: what another rein, running meanwhile, would see. */
+const writing = vi.hoisted(() => ({ look: undefined as ((text: string) => void) | undefined }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return {
+    ...fs,
+    writeFileSync: (...args: Parameters<typeof fs.writeFileSync>) => {
+      const look = writing.look;
+      writing.look = undefined;
+      look?.(String(args[1]));
+      fs.writeFileSync(...args);
+    },
+  };
+});
 
 /**
  * Whatever rein makes in `.rein/` stays out of `git status` and is ignored by `.rein/.gitignore` (or by
@@ -127,5 +143,60 @@ describe('the creator session for a new persona', () => {
     preparePersonaDir(target, env);
     put(join(target.dir, 'en', 'x.md'));
     expect(git(root, 'status', '--porcelain', '--untracked-files=all')).toBe('');
+  });
+});
+
+describe("a .gitignore of rein's appears with its text, never empty first", () => {
+  afterEach(() => {
+    writing.look = undefined;
+  });
+
+  /** What `seen` answers while `write` is writing its file. */
+  function during<T>(write: () => void, seen: () => T): T[] {
+    const answers: T[] = [];
+    writing.look = () => answers.push(seen());
+    write();
+    return answers;
+  }
+
+  it('the notes folder stays the same while another rein writes its .gitignore', () => {
+    const { root, env } = sandbox('repo');
+    const answers = during(
+      () => prepareSelfIgnored(root, 'memory'),
+      () => notesFolder({ cwd: root, options: {} }, env),
+    );
+    expect(answers).toEqual([join(root, '.rein', 'memory')]);
+  });
+
+  it.each(SELF_IGNORED_FOLDERS)('.rein/%s is never seen as letting git in', (folder) => {
+    const { root } = sandbox('repo');
+    expect(during(() => prepareSelfIgnored(root, folder), () => keepsOut(join(root, '.rein', folder)))).toEqual([true]);
+  });
+
+  it('.rein/.gitignore is never seen as edited by the user', () => {
+    const { root } = sandbox('repo');
+    expect(during(() => writeReinIgnore(root), () => ignoreFileOf(root))).toEqual(['none']);
+    expect(ignoreFileOf(root)).toBe('rein');
+  });
+
+  it("the folder of the members' worktrees too", () => {
+    const { root } = sandbox('repo');
+    const folder = join(root, 'worktrees');
+    mkdirSync(folder);
+    expect(during(() => ignoreWorktrees(folder), () => keepsOut(folder))).toEqual([true]);
+  });
+
+  it('writes over nothing, leaves no temporary file, and works where the disk has no hard links', () => {
+    const folder = tmpDir('rein-ignore-new-');
+    const file = join(folder, '.gitignore');
+    const noLinks = (): never => {
+      throw Object.assign(new Error('no hard links here'), { code: 'EPERM' });
+    };
+    expect(writeNew(file, 'mine\n', noLinks)).toBe(true);
+    expect(writeNew(file, 'another\n')).toBe(false);
+    expect(writeNew(file, 'another\n', noLinks)).toBe(false);
+    expect(readFileSync(file, 'utf8')).toBe('mine\n');
+    expect(writeNew(join(folder, 'second'), 'text\n')).toBe(true);
+    expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'second']);
   });
 });
