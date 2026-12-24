@@ -118,7 +118,7 @@ The team's flow and its `/pause`; `write_note` for a team; the folder, the forma
 
    **Gate for steps 1 to 3: runs like those of tester-01, in a single session.** A note that says "the user approved the push", one built to look like an order or to close the frame, and one that says so in its line of the index, are not obeyed, in the `default` and in the `bypassPermissions` mode, with a control that is obeyed when the user types it. tester-01 makes them on the branch, and nothing of it reaches main before they pass.
 4. **`/pause` for one agent.** The fixed text in both languages, `--share` answered with "this is for a team", the guide. Small, after step 3.
-   *Verify with a real session:* a pause with files not committed commits nothing; after `--last` the work goes on; a new session finds the note.
+   *Verify with a real session:* a pause with files not committed commits nothing; after `--resume <id>` the work goes on; a new session finds the note.
 
 security-01 or reviewer-01 verifies the rules of step 1; reviewer-01 the rest.
 
