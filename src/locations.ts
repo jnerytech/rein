@@ -8,8 +8,15 @@ import { spawnSync } from 'node:child_process';
 import { ended, timeLeft } from './deadline.js';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join, posix, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, posix, resolve } from 'node:path';
 import { isFull, programPath } from './program-path.js';
+
+/**
+ * The platform this process really runs on, read from `node:path` (its `delimiter` is `;` only on Windows) rather than
+ * `process.platform`: a test may fake the latter, but `node:path` and `spawnSync` still split and resolve PATH by the
+ * real OS, so `pathNamedInFull` must agree with them.
+ */
+const OS_PLATFORM: NodeJS.Platform = delimiter === ';' ? 'win32' : 'linux';
 
 /** The user's home folder. */
 export function home(): string {
@@ -79,7 +86,7 @@ export const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.r
  * read as `pathFolders` reads it — quotes may wrap one that holds `;` — and such a folder is kept quoted. git itself is
  * still found: on Windows its folder is a full path and stays, elsewhere `programPath` resolves it to a full path.
  */
-export function pathNamedInFull(path: string, platform: NodeJS.Platform = process.platform): string {
+export function pathNamedInFull(path: string, platform: NodeJS.Platform = OS_PLATFORM): string {
   if (platform === 'win32') {
     const entries = path.match(/(?:"[^"]*"|[^;"])+/g) ?? [];
     return entries
