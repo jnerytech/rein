@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builtinPersonaDir, builtinPersonaNames, loadPersonas, matchLang, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, resolveVariant } from '../src/personas.js';
+import { builtinPersonaDir, builtinPersonaNames, loadPersonas, matchLang, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, RESERVED_PERSONA_NAMES, resolveVariant } from '../src/personas.js';
 import { findProjectRoot } from '../src/locations.js';
 import { readBlock } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
@@ -288,6 +288,16 @@ describe('persona names', () => {
     expect(catalog.refused).toContain(
       `${join(dir, 'en', 'Bad Name.md')}: "Bad Name" is not a persona name (lowercase letters, digits and hyphens, starting with a letter or digit); not loading it`,
     );
+  });
+
+  it('reserves the name of every option rein reads before a persona', () => {
+    const source = readFileSync(new URL('../src/args.ts', import.meta.url), 'utf8');
+    const options = [...new Set([...source.matchAll(/'--([a-z][a-z-]*)=?'/g)].map((match) => match[1]!))];
+    expect(options).toContain('print-cmd');
+    // `--only` and `--client` follow `rein mcp`, where no persona is read. `--profile` and `--no-env` are not reserved:
+    // a persona of either name loads, and its flag never reaches it.
+    const others = ['only', 'client', 'profile', 'no-env'];
+    expect(options.filter((option) => !RESERVED_PERSONA_NAMES.has(option) && !others.includes(option))).toEqual([]);
   });
 
   it('refuses the names of the flags rein reads or passes to claude, but not `lead`', () => {

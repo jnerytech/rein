@@ -2,7 +2,7 @@
 id: "0013"
 title: "A team's quota limit: measure it, stop at a checkpoint, resume when the window resets"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-15
 related: ["0001", "0002", "0004", "0005", "0010", "0012"]
 supersedes: []
