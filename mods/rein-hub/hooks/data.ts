@@ -37,15 +37,16 @@ export type Paths = {
 }
 
 /**
- * Where a run's data lives, from the environment, as rein resolves it. The hub cannot import rein's
- * `src/locations.ts`, so this repeats its rule for `reinStateDir`: `XDG_STATE_HOME` wins when set, else
- * `$HOME/.local/state`; the Claude folder follows `claudeConfigDir` in `src/claude-store.ts`. Change them together.
+ * Where a run's data lives: the two folders rein resolved and put in the lead's environment (`hubFolders` in
+ * `src/team/hub.ts`). Without them, from the environment as rein resolves them where HOME is set: `XDG_STATE_HOME`, else
+ * `$HOME/.local/state`, and `CLAUDE_CONFIG_DIR`, else `$HOME/.claude`. Windows sets no HOME.
  */
 export async function resolvePaths($: EngineInterface): Promise<Paths> {
+  const teams = await $.env.get('REIN_HUB_TEAMS_DIR')
+  const claude = await $.env.get('REIN_HUB_CLAUDE_DIR')
   const home = (await $.env.get('HOME')) ?? ''
   const stateHome = (await $.env.get('XDG_STATE_HOME')) || `${home}/.local/state`
-  const claudeDir = (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude`
-  return { stateDir: `${stateHome}/rein/teams`, claudeDir }
+  return { stateDir: teams || `${stateHome}/rein/teams`, claudeDir: claude || (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude` }
 }
 
 // Shared with rein (src/shared): callers of the hub's data module kept their import.

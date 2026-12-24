@@ -8,9 +8,10 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { addMember, describeAdd } from '../../src/team/add.js';
 import { claudeMemoryDir } from '../../src/claude-store.js';
+import { teamFolder } from '../../src/team/account.js';
 import { describePlan, runPlan, type Plan } from '../../src/team/plan.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { fsRunStore, type TeamRun } from '../../src/team/registry.js';
+import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { resumeTeam } from '../../src/team/resume.js';
 import { claimNewRun } from '../../src/team/run-factory.js';
 import { planStart, startTeam } from '../../src/team/start.js';
@@ -47,7 +48,13 @@ describe('a plan run and described', () => {
     // The lead is run as shown, with the run id in its environment.
     const lead = shown.info[shown.info.indexOf('# lead, in this terminal:') + 1]!;
     expect(lead.startsWith('REIN_TEAM_RUN=imgx-team-01 ')).toBe(true);
-    expect(ran.execs[0]!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', REIN_LEAD_MEMORY: claudeMemoryDir(CWD, ENV) });
+    expect(ran.execs[0]!.hooks?.env).toEqual({
+      REIN_TEAM_RUN: 'imgx-team-01',
+      REIN_LEAD_MEMORY: claudeMemoryDir(CWD, ENV),
+      // The folders the hub reads, as rein resolved them: it cannot on Windows, which sets no HOME.
+      REIN_HUB_TEAMS_DIR: stateDir(ENV),
+      REIN_HUB_CLAUDE_DIR: teamFolder(ENV).dir,
+    });
     // Shown with its guard: the folder it may write in, and the settings by name.
     expect(lead).toContain(` REIN_LEAD_MEMORY=${shellQuote(claudeMemoryDir(CWD, ENV))} `);
     expect(lead).toContain(' --settings <lead guard>');
@@ -164,8 +171,8 @@ describe('--print-cmd on native Windows', () => {
     const ports = { ...fakePorts(NOW, ENV), platform: 'win32' as const };
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, ports);
     const lead = ports.info.at(-1)!;
-    expect(lead.startsWith("$reinWas0 = $env:REIN_TEAM_RUN; $reinWas1 = $env:REIN_LEAD_MEMORY; $env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_LEAD_MEMORY = '")).toBe(true);
-    expect(lead.endsWith(' } finally { $env:REIN_TEAM_RUN = $reinWas0; $env:REIN_LEAD_MEMORY = $reinWas1 }')).toBe(true);
+    expect(lead.startsWith("$reinWas0 = $env:REIN_TEAM_RUN; $reinWas1 = $env:REIN_LEAD_MEMORY; $reinWas2 = $env:REIN_HUB_TEAMS_DIR; $reinWas3 = $env:REIN_HUB_CLAUDE_DIR; $env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_LEAD_MEMORY = '")).toBe(true);
+    expect(lead.endsWith(' } finally { $env:REIN_TEAM_RUN = $reinWas0; $env:REIN_LEAD_MEMORY = $reinWas1; $env:REIN_HUB_TEAMS_DIR = $reinWas2; $env:REIN_HUB_CLAUDE_DIR = $reinWas3 }')).toBe(true);
     expect(lead).toContain("--append-system-prompt-file '<lead persona + team>'");
   });
 });

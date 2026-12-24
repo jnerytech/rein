@@ -137,3 +137,21 @@ test('with a record that cannot be read, the line stays, so that no member is le
   await w.clock.advance(100)
   expect(w.prompts).toEqual([pauseText('en', RUN, false, true)])
 })
+
+test("/pause reads the team's language from the folder rein gives, with no HOME", async ($, on) => {
+  const prompts: string[] = []
+  const clock = mock.clock(on)
+  mock.env(on, { REIN_TEAM_RUN: RUN, REIN_HUB_TEAMS_DIR: '/state/teams' })
+  on('fs.read', (_, e) => {
+    if (!e.path.endsWith(`${RUN}.json`) || !e.path.includes('state')) throw new Error('no such file')
+    return { value: JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: [], options: { lang: 'pt-BR' }, stoppedAt: null }) }
+  })
+  on('prompt.submit', (_, e) => {
+    prompts.push(e.text)
+    return { text: e.text }
+  })
+  await $.command.run(typed(''))
+  await clock.advance(100)
+  expect(prompts).toEqual([pauseText('pt-BR', RUN, false, false)])
+})
+

@@ -13,12 +13,13 @@ import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';
 import { leadEnv } from './lead-settings.js';
+import { hubFolders } from './hub.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
-import { runDir, type RunMember, type TeamRun } from './registry.js';
+import { runDir, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { translatorBefore } from './profiles.js';
 import { RUN_ENV } from './session-args.js';
 import { ensureWorktree, undoWorktree, worktreeSpec, type EnsureMode } from './workspace.js';
@@ -158,7 +159,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     bin,
     args,
     rebuild,
-    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(claudeMemoryDir(run.cwd, env)) },
+    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(claudeMemoryDir(run.cwd, env)), ...hubFolders(stateDir(env), runFolder(run, env).dir) },
     dirs: [runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,

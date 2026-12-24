@@ -1999,3 +1999,17 @@ test('a member on opencode whose supervisor or server is stopped is stuck', asyn
   })
 })
 
+// ------------------------------------------------------- where it reads (data.ts)
+
+// Windows sets no HOME, and a Git Bash one of its own: rein says where the team's folders are.
+for (const [said, home] of [['with no HOME', {}], ['with another HOME', { HOME: '/c/other' }]] as const) {
+  test(`the hub reads and writes the folders rein gives it, ${said}`, async ($, on) => {
+    world(on, { ...home, REIN_TEAM_RUN: 'rein-forge-01', REIN_HUB_TEAMS_DIR: STATE, REIN_HUB_CLAUDE_DIR: `${HOME}/.claude` })
+    const { files } = disk(on)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const written = JSON.parse(files.get(STATUS)!)
+    expect(written.sessions.map((s: { name: string }) => s.name)).toEqual(['lead', 'developer-01', 'sdd-01', 'qa-01'])
+    expect(written.sessions[1]).toMatchObject({ state: 'busy', contextTokens: 103_005 })
+  })
+}
+

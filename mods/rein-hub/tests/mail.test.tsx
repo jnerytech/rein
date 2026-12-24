@@ -32,7 +32,7 @@ const FROM_REVIEWER = { member: 'reviewer-01' }
 type World = { files: Map<string, string>; links: Set<string>; sent: { to: unknown; text: string }[]; prompts: { text: string; asUser?: true }[] }
 
 /** How the fake engine misbehaves. `drops`: the lead's next prompts that do not enter, as when the person interrupts. */
-type Engine = { isTakenByAnother?: boolean; isSubmitSlow?: boolean; isSubmitFailing?: boolean; drops?: number; send?: 'refuses' | 'throws' }
+type Engine = { env?: Record<string, string>; isTakenByAnother?: boolean; isSubmitSlow?: boolean; isSubmitFailing?: boolean; drops?: number; send?: 'refuses' | 'throws' }
 
 /** The team on a fake disk: its record, the sessions of the lead and of devops-01 (tester-01 is closed) and `mail`. */
 function world(on: On, mail: Record<string, string>, record: object = run(), selfName = LEAD, engine: Engine = {}): World & { clock: ReturnType<typeof mock.clock> } {
@@ -44,7 +44,7 @@ function world(on: On, mail: Record<string, string>, record: object = run(), sel
   ])
   const w: World = { files, links: new Set(), sent: [], prompts: [] }
   const clock = mock.clock(on, { now: NOW })
-  mock.env(on, { HOME, REIN_TEAM_RUN: 'shop-team-01' })
+  mock.env(on, engine.env ?? { HOME, REIN_TEAM_RUN: 'shop-team-01' })
   mock.store(on)
   const missing = (path: string) => new Error(`${path} failed: ENOENT`)
   const isDir = (path: string) => [...files.keys()].some(p => p.startsWith(`${path}/`))
@@ -578,3 +578,13 @@ test('a send that fails counts in the hourly limit', { timeoutMs: 30_000 }, asyn
   expect(w.prompts).toHaveLength(60)
   expect(left(w).filter(path => path.endsWith('.json'))).toEqual([`lead/${id(60)}.json`])
 })
+
+test('messages go in with no HOME, from the folders rein gives', async ($, on) => {
+  const env = { REIN_TEAM_RUN: 'shop-team-01', REIN_HUB_TEAMS_DIR: STATE, REIN_HUB_CLAUDE_DIR: `${HOME}/.claude` }
+  const w = world(on, { [`lead/${id(1)}.json`]: message(1, FROM_REVIEWER, 'hello'), [`devops-01/${id(2)}.json`]: message(2, FROM_REVIEWER, 'hi') }, run(), LEAD, { env })
+  await $.session.start(start)
+  await w.clock.advance(1000)
+  expect(w.prompts).toHaveLength(1)
+  expect(w.sent.map(s => s.to)).toEqual([DEVOPS])
+})
+
