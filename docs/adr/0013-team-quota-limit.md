@@ -93,9 +93,9 @@ chose. What the rein found and did is kept apart, in `quotaState` (decision 3).
 
 | Field | Meaning | Default |
 |---|---|---|
-| `limits` | The limit of each window, in % (1 to 99): `5h`, `7d` and `spend` (a gateway's, decision 8). A window with no limit is not watched. | none |
+| `limits` | The limit of each window, in % (1 to 99): `5h`, `7d` and `spend` (a gateway's; not built, decision 8). A window with no limit is not watched. | none |
 | `margins` | Points below a limit for the three steps: `[warn, checkpoint, stop]`. One list for every window, and a list for a window of its own. | `[10, 5, 2]` |
-| `usd` | A ceiling in dollars for the run, for accounts without a quota (decision 8). | none |
+| `usd` | A ceiling in dollars for the run, for accounts without a quota (not built, decision 8). | none |
 | `resume` | `auto` or `manual` (decision 6). | `auto` |
 | `maxResumes` | Automatic resumes in a row, until the user acts. | `2` |
 | `maxWaitHours` | The longest wait for a reset that `auto` accepts. | `6` |
@@ -117,7 +117,7 @@ command, 4 KB read from any file of the team's, 500 characters of a checkpoint s
   saved, decision 4) and `resuming` (decision 6); the hook allows both, as it allows `ok`. The margins must be
   strictly decreasing (5, 5, 2 is a usage error), the stop margin at least 0, and `limit − margins[0]` at
   least 1 for every window (limit 5 with 10, 5, 2 is a usage error, not a team that starts stopped). `usd` is
-  one more window of its own (decision 8), so the highest level still wins.
+  one more window of its own (not built, decision 8), so the highest level still wins.
 - The pure function `quotaLevel` is the only place that turns numbers into a level, in `src/shared/quota.ts`
   (copied into the hub, ADR 0001). Every time in it is milliseconds. The meter converts the status line's
   `resets_at`, in seconds, when it writes (the hub does the same in `register.tsx:111`).
@@ -367,8 +367,8 @@ members are being brought back.
 
 `rein team quota <run>` shows level, each window with its percentage, limit and reset time, resumes left and
 checkpoints. `--limit 5h=70` changes one window's limit and `--limit 70` all of them; `--margins a,b,c` (or
-`--margins 7d=a,b,c`), `--resume auto|manual`, `--max-resumes N`, `--max-wait-hours N`, `--usd N`, `--off`
-change the option (the watchers read the record at each tick, so the change counts within 15 s) and
+`--margins 7d=a,b,c`), `--resume auto|manual`, `--max-resumes N`, `--max-wait-hours N`, `--usd N` (not
+built, decision 8), `--off` change the option (the watchers read the record at each tick, so the change counts within 15 s) and
 `--continue` resumes now. Everything that loosens the options is refused inside a Claude Code session and with
 no terminal: `--continue`; a higher `--limit` for any window, and a limit taken away from a window (`--limit
 7d=`, or a `--quota` without it), which stops watching it; `--margins` that rise; a higher `--usd`,
