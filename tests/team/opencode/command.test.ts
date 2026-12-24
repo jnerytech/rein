@@ -21,9 +21,9 @@ describe('rein opencode allow', () => {
     await s.run('allow', '--remove', 'localhost:5432');
     expect(s.said).toEqual([
       'No address of this machine or of your network is open to the opencode members of this project.',
-      "localhost:5432 is open to the opencode members of this project. It counts from each member's next start.",
+      'localhost:5432 is open to the opencode members of this project. A member that is already running does not reach it: remove the member and add it again.',
       'Open to the opencode members of this project:\nlocalhost:5432',
-      "localhost:5432 is closed again. It counts from each member's next start.",
+      'localhost:5432 is closed again. A member that is already running still reaches it: remove the member and add it again.',
       'localhost:5432 is not in the list, so nothing was changed.',
     ]);
   });
