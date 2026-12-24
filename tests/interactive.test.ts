@@ -1042,6 +1042,28 @@ describe('where "Profiles" is in the menu', () => {
     expect(labels()).toContain('Profiles');
   });
 
+  it.each([
+    ['has only a broken line', (file: string) => writeFileSync(file, 'REIN_GATEWAY_URL="https://gw.example.com\n', { mode: 0o600 })],
+    ['is empty', (file: string) => writeFileSync(file, '', { mode: 0o600 })],
+    ['cannot be read, being a folder', (file: string) => mkdirSync(file)],
+  ])('is on Start when the only profiles file %s', async (_what, make) => {
+    mkdirSync(dirname(userFile()), { recursive: true });
+    make(userFile());
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).toContain('Profiles');
+  });
+
+  it.each([
+    ['a `.env` with no line of rein\'s', () => writeFileSync(join(cwd, '.env'), 'DATABASE_URL=postgres://localhost/app\n')],
+    ['a folder named `.env`', () => mkdirSync(join(cwd, '.env'))],
+  ])('is not on Start with %s', async (_what, make) => {
+    make();
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).not.toContain('Profiles');
+  });
+
   it('is on Start once the project has one, and then not in Project settings', async () => {
     mkdirSync(join(cwd, '.rein'));
     addProfile(join(cwd, '.env'));

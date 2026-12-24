@@ -13,7 +13,7 @@ import { chooseProfile, isProfileName, readEnvProfiles, type EnvProfiles, type P
 import { askStep, BACK, walk, type Step } from './interactive.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
-import { importProfiles, addProfile, editProfile, removeProfile, testProfile, useProfile, type ProfileFlags, type ProfileIo } from './profile-command.js';
+import { fileNotes, importProfiles, addProfile, editProfile, removeProfile, testProfile, useProfile, type ProfileFlags, type ProfileIo } from './profile-command.js';
 import { readSource } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { userProfileFile } from './profile-session.js';
@@ -291,6 +291,7 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
   for (;;) {
     const read = readProfiles(menu);
     const inUse = savedProfile(menu.cwd, menu.env);
+    for (const line of fileNotes(read, menu.texts)) menu.screen.say(line);
     const picked = await menu.screen.select<string>(
       t.title,
       [

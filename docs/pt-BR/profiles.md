@@ -244,7 +244,7 @@ Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. El
 
 Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inicia algo mostra a linha "O mesmo na linha de comando: ...", e assim você aprende o comando no caminho. Esc volta um passo, e nada é escrito antes de você confirmar a última pergunta sobre salvar ou copiar.
 
-- **Perfis.** Escolha "Perfis" no menu do `rein`. Enquanto não há um perfil, ele é o último item de "Configurações do projeto"; fora de um projeto, crie o primeiro com `rein profile add`. A lista mostra o nome, o endereço e o arquivo de cada perfil, o motivo quando um tem problema e "usado neste projeto" no que este projeto usa. "Perfil novo" faz as mesmas perguntas do `rein profile add`, com a chave num campo oculto, e "Importar de um .env" pergunta qual arquivo e quais perfis, mostra cada endereço e pergunta antes de copiar. Escolha um perfil para editar, usar neste projeto, testar os modelos agora ou remover.
+- **Perfis.** Escolha "Perfis" no menu do `rein`. Enquanto não há um arquivo de perfis, ele é o último item de "Configurações do projeto"; fora de um projeto, crie o primeiro com `rein profile add`. A lista mostra o nome, o endereço e o arquivo de cada perfil, o motivo quando um tem problema, por que um arquivo é recusado, não pode ser lido ou tem uma linha quebrada, e "usado neste projeto" no que este projeto usa. "Perfil novo" faz as mesmas perguntas do `rein profile add`, com a chave num campo oculto, e "Importar de um .env" pergunta qual arquivo e quais perfis, mostra cada endereço e pergunta antes de copiar. Escolha um perfil para editar, usar neste projeto, testar os modelos agora ou remover.
 - **Uma sessão solo ou guiada.** Antes de uma sessão de persona e antes das guiadas (Instruções do projeto, Nova persona), um passo "Qual perfil para esta sessão?" começa no perfil que a ordem acima dá. "Sem perfil: a minha própria conta" usa a sua conta. O passo é pulado quando você não tem perfil, quando passou `--profile` e quando retoma uma sessão salva.
 - **Uma equipe.** Iniciar uma equipe pergunta "Perfil padrão da equipe" e, com dois ou mais perfis, "Perfis dos membros": uma linha por membro, começando em "igual ao da equipe". Os dois passos ficam na revisão, em "Mudar os perfis". O `rein team add` pergunta "Perfil do membro novo" só quando a equipe tem um perfil e você tem dois ou mais.
 
@@ -252,7 +252,7 @@ Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inic
 
 | Comando | O que faz |
 | --- | --- |
-| `rein profile list` | Perfis, o endereço, onde estão e a API. Um perfil com problema mostra o motivo |
+| `rein profile list` | Perfis, o endereço, onde estão e a API. Um perfil com problema mostra o motivo, e também um arquivo que o rein recusa, não consegue ler ou que tem uma linha quebrada |
 | `rein profile add [nome]` | Perfil novo. As opções respondem à pergunta delas: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <família>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--api anthropic\|openai`, `--thinking on\|off`, `--in user\|project`. Precisa de terminal |
 | `rein profile edit <nome>` | Muda o que as opções nomeiam, as mesmas do `add` (também `--api` e `--thinking`). Sem nenhuma, num terminal, pergunta |
 | `rein profile key <nome>` | Troca a chave, num campo oculto |

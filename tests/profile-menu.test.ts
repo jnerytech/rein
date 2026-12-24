@@ -126,6 +126,15 @@ describe('the profile list', () => {
     expect(labels.slice(1)).toEqual([t.profileMenu.newProfile, t.profileMenu.importFrom]);
     expect(screen.asked[0]).toBe(t.profileMenu.title);
   });
+
+  it('says why a file gives no profile, with the file and the line and no value', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, `REIN_ACME_GATEWAY_KEY="${KEY}\n`);
+    const screen = fakeScreen([BACK]);
+    await profilesMenu(menuOf(w, screen));
+    expect(screen.said.join('\n')).toContain(`${w.userFile}, line 1`);
+    expect(screen.said.join('\n')).not.toContain(KEY);
+  });
 });
 
 describe('Use in this project', () => {

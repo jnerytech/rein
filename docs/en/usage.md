@@ -288,8 +288,8 @@ To change it:
   is on this machine (`.git/info/exclude`, or a global `core.excludesFile`), the item reads `Git ignores
   .rein/: yes (only on this machine)`: other clones would track `.rein/`. Enter explains that and offers to
   write `.rein/.gitignore`, which reaches every clone. Not shown outside a project.
-- **Profiles**: your [gateway profiles](profiles.md). The item shows once you or the project have one; until then it
-  is the last item of **Project settings**.
+- **Profiles**: your [gateway profiles](profiles.md). The item shows once you or the project have a profiles file,
+  even one that rein refuses or cannot read; until then it is the last item of **Project settings**.
 
 When the persona has saved sessions in this folder, the menu asks about them right after the persona:
 the latest is selected (`Continue imgx-architect-02`, with when it was last used), then the others,
