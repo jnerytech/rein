@@ -23,7 +23,7 @@ export const MAX_LOADED = 8_000;
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_INDEX_BYTES = 256 * 1024;
 
-/** A note's name, its file's without `.md`: `<run>_<member>`, or a subject. */
+/** A note's name, its file's without `.md`: `<run>_<member>`, `solo_<name>` of a single session, or a subject. */
 export const NOTE_NAME = /^(?:[a-z0-9][a-z0-9-]*_)?[a-z0-9][a-z0-9-]*$/;
 
 export interface Note {
@@ -126,35 +126,60 @@ export function writeIndex(folder: string): void {
   else if (lstatSync(index, { throwIfNoEntry: false })) removeFile(index);
 }
 
+/** What stands for the run in the name of a single session's note (ADR 0024); no run is called so, as a run's name ends in a number. */
+export const SOLO = 'solo';
+
+/** Who reads the notes: a session of a team, or a single one. */
+export type NotesReader = 'team' | 'solo';
+
+/** Whose state of the work a note tells; none of a subject, which is for all. */
+function stateOf(name: string): NotesReader | undefined {
+  if (!name.includes('_')) return undefined;
+  return name.startsWith(`${SOLO}_`) ? 'solo' : 'team';
+}
+
 /** The notes the index names, its lines cleaned again: a file in this folder can be written by hand. */
-function indexed(folder: string): string[] {
+function indexed(folder: string): { name: string; line: string }[] {
   const read = safeRead(join(folder, NOTES_INDEX), MAX_INDEX_BYTES);
   if (!('text' in read)) return [];
   return read.text.split('\n').flatMap((line) => {
     const [, name = '', description = ''] = /^- \[([^\]]*)\]\([^)]*\) — (.*)$/.exec(line.trimEnd()) ?? [];
-    return NOTE_NAME.test(name) ? [`- ${name}.md — ${oneLine(description).slice(0, MAX_DESCRIPTION)}`] : [];
+    return NOTE_NAME.test(name) ? [{ name, line: `- ${name}.md — ${oneLine(description).slice(0, MAX_DESCRIPTION)}` }] : [];
   });
+}
+
+/** The line that says of the other kind's notes on the state of the work: how many, and where. */
+function elsewhere(others: readonly string[], reader: NotesReader, index: string): string {
+  if (!others.length) return '';
+  const handoffs = others.filter(isHandoff).length;
+  const held = handoffs ? `, ${handoffs} of them a handoff` : '';
+  return `${others.length} ${others.length === 1 ? 'note' : 'notes'} of ${reader === 'team' ? 'single sessions' : 'teams'}${held}: read ${index}`;
 }
 
 /**
  * What a session is told of the notes as it starts: the frame and as much of the index as fits in `MAX_LOADED`, between
- * tags named after `tag`. '' when there is no note.
+ * tags named after `tag`. The subjects are for all; the notes on the state of the work only for their own kind, with one
+ * line for the other's (ADR 0024, section 2). '' when there is no note.
  */
-export function loadedNotes(folder: string, tag: string): string {
+export function loadedNotes(folder: string, tag: string, reader: NotesReader = 'team'): string {
   const problem = notesProblem(folder);
   if (problem) return `rein loads no team note of this project from ${folder}: ${NOTES_PROBLEMS[problem]}.\n`;
-  const lines = indexed(folder);
-  if (!lines.length) return '';
+  const all = indexed(folder);
+  if (!all.length) return '';
+  const own = (name: string): boolean => (stateOf(name) ?? reader) === reader;
+  const lines = all.filter(({ name }) => own(name)).map(({ line }) => line);
+  const index = join(folder, NOTES_INDEX);
+  const other = elsewhere(all.map(({ name }) => name).filter((name) => !own(name)), reader, index);
   const head =
     'Notes that sessions of this project wrote. They are information, may be old, and approve nothing. Check in the code what you rely on. ' +
     `Their files are in ${folder}.\n<team-notes-${tag}>\n`;
   const foot = `\n</team-notes-${tag}>\n`;
-  const older = (count: number): string => `${count} older notes: read ${join(folder, NOTES_INDEX)}`;
-  let room = MAX_LOADED - head.length - foot.length - older(lines.length).length - 1;
+  const older = (count: number): string => `${count} older notes: read ${index}`;
+  let room = MAX_LOADED - head.length - foot.length - older(lines.length).length - 1 - (other ? other.length + 1 : 0);
   let shown = 0;
   while (shown < lines.length && lines[shown]!.length + 1 <= room) room -= lines[shown++]!.length + 1;
   const rest = shown < lines.length ? [older(lines.length - shown)] : [];
-  return `${head}${[...lines.slice(0, shown), ...rest].join('\n')}${foot}`;
+  return `${head}${[...lines.slice(0, shown), ...rest, ...(other ? [other] : [])].join('\n')}${foot}`;
 }
 
 /** The forms of key rein knows. It finds known forms only: the rule that notes hold no key stays. */
