@@ -308,11 +308,12 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     expect(buildClaudeArgs(withNotices(common, undefined), undefined, undefined, { REIN_REMOTE_CONTROL: 'on' })).toContain('--remote-control');
   });
 
-  it('leaves a common session without a mode flag, so the default mode of the user settings is not overwritten', () => {
+  it('names the mode of a common session too, so the default mode of the user settings does not decide', () => {
     const common: LaunchOptions = { lang: 'en', permission: 'default', session: 'new', passthrough: [] };
-    expect(buildClaudeArgs(common, undefined, undefined, {})).not.toContain('--permission-mode');
-    const auto = buildClaudeArgs({ ...common, permission: 'auto' }, undefined, undefined, {});
-    expect(auto[auto.indexOf('--permission-mode') + 1]).toBe('auto');
+    for (const mode of ['default', 'auto'] as const) {
+      const args = buildClaudeArgs({ ...common, permission: mode }, undefined, undefined, {});
+      expect(args[args.indexOf('--permission-mode') + 1]).toBe(mode);
+    }
   });
 
   it('keeps the chosen mode in the final arguments whatever the user settings say', () => {

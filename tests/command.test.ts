@@ -20,6 +20,9 @@ function buildClaudeArgs(options: LaunchOptions, prompt?: string, name?: string)
   return build(options, prompt, name, NO_DEFAULTS);
 }
 
+/** What a session in `default` mode starts with: these tests use it as the mode that adds least. */
+const SAID = ['--permission-mode', 'default'];
+
 function opts(overrides: Partial<LaunchOptions> = {}): LaunchOptions {
   return { lang: 'en', permission: 'yolo', session: 'new', passthrough: [], ...overrides };
 }
@@ -37,7 +40,8 @@ describe('buildClaudeArgs', () => {
   });
 
   it('maps permission modes', () => {
-    expect(buildClaudeArgs(opts({ permission: 'default' }))).toEqual([]);
+    // Every mode is said: with no flag claude would take the user's default mode, or its own, which may not ask.
+    expect(buildClaudeArgs(opts({ permission: 'default' }))).toEqual(SAID);
     expect(buildClaudeArgs(opts({ permission: 'plan' }))).toEqual(['--permission-mode', 'plan']);
   });
 
@@ -59,10 +63,11 @@ describe('buildClaudeArgs', () => {
   it('adds the menu choices', () => {
     const args = buildClaudeArgs(opts({ model: 'opus', effort: 'high', session: 'continue', name: 'mine' }));
     expect(args).toEqual(['--dangerously-skip-permissions', '--model', 'opus', '--effort', 'high', '--continue', '--name', 'mine']);
-    expect(buildClaudeArgs(opts({ session: 'resume', permission: 'default' }))).toEqual(['--resume']);
-    expect(buildClaudeArgs(opts({ session: 'resume', resumeId: 'abc', permission: 'default' }))).toEqual(['--resume', 'abc']);
+    expect(buildClaudeArgs(opts({ session: 'resume', permission: 'default' }))).toEqual([...SAID, '--resume']);
+    expect(buildClaudeArgs(opts({ session: 'resume', resumeId: 'abc', permission: 'default' }))).toEqual([...SAID, '--resume', 'abc']);
     // refreshPrompt asks for this launch's system prompt instead of the recorded one; only on a resume.
     expect(buildClaudeArgs(opts({ session: 'resume', resumeId: 'abc', permission: 'default', refreshPrompt: true }))).toEqual([
+      ...SAID,
       '--resume',
       'abc',
       '--system-prompt-snapshot',
@@ -100,14 +105,15 @@ describe('auto-compact window', () => {
     expect(autocompactWindow({ REIN_AUTOCOMPACT: 'auto' })).toBe('auto');
     expect(autocompactWindow({ REIN_AUTOCOMPACT: ' ' })).toBe('400000');
     for (const off of ['off', 'OFF', 'none', '0', 'false']) expect(autocompactWindow({ REIN_AUTOCOMPACT: off })).toBeUndefined();
-    expect(build(opts({ permission: 'default' }), undefined, undefined, { ...NO_DEFAULTS })).toEqual([]);
+    expect(build(opts({ permission: 'default' }), undefined, undefined, { ...NO_DEFAULTS })).toEqual(SAID);
   });
 
   it('lets a forwarded --autocompact win', () => {
     for (const passthrough of [['--autocompact', '1M'], ['--autocompact=1M']]) {
-      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, NO_REMOTE)).toEqual(passthrough);
+      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, NO_REMOTE)).toEqual([...SAID, ...passthrough]);
     }
     expect(build(opts({ permission: 'default', passthrough: ['--', '--autocompact'] }), undefined, undefined, NO_REMOTE)).toEqual([
+      ...SAID,
       '--autocompact',
       '400000',
       '--',
@@ -155,18 +161,22 @@ describe('Remote Control', () => {
 
   it('never takes a prompt as its optional session name', () => {
     const env = NO_AUTOCOMPACT;
+    // rein's own mode flag comes before a forwarded prompt, so Remote Control can lead.
     expect(build(opts({ permission: 'default', passthrough: ['fix it'] }), undefined, undefined, env)).toEqual([
-      'fix it',
       '--remote-control',
+      ...SAID,
+      'fix it',
     ]);
-    expect(build(opts({ permission: 'default', passthrough: ['fix it', '--model', 'opus'] }), undefined, undefined, env)).toEqual([
+    // A forwarded permission flag leaves the prompt first.
+    expect(build(opts({ passthrough: ['fix it', '--permission-mode', 'plan'] }), undefined, undefined, env)).toEqual([
       'fix it',
       '--remote-control',
-      '--model',
-      'opus',
+      '--permission-mode',
+      'plan',
     ]);
     expect(build(opts({ permission: 'default', passthrough: ['--', '-x'] }), undefined, undefined, env)).toEqual([
       '--remote-control',
+      ...SAID,
       '--',
       '-x',
     ]);
@@ -174,7 +184,7 @@ describe('Remote Control', () => {
 
   it('is left out in print mode, when already asked for, or when turned off', () => {
     for (const passthrough of [['-p', 'hi'], ['--print'], ['--remote-control'], ['--rc', 'mine'], ['--remote-control=mine']]) {
-      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, NO_AUTOCOMPACT)).toEqual(passthrough);
+      expect(build(opts({ permission: 'default', passthrough }), undefined, undefined, NO_AUTOCOMPACT)).toEqual([...SAID, ...passthrough]);
     }
     expect(remoteControlEnabled({})).toBe(true);
     for (const off of ['off', 'OFF', 'none', '0', 'false']) expect(remoteControlEnabled({ REIN_REMOTE_CONTROL: off })).toBe(false);
@@ -204,8 +214,8 @@ describe('formatCommand', () => {
     // A forwarded prompt of the user's is theirs: the label names rein's text alone.
     expect(formatCommand('claude', args, 'architect persona')).toBe(`claude --append-system-prompt 'it'\\''s long' --name 'a b'`);
     const built = buildClaudeArgs(opts({ permission: 'default' }), "it's long", 'a b');
-    expect(formatCommand('claude', built, 'architect persona')).toBe(`claude --append-system-prompt-file <architect persona> --name 'a b'`);
-    expect(formatCommand('claude', built)).toBe(`claude --append-system-prompt-file <system prompt> --name 'a b'`);
+    expect(formatCommand('claude', built, 'architect persona')).toBe(`claude --permission-mode default --append-system-prompt-file <architect persona> --name 'a b'`);
+    expect(formatCommand('claude', built)).toBe(`claude --permission-mode default --append-system-prompt-file <system prompt> --name 'a b'`);
   });
 });
 
@@ -249,7 +259,7 @@ describe('printed commands in PowerShell', () => {
 
   it('quotes a placeholder, which bare would stop PowerShell from reading the line', () => {
     const built = buildClaudeArgs(opts({ permission: 'default' }), 'PROMPT', 'a b');
-    expect(formatCommand('claude', built, 'architect persona', undefined, 'powershell')).toBe(`claude --append-system-prompt-file '<architect persona>' --name 'a b'`);
+    expect(formatCommand('claude', built, 'architect persona', undefined, 'powershell')).toBe(`claude --permission-mode default --append-system-prompt-file '<architect persona>' --name 'a b'`);
     expect(formatCommand('claude', ['--settings', '{}'], undefined, 'lead guard', 'powershell')).toBe(`claude --settings '<lead guard>'`);
   });
 

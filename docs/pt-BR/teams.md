@@ -262,7 +262,8 @@ do repositório (push, deploy, publicação). A líder pergunta a você com a fe
 (duas a quatro opções, com a recomendação dela primeiro). Os membros nunca usam essa ferramenta, porque ninguém olha
 os terminais deles e a pergunta os travaria: eles perguntam à líder com `SendMessage`, e ela
 pergunta a você quando a resposta é sua. Isso dá a várias sessões liberdade total sobre o repositório ao mesmo tempo; use `--safe`
-ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em repositórios em que você confia.
+ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em repositórios em que você confia. Em um
+modo que pergunta, a sessão para em cada pedido de permissão até você responder no terminal dela.
 
 ## Iniciar uma equipe: opções e verificações
 

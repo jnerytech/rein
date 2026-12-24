@@ -262,7 +262,8 @@ the repository (push, deploy, publish). The lead asks you with Claude Code's Ask
 (two to four options, its recommendation first). Members never use that tool, because nobody watches
 their terminals and the question would block them: they ask the lead with `SendMessage`, and it
 asks you when the answer is yours to give. That gives several sessions free rein over the repository at once; use `--safe`
-or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust.
+or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust. In a mode that
+asks, a session stops at each permission prompt until you answer it in that session's terminal.
 
 ## Starting a team: options and checks
 
