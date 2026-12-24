@@ -7,6 +7,7 @@ import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
 import { answerWithin, isOutOfTime } from '../deadline.js';
+import { isBelow, isUnder } from '../file-place.js';
 import { safeRead } from '../fs-util.js';
 import { projectPaths } from '../project.js';
 import { RUN_NAME } from '../shared/hub-status.js';
@@ -91,7 +92,7 @@ function isVisible(real: string | undefined, only: ToolContext['only']): boolean
   } catch {
     return false; // Gone since it was resolved: this team is hidden, not the others.
   }
-  return only.some((folder) => named === folder || named.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`));
+  return only.some((folder) => isUnder(folder, named));
 }
 
 /**
@@ -144,7 +145,7 @@ function boardFile(run: TeamRun, cwd: string | undefined, env: NodeJS.ProcessEnv
   const paths = projectPaths(cwd, env, () => {});
   if (board === join(work, 'board.md') && work === join(runsDir(paths.root), run.run)) return found(paths.root);
   // The project's: in `.rein/board/` of the repository, or in the folder rein keeps for the project outside it.
-  if (board === paths.projectBoard) return found(board.startsWith(`${paths.root}${sep}`) ? paths.root : join(board, '..', '..'));
+  if (board === paths.projectBoard) return found(isBelow(paths.root, board) ? paths.root : join(board, '..', '..'));
   throw new ToolError('board_unavailable');
 }
 

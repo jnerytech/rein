@@ -1,6 +1,7 @@
 /**
- * What stands in for the Unix file modes on native Windows, where Node makes them up (ADR 0018, section 3): the mode
- * checks are left out, and what counts is whether a file is in the user's home folder.
+ * Where a path is: whether it is in a folder, and the short form with `~`, written here once. And what stands in for the
+ * Unix file modes on native Windows, where Node makes them up (ADR 0018, section 3): the mode checks are left out, and
+ * what counts is whether a file is in the user's home folder.
  */
 import { lstatSync, realpathSync } from 'node:fs';
 import { userInfo } from 'node:os';
@@ -11,11 +12,29 @@ export function checksModes(platform: NodeJS.Platform = process.platform): boole
   return platform !== 'win32';
 }
 
-/** Whether `path` is `dir` or under it; both already resolved. `paths` is `path.win32` in the tests of Windows paths. */
+/**
+ * Whether `path` is `dir` or under it. Capitals, and `\` or `/`, do not tell two paths apart on Windows. Both are full
+ * paths: a relative one would be read against the folder of the process, so it is under nothing. No link is resolved and
+ * `..` is read as text, so a guard passes resolved paths, or ones written without it.
+ * `paths` is `path.win32` or `path.posix` in the tests.
+ */
 export function isUnder(dir: string, path: string, paths: typeof nodePath = nodePath): boolean {
+  if (!paths.isAbsolute(dir) || !paths.isAbsolute(path)) return false;
   const rel = paths.relative(dir, path);
   // Another drive has no relative path: `relative` gives an absolute one.
   return rel !== '..' && !rel.startsWith(`..${paths.sep}`) && !paths.isAbsolute(rel);
+}
+
+/** `isUnder`, the folder itself left out. */
+export function isBelow(dir: string, path: string, paths: typeof nodePath = nodePath): boolean {
+  return isUnder(dir, path, paths) && paths.relative(dir, path) !== '';
+}
+
+/** `path` with the home folder written `~`, when it is that folder or in it; else as it is. A home at the root of the disk shortens nothing. */
+export function tildePath(path: string, home: string, paths: typeof nodePath = nodePath): string {
+  if (home === paths.sep || !isUnder(home, path, paths)) return path;
+  const rest = paths.relative(home, path);
+  return rest ? `~${paths.sep}${rest}` : '~';
 }
 
 function isThere(path: string): boolean {

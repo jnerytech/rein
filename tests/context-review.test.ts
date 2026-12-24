@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RefusedError } from '../src/args.js';
-import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, splitLines, takeSnapshot, terminalReviewIo, type ReviewIo } from '../src/context-review.js';
+import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, splitLines, takeSnapshot, terminalReviewIo, watchedDirs, type ReviewIo } from '../src/context-review.js';
 import { textsFor } from '../src/menu-texts.js';
 import { announceContextChanges, contextPrevDir, contextTarget, lookupProject } from '../src/project.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -408,6 +408,9 @@ describe('a review the terminal never finished', () => {
       { path: join(t.path, '..', '..', '..', 'x.md'), type: 'file', sig: 'x' },
       { path: join(t.path, '..', 'a.md'), type: 'file', sig: 'x', copy: '../x.md' },
       { path: join(t.path, '..', 'a.md'), type: 'weird', sig: 'x' },
+      // A folder that only starts like a watched one, and a path that is not a full one.
+      { path: `${watchedDirs(repo, env)[0]}-other${sep}a.md`, type: 'file', sig: 'x' },
+      { path: 'a.md', type: 'file', sig: 'x' },
     ]) {
       writeFileSync(join(dir, 'pending.json'), JSON.stringify({ ...manifest, files: [forged] }));
       await expect(reviewPending(repo, personas, fakeIo([false]).io, texts, env)).rejects.toThrow('is not a review rein wrote');

@@ -7,6 +7,7 @@ import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { homedir, release } from 'node:os';
 import { posix } from 'node:path';
 import type { McpClient } from '../args.js';
+import { isUnder } from '../file-place.js';
 import { plain, readRegular } from '../fs-util.js';
 import { git, reinStateDir, repositoryRoot } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
@@ -60,8 +61,6 @@ export type ConfigResult =
   /** `text` is what goes to standard output, alone; `notes` are for the person, on standard error. */
   | { text: string; notes: (t: MenuTexts) => string[] };
 
-const inside = (path: string, folder: string): boolean => path === folder || path.startsWith(folder.endsWith('/') ? folder : `${folder}/`);
-
 /** The path as written and with its links resolved. */
 const forms = (path: string, disk: Disk): string[] => {
   const real = disk.realpath(path);
@@ -89,7 +88,7 @@ function projectRoots(inputs: ConfigInputs): string[] {
   return inputs.projects
     .filter((root) => posix.isAbsolute(root))
     .map((root) => forms(posix.resolve(root), inputs.disk))
-    .filter((root) => !root.some((form) => homes.some((home) => inside(home, form))))
+    .filter((root) => !root.some((form) => homes.some((home) => isUnder(form, home, posix))))
     .flat();
 }
 
@@ -99,7 +98,7 @@ function folderProblem(folder: string, inputs: ConfigInputs, roots: readonly str
   if (!inputs.disk.facts(folder)?.isDirectory) return { why: 'missing' };
   const both = forms(folder, inputs.disk);
   if (both.some((path) => path.split('/').includes('node_modules'))) return { why: 'node-modules' };
-  if (both.some((path) => roots.some((root) => inside(posix.resolve(path), root)))) return { why: 'project' };
+  if (both.some((path) => roots.some((root) => isUnder(root, posix.resolve(path), posix)))) return { why: 'project' };
   const at = both.map((path) => writableAt(path, inputs)).find((found) => found !== undefined);
   return at === undefined ? undefined : { why: 'writable', at };
 }
@@ -199,7 +198,7 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
   // change what they are: a link leads anywhere, and a clone with `npm link` is a documented way to work. `node_modules` is
   // where npm installs rein and claude, so it is not a problem here.
   const unsafeFiles = [...new Set([inputs.node, inputs.cli, git, claude, ...(tmux ? [tmux] : [])].map((file) => disk.realpath(file) ?? file))].filter(
-    (file) => roots.some((root) => inside(file, root)) || writableAt(file, inputs) !== undefined,
+    (file) => roots.some((root) => isUnder(root, file, posix)) || writableAt(file, inputs) !== undefined,
   );
   const notes = (t: MenuTexts): string[] => {
     const say = t.mcpConfig;

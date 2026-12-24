@@ -8,12 +8,13 @@
  */
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join, normalize, relative, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { copyHardChars, splitLines } from './context-review.js';
 import { safeRead, writeFileAtomic } from './fs-util.js';
 import { languageName, normalizeLang } from './lang.js';
 import type { MenuTexts } from './menu-texts.js';
+import { isUnder } from './file-place.js';
 import { realRoot, reinConfigDir } from './locations.js';
 import { builtinPersonaDir, PERSONA_NAME } from './personas.js';
 import { contextFiles, projectPrivateDir } from './project.js';
@@ -71,15 +72,16 @@ export function copyPaths(kind: CopyKind, names: readonly string[], lang: string
 export function assertCopyPath(path: string, env: NodeJS.ProcessEnv = process.env): void {
   const root = reinConfigDir(env);
   const top = realRoot(root);
-  if (path !== root && !path.startsWith(`${root}${sep}`)) throw new RefusedError(`${path} is outside ${root}, and rein does not write copies there. Nothing changed.`);
+  // Written without `..` or `.`: the walk below looks at each folder the write will go through.
+  if (path !== normalize(path) || !isUnder(root, path)) throw new RefusedError(`${path} is outside ${root}, and rein does not write copies there. Nothing changed.`);
   let at = root;
-  for (const part of path.slice(root.length).split(sep).filter(Boolean)) {
+  for (const part of relative(root, path).split(sep).filter(Boolean)) {
     at = join(at, part);
     const stat = lstatSync(at, { throwIfNoEntry: false });
     if (!stat) return; // Nothing below what is not there.
     if (stat.isSymbolicLink()) throw new RefusedError(`${at} is a symbolic link, and rein does not write through one. Nothing changed.`);
     const real = realpathSync(at);
-    if (real !== top && !real.startsWith(`${top}${sep}`)) throw new RefusedError(`${at} leaves ${root} (it is ${real}), and rein does not write there. Nothing changed.`);
+    if (!isUnder(top, real)) throw new RefusedError(`${at} leaves ${root} (it is ${real}), and rein does not write there. Nothing changed.`);
   }
 }
 

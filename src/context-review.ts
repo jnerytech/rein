@@ -14,6 +14,7 @@ import { basename, dirname, join, normalize, relative, resolve, sep } from 'node
 import { createInterface } from 'node:readline';
 import { RefusedError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
+import { isBelow, isUnder } from './file-place.js';
 import { replaceFile, safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
 import { checkoutRoot, runGit } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -98,7 +99,7 @@ function scan(dirs: readonly string[]): { tree: Map<string, Entry>; truncated: b
 function isPersonaFile(path: string, cwd: string, env: NodeJS.ProcessEnv): boolean {
   const name = basename(path, '.md');
   if (name === ALL_COMPLEMENT || complementNames().has(name)) return false;
-  return watchedDirs(cwd, env).some((dir) => path.startsWith(`${dir}${sep}`));
+  return watchedDirs(cwd, env).some((dir) => isBelow(dir, path));
 }
 
 /** The folders a guided session must not change beyond its targets: the persona folder of every layer, which holds the context files too. */
@@ -578,7 +579,7 @@ function showGitChanges(before: readonly string[] | undefined, dirs: readonly st
     if (seen.has(line)) return false;
     // `resolve`, not `join`: git ends a folder's name with a slash, which `join` keeps as `\` on Windows.
     const path = resolve(root, line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
-    return !dirs.some((dir) => path === dir || path.startsWith(`${dir}${sep}`) || dir.startsWith(`${path}${sep}`));
+    return !dirs.some((dir) => isUnder(dir, path) || isBelow(path, dir));
   });
   if (!added.length) return;
   io.out(texts.gitChanged(added.length));
@@ -650,7 +651,7 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
     !!file &&
     typeof file.path === 'string' &&
     file.path === normalize(file.path) &&
-    dirs.some((d) => file.path.startsWith(`${d}${sep}`)) &&
+    dirs.some((d) => isBelow(d, file.path)) &&
     ENTRY_KINDS.includes(file.type) &&
     typeof file.sig === 'string' &&
     (file.copy === undefined || (file.type === 'file' && typeof file.copy === 'string' && /^f\d+\.md$/.test(file.copy)));

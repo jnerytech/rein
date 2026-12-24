@@ -4,7 +4,8 @@
  */
 
 import { homedir } from 'node:os';
-import { isAbsolute, relative, sep } from 'node:path';
+import { isAbsolute, relative } from 'node:path';
+import { isUnder, tildePath } from './file-place.js';
 
 /** What this module needs from a stream; `process.stdout` and `process.stderr` have it. */
 export interface TextStream {
@@ -123,11 +124,8 @@ export function printErr(text: string): void {
 /** A path as short as it can be told: relative to the folder when it is inside it, with `~` for the home folder, else as it is. */
 export function shortPath(path: string, base: string = process.cwd(), home: string = homedir()): string {
   if (!isAbsolute(path)) return path;
-  const inside = (root: string) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
-  if (inside(base)) return relative(base, path) || '.';
-  const where = home.length > 1 ? home.replace(/[\\/]+$/, '') : home;
-  if (where && where !== sep && inside(where)) return path === where ? '~' : `~${sep}${relative(where, path)}`;
-  return path;
+  if (isUnder(base, path)) return relative(base, path) || '.';
+  return tildePath(path, home);
 }
 
 /** `shortPath` when `stream` is a terminal, the path as it is when not: a pipe or a script gets paths it can use from anywhere. */

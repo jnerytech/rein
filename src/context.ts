@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { RepoFileTexts } from './menu-texts.js';
+import { isUnder, tildePath } from './file-place.js';
 import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';
 import { readBlock } from './blocks.js';
 import { DEFAULT_LANG } from './options.js';
@@ -79,7 +80,7 @@ export function reinPathProblem(root: string, ...parts: string[]): FileProblem |
     }
     if (link) return { reason: 'link', path };
     const real = realpathSync(path);
-    if (real !== top && !real.startsWith(`${top}${sep}`)) return { reason: 'leaves', path, real };
+    if (!isUnder(top, real)) return { reason: 'leaves', path, real };
   }
   return undefined;
 }
@@ -241,19 +242,13 @@ export function loadContext(
   return { files, warnings };
 }
 
-/** `path` with the user's home written as `~`. */
-function tildePath(path: string): string {
-  const dir = home();
-  return path.startsWith(`${dir}${sep}`) ? `~${path.slice(dir.length)}` : path;
-}
-
 /**
  * What a session's system prompt gets from `files`: a header, in English (ADR 0016), that names them, so the
  * model can cite them, then their texts. '' without files.
  */
 export function contextBlock(files: ContextFile[]): string {
   if (!files.length) return '';
-  const sources = files.map((file) => tildePath(file.path)).join(', ');
+  const sources = files.map((file) => tildePath(file.path, home())).join(', ');
   const header = readBlock('project-context', DEFAULT_LANG).replace('{{FILES}}', () => sources);
   return [header, ...files.map((file) => file.text)].join('\n\n');
 }

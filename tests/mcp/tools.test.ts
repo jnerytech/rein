@@ -53,7 +53,7 @@ function world() {
   const context = (only?: string[]): ToolContext => ({ ports, ...(only ? { only: parseOnly(only) } : {}) });
   const call = (name: string, args: object = {}, only?: string[]) => callTool(name, args as Record<string, unknown>, context(only));
   const board = (run: string, only?: string[]) => call('read_board', { team: run }, only);
-  return { base, env, teams, shop, bank, boards, record, team, call, board };
+  return { base, env, teams, shop, bank, boards, project, record, team, call, board };
 }
 
 const names = (answer: { result?: unknown }) => (answer.result as { teams: { name: string }[] }).teams.map((t) => t.name).sort();
@@ -78,6 +78,13 @@ describe('the queries', () => {
     expect(answer.cut).toBe(true);
     expect(JSON.stringify(answer).length).toBeLessThanOrEqual(40_000);
     expect(JSON.stringify(answer).length).toBeGreaterThan(39_900);
+  });
+
+  it('with --only, hide a team whose folder only starts like the one named', () => {
+    const w = world();
+    w.team('shop-old-team-01', w.project('shop-old'), '# old board\n');
+    expect(names(w.call('list_teams', {}, [w.shop]))).toEqual(['shop-team-01']);
+    expect(w.board('shop-old-team-01', [w.shop]).error).toMatchObject({ code: 'no_team' });
   });
 
   it('cut a list too long for one answer', () => {
