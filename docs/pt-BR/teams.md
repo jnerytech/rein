@@ -139,6 +139,31 @@ verificar o resultado e responde a você. Ela pode chamar um especialista com `r
 precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
 A líder só fala com você quando precisa de uma decisão ou aprovação, quando você pergunta como vai (uma tabela compacta, uma linha por tarefa ativa), quando um pedido termina (um resumo final) e quando algo trava ou é arriscado. As mensagens de rotina dos membros (verificado, integrado) ela resolve sem repassar. Quando repassa uma, usa um bloco curto e sempre igual (quem e tarefa, situação, o que mudou, evidência, próximo passo e o que ela precisa de você).
 
+#### Uma sessão travada
+
+O `rein team status`, a forma `--json` dele e o [hub](hub.md) mostram uma sessão como `stuck` quando o sistema parou o
+processo dela (`kill -STOP`, ou um `Ctrl+Z` no shell que a abriu). Uma sessão assim não faz nada, nem recebe mensagens, e
+os arquivos dela continuam dizendo o que ela fazia antes, muitas vezes `idle`. O `rein team status` acrescenta o comando
+que a faz continuar: `kill -CONT <pid>`. Se você a
+parou com `Ctrl+Z` no seu próprio shell, digite `fg` lá.
+
+O rein não toma um membro travado por um ocioso. O `rein team sweep` mantém a worktree dele, o `rein team refresh` o
+deixa rodando, a menos que você passe `--force`, a parada da [cota](#o-limite-de-cota) o fecha junto com os membros que
+ainda trabalham, e ele não recebe a linha que acorda os membros quando a equipe continua.
+
+É só isso que o rein chama de travada. Uma sessão quieta por muito tempo, rodando um comando demorado ou esperando uma
+resposta mantém o próprio estado. O rein lê o processo em `/proc`, então sabe disso no Linux e no WSL; no macOS e no
+Windows nativo o status mostra o que a sessão disse por último.
+
+`Ctrl+Z` dentro do painel de um membro não é uma parada dessas, e o membro continua aparecendo como `idle`: o painel diz
+`Claude Code is suspended. Run fg to bring it back` e não lê mais as teclas, mas não há um shell onde digitar `fg`.
+De outro terminal, este comando o traz de volta (`<name>` é o que vem depois de `tmux attach -t` na linha do membro no
+`rein team status`):
+
+```bash
+kill -CONT -"$(tmux display-message -p -t '=<name>:' '#{pane_pid}')"
+```
+
 ## A líder só coordena
 
 A líder planeja, delega, acompanha, conversa com você e decide. O trabalho vai para os membros:
@@ -334,7 +359,8 @@ REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rei
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
 e o `cd` vai para a sua pasta. Coladas num shell, as linhas deixam você na pasta em que estava, e o comando
-da líder, o último, roda ali; um membro cuja pasta não existe não ganha sessão.
+da líder, o último, roda ali; um membro cuja pasta não existe não ganha sessão. No Windows nativo as linhas são para o
+PowerShell: veja [os comandos impressos](usage.md#opções).
 
 **Idioma.** Os prompts de uma equipe (as personas, o preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem
 que cada membro recebe) são em inglês, que é o que um modelo lê melhor. `--lang` define o idioma em que os membros respondem e

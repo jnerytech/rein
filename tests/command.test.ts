@@ -4,8 +4,11 @@ import {
   buildClaudeArgs as build,
   DEFAULT_AUTOCOMPACT,
   formatCommand,
+  inFolder,
   remoteControlEnabled,
   shouldNameSession,
+  terminalShell,
+  withEnv,
 } from '../src/command.js';
 import type { LaunchOptions } from '../src/options.js';
 
@@ -203,5 +206,58 @@ describe('formatCommand', () => {
     const built = buildClaudeArgs(opts({ permission: 'default' }), "it's long", 'a b');
     expect(formatCommand('claude', built, 'architect persona')).toBe(`claude --append-system-prompt-file <architect persona> --name 'a b'`);
     expect(formatCommand('claude', built)).toBe(`claude --append-system-prompt-file <system prompt> --name 'a b'`);
+  });
+});
+
+describe('printed commands in PowerShell', () => {
+  const ps = (args: string[], bin = 'claude') => formatCommand(bin, args, undefined, undefined, 'powershell');
+  const legacy = (line: string) => `& { $PSNativeCommandArgumentPassing = 'Legacy'; ${line} }`;
+
+  it('is the shell of native Windows alone, not of Git Bash there', () => {
+    expect(terminalShell({}, 'win32')).toBe('powershell');
+    expect(terminalShell({ MSYSTEM: 'MINGW64' }, 'win32')).toBe('posix');
+    expect(terminalShell({}, 'linux')).toBe('posix');
+    expect(terminalShell({}, 'darwin')).toBe('posix');
+  });
+
+  it('leaves plain words bare and quotes the rest, doubling every kind of single quote', () => {
+    expect(ps(['--model', 'sonnet', '-x', '200'])).toBe('claude --model sonnet -x 200');
+    expect(ps(['a,b', '@x', '$HOME', '-a.b', '--', 'it\'s \u2019'])).toBe(`claude 'a,b' '@x' '$HOME' '-a.b' '--' 'it''s \u2019\u2019'`);
+  });
+
+  it('calls a quoted program with &', () => {
+    expect(ps(['mcp'], 'C:\\Program Files\\claude.exe')).toBe(`& 'C:\\Program Files\\claude.exe' mcp`);
+  });
+
+  it('gives an argument its own quotes where PowerShell would change it', () => {
+    expect(ps([''])).toBe(legacy(`claude '""'`));
+    expect(ps(['say "a b"'])).toBe(legacy(`claude '"say ""a b"""'`));
+    expect(ps(['C:\\a b\\'])).toBe(legacy(`claude '"C:\\a b\\\\"'`));
+  });
+
+  it('writes JSON with no backslash before a quote, meaning the same', () => {
+    const json = JSON.stringify({ command: '"C:\\a b" x', dir: 'C:\\' });
+    const line = ps(['--mcp-config', json]);
+    const printed = /'"(.*)"'/.exec(line)![1]!.replaceAll('""', '"');
+    expect(printed).not.toContain('\\"');
+    expect(JSON.parse(printed)).toEqual(JSON.parse(json));
+  });
+
+  it('rewrites only JSON: a text of the user that looks like it stays as typed', () => {
+    expect(ps(['-p', '{say \\"x\\"}'])).toBe(legacy(`claude -p '"{say \\\\""x\\\\""}"'`));
+  });
+
+  it('quotes a placeholder, which bare would stop PowerShell from reading the line', () => {
+    const built = buildClaudeArgs(opts({ permission: 'default' }), 'PROMPT', 'a b');
+    expect(formatCommand('claude', built, 'architect persona', undefined, 'powershell')).toBe(`claude --append-system-prompt-file '<architect persona>' --name 'a b'`);
+    expect(formatCommand('claude', ['--settings', '{}'], undefined, 'lead guard', 'powershell')).toBe(`claude --settings '<lead guard>'`);
+  });
+
+  it('sets variables for one command and runs it in a folder, in either shell', () => {
+    expect(withEnv([], 'claude', 'powershell')).toBe('claude');
+    expect(withEnv([['A', 'x y'], ['B', 'z']], 'claude', 'posix')).toBe(`A='x y' B=z claude`);
+    expect(withEnv([['A', 'x y'], ['B', 'z']], 'claude', 'powershell')).toBe(`$reinWas0 = $env:A; $reinWas1 = $env:B; $env:A = 'x y'; $env:B = 'z'; try { claude } finally { $env:A = $reinWas0; $env:B = $reinWas1 }`);
+    expect(inFolder('/a b', 'claude', 'posix')).toBe(`(cd '/a b' && claude)`);
+    expect(inFolder('C:\\a b', 'claude', 'powershell')).toBe(`Push-Location -LiteralPath 'C:\\a b' -ErrorAction Stop; try { claude } finally { Pop-Location }`);
   });
 });

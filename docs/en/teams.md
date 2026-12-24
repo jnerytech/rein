@@ -139,6 +139,31 @@ the result verified and reports back. It can bring in a specialist with `rein te
 needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
 The lead talks to you only when it needs a decision or approval, when you ask how it is going (a compact table, one row per active task), when a request is finished (a closing summary) and when something blocks or is risky. Routine messages from members (verified, integrated) it handles without passing them on. When it does pass one on, it uses one short block that is always the same (who and task, status, what changed, evidence, next step, and what it needs from you).
 
+#### A stuck session
+
+`rein team status`, its `--json` form and the [hub](hub.md) show a session as `stuck` when the system has stopped its
+process (`kill -STOP`, or a `Ctrl+Z` in a shell that started it). Such a session does nothing, messages included, and its
+own files still say what it did before, often `idle`. `rein team status` adds the command that lets it go on:
+`kill -CONT <pid>`. For one you stopped
+with `Ctrl+Z` in your own shell, type `fg` there instead.
+
+rein does not take a stuck member for an idle one. `rein team sweep` keeps its worktree, `rein team refresh` leaves it
+running unless you pass `--force`, the [quota](#the-quota-limit) stop closes it along with the members still at work, and
+it does not get the line that wakes members when the team goes on.
+
+That is the only thing rein calls stuck. A session that is quiet for a long time, runs a long command or waits for an
+answer keeps its own state. rein reads the process in `/proc`, so it tells on Linux and WSL; on macOS and on native
+Windows the status shows what the session last said.
+
+`Ctrl+Z` inside a member's pane is not such a stop, and the member still shows as `idle`: the pane says
+`Claude Code is suspended. Run fg to bring it back` and reads no more keys, but there is no shell to type `fg` in.
+From another terminal, this brings it back (`<name>` is what follows `tmux attach -t` on the member's line in
+`rein team status`):
+
+```bash
+kill -CONT -"$(tmux display-message -p -t '=<name>:' '#{pane_pid}')"
+```
+
 ## The lead only coordinates
 
 The lead plans, delegates, follows up, talks to you and decides. The work goes to members:
@@ -332,7 +357,8 @@ REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rei
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,
 and the `cd` goes to your folder. Pasted in a shell, the lines leave you in the folder you were in, so the lead's
-command, last, runs there; a member whose folder is missing gets no session.
+command, last, runs there; a member whose folder is missing gets no session. On native Windows the lines are for
+PowerShell instead: see [the printed commands](usage.md#options).
 
 **Language.** The prompts of a team (the personas, the members' preamble, the lead's team prompt and the first message
 each member gets) are English, which is what a model reads best. `--lang` sets the language the members answer in and

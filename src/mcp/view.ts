@@ -67,7 +67,7 @@ export interface TeamView extends TeamSummary {
 }
 
 /** The statuses a session is shown with; `shell` is a session at its prompt, as the hub draws it. */
-const STATES = new Set(['busy', 'idle', 'waiting', 'error', 'running', 'starting', 'exited', 'stopped', 'removed']);
+const STATES = new Set(['busy', 'idle', 'waiting', 'error', 'stuck', 'running', 'starting', 'exited', 'stopped', 'removed']);
 const shownState = (state: unknown): string => (state === 'shell' ? 'idle' : typeof state === 'string' && STATES.has(state) ? state : 'unknown');
 
 /** Said with each answer, for the states in it: an agent does not know by the word that a `waiting` session is often the user's turn. */
@@ -76,6 +76,7 @@ const STATE_MEANINGS: Readonly<Record<string, string>> = {
   idle: 'It is not working: it waits for its next message.',
   waiting: 'It cannot go on by itself. With waitingFor "person" it waits for the user, to answer a permission prompt or a question in its session. With "rate-limit" or "provider" its model provider refuses for now, and is tried again at retryAt.',
   error: 'Its last turn failed.',
+  stuck: 'Its process is stopped by a signal and does nothing, messages included, until it gets SIGCONT.',
   running: 'Its session is open and does not say what it is doing.',
   starting: 'It has just started and is not up yet.',
   exited: 'Its program ended. `rein team resume` brings it back.',

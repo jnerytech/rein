@@ -449,11 +449,11 @@ export function bandRows(members: number, models = 0): number {
 }
 
 /** Where a state's group stands in the table: working on top, then coming up, waiting, gone. */
-const STATE_RANK: Record<HubRow['state'], number> = { busy: 0, starting: 1, waiting: 2, error: 3, idle: 4, exited: 5, stopped: 6, removed: 7, unknown: 8 }
+const STATE_RANK: Record<HubRow['state'], number> = { busy: 0, starting: 1, waiting: 2, error: 3, stuck: 3, idle: 4, exited: 5, stopped: 6, removed: 7, unknown: 8 }
 
 /**
  * The table's order, so whoever works shows at a glance: the lead first, always; then busy,
- * starting, waiting, error, idle, exited, stopped, removed and unknown. Within a group the latest change comes first
+ * starting, waiting, error and stuck, idle, exited, stopped, removed and unknown. Within a group the latest change comes first
  * (the one that just started working, the one idle 13m before the one idle 1h05m); a row whose
  * change is unknown goes after those of its group. Ties keep the team's order.
  *

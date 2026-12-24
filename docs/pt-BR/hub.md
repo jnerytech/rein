@@ -25,7 +25,7 @@ Depois vêm as colunas:
 | `persona` | A persona do membro. |
 | `branch` | A branch git do membro, quando ele trabalha na própria worktree. A coluna só aparece quando algum membro tem uma; uma branch longa perde o começo, não o fim. |
 | `account` | Onde a sessão roda: o [perfil de gateway](profiles.md#perfis-numa-equipe), como `nome (host)`, ou, sem perfil, `claude.ai`, `gateway <host>`, `Anthropic API key`, `Anthropic token` ou `cloud provider`. A coluna só aparece quando alguma sessão usa algo diferente do seu login do claude.ai, pelo que o registro sabe (equipes iniciadas antes de isso ser gravado não mostram nada). Uma sessão sem equipe mostra a conta ao lado do modelo, a não ser que seja o seu login do claude.ai. |
-| `state` | `busy`, `idle`, `starting`, `exited` ou `stopped`; para busy e idle, há quanto tempo. |
+| `state` | `busy`, `idle`, `starting`, `stuck`, `exited` ou `stopped`; para busy e idle, há quanto tempo. `stuck` é um [processo parado](teams.md#uma-sessão-travada). |
 | `ctx` | Contexto usado, como uma barra e uma porcentagem do ponto em que a sessão auto-compacta quando a coluna compact mostra um valor (limitado à janela do modelo), senão da janela do modelo; para em 100%. |
 | `tokens` | Contexto usado e a janela de contexto do modelo, em tokens (por exemplo `270.8k/1.0M`). |
 | `compact` | `on · @367k · ~Nk left` (limite e tokens restantes antes da auto-compactação), `off`, ou `auto` (nada registrado; equipes iniciadas antes da 0.13.0). A linha da própria líder mostra o limite real do Claude Code, sem `~`. A de um membro leva um `~`: o Claude Code compacta abaixo da janela em que a sessão foi configurada (a líder configurada em 400k compacta em 367k); por isso o hub tira essa diferença da líder e a subtrai da janela do membro. Sem medida da líder (configurada em `auto`, ou com a auto-compactação desligada), mostra a janela como foi registrada. O `ctx` usa o mesmo valor. |
@@ -59,7 +59,7 @@ em amarelo quando o contexto dele está desatualizado; o `ctx` em
 amarelo a partir de 50% e vermelho acima de 80%; o `compact` em amarelo com menos de 10% restante; e um
 limite de uso em amarelo a partir de 80% e vermelho a partir de 95%.
 
-O resumo de uma linha mostra a equipe, os membros ativos e ocupados, os que saíram, o custo estimado,
+O resumo de uma linha mostra a equipe, os membros ativos e ocupados, os travados e os que saíram, o custo estimado,
 as porcentagens de uso e o `/team`. Ele fica no lugar da tabela, nunca junto dela.
 
 O hub começa na tabela num terminal de 80 colunas e 30 linhas ou mais, e na linha de resumo num terminal mais

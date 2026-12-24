@@ -1,6 +1,6 @@
 /** Where a member stands right now. */
 /** `waiting` and `error` are only said of a member on another program (ADR 0021). */
-export type MemberState = 'busy' | 'idle' | 'waiting' | 'error' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
+export type MemberState = 'busy' | 'idle' | 'waiting' | 'error' | 'stuck' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
 
 /** One row of the hub: a member, or the lead (`isLead`). */
 export type HubRow = {

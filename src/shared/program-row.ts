@@ -15,7 +15,9 @@ export function programName(program: unknown): 'opencode' | 'another program' {
 }
 
 export interface ProgramRow {
-  state: AgentStateName | 'removed' | 'stopped' | 'exited';
+  state: AgentStateName | 'removed' | 'stopped' | 'exited' | 'stuck';
+  /** The stopped process, with the state `stuck`. */
+  stuckPid?: number;
   /** Epoch milliseconds the state began. */
   stateSince?: number;
   waitingFor?: WaitingReason;
@@ -50,6 +52,8 @@ export interface ProgramRowInput {
   startedAt: number;
   now: number;
   isAlive(process: AgentProcess): boolean;
+  /** Whether this very process is stopped by a signal; false where the reader cannot tell. */
+  isStopped(process: AgentProcess): boolean;
 }
 
 export function programRow(input: ProgramRowInput): ProgramRow {
@@ -61,10 +65,15 @@ export function programRow(input: ProgramRowInput): ProgramRow {
   // Once the host is gone, only a process that still runs is believed, however fresh its file is.
   const current = told !== undefined && (alive || (probe !== 'absent' && isAgentStateCurrent(told, now, () => false))) ? told : undefined;
   const removed = member.removedAt !== undefined;
+  // A stopped supervisor goes on looking alive, and the file keeps what it last said; a stopped server answers nothing.
+  const frozen = removed || current === undefined ? undefined : [current.supervisor, ...(current.server ? [current.server] : [])].find((one) => input.isStopped(one));
   const state: ProgramRow['state'] = removed
     ? 'removed'
-    : (current?.state ?? (probe === 'absent' ? 'stopped' : told ? 'exited' : (deriveMemberState({ removed, probe }) as 'starting' | 'exited')));
-  const live = removed ? undefined : current;
+    : frozen
+      ? 'stuck'
+      : (current?.state ?? (probe === 'absent' ? 'stopped' : told ? 'exited' : (deriveMemberState({ removed, probe }) as 'starting' | 'exited')));
+  // What the file says of a frozen member is from before: since when, and why it waits, no longer hold.
+  const live = removed || frozen ? undefined : current;
 
   const model = file?.model ?? (isShownProgramModel(member.model) ? member.model : undefined);
   // A file that names its model and no effort runs without one.
@@ -93,6 +102,7 @@ export function programRow(input: ProgramRowInput): ProgramRow {
     waitingFor: live?.waitingFor,
     retryAt: live?.retryAt,
     costLeftOut: cost === undefined && used ? true : undefined,
+    stuckPid: frozen?.pid,
   };
   return {
     state,

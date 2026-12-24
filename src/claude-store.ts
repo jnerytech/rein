@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'n
 import { dirname, join, sep } from 'node:path';
 import { readRegular } from './fs-util.js';
 import { home, realRoot, repositoryRoot, comparable } from './locations.js';
-import { customTitles, encodeProjectDir, parseProcStart } from './shared/claude-paths.js';
+import { customTitles, encodeProjectDir, isStoppedStat, parseProcStart } from './shared/claude-paths.js';
 
 // The one place that reads Claude Code's internal files. If Claude Code changes a format, the fix goes here.
 
@@ -34,7 +34,11 @@ export interface ClaudeStore {
    * `since` (so a transcript of an older run with the same name is ignored); the newest one wins.
    */
   findSaved(cwd: string, name: string, since?: Date): SavedSession | undefined;
-  /** State of the open session with this name (`idle`, `busy`...); undefined when no live process carries it. */
+  /**
+   * State of the open session with this name (`idle`, `busy`...); undefined when no live process carries it. `stuck` when
+   * its process is stopped, whatever its file says: a stopped process cannot write that it changed. A session of the name
+   * that runs comes before a stopped one.
+   */
   liveState(name: string): string | undefined;
   /**
    * `liveState` of every open session that has a name, from one read of the session files: for a
@@ -157,6 +161,15 @@ export function procStartTime(pid: number): string | undefined {
     return parseProcStart(readFileSync(`/proc/${pid}/stat`, 'utf8'));
   } catch {
     return undefined;
+  }
+}
+
+/** Whether the process is stopped by a signal; false where there is no /proc to tell (macOS, native Windows). */
+export function isProcessStopped(pid: number): boolean {
+  try {
+    return isStoppedStat(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch {
+    return false;
   }
 }
 
@@ -312,6 +325,7 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
   const claudeDir = options.claudeDir ?? claudeConfigDir(env);
   const configPath = options.configPath ?? claudeGlobalConfigPath(env);
   const alive = options.alive ?? isSessionAlive;
+  const stateOf = (data: SessionFile): string => (isProcessStopped(data.pid) ? 'stuck' : typeof data.status === 'string' ? data.status : 'running');
 
   return {
     liveSessions() {
@@ -347,19 +361,22 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
     },
 
     liveState(name) {
+      let state: string | undefined;
       for (const data of readSessionFiles(claudeDir, name)) {
-        if (data.name === name && alive(data.pid, data.procStart)) {
-          return typeof data.status === 'string' ? data.status : 'running';
-        }
+        if (data.name !== name || !alive(data.pid, data.procStart)) continue;
+        state = stateOf(data);
+        if (state !== 'stuck') break;
       }
-      return undefined;
+      return state;
     },
 
     liveStates() {
       const states = new Map<string, string>();
       for (const data of readSessionFiles(claudeDir)) {
-        if (typeof data.name !== 'string' || states.has(data.name) || !alive(data.pid, data.procStart)) continue;
-        states.set(data.name, typeof data.status === 'string' ? data.status : 'running');
+        if (typeof data.name !== 'string' || !alive(data.pid, data.procStart)) continue;
+        const known = states.get(data.name);
+        if (known !== undefined && known !== 'stuck') continue;
+        states.set(data.name, stateOf(data));
       }
       return states;
     },

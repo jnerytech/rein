@@ -52,6 +52,12 @@ rein project store [...]    Show or move where rein keeps this project's files (
 rein exits with code 2 when it refuses, with a one-line message and no "see rein --help" line. That covers a
 busy team lock, a worktree that cannot be made, a project record that cannot be read and an editor that fails.
 
+**The printed commands.** In a terminal of native Windows, the lines of `--print-cmd` are for PowerShell (Windows
+PowerShell and PowerShell 7, not `cmd.exe`); in Git Bash, and everywhere else, they are for a Unix shell. A PowerShell
+line that starts with `& { $PSNativeCommandArgumentPassing = 'Legacy';` has an argument with quotes of its own: paste the
+whole line, so that both versions hand it on the same way. A name in `<…>` stands for a text rein writes or builds when it
+runs: replace it before you run the line.
+
 Everything else is passed to `claude` unchanged, in order:
 
 ```sh

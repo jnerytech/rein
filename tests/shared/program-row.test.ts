@@ -37,6 +37,7 @@ const row = (more: Partial<ProgramRowInput> = {}) =>
     startedAt: NOW - 100_000,
     now: NOW,
     isAlive: () => false,
+    isStopped: () => false,
     ...more,
   });
 
@@ -58,6 +59,18 @@ describe('the row of a member on another program', () => {
       lastTool: 'bash',
       lastToolAt: NOW - 5000,
     });
+  });
+
+  it('is stuck while its supervisor or its server is stopped, and says nothing of what the file held', () => {
+    const both = file({ state: 'waiting', waitingFor: 'rate-limit', retryAt: NOW + 40_000, server: { pid: 4322, port: 4096 } });
+    for (const pid of [4321, 4322]) {
+      const stuck = row({ file: both, isAlive: () => true, isStopped: (process) => process.pid === pid });
+      expect(stuck).toMatchObject({ state: 'stuck', stuckPid: pid, contextTokens: 12_000 });
+      for (const gone of ['stateSince', 'waitingFor', 'retryAt']) expect(stuck).not.toHaveProperty(gone);
+    }
+    // Removed, or a file too old to believe: not this member's process to speak of.
+    expect(row({ member: { name: 'developer-01', removedAt: 'x' }, isStopped: () => true }).state).toBe('removed');
+    expect(row({ file: file({ at: NOW - 3_600_000 }), startedAt: NOW - 7_200_000, isStopped: () => false }).state).toBe('exited');
   });
 
   it('says why it waits and when the provider is tried again, never idle', () => {

@@ -1957,3 +1957,45 @@ test('a state file that is a link is not read', async ($, on) => {
     LINKS.delete(OP_STATE)
   }
 })
+
+// ------------------------------------------------------------------ a process stopped by a signal
+
+test('a member whose process is stopped is stuck, with no time, and counted on the one line', async ($, on) => {
+  await withFiles({ '/proc/111/stat': `111 (claude) T ${'0 '.repeat(18)}600 0` }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [dev] = await texts(ui, [/developer-01/])
+    await ui.unmount()
+    // Its file still says busy, since before it froze.
+    expect(dev).toMatch(/^‖ +developer-01 +developer +stuck +[━─]/)
+    expect(dev).not.toContain('busy')
+  })
+})
+
+test('a stopped session of the same name as one that runs does not make the member stuck', async ($, on) => {
+  const files = {
+    '/proc/111/stat': `111 (claude) T ${'0 '.repeat(18)}600 0`,
+    [`${HOME}/.claude/sessions/555.json`]: session(555, 'rein-forge-01-developer-01', 'dev-id', 'busy', '650'),
+    '/proc/555/stat': `555 (claude) S ${'0 '.repeat(18)}650 0`,
+  }
+  await withFiles(files, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [dev] = await texts(ui, [/developer-01/])
+    await ui.unmount()
+    expect(dev).toContain('busy')
+    expect(dev).not.toContain('stuck')
+  })
+})
+
+test('a member on opencode whose supervisor or server is stopped is stuck', async ($, on) => {
+  const state = opState({ server: { pid: 998, port: 4096 } })
+  const files = { '/proc/999/stat': `999 (node) S ${'0 '.repeat(18)}600 0`, '/proc/998/stat': `998 (opencode) T ${'0 '.repeat(18)}600 0` }
+  await withFiles(files, async () => {
+    const [, , op] = await mixed($, on, state)
+    expect(op).toMatch(/^‖ +op-01 +developer +opencode +opencode: openai +stuck +/)
+  })
+})
+
