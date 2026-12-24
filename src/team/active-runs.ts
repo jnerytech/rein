@@ -3,7 +3,7 @@
  * here, not in project.ts, because the team modules import project.ts.
  */
 import { realRoot } from '../locations.js';
-import { isRunActive } from './commands.js';
+import { isRunActive } from './run-state.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, sameProject } from './registry.js';
 

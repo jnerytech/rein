@@ -3,7 +3,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
-import { memberState } from './commands.js';
+import { memberState } from './run-state.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { teamProfileChoice } from '../project-answers.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';

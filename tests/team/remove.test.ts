@@ -2,7 +2,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { findMember, memberState, printStatus, removeCommand, removeMember } from '../../src/team/commands.js';
+import { findMember, printStatus, removeCommand, removeMember } from '../../src/team/commands.js';
+import { memberState } from '../../src/team/run-state.js';
 import { alreadyUp, claimNewRun, createRun, newMember, planResume, recordAdd, resolveAddTarget } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import {

@@ -11,7 +11,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
 import { boardHolder, isProjectBoard, refuseTakenBoard } from './project-board.js';
-import { isDown, memberState } from './commands.js';
+import { isDown, memberState } from './run-state.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';

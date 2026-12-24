@@ -8,7 +8,7 @@ import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { renderBoard, templateWarning } from '../templates.js';
-import { isDown, memberState } from './commands.js';
+import { isDown, memberState } from './run-state.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';

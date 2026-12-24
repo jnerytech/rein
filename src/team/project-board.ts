@@ -7,7 +7,7 @@ import { RefusedError } from '../args.js';
 import { isSessionAlive, procStartTime } from '../claude-store.js';
 import { textsFor } from '../menu-texts.js';
 import { lookupProject, projectPaths, withProjectLock } from '../project.js';
-import { isRunActive } from './commands.js';
+import { isRunActive } from './run-state.js';
 import type { TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';
 

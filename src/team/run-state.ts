@@ -1,0 +1,59 @@
+/**
+ * Whether a member or a run is up: what Claude Code says of its session, else what its host says (ADR 0002). Read by
+ * the commands, the plans of a start and a resume, and the agent tools.
+ */
+import { deriveMemberState } from '../shared/member-state.js';
+import { availableHost } from './member-row.js';
+import { realPorts, type TeamPorts } from './ports.js';
+import { activeMembers, hostOf, type ReadRun, type RunMember, type TeamRun } from './registry.js';
+
+/** What a command that asks about many sessions read once (`ClaudeStore.liveStates`): session name to Claude's status. */
+export type LiveStates = ReadonlyMap<string, string>;
+
+/** Claude's status for `session`: from `live` when the command read the sessions once, else asked now. */
+function liveOf(ports: TeamPorts, session: string, live?: LiveStates): string | undefined {
+  return live ? live.get(session) : ports.claude.liveState(session);
+}
+
+/**
+ * A member's state: `removed`, else Claude's own session status when it is up, else what its host
+ * says (`unknown` when this rein does not have that host).
+ */
+export function memberState(member: RunMember, ports: TeamPorts = realPorts(), states?: LiveStates): string {
+  if (member.removedAt) return 'removed';
+  // Asked in this order so a live session costs no host call.
+  const live = liveOf(ports, member.session, states);
+  if (live) return live;
+  const host = availableHost(member, ports);
+  if (!host) return 'unknown';
+  return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
+}
+
+/** A run from before record version 2 (ADR 0004): listed and stopped, never resumed. */
+export function isOlder(run: TeamRun): boolean {
+  return (run as ReadRun).older === true;
+}
+
+/** A member in one of these states is down: `rein team resume` brings it back. */
+export function isDown(state: string): boolean {
+  return state === 'stopped' || state === 'exited';
+}
+
+/** Something to bring back: the lead is not open, or a member is down. */
+export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
+  if (isOlder(run)) return false;
+  return (
+    liveOf(ports, run.lead.session, states) === undefined ||
+    activeMembers(run).some((m) => isDown(memberState(m, ports, states)))
+  );
+}
+
+/** A run counts as active until stopped, while its lead or any member is still up. */
+export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
+  if (run.stoppedAt) return false;
+  return (
+    liveOf(ports, run.lead.session, states) !== undefined ||
+    // A member in a host this rein cannot ask counts as up: it may well be.
+    activeMembers(run).some((m) => availableHost(m, ports)?.probe(hostOf(m).id) !== 'absent')
+  );
+}

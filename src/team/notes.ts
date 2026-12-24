@@ -32,7 +32,7 @@ import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../p
 import { clean } from '../shared/clean-text.js';
 import { maySoloNoteBe, SOLO_FOLDER_ENV, SOLO_PERSONA_ENV, soloNoteName } from '../solo-notes.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
-import { isRunActive } from './commands.js';
+import { isRunActive } from './run-state.js';
 import { LEAD_NAME, LEAD_PERSONA } from './definition.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';

@@ -1,18 +1,18 @@
 import { join } from 'node:path';
 import { UsageError } from '../args.js';
-import { isProcessStopped, isSessionAlive } from '../claude-store.js';
-import { heldByWindows, plain, safeRead } from '../fs-util.js';
+import { heldByWindows, plain } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
-import { MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js';
-import { programName, programRow, waitingWords, type ProgramRow } from '../shared/program-row.js';
-import { deriveMemberState, effectiveTuning } from '../shared/member-state.js';
+import { programName, waitingWords, type ProgramRow } from '../shared/program-row.js';
+import { effectiveTuning } from '../shared/member-state.js';
 import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
-import { hostMissing, type SessionHost } from './host.js';
+import { hostMissing } from './host.js';
 import { attachLine } from './member.js';
+import { availableHost, programMemberRow } from './member-row.js';
+import { isDown, isOlder, isResumable, isRunActive, memberState, type LiveStates } from './run-state.js';
 import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { quotaStatus } from './quota.js';
 import { modelCallsLines } from './model-calls.js';
@@ -29,68 +29,13 @@ import {
   refuseOlder,
   resolveResumableRun,
   resolveRun,
-  runDir,
   runFolderName,
   runsHere,
   RunBusyError,
   type LockOptions,
-  type ReadRun,
   type RunMember,
   type TeamRun,
 } from './registry.js';
-
-/** The member's host, or undefined when it runs in a host this rein does not have (from a newer rein). */
-function availableHost(member: RunMember, ports: TeamPorts): SessionHost | undefined {
-  try {
-    return memberHost(member, ports);
-  } catch (err) {
-    if (err instanceof UsageError) return undefined;
-    throw err;
-  }
-}
-
-/** What a command that asks about many sessions read once (`ClaudeStore.liveStates`): session name to Claude's status. */
-export type LiveStates = ReadonlyMap<string, string>;
-
-/** Claude's status for `session`: from `live` when the command read the sessions once, else asked now. */
-function liveOf(ports: TeamPorts, session: string, live?: LiveStates): string | undefined {
-  return live ? live.get(session) : ports.claude.liveState(session);
-}
-
-/**
- * A member's state: `removed`, else Claude's own session status when it is up, else what its host
- * says (`unknown` when this rein does not have that host).
- */
-export function memberState(member: RunMember, ports: TeamPorts = realPorts(), states?: LiveStates): string {
-  if (member.removedAt) return 'removed';
-  // Asked in this order so a live session costs no host call.
-  const live = liveOf(ports, member.session, states);
-  if (live) return live;
-  const host = availableHost(member, ports);
-  if (!host) return 'unknown';
-  return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
-}
-
-/** A member on another program, as its state file and its host tell it (ADR 0021, section 3): Claude Code knows nothing of it. */
-export function programMemberRow(run: TeamRun, member: RunMember, ports: TeamPorts = realPorts()): ProgramRow {
-  const read = safeRead(join(runDir(run.run, ports.env), 'agents', `${member.name}.json`), MAX_AGENT_STATE_BYTES);
-  let file: AgentState | undefined;
-  try {
-    file = 'text' in read ? parseAgentState(JSON.parse(read.text)) : undefined;
-  } catch {
-    // Not JSON: the member can write this file.
-  }
-  return programRow({
-    run: run.run,
-    member,
-    file,
-    probe: member.removedAt ? 'absent' : (availableHost(member, ports)?.probe(hostOf(member).id) ?? 'running'),
-    startedAt: Math.max(Date.parse(member.revivedAt ?? member.addedAt), run.resumedAt ? Date.parse(run.resumedAt) : 0),
-    now: ports.now().getTime(),
-    isAlive: (process) => isSessionAlive(process.pid, process.start),
-    isStopped: (process) => isSessionAlive(process.pid, process.start) && isProcessStopped(process.pid),
-  });
-}
 
 /** `waiting (rate limit · 40s)`: the state as a listing shows it. */
 function programState(row: ProgramRow, now: number): string {
@@ -100,27 +45,8 @@ function programState(row: ProgramRow, now: number): string {
   return `waiting (${waitingWords(row.waitingFor)}${next})`;
 }
 
-/** A run from before record version 2 (ADR 0004): listed and stopped, never resumed. */
-function isOlder(run: TeamRun): boolean {
-  return (run as ReadRun).older === true;
-}
-
 /** How listings show a run from before record version 2. */
 const OLDER_NOTE = '(from an older rein; start a new team)';
-
-/** A member in one of these states is down: `rein team resume` brings it back. */
-export function isDown(state: string): boolean {
-  return state === 'stopped' || state === 'exited';
-}
-
-/** Something to bring back: the lead is not open, or a member is down. */
-export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
-  if (isOlder(run)) return false;
-  return (
-    liveOf(ports, run.lead.session, states) === undefined ||
-    activeMembers(run).some((m) => isDown(memberState(m, ports, states)))
-  );
-}
 
 /** This folder's teams that `rein team resume` could bring back without naming them, newest first. */
 export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
@@ -202,16 +128,6 @@ export function resolveResumable(
   naming: RunNaming = { command: 'rein team resume' },
 ): TeamRun {
   return resolveResumableRun(fullRunName(id, cwd, naming, (r) => !r.stoppedAt && isResumable(r)), cwd, (r) => isResumable(r), undefined, fromEnv);
-}
-
-/** A run counts as active until stopped, while its lead or any member is still up. */
-export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
-  if (run.stoppedAt) return false;
-  return (
-    liveOf(ports, run.lead.session, states) !== undefined ||
-    // A member in a host this rein cannot ask counts as up: it may well be.
-    activeMembers(run).some((m) => availableHost(m, ports)?.probe(hostOf(m).id) !== 'absent')
-  );
 }
 
 /** The run a subcommand means; `orLatest` falls back to this folder's latest run (for status). */
