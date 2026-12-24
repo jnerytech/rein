@@ -178,6 +178,20 @@ test('the details and the line say the account rein gave, and only its character
   await band.unmount()
 })
 
+// ADR 0025, section 5.
+test("the user's own claude.ai login is not said, in the line or in the details", async ($, on) => {
+  solo(on, { HOME: '/home/u', REIN_EFFORT: 'high', REIN_ACCOUNT: 'claude.ai' })
+  await start($)
+  await hub($)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high')
+  await ui.unmount()
+  await hub($)
+  const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 200 }, surface: 'terminal' })
+  expect((await band.find({ type: 'Text', text: /^rein ·/ }))?.text).not.toContain('claude.ai')
+  await band.unmount()
+})
+
 test('the age mark counts from the last good reading, not from the last change of a figure', async ($, on) => {
   const { clock, failing } = solo(on, { HOME: '/home/u' })
   await start($)

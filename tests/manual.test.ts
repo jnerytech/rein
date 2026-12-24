@@ -11,6 +11,12 @@ describe('the lead\'s manual', () => {
     expect(text).toContain('rein project store');
   });
 
+  it('says where to read the advanced part of the help, in place of it', () => {
+    expect(text).toContain('at the end of `rein team --help`');
+    expect(text).not.toContain('rein team tell');
+    expect(text).not.toMatch(/--profile|--no-env/);
+  });
+
   it('leaves out the single-session commands, which open a new session', () => {
     expect(text).not.toContain('rein --<persona>');
     expect(text).not.toContain('Interactive menu');
@@ -23,6 +29,14 @@ describe('the lead\'s manual', () => {
 });
 
 describe('the help', () => {
+  // ADR 0025, section 5.
+  it('keeps the other AI programs and the gateway profiles in the part "Advanced" at its end', () => {
+    const [basic, advanced, ...more] = helpText().split('\nAdvanced:\n');
+    expect(more).toEqual([]);
+    expect(basic).not.toMatch(/gateway|mcp|opencode|profile|--no-env/i);
+    for (const part of ['rein mcp [--only', 'rein mcp config', 'rein profile <list|', '--profile <name>', '--no-env']) expect(advanced).toContain(part);
+  });
+
   it('says --last needs a persona', () => {
     expect(helpText()).toMatch(/--last\s+With a persona/);
   });

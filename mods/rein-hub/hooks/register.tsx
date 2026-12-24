@@ -4,7 +4,7 @@ import type { EngineInterface, Register, RenderViewport, Timer } from 'claude-co
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
-import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, liveCount, modelWindow, removedCount, totalCostText, W } from './format'
+import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, isOwnLogin, liveCount, modelWindow, removedCount, totalCostText, W } from './format'
 import { fitBand, limitParts, modelLines, modelTable, orderRows, table, topLines } from './table'
 import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
@@ -304,7 +304,8 @@ export const register: Register = on => {
         [
           { text: `${w.team} ${s.team}`, bold: true, color: 'claude' },
           { text: ` · ${s.run}`, dim: true },
-          ...(s.profile ? [{ text: ` · ${s.profile}`, dim: true }] : []),
+          // Said beside the column it heads: nothing while every session is on the claude.ai login.
+          ...(s.profile && s.rows.some(r => r.state !== 'removed' && !isOwnLogin(r.profile)) ? [{ text: ` · ${s.profile}`, dim: true }] : []),
           ...(s.stoppedAt ? [{ text: ` · ${w.stopped}`, color: 'warning' }] : []),
         ],
         [

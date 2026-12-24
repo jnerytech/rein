@@ -379,6 +379,8 @@ Para mudar isso:
   vale só nesta máquina (`.git/info/exclude`, ou um `core.excludesFile` global), o item mostra `Git ignora
   .rein/: sim (só nesta máquina)`: outros clones rastreariam o `.rein/`. O Enter explica isso e oferece
   escrever o `.rein/.gitignore`, que vale para todo clone. Não aparece fora de um projeto.
+- **Perfis**: os seus [perfis de gateway](profiles.md). O item aparece quando você ou o projeto têm um; até lá, ele é
+  o último item das **Configurações do projeto**.
 
 Quando a persona tem sessões salvas nesta pasta, o menu pergunta por elas logo depois da persona:
 a última já vem selecionada (`Continuar imgx-architect-02`, com a data do último uso), depois as outras,
