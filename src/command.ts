@@ -168,8 +168,9 @@ export function buildClaudeArgs(
   // A forwarded permission flag decides alone: claude runs in bypass whenever it also sees
   // --dangerously-skip-permissions, whatever the order.
   if (!forwardsFlag(options.passthrough, '--permission-mode', '--dangerously-skip-permissions')) {
+    // `default` is said too: with no flag claude takes the user's `permissions.defaultMode`, or its own, which may not ask.
     if (options.permission === 'yolo') args.push('--dangerously-skip-permissions');
-    else if (options.permission !== 'default') args.push('--permission-mode', options.permission);
+    else args.push('--permission-mode', options.permission);
   }
 
   if (personaPrompt) args.push(...systemPromptArgs(personaPrompt, options.passthrough));

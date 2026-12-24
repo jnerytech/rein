@@ -11,6 +11,7 @@ import {
   teamDescription,
 } from '../../src/team/member.js';
 import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
+import { PERMISSION_MODES } from '../../src/options.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 
@@ -57,8 +58,19 @@ describe('member sessions', () => {
     expect(buildClaudeArgs(memberLaunchOptions(run, run.members[0]!))).toContain('opus');
     expect(buildClaudeArgs(leadLaunchOptions(run))).toContain('imgx-team-01-lead');
 
-    run.options.permission = 'default';
-    expect(buildClaudeArgs(memberLaunchOptions(run, run.members[0]!))).not.toContain('--dangerously-skip-permissions');
+  });
+
+  it('say the run mode to the lead and to members, new or resumed, whatever it is', () => {
+    const run = makeRun();
+    for (const mode of PERMISSION_MODES.filter((one) => one !== 'yolo')) {
+      run.options.permission = mode;
+      const member = run.members[0]!;
+      for (const options of [leadLaunchOptions(run), leadLaunchOptions(run, 'abc'), memberLaunchOptions(run, member), memberLaunchOptions(run, member, 'abc')]) {
+        const args = buildClaudeArgs(options, undefined, undefined, {});
+        expect(args[args.indexOf('--permission-mode') + 1]).toBe(mode);
+        expect(args).not.toContain('--dangerously-skip-permissions');
+      }
+    }
   });
 
   it('get a preamble naming themselves, the lead and the other members', () => {

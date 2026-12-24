@@ -102,7 +102,9 @@ yet, so nothing old needs a migration.
    - In the guided sessions (`rein context new`, `rein persona new`, `rein persona copy`) it always passes the
      mode explicitly (`--permission-mode <chosen>`), so a `defaultMode` in the user's settings cannot change
      the mode in silence (a bug found in a real test). The other sessions (a common persona, a team member,
-     `--print-cmd`) stay as they are: with no mode chosen they pass no flag, and the user's `defaultMode` holds.
+     `--print-cmd`) pass the mode too: with none chosen it is `yolo`, and `--safe` or `--mode default` passes
+     `--permission-mode default`. (Changed 2026-12-23: they passed no flag for `default`, and Claude Code then
+     took the user's `defaultMode`, or its own `auto`, which ran commands without asking.)
    - Before the session it says in plain language, in one or two lines, what the mode leaves unprotected: in
      `acceptEdits`, `auto` and `yolo` a command such as `echo x > .rein/personas/en/developer.md` can
      overwrite or create a persona of the project without asking, and in `default` an `allow` rule of the
