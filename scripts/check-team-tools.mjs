@@ -98,7 +98,7 @@ async function checkClaude() {
   const { teamServerName, teamTools } = await import('../dist/team/session-args.js');
   const team = madeUpTeam();
   const server = teamServerName(team.run);
-  const tools = teamTools(team.run);
+  const tools = teamTools(team.run, true);
   try {
     const prompt =
       `Make these four tool calls, one after another, and then answer "done". First send_message of ${server}, to "reviewer-01", with this text exactly: ${TEXT}\n` +
@@ -190,7 +190,7 @@ async function checkOpencode(bin) {
     agents: { check: { description: 'check', mode: 'primary', system: 'You check tools.', permissions: [{ action: '*', resource: '*', effect: 'allow' }] } },
     // Without `codemode: false` opencode hands the tools to its own code runner, not to the model. The member's name is
     // what says who sends on another program than Claude Code.
-    mcp: { servers: { 'rein-team': { type: 'local', command: [process.execPath, SERVER], environment: { ...team.env, REIN_TEAM_MEMBER: 'reviewer-01' }, codemode: false } } },
+    mcp: { servers: { 'rein-team': { type: 'local', command: [process.execPath, SERVER, '--send'], environment: { ...team.env, REIN_TEAM_MEMBER: 'reviewer-01' }, codemode: false } } },
   };
   const password = 'check';
   const env = {
