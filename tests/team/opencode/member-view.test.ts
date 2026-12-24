@@ -313,6 +313,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       expect(settings.env).toBe(settings.isolation!.env);
       expect(settings.env.HOME).toBe(join(projectStateDir(s.project, s.seen), 'home'));
       expect(settings.note).toContain('no Docker');
+      expect(settings.note).toContain('commit your work on your branch');
       expect(given.check()).toBeUndefined();
       // The server inside is asked of the member's folder, the only one it has; what was allowed is the project's.
       askConsent({ cwd: s.project, provider: 'fake', hosts: ['api.invalid'], env: s.seen, ask: () => true, command: '' });

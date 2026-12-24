@@ -58,7 +58,7 @@ const en = {
   repositoryNeedsIsolation: (member: string) => `${member} has a repository of its own, which is only opened where the user's logins can be hidden, and this system cannot do that now. Remove it and add it again.`,
   needsRepository: (member: string) => `${member} works in a git worktree, which does not open where the user's logins are hidden. Remove it and add it again, so that it gets a repository of its own.`,
   branchUnread: (branch: string, why: string) => `rein cannot read the files of the branch ${branch}: ${why}`,
-  limits: 'You work where the user\'s logins and files cannot be seen: there is no Docker, no sudo, and no private repository or package. Git does not open your folder, so you cannot commit: leave your changes in it and say so.',
+  limits: 'You work where the user\'s logins and files cannot be seen: there is no Docker, no sudo, and no private repository or package. Your folder has a git repository of its own: commit your work on your branch and stay on that branch. rein brings it into the project when you send a message and when your turn ends. You cannot push.',
 };
 
 export type OpencodeTexts = typeof en;
@@ -118,7 +118,7 @@ const ptBR: OpencodeTexts = {
   repositoryNeedsIsolation: (member) => `${member} tem um repositório próprio, que só é aberto onde os logins do usuário podem ser escondidos, e este sistema não consegue fazer isso agora. Remova e adicione de novo.`,
   needsRepository: (member) => `${member} trabalha numa worktree do git, que não abre onde os logins do usuário ficam escondidos. Remova e adicione de novo, para que receba um repositório próprio.`,
   branchUnread: (branch, why) => `o rein não consegue ler os arquivos do branch ${branch}: ${why}`,
-  limits: 'Você trabalha num lugar onde os logins e os arquivos do usuário não aparecem: não há Docker, sudo, nem repositório ou pacote privado. O git não abre a sua pasta, então você não consegue fazer commit: deixe as alterações nela e avise.',
+  limits: 'Você trabalha num lugar onde os logins e os arquivos do usuário não aparecem: não há Docker, sudo, nem repositório ou pacote privado. A sua pasta tem um repositório git próprio: faça commit do trabalho na sua branch e continue nela. O rein leva essa branch para o projeto quando você manda uma mensagem e quando o seu turno termina. Você não consegue fazer push.',
 };
 
 export const textsFor = (lang: string | undefined): OpencodeTexts => (lang === 'pt-BR' ? ptBR : en);
