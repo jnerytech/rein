@@ -53,10 +53,12 @@ O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma lin
 para uma trava de equipe ocupada, uma worktree que não pode ser criada, um registro de projeto que não pode ser lido e um editor que falha.
 
 **Os comandos impressos.** Num terminal do Windows nativo, as linhas do `--print-cmd` são para o PowerShell (Windows
-PowerShell e PowerShell 7, não o `cmd.exe`); no Git Bash, e em todos os outros lugares, são para um shell Unix. Uma linha
-do PowerShell que começa com `& { $PSNativeCommandArgumentPassing = 'Legacy';` tem um argumento com aspas próprias: cole a
-linha inteira, para que as duas versões o entreguem do mesmo jeito. Um nome entre `<…>` representa um texto que o rein
-grava ou monta quando roda: troque-o antes de rodar a linha.
+PowerShell e PowerShell 7, não o `cmd.exe`); no Git Bash, e em todos os outros lugares, são para um shell Unix. Uma
+linha do PowerShell que começa com `& { $PSNativeCommandArgumentPassing = 'Legacy';` tem um argumento com aspas
+próprias: cole a linha inteira, para que as duas versões o entreguem do mesmo jeito. Dois argumentos seus não chegam
+como você os deu: o PowerShell descarta um que seja só `--%`, e o PowerShell 7 divide um que tenha `\"` e um espaço e
+não seja JSON. Um nome entre `<…>` representa um texto que o rein grava ou monta quando roda: troque-o antes de rodar a
+linha.
 
 Todo o resto é repassado ao `claude` sem mudança, na mesma ordem:
 

@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { emitKeypressEvents } from 'node:readline';
 import { styleText } from 'node:util';
 import { withPromptRefresh } from './claude-cli.js';
-import { buildClaudeArgs, formatCommand } from './command.js';
+import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { withSoloHub } from './solo-hub.js';
 import { writeFileAtomic } from './fs-util.js';
@@ -673,7 +673,7 @@ export async function runInteractive(
       // The persona's model and effort as prepare() adds them; its warnings print at launch.
       // The session's `--settings` (the address and credential rein fixes) shows as a label: it has no effect here.
       const args = buildClaudeArgs(withPersonaTuning(catalog, withSoloHub(options)).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
-      note(formatCommand(claudeBin, args, promptLabel, 'rein settings'), t.session.command);
+      note(formatCommand(claudeBin, args, promptLabel, 'rein settings', terminalShell()), t.session.command);
 
       if (!givenLang()) {
         const answer = await askStep(
