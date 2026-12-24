@@ -12,13 +12,17 @@ import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
-import { quotaWatcher } from './quota-watch.js';
+import { reviveMembers } from './quota-resume.js';
+import { quotaWatcher, reviveWith } from './quota-watch.js';
 import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions, type RunMember, type TeamRun } from './registry.js';
 import { opencodeProgram } from './opencode/supervisor.js';
 import { resumeSuspended } from './pane-resume.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
 import { startFolder } from './tmux.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
+
+// The lead's watcher brings closed members back with this.
+reviveWith(reviveMembers);
 
 export { addMember, recordAdd, resolveAddTarget, type AddOptions, type AddResult, type AddTarget } from './add.js';
 export {

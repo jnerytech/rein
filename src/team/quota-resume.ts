@@ -1,10 +1,7 @@
 /**
- * The automatic resume of a team's quota limit (ADR 0013, decision 6): when a held team's window resets, whether the
- * rein may free it by itself (the five conditions), and bringing back the members whose session was closed.
- * The verdict is pure; the watchers in `quota-watch.ts` write what it says into the record under the run's lock.
+ * The automatic resume of a team's quota limit (ADR 0013, decision 6): bringing back the members whose session was
+ * closed, once a held team's window has reset. Whether the rein may free the team by itself is in `quota-verdict.ts`.
  */
-import { levelRank, QUOTA_WINDOWS, RESUME_GAP_MS, type QuotaOptions, type QuotaState, type ResumeBlock } from '../shared/quota.js';
-import { DEFAULT_MAX_RESUMES, DEFAULT_MAX_WAIT_HOURS, DEFAULT_RESUME } from '../shared/quota.js';
 import { textsFor } from '../menu-texts.js';
 import { loadPersonas, projectPersonaDir } from '../personas.js';
 import { privatePersonasOf } from '../project.js';
@@ -14,36 +11,6 @@ import { checkPersonas, planResume, planResumeSteps } from './resume.js';
 import { runPlan } from './plan.js';
 import { sessionResumeId } from './session-args.js';
 import { requireTrustedMembers } from './start.js';
-
-/** The windows that hold the team: those whose own level is `checkpoint` or higher. */
-export function causingWindows(state: QuotaState): { window: string; resetsAt?: number }[] {
-  return QUOTA_WINDOWS.filter((w) => state.windows[w] && levelRank(state.windows[w]!.level) >= levelRank('checkpoint')).map((w) => ({ window: w, resetsAt: state.windows[w]!.resetsAt }));
-}
-
-/** When the last window that holds the team resets; undefined when one of them has no reset time (it cannot be waited for). */
-export function latestReset(state: QuotaState): number | undefined {
-  const causing = causingWindows(state);
-  if (causing.length === 0 || causing.some((c) => c.resetsAt === undefined)) return undefined;
-  return Math.max(...causing.map((c) => c.resetsAt!));
-}
-
-export type ResumeVerdict = { go: true } | { go: false; reason: ResumeBlock };
-
-/**
- * Conditions 2 to 4 for a held `state` at time `at`: `resume: auto`, a wait of at most `maxWaitHours` from the stop to
- * the last reset, fewer than `maxResumes` resumes done, and more than 30 minutes since the last one. (Condition 1,
- * the reset itself, and 5, a process that is up, are the caller's.)
- */
-export function resumeVerdict(state: QuotaState, quota: QuotaOptions, at: number): ResumeVerdict {
-  if ((quota.resume ?? DEFAULT_RESUME) === 'manual') return { go: false, reason: 'manual' };
-  const reset = latestReset(state);
-  const waitMs = (quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS) * 3_600_000;
-  if (reset === undefined || reset - (state.since ?? at) > waitMs) return { go: false, reason: 'wait' };
-  if ((state.resumes ?? 0) >= (quota.maxResumes ?? DEFAULT_MAX_RESUMES)) return { go: false, reason: 'resumes' };
-  // A time in the future is not a resume that happened: it is ignored.
-  if (state.lastResumeAt !== undefined && state.lastResumeAt <= at && at - state.lastResumeAt <= RESUME_GAP_MS) return { go: false, reason: 'recent' };
-  return { go: true };
-}
 
 /**
  * Brings back the members whose session is closed (the hard brake, a reboot of one session), with the steps of
