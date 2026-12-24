@@ -28,4 +28,3 @@ export const HUB_CLAUDE_ENV = 'REIN_HUB_CLAUDE_DIR';
 export function hubFolders(teams: string, claude: string): Record<string, string> {
   return { [HUB_TEAMS_ENV]: teams, [HUB_CLAUDE_ENV]: claude };
 }
-

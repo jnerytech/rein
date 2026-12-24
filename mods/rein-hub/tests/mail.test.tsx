@@ -587,4 +587,3 @@ test('messages go in with no HOME, from the folders rein gives', async ($, on) =
   expect(w.prompts).toHaveLength(1)
   expect(w.sent.map(s => s.to)).toEqual([DEVOPS])
 })
-

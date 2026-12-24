@@ -154,4 +154,3 @@ test("/pause reads the team's language from the folder rein gives, with no HOME"
   await clock.advance(100)
   expect(prompts).toEqual([pauseText('pt-BR', RUN, false, false)])
 })
-
