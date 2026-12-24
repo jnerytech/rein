@@ -191,7 +191,9 @@ later needs `refresh` to open its sessions again (decision 9). A tick:
 
 When no rein process of the team is up, nothing watches. A team that the user stopped, or that a reboot
 ended, does not resume by itself: `rein team resume` is the way back, and it reads `quotaState` first and
-tells the user the level and what to do.
+tells the user the level and what to do. A lead left open after `rein team stop` is still freed at the reset:
+the level goes down, nothing is started or woken, and the stop mark stays, also when the stop lands while
+members are being brought back.
 
 ### 4. The steps, and who does what
 

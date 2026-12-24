@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FolderError } from '../../src/args.js';
 import { cleanState } from '../../src/shared/quota.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { setQuota } from '../../src/team/quota.js';
 import { flagFile, quotaDir } from '../../src/team/quota-files.js';
-import { resumeVerdict, latestReset } from '../../src/team/quota-resume.js';
-import { quotaTick } from '../../src/team/quota-watch.js';
+import { resumeVerdict, latestReset, reviveMembers } from '../../src/team/quota-resume.js';
+import { BRAKE_MS, quotaTick } from '../../src/team/quota-watch.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -296,5 +297,103 @@ describe('bringing members back', () => {
     t.tick();
     expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
     expect(t.shown.some((s) => /rein team resume/.test(s))).toBe(true);
+  });
+});
+
+describe('a team the user stopped', () => {
+  /** A held team with one member, stopped with `rein team stop` while its lead stayed open. */
+  function stoppedByUser(quota?: object) {
+    const t = stoppedBy('5h', 1, quota);
+    const member = t.run().members[0]!;
+    const session = t.fake.host.sessions.get(member.tmux)!;
+    stopRun(t.run(), t.ports);
+    const mark = t.run().stoppedAt!;
+    const reset = () => {
+      t.at(t.resetsAt + 1000);
+      t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    };
+    return { ...t, member, session, mark, reset, up: () => t.fake.host.sessions.has(member.tmux) };
+  }
+
+  it('stays down when the window renews, keeps its mark, and frees the lead alone', () => {
+    const t = stoppedByUser();
+    // What the quota's own stop said, before the user's.
+    const before = t.shown.length;
+    t.reset();
+    t.tick();
+    t.tick();
+    expect(t.up()).toBe(false);
+    expect(t.run().stoppedAt).toBe(t.mark);
+    // The lead, which may be in use, is held no longer: nothing was resumed, and nothing says so.
+    expect(t.run().quotaState).toMatchObject({ level: 'ok' });
+    expect(t.run().quotaState?.resumes).toBeUndefined();
+    expect(t.run().quotaState?.wakeAt).toBeUndefined();
+    expect(JSON.parse(readFileSync(flagFile(RUN, t.env), 'utf8')).level).toBe('ok');
+    expect(t.shown.slice(before).filter((s) => /resume \d|started the members|will resume/.test(s))).toEqual([]);
+  });
+
+  it('frees the lead again at the next reset, when it was still at the stop level after the first', () => {
+    // Stopped by the quota two hours before the reset, then by the user.
+    const t = stoppedBy('5h', 2);
+    stopRun(t.run(), t.ports);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 79, t.resetsAt + 5 * HOUR);
+    t.tick();
+    // A stretch of its own: the wait for the next reset is counted from now, not from the stop before.
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped', since: t.resetsAt + 1000 });
+    t.at(t.resetsAt + 5 * HOUR + 1000);
+    t.meter('5h', 1, t.resetsAt + 10 * HOUR);
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'ok' });
+    expect(t.run().quotaState?.blocked).toBeUndefined();
+  });
+
+  it('is not brought back by a revive that was decided before the stop', () => {
+    const t = stoppedByUser();
+    expect(reviveMembers(RUN, t.ports, () => {})).toEqual([]);
+    expect(t.up()).toBe(false);
+    expect(t.run().stoppedAt).toBe(t.mark);
+  });
+
+  it('keeps a stop that lands while the members are being brought back', () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!;
+    t.fake.host.sessions.delete(member.tmux);
+    // After the revive read the record, before it writes it.
+    t.fake.host.check = () => void stopRun(t.run(), t.ports);
+    const told: string[] = [];
+    expect(reviveMembers(RUN, t.ports, (message) => void told.push(message))).toEqual([]);
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.run().stoppedAt).toBeTruthy();
+    expect(t.run().resumedAt).toBeUndefined();
+    expect(told).toEqual([]);
+  });
+
+  it('wakes no member, one that could not be stopped included', () => {
+    const t = stoppedByUser();
+    t.fake.host.sessions.set(t.member.tmux, t.session);
+    t.fake.claude.live.set(t.member.session, 'idle');
+    t.tick(t.member.name);
+    t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, wakeAt: t.clock() + 1 }));
+    t.at(t.clock() + 1000);
+    t.tick(t.member.name);
+    expect(t.fake.host.sent).toEqual([]);
+  });
+
+  it("is told apart from the quota's own stop, which still brings its members back", () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!;
+    t.fake.claude.live.set(member.session, 'busy');
+    t.at(NOW.getTime() + BRAKE_MS);
+    t.meter('5h', 79, t.resetsAt);
+    t.tick();
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.run().stoppedAt ?? null).toBeNull();
+    t.fake.claude.live.delete(member.session);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.run().quotaState?.level).toBe('resuming');
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
   });
 });

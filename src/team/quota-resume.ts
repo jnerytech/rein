@@ -49,9 +49,11 @@ export function resumeVerdict(state: QuotaState, quota: QuotaOptions, at: number
  * Brings back the members whose session is closed (the hard brake, a reboot of one session), with the steps of
  * `rein team resume` and none of its questions: when it would ask one (the account, the network, a folder to trust),
  * nobody starts and `tell` says to run `rein team resume`. Only the lead's process calls it. Returns who started.
+ * A team the user stopped is not brought back, whenever the stop came.
  */
 export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: string) => void): string[] {
   const run = ports.runs.read(runId);
+  if (run.stoppedAt) return [];
   const t = textsFor(run.options.lang).quota.notice;
   const whole = planResume(run, undefined, ports);
   // A member on another program is not started yet (ADR 0021): it is left out of the plan, and the lead is told that.
@@ -77,7 +79,9 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     ports.host.check?.();
     requireTrustedMembers(run, down.map((p) => p.member), ports);
     const ids = new Map(down.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
-    const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports), ports);
+    const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports, { automatic: true }), ports);
+    // Stopped meanwhile: what the user did last is not answered with a report of a resume.
+    if (result.stopped) return [];
     say(
       result.started.length > 0 ? t.revived(result.started.join(', ')) : undefined,
       result.unentered.length > 0 ? t.reviveFailed(result.unentered.map((u) => u.name).join(', ')) : undefined,
