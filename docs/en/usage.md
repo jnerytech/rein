@@ -167,9 +167,10 @@ provider). A `--settings` you pass is not used by a team.
 
 The folder has to hold the whole account, or rein stops before it starts anything and says what is missing:
 
+- for another address set in that `env`, see [Profiles in a team](profiles.md#profiles-in-a-team);
 - for Anthropic's own address, it needs an `apiKeyHelper`, a `CLAUDE_CODE_OAUTH_TOKEN` in the `env` of that file, or a
   claude.ai login (open `claude` with that folder and use `/login`);
-- a cloud provider switched on in that `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
+- with no other address set there, a cloud provider switched on in that `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
   `_ANTHROPIC_GOOGLE_CLOUD` or `_MANTLE`, set to `1`, `true`, `yes` or `on`) is used as it is, and
   rein does not check it;
 - any other `CLAUDE_CODE_USE_*` switched on in that `env` (`CLAUDE_CODE_USE_GATEWAY`, for one) stops rein, and the
@@ -234,7 +235,7 @@ account for one member, or an address of the project's. To have another account 
 those of teams too. If the key changes before the address, an open session sends the new key to the old address, and a
 `/login` to another account changes the open sessions too.
 
-**What this does not cover** is the same as for a solo session, and the risks are the ones above, and another claude.ai
+**What this does not cover** is the same as for a solo session, and the risks are those of [Gateway and credential](#gateway-and-credential), and another claude.ai
 account signed in to the same folder, which rein does not ask about again.
 
 ## Context window: compaction at 400K
@@ -436,7 +437,7 @@ exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session 
   or pass them as JSON text, with no key in it: other processes can see a command line.
 - **A key in your terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
   `ANTHROPIC_CUSTOM_HEADERS`) stays in the terminal's environment: rein never puts it in a file or a command.
-  A solo session uses it; a team does not (see below).
+  A solo session uses it; a team does not (see [A team's account](#a-teams-account)).
 - `--print-cmd` asks nothing and saves nothing; it shows `<your file + rein's fixed values>` (quoted as the shell needs) and a comment
   when it would ask.
 

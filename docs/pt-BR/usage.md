@@ -167,9 +167,10 @@ para uma equipe.
 
 A pasta precisa ter a conta inteira, ou o rein para antes de abrir qualquer coisa e diz o que falta:
 
+- para outro endereço definido nesse `env`, veja [Perfis numa equipe](profiles.md#perfis-numa-equipe);
 - para o endereço da própria Anthropic, ela exige um `apiKeyHelper`, um `CLAUDE_CODE_OAUTH_TOKEN` no `env` desse arquivo ou um login no
   claude.ai (abra o `claude` com essa pasta e use `/login`);
-- um provedor de nuvem ligado nesse `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
+- sem outro endereço definido ali, um provedor de nuvem ligado nesse `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
   `_ANTHROPIC_GOOGLE_CLOUD` ou `_MANTLE`, com `1`, `true`, `yes` ou `on`), é usado como está, e o rein não
   o confere;
 - qualquer outro `CLAUDE_CODE_USE_*` ligado nesse `env` (`CLAUDE_CODE_USE_GATEWAY`, por exemplo) faz o rein parar, e a
@@ -233,7 +234,7 @@ terminal cujo `CLAUDE_CONFIG_DIR` aponte para uma pasta com essa conta.
 equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao endereço antigo, e um
 `/login` em outra conta muda as sessões abertas também.
 
-**O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de cima, e outra conta claude.ai logada na
+**O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de [Gateway e credencial](#gateway-e-credencial), e outra conta claude.ai logada na
 mesma pasta, sobre a qual o rein não pergunta de novo.
 
 ## Janela de contexto: compactação em 400K
@@ -437,7 +438,7 @@ terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, tam
   Code, ou passe-as como texto JSON, sem chave nele: outros processos veem a linha de comando.
 - **Uma chave no terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
   `ANTHROPIC_CUSTOM_HEADERS`) fica no ambiente do terminal: o rein nunca a põe num arquivo nem num comando. Uma
-  sessão solo a usa; uma equipe não (veja abaixo).
+  sessão solo a usa; uma equipe não (veja [A conta de uma equipe](#a-conta-de-uma-equipe)).
 - `--print-cmd` não pergunta nem grava nada; mostra `<your file + rein's fixed values>` (entre aspas, como o shell pede) e um comentário quando
   perguntaria.
 
