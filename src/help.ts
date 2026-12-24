@@ -100,7 +100,7 @@ Advanced:
                               Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
                               field in a terminal (rein profile --help)
 
-  --profile <name>   Use a gateway profile from the REIN_* files (.env, .env.local, user profiles.env)
-                     in a solo session; not for rein team
+  --profile <name>   Use a gateway profile from the REIN_* files (.env, .env.local, user profiles.env).
+                     rein team takes it too (rein team --help)
   --no-env           Ignore those files in this session`;
 }

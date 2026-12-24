@@ -2,7 +2,7 @@
 id: "0017"
 title: One folder of persona files; a rein persona's name complements it, any other name is a new persona
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-16
 related: ["0003", "0004", "0007", "0015", "0016"]
 supersedes: []
@@ -225,7 +225,8 @@ Each step ships alone and leaves `main` green. The old `context/` folders are re
     for each of the five modes, also when the user's settings hold another `defaultMode`, and a common
     session with no mode chosen passes no flag (the tests of `command.test` that expect no flag stay); the
     warning of each mode is printed and the session still starts; Remote Control is off; the tests that
-    expect the error change.
+    expect the error change. (Changed 2026-12-23: the other sessions pass their mode too, `default` included;
+    see item 9.)
     (Added 2026-12-16, after step 2b was built: `runInteractive` in `src/interactive.ts` asks the mode for
     every session and then replaces it with `CONTEXT_NEW_PERMISSION` for a guided one, so the user's choice
     is dropped; that line goes, the mode step uses `default` as its initial value in a guided session, and a

@@ -219,3 +219,9 @@ The user's answers, relayed by the lead on 2026-12-16, stand as decisions when t
 
 - **Should the lead's persona also carry the reply-language sentence, if it drifts to English late in a long
   session?** Proposed answer: only if the user's check shows it; the one block is enough until then.
+
+## Note (2026-12-23)
+
+"Requirements and quality attributes" counts the hub as part of rein's interface, in the user's language. The hub
+does not follow it: its labels are always in English (`mods/rein-hub/hooks/format.ts` and `solo-view.ts`). What it
+puts into a session, the text of `/pause` and the notices about mail, is in the team's language.
