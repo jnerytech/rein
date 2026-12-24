@@ -296,7 +296,8 @@ members are being brought back.
   the hook allows, no new checkpoint note is given, and the level goes to `stopped` at the stop margin of
   the window, as always.
 - **By the rein, when the window resets** (`resume: auto`). The lead's process, or a member's when the lead's
-  is gone, resumes when all hold:
+  is not looking (it left no mark in the last minute: it is gone, or it was opened before the team had a
+  limit and never watched, 2026-12-24), resumes when all hold:
   1. every window that caused the stop has passed its `resetsAt`. A window "caused" it when its own level is
      `checkpoint` or higher; a window at `warn` or `ok` does not hold the team. So with 80% on `5h` and 60%
      on `7d`, a team stopped by `5h` comes back at the 5-hour reset if `7d` is below its checkpoint line,

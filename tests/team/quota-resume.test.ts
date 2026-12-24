@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FolderError } from '../../src/args.js';
@@ -8,7 +8,7 @@ import { stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { setQuota } from '../../src/team/quota.js';
+import { quotaStatus, setQuota, showQuota } from '../../src/team/quota.js';
 import { flagFile, quotaDir } from '../../src/team/quota-files.js';
 import { reviveMembers } from '../../src/team/quota-resume.js';
 import { latestReset, resumeVerdict } from '../../src/team/quota-verdict.js';
@@ -206,6 +206,32 @@ describe('the resume at a reset', () => {
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick(member);
     expect(t.run().quotaState?.level).toBe('resuming');
+  });
+
+  it('is done by a member\'s process when the lead\'s never watched: it was opened before the limit', () => {
+    const t = stoppedBy('5h', 1);
+    rmSync(join(quotaDir(RUN, t.env), 'watch', 'lead'));
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick(t.run().members[0]!.name);
+    expect(t.run().quotaState).toMatchObject({ level: 'resuming', resumes: 1 });
+  });
+
+  it('says why a team is still held after its reset when no process resumed it, and only then', () => {
+    const t = stoppedBy('5h', 1);
+    const said = () => {
+      t.fake.info.length = 0;
+      showQuota(t.run(), t.ports);
+      return [quotaStatus(t.run(), t.ports), ...t.fake.info].join('\n');
+    };
+    expect(said()).not.toContain('has resumed it');
+    t.at(t.resetsAt + 1000);
+    expect(said()).toMatch(/no rein process of the team has resumed it: rein team quota shop-team-01 --continue/);
+    setQuota(t.run(), changeOf('--resume manual'), t.ports);
+    expect(said()).toContain('manual resume (--resume manual)');
+    expect(said()).not.toContain('has resumed it');
+    stopRun(t.run(), t.ports);
+    expect(said()).not.toContain('has resumed it');
   });
 
   it('does not lower a held level for a missing reading', () => {

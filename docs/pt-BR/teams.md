@@ -435,14 +435,14 @@ rein team quota --limit 5h=70
   ou o comando diz qual não está (`--limit 7d=70 --continue` sobe o limite e segue junto). Dos níveis de ponto de salvamento a equipe continua `checkpointed`.
   Uma mudança do limite ou das margens que baixa o nível segue do mesmo jeito, e o `--off` também. A líder não é acordada: você está lá.
 - **Retomada sozinha.** Por padrão (`--resume auto`) a equipe segue quando as janelas que a pararam são renovadas, sem ninguém por perto. O processo da
-  líder faz isso (o de um membro, se o da líder ficou um minuto em silêncio) quando tudo vale: toda janela no nível de ponto de salvamento ou acima foi renovada;
+  líder faz isso (o de um membro, se o da líder não está conferindo: um minuto em silêncio, ou aberta antes de a equipe ter limite) quando tudo vale: toda janela no nível de ponto de salvamento ou acima foi renovada;
   a espera da parada até a última renovação é de no máximo `--max-wait-hours` (6; exatamente 6 retoma); houve menos de `--max-resumes` (2) retomadas automáticas;
   a última foi há mais de 30 minutos; há um processo do rein de pé. O aviso da parada diz "retoma às 14:10" ou "continua parada: a espera pela renovação é maior que
   --max-wait-hours". A primeira leitura depois da renovação não vale como zero: uma equipe ainda alta para de novo, e isso conta como retomada. Uma equipe que você parou com
   `rein team stop` não volta assim: na renovação o nível dela baixa, para uma líder que você deixou aberta, e nenhum membro é iniciado nem acordado. `rein team resume`
   a traz de volta. Se uma condição falha,
   nada libera a equipe: o nível fica, o hook segue barrando, e o aviso no painel, `rein team status` e `rein team quota` dizem qual (retomada manual, retomadas
-  acabaram, menos de 30 minutos, espera longa). Só `--continue` (ou `--off`) a libera; uma pessoa num terminal que rode `--continue`, novo limite ou `--resume` zera a conta das retomadas automáticas
+  acabaram, menos de 30 minutos, espera longa), ou que a janela zerou e nenhum processo do rein retomou a equipe. Só `--continue` (ou `--off`) a libera; uma pessoa num terminal que rode `--continue`, novo limite ou `--resume` zera a conta das retomadas automáticas
   (de dentro de uma sessão do Claude Code ou sem terminal a mudança é gravada mas a conta é mantida, então nenhuma sessão renova as retomadas).
   `--resume manual` e `--off` também param a espera. Os membros com a sessão fechada (o freio duro, uma reinicialização) são iniciados pelo processo da líder, como o
   `rein team resume` faz; se isso fizesse uma pergunta (a conta, a rede, uma pasta a confiar), ele não inicia ninguém e diz para rodar `rein team resume`.
