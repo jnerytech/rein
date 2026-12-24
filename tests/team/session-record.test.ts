@@ -37,6 +37,7 @@ describe('session records', () => {
   });
   afterEach(() => {
     process.env.XDG_STATE_HOME = saved.state;
+    delete process.env.CLAUDE_CONFIG_DIR;
     if (saved.autocompact === undefined) delete process.env.REIN_AUTOCOMPACT;
     else process.env.REIN_AUTOCOMPACT = saved.autocompact;
     process.chdir(saved.cwd);
@@ -84,6 +85,8 @@ describe('session records', () => {
 
   it('let a member session start without taking the run lock', () => {
     const cwd = tmpDir('rein-cwd-');
+    // The member's start looks for Claude Code's folder.
+    process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-claude-');
     const run = createRun(teamFromPersonas(['tester']), 'team', cwd);
     writeRun(run);
     process.env.REIN_AUTOCOMPACT = '500000';
