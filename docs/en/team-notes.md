@@ -101,8 +101,8 @@ sees those of teams, a single session those of single sessions. One line says ho
 company, as it does with the code.
 
 **What it writes.** It has no tool: it uses `rein note`, and in the `default` mode Claude Code asks you first. It writes
-a subject when it found what others will need, and its own note when you ask. With `-p` nobody can answer, so it writes
-only when your own settings already allow the command.
+a subject when it found what others will need, and its own note when you ask or at a [pause](hub.md#pause). With `-p`
+nobody can answer, so it writes only when your own settings already allow the command.
 
 **Its own note** is `solo_<name>`, after the session's name, such as `solo_shop-architect-03`: it stays the same note
 after `/clear`, `--last` and `--resume`. A session in a subfolder gets 4 characters more, so two folders with the same

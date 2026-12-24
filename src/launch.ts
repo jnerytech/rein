@@ -35,7 +35,7 @@ import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, projectPaths } from './project.js';
 import { printErr, shownPath } from './terminal.js';
 import { suggestSessionName } from './session-name.js';
-import { notedNames, SOLO_FOLDER_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
+import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { mergeSettings } from './team/quota.js';
 import { REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
@@ -186,6 +186,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     // What a single session's settings say of it (ADR 0024) is not for a `claude` started from inside it.
     delete env[SOLO_PERSONA_ENV];
     delete env[SOLO_FOLDER_ENV];
+    delete env[SOLO_LANG_ENV];
     for (const [key, value] of Object.entries(hooks.env ?? {})) {
       if (value === undefined) delete env[key];
       else env[key] = value;

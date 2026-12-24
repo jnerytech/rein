@@ -102,8 +102,9 @@ uma equipe vê as de equipes, uma sessão sozinha as de sessões sozinhas. Uma l
 como faz com o código.
 
 **O que ela escreve.** Ela não tem ferramenta: usa o `rein note`, e no modo `default` o Claude Code pergunta antes. Ela
-escreve um assunto quando achou algo que outros vão precisar, e a própria nota quando você pede. Com `-p` ninguém pode
-responder, então ela só escreve quando as suas configurações já permitem o comando.
+escreve um assunto quando achou algo que outros vão precisar, e a própria nota quando você pede ou numa
+[pausa](hub.md#pause). Com `-p` ninguém pode responder, então ela só escreve quando as suas configurações já permitem o
+comando.
 
 **A nota dela** é `solo_<name>`, pelo nome da sessão, como `solo_shop-architect-03`: continua sendo a mesma nota depois
 de `/clear`, `--last` e `--resume`. Uma sessão numa subpasta ganha 4 caracteres a mais, para que duas pastas com o

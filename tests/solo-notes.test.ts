@@ -38,35 +38,35 @@ describe('a single session with a persona', () => {
   it('is told its persona and the folder it started in; none without a persona or outside a project', () => {
     const p = project();
     const folder = join(p.root, '.rein', 'memory');
-    expect(soloSession('architect', p.web, '/rein/notes-index.js')!.solo).toMatchObject({
-      env: { REIN_SOLO_PERSONA: 'architect', REIN_SOLO_FOLDER: p.web },
+    expect(soloSession('architect', 'en', p.web, '/rein/notes-index.js')!.solo).toMatchObject({
+      env: { REIN_SOLO_PERSONA: 'architect', REIN_SOLO_FOLDER: p.web, REIN_SOLO_LANG: 'en' },
       hooks: { SessionStart: [{ hooks: [{ type: 'command' }] }] },
       permissions: { allow: [expect.stringContaining('.rein/memory/**')] },
     });
-    const settings = soloSession('architect', p.web, '/rein/notes-index.js')!.solo as { hooks: { SessionStart: { hooks: { command: string; args?: string[] }[] }[] } };
+    const settings = soloSession('architect', 'en', p.web, '/rein/notes-index.js')!.solo as { hooks: { SessionStart: { hooks: { command: string; args?: string[] }[] }[] } };
     const [hook] = settings.hooks.SessionStart[0]!.hooks;
     expect([hook!.command, ...(hook!.args ?? [])].join(' ')).toContain(`${folder} solo`);
     // A folder rein would not read: the hook says why, and nothing may be read with no question.
-    const { appendix } = soloSession('architect', p.web)!;
+    const { appendix } = soloSession('architect', 'en', p.web)!;
     expect(appendix).toContain(`keep notes in ${folder}, with their index in ${join(folder, 'MEMORY.md')}`);
     expect(appendix).toContain('`rein note <subject>`');
     expect(appendix).not.toContain('{{');
     // The lead's persona reads and does not write.
-    expect(soloSession('lead', p.web)!.appendix).not.toContain('rein note');
+    expect(soloSession('lead', 'en', p.web)!.appendix).not.toContain('rein note');
     write(join(folder, 'MEMORY.md'), '- [x](x.md) — committed\n');
     sh(p.root, 'add', '-f', '.rein/memory/MEMORY.md');
-    expect(soloSession('architect', p.web)!.solo).not.toHaveProperty('permissions');
-    expect(soloSession('architect', p.web)).not.toHaveProperty('appendix');
-    expect(soloSession(undefined, p.web)).toBeUndefined();
+    expect(soloSession('architect', 'en', p.web)!.solo).not.toHaveProperty('permissions');
+    expect(soloSession('architect', 'en', p.web)).not.toHaveProperty('appendix');
+    expect(soloSession(undefined, 'en', p.web)).toBeUndefined();
     mkdirSync(join(p.base, 'loose'));
-    expect(soloSession('architect', join(p.base, 'loose'))).toBeUndefined();
+    expect(soloSession('architect', 'en', join(p.base, 'loose'))).toBeUndefined();
   });
 
   it('keeps the user\'s own --settings beside rein\'s', () => {
     const p = project();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const user = JSON.stringify({ model: 'opus', env: { MINE: '1' }, permissions: { allow: ['Read(//x/**)'] }, hooks: { SessionStart: [{ hooks: [] }] } });
-    const args = prepare(catalog, { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: ['--settings', user] }, { ...soloSession('architect', p.root), cwd: p.root });
+    const args = prepare(catalog, { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: ['--settings', user] }, { ...soloSession('architect', 'en', p.root), cwd: p.root });
     const settings = settingsOf(args);
     expect(settings).toMatchObject({ model: 'opus', env: { MINE: '1', REIN_SOLO_PERSONA: 'architect' } });
     expect(settings.permissions!.allow).toEqual(['Read(//x/**)', expect.stringContaining('.rein/memory/**')]);
@@ -78,7 +78,7 @@ describe('a single session with a persona', () => {
     const p = project();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     for (const user of [{ hooks: { SessionStart: {} } }, { hooks: 'none' }, { permissions: { deny: 'Bash', allow: 7 } }, { permissions: 'all' }, { env: 'no' }]) {
-      const args = prepare(catalog, { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: ['--settings', JSON.stringify(user)] }, { ...soloSession('architect', p.root), cwd: p.root });
+      const args = prepare(catalog, { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: ['--settings', JSON.stringify(user)] }, { ...soloSession('architect', 'en', p.root), cwd: p.root });
       const settings = settingsOf(args) as unknown as Record<string, Record<string, unknown>>;
       const [[part, value]] = Object.entries(user) as [[string, unknown]];
       if (typeof value !== 'object') {

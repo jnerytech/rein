@@ -1,12 +1,12 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { pauseText } from '../hooks/pause'
+import { pauseText, soloPauseText } from '../hooks/pause'
 
 const HOME = '/home/u'
 const RUN = 'rein-forge-01'
 
-type Engine = { lang?: string; drop?: boolean; fail?: boolean; team?: boolean; members?: object[]; record?: string }
+type Engine = { lang?: string; drop?: boolean; fail?: boolean; team?: boolean; members?: object[]; record?: string; env?: Record<string, string> }
 
 const member = (name: string, more: object = {}) => ({ name: `${name}-01`, persona: name, session: `${RUN}-${name}-01`, ...more })
 
@@ -14,7 +14,7 @@ function world(on: On, engine: Engine = {}) {
   const prompts: string[] = []
   const toasts: string[] = []
   const clock = mock.clock(on)
-  mock.env(on, engine.team === false ? { HOME } : { HOME, REIN_TEAM_RUN: RUN })
+  mock.env(on, engine.team === false ? { HOME, ...engine.env } : { HOME, REIN_TEAM_RUN: RUN, ...engine.env })
   on('fs.read', (_, e) => {
     if (!e.path.endsWith(`${RUN}.json`)) throw new Error('no such file')
     return { value: engine.record ?? JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: engine.members ?? [], options: { lang: engine.lang ?? 'en' }, stoppedAt: null }) }
@@ -153,4 +153,38 @@ test("/pause reads the team's language from the folder rein gives, with no HOME"
   await $.command.run(typed(''))
   await clock.advance(100)
   expect(prompts).toEqual([pauseText('pt-BR', RUN, false, false)])
+})
+
+test('in a single session /pause hands it a short text, in its language (ADR 0024)', async ($, on) => {
+  const w = world(on, { team: false, env: { REIN_SOLO_PERSONA: 'architect', REIN_SOLO_LANG: 'pt-BR' } })
+  expect(await $.command.run(typed(''))).toEqual(expect.objectContaining({ text: 'rein: pausing this session.' }))
+  await w.clock.advance(100)
+  expect(w.prompts).toEqual([soloPauseText('pt-BR', 'architect')])
+  expect(w.prompts[0]).toContain('Não faça commit')
+  expect(w.prompts[0]).toContain('`rein --architect --last`')
+})
+
+test("a single session's text commits nothing, writes the note and names no team step", () => {
+  for (const lang of ['en', 'pt-BR']) {
+    const text = soloPauseText(lang, 'developer')
+    for (const part of ['`rein note`', "`<<'NOTE'`", '`rein --developer --last`']) expect(text).toContain(part)
+    for (const part of ['write_note', 'rein team', 'handoff', 'WIP:']) expect(text).not.toContain(part)
+  }
+  expect(soloPauseText('en', 'x`; rm')).toContain('`rein --<persona> --last`')
+})
+
+test('in a single session /pause shares nothing, has no other option, and hands the lead nothing', async ($, on) => {
+  const w = world(on, { team: false, env: { REIN_SOLO_PERSONA: 'architect' } })
+  expect((await $.command.run(typed('--share'))).text).toContain('--share is for a team')
+  expect((await $.command.run(typed('--now'))).text).toBe('Usage: /pause. Nothing was done.')
+  expect((await $.command.run(typed('', { kind: 'plugin', name: 'other' }))).text).toContain('for the person to type')
+  await w.clock.advance(100)
+  expect(w.prompts).toEqual([])
+})
+
+test("outside a team the lead's persona is handed nothing", async ($, on) => {
+  const w = world(on, { team: false, env: { REIN_SOLO_PERSONA: 'lead' } })
+  expect((await $.command.run(typed(''))).text).toContain('writes no note')
+  await w.clock.advance(100)
+  expect(w.prompts).toEqual([])
 })

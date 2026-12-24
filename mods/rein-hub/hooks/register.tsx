@@ -193,7 +193,7 @@ export const register: Register = on => {
     const result = await next(e)
     await $.command.register({ name: 'team', description: 'Show the rein team table above the prompt, or its one line' })
     // Refused when the user has a command of that name: theirs stays, and the hub goes on without it.
-    await $.command.register({ name: 'pause', argumentHint: '[--share]', description: 'Stop the rein team where it can go on later' }).catch(err => $.ui.log(`rein-hub: ${String(err)}`))
+    await $.command.register({ name: 'pause', argumentHint: '[--share]', description: 'Stop the work where it can go on later' }).catch(err => $.ui.log(`rein-hub: ${String(err)}`))
     ctx.tick?.cancel()
     ctx.second?.cancel()
     ctx.post?.cancel()

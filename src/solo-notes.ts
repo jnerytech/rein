@@ -20,6 +20,8 @@ import { absoluteRulePath, scriptHook } from './team/lead-settings.js';
 export const SOLO_PERSONA_ENV = 'REIN_SOLO_PERSONA';
 /** The folder rein started it in: the session may change folder later. */
 export const SOLO_FOLDER_ENV = 'REIN_SOLO_FOLDER';
+/** Its language, for the text `/pause` hands it (mods/rein-hub/hooks/pause.ts). */
+export const SOLO_LANG_ENV = 'REIN_SOLO_LANG';
 
 // Cut, so the note's file has a name the disk takes and another session can name it to delete it.
 const MAX_OWN = 100;
@@ -59,12 +61,13 @@ export function maySoloNoteBe(note: string, session: Pick<LiveSession, 'id' | 'n
  */
 export function soloSession(
   persona: string | undefined,
+  lang: string,
   cwd: string = process.cwd(),
   hook: string = fileURLToPath(new URL('./hooks/notes-index.js', import.meta.url)),
 ): { solo: object; appendix?: string } | undefined {
   if (!persona || !isProject(cwd)) return undefined;
   const folder = projectPaths(cwd, process.env, () => {}).memory;
-  const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd }, hooks: { SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO])] }] } };
+  const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd, [SOLO_LANG_ENV]: lang }, hooks: { SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO])] }] } };
   if (notesProblem(folder)) return { solo: settings };
   const texts = persona === LEAD_PERSONA ? ['solo-notes'] : ['solo-notes', 'solo-notes-write'];
   const places: Record<string, string> = { FOLDER: folder, INDEX: join(folder, NOTES_INDEX) };
