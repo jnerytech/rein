@@ -8,6 +8,7 @@ import { builtinPersonaDir, builtinPersonaNames, loadPersonas } from '../src/per
 import { prepare } from '../src/launch.js';
 import { contextFiles, runContext } from '../src/project.js';
 import { textsFor } from '../src/menu-texts.js';
+import { reinConfigDir } from '../src/locations.js';
 import { parsePersonaCopy, personaCopyItems, personaCopyLaunch, personaCopySession } from '../src/persona-copy.js';
 import {
   assertCopyPath,
@@ -105,8 +106,15 @@ describe('the paths of a copy', () => {
     symlinkSync(join(base, 'elsewhere'), join(config, 'copies'), 'junction');
     expect(() => assertCopyPath(personaCopyPath('developer', 'pt-BR', env), env)).toThrow(/symbolic link/);
     expect(() => assertCopyPath(join(base, 'elsewhere', 'x.md'), env)).toThrow(/outside/);
+    // A sibling with the same start, and a path that only goes through a link once `..` is read.
+    expect(() => assertCopyPath(`${reinConfigDir(env)}-other${sep}x.md`, env)).toThrow(/outside/);
+    expect(() => assertCopyPath(`${reinConfigDir(env)}${sep}link${sep}..${sep}x.md`, env)).toThrow(/outside/);
     expect(() => prepareCopyDirs([personaCopyPath('developer', 'pt-BR', env)], env)).toThrow(/symbolic link/);
     expect(existsSync(join(base, 'elsewhere', 'pt-BR'))).toBe(false);
+  });
+
+  it('takes a path in a config folder that XDG_CONFIG_HOME names as a relative one', () => {
+    expect(() => assertCopyPath(join('no-such-config', 'rein', 'x.md'), { XDG_CONFIG_HOME: 'no-such-config' })).not.toThrow();
   });
 
   it.skipIf(!FILE_LINKS)('refuses a link at the file itself', () => {
