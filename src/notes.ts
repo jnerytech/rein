@@ -35,7 +35,11 @@ export interface Note {
   modified: string;
 }
 
-export const isHandoff = (name: string): boolean => name.endsWith(`_${HANDOFF}`);
+/** What stands for the run in the name of a single session's note (ADR 0024); no run is called so, as a run's name ends in a number. */
+export const SOLO = 'solo';
+
+/** A team's handoff; a single session named so has a note like any other. */
+export const isHandoff = (name: string): boolean => name.endsWith(`_${HANDOFF}`) && !name.startsWith(`${SOLO}_`);
 
 export const noteFile = (folder: string, name: string): string => join(folder, `${name}.md`);
 
@@ -125,9 +129,6 @@ export function writeIndex(folder: string): void {
   if (notes.length) writeFileAtomic(index, `# Team notes\n\n${notes.map((note) => indexLine(note.name, note.description)).join('\n')}\n`);
   else if (lstatSync(index, { throwIfNoEntry: false })) removeFile(index);
 }
-
-/** What stands for the run in the name of a single session's note (ADR 0024); no run is called so, as a run's name ends in a number. */
-export const SOLO = 'solo';
 
 /** Who reads the notes: a session of a team, or a single one. */
 export type NotesReader = 'team' | 'solo';

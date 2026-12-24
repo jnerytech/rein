@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFi
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  isHandoff,
   keyLine,
   listNotes,
   loadedNotes,
@@ -274,6 +275,19 @@ describe('what each kind of session loads (ADR 0024, section 2)', () => {
     const shown = loaded.match(/^- /gm)!.length;
     expect(loaded).toContain(`${91 - shown} older notes`);
     expect(loaded).toContain('90 notes of teams: read');
+  });
+});
+
+describe('the note of a single session named "handoff"', () => {
+  it('is no handoff: not first in the index, and not counted as one for a team', () => {
+    const { folder, add } = project();
+    add('solo_handoff', { modified: '2026-12-01T00:00:00.000Z' });
+    add('build');
+    writeIndex(folder);
+    expect(index(folder).indexOf('build.md')).toBeLessThan(index(folder).indexOf('solo_handoff.md'));
+    expect(loadedNotes(folder, 'abc123', 'team')).toContain('1 note of single sessions: read');
+    expect(isHandoff('solo_handoff')).toBe(false);
+    expect(isHandoff('shop-team-01_handoff')).toBe(true);
   });
 });
 
