@@ -242,7 +242,9 @@ members are being brought back.
   counts `pct + slope × 120 s`, the slope from the last five minutes of readings. The margins stay the
   user's to change. The slope is that of one session's number, from a change the watcher saw: an idle session
   writes an old number again with a new time, so a higher number from another session, or the first one
-  after a rest, is not a climb (2026-12-24: read as one, it stopped a team at 55% of a limit of 77).
+  after a rest, is not a climb (2026-12-24: read as one, it stopped a team at 55% of a limit of 77). The
+  cost: a session whose number changed only once in the last five minutes shows no climb, so a fast climb
+  spread over sessions that answer rarely is seen late; the stop margin covers that case.
 
 ### 5. The flag and the hook
 
@@ -295,9 +297,10 @@ members are being brought back.
   `checkpoint` or `checkpointed` it wakes the members and the level stays `checkpointed`: the team works on,
   the hook allows, no new checkpoint note is given, and the level goes to `stopped` at the stop margin of
   the window, as always.
-- **By the rein, when the window resets** (`resume: auto`). The lead's process, or a member's when the lead's
-  is not looking (it left no mark in the last minute: it is gone, or it was opened before the team had a
-  limit and never watched, 2026-12-24), resumes when all hold:
+- **By the rein, when the window resets** (`resume: auto`). The lead's process resumes the team when all of the
+  conditions below hold. A member's process does it when the lead's is not looking, that is, it left no mark
+  in the last minute: it is gone, or it was opened before the team had a limit and so never watched
+  (2026-12-24).
   1. every window that caused the stop has passed its `resetsAt`. A window "caused" it when its own level is
      `checkpoint` or higher; a window at `warn` or `ok` does not hold the team. So with 80% on `5h` and 60%
      on `7d`, a team stopped by `5h` comes back at the 5-hour reset if `7d` is below its checkpoint line,
@@ -312,7 +315,8 @@ members are being brought back.
   as that level says, and the notice says which condition failed. What the user sees at a reset that does
   not resume the team: `rein team status` and the hub show the window as "reset at 14:10, team still
   stopped: manual resume" (or: two resumes done; under 30 minutes since the last; wait over 6 h), and the
-  pane message says the same once. Nothing frees the team in silence: only the user's `--continue` (or
+  pane message says the same once. When every condition holds and still no process resumed it, `rein team
+  status` and `rein team quota` say so and give the `--continue` command. Nothing frees the team in silence: only the user's `--continue` (or
   `--off`, which acts as `--continue`) does. The first watcher to move `quotaState` from `checkpoint`,
   `checkpointed` or `stopped` to `resuming` under the lock does it; the others see it. In `resuming` the
   hook allows, and the next reading sets the level.

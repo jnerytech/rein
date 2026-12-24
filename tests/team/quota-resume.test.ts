@@ -217,6 +217,16 @@ describe('the resume at a reset', () => {
     expect(t.run().quotaState).toMatchObject({ level: 'resuming', resumes: 1 });
   });
 
+  // The clock was set back: a mark of a time ahead of it says nothing about a lead that looks now.
+  it('is done by a member\'s process when the lead\'s mark is from a time ahead', () => {
+    const t = stoppedBy('5h', 1);
+    t.at(t.resetsAt + 1000);
+    writeFileSync(join(quotaDir(RUN, t.env), 'watch', 'lead'), String(t.resetsAt + HOUR));
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick(t.run().members[0]!.name);
+    expect(t.run().quotaState?.level).toBe('resuming');
+  });
+
   it('says why a team is still held after its reset when no process resumed it, and only then', () => {
     const t = stoppedBy('5h', 1);
     const said = () => {

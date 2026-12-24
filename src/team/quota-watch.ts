@@ -82,13 +82,14 @@ export function silentWatchers(run: string, env: NodeJS.ProcessEnv, now: number)
 
 /**
  * Whether the lead's process is looking: it left a mark in the last `WATCH_STALE_MS`. One that left none never looked,
- * as a lead opened before the team had a limit, and one with an old mark is gone or stuck.
+ * as a lead opened before the team had a limit; one with an old mark is gone or stuck; and a mark from further ahead
+ * than that was left before the clock was set back.
  */
 function leadWatches(run: string, env: NodeJS.ProcessEnv, now: number): boolean {
   const dir = watchDir(run, env);
   if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return false;
   const read = safeRead(join(dir, 'lead'), 64);
-  return 'text' in read && /^\d{10,16}$/.test(read.text.trim()) && now - Number(read.text.trim()) <= WATCH_STALE_MS;
+  return 'text' in read && /^\d{10,16}$/.test(read.text.trim()) && Math.abs(now - Number(read.text.trim())) <= WATCH_STALE_MS;
 }
 
 /** The tmux socket and pane of `env`, when they are what tmux sets: `TMUX=<socket>,<pid>,<n>` and `TMUX_PANE=%<n>`. */
