@@ -38,7 +38,7 @@ jobs:
           # The oldest version package.json's engines allows.
           node-version: 26.15.0
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # The MCP SDK ships inside the package, though it is a development dependency (ADR 0020).
       - name: Audit the development dependencies
         run: npm audit --include=dev

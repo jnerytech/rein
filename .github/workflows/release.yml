@@ -37,7 +37,8 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($version)."
             exit 1
           fi
-      - run: npm ci
+      # No dependency's install script runs in the job that builds what gets published.
+      - run: npm ci --ignore-scripts
       # Typecheck, test and build. Packing a tarball does not run this script by itself.
       - run: npm run prepublishOnly
       - run: mkdir pack && npm pack --pack-destination pack
