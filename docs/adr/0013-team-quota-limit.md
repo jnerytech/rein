@@ -317,15 +317,16 @@ members are being brought back.
   3. `resumes` is below `maxResumes`;
   4. the last automatic resume was more than 30 minutes ago (a team that spends a fresh window in minutes
      needs the user);
-  5. at least one rein process of the team is up.
+  5. a rein process of the team is up and looks: the lead's or, when the lead's does not look, a member's. A lead
+     that never watched counts as absent, as one whose last mark is old does (2026-12-24).
   If any fails, the team stays in its held level (`stopped`, `checkpointed` or `checkpoint`), the hook goes on
   as that level says, and the notice says which condition failed. What the user sees at a reset that does
   not resume the team: `rein team status` and the hub show the window as "reset at 14:10, team still
   stopped: manual resume" (or: two resumes done; under 30 minutes since the last; wait over 6 h), and the
   pane message says the same once. When every condition holds and still no process resumed it, `rein team
-  status` and `rein team quota` say so and give the `--continue` command. Nothing frees the team in silence: only the user's `--continue` (or
-  `--off`, which acts as `--continue`) does. The first watcher to move `quotaState` from `checkpoint`,
-  `checkpointed` or `stopped` to `resuming` under the lock does it; the others see it. In `resuming` the
+  status` and `rein team quota` say so and give the `--continue` command. Nothing frees the team in silence:
+  only the user's `--continue` (or `--off`, which acts as `--continue`) does. The first watcher to move
+  `quotaState` from `checkpoint`, `checkpointed` or `stopped` to `resuming` under the lock does it; the others see it. In `resuming` the
   hook allows, and the next reading sets the level.
 - **Safeguards.** The user is told at the stop (what will happen and when), and again at the resume. `resumes`
   counts up on each automatic resume and goes back to 0 only by an action of the user (`--continue`, a new
@@ -386,6 +387,10 @@ layer. `env -u CLAUDECODE` goes around the first one, and `script -qc` gives a f
 this stops a confused agent, not a hostile one that has the user's account.
 
 ### 8. Accounts without a quota
+
+**Not built yet (2026-12-24).** The meter reads `cost.total_cost_usd` and writes the team's sum in the samples
+file (decision 9), but neither the `usd` ceiling nor the `spend` window exists: `limits` takes `5h` and `7d`
+only. This is what keeps the ADR `partial`; it is delivery 4 of the plan.
 
 The meter has no `rate_limits` for an API key, a gateway or a cloud provider. Two sources, none of which
 needs a key:
@@ -543,8 +548,8 @@ in the same commit (`teams.md`, `team-lifecycle.md`, `hub.md`). Tests are in `te
      and the notice names the reason; it resumes twice and then asks for the user; `--resume manual` and
      `--off` stop it while it waits; a missing reading does not lower a level; a resume that would ask a
      question starts no member and tells the user.
-4. **Dollars and the gateway's limit.** `shared/quota.ts` and the meter (`spend`, `usd`, the sum of the
-   highest `cost.total_cost_usd` per session id); tests with fake readings and a `/clear` that resets the
+4. **Dollars and the gateway's limit** (not built yet; deliveries 1 to 3 are). `shared/quota.ts` and the meter
+   (`spend`, `usd`, the sum of the highest `cost.total_cost_usd` per session id); tests with fake readings and a `/clear` that resets the
    cost.
 5. **The turns limit** (a separate ADR) uses the flag and the hook of delivery 2.
 
