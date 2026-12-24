@@ -176,6 +176,9 @@ describe('the reasons a system gives less', () => {
     expect(isolationReasons({ platform: 'linux', trial: trial(false, 'unshare: unshare failed: Operation not permitted') })).toEqual(['namespaces']);
     expect(isolationReasons({ platform: 'linux', trial: trial(false, 'rein-trial: no network of its own') })).toEqual(['network']);
     expect(isolationReasons({ platform: 'linux', trial: trial(false, 'rein-trial: no filter of sockets') })).toEqual(['sockets']);
+    // Without the program that installs it, or the one that sets up its network.
+    expect(isolationReasons({ platform: 'linux', trial: trial(false, 'unshare: failed to execute /usr/bin/perl: No such file or directory') })).toEqual(['sockets']);
+    expect(isolationReasons({ platform: 'linux', trial: trial(false, '/bin/sh: 9: ip: not found\nrein-trial: no network of its own') })).toEqual(['network']);
     expect(isolationReasons({ platform: 'linux', trial: () => undefined })).toEqual([]);
     // A processor rein has no filter for: nothing is tried.
     expect(isolationReasons({ platform: 'linux', arch: 'riscv64', trial: () => undefined })).toEqual(['sockets']);
