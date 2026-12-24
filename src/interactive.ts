@@ -296,7 +296,9 @@ function hasProfilesFile(cwd: string): boolean {
   const { read } = sessionProfiles(cwd, process.env);
   const userFile = userProfileFile(process.env);
   // A link to nothing does not "exist", and is skipped.
-  return existsSync(userFile) || read.skipped.some(({ file }) => file === userFile) || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
+  if (existsSync(userFile) || read.skipped.some(({ file }) => file === userFile)) return true;
+  // A project's `.env` may only pick a profile the person does not have yet.
+  return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
 /**

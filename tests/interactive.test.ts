@@ -1054,6 +1054,13 @@ describe('where "Profiles" is in the menu', () => {
     expect(labels()).toContain('Profiles');
   });
 
+  it('is on Start when the project\'s `.env` only picks a profile', async () => {
+    writeFileSync(join(cwd, '.env'), 'REIN_PROFILE=corp\n');
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).toContain('Profiles');
+  });
+
   it.each([
     ['a `.env` with no line of rein\'s', () => writeFileSync(join(cwd, '.env'), 'DATABASE_URL=postgres://localhost/app\n')],
     ['a folder named `.env`', () => mkdirSync(join(cwd, '.env'))],
