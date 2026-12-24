@@ -2,6 +2,8 @@
 
 [← rein](README.md) · [English](../en/profiles.md)
 
+Avançado: você não precisa desta página para usar uma equipe.
+
 **Nesta página**
 
 - [Crie um perfil](#crie-um-perfil)
@@ -170,6 +172,7 @@ rein team --members developer,reviewer --profile empresa-a --profiles reviewer=e
 rein team add developer --profile empresa-b
 ```
 
+- **Uma equipe sem perfil** usa a conta da [pasta do Claude Code dela](usage.md#a-conta-de-uma-equipe). Um gateway definido no `settings.json` dessa pasta exige um `apiKeyHelper` ali, que dá a chave: então nem um login no claude.ai nem um provedor de nuvem ligado ali conta.
 - **O perfil da equipe** vem da ordem acima (`--profile`, o salvo, os arquivos).
 - **O perfil de um membro** é o primeiro de: `rein team add <persona> --profile <nome>`; `--profiles <persona|membro>=<nome>,...` no começo (o nome de um membro vale mais que o de uma persona); o perfil da equipe.
 - **Um membro nunca muda de perfil.** Para mudar, remova o membro e adicione outro. Assim o código de cada sessão vai para uma conta só.
@@ -178,7 +181,7 @@ rein team add developer --profile empresa-b
 - **Uma equipe retomada mantém as contas.** Em `resume`, `refresh` e `add`, o rein lê os arquivos de novo e compara o nome e o endereço de cada perfil. Se o endereço mudou, ele para, e num terminal pergunta uma vez se é o mesmo gateway num endereço novo, mostrando o endereço inteiro e dizendo que a chave vai para lá. Se o perfil ou a chave sumiu, ele para e nomeia o arquivo. Uma equipe que começou sem perfil nunca pega o que os arquivos têm agora.
 - **Um perfil `openai` funciona numa equipe.** Cada processo sobe o seu próprio tradutor, veja [acima](#use-um-gateway-que-fala-a-api-da-openai).
 - **As ideias de nome seguem o perfil.** O menu pede nomes de equipe ao Claude (haiku). Com um perfil, o pedido vai para o gateway e a chave dele, nunca para a sua conta, e só quando o perfil nomeia um modelo. Se o gateway recusar, ou a pergunta de primeiro uso do perfil ainda estiver por vir, o rein oferece as ideias dele.
-- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`claude.ai`, `gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo.
+- **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo. Um login no claude.ai não é nomeado, e a coluna fica de fora enquanto todas as sessões estão nele.
 
 Uma execução de equipe com perfis tem um registro de versão 5 ou maior. Um rein anterior à versão 5 não consegue retomá-la.
 
@@ -241,7 +244,7 @@ Por isso o rein recusa `--bg`, `--background` e `--tmux` com um perfil assim. El
 
 Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inicia algo mostra a linha "O mesmo na linha de comando: ...", e assim você aprende o comando no caminho. Esc volta um passo, e nada é escrito antes de você confirmar a última pergunta sobre salvar ou copiar.
 
-- **Perfis.** Escolha "Perfis" no menu do `rein`. A lista mostra o nome, o endereço e o arquivo de cada perfil, o motivo quando um tem problema e "usado neste projeto" no que este projeto usa. "Perfil novo" faz as mesmas perguntas do `rein profile add`, com a chave num campo oculto, e "Importar de um .env" pergunta qual arquivo e quais perfis, mostra cada endereço e pergunta antes de copiar. Escolha um perfil para editar, usar neste projeto, testar os modelos agora ou remover.
+- **Perfis.** Escolha "Perfis" no menu do `rein`. Enquanto não há um perfil, ele é o último item de "Configurações do projeto"; fora de um projeto, crie o primeiro com `rein profile add`. A lista mostra o nome, o endereço e o arquivo de cada perfil, o motivo quando um tem problema e "usado neste projeto" no que este projeto usa. "Perfil novo" faz as mesmas perguntas do `rein profile add`, com a chave num campo oculto, e "Importar de um .env" pergunta qual arquivo e quais perfis, mostra cada endereço e pergunta antes de copiar. Escolha um perfil para editar, usar neste projeto, testar os modelos agora ou remover.
 - **Uma sessão solo ou guiada.** Antes de uma sessão de persona e antes das guiadas (Instruções do projeto, Nova persona), um passo "Qual perfil para esta sessão?" começa no perfil que a ordem acima dá. "Sem perfil: a minha própria conta" usa a sua conta. O passo é pulado quando você não tem perfil, quando passou `--profile` e quando retoma uma sessão salva.
 - **Uma equipe.** Iniciar uma equipe pergunta "Perfil padrão da equipe" e, com dois ou mais perfis, "Perfis dos membros": uma linha por membro, começando em "igual ao da equipe". Os dois passos ficam na revisão, em "Mudar os perfis". O `rein team add` pergunta "Perfil do membro novo" só quando a equipe tem um perfil e você tem dois ou mais.
 

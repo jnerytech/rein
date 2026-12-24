@@ -89,7 +89,6 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | --- | --- |
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
-| [Perfis de gateway](profiles.md) | Um gateway de modelos da empresa em arquivos `REIN_*`, um perfil por sessão ou por membro da equipe |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |
 | [Equipes](teams.md) | Iniciar uma equipe, a líder, como o trabalho flui, opções e arquivos de equipe |
@@ -97,7 +96,15 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar runs |
 | [Notas da equipe](team-notes.md) | O que uma sessão aprende chega às outras e fica depois que a equipe termina |
 | [O hub do rein](hub.md) | A tabela acima do prompt com o estado, o contexto e o custo de cada sessão |
-| [O rein em outro programa de IA](mcp.md) | O servidor MCP: o Claude Desktop ou o Claude Code consulta as suas equipes e usa as suas personas |
 | [Desenvolvimento](development.md) | Clone, verificação, CI e release |
 | [Método das personas](../persona-methodology.md) (em inglês) | Como as personas embutidas são escritas |
 | [Decisões](../adr) (em inglês) | Registros de decisão de arquitetura |
+
+## Avançado
+
+Você não precisa deles para usar uma equipe.
+
+| Documento | O que cobre |
+| --- | --- |
+| [Perfis de gateway](profiles.md) | Um gateway de modelos da empresa em arquivos `REIN_*`, um perfil por sessão ou por membro da equipe |
+| [O rein em outro programa de IA](mcp.md) | O servidor MCP: o Claude Desktop ou o Claude Code consulta as suas equipes e usa as suas personas |

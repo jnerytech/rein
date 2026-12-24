@@ -2,6 +2,8 @@
 
 [← rein](../../README.md) · [Português (Brasil)](../pt-BR/mcp.md)
 
+Advanced: you do not need this page to use a team.
+
 **On this page**
 
 - [What it is](#what-it-is)

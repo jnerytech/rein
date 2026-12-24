@@ -125,7 +125,7 @@ o nome da pasta do projeto, o estado, o número de membros, quando começou e o 
 persona, o estado, o modelo, o effort, a branch, o uso de contexto e o custo estimado, como o [hub](hub.md) os escreveu por
 último. As horas estão no horário local desta máquina, com a diferença para o UTC, e `stateMeanings` diz o que significa cada
 estado encontrado. Ficam de fora os caminhos completos, os nomes de tmux e de sessão, os ids de processo, a conta, o gateway, as opções
-de rede e o board. O [servidor MCP](mcp.md) entrega os mesmos dados a outro programa de IA.
+de rede e o board. [Outro programa de IA](mcp.md) pode receber os mesmos dados.
 
 **Uma mudança por vez em cada equipe.** `add`, `remove`, `resume` e `stop` pegam uma trava no registro da equipe
 (`<run>.lock` ao lado dele, na pasta de estado), para que dois deles nunca sobrescrevam as mudanças um do outro. Um
@@ -214,22 +214,9 @@ contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](
 líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 
-**As ferramentas da equipe.** A líder e cada membro no Claude Code também recebem quatro ferramentas do rein, por um
-pequeno servidor MCP da sessão: a `send_message` escreve para uma sessão que o `SendMessage` não alcança, um membro em
-outro programa que não o Claude Code, e o texto chega como foi escrito; entre duas sessões do Claude Code ela responde
-com a sessão a usar no `SendMessage`. A `team_status` e a `read_board` mostram a equipe da própria sessão e o quadro
-dela, e a `write_note` escreve uma das [notas da equipe](team-notes.md).
-
-Não há nada a configurar: o rein dá o servidor só às sessões da equipe, e os seus servidores MCP continuam valendo. O
-servidor se chama `rein-team-` mais oito caracteres próprios da run, para que um servidor seu ou de um projeto não tome o
-lugar dele. O Claude Code não pede permissão para essas quatro ferramentas. Por isso, também no modo de permissão `default`,
-uma sessão do Claude pode mandar texto a um membro no modelo de outra empresa sem perguntar a você. O mesmo texto pelo
-`rein team tell`, um comando de shell, é perguntado.
-
-Onde uma empresa administra os servidores MCP com um arquivo `managed-mcp.json`, o Claude Code não aceita nenhum outro,
-por isso o rein deixa o servidor dele de fora e as sessões escrevem com `rein team tell` e `rein note`. Cada sessão tem um processo a
-mais, de cerca de 11 MB de memória no início e 13 MB depois do uso; uma chamada de ferramenta inicia um segundo por uma fração de segundo. Isto não é o
-[`rein mcp`](mcp.md), que dá as suas equipes a um programa de fora delas.
+**As ferramentas da equipe.** A líder e cada membro também recebem ferramentas do rein: a `team_status` e a `read_board`
+mostram a equipe da própria sessão e o quadro dela, e a `write_note` escreve uma das [notas da equipe](team-notes.md). Não há
+nada a configurar, e o Claude Code não pede permissão para elas.
 
 **Padrões das sessões.** A líder e cada membro começam com
 [compactação em 400K](usage.md#janela-de-contexto-compactação-em-400k) (uma equipe pode escolher
@@ -256,7 +243,7 @@ ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em reposit�
 
 **Opções** para iniciar uma equipe: `--members a,b,c`, `--name <team>`, `--lang <tag>`/`--pt`,
 `--tier <t>` ([tier de custo](usage.md#tiers-de-custo)), `--model <m>`, `--effort <e>`,
-`--autocompact <w>` ([janela](#janela-de-compactação-por-sessão)), `--profile <nome>`/`--profiles <persona|membro>=<nome>,...`/`--no-env` ([perfis de gateway](profiles.md#perfis-numa-equipe)), `--safe`/`--mode <m>`, `--no-worktrees`
+`--autocompact <w>` ([janela](#janela-de-compactação-por-sessão)), `--safe`/`--mode <m>`, `--no-worktrees`
 ([Onde os membros trabalham](worktrees.md#onde-os-membros-trabalham-git-worktrees)), `--save <name>` (num projeto git salva no `.rein/teams` do repositório, com os
 outros arquivos do projeto; nos demais casos, ou quando o projeto guarda os arquivos fora do repositório, em `~/.config/rein/teams`.
 `--project` e `--user` escolhem o lugar, e só funcionam com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.

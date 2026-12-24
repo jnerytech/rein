@@ -1,6 +1,18 @@
-/** Help for `rein team`, also embedded in the lead's manual. */
-export function teamHelpText(): string {
-  return `rein team - a lead and background members, each a Claude Code session with a persona
+/** The end of the help, which a user of a team does not need (ADR 0025, section 5). */
+const ADVANCED = `Advanced:
+  rein team tell <member|lead>           Inside a session of a team: send the text on standard input to a member that runs on
+                                         another program, or from it. Prints delivered, queued, not delivered or unknown.
+                                         Between Claude sessions, SendMessage is used
+
+  --profile <name>       Gateway profile for the lead and for every member that names none (see rein profile list);
+                         with add: of a new member, else the team's. A brought-back member keeps its own,
+                         and --profile with it is refused
+  --profiles a=p,b=q     A profile for a persona (a=p) or for one member (b=q); a member's wins over its persona's
+  --no-env               Ignore the REIN_* profile files: every session uses your own account`;
+
+/** Help for `rein team`, also embedded in the lead's manual, which only says where to read the advanced part. */
+export function teamHelpText(advanced = true): string {
+  const text = `rein team - a lead and background members, each a Claude Code session with a persona
 
 Usage:
   (wherever a <run> is taken, the team's name works too when it points at one run of this folder)
@@ -8,10 +20,9 @@ Usage:
   rein team <name> [options]             Start the saved team <name>
   rein team --members a,b,c [options]    Start an ad hoc team with these member personas
   rein team --dynamic [options]          Start a team whose lead recruits and removes members
-  rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--profile <name>] [--run <run>] [--print-cmd]
+  rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--run <run>] [--print-cmd]
                                          Start one more member, or bring back a removed one
-                                         (--autocompact: that member's own window; --profile: the gateway
-                                         profile of a new member, else the team's; a brought-back one keeps its own, and --profile with it is refused)
+                                         (--autocompact: that member's own window)
   rein team attach <member> [--run <run>]
                                          Open a member in this terminal (tmux; detach with Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
@@ -19,9 +30,6 @@ Usage:
   rein team remove <member> [--discard] [--run <run>]
                                          Stop one member and drop it from the team; its worktree and
                                          branch go too when merged, else they are kept (--discard: dropped)
-  rein team tell <member|lead>           Inside a session of a team: send the text on standard input to a member that runs on
-                                         another program, or from it. Prints delivered, queued, not delivered or unknown.
-                                         Between Claude sessions, SendMessage is used
   rein team copy [--run <run>]           Keep what is in no commit of the folder it runs in, at refs/rein/paused/<run>/, without
                                          touching the files, the branch or what is staged; a secret-looking name is left out
   rein team copy --delete [<date-time> | --all] [--run <run>]
@@ -73,9 +81,6 @@ Options for starting a team:
   --project              With --save: save it in the project's .rein/teams, wherever the project is
   --user                 With --save: save it in your config folder, for every project
   --print-cmd            Print the commands it would run instead of starting anything (also: add, resume)
-  --profile <name>       Gateway profile for the lead and for every member that names none (see rein profile list)
-  --profiles a=p,b=q     A profile for a persona (a=p) or for one member (b=q); a member's wins over its persona's
-  --no-env               Ignore the REIN_* profile files: every session uses your own account
   --quota <5h=80,7d=60>  Limit the team's use of the account's quota, in percent of each window (80 sets both);
                          measured and shown only: nothing stops yet. Subscription accounts only
   --quota-margins <10,5,2>  Warning, checkpoint and stop sit this far under the limit (7d=15,8,3 for one window)
@@ -138,4 +143,5 @@ menu or the file), REIN_AUTOCOMPACT, 400000. It is recorded in the run and kept 
 refresh. The lead also loads the rein hub (a single session does too; /hub shows its details),
 a table above its prompt with each member's state, context, model, cost and activity (/team swaps
 it for one line; REIN_HUB=off leaves it out).`;
+  return advanced ? `${text}\n\n${ADVANCED}` : text;
 }

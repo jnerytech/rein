@@ -1649,16 +1649,29 @@ test('a session with a profile shows its name and host; the default profile is i
   })
 })
 
-test('a team with no profile shows the account the record has: the header and each session', async ($, on) => {
+test('a team with no profile and another account than the claude.ai login shows it: the header and each session', async ($, on) => {
+  const run = { ...RUN, schemaVersion: 5, options: { ...RUN.options, account: 'Anthropic API key' } }
+  await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 220 }, surface: 'terminal' })
+    const [top, head, dev] = await texts(ui, [/^team forge/, /^ +member/, /developer-01/])
+    expect(top).toContain('· Anthropic API key')
+    expect(head).toMatch(/account +state/)
+    expect(dev).toContain('Anthropic API key')
+    await ui.unmount()
+  })
+})
+
+// ADR 0025, section 5: an account that is the same for all, the user's own login, says nothing.
+test('a team all on the claude.ai login shows no account, in the header or in a column', async ($, on) => {
   const run = { ...RUN, schemaVersion: 5, options: { ...RUN.options, account: 'claude.ai' } }
   await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...TABLE, props: { ...TABLE.props, bodyColumns: 220 }, surface: 'terminal' })
     const [top, head, dev] = await texts(ui, [/^team forge/, /^ +member/, /developer-01/])
-    expect(top).toContain('· claude.ai')
-    expect(head).toMatch(/account +state/)
-    expect(dev).toContain('claude.ai')
+    expect([top, head, dev].join('\n')).not.toMatch(/claude\.ai|account/)
     await ui.unmount()
   })
 })

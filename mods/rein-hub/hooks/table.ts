@@ -11,6 +11,7 @@ import {
   fmtTokens,
   fmtUsd,
   IDLE_WARN_MS,
+  isOwnLogin,
   modelWindow,
   shortModel,
   STATE_MARK,
@@ -160,7 +161,7 @@ function columns(now: number, w: Words): Column[] {
     { id: 'branch', header: w.hBranch, align: 'left', cap: 34, isCutAtStart: true, cell: row => ({ text: row.branch ?? '', dim: true }) },
     // What the session runs on (ADR 0021); the column exists only in a team with more than Claude Code.
     { id: 'program', header: w.hProgram, align: 'left', cap: 15, cell: row => ({ text: row.program ?? 'claude', dim: true }) },
-    // The profile the session runs with (ADR 0018): name and host; the column exists only while some session has one.
+    // The profile or account of the session (ADR 0018); the column exists only while one is not on the claude.ai login.
     { id: 'profile', header: w.hProfile, align: 'left', cap: 36, cell: row => ({ text: row.profile ?? '', dim: true }) },
     {
       id: 'state',
@@ -338,7 +339,7 @@ export function table(rows: readonly HubRow[], now: number, width: number, w: Wo
       (c.id !== 'compactions' || rows.some(r => r.compactions)) &&
       (c.id !== 'branch' || rows.some(r => r.branch)) &&
       (c.id !== 'program' || rows.some(r => r.program)) &&
-      (c.id !== 'profile' || rows.some(r => r.profile)),
+      (c.id !== 'profile' || rows.some(r => !isOwnLogin(r.profile))),
   )
   // So whoever works shows at a glance, a busy row has nothing grey. The other rows are as the columns say.
   const cells = rows.map(row => all.map(c => (row.state === 'busy' ? { ...c.cell(row), dim: false } : c.cell(row))))

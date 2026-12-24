@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { requirePassable } from './tmux-text.js';
 import { prepare } from '../launch.js';
-import { TEAM_SERVER, TEAM_TOOLS } from '../mcp/team-tools.js';
+import { SEND_ARGUMENT, TEAM_SERVER, teamToolsOf } from '../mcp/team-tools.js';
 import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot, reinConfigDir } from '../locations.js';
@@ -12,6 +12,7 @@ import { contextInUse, lookupProject, notesFolder, pendingSetup, specsTracked } 
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
+import { usesOtherProgram } from './opencode/consent.js';
 import { absoluteRulePath, leadSettings, projectRoots, scriptHook } from './lead-settings.js';
 import { worktreeFolders } from './workspace.js';
 import {
@@ -133,12 +134,13 @@ export function teamServerName(run: Pick<TeamRun, 'run' | 'startedAt'>): string 
 /**
  * What gives a session of a team the tools of its team (ADR 0022, section 4): the server as a `--mcp-config`, beside the
  * user's own servers, and its tools by name in the permissions, so that none of them asks and nothing else is allowed.
+ * With `send`, `send_message` is one of them.
  */
-export function teamTools(run: Pick<TeamRun, 'run' | 'startedAt'>, node: string = process.execPath, server: string = fileURLToPath(new URL('../mcp/team-server.js', import.meta.url))): { mcpConfig: string; settings: object } {
+export function teamTools(run: Pick<TeamRun, 'run' | 'startedAt'>, send: boolean, node: string = process.execPath, server: string = fileURLToPath(new URL('../mcp/team-server.js', import.meta.url))): { mcpConfig: string; settings: object } {
   const name = teamServerName(run);
   return {
-    mcpConfig: JSON.stringify({ mcpServers: { [name]: { command: node, args: [server] } } }),
-    settings: { permissions: { allow: TEAM_TOOLS.map((tool) => `mcp__${name}__${tool.name}`) } },
+    mcpConfig: JSON.stringify({ mcpServers: { [name]: { command: node, args: send ? [server, SEND_ARGUMENT] : [server] } } }),
+    settings: { permissions: { allow: teamToolsOf(send).map((tool) => `mcp__${name}__${tool.name}`) } },
   };
 }
 
@@ -153,11 +155,19 @@ export function managedMcpFile(platform: NodeJS.Platform = process.platform): st
 }
 
 /**
+ * Whether `send_message` can be of use to a session of `run` (ADR 0025, section 3): another program is set up for the
+ * project, or the run had a member on one. Decided here, as the session's command line is composed.
+ */
+function writesToPrograms(run: TeamRun, ports: TeamPorts): boolean {
+  return run.members.some((member) => member.program !== undefined) || usesOtherProgram(run.cwd, ports.env);
+}
+
+/**
  * `teamTools`, or nothing where Claude Code would not start with them: there the session writes with `rein team tell`.
  * A file that is there counts, readable or not: a session without the tools still works, one that exits does not.
  */
 function toolsOfSession(run: TeamRun, ports: TeamPorts): { mcpConfig?: string; settings?: object } {
-  return existsSync(ports.managedMcp ?? managedMcpFile(ports.platform)) ? {} : teamTools(run);
+  return existsSync(ports.managedMcp ?? managedMcpFile(ports.platform)) ? {} : teamTools(run, writesToPrograms(run, ports));
 }
 
 /**

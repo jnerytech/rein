@@ -1,7 +1,8 @@
 /**
  * What the user allowed for a project's opencode members (ADR 0021, section 6): the providers, by name and host, and the
- * variables that pass to them. It is kept in the user's own state folder, never in a file of the repository, so a
- * downloaded project cannot allow anything by itself. Only a person, in a terminal outside any session, adds to it.
+ * variables that pass to them; and the providers logged in here, by name (ADR 0025, section 3). It is kept in the user's
+ * own state folder, never in a file of the repository, so a downloaded project cannot allow anything by itself. Only a
+ * person, in a terminal outside any session, adds to it.
  */
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,6 +27,8 @@ interface Allowed {
   version: 1;
   providers: { provider: string; host: string; at: number }[];
   env: string[];
+  /** The providers of a finished `rein opencode login`: the name alone, never the key. */
+  logins: string[];
 }
 
 /** The private folder of a project's opencode members: their database, their logins and what rein writes for them. */
@@ -49,6 +52,7 @@ function read(cwd: string, env: NodeJS.ProcessEnv): Allowed {
     version: 1,
     providers: Array.isArray(of?.providers) ? of.providers.filter((one) => typeof one?.provider === 'string' && typeof one.host === 'string') : [],
     env: Array.isArray(of?.env) ? of.env.filter((name) => typeof name === 'string' && NAME.test(name)) : [],
+    logins: Array.isArray(of?.logins) ? of.logins.filter((provider) => typeof provider === 'string') : [],
   };
 }
 
@@ -61,6 +65,18 @@ export const acceptedNames = (cwd: string, env: NodeJS.ProcessEnv): string[] => 
 
 export const isAccepted = (cwd: string, provider: string, host: string, env: NodeJS.ProcessEnv): boolean =>
   read(cwd, env).providers.some((one) => one.provider === provider && one.host === host);
+
+/** Keeps that a login of `provider` finished for this project. */
+export function recordLogin(cwd: string, provider: string, env: NodeJS.ProcessEnv): void {
+  const allowed = read(cwd, env);
+  write(cwd, env, { ...allowed, logins: [...new Set([...allowed.logins, provider])] });
+}
+
+/** Whether the user set up another program for this project: a login, or a yes to a provider (ADR 0025, section 3). */
+export function usesOtherProgram(cwd: string, env: NodeJS.ProcessEnv): boolean {
+  const { providers, logins } = read(cwd, env);
+  return providers.length > 0 || logins.length > 0;
+}
 
 /** Lets a variable of the user's pass to this project's members. */
 export function addName(cwd: string, name: string, env: NodeJS.ProcessEnv, terminal: boolean, lang?: string): void {

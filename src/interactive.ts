@@ -288,11 +288,15 @@ export function wordKeyHints({ keys }: MenuTexts, back = false): void {
   MULTISELECT_INSTRUCTIONS.splice(0, MULTISELECT_INSTRUCTIONS.length, navigate, mark, confirmKey, ...esc);
 }
 
+/** Whether a profile exists, the user's or the project's: what puts "Profiles" on Start (ADR 0025, section 5). */
+const hasProfile = (cwd: string): boolean => sessionProfiles(cwd, process.env).profiles.length > 0;
+
 /**
  * The "Project settings" screen (ADR 0007 §6b): where this project's files live, whether git
  * ignores `.rein/` and tracks the specs, which board teams get (ADR 0011), and where their worktrees
  * go (ADR 0005, section 9; not on Windows, where teams do not run). It runs the same functions as
- * `rein project store`, so the results are the same lines. Esc returns to Start.
+ * `rein project store`, so the results are the same lines. While there is no profile, "Profiles" is
+ * its last item (ADR 0025, section 5). Esc returns to Start.
  */
 async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
   const refuse = (err: unknown): void => {
@@ -324,8 +328,10 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     const same = own !== undefined && (own === 'repo' ? value === 'repo' : value === own.dir);
     note(setWorktrees(cwd, { value, copyIgnored: same && copyIgnored === true }, { texts: t.storage, place: t.place }).join('\n'), t.settings.done);
   };
-  type Item = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees';
+  type Item = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'profiles';
   let at: Item = 'files';
+  // Asked once: the item stays on this screen after it made the first profile.
+  const profilesHere = !hasProfile(cwd);
   for (;;) {
     const state = storageState(cwd, process.env, t.storage);
     if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);
@@ -345,6 +351,7 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
           ...(process.platform === 'win32'
             ? []
             : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
+          ...(profilesHere ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
         ],
         initialValue: at,
       }),
@@ -353,6 +360,10 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     if (picked === BACK) return;
     at = picked;
     try {
+      if (picked === 'profiles') {
+        await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
+        continue;
+      }
       if (picked === 'worktrees') {
         await changeWorktrees();
         continue;
@@ -821,7 +832,7 @@ export async function runInteractive(
               ]
             : []),
           { value: 'team', label: t.start.team, hint: t.start.teamHint },
-          { value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint },
+          ...(hasProfile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
           ...(project
             ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
             : []),

@@ -54,15 +54,6 @@ Usage:
   rein note [<subject>]       Inside a session of a team: write a note of the project from standard input (first
                               line: its description). Without <subject>, the session's own; an empty input deletes.
                               For a session without the write_note tool
-  rein mcp [--only <folder>]...
-                              Serve your teams and personas to another AI program (MCP, over standard
-                              input and output): the teams, their status and boards, and the text of a
-                              persona. Without --only, the program sees every team
-  rein mcp config [--client claude-desktop|claude-code] [--only <folder>]...
-                              Print the configuration that has Claude Desktop or Claude Code start it
-  rein profile <list|add|edit|key|remove|use|import|test>
-                              Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
-                              field in a terminal (rein profile --help)
 ${contextHelpText()}
 
 Options:
@@ -78,9 +69,6 @@ Options:
                      and where a team member with it works
   --last             With a persona: resume this folder's latest saved session of it
                      (starts a new one if there is none)
-  --profile <name>   Use a gateway profile from the REIN_* files (.env, .env.local, user profiles.env)
-                     in a solo session; not for rein team
-  --no-env           Ignore those files in this session
   --print-cmd        Print the claude command instead of running it
   -h, --help         Show this help
   --version          Show rein's version
@@ -99,5 +87,20 @@ A persona file declares its file name as "name:" in its frontmatter; without it,
 Environment: REIN_LANG (default persona and menu language), REIN_CLAUDE_BIN (claude binary),
              REIN_AUTOCOMPACT (auto-compact window, default 400000; off = leave it to claude),
              REIN_REMOTE_CONTROL (off = no Remote Control),
-             REIN_HUB (off = no rein hub above the prompt of a team lead or a single session)`;
+             REIN_HUB (off = no rein hub above the prompt of a team lead or a single session)
+
+Advanced:
+  rein mcp [--only <folder>]...
+                              Serve your teams and personas to another AI program (MCP, over standard
+                              input and output): the teams, their status and boards, and the text of a
+                              persona. Without --only, the program sees every team
+  rein mcp config [--client claude-desktop|claude-code] [--only <folder>]...
+                              Print the configuration that has Claude Desktop or Claude Code start it
+  rein profile <list|add|edit|key|remove|use|import|test>
+                              Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
+                              field in a terminal (rein profile --help)
+
+  --profile <name>   Use a gateway profile from the REIN_* files (.env, .env.local, user profiles.env)
+                     in a solo session; not for rein team
+  --no-env           Ignore those files in this session`;
 }

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { linkProject } from '../../../src/project.js';
-import { acceptedNames, addName, askConsent, isAccepted, listed, projectStateDir, providerHosts, requireConsent, type ConsentQuestion } from '../../../src/team/opencode/consent.js';
+import { acceptedNames, addName, askConsent, isAccepted, listed, projectStateDir, providerHosts, recordLogin, requireConsent, usesOtherProgram, type ConsentQuestion } from '../../../src/team/opencode/consent.js';
 import { textsFor } from '../../../src/team/opencode/texts.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
@@ -82,6 +82,34 @@ describe('the consent for a provider', () => {
     writeFileSync(join(s.cwd, '.rein', 'allowed.json'), '{"version":1,"providers":[{"provider":"nvidia","host":"integrate.api.nvidia.com"}],"env":["AWS_SECRET_ACCESS_KEY"]}');
     expect(isAccepted(s.cwd, 'nvidia', 'integrate.api.nvidia.com', s.env)).toBe(false);
     expect(acceptedNames(s.cwd, s.env)).toEqual([]);
+  });
+});
+
+describe('whether another program is set up for a project', () => {
+  it('is so after a yes to a provider, and not before', () => {
+    const s = setup();
+    expect(usesOtherProgram(s.cwd, s.env)).toBe(false);
+    askConsent(s.question);
+    expect(usesOtherProgram(s.cwd, s.env)).toBe(true);
+  });
+
+  it('is so after a login, kept by the name of the provider alone, beside what was allowed', () => {
+    const s = setup();
+    recordLogin(s.cwd, 'nvidia', s.env);
+    recordLogin(s.cwd, 'nvidia', s.env);
+    expect(usesOtherProgram(s.cwd, s.env)).toBe(true);
+    expect(usesOtherProgram(tmpDir('rein-project-'), s.env)).toBe(false);
+    // What is written after keeps it.
+    askConsent(s.question);
+    addName(s.cwd, 'PROXY', s.env, true);
+    expect(JSON.parse(readFileSync(s.file, 'utf8'))).toMatchObject({ logins: ['nvidia'], env: ['PROXY'] });
+  });
+
+  it('is not said by a file that is not one of its own', () => {
+    const s = setup();
+    mkdirSync(projectStateDir(s.cwd, s.env), { recursive: true });
+    writeFileSync(s.file, JSON.stringify({ version: 2, logins: ['nvidia'] }));
+    expect(usesOtherProgram(s.cwd, s.env)).toBe(false);
   });
 });
 

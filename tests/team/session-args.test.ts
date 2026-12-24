@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isAccountVar } from '../../src/connection.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { recordLogin } from '../../src/team/opencode/consent.js';
+import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { absoluteRulePath } from '../../src/team/lead-settings.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
@@ -50,7 +52,7 @@ describe('forwardedEnv', () => {
 
 // ADR 0022, section 4: the lead and every Claude member get the server of the team's tools, and ask nothing to use them.
 describe('the tools of the team in a session', () => {
-  const args = (more: Partial<TeamPorts> = {}) => {
+  const args = (more: Partial<TeamPorts> = {}, before?: (run: TeamRun, env: NodeJS.ProcessEnv) => void) => {
     const base = realpathSync(tmpDir('rein-team-tools-'));
     const cwd = join(base, 'shop');
     mkdirSync(cwd);
@@ -60,8 +62,36 @@ describe('the tools of the team in a session', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
     startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
     const run = runs.read('shop-team-01');
+    before?.(run, env);
     return { lead: leadArgs(run, catalog, undefined, undefined, ports), member: memberArgs(run, run.members[0]!, catalog, undefined, undefined, ports) };
   };
+
+  /** The server's arguments after its file, and the tools of the team the session is allowed, in each of the two. */
+  const offered = (of: { lead: string[]; member: string[] }) =>
+    [of.lead, of.member].map((argv) => {
+      const { mcpServers } = JSON.parse(argv[argv.indexOf('--mcp-config') + 1]!) as { mcpServers: Record<string, { args: string[] }> };
+      const { permissions } = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { permissions: { allow: string[] } };
+      const tools = permissions.allow.filter((rule) => rule.startsWith('mcp__')).map((rule) => rule.split('__')[2]!);
+      return { server: Object.values(mcpServers)[0]!.args.slice(1), tools };
+    });
+  const without = { server: [], tools: ['team_status', 'read_board', 'write_note'] };
+  const withIt = { server: ['--send'], tools: ['send_message', 'team_status', 'read_board', 'write_note'] };
+  const onAnother = (more: object = {}) => (run: TeamRun) =>
+    void run.members.push({ name: 'reviewer-01', persona: 'reviewer', session: 'shop-team-01-reviewer-01', program: { name: 'opencode', session: 'ses_1' }, ...more } as RunMember);
+
+  // ADR 0025, section 3.
+  it('offers send_message to no session while no other program is set up', () => {
+    expect(offered(args())).toEqual([without, without]);
+  });
+
+  it('offers it once a login finished, or the user said yes to a provider', () => {
+    expect(offered(args({}, (run, env) => recordLogin(run.cwd, 'nvidia', env)))).toEqual([withIt, withIt]);
+  });
+
+  it('offers it to a run that had a member on another program, removed or not, with nothing left set up', () => {
+    expect(offered(args({}, onAnother()))).toEqual([withIt, withIt]);
+    expect(offered(args({}, onAnother({ removedAt: '2026-12-23T13:00:00.000Z' })))).toEqual([withIt, withIt]);
+  });
 
   it("gives each the server beside the user's own, a flag after it, and allows its tools by name", () => {
     for (const argv of Object.values(args())) {
@@ -75,7 +105,7 @@ describe('the tools of the team in a session', () => {
       expect(argv[at + 2]).toBe('--settings');
       expect(argv).not.toContain('--strict-mcp-config');
       const { permissions } = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { permissions: { allow: string[]; deny?: string[] } };
-      expect(permissions.allow.filter((rule) => rule.startsWith('mcp__'))).toEqual(['send_message', 'team_status', 'read_board', 'write_note'].map((tool) => `mcp__${name}__${tool}`));
+      expect(permissions.allow.filter((rule) => rule.startsWith('mcp__'))).toEqual(without.tools.map((tool) => `mcp__${name}__${tool}`));
     }
   });
 

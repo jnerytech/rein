@@ -123,7 +123,7 @@ describe('runInteractive start step', () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[0]!.message).toBe('Start');
-    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Profiles']);
+    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
     expect(asked[0]!.initialValue).toBe('persona');
   });
 
@@ -306,7 +306,7 @@ describe('the persona menu in pt-BR', () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
     expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?']);
-    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe', 'Perfis']);
+    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
     expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
@@ -447,18 +447,19 @@ describe('Project settings (ADR 0007, step 3)', () => {
   /** Start's answers around the settings: in, then Esc back to Start, then Team to leave. */
   const around = (...inside: unknown[]) => ['settings', ...inside, ESC, 'team'];
   const project = () => mkdirSync(join(cwd, '.rein'));
+  const worktreesItem = (screen: Asked) => screen.options!.find((o) => o.label!.startsWith('Worktrees:'))!.label!;
 
   it('is not offered outside a project', async () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Profiles']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
   });
 
   it('is offered inside one, with the state as its hint', async () => {
     project();
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Profiles', 'Project settings']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Project settings']);
     expect(asked[0]!.options!.at(-1)).toMatchObject({
       hint: "where rein keeps this project's files: outside the repository, .rein/ tracked",
     });
@@ -484,6 +485,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Specs in git: no',
       'Board: one per team',
       ...(WINDOWS ? [] : [`Worktrees: ${defaultWorktrees()} (the default)`]),
+      'Profiles',
     ]);
     expect(hasEscHint(screen)).toBe(true);
   });
@@ -495,7 +497,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     answers = around('worktrees', 'folder', folder, 'worktrees', ESC, 'worktrees', 'default');
     await runInteractive(catalog, 'claude', cwd);
     const screens = asked.filter((a) => a.message === 'Project settings');
-    const item = (screen: Asked) => screen.options!.at(-1)!.label;
+    const item = worktreesItem;
     expect(asked[2]).toMatchObject({ message: 'Where do the worktrees of new teams of this project go?', initialValue: 'default' });
     expect(item(screens[1]!)).toBe(`Worktrees: ${folder} (this project's choice)`);
     expect(screens[1]!.initialValue).toBe('worktrees');
@@ -514,7 +516,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     setWorktrees(cwd, { value: folder, copyIgnored: true });
     answers = around('worktrees', 'folder', folder);
     await runInteractive(catalog, 'claude', cwd);
-    const items = asked.filter((a) => a.message === 'Project settings').map((a) => a.options!.at(-1)!.label);
+    const items = asked.filter((a) => a.message === 'Project settings').map(worktreesItem);
     const shown = `Worktrees: ${folder} (this project's choice, ignored files copied there)`;
     expect(items.slice(0, 2)).toEqual([shown, shown]);
   });
@@ -525,7 +527,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     await runInteractive(catalog, 'claude', cwd);
     expect(notes.join('\n')).toContain('"relative/folder" is not a full path');
     expect(notes.join('\n')).toContain('"default" is not a full path');
-    expect(asked.filter((a) => a.message === 'Project settings').at(-1)!.options!.at(-1)!.label).toContain('(the default)');
+    expect(worktreesItem(asked.filter((a) => a.message === 'Project settings').at(-1)!)).toContain('(the default)');
   });
 
   it('Files asks to confirm the other mode, switches, and shows the new state', async () => {
@@ -732,6 +734,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
       'Specs no git: não',
       'Board: um por equipe',
       ...(WINDOWS ? [] : [`Pasta das worktrees: ${defaultWorktrees()} (o padrão)`]),
+      'Perfis',
     ]);
   });
 
@@ -1020,5 +1023,41 @@ describe('the guided sessions of the menu ask which profile they use', () => {
     const result = await runInteractive(catalog, 'claude', cwd);
     expect(asked[3]!.options!.map((o) => o.value)).toContain('acme');
     expect(result.profile).toEqual({ name: 'acme' });
+  });
+});
+
+// ADR 0025, section 5: a user meets profiles once there is one.
+describe('where "Profiles" is in the menu', () => {
+  const labels = (at = 0) => asked[at]!.options!.map((o) => o.label);
+  const addProfile = (file: string): void => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'REIN_GATEWAY_URL=https://gw.example.com/v1\nREIN_GATEWAY_KEY=sk-FAKE-key-0123456789\n', { mode: 0o600 });
+  };
+  const userFile = () => join(process.env.XDG_CONFIG_HOME!, 'rein', 'profiles.env');
+
+  it('is on Start once the user has a profile, outside a project too', async () => {
+    addProfile(userFile());
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).toContain('Profiles');
+  });
+
+  it('is on Start once the project has one, and then not in Project settings', async () => {
+    mkdirSync(join(cwd, '.rein'));
+    addProfile(join(cwd, '.env'));
+    answers = ['settings', ESC, 'team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).toContain('Profiles');
+    expect(labels(1)).not.toContain('Profiles');
+  });
+
+  it('is the last item of Project settings while there is none, and opens the profiles from there', async () => {
+    mkdirSync(join(cwd, '.rein'));
+    answers = ['settings', 'profiles', ESC, ESC, 'team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(labels()).not.toContain('Profiles');
+    expect(asked.map((a) => a.message)).toEqual(['Start', 'Project settings', 'Profiles', 'Project settings', 'Start']);
+    expect(labels(1).at(-1)).toBe('Profiles');
+    expect(asked[3]!.initialValue).toBe('profiles');
   });
 });

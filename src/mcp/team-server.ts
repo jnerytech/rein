@@ -1,11 +1,12 @@
 /**
  * The server of a team's tools (ADR 0022, section 5): the four requests of MCP it needs, over standard input and output,
- * without the SDK, because every session of a team starts one. Started as `node <this file>`; the tools are team-tools.ts.
+ * without the SDK, because every session of a team starts one. Started as `node <this file>`, with `--send` for a session
+ * that is offered `send_message` (ADR 0025, section 3); the tools are team-tools.ts.
  * Standard output carries the protocol alone.
  */
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { callTeamTool, TEAM_SERVER, TEAM_TOOLS } from './team-tools.js';
+import { callTeamTool, SEND_ARGUMENT, TEAM_SERVER, teamToolsOf } from './team-tools.js';
 
 /** The newest first: a client that asks for another one is offered it. */
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -17,6 +18,8 @@ const { version } = JSON.parse(readFileSync(new URL('../../package.json', import
 
 // Neither rein nor a module of node may write to standard output, and a message of theirs may hold what a file holds.
 for (const method of ['log', 'info', 'debug', 'warn', 'error'] as const) console[method] = () => {};
+
+const tools = teamToolsOf(process.argv.includes(SEND_ARGUMENT));
 
 const send = (message: object): void => void process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 const fail = (id: unknown, code: number, message: string): void => send({ id, error: { code, message } });
@@ -47,9 +50,9 @@ async function answer(line: string): Promise<void> {
       return send({ id, result: {} });
     case 'tools/list':
       // The connection is made for a team alone: a server started by hand outside one offers nothing.
-      return send({ id, result: { tools: (process.env.REIN_TEAM_RUN ? TEAM_TOOLS : []).map(({ name, description, input }) => ({ name, description, inputSchema: input })) } });
+      return send({ id, result: { tools: (process.env.REIN_TEAM_RUN ? tools : []).map(({ name, description, input }) => ({ name, description, inputSchema: input })) } });
     case 'tools/call': {
-      const { text, isError } = await callTeamTool(params?.name, params?.arguments);
+      const { text, isError } = await callTeamTool(params?.name, params?.arguments, tools);
       return send({ id, result: { content: [{ type: 'text', text }], ...(isError ? { isError } : {}) } });
     }
     default:

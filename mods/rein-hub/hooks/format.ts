@@ -420,6 +420,9 @@ export const W = {
 
 export type Words = typeof W
 
+/** An account that needs no saying: the user's claude.ai login, or none that rein knows (ADR 0025, section 5). */
+export const isOwnLogin = (account: string | undefined): boolean => account === undefined || account === 'claude.ai'
+
 export function stateTone(state: MemberState): string | undefined {
   switch (state) {
     case 'busy':

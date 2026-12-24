@@ -2,7 +2,7 @@
 // Pure, like format.ts and table.ts, so tests call it directly.
 
 import type { SoloSnapshot } from '../types'
-import { bar, COMPACT_WARN, fmtDuration, fmtK, fmtUsd, shortModel, tone } from './format'
+import { bar, COMPACT_WARN, fmtDuration, fmtK, fmtUsd, isOwnLogin, shortModel, tone } from './format'
 import type { Segment } from './table'
 import { limitParts } from './table'
 
@@ -52,9 +52,9 @@ export function modelParts(s: SoloSnapshot): Segment[] {
   return [{ text: shortModel(s.model), bold: true }, ...(s.effort ? [sep(), { text: s.effort }] : [])]
 }
 
-/** The account the session runs in, as rein told it: a profile and its host, `claude.ai`, a gateway; nothing when rein did not say. */
+/** The account the session runs in, as rein told it: a profile and its host, or a gateway; nothing on the claude.ai login. */
 export function accountParts(s: SoloSnapshot): Segment[] {
-  return s.account ? [{ text: s.account, dim: true }] : []
+  return isOwnLogin(s.account) ? [] : [{ text: s.account!, dim: true }]
 }
 
 /** "$1.23 est."; a dash for a session on a gateway whose cost is not measured (ADR 0019, section 9). */
@@ -70,7 +70,7 @@ export function turnsText(s: SoloSnapshot): string {
 /** The details: one session, a line per thing, the limits with when they renew. */
 export function soloLines(s: SoloSnapshot, now: number, columns: number): Segment[][] {
   const lines: Segment[][] = [
-    [{ text: 'rein', bold: true, color: 'claude' }, { text: ' · ', dim: true }, ...modelParts(s), ...(s.account ? [sep(), ...accountParts(s)] : [])],
+    [{ text: 'rein', bold: true, color: 'claude' }, { text: ' · ', dim: true }, ...modelParts(s), ...(isOwnLogin(s.account) ? [] : [sep(), ...accountParts(s)])],
   ]
   const ctx = contextParts(s)
   lines.push(ctx)
