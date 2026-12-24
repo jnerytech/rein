@@ -60,6 +60,7 @@ describe('looking programs up on PATH only', () => {
       'team/names.ts',
       'team/opencode/binary.ts',
       'team/opencode/channel.ts',
+      'team/opencode/consent.ts',
       'team/opencode/isolation.ts',
       'team/opencode/login.ts',
       'team/opencode/process.ts',

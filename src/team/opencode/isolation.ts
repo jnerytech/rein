@@ -17,6 +17,7 @@ import type { Ask } from '../../project-connection.js';
 import { onWindowsDrive } from './binary.js';
 import { projectStateDir } from './consent.js';
 import { FREEZE, UNSHARE, type JailCheck, type JailEntry, type JailPlan } from './jail.js';
+import { PERL, socketFilter } from './seccomp.js';
 import { textsFor } from './texts.js';
 
 /** The system's own folders, shown read-only when they are there. A link among them is made again. */
@@ -109,6 +110,8 @@ export interface ViewOptions {
   marker: string;
   /** What is shown besides the system and the tools: the project, the run, opencode's own folders. */
   shown: readonly Shown[];
+  /** Links of the system made again, at `at`, where nothing is shown there. */
+  links?: readonly { at: string; target: string }[];
   /** Program files that are run: opencode, node. */
   programs: readonly string[];
   /** The folders the user added for the project. */
@@ -169,10 +172,35 @@ function placeOf(entry: JailEntry): string {
   }
 }
 
-/** What of rein's own package runs inside, for the `rein` the member calls: never the whole folder, which may be a checkout. */
-export function reinFiles(): string[] {
-  const root = fileURLToPath(new URL('../../../', import.meta.url));
-  return ['dist', 'node_modules', 'package.json', 'personas', 'blocks', 'guides', 'templates'].flatMap((name) => real(join(root, name)) ?? []);
+/**
+ * What a member runs rein with: its own files, and the packages it needs, found from each as Node finds them, so that
+ * no other package of a `node_modules` they share is shown. Where a package manager links to them, so do `links`.
+ */
+export function reinFiles(root = fileURLToPath(new URL('../../../', import.meta.url))): { folders: string[]; links: { at: string; target: string }[] } {
+  const found = new Set<string>();
+  const links = new Map<string, string>();
+  const needed = (from: string): void => {
+    const { dependencies = {} } = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
+    for (const name of Object.keys(dependencies)) {
+      for (let dir = from; ; dir = dirname(dir)) {
+        const at = join(dir, 'node_modules', name);
+        const target = real(at);
+        if (target !== undefined) {
+          if (target !== at) links.set(at, target);
+          if (!found.has(target)) {
+            found.add(target);
+            needed(target);
+          }
+          break;
+        }
+        if (dir === dirname(dir)) break;
+      }
+    }
+  };
+  const home = real(root) ?? root;
+  needed(home);
+  const own = ['dist', 'package.json', 'personas', 'blocks', 'guides', 'templates'].flatMap((name) => real(join(home, name)) ?? []);
+  return { folders: [...own, ...found], links: [...links].map(([at, target]) => ({ at, target })) };
 }
 
 /** The list of what the member sees, how it starts, and what it checks before it does. */
@@ -204,6 +232,7 @@ export function memberView(options: ViewOptions): View {
   listed.push(...found.folders.map((path) => ({ path })));
   const depth = (one: Shown): number => (one.dst ?? one.path).split('/').length;
   for (const one of [...listed].sort((a, b) => depth(a) - depth(b))) entries.push({ kind: one.write ? 'rw' : 'ro', src: one.path, ...(one.dst === undefined ? {} : { dst: one.dst }) });
+  for (const { at, target } of options.links ?? []) if (!isShown(at)) entries.push({ kind: 'link', dst: at, target });
 
   // What tools look for under `$HOME` leads to where it keeps its real path.
   const homeward = [reinStateDir(options.seen), ...added, ...found.folders].filter((path) => path !== user && within(path, user));
@@ -230,46 +259,26 @@ export function memberView(options: ViewOptions): View {
   return { plan: { root: options.root, entries, links, checks }, env };
 }
 
-/** Why the member is less protected than the design says. The first three leave nothing to isolate with. */
-export type Reason = 'platform' | 'unshare' | 'namespaces' | 'x11' | 'dbus' | 'agent';
+/** Why this system leaves nothing to isolate with, so the member is less protected than the design says. */
+export type Reason = 'platform' | 'unshare' | 'namespaces' | 'network' | 'sockets';
 
-export const canIsolate = (reasons: readonly Reason[]): boolean => !reasons.some((one) => one === 'platform' || one === 'unshare' || one === 'namespaces');
-
-/** Whether the X server listening on the abstract socket `name` lets this user in without a cookie. */
-function letsIn(name: string): boolean {
-  // The connection setup of the X protocol with no authorization: the first byte of the answer is 1 when it is taken.
-  const ask = `const s=require('node:net').connect({path:'\\0'+process.argv[1]},()=>s.write(Buffer.from([108,0,11,0,0,0,0,0,0,0,0,0])));s.on('data',d=>process.exit(d[0]===1?0:1));s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),2000)`;
-  return spawnSync(process.execPath, ['-e', ask, name], { timeout: 5_000 }).status === 0;
-}
-
-/**
- * The reasons the sockets that are not files give. They belong to the network, which stays open for the model, so no mount
- * hides them. `table` is the text of `/proc/net/unix`.
- */
-export function socketReasons(table: string, x: (name: string) => boolean = letsIn): Reason[] {
-  const listening = table.split('\n').flatMap((line) => {
-    const fields = line.trim().split(/\s+/);
-    // The flag of a socket that takes connections; an abstract name is written with `@`.
-    return fields[3] === '00010000' && fields[7]?.startsWith('@') ? [fields[7].slice(1)] : [];
-  });
-  const reasons: Reason[] = [];
-  if (listening.some((name) => /\/\.X11-unix\/X\d+$/.test(name) && x(name))) reasons.push('x11');
-  if (listening.some((name) => /dbus/i.test(name))) reasons.push('dbus');
-  if (listening.some((name) => /agent|ssh|gpg|keyring/i.test(name))) reasons.push('agent');
-  return reasons;
-}
+export const canIsolate = (reasons: readonly Reason[]): boolean => reasons.length === 0;
 
 export interface IsolationPorts {
   platform?: NodeJS.Platform;
+  arch?: NodeJS.Architecture;
   /** Tries to make a view; the text of what went wrong, or undefined when it works. */
   trial?: () => { missing: boolean; said: string } | undefined;
-  sockets?: () => Reason[];
 }
 
 const NOT_READ_ONLY = 'can be written';
+const NO_NETWORK = 'no network of its own';
+const NO_FILTER = 'no filter of sockets';
 
 /** Tries what the isolation is made of, with the programs of `path`. Undefined when all of it works. */
 export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin'): { missing: boolean; said: string } | undefined {
+  const filter = socketFilter();
+  if (!filter) return { missing: false, said: `rein-trial: ${NO_FILTER}` };
   const dir = mkdtempSync(join(tmpdir(), 'rein-trial-'));
   try {
     const script = [
@@ -279,9 +288,10 @@ export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin'): { missing
       'freeze "$1"',
       // What a mount says it did is tried, not believed.
       `if ( : > "$1/under/file" ) 2>/dev/null; then fail 'a folder ${NOT_READ_ONLY}'; fi`,
-      'mount -n -t proc proc "$1" && /usr/bin/unshare --user --map-user="$2" --map-group="$3" true',
+      `ip link set lo up || fail '${NO_NETWORK}'`,
+      'mount -n -t proc proc "$1" && /usr/bin/unshare --user --map-user="$2" --map-group="$3" true || exit 1',
     ].join('\n');
-    const args = ['--user', '--map-root-user', '--mount', '--pid', '--ipc', '--fork', '--kill-child', '--', '/bin/sh', '-c', script, 'rein-trial', dir, String(process.getuid!()), String(process.getgid!())];
+    const args = ['--user', '--map-root-user', '--mount', '--pid', '--ipc', '--net', '--fork', '--kill-child', '--', ...filter, '/bin/sh', '-c', script, 'rein-trial', dir, String(process.getuid!()), String(process.getgid!())];
     const done = spawnSync(UNSHARE, args, { encoding: 'utf8', timeout: 15_000, env: { PATH: path, LC_ALL: 'C' } });
     if (done.status === 0) return undefined;
     return { missing: (done.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT', said: (done.stderr ?? '').trim() };
@@ -290,12 +300,20 @@ export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin'): { missing
   }
 }
 
+/** What a trial that failed says is missing. */
+function missed({ missing, said }: { missing: boolean; said: string }): Reason {
+  if (said.includes(NO_NETWORK)) return 'network';
+  // Of `perl` itself too, which is what installs it.
+  if (said.includes(NO_FILTER) || said.includes(PERL)) return 'sockets';
+  return missing || said.includes(NOT_READ_ONLY) || /unrecognized option|invalid option/.test(said) ? 'unshare' : 'namespaces';
+}
+
 /** Why a member is less protected on this system, as it is now; empty where the view can be had whole. */
 export function isolationReasons(ports: IsolationPorts = {}): Reason[] {
   if ((ports.platform ?? process.platform) !== 'linux') return ['platform'];
+  if (!socketFilter(ports.arch)) return ['sockets'];
   const failed = (ports.trial ?? tryNamespaces)();
-  if (failed) return [failed.missing || failed.said.includes(NOT_READ_ONLY) || /unrecognized option|invalid option/.test(failed.said) ? 'unshare' : 'namespaces'];
-  return (ports.sockets ?? (() => socketReasons(existsSync('/proc/net/unix') ? readFileSync('/proc/net/unix', 'utf8') : '')))();
+  return failed ? [missed(failed)] : [];
 }
 
 /** What a person decided for a project. Kept beside the consent, which the view does not show. */

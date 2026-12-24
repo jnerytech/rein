@@ -16,6 +16,7 @@ import { gitCopies, SYSTEM_SETTINGS, systemCopies, type SystemSettings } from '.
 import { repositoryShown } from './repository.js';
 import { CHANNEL_ENV, CHANNEL_INSIDE, CHANNEL_SOCKET } from './channel.js';
 import { textsFor } from './texts.js';
+import { gitSettings, NETWORK_INSIDE, type MemberNetwork } from './network.js';
 
 /** How a command is run in the view: from `cwd`, with no terminal when `detached`. */
 export type Wrap = (bin: string, args: readonly string[], options: { cwd: string; detached: boolean }) => { file: string; args: string[] };
@@ -24,8 +25,10 @@ export interface Isolation {
   /** The environment of everything that runs in the view. */
   env: NodeJS.ProcessEnv;
   wrap: Wrap;
-  /** Keeps the view's copy of the run record current, until the function it returns is called. */
+  /** Keeps the view's copy of the run record current, and answers the member, until the function it returns is called. */
   keep(): () => void;
+  /** Where the server is, when the view has a network of its own. */
+  server?: { port: number; socket: string };
 }
 
 export interface IsolationRequest {
@@ -49,6 +52,8 @@ export interface IsolationRequest {
   system?: SystemSettings;
   /** The folder of the member's channel to its supervisor, and what answers there while the member runs. */
   channel?: { folder: string; serve(): () => void };
+  /** A network of its own, and what listens at the end of its way out while the member runs. */
+  network?: MemberNetwork & { serve(): () => void };
   lang?: string;
 }
 
@@ -69,13 +74,7 @@ function reached(shown: readonly Shown[], folder: string): Shown[] {
 
 /** No key to sign with is inside: a member's commits and tags are not signed, whatever a repository says. */
 function unsigned(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const count = Number(env.GIT_CONFIG_COUNT ?? 0);
-  const result: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_COUNT: String(count + 2) };
-  ['commit.gpgsign', 'tag.gpgsign'].forEach((key, i) => {
-    result[`GIT_CONFIG_KEY_${count + i}`] = key;
-    result[`GIT_CONFIG_VALUE_${count + i}`] = 'false';
-  });
-  return result;
+  return gitSettings(env, { 'commit.gpgsign': 'false', 'tag.gpgsign': 'false' });
 }
 
 /** The certificates the environment names, where the system's folders do not hold them. */
@@ -160,12 +159,13 @@ function mountPoints(shown: readonly Shown[], teams: string, mirror: string, own
 }
 
 export function isolate(request: IsolationRequest): Isolation {
-  const { env, seen, state, member, lang } = request;
+  const { env, seen, state, member, network, lang } = request;
   const own = join(state, 'isolation', ...(member ? [member.run.run, member.member.name] : ['login']));
   const at = (...parts: string[]): string => join(state, ...parts);
   for (const folder of [join(own, 'root'), at('home')]) mkdirSync(folder, { recursive: true, mode: 0o700 });
   writeMarker(at('marker'));
 
+  const rein = reinFiles();
   const shown: Shown[] = [
     { path: at('bin') },
     { path: at('tools') },
@@ -173,7 +173,7 @@ export function isolate(request: IsolationRequest): Isolation {
     { path: at('db'), write: true },
     { path: request.screen },
     { path: request.settings },
-    ...reinFiles().map((path) => ({ path })),
+    ...rein.folders.map((path) => ({ path })),
     ...certificates(env, seen),
     ...systemCopies(request.system ?? SYSTEM_SETTINGS, seen, realpathSync(own)),
   ];
@@ -182,6 +182,8 @@ export function isolate(request: IsolationRequest): Isolation {
   const library = join(prefix, 'lib');
   if (basename(dirname(process.execPath)) === 'bin' && existsSync(library) && !within(library, '/usr') && givesAway(library, seen) === undefined) shown.push({ path: realpathSync(library) });
 
+  // The calls to the server are the screen's too; the way out is added for the server alone.
+  if (network) shown.push({ path: network.folders.calls, dst: `${NETWORK_INSIDE}/calls`, write: true });
   let keep = (): (() => void) => () => {};
   if (member) {
     const { run } = member;
@@ -213,17 +215,36 @@ export function isolate(request: IsolationRequest): Isolation {
     shown: named,
     copies: gitCopies(seen, own),
     programs: [request.bin, process.execPath],
+    links: rein.links,
     added: addedFolders(member?.run.cwd ?? request.screen, seen),
     project: member && realpathSync(member.run.cwd),
     mounts: request.mounts,
   });
   const ids = { uid: process.getuid!(), gid: process.getgid!() };
-  const inside = { ...unsigned(view.env), ...(request.channel ? { [CHANNEL_ENV]: CHANNEL_SOCKET } : {}) };
+  const signed = { ...unsigned(view.env), ...(request.channel ? { [CHANNEL_ENV]: CHANNEL_SOCKET } : {}) };
+  const inside = network ? network.environment(signed) : signed;
   return {
     env: inside,
-    keep,
-    wrap: (bin, args, { cwd, detached }) =>
-      // A link to a folder is not there inside: the program is named by where its folder really is.
-      jailCommand(view.plan, { cwd: realpathSync(cwd), bin: join(realpathSync(dirname(bin)), basename(bin)), args, path: view.env.PATH!, detached, ids }),
+    keep: network
+      ? () => {
+          const stops = [keep(), network.serve()];
+          return () => stops.forEach((stop) => stop());
+        }
+      : keep,
+    ...(network ? { server: { port: network.port, socket: network.calls } } : {}),
+    wrap: (bin, args, { cwd, detached }) => {
+      // The server, which runs the member's commands, is detached and has the way out; the screen has the calls alone.
+      const plan = network && detached ? { ...view.plan, entries: [...view.plan.entries, { kind: 'ro' as const, src: network.folders.way, dst: `${NETWORK_INSIDE}/way` }] } : view.plan;
+      return jailCommand(plan, {
+        cwd: realpathSync(cwd),
+        // A link to a folder is not there inside: the program is named by where its folder really is.
+        bin: join(realpathSync(dirname(bin)), basename(bin)),
+        args,
+        path: view.env.PATH!,
+        detached,
+        ids,
+        ...(network ? { network: { forwards: detached ? network.forwards.server : network.forwards.screen, sockets: NETWORK_INSIDE } } : {}),
+      });
+    },
   };
 }

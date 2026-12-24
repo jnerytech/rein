@@ -374,6 +374,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
       lockDir: join(reinStateDir(env), 'opencode'),
       startMs: ports.startMs,
       processes,
+      ...(isolation?.server ? { reach: isolation.server } : {}),
       ...(isolation ? { wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd, detached: true }) } : {}),
     });
     const start = processes.startOf(server.pid);

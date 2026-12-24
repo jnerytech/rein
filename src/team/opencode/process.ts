@@ -93,9 +93,12 @@ function holds(pid: number, inodes: ReadonlySet<string>): boolean {
   }
 }
 
+/** An isolation has a network of its own, so each process under `pid` is asked about its own. */
 function procListens(pid: number, port: number): boolean {
-  const inodes = listeningInodes(pid, port);
-  return inodes.size > 0 && family(pid).some((one) => holds(one, inodes));
+  return family(pid).some((one) => {
+    const inodes = listeningInodes(one, port);
+    return inodes.size > 0 && holds(one, inodes);
+  });
 }
 
 function psInspect(pid: number): ProcessInfo | 'gone' | 'unknown' {

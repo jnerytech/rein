@@ -29,6 +29,8 @@ export interface ServerOptions {
   processes?: ProcessPorts;
   /** The command the server is run by, where it is not run as it is. */
   wrap?: Wrap;
+  /** The port and socket file of a server in a network of its own. */
+  reach?: { port: number; socket: string };
 }
 
 /** The command that runs `bin args`, when that is not the command itself. */
@@ -118,8 +120,8 @@ export async function startServer(opts: ServerOptions): Promise<OpencodeServer> 
 async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeServer> {
   const password = randomBytes(32).toString('base64url');
   const env = { ...withoutProxy(opts.env), OPENCODE_PASSWORD: password };
-  // Port 0: the server takes a free one and says which.
-  const serve = ['serve', '--hostname', '127.0.0.1', '--port', '0'];
+  // Port 0: the server takes a free one and says which. In a network of its own every port is free.
+  const serve = ['serve', '--hostname', '127.0.0.1', '--port', String(opts.reach?.port ?? 0)];
   const command = opts.wrap?.(opts.bin, serve) ?? { file: opts.bin, args: serve };
   const child = spawn(command.file, command.args, { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let printed = '';
@@ -167,7 +169,7 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
       }
     };
     const at = await within(port);
-    const api = opencodeApi(at, password);
+    const api = opencodeApi(opts.reach ?? at, password);
     // It listens before it can answer (503 while it makes its database).
     let info: { pid?: unknown } | undefined;
     while (!info) {

@@ -3,7 +3,7 @@
  * publishing that the project's files hold.
  */
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { askConsent, projectStateDir } from '../../../src/team/opencode/consent.js';
@@ -259,7 +259,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
     }
   });
 
-  const CAN = canIsolate(isolationReasons({ sockets: () => [] }));
+  const CAN = canIsolate(isolationReasons());
 
   it.skipIf(!CAN).each([[['home/state', 'home/config']], [['home']]])('works where %j are links, as dotfiles make them', (links) => {
     const s = setup();
@@ -289,7 +289,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
     };
 
     it('refuse to start with less protection than a person accepted', () => {
-      expect(() => guards(setup(), () => ['namespaces']).prepare()).toThrow('this Linux does not let a user make namespaces). It could push or publish with them if it tried. Only a person can accept that: run `rein team add reviewer`');
+      expect(() => guards(setup(), () => ['namespaces']).prepare()).toThrow('this Linux does not let a user make namespaces). It could push or publish with them, and reach the services of this machine and of your network, if it tried. Only a person can accept that: run `rein team add reviewer`');
     });
 
     it('run a member without the isolation where it cannot be had and a person accepted that', () => {
@@ -331,6 +331,11 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
         return spawnSync(command.file, command.args, { env: settings.env, encoding: 'utf8', timeout: 30_000 }).stdout;
       };
       expect(inside('git rev-parse --abbrev-ref HEAD; git status --porcelain')).toBe(`rein/${RUN}/dev-01\n`);
+      // Every process is under the filter of sockets, the first one too, and no open file of rein's passes to any.
+      const held = openSync(s.at('held'), 'w');
+      const looked = settings.isolation!.wrap('/bin/sh', ['-c', 'grep -h ^Seccomp: /proc/1/status /proc/self/status; [ -e /proc/self/fd/3 ] || echo closed'], { cwd: folder, detached: true });
+      expect(spawnSync(looked.file, looked.args, { env: settings.env, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe', held] }).stdout).toBe('Seccomp:\t2\nSeccomp:\t2\nclosed\n');
+      closeSync(held);
       // It writes through its channel: of the run it sees no mail, its own or another's.
       const mail = join(stateDir(s.seen), RUN, 'mail');
       mkdirSync(join(mail, 'lead'), { recursive: true });
@@ -345,7 +350,8 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       expect(s.git(s.project, 'rev-parse', `rein/${RUN}/dev-01`).trim()).toBe(tip);
       inside('git checkout -q -b aside');
       expect(given.sync!({ out: true, closed: true })).toContain('not on your branch');
-    });
+    // It opens the isolation many times: the limit is for a hung test, also on a busy machine.
+    }, 120_000);
 
     it('refuse a member with a repository of its own where the system can no longer isolate', () => {
       const s = setup();

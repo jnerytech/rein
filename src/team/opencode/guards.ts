@@ -18,9 +18,11 @@ import type { GuardedSettings, MemberGuards, PermissionRule } from '../program.j
 import type { RunMember, TeamRun } from '../registry.js';
 import type { Api } from './api.js';
 import { findOpencode, onWindowsDrive } from './binary.js';
-import { acceptedNames, projectStateDir, requireConsent } from './consent.js';
+import { acceptedNames, openedFor, projectStateDir, requireConsent } from './consent.js';
 import { canIsolate, isAcceptedWith, isolationReasons, type Reason } from './isolation.js';
 import { isolate, type Isolation } from './member-view.js';
+import { memberNetwork } from './network.js';
+import { serveProxy } from './proxy.js';
 import { quoted } from './jail.js';
 import { channelFolder, serveChannel } from './channel.js';
 import { realPorts, type TeamPorts } from '../ports.js';
@@ -438,7 +440,25 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
         const mounts = options.mounts ?? (existsSync('/proc/mounts') ? readFileSync('/proc/mounts', 'utf8') : '');
         const folder = own ? channelFolder() : undefined;
         const channel = folder === undefined ? undefined : { folder, serve: () => serve(folder) };
-        isolation = isolate({ env, seen: options.env, state, settings: settingsDir(options.env), screen: screenCwd, bin: findOpencode(env), member: options.member, mounts, lang: options.lang, channel });
+        const opened = openedFor(project, options.provider, options.env);
+        const made = memberNetwork(opened);
+        const refusal = (target: string, address: string, canOpen: boolean): string => (canOpen ? t.refusedLocal(target, address) : t.refusedForGood(target, address));
+        const network = {
+          ...made,
+          serve: () => {
+            const stop = serveProxy(made.way, { opened, env: options.env, refusal, say: (line) => console.error(line) });
+            return () => {
+              stop();
+              made.remove();
+            };
+          },
+        };
+        try {
+          isolation = isolate({ env, seen: options.env, state, settings: settingsDir(options.env), screen: screenCwd, bin: findOpencode(env), member: options.member, mounts, lang: options.lang, channel, network });
+        } catch (err) {
+          made.remove();
+          throw err;
+        }
       }
       return {
         env: isolation?.env ?? env,

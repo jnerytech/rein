@@ -2,8 +2,13 @@
  * The command that runs a program where the user's logins cannot be seen (ADR 0021, section 5, item 6): `unshare` of
  * util-linux, with no root. A mount, process, IPC and user namespace, in which this script mounts a list into an empty
  * root, then a second user namespace, which gives back the plain user and locks the mounts. It checks the view before the
- * program starts, and ends with it. No path is ever part of a script's text: each one is an argument of its own.
+ * program starts, and ends with it. No path is ever part of a script's text: each one is an argument of its own. The filter of
+ * sockets (`seccomp.ts`) comes before the script, so all that runs in it is under it, the first process too. With a network of its own (`network.ts`), there is a network
+ * namespace too, and the relay of `relay.ts` is started in it.
  */
+import { realpathSync } from 'node:fs';
+import { RELAY, type Forward } from './relay.js';
+import { socketFilter } from './seccomp.js';
 
 export type JailEntry =
   /** `src` of the system, shown at `dst` with what is mounted under it. */
@@ -50,6 +55,11 @@ export interface JailedCommand {
   detached?: boolean;
   /** Without the network: only for what has no use for it. */
   offline?: boolean;
+  /**
+   * A network of its own, with its own `127.0.0.1` alone, led out of by these forwards. `sockets` is the folder of the
+   * socket files in the view: the relay makes its own there, and then the folder is made read-only.
+   */
+  network?: { forwards: readonly Forward[]; sockets: string };
   ids: { uid: number; gid: number };
 }
 
@@ -93,8 +103,8 @@ set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail() { printf 'rein: the isolation could not be made: %s\\n' "$1" >&2; exit ${JAIL_FAILED}; }
 ${FREEZE}
-uid=$1 gid=$2 cwd=$3 root=$4 verify=$5
-shift 5
+uid=$1 gid=$2 cwd=$3 root=$4 verify=$5 node=$6 relay=$7 forwards=$8 sockets=$9
+shift 9
 mount -n --make-rprivate / || fail "the mounts cannot be made private"
 mount -n -t tmpfs -o mode=755 none "$root" || fail "the empty root cannot be made"
 
@@ -137,6 +147,20 @@ umount -n -l /.old || fail "the old root cannot be taken away"
 rmdir /.old
 mount -n -o remount,bind,ro / || fail "the root cannot be made read-only"
 cd "$cwd" || fail "$cwd cannot be entered"
+if [ -n "$forwards" ]; then
+  ip link set lo up || fail "its own network cannot be set up"
+  # Nothing of the system's network: no way but lo, and no socket that is not a file.
+  [ "$(sed -n 's/^ *\\([^ :]*\\):.*/\\1/p' /proc/net/dev)" = lo ] || fail "its network is not its own"
+  if grep -q ' @' /proc/net/unix; then fail "a socket of the system is seen"; fi
+  mkfifo /run/rein-relay || fail "the relay cannot be started"
+  # A process group of its own, so the pane's signals do not reach it; it ends with the isolation.
+  NODE_OPTIONS= /usr/bin/setsid "$node" -e "$relay" "$forwards" </dev/null >/run/rein-relay 2>/dev/null &
+  said=
+  read -r said < /run/rein-relay || :
+  [ "$said" = ready ] || fail "the relay did not start"
+  rm -f /run/rein-relay
+  freeze "$sockets"
+fi
 # Not \`exec\`: this shell stays the first process inside, which collects the children that end.
 /usr/bin/unshare --user --map-user="$uid" --map-group="$gid" -- /bin/sh -c "$verify" ${JAIL_MARK} "$@"
 exit $?
@@ -187,6 +211,11 @@ export const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''"
 
 /** `command`, run in the view of `plan`. */
 export function jailCommand(plan: JailPlan, command: JailedCommand): { file: string; args: string[] } {
+  const { network } = command;
+  const filter = socketFilter();
+  // `isolationReasons` says so before anything gets here.
+  if (!filter) throw new Error(`no filter of sockets for ${process.arch}`);
+  const relay = network ? [realpathSync(process.execPath), RELAY, JSON.stringify(network.forwards), network.sockets] : ['', '', '', ''];
   const entries = plan.entries.flatMap((entry) => {
     switch (entry.kind) {
       case 'link':
@@ -209,8 +238,8 @@ export function jailCommand(plan: JailPlan, command: JailedCommand): { file: str
   return {
     file: UNSHARE,
     args: [
-      ...['--user', '--map-root-user', '--mount', '--pid', '--ipc', ...(command.offline ? ['--net'] : []), '--fork', '--kill-child', '--', '/bin/sh', '-c', BUILD, JAIL_MARK],
-      ...[String(command.ids.uid), String(command.ids.gid), command.cwd, plan.root, VERIFY],
+      ...['--user', '--map-root-user', '--mount', '--pid', '--ipc', ...(command.offline || network ? ['--net'] : []), '--fork', '--kill-child', '--', ...filter, '/bin/sh', '-c', BUILD, JAIL_MARK],
+      ...[String(command.ids.uid), String(command.ids.gid), command.cwd, plan.root, VERIFY, ...relay],
       ...[String(plan.entries.length), ...entries, String(plan.links.length), ...links, String(plan.checks.length), ...checks],
       ...[command.detached ? '1' : '0', command.path, command.bin, ...command.args],
     ],

@@ -32,6 +32,7 @@ import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { carryOutChoice, runNote, runTeam } from './team/index.js';
 import { enterMemberFolder } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
+import { runOpencode } from './team/opencode/command.js';
 
 
 
@@ -242,6 +243,9 @@ async function main(): Promise<void> {
       await launchCreator(options, catalog, bin, parsed.lang, { persona: target }, parsed.profile);
       return;
     }
+    case 'opencode':
+      await runOpencode(parsed.argv, parsed.lang ?? (process.env.REIN_LANG || undefined), { cwd: process.cwd(), env: process.env, terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+      return;
     case 'project': {
       const { texts } = menuLanguage(parsed.lang);
       runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount, texts: texts.storage, place: texts.place });

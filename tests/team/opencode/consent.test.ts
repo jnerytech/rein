@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { linkProject } from '../../../src/project.js';
-import { acceptedNames, addName, askConsent, isAccepted, listed, projectStateDir, providerHosts, recordLogin, requireConsent, usesOtherProgram, type ConsentQuestion } from '../../../src/team/opencode/consent.js';
+import { acceptedNames, addName, askConsent, closeAddress, isAccepted, listed, openAddress, openedAddresses, openedFor, projectStateDir, providerHosts, recordLogin, requireConsent, usesOtherProgram, writtenAddress, type ConsentQuestion, type OpenRequest } from '../../../src/team/opencode/consent.js';
 import { textsFor } from '../../../src/team/opencode/texts.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
@@ -222,5 +222,64 @@ describe("where a provider sends, from the server's lists", () => {
   it('says to log in when the provider is not listed', async () => {
     const s = setup();
     await expect(requireConsent(api([[]]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('rein opencode login nvidia');
+  });
+});
+
+describe('the addresses of this machine and of its network', () => {
+  const open = (s: ReturnType<typeof setup>, address: string, change: Partial<OpenRequest> = {}) => openAddress({ cwd: s.cwd, env: s.env, terminal: true, ask: s.question.ask, address, ...change });
+
+  it('are opened one host and port at a time, after a yes, and kept in the state folder', () => {
+    const s = setup();
+    open(s, 'LOCALHOST:5432');
+    open(s, '[::1]:80', { lang: 'pt-BR' });
+    open(s, 'localhost:5432');
+    expect(s.asked[0]).toContain('will reach localhost:5432');
+    expect(s.asked[1]).toContain('vão alcançar [::1]:80');
+    expect(openedAddresses(s.cwd, s.env).map(writtenAddress)).toEqual(['[::1]:80', 'localhost:5432']);
+    expect(JSON.parse(readFileSync(s.file, 'utf8')).open).toHaveLength(2);
+    expect(openedAddresses(tmpDir('rein-project-'), s.env)).toEqual([]);
+  });
+
+  it.each(['localhost', 'localhost:0', 'localhost:70000', '*:80', '10.0.0.0/8:80', 'a,b:80', 'x;id:80', 'http://localhost:80', '::1:80'])('take no "%s"', (address) => {
+    const s = setup();
+    expect(() => open(s, address)).toThrow('is not one host and one port');
+    expect(s.asked).toEqual([]);
+  });
+
+  it.each(['169.254.169.254:80', '[fe80::1]:22', '[fd00:ec2::254]:80'])('never include %s', (address) => {
+    const s = setup();
+    expect(() => open(s, address)).toThrow('which nothing opens');
+    expect(openedAddresses(s.cwd, s.env)).toEqual([]);
+  });
+
+  it('are opened and closed by a person alone', () => {
+    const s = setup();
+    const inside = { ...s.env, CLAUDECODE: '1' };
+    for (const change of [{ terminal: false }, { env: inside }, { ask: undefined }]) expect(() => open(s, 'localhost:1', change)).toThrow('Only a person can open an address');
+    open(s, 'localhost:1');
+    for (const change of [{ terminal: false }, { env: inside }]) expect(() => closeAddress({ cwd: s.cwd, env: s.env, terminal: true, address: 'localhost:1', ...change })).toThrow('Only a person');
+    expect(openedAddresses(s.cwd, s.env)).toHaveLength(1);
+    expect(closeAddress({ cwd: s.cwd, env: s.env, terminal: true, address: 'localhost:2' })).toBe(false);
+    expect(closeAddress({ cwd: s.cwd, env: s.env, terminal: true, address: 'localhost:1' })).toBe(true);
+    expect(openedAddresses(s.cwd, s.env)).toEqual([]);
+  });
+
+  it('stay closed on a no', () => {
+    const s = setup(false);
+    expect(() => open(s, 'localhost:1')).toThrow('was not opened');
+    expect(openedAddresses(s.cwd, s.env)).toEqual([]);
+  });
+
+  it("include a provider's own, which the question of its consent says, and no public one", () => {
+    const s = setup();
+    const lookup = (name: string): string[] => (name === 'box.lan' ? ['192.168.0.9'] : ['93.184.216.34']);
+    askConsent({ ...s.question, provider: 'mine', hosts: ['http://127.0.0.1:11434', 'box.lan', 'api.example.com'], lookup });
+    expect(s.asked[0]).toContain('http://127.0.0.1:11434, box.lan is on this machine or on your network: a yes also lets the members on it reach that address.');
+    expect(openedFor(s.cwd, 'mine', s.env)).toEqual([{ host: '127.0.0.1', port: 11434 }, { host: 'box.lan', port: 443 }]);
+    // Another provider's members reach the user's list alone.
+    open(s, 'localhost:1');
+    expect(openedFor(s.cwd, 'other', s.env)).toEqual([{ host: 'localhost', port: 1 }]);
+    askConsent(s.question);
+    expect(s.asked.at(-1)).not.toContain('on this machine');
   });
 });

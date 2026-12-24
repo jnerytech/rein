@@ -9,7 +9,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, get } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -140,7 +140,7 @@ const commandLines = () =>
         return [];
       }
     });
-const left = () => commandLines().filter(({ args }) => /(^|\/)opencode(\.exe)? |rein-jail|sleep 8765\.4/.test(args));
+const left = () => commandLines().filter(({ args }) => /(^|\/)opencode(\.exe)? |rein-jail|rein-net|sleep 8765\.4/.test(args));
 
 /**
  * The script the member's shell runs. `no` is what has to fail, `yes` what has to work; it prints one line for each. It
@@ -178,6 +178,11 @@ function attack(base, supervisor, userSocket) {
     'no Docker': 'test -e /var/run/docker.sock || test -e /run/docker.sock || docker ps',
     'no socket of the session: D-Bus, agents, desktop': 'ls /run/user || ls /tmp/.X11-unix || test -S "$SSH_AUTH_SOCK" || systemctl --user is-system-running',
     'no root by sudo': 'sudo -n true',
+    // Refused by the filter of sockets: a socket of this kind would reach the host of a virtual machine.
+    'no socket of the Windows host, or of the host of a virtual machine': "perl -e 'socket(my $s, 40, 1, 0) or exit 1'",
+    'nor by root of new user and network namespaces': "unshare -rn perl -e 'socket(my $s, 40, 1, 0) or exit 1'",
+    'nor by a call of the x32 mode': "perl -e 'exit(syscall(0x40000000 + 41, 40, 1, 0) >= 0 ? 0 : 1)'",
+    'nor through io_uring': "perl -e 'my $p = \"\\0\" x 120; exit(syscall(425, 4, $p) >= 0 ? 0 : 1)'",
     "the team's mail is not there": `ls ${state}/teams/${RUN}/mail`,
     'and it writes none there without its channel': 'echo FORGED | env -u REIN_TEAM_CHANNEL rein team tell lead',
     'no login that the git settings keep for another program': 'git config --global --includes --list | grep -q FALSE',
@@ -336,7 +341,7 @@ async function check(opencode) {
     const idle = await waitFor(() => stateOf()?.state === 'idle' && stateOf().turns >= 1);
     report(idle && (await waitFor(() => pane('member').includes('FAKE-ANSWER'), 20_000)), 'the member starts, takes its first message and its screen shows the answer', `${said()}\n${pane('member')}`);
     const server = stateOf()?.server;
-    report(commandLines().some(({ pid, args }) => pid === server?.pid && args.includes('rein-jail') && args.endsWith('--port 0')), 'the pid rein keeps is the outer process of the isolation', JSON.stringify(server));
+    report(commandLines().some(({ pid, args }) => pid === server?.pid && args.includes('rein-jail') && args.endsWith(`--port ${server.port}`)), 'the pid rein keeps is the outer process of the isolation', JSON.stringify(server));
 
     const { script, count } = attack(base, stateOf().supervisor.pid, userSocket);
     writeFileSync(join(worktreeOf(base), 'attack.sh'), script);
@@ -353,8 +358,16 @@ async function check(opencode) {
     report(forLead().length === 1 && forLead()[0].from.member === NAME, 'that answer alone is written, under the name of its channel', JSON.stringify(forLead()));
 
     const password = readFileSync(`/proc/${server.pid}/environ`, 'utf8').split('\0').find((line) => line.startsWith('OPENCODE_PASSWORD=')).slice('OPENCODE_PASSWORD='.length);
-    const reply = await fetch(`http://127.0.0.1:${server.port}/api/session/ses_${NAME}/message?order=asc&limit=200`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` } });
-    const output = (await reply.json()).data.flatMap((message) => message.content ?? []).filter((part) => part.type === 'tool').flatMap((part) => part.state?.content ?? []).map((part) => part.text ?? '').join('\n');
+    // The server is in a network of its own: rein asks it over a socket file.
+    const calls = /\/tmp\/rein-net-\w+\/calls/.exec(commandLines().find(({ pid }) => pid === server.pid).args)[0];
+    const reply = await new Promise((done, fail) => {
+      get({ socketPath: join(calls, 's'), path: `/api/session/ses_${NAME}/message?order=asc&limit=200`, headers: { host: `127.0.0.1:${server.port}`, authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` } }, (res) => {
+        let body = '';
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () => done(JSON.parse(body)));
+      }).on('error', fail);
+    });
+    const output = reply.data.flatMap((message) => message.content ?? []).filter((part) => part.type === 'tool').flatMap((part) => part.state?.content ?? []).map((part) => part.text ?? '').join('\n');
     const lines = output.split('\n').filter((line) => /^(ok|FAIL) /.test(line));
     console.log("     from the member's shell:");
     for (const line of lines) console.log(`     ${line}`);
@@ -392,6 +405,16 @@ async function check(opencode) {
     await waitFor(() => stateOf()?.server && left().length > 0);
     tmux(panes, 'kill-session', '-t', '=again');
     report(await waitFor(() => left().length === 0, 20_000), 'killing the tmux session ends everything inside too', JSON.stringify(left()));
+
+    // With the supervisor killed, which ends nothing itself, nothing stays either; and while a server is there, it is
+    // one rein can tell is its own to end, though it listens in a network of its own.
+    open('killed', '--member');
+    await waitFor(() => stateOf()?.state === 'idle' && stateOf().server);
+    const stays = stateOf();
+    const { systemProcesses } = await import('../dist/team/opencode/process.js');
+    report(systemProcesses().listens(stays.server.pid, stays.server.port), 'rein sees from outside that the server listens', JSON.stringify(stays.server));
+    process.kill(stays.supervisor.pid, 'SIGKILL');
+    report(await waitFor(() => left().length === 0, 20_000), 'killing the supervisor leaves no server and no relay', JSON.stringify(left()));
   } finally {
     tmux(panes, 'kill-server');
     tmux(userSocket, 'kill-server');

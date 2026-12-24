@@ -4,7 +4,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   acceptUnisolated,
@@ -15,7 +15,7 @@ import {
   isAcceptedWith,
   isolationReasons,
   memberView,
-  socketReasons,
+  reinFiles,
   tryNamespaces,
   writeMarker,
   type Shown,
@@ -25,7 +25,7 @@ import { jailCommand, JAIL_FAILED, type JailPlan } from '../../../src/team/openc
 import { WINDOWS } from '../../fakes/machine.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
-const CAN_HERE = canIsolate(isolationReasons({ sockets: () => [] }));
+const CAN_HERE = canIsolate(isolationReasons());
 
 /** A user with logins, another project of theirs, and a folder to work in. */
 function setup() {
@@ -131,13 +131,13 @@ describe.skipIf(WINDOWS)('what only a person decides', () => {
     const ask = (text: string) => (asked.push(text), true);
     const question = { cwd: s.at('work'), env: s.seen, ask, command: 'rein team add reviewer' };
     acceptUnisolated(question, []);
-    acceptUnisolated(question, ['x11']);
-    acceptUnisolated(question, ['x11']);
+    acceptUnisolated(question, ['network']);
+    acceptUnisolated(question, ['network']);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('rein cannot hide your logins from this member here');
-    expect(isAcceptedWith(s.at('work'), ['x11'], s.seen)).toBe(true);
-    expect(isAcceptedWith(s.at('work'), ['x11', 'dbus'], s.seen)).toBe(false);
-    acceptUnisolated(question, ['x11', 'dbus']);
+    expect(isAcceptedWith(s.at('work'), ['network'], s.seen)).toBe(true);
+    expect(isAcceptedWith(s.at('work'), ['network', 'sockets'], s.seen)).toBe(false);
+    acceptUnisolated(question, ['network', 'sockets']);
     expect(asked).toHaveLength(2);
   });
 
@@ -152,21 +152,20 @@ describe.skipIf(WINDOWS)('what only a person decides', () => {
 });
 
 describe('the reasons a system gives less', () => {
-  const line = (flags: string, name: string) => `0000000000000000: 00000002 00000000 ${flags} 0001 01 123 ${name}`;
-
-  it('takes an abstract socket of a login kind that listens, and a desktop only when it lets the user in', () => {
-    const table = [line('00010000', '@/tmp/.X11-unix/X0'), line('00010000', '@/tmp/dbus-AbC'), line('00000000', '@/run/ssh-agent'), line('00010000', '/run/user/1000/keyring/ssh')].join('\n');
-    expect(socketReasons(table, () => true)).toEqual(['x11', 'dbus']);
-    expect(socketReasons(table, () => false)).toEqual(['dbus']);
-    expect(socketReasons(line('00010000', '@gpg-agent'), () => false)).toEqual(['agent']);
-  });
-
   it.skipIf(!CAN_HERE)('does not believe a mount that ends well and leaves everything writable', () => {
     const s = setup();
     mkdirSync(s.at('old'));
     writeFileSync(s.at('old', 'mount'), '#!/bin/sh\ncase "$*" in *remount*) exit 0;; esac\nexec /bin/mount "$@"\n', { mode: 0o755 });
     const trial = () => tryNamespaces(`${s.at('old')}:/usr/sbin:/usr/bin:/sbin:/bin`);
-    expect(isolationReasons({ platform: 'linux', trial, sockets: () => [] })).toEqual(['unshare']);
+    expect(isolationReasons({ platform: 'linux', trial })).toEqual(['unshare']);
+  });
+
+  it.skipIf(!CAN_HERE)('takes an `ip` that cannot set the network up as no network of its own', () => {
+    const s = setup();
+    mkdirSync(s.at('old'));
+    writeFileSync(s.at('old', 'ip'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const trial = () => tryNamespaces(`${s.at('old')}:/usr/sbin:/usr/bin:/sbin:/bin`);
+    expect(isolationReasons({ platform: 'linux', trial })).toEqual(['network']);
   });
 
   it('says why a system cannot isolate', () => {
@@ -175,8 +174,13 @@ describe('the reasons a system gives less', () => {
     expect(isolationReasons({ platform: 'linux', trial: trial(true, '') })).toEqual(['unshare']);
     expect(isolationReasons({ platform: 'linux', trial: trial(false, "unshare: unrecognized option '--map-user'") })).toEqual(['unshare']);
     expect(isolationReasons({ platform: 'linux', trial: trial(false, 'unshare: unshare failed: Operation not permitted') })).toEqual(['namespaces']);
-    expect(isolationReasons({ platform: 'linux', trial: () => undefined, sockets: () => ['agent'] })).toEqual(['agent']);
-    expect([['x11'], ['namespaces'], ['platform'], ['unshare']].map((one) => canIsolate(one as never))).toEqual([true, false, false, false]);
+    expect(isolationReasons({ platform: 'linux', trial: trial(false, 'rein-trial: no network of its own') })).toEqual(['network']);
+    expect(isolationReasons({ platform: 'linux', trial: trial(false, 'rein-trial: no filter of sockets') })).toEqual(['sockets']);
+    expect(isolationReasons({ platform: 'linux', trial: () => undefined })).toEqual([]);
+    // A processor rein has no filter for: nothing is tried.
+    expect(isolationReasons({ platform: 'linux', arch: 'riscv64', trial: () => undefined })).toEqual(['sockets']);
+    expect(canIsolate([])).toBe(true);
+    expect((['platform', 'unshare', 'namespaces', 'network', 'sockets'] as const).map((one) => canIsolate([one]))).toEqual([false, false, false, false, false]);
   });
 });
 
@@ -271,5 +275,52 @@ describe.skipIf(!CAN)('the view made for real', () => {
     expect(done.status).toBe(JAIL_FAILED);
     expect(done.out).toBe('');
     expect(done.err).toContain('did not pass its own check');
+  });
+});
+
+describe('what a member runs rein with', () => {
+  /** An installed rein: its folder, and packages at `places` under the folder that holds it. */
+  const installed = (places: Record<string, string[]>): string => {
+    const base = realpathSync(tmpDir());
+    for (const [place, needs] of Object.entries(places)) {
+      mkdirSync(join(base, place, 'dist'), { recursive: true });
+      writeFileSync(join(base, place, 'package.json'), JSON.stringify({ dependencies: Object.fromEntries(needs.map((name) => [name, '*'])) }));
+    }
+    return base;
+  };
+
+  it('is its own files and the packages it needs, where npm hoisted them, and no other one of that folder', () => {
+    const base = installed({
+      'node_modules/@x/rein': ['prompts'],
+      'node_modules/prompts': ['core'],
+      'node_modules/core': [],
+      'node_modules/of-the-project': [],
+    });
+    const found = reinFiles(join(base, 'node_modules', '@x', 'rein'));
+    expect(found.folders.sort()).toEqual(['node_modules/@x/rein/dist', 'node_modules/@x/rein/package.json', 'node_modules/core', 'node_modules/prompts'].map((path) => join(base, path)));
+    expect(found.links).toEqual([]);
+  });
+
+  it('takes the package nested in the one that needs it before one above', () => {
+    const base = installed({ rein: ['prompts'], 'rein/node_modules/prompts': ['core'], 'rein/node_modules/prompts/node_modules/core': [], 'node_modules/core': [] });
+    const found = reinFiles(join(base, 'rein'));
+    expect(found.folders).toContain(join(base, 'rein', 'node_modules', 'prompts', 'node_modules', 'core'));
+    expect(found.folders).not.toContain(join(base, 'node_modules', 'core'));
+  });
+
+  it.skipIf(process.platform === 'win32')('follows the links a package manager made, and says them', () => {
+    const base = installed({ 'store/rein/node_modules/rein': ['prompts'], 'store/prompts/node_modules/prompts': ['core'], 'store/core/node_modules/core': [] });
+    const link = (at: string, to: string): void => {
+      mkdirSync(dirname(join(base, at)), { recursive: true });
+      symlinkSync(join(base, to), join(base, at));
+    };
+    link('store/rein/node_modules/prompts', 'store/prompts/node_modules/prompts');
+    link('store/prompts/node_modules/core', 'store/core/node_modules/core');
+    const found = reinFiles(join(base, 'store', 'rein', 'node_modules', 'rein'));
+    expect(found.folders).toContain(join(base, 'store', 'core', 'node_modules', 'core'));
+    expect(found.links).toEqual([
+      { at: join(base, 'store/rein/node_modules/prompts'), target: join(base, 'store/prompts/node_modules/prompts') },
+      { at: join(base, 'store/prompts/node_modules/core'), target: join(base, 'store/core/node_modules/core') },
+    ]);
   });
 });

@@ -20,7 +20,7 @@ import type { RunMember, TeamRun } from '../../../src/team/registry.js';
 import { realGit } from '../../../src/team/worktree.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
-const CAN = canIsolate(isolationReasons({ sockets: () => [] }));
+const CAN = canIsolate(isolationReasons());
 const RUN = 'shop-team-01';
 const BRANCH = `rein/${RUN}/dev-01`;
 
@@ -243,6 +243,27 @@ describe.skipIf(!CAN)('the sweep of a member with a repository of its own', () =
     const s = setup();
     s.make();
     expect(() => copyStart(join(s.folder), s.ports())).toThrow(`holds a member's own repository, which git does not open from outside, so there is no copy of it. What the member committed is on the branch ${s.spec.branch}`);
+  });
+
+  it('runs nothing of the folder, a content filter that the project names there included', () => {
+    const s = setup();
+    s.make();
+    const ran = s.at('ran');
+    // The project's settings name a script of the folder, which the member can change.
+    const script = join(s.folder, 'filter.sh');
+    s.git('config', 'filter.mine.clean', script);
+    s.git('config', 'filter.mine.smudge', script);
+    s.git('config', 'filter.mine.required', 'false');
+    mkdirSync(join(s.project, '.git', 'info'), { recursive: true });
+    writeFileSync(join(s.project, '.git', 'info', 'attributes'), '* filter=mine\n');
+    writeFileSync(script, `#!/bin/sh\ntouch ${ran}\ncat\n`, { mode: 0o755 });
+    s.inside('echo "* filter=mine" > .gitattributes; git add filter.sh .gitattributes; git commit -q -m filter; echo more >> file');
+    swept(s, { dryRun: true });
+    swept(s);
+    expect(() => copyStart(s.folder, s.ports())).toThrow('there is no copy of it');
+    swept(s, { leaving: true });
+    swept(s, { leaving: true, discard: true, confirmed: new Set([s.folder]) });
+    expect(existsSync(ran)).toBe(false);
   });
 
   it('brings the work over and keeps it while it is not merged, then moves the member to the base', () => {
