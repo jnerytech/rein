@@ -96,6 +96,9 @@ let listings = 0
 const reads: string[] = []
 const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(): string }).toBase64()
 
+/** The paths the fake disk knows of and will not let be read. */
+const UNREADABLE = new Set<string>()
+
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
 type World = { threshold?: number | null; rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; opens?: object[] }
 
@@ -111,6 +114,7 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
     reads.push(e.path)
     const text = FILES[e.path]
     if (text === undefined) throw missing(e.path)
+    if (UNREADABLE.has(e.path)) throw new Error(`${e.path} failed: EACCES`)
     if (e.as !== 'bytes') return { value: text }
     const bytes = measure(text).bytes
     const from = e.offset ?? 0
@@ -497,6 +501,64 @@ test('a session file read half written leaves the member as it was', async ($, o
     await ui.unmount()
   } finally {
     FILES[live] = whole
+  }
+})
+
+/** A second member's conversation, beside the developer's: one response of `read` tokens each. */
+const sddTranscript = (...read: number[]) =>
+  [
+    JSON.stringify({ type: 'custom-title', customTitle: 'rein-forge-01-sdd-01' }),
+    ...read.map((tokens, k) => assistant(`msg_d${k}`, 'claude-opus-5-5', { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: tokens }, [], '2026-12-10T18:59:00.000Z')),
+    '',
+  ].join('\n')
+
+test('a conversation that cannot be read keeps its numbers, and the others go on updating', async ($, on) => {
+  const dev = `${PROJECT}/dev-id.jsonl`
+  const sdd = `${PROJECT}/sdd-id.jsonl`
+  const before = FILES[dev]!
+  FILES[sdd] = sddTranscript(40_000)
+  const clock = world(on, TEAM_ENV)
+  try {
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    await clock.advance(5000)
+    // Both grow, and the developer's can no longer be read.
+    FILES[dev] = before + assistant('msg_c', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 128_000 }, [], '2026-12-10T18:59:00.000Z') + '\n'
+    FILES[sdd] = sddTranscript(40_000, 60_000)
+    UNREADABLE.add(dev)
+    await clock.advance(5000)
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [kept, moved] = await texts(ui, [/developer-01/, /sdd-01/])
+    expect(kept).toMatch(/103\.0k/)
+    expect(moved).toMatch(/60\.0k/)
+    await ui.unmount()
+    // Readable again: what it gained is read from where the reading stopped.
+    UNREADABLE.delete(dev)
+    await clock.advance(5000)
+    const again = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    expect((await again.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/128\.0k/)
+    await again.unmount()
+  } finally {
+    UNREADABLE.clear()
+    FILES[dev] = before
+    delete FILES[sdd]
+  }
+})
+
+test('a conversation that could never be read shows no figures, and the team is shown', async ($, on) => {
+  const dev = `${PROJECT}/dev-id.jsonl`
+  UNREADABLE.add(dev)
+  const clock = world(on, TEAM_ENV)
+  try {
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    await clock.advance(5000)
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [top, row] = await texts(ui, [/^team forge/, /developer-01/])
+    expect(top).toMatch(/2\/6 active/)
+    expect(row).toMatch(/busy/)
+    expect(row).not.toMatch(/0\.0k|\$0\.00/)
+    await ui.unmount()
+  } finally {
+    UNREADABLE.clear()
   }
 })
 

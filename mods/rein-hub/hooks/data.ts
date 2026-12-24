@@ -534,7 +534,13 @@ async function follow($: EngineInterface, hub: Hub, path: string, isMain: boolea
   }
   while (f.offset < size) {
     const length = Math.min(CHUNK, size - f.offset)
-    const { base64 } = (await $.fs.read(path, { as: 'bytes', offset: f.offset, length })) as { base64: string }
+    let base64: string
+    try {
+      ;({ base64 } = (await $.fs.read(path, { as: 'bytes', offset: f.offset, length })) as { base64: string })
+    } catch {
+      // This conversation alone keeps what was read of it, and is read from there the next time. One never read has no numbers.
+      return f.offset > 0 ? f.tally : undefined
+    }
     const bytes = fromBase64(base64)
     if (bytes.length === 0) break
     f.offset += bytes.length
