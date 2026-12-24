@@ -509,6 +509,59 @@ describe('checkpoint, flag file, brake and wake', () => {
     expect(t.fake.host.sent.at(-1)).toMatchObject({ sent: true });
   });
 
+  /** A team whose processes tick by a clock of the test, with one memory, as one process has. */
+  function ticking() {
+    const t = team(limited());
+    let clock = NOW.getTime();
+    const ports = { ...t.ports, now: () => new Date(clock) };
+    const memory = { samples: [] };
+    const says = (member: string, session: string, five: number, resetsAt = RESET) => t.meter(member, { at: clock, session, fiveHour: { pct: five, resetsAt } });
+    /** One tick each 15 s for `seconds`, after `before` wrote what the sessions show then. */
+    const pass = (seconds: number, before: () => void) => {
+      for (let s = 0; s < seconds; s += 15) {
+        before();
+        quotaTick(RUN, 'lead', ports, undefined, undefined, memory);
+        clock += 15_000;
+      }
+    };
+    return { says, pass, level: () => t.run().quotaState?.level };
+  }
+
+  // An idle session writes the number of its last answer again, with the time of now.
+  it.each([
+    ['a process that has watched for long', 600],
+    ['a process just started', 75],
+  ])('does not read the first number of a session as a climb, in %s', (_, before) => {
+    const t = ticking();
+    t.pass(before, () => t.says('developer-01', 'idle-one', 6));
+    t.pass(300, () => {
+      t.says('developer-01', 'idle-one', 6);
+      t.says('lead', 'new-one', 65);
+    });
+    expect(t.level()).toBe('ok');
+  });
+
+  it('does not read the answer of a session after a long rest as a climb', () => {
+    const t = ticking();
+    t.pass(600, () => t.says('lead', 'one', 6));
+    t.pass(300, () => t.says('lead', 'one', 65));
+    expect(t.level()).toBe('ok');
+  });
+
+  it('counts the climb of one session, whatever an idle one repeats, and none across a reset', () => {
+    const t = ticking();
+    for (const five of [40, 45, 50, 55]) {
+      t.pass(60, () => {
+        t.says('developer-01', 'idle-one', 6);
+        t.says('lead', 'busy-one', five);
+      });
+    }
+    expect(t.level()).toBe('ok');
+    // 60 % after 45 % three minutes before is 5 points a minute: 70 % two minutes ahead, the warning of a limit of 80.
+    t.pass(15, () => t.says('lead', 'busy-one', 60));
+    expect(t.level()).toBe('warn');
+  });
+
   it('counts a climbing window two minutes ahead', () => {
     expect(climbOf([{ at: 0, pct: { '5h': 50 } }, { at: 60_000, pct: { '5h': 50 } }])).toEqual({ '5h': 0 });
     const t = team(limited());

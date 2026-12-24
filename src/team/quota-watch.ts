@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
@@ -123,14 +123,17 @@ function worst(state: QuotaState): { window: (typeof QUOTA_WINDOWS)[number]; pct
 const shape = (state: QuotaState | undefined): string =>
   JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]) });
 
-/** What one process remembers between its ticks: the readings of the last minutes and the last wake it acted on. */
+/** What one process remembers between its ticks: the numbers that changed in the last minutes and the last wake it acted on. */
 export interface WatchMemory {
-  samples: { at: number; pct: Partial<Record<QuotaWindow, number>> }[];
+  /** Each change seen in what a session shows, oldest first, of the last `CLIMB_SPAN_MS`. */
+  samples: { at: number; key: string; pct: Partial<Record<QuotaWindow, number>> }[];
+  /** What each session showed at the last look, by session, window and reset (`key`). */
+  shown?: Map<string, number>;
   woken?: number;
 }
 
-/** How fast each window climbs, in percentage points per millisecond, from the readings of the last `CLIMB_SPAN_MS`. */
-export function climbOf(samples: WatchMemory['samples']): Partial<Record<QuotaWindow, number>> {
+/** How fast each window climbs, in percentage points per millisecond, from the first to the last of `samples`. */
+export function climbOf(samples: Pick<WatchMemory['samples'][number], 'at' | 'pct'>[]): Partial<Record<QuotaWindow, number>> {
   const out: Partial<Record<QuotaWindow, number>> = {};
   for (const window of QUOTA_WINDOWS) {
     const seen = samples.filter((s) => s.pct[window] !== undefined);
@@ -138,6 +141,34 @@ export function climbOf(samples: WatchMemory['samples']): Partial<Record<QuotaWi
     const last = seen[seen.length - 1];
     if (!first || !last || last.at - first.at < CLIMB_MIN_MS) continue;
     out[window] = (last.pct[window]! - first.pct[window]!) / (last.at - first.at);
+  }
+  return out;
+}
+
+/**
+ * The fastest climb of one session's number, per window, counting from the changes this process saw. What a session
+ * shows when first seen is of no known age: an idle one writes the number of its last answer again, with the time of
+ * now. So a higher number from another session, or the first one after a rest, is not a climb.
+ */
+function climbNow(memory: WatchMemory, meters: readonly QuotaReading[], now: number): Partial<Record<QuotaWindow, number>> {
+  const current = new Map<string, { window: QuotaWindow; pct: number }>();
+  for (const reading of meters) {
+    for (const window of QUOTA_WINDOWS) {
+      const pct = freshPct([reading], window, now);
+      if (pct === undefined) continue;
+      const key = `${reading.session ?? ''} ${window} ${(window === '5h' ? reading.fiveHour : reading.sevenDay)!.resetsAt}`;
+      if (pct >= (current.get(key)?.pct ?? 0)) current.set(key, { window, pct });
+    }
+  }
+  memory.shown ??= new Map();
+  memory.samples = memory.samples.filter((s) => now - s.at <= CLIMB_SPAN_MS);
+  const out: Partial<Record<QuotaWindow, number>> = {};
+  for (const [key, { window, pct }] of current) {
+    const before = memory.shown.get(key);
+    if (before !== undefined && before !== pct) memory.samples.push({ at: now, key, pct: { [window]: pct } });
+    memory.shown.set(key, pct);
+    const rate = climbOf([...memory.samples.filter((s) => s.key === key), { at: now, pct: { [window]: pct } }])[window];
+    if (rate !== undefined) out[window] = Math.max(out[window] ?? 0, rate);
   }
   return out;
 }
@@ -187,13 +218,7 @@ export function quotaTick(
     const meters = readMeters(quotaDir(runId, ports.env)).readings;
     const fresh = meters.some((r) => (r.fiveHour || r.sevenDay) && now - r.at <= MAX_READING_AGE_MS && r.at <= now + MAX_READING_AGE_MS);
     const started = Date.parse(run.resumedAt ?? run.startedAt);
-    const sample: WatchMemory['samples'][number] = { at: now, pct: {} };
-    for (const window of QUOTA_WINDOWS) {
-      const pct = freshPct(meters, window, now);
-      if (pct !== undefined) sample.pct[window] = pct;
-    }
-    memory.samples = [...memory.samples.filter((s) => now - s.at <= CLIMB_SPAN_MS), sample];
-    const climb = climbOf(memory.samples);
+    const climb = climbNow(memory, meters, now);
     const live = (member: { session: string }): string | undefined => ports.claude.liveState(member.session);
     const pane = who === 'lead' ? paneOf(ports.env) : undefined;
     // The lead's process resumes the team; a member's does it only when the lead's has gone silent (condition 5).

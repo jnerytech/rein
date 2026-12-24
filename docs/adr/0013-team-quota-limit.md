@@ -240,7 +240,9 @@ members are being brought back.
   window (not known), then 2 points are about one minute. This is an assumption, not a measure. The first
   delivery records numbers (decision 9), and the stop delivery adds a rule against fast climbs: the level
   counts `pct + slope × 120 s`, the slope from the last five minutes of readings. The margins stay the
-  user's to change.
+  user's to change. The slope is that of one session's number, from a change the watcher saw: an idle session
+  writes an old number again with a new time, so a higher number from another session, or the first one
+  after a rest, is not a climb (2026-12-24: read as one, it stopped a team at 55% of a limit of 77).
 
 ### 5. The flag and the hook
 
