@@ -268,5 +268,5 @@ export function readRegular(file: string, max: number = MAX_REGULAR_BYTES): Buff
 
 /** A file name or text made safe to show: no control character and no Unicode direction control. */
 export function plain(text: string): string {
-  return text.replace(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, '?');
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '?');
 }
