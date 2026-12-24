@@ -13,13 +13,13 @@ export function checksModes(platform: NodeJS.Platform = process.platform): boole
 }
 
 /**
- * Whether `path` is `dir` or under it. Capitals, and `\` or `/`, do not tell two paths apart on Windows. Both are full
- * paths: a relative one would be read against the folder of the process, so it is under nothing. No link is resolved and
- * `..` is read as text, so a guard passes resolved paths, or ones written without it.
+ * Whether `path` is `dir` or under it. Capitals, and `\` or `/`, do not tell two paths apart on Windows. A full path and
+ * a relative one are not compared: the relative one would be read against the folder of the process. No link is resolved
+ * and `..` is read as text, so a guard passes resolved paths, or ones written without it.
  * `paths` is `path.win32` or `path.posix` in the tests.
  */
 export function isUnder(dir: string, path: string, paths: typeof nodePath = nodePath): boolean {
-  if (!paths.isAbsolute(dir) || !paths.isAbsolute(path)) return false;
+  if (paths.isAbsolute(dir) !== paths.isAbsolute(path)) return false;
   const rel = paths.relative(dir, path);
   // Another drive has no relative path: `relative` gives an absolute one.
   return rel !== '..' && !rel.startsWith(`..${paths.sep}`) && !paths.isAbsolute(rel);
