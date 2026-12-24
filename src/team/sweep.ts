@@ -65,6 +65,8 @@ export interface SweepEntry {
   unconfirmed?: string;
   /** A submodule, or the git folder one left behind, is why it was kept: the line says how to clean it by hand. */
   submodule?: true;
+  /** The pid of a `busy` member's Claude Code that a signal stopped: it does not become idle by itself. */
+  stuck?: number;
 }
 
 type Action = 'reset' | 'unchanged' | 'remove' | 'discard' | 'busy' | 'keep';
@@ -83,6 +85,7 @@ interface Decision {
   refused?: true;
   unconfirmed?: string;
   submodule?: true;
+  stuck?: number;
 }
 
 /** One yes is for one folder as it was shown: on another branch since, it is asked again. */
@@ -121,6 +124,13 @@ function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState): strin
 function isIdle(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, string>): boolean {
   const state = live ? live.get(member.session) : ports.claude.liveState(member.session);
   return state === undefined || state === 'idle';
+}
+
+/** `busy`, with the process to continue when the member's session is stopped rather than working. */
+function busy(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, string>): { action: 'busy'; stuck?: number } {
+  const state = live ? live.get(member.session) : ports.claude.liveState(member.session);
+  const pid = state === 'stuck' ? ports.claude.liveSessions().find((s) => s.name === member.session)?.pid : undefined;
+  return { action: 'busy', ...(pid === undefined ? {} : { stuck: pid }) };
 }
 
 /** Said of a worktree whose folder is gone and that stays in the run. */
@@ -195,7 +205,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
   if (leaving) return goes(read, 'remove');
   // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
   if (found.folderMissing) return { ...read, note: GONE };
-  if (!isIdle(ports, member, live)) return { ...read, action: 'busy' };
+  if (!isIdle(ports, member, live)) return { ...read, ...busy(ports, member, live) };
   return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
 }
 
@@ -212,6 +222,7 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     ...(d.refused ? { refused: d.refused } : {}),
     ...(d.unconfirmed !== undefined ? { unconfirmed: d.unconfirmed } : {}),
     ...(d.submodule ? { submodule: d.submodule } : {}),
+    ...(d.stuck !== undefined ? { stuck: d.stuck } : {}),
   };
 }
 
@@ -289,7 +300,7 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirm
     case 'reset': {
       // The member may have started working since the checks; the reset only moves a branch that is still at the checked tip.
       const now = latest.members.find((m) => m.name === d.member.name) ?? d.member;
-      if (!isIdle(ports, now)) return entry(d, 'busy');
+      if (!isIdle(ports, now)) return entry({ ...d, ...busy(ports, now) }, 'busy');
       const done = reset(git, d.spec, d.checked!);
       return done.ok ? entry(d, 'reset') : entry(d, 'kept', done.reason);
     }
@@ -319,7 +330,9 @@ export function describeEntry(e: SweepEntry, base: string): string {
     case 'discarded':
       return `${e.member}: discarded its worktree and branch${e.work ? ` with ${e.work}` : ''} (${where})${e.note ? `; ${e.note}` : ''}`;
     case 'busy':
-      return `${e.member}: merged, but busy; a later sweep resets it`;
+      return e.stuck === undefined
+        ? `${e.member}: merged, but busy; a later sweep resets it`
+        : `${e.member}: merged, but stuck (its process is stopped): kill -CONT ${e.stuck} lets it go on, and a later sweep resets it`;
     case 'kept': {
       // Nothing was read of a worktree that is not available, or not confirmed as the member's, so it is not called work.
       if (e.away || e.refused || e.unconfirmed !== undefined) return `${e.member}: kept (${e.note}) in ${where}`;

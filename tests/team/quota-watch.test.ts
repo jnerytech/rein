@@ -433,10 +433,10 @@ describe('checkpoint, flag file, brake and wake', () => {
     expect(flag(d).level).toBe('stopped');
   });
 
-  it('closes the members still busy two minutes after the stop level, from the lead only', () => {
+  it.each(['busy', 'stuck'])('closes the members still %s two minutes after the stop level, from the lead only', (status) => {
     const t = team(limited());
     const member = memberOf(t);
-    t.fake.claude.live.set(member.session, 'busy');
+    t.fake.claude.live.set(member.session, status);
     t.pct(79);
     let clock = NOW.getTime();
     const ports = { ...t.ports, now: () => new Date(clock) };

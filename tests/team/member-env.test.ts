@@ -6,6 +6,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { FORWARDED_ENV } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { WINDOWS } from '../fakes/machine.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // A member's tmux session gets the tmux server's environment for every variable it is not told
@@ -77,6 +78,15 @@ describe('the environment a member starts with', () => {
     expect(env).toMatchObject({ REIN_AUTOCOMPACT: undefined, XDG_CONFIG_HOME: undefined });
     expect(Object.keys(env!)).toEqual(expect.arrayContaining(['REIN_AUTOCOMPACT']));
     for (const key of ['REIN_LANG', 'PATH', 'XDG_STATE_HOME']) expect(env).not.toHaveProperty(key);
+  });
+
+  it.skipIf(WINDOWS)("watches for a suspended claude in a member's tmux pane, and only there", () => {
+    const ports = fakePorts(NOW, ENV);
+    startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ports);
+    runMemberSession(RUN, 'tester-01', catalog, undefined, ports);
+    expect(ports.execs.at(-1)!.hooks).not.toHaveProperty('beside');
+    runMemberSession(RUN, 'tester-01', catalog, undefined, { ...ports, env: { ...ENV, TMUX_PANE: '%1' } });
+    expect(ports.execs.at(-1)!.hooks!.beside).toBeTypeOf('function');
   });
 
   it("the member's own process removes every account variable the tmux server held, and sets the recorded folder", () => {

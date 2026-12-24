@@ -147,18 +147,21 @@ own files still say what it did before, often `idle`. `rein team status` adds th
 `kill -CONT <pid>`. For one you stopped
 with `Ctrl+Z` in your own shell, type `fg` there instead.
 
-rein does not take a stuck member for an idle one. `rein team sweep` keeps its worktree, `rein team refresh` leaves it
-running unless you pass `--force`, the [quota](#the-quota-limit) stop closes it along with the members still at work, and
-it does not get the line that wakes members when the team goes on.
+rein does not take a stuck member for an idle one. `rein team sweep` keeps its worktree and says it is stuck, with that
+command; `rein team refresh` leaves it running unless you pass `--force`; the [quota](#the-quota-limit) stop closes it
+along with the members still at work; and it does not get the line that wakes members when the team goes on.
+`rein team stop` and `rein team refresh --force` end it like any other member.
 
 That is the only thing rein calls stuck. A session that is quiet for a long time, runs a long command or waits for an
 answer keeps its own state. rein reads the process in `/proc`, so it tells on Linux and WSL; on macOS and on native
 Windows the status shows what the session last said.
 
-`Ctrl+Z` inside a member's pane is not such a stop, and the member still shows as `idle`: the pane says
-`Claude Code is suspended. Run fg to bring it back` and reads no more keys, but there is no shell to type `fg` in.
-From another terminal, this brings it back (`<name>` is what follows `tmux attach -t` on the member's line in
-`rein team status`):
+`Ctrl+Z` inside a member's pane is not such a stop, and it does not leave the member suspended. The pane says
+`Claude Code is suspended. Run fg to bring it back`, but there is no shell to type `fg` in, so the member's own rein
+process looks at the terminal every 5 seconds and brings Claude Code back, in about 10 seconds. In your own shell,
+`Ctrl+Z` works as always. If a member's pane stays that way (rein reads the terminal with `stty`, and stops looking
+where it cannot), this brings it back from another terminal (`<name>` is what follows `tmux attach -t` on the member's
+line in `rein team status`):
 
 ```bash
 kill -CONT -"$(tmux display-message -p -t '=<name>:' '#{pane_pid}')"

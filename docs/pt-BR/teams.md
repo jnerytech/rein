@@ -147,18 +147,21 @@ os arquivos dela continuam dizendo o que ela fazia antes, muitas vezes `idle`. O
 que a faz continuar: `kill -CONT <pid>`. Se você a
 parou com `Ctrl+Z` no seu próprio shell, digite `fg` lá.
 
-O rein não toma um membro travado por um ocioso. O `rein team sweep` mantém a worktree dele, o `rein team refresh` o
-deixa rodando, a menos que você passe `--force`, a parada da [cota](#o-limite-de-cota) o fecha junto com os membros que
-ainda trabalham, e ele não recebe a linha que acorda os membros quando a equipe continua.
+O rein não toma um membro travado por um ocioso. O `rein team sweep` mantém a worktree dele e diz que ele está travado,
+com esse comando; o `rein team refresh` o deixa rodando, a menos que você passe `--force`; a parada da
+[cota](#o-limite-de-cota) o fecha junto com os membros que ainda trabalham; e ele não recebe a linha que acorda os membros
+quando a equipe continua. O `rein team stop` e o `rein team refresh --force` o encerram como a qualquer outro membro.
 
 É só isso que o rein chama de travada. Uma sessão quieta por muito tempo, rodando um comando demorado ou esperando uma
 resposta mantém o próprio estado. O rein lê o processo em `/proc`, então sabe disso no Linux e no WSL; no macOS e no
 Windows nativo o status mostra o que a sessão disse por último.
 
-`Ctrl+Z` dentro do painel de um membro não é uma parada dessas, e o membro continua aparecendo como `idle`: o painel diz
-`Claude Code is suspended. Run fg to bring it back` e não lê mais as teclas, mas não há um shell onde digitar `fg`.
-De outro terminal, este comando o traz de volta (`<name>` é o que vem depois de `tmux attach -t` na linha do membro no
-`rein team status`):
+`Ctrl+Z` dentro do painel de um membro não é uma parada dessas, e não deixa o membro suspenso. O painel diz
+`Claude Code is suspended. Run fg to bring it back`, mas não há um shell onde digitar `fg`, então o próprio processo rein
+do membro olha o terminal a cada 5 segundos e traz o Claude Code de volta, em cerca de 10 segundos. No seu próprio shell,
+o `Ctrl+Z` funciona como sempre. Se o painel de um membro continuar assim (o rein lê o terminal com o `stty`, e para de
+olhar onde não consegue), este comando o traz de volta de outro terminal (`<name>` é o que vem depois de `tmux attach -t`
+na linha do membro no `rein team status`):
 
 ```bash
 kill -CONT -"$(tmux display-message -p -t '=<name>:' '#{pane_pid}')"
