@@ -50,13 +50,13 @@ describe('looking programs up on PATH only', () => {
       .sort();
     expect(files).toEqual([
       'claude-cli.ts',
+      'context-command.ts',
       'hooks/api-key.ts',
       'hooks/env-key.ts',
       'hooks/quota-meter.ts',
       'launch.ts',
       'locations.ts',
       'mcp/team-tools.ts',
-      'project.ts',
       'team/names.ts',
       'team/opencode/binary.ts',
       'team/opencode/login.ts',

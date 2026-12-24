@@ -940,8 +940,8 @@ describe('project instructions from the menu', () => {
   });
 
   it('marks the personas that have instructions, in the persona list and in this one', async () => {
-    const { prepareContextFile: prepare } = await import('../src/project.js');
-    const { contextTarget } = await import('../src/project.js');
+    const { prepareContextFile: prepare } = await import('../src/context-command.js');
+    const { contextTarget } = await import('../src/context-command.js');
     mkdirSync(join(cwd, '.rein'), { recursive: true });
     const target = contextTarget(cwd, 'developer', 'project');
     prepare(cwd, target);

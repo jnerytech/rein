@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { RefusedError } from '../src/args.js';
 import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, splitLines, takeSnapshot, terminalReviewIo, watchedDirs, type ReviewIo } from '../src/context-review.js';
 import { textsFor } from '../src/menu-texts.js';
-import { announceContextChanges, contextPrevDir, contextTarget, lookupProject } from '../src/project.js';
+import { lookupProject } from '../src/project.js';
+import { announceContextChanges, contextPrevDir, contextTarget } from '../src/context-command.js';
 import { tmpDir } from './fakes/tmp.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 

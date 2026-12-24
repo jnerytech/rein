@@ -23,9 +23,10 @@ import { finishPendingReview, runPersonaCopy, runPersonaReviewed, runReviewed } 
 import { parsePersonaCopy } from './persona-copy.js';
 import { markLabel, personaCopyMarks } from './prompt-copy.js';
 import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew, withNotices } from './context-new.js';
-import type { ContextTarget } from './project.js';
+import type { ContextTarget } from './context-command.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
-import { personaContextLines, prepareContextFile, privatePersonasOf, refuseContextWrite, runContext } from './project.js';
+import { privatePersonasOf } from './project.js';
+import { personaContextLines, prepareContextFile, refuseContextWrite, runContext } from './context-command.js';
 import { runProject } from './project-command.js';
 import { savedProfile } from './project-answers.js';
 import { printErr, printOut, terminalWidth } from './terminal.js';

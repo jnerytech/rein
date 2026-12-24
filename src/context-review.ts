@@ -20,7 +20,8 @@ import { checkoutRoot, runGit } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextText } from './shared/context-digest.js';
-import { contextFiles, contextPrevDir, lookupProject, markContextSeen, refuseContextWrite, type ContextTarget } from './project.js';
+import { contextFiles, lookupProject } from './project.js';
+import { contextPrevDir, markContextSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
 import { assertReinPath } from './storage.js';
 import { printErr } from './terminal.js';
 
