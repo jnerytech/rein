@@ -256,7 +256,7 @@ describe('printed commands in PowerShell', () => {
   it('sets variables for one command and runs it in a folder, in either shell', () => {
     expect(withEnv([], 'claude', 'powershell')).toBe('claude');
     expect(withEnv([['A', 'x y'], ['B', 'z']], 'claude', 'posix')).toBe(`A='x y' B=z claude`);
-    expect(withEnv([['A', 'x y'], ['B', 'z']], 'claude', 'powershell')).toBe(`$env:A = 'x y'; $env:B = 'z'; try { claude } finally { Remove-Item Env:A, Env:B }`);
+    expect(withEnv([['A', 'x y'], ['B', 'z']], 'claude', 'powershell')).toBe(`$reinWas0 = $env:A; $reinWas1 = $env:B; $env:A = 'x y'; $env:B = 'z'; try { claude } finally { $env:A = $reinWas0; $env:B = $reinWas1 }`);
     expect(inFolder('/a b', 'claude', 'posix')).toBe(`(cd '/a b' && claude)`);
     expect(inFolder('C:\\a b', 'claude', 'powershell')).toBe(`Push-Location -LiteralPath 'C:\\a b' -ErrorAction Stop; try { claude } finally { Pop-Location }`);
   });

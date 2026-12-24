@@ -296,8 +296,11 @@ export function formatCommand(bin: string, args: string[], promptLabel?: string,
 export function withEnv(env: [string, string][], line: string, shell: Shell): string {
   if (env.length === 0) return line;
   if (shell === 'posix') return [...env.map(([key, value]) => `${key}=${shellQuote(value)}`), line].join(' ');
-  const set = env.map(([key, value]) => `$env:${key} = ${psString(value)}`).join('; ');
-  return `${set}; try { ${line} } finally { Remove-Item ${env.map(([key]) => `Env:${key}`).join(', ')} }`;
+  // The person's own values come back after the line; assigning $null drops a variable they did not have.
+  const keep = env.map(([key], i) => `$reinWas${i} = $env:${key}`);
+  const set = env.map(([key, value]) => `$env:${key} = ${psString(value)}`);
+  const restore = env.map(([key], i) => `$env:${key} = $reinWas${i}`).join('; ');
+  return `${[...keep, ...set].join('; ')}; try { ${line} } finally { ${restore} }`;
 }
 
 /** `line` run in `cwd`, after which the shell is where it was; a folder that is gone runs nothing. */

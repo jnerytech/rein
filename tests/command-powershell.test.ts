@@ -45,10 +45,15 @@ describe.runIf(windows)('a printed command in PowerShell', () => {
     const out = join(dir, 'out.json');
     const after = join(dir, 'after.txt');
     const line = formatCommand(process.execPath, [program, ...CASES], undefined, undefined, 'powershell');
+    // One the session did not have, one it had, and an empty value.
+    const set: [string, string][] = [['REIN_X', "x 'y' z"], ['REIN_KEPT', 'other'], ['REIN_EMPTY', '']];
     const script = [
       `$env:OUT = '${out}'`,
-      withEnv([['REIN_X', "x 'y' z"]], inFolder(dir, line, 'powershell'), 'powershell'),
-      `Set-Content -LiteralPath '${after}' -Value "$env:REIN_X|$((Get-Location).Path)|$PSNativeCommandArgumentPassing" -Encoding UTF8`,
+      "$env:REIN_KEPT = 'mine'",
+      withEnv(set, inFolder(dir, line, 'powershell'), 'powershell'),
+      // A folder that is gone fails the line: the variables still come back.
+      `try { ${withEnv(set, inFolder(join(dir, 'gone'), line, 'powershell'), 'powershell')} } catch {}`,
+      `Set-Content -LiteralPath '${after}' -Value "$env:REIN_X|$env:REIN_KEPT|$env:REIN_EMPTY|$((Get-Location).Path)|$PSNativeCommandArgumentPassing" -Encoding UTF8`,
     ];
     const file = join(dir, 'paste.ps1');
     // With the mark, Windows PowerShell reads the file as UTF-8.
@@ -61,8 +66,8 @@ describe.runIf(windows)('a printed command in PowerShell', () => {
     for (const [i, arg] of CASES.entries()) if (arg.startsWith('{')) expect(JSON.parse(args[i]!)).toEqual(JSON.parse(arg));
     expect(variable).toBe("x 'y' z");
     expect(cwd.toLowerCase()).toBe(dir.toLowerCase());
-    const [left, at] = readFileSync(after, 'utf8').replace('﻿', '').split('|');
-    expect(left).toBe('');
+    const [left, kept, empty, at] = readFileSync(after, 'utf8').replace('﻿', '').split('|');
+    expect([left, kept, empty]).toEqual(['', 'mine', '']);
     expect(at!.toLowerCase()).toBe(process.env.SystemRoot!.toLowerCase());
   }, 120_000);
 });

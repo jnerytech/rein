@@ -164,8 +164,8 @@ describe('--print-cmd on native Windows', () => {
     const ports = { ...fakePorts(NOW, ENV), platform: 'win32' as const };
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, ports);
     const lead = ports.info.at(-1)!;
-    expect(lead.startsWith("$env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_LEAD_MEMORY = '")).toBe(true);
-    expect(lead.endsWith(' } finally { Remove-Item Env:REIN_TEAM_RUN, Env:REIN_LEAD_MEMORY }')).toBe(true);
+    expect(lead.startsWith("$reinWas0 = $env:REIN_TEAM_RUN; $reinWas1 = $env:REIN_LEAD_MEMORY; $env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_LEAD_MEMORY = '")).toBe(true);
+    expect(lead.endsWith(' } finally { $env:REIN_TEAM_RUN = $reinWas0; $env:REIN_LEAD_MEMORY = $reinWas1 }')).toBe(true);
     expect(lead).toContain("--append-system-prompt-file '<lead persona + team>'");
   });
 });
