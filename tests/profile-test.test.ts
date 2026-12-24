@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../src/args.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { testProfile } from '../src/profile-command.js';
-import { acceptProfile } from '../src/project.js';
+import { acceptProfile } from '../src/project-answers.js';
 import { profileSetup } from './fakes/profile-io.js';
 
 const KEY = 'sk-FAKE-test-key-0123456789';

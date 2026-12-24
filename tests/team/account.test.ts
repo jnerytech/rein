@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../../src/args.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { acceptedAccounts } from '../../src/project.js';
+import { acceptedAccounts } from '../../src/project-answers.js';
 import { isAccountVar, NETWORK_ENV } from '../../src/connection.js';
 import { checkFolder, folderHooks, teamFolder } from '../../src/team/account.js';
 import { teamFromPersonas } from '../../src/team/definition.js';

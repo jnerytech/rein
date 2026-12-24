@@ -12,7 +12,7 @@ import { memberArgs } from '../../src/team/session-args.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { checkTeamProfiles, guidedProfile, parseProfiles, profileFilesOf, startMemberProfile } from '../../src/team/profiles.js';
 import { migrateRun, RUN_SCHEMA_VERSION } from '../../src/shared/run-record.js';
-import { saveProfile, saveTeamProfileChoice } from '../../src/project.js';
+import { saveProfile, saveTeamProfileChoice } from '../../src/project-answers.js';
 import { sh } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';

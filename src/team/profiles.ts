@@ -11,7 +11,8 @@ import { checkoutRoot } from '../locations.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import type { LaunchHooks } from '../launch.js';
 import { namedProfileSession, profileEnv, profileLines, startProfileSession, userProfileFile, withTranslator, type ProfileSession } from '../profile-session.js';
-import { assertPlainPath, savedProfile, teamProfileChoice, type TeamProfileChoice } from '../project.js';
+import { assertPlainPath, type TeamProfileChoice } from '../project.js';
+import { savedProfile, teamProfileChoice } from '../project-answers.js';
 import type { TeamPorts } from './ports.js';
 import type { RunGateway, RunMember, TeamRun } from './registry.js';
 

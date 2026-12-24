@@ -17,7 +17,8 @@ import { fileNotes, importProfiles, addProfile, editProfile, removeProfile, test
 import { readSource } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { userProfileFile } from './profile-session.js';
-import { savedProfile, teamProfileChoice, type TeamProfileChoice } from './project.js';
+import type { TeamProfileChoice } from './project.js';
+import { savedProfile, teamProfileChoice } from './project-answers.js';
 import type { ProfileFlags as TeamProfileFlags } from './team/profiles.js';
 import { shWord } from './team/lead-settings.js';
 
