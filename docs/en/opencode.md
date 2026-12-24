@@ -2,6 +2,8 @@
 
 [← rein](../../README.md) · [Português (Brasil)](../pt-BR/opencode.md)
 
+Advanced: you do not need this page to use a team.
+
 **On this page**
 
 - [Before you start](#before-you-start)
@@ -85,8 +87,12 @@ a Claude member, or yourself, to integrate.
 
 ## Working with it
 
-- The lead writes to it with `rein team tell <name>`, not with `SendMessage`. The hub delivers what it writes,
-  so keep the hub on.
+- The team's Claude sessions write to it with a tool of rein's, `send_message`, or with `rein team tell <name>`, and
+  not with `SendMessage`. The hub delivers what it writes, so keep the hub on.
+- **Claude Code asks no permission for `send_message`,** in the `default` mode too: a Claude session can send text to
+  this member, and so to the provider, without asking you. `rein team tell` is a shell command, and is asked about.
+- A session that was open before your first login or yes has only `rein team tell`, until it starts again. So does every
+  session where your company manages the MCP servers.
 - `rein team attach <name>` shows opencode's screen.
 - `rein team status` shows its state, model, context and cost, and the notices that could not be sent to the
   lead.
