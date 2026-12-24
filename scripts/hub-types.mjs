@@ -44,7 +44,8 @@ const env = {
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
   DISABLE_AUTOUPDATER: '1',
 };
-const session = spawn('script', ['-qefc', 'claude --plugin-dir mods/rein-hub', log], {
+// By its full path, not by PATH: util-linux puts it there.
+const session = spawn('/usr/bin/script', ['-qefc', 'claude --plugin-dir mods/rein-hub', log], {
   cwd: root,
   env,
   detached: true,

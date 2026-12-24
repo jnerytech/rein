@@ -65,8 +65,11 @@ jobs:
           node-version: 26.15.0
           cache: npm
       - run: npm ci --ignore-scripts
-      # Its install script fetches the program, so this one runs. The same version is in release.yml.
-      - run: npm install -g @anthropic-ai/claude-code@2.1.357
+      # Only the package's own install script runs, by name: it puts the program in place. The same version is in release.yml.
+      - run: |
+          npm install -g --ignore-scripts @anthropic-ai/claude-code@2.1.357
+          node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs"
+        shell: bash
       - name: Check the hub's types
         if: matrix.os == 'ubuntu-26.04'
         run: |
