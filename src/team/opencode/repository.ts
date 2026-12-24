@@ -6,14 +6,15 @@
  * fetch whose sending side runs inside (`sync`).
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { RefusedError } from '../../args.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { contextRoot, runGit, type GitResult } from '../../locations.js';
 import { programPath } from '../../program-path.js';
 import { copyIncluded, includedFiles, SWITCHED_OFF, type Created, type CreateOptions, type Git, type Held, type OwnFolder, type ResetResult } from '../worktree.js';
 import { memberView, writeMarker, type Shown } from './isolation.js';
+import { whileNotRunning } from './member-state.js';
 import { jailCommand, quoted, type JailedCommand, type JailPlan } from './jail.js';
 import { SYSTEM_SETTINGS, systemCopies } from './settings-copies.js';
 import { textsFor, type OpencodeTexts } from './texts.js';
@@ -255,7 +256,7 @@ function copy(spec: OwnSpec, git: Git, skip: boolean): { copied: string[]; skipp
 function restore(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, limits: Limits, skip: boolean): { copied: string[]; skipped: string[] } {
   mkdirSync(spec.path, { recursive: true });
   writeFileSync(join(spec.path, '.git'), GIT_FILE, { flag: 'wx' });
-  removeLocks(spec);
+  removeLocks(spec, env, limits);
   const back = inside(spec, env, limits, 'git reset -q --hard', [], { write: true, folder: true });
   if (!back.ok) throw new Error(plain(back.err));
   return copy(spec, git, skip);
@@ -315,7 +316,8 @@ export function createOwn(
         `git fetch -q --update-head-ok ${IN_INSIDE}/${BUNDLE} '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'`,
         'git reset -q --hard',
         'shift',
-        'while [ $# -gt 1 ]; do git remote add -- "$1" "$2"; shift 2; done',
+        // A remote may have more than one address.
+        'while [ $# -gt 1 ]; do if git config "remote.$1.url" >/dev/null; then git remote set-url --add -- "$1" "$2"; else git remote add -- "$1" "$2"; fi; shift 2; done',
       ].join('\n'),
       [ref, ...remotes(spec, git).flat()],
       { write: true, folder: true },
@@ -334,16 +336,16 @@ export function createOwn(
 
 export type SyncResult = { ok: true; tip: string; moved: boolean } | { ok: false; reason: string };
 
-/** git's own lock files, which a process killed in the middle leaves and which stop the next git. */
-export function removeLocks(spec: OwnSpec): void {
-  const root = repositoryOf(spec);
-  const walk = (dir: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory()) walk(join(dir, entry.name));
-      else if (entry.name.endsWith('.lock')) rmSync(join(dir, entry.name), { force: true });
-    }
-  };
-  if (existsSync(root)) walk(root);
+/**
+ * git's own lock files, which a process killed in the middle leaves and which stop the next git. Only with no process of
+ * the member: under its lock, so that none starts meanwhile, and from inside, where no link leads out of its repository.
+ */
+export function removeLocks(spec: OwnSpec, env: NodeJS.ProcessEnv, limits: Limits = LIMITS): void {
+  if (!existsSync(repositoryOf(spec))) return;
+  whileNotRunning(spec.run, spec.member, env, () => {
+    const done = inside(spec, env, limits, `find ${GIT_INSIDE} -type f -name '*.lock' -delete`, [], { write: true });
+    if (!done.ok) throw new Error(plain(done.err));
+  });
 }
 
 /**
@@ -492,7 +494,7 @@ export function ownFolder(spec: OwnSpec, env: NodeJS.ProcessEnv, lang?: string, 
     },
     sync(git, closed) {
       if (!existsSync(repositoryOf(spec))) return undefined;
-      if (closed) removeLocks(spec);
+      if (closed) removeLocks(spec, env, limits);
       const done = sync(spec, git, env, lang, limits);
       return done.ok ? undefined : done.reason;
     },

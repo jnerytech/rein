@@ -401,7 +401,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
         }
       }
       if (!out) return undefined;
-      if (closed) removeLocks(spec);
+      if (closed) removeLocks(spec, options.env);
       const done = syncRepository(spec, git, options.env, options.lang);
       return done.ok ? undefined : done.reason;
     } catch (err) {

@@ -13,6 +13,7 @@ import { assertReinPath, isRepoRunDir, REIN_DIR, prepareSelfIgnored, writeNew } 
 import { renderBoard } from '../templates.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { findTeam } from './definition.js';
+import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
@@ -91,7 +92,8 @@ function deadSessions(run: TeamRun, probe: Probe): string[] {
  */
 function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), live?: ReadonlyMap<string, string>): PruneState {
   const leadUp = live ? live.has(run.lead.session) : ports.claude.liveState(run.lead.session) !== undefined;
-  const up = leadUp || run.members.some((m) => probe(m) === 'running');
+  // A member on another program may run on after its pane is gone.
+  const up = leadUp || run.members.some((m) => probe(m) === 'running' || (m.program !== undefined && openState(run, m, ports) !== undefined));
   if (up) return 'running';
   return run.stoppedAt ? 'stopped' : 'resumable';
 }

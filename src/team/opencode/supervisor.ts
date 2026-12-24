@@ -5,21 +5,22 @@
  * with it. With no guards or no prompt it starts nothing: a record written by hand opens nothing.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../../args.js';
-import { plain, safeRead, writeJsonAtomic } from '../../fs-util.js';
+import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
-import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
+import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
 import type { GuardedSettings, MemberLaunch, MemberProgram, MemberGuards } from '../program.js';
-import { stateDir, takeLock, type RunMember, type TeamRun } from '../registry.js';
+import { type RunMember } from '../registry.js';
 import { RUN_ENV } from '../session-args.js';
 import { ApiError, type Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
 import { startDelivery } from './delivery.js';
+import { lockMember, readAgentState, removeState, statePathOf, writeState } from './member-state.js';
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
 import { startServer, type OpencodeServer } from './server.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
@@ -87,43 +88,6 @@ export function memberConfig(guarded: GuardedSettings, system: string, model: st
     default_agent: AGENT_ID,
     agents: { ...agents, [AGENT_ID]: { description: 'A member of a rein team', mode: 'primary', system, permissions: guarded.permissions } },
   });
-}
-
-const statePathOf = (run: TeamRun, member: string, env: NodeJS.ProcessEnv): string => agentStatePath(stateDir(env), run.run, member);
-
-/** The state file a supervisor of this member left, when it is one. */
-export function readAgentState(run: TeamRun, member: string, env: NodeJS.ProcessEnv): AgentState | undefined {
-  if (!MEMBER_NAME.test(member)) return undefined;
-  const read = safeRead(statePathOf(run, member, env), MAX_AGENT_STATE_BYTES);
-  if ('unreadable' in read) return undefined;
-  try {
-    const state = parseAgentState(JSON.parse(read.text));
-    return state?.run === run.run && state.member === member ? state : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether the state file's folder is a folder, or not there: a link or a file in its place is not written or removed through. */
-function isStateFolder(path: string): boolean {
-  return lstatSync(dirname(path), { throwIfNoEntry: false })?.isDirectory() ?? true;
-}
-
-function writeState(path: string, state: AgentState): void {
-  if (!isStateFolder(path)) throw new Error(`${dirname(path)} is not a folder`);
-  writeJsonAtomic(path, state);
-}
-
-function removeState(path: string): void {
-  if (isStateFolder(path)) rmSync(path, { force: true });
-}
-
-/** Held while a process checks that no other keeps the member and writes that it does. */
-function lockMember(path: string, member: string): () => void {
-  if (!isStateFolder(path)) throw new Error(`${dirname(path)} is not a folder`);
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  // No waiting: the other one has the member.
-  return takeLock(join(dirname(path), `${member}.lock`), () => new RefusedError(`${member} is not started: another process is starting it.`), { timeoutMs: 0, staleMs: 5_000 });
 }
 
 /** Whether the supervisor a state file names still runs, after giving one that is ending the time to end. */
@@ -361,7 +325,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   const bin = findOpencode(guarded.env);
   checkVersion(bin, guarded.env);
 
-  const path = statePathOf(run, settings.name, env);
+  const path = statePathOf(run.run, settings.name, env);
   const supervisor: AgentProcess = ownProcess(processes);
   const watch = new SessionWatch(settings.session);
   let named: AgentState['server'];
@@ -457,7 +421,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     const unsynced = server ? guards.sync?.({ out: true, closed: !left }) : undefined;
     if (unsynced !== undefined) say(`rein: ${unsynced}`);
     // With its server ended there is nothing left to say: with no file the member reads as its session does.
-    if (readAgentState(run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);
+    if (readAgentState(run.run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);
     for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.off(name, onSignal);
   }
 }
@@ -470,14 +434,14 @@ export function opencodeProgram(ports: SupervisorPorts = {}): MemberProgram {
     },
     run: (launch) => keep(launch, ports),
     async endLeftover(run, member, env) {
-      const state = readAgentState(run, member.name, env);
+      const state = readAgentState(run.run, member.name, env);
       if (!state) return { ended: false };
       const processes = ports.processes ?? systemProcesses();
       // A server whose supervisor still runs is not left behind.
       if (await stillKeeps(state.supervisor, processes)) return { ended: false, kept: `process ${state.supervisor.pid} already keeps it`, running: true };
       const done = state.server ? await endServer(state.server, processes) : { ended: false };
       // A file that names a server that may still run stays: it is all that names it.
-      if (!done.running) removeState(statePathOf(run, member.name, env));
+      if (!done.running) removeState(statePathOf(run.run, member.name, env));
       return done;
     },
   };

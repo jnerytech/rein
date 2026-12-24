@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { insideSession } from '../connection.js';
 import { plain } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
+import { openState } from './member-row.js';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
 import { discardDoubt, ownWorktree, placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
@@ -120,8 +121,8 @@ function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState): strin
  * An open session counts as idle only when Claude says so; one that is not open (stopped) counts as idle
  * too. The checks read the sessions once for the whole sweep (`live`); the steps under the lock ask again.
  */
-function isIdle(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, string>): boolean {
-  const state = live ? live.get(member.session) : ports.claude.liveState(member.session);
+function isIdle(ports: TeamPorts, run: TeamRun, member: RunMember, live?: ReadonlyMap<string, string>): boolean {
+  const state = openState(run, member, ports, live);
   return state === undefined || state === 'idle';
 }
 
@@ -143,11 +144,11 @@ const SESSION_OPEN = 'its session is still open';
  * Whether the member's session is closed. A session that was just stopped may take a moment to exit,
  * so this waits a little (`remove` and `stop` stop it first); one still open after that is not ours to pull the folder from.
  */
-function sessionClosed(ports: TeamPorts, member: RunMember, live: ReadonlyMap<string, string>): boolean {
+function sessionClosed(ports: TeamPorts, run: TeamRun, member: RunMember, live: ReadonlyMap<string, string>): boolean {
   // Closed already, by what the sweep read at its start: no need to ask again. Else it may be closing: ask until it has.
-  if (!live.has(member.session)) return true;
+  if (openState(run, member, ports, live) === undefined) return true;
   for (let tries = 0; tries < 10; tries++) {
-    if (ports.claude.liveState(member.session) === undefined) return true;
+    if (openState(run, member, ports) === undefined) return true;
     ports.sleep(200);
   }
   return false;
@@ -178,7 +179,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
   }
   // Removing or discarding takes the folder away, so only a member whose session is closed.
   const goes = (from: Decision, action: 'remove' | 'discard'): Decision =>
-    sessionClosed(ports, member, live) ? { ...from, action } : { ...from, action: 'keep', note: SESSION_OPEN };
+    sessionClosed(ports, run, member, live) ? { ...from, action } : { ...from, action: 'keep', note: SESSION_OPEN };
   const drop = (from: Decision): Decision => {
     const on = needsYes(from, run, ports, git, opts.confirmed);
     return on === undefined ? goes(from, 'discard') : { ...from, action: 'keep', note: unconfirmedNote(on), unconfirmed: on };
@@ -197,7 +198,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
   if (leaving) return goes(read, 'remove');
   // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
   if (found.folderMissing) return { ...read, note: GONE };
-  if (!isIdle(ports, member, live)) return { ...read, action: 'busy' };
+  if (!isIdle(ports, run, member, live)) return { ...read, action: 'busy' };
   return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
 }
 
@@ -250,7 +251,7 @@ function resumedSince(read: TeamRun, latest: TeamRun): boolean {
 /** Changes the worktree as `d` decided, inside the run's lock; every step checks again and fails instead of losing work. */
 function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): SweepEntry {
   // A session that opened since the checks (a resume) keeps its folder; a worktree that is gone has nothing to pull away.
-  if ((d.action === 'remove' || d.action === 'discard') && existsSync(d.spec.path) && ports.claude.liveState(d.member.session) !== undefined) {
+  if ((d.action === 'remove' || d.action === 'discard') && existsSync(d.spec.path) && openState(latest, d.member, ports) !== undefined) {
     return entry(d, 'kept', SESSION_OPEN);
   }
   // Again, under the lock: the disk may have gone since the checks.
@@ -291,7 +292,7 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirm
     case 'reset': {
       // The member may have started working since the checks; the reset only moves a branch that is still at the checked tip.
       const now = latest.members.find((m) => m.name === d.member.name) ?? d.member;
-      if (!isIdle(ports, now)) return entry(d, 'busy');
+      if (!isIdle(ports, latest, now)) return entry(d, 'busy');
       const done = reset(git, d.spec, d.checked!);
       return done.ok ? entry(d, 'reset') : entry(d, 'kept', done.reason);
     }
@@ -373,7 +374,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
       const spec = worktreeSpec(run, m, ports);
       if (!spec) return [];
       // Its commits are brought over first, so that the checks see them in the project's branch.
-      const refused = spec.own && !opts.dryRun && spec.own.isOurs() ? spec.own.sync(git, !live.has(m.session)) : undefined;
+      const refused = spec.own && !opts.dryRun && spec.own.isOurs() ? spec.own.sync(git, openState(run, m, ports, live) === undefined) : undefined;
       const decision = decide(run, m, spec, ports, git, live, opts);
       if (!decision) return [];
       // What was not brought over is kept, and why is said.

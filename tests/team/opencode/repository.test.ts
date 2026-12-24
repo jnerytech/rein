@@ -2,10 +2,12 @@
  * The repository of an isolated member (ADR 0021, section 5, item 6), with the member's side run in the member's own
  * view: what comes over, what goes in, and what is refused.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { AGENT_STATE_VERSION, agentStatePath } from '../../../src/shared/agent-state.js';
+import type { HostSpec } from '../../../src/team/host.js';
 import { projectStateDir } from '../../../src/team/opencode/consent.js';
 import { memberEnvironment, screenFolder, settingsDir } from '../../../src/team/opencode/guards.js';
 import { canIsolate, isolationReasons } from '../../../src/team/opencode/isolation.js';
@@ -13,7 +15,7 @@ import { isolate } from '../../../src/team/opencode/member-view.js';
 import { sweepRun } from '../../../src/team/sweep.js';
 import { copyStart, ensureWorktree, worktreesDir, worktreeSpec } from '../../../src/team/workspace.js';
 import { fakePorts } from '../../fakes/ports.js';
-import { bring, createOwn, isOwnRepository, LIMITS, repositoryOf, sync, syncedTip, type OwnSpec } from '../../../src/team/opencode/repository.js';
+import { bring, createOwn, isOwnRepository, LIMITS, removeLocks, repositoryOf, sync, syncedTip, type OwnSpec } from '../../../src/team/opencode/repository.js';
 import type { RunMember, TeamRun } from '../../../src/team/registry.js';
 import { realGit } from '../../../src/team/worktree.js';
 import { tmpDir } from '../../fakes/tmp.js';
@@ -192,6 +194,14 @@ describe.skipIf(!CAN)('the repository of an isolated member', () => {
     expect(readFileSync(join(s.spec.state, 'isolation', RUN, 'dev-01', 'git', 'config'), 'utf8')).not.toContain('FALSE-TOKEN');
   });
 
+  it('takes a remote with more than one address', () => {
+    const s = setup();
+    s.git('remote', 'add', 'origin', 'https://one.invalid/shop.git');
+    s.git('remote', 'set-url', '--add', 'origin', 'https://two.invalid/shop.git');
+    s.make();
+    expect(s.inside('git remote get-url --all origin')).toBe('https://one.invalid/shop.git\nhttps://two.invalid/shop.git');
+  });
+
   it('acts on nothing that is not the folder rein made: a git worktree marked as one above all', () => {
     const s = setup();
     s.make();
@@ -305,6 +315,55 @@ describe.skipIf(!CAN)('the sweep of a member with a repository of its own', () =
     expect(sync(s.spec, s.rein, s.seen)).toMatchObject({ ok: false });
     expect(swept(s, { leaving: true }).entry).toMatchObject({ outcome: 'kept' });
     expect(s.branchTip()).toBe(tip);
+  });
+
+  /** The member as one on opencode, with the state file its supervisor `pid` would keep. */
+  function asProgram(s: ReturnType<typeof setup>, state: 'busy' | 'idle', pid: number): void {
+    Object.assign(s.run.members[0]!, { program: { name: 'opencode', session: 'ses_dev-01' } });
+    const path = agentStatePath(join(s.seen.XDG_STATE_HOME!, 'rein', 'teams'), RUN, 'dev-01');
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify({ version: AGENT_STATE_VERSION, run: RUN, member: 'dev-01', at: Date.now(), state, supervisor: { pid } }));
+  }
+
+  it('touches nothing of a member on another program that works in its pane', () => {
+    const s = setup();
+    s.make();
+    s.commit();
+    expect(sync(s.spec, s.rein, s.seen)).toMatchObject({ ok: true });
+    s.git('merge', '-q', '--squash', BRANCH);
+    s.git('commit', '-q', '-m', 'taken in');
+    asProgram(s, 'busy', process.pid);
+    const lock = join(repositoryOf(s.spec), 'index.lock');
+    writeFileSync(lock, '');
+    const ports = () => {
+      const made = s.ports();
+      made.host.start('dev-01', {} as HostSpec);
+      return made;
+    };
+    expect(sweepRun(RUN, ports())[0]).toMatchObject({ outcome: 'busy' });
+    expect(sweepRun(RUN, ports(), { leaving: true })[0]).toMatchObject({ outcome: 'kept', note: 'its session is still open' });
+    expect([existsSync(lock), existsSync(s.folder), existsSync(repositoryOf(s.spec))]).toEqual([true, true, true]);
+  });
+
+  it('takes a member whose pane is gone for open while a process of it runs, and closed once none does', async () => {
+    const s = setup();
+    s.make();
+    const left = spawn('sleep', ['600']);
+    try {
+      asProgram(s, 'idle', left.pid!);
+      const lock = join(repositoryOf(s.spec), 'index.lock');
+      writeFileSync(lock, '');
+      expect(swept(s, { leaving: true }).entry).toMatchObject({ outcome: 'kept', note: 'its session is still open' });
+      removeLocks(s.spec, s.seen);
+      expect(existsSync(lock)).toBe(true);
+
+      left.kill('SIGKILL');
+      await new Promise((resolve) => left.once('exit', resolve));
+      expect(swept(s, { leaving: true }).entry).toMatchObject({ outcome: 'removed' });
+      expect([existsSync(s.folder), existsSync(repositoryOf(s.spec))]).toEqual([false, false]);
+    } finally {
+      left.kill('SIGKILL');
+    }
   });
 
   it('changes nothing in a dry run', () => {

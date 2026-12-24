@@ -20,7 +20,11 @@ const NAME = 'one';
 const SLEEP = 'sleep 8765.4';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const worktreeOf = (base) => join(base, 'worktrees', NAME);
+// Where rein puts them, with its links resolved, as rein records it: a sweep acts on no other folder.
+const { worktreesDir } = await import('../dist/team/workspace.js');
+const { physical } = await import('../dist/locations.js');
+const placeOf = (base) => physical(worktreesDir(RUN, seenBy(base)));
+const worktreeOf = (base) => join(placeOf(base), NAME);
 const memberOf = (base) => ({
   name: NAME,
   persona: 'developer',
@@ -31,7 +35,7 @@ const memberOf = (base) => ({
   program: { name: 'opencode', session: `ses_${NAME}` },
   worktree: { root: worktreeOf(base), cwd: worktreeOf(base), branch: `rein/${RUN}/${NAME}`, own: true },
 });
-const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: { worktrees: { base: 'main', dir: join(base, 'worktrees') } }, startedAt: '', members: [memberOf(base)] });
+const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: { lang: 'en', worktrees: { base: 'main', dir: placeOf(base) } }, startedAt: '', members: [memberOf(base)] });
 
 /** What rein sees: the user of this check, whose home holds false logins. */
 const seenBy = (base) => ({
@@ -360,6 +364,24 @@ async function check(opencode) {
     const brought = sync(own, realGit(env), env);
     report(brought.ok && sh('git', ['show', `${own.branch}:made-by-the-member`]).stdout === 'made\n', 'what it committed is brought into the project', JSON.stringify(brought));
     report(left().some(({ args }) => args.includes(SLEEP)), 'a process it left in a session of its own runs while it does');
+
+    // In the middle of a turn, rein takes nothing of it, even told to discard: with its pane, or with the pane gone.
+    writeMail(RUN, NAME, { id: newMailId(Date.now()), at: Date.now(), from: { member: 'lead' }, text: 'T:run sleep 30' }, env);
+    const busy = await waitFor(() => stateOf()?.state === 'busy', 60_000);
+    const { sweepRun } = await import('../dist/team/sweep.js');
+    const { realPorts } = await import('../dist/team/ports.js');
+    const { repositoryOf } = await import('../dist/team/opencode/repository.js');
+    const lock = join(repositoryOf(own), 'index.lock');
+    writeFileSync(lock, '');
+    const swept = ['running', 'absent'].map((probe) => {
+      const ports = realPorts(env);
+      // Not the user's tmux: the pane is as this check says.
+      ports.host = { kind: 'tmux', probe: () => probe };
+      return sweepRun(RUN, ports, { discard: true })[0];
+    });
+    report(busy && swept.every((one) => one.outcome === 'kept' && one.note === 'its session is still open') && existsSync(lock) && existsSync(worktreeOf(base)) && stateOf()?.state === 'busy', 'a sweep takes nothing of a member that is working', JSON.stringify(swept.map(({ outcome, note }) => ({ outcome, note }))));
+    rmSync(lock);
+    await waitFor(() => stateOf()?.state === 'idle', 90_000);
 
     tmux(panes, 'send-keys', '-t', '=member:', 'C-c');
     await waitFor(() => said().includes('one: ended'), 20_000);

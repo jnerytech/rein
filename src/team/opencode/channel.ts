@@ -74,9 +74,10 @@ export function serveChannel(folder: string, { send, say, requestMs = 10_000 }: 
       socket.end(JSON.stringify(told), () => socket.destroy());
     };
     const now = Date.now();
-    asked = [...lastHour(asked, now), now];
-    // Counted first, whatever it holds: a flood must not cost a sync each.
-    if (asked.length > REQUESTS_PER_HOUR) return answer(refused(`you asked ${REQUESTS_PER_HOUR} times in the last hour, which is the limit`));
+    asked = lastHour(asked, now);
+    // Counted first, whatever it holds: a flood must not cost a sync each. One past the limit is not kept: the list stays short.
+    if (asked.length >= REQUESTS_PER_HOUR) return answer(refused(`you asked ${REQUESTS_PER_HOUR} times in the last hour, which is the limit`));
+    asked.push(now);
     const late = setTimeout(() => answer(refused('your request did not arrive whole in time')), requestMs);
     socket.on('close', () => clearTimeout(late));
     const parts: Buffer[] = [];
