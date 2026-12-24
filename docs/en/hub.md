@@ -87,12 +87,13 @@ shows the usage and nothing else happens: what you type after it never reaches t
 a short notice says that the pause did not begin. If you have a command of your own named `/pause`, yours stays; ask
 for a pause in words.
 
-In a single session with a persona, inside a project, `/pause` hands the session a few steps: finish or undo the step
-at hand, end the processes it started, commit nothing, and write [its note](team-notes.md#a-session-without-a-team). In
-the `default` mode Claude Code asks you before the note is written. Your files stay as they are, and
-`rein --<persona> --last` opens the conversation again. `/pause --share` is for a team: ask the session in words for a
-branch to go on elsewhere. `rein --lead` alone writes no note, so `/pause` there only says how to come back. A session
-with no persona, such as `rein --plain`, is told that there is no team.
+In a single session with a persona, inside a project, `/pause` hands the session a few steps: finish or undo the step at
+hand, end the processes it started, commit nothing, and write [its note](team-notes.md#a-session-without-a-team). In the
+`default` mode Claude Code asks you before the note is written. Your files stay as they are, and its answer gives the
+command that opens this conversation again, `rein --<persona> --resume <id>`: `--last` may open another one, such as
+when the session has a `--name` of your own. `/pause --share` is for a team: ask the session in words for a branch to go
+on elsewhere. `rein --lead` alone writes no note, so `/pause` there only says how to come back. A session with no
+persona, such as `rein --plain`, is told that there is no team.
 
 ## A single session
 

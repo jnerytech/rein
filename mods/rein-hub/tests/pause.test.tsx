@@ -5,6 +5,7 @@ import { pauseText, soloPauseText } from '../hooks/pause'
 
 const HOME = '/home/u'
 const RUN = 'rein-forge-01'
+const SESSION = '0123abcd-4567-89ab-cdef-0123456789ab'
 
 type Engine = { lang?: string; drop?: boolean; fail?: boolean; team?: boolean; members?: object[]; record?: string; env?: Record<string, string> }
 
@@ -15,6 +16,7 @@ function world(on: On, engine: Engine = {}) {
   const toasts: string[] = []
   const clock = mock.clock(on)
   mock.env(on, engine.team === false ? { HOME, ...engine.env } : { HOME, REIN_TEAM_RUN: RUN, ...engine.env })
+  on('session.id', () => ({ value: SESSION }))
   on('fs.read', (_, e) => {
     if (!e.path.endsWith(`${RUN}.json`)) throw new Error('no such file')
     return { value: engine.record ?? JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: engine.members ?? [], options: { lang: engine.lang ?? 'en' }, stoppedAt: null }) }
@@ -159,18 +161,20 @@ test('in a single session /pause hands it a short text, in its language (ADR 002
   const w = world(on, { team: false, env: { REIN_SOLO_PERSONA: 'architect', REIN_SOLO_LANG: 'pt-BR' } })
   expect(await $.command.run(typed(''))).toEqual(expect.objectContaining({ text: 'rein: pausing this session.' }))
   await w.clock.advance(100)
-  expect(w.prompts).toEqual([soloPauseText('pt-BR', 'architect')])
+  expect(w.prompts).toEqual([soloPauseText('pt-BR', 'architect', SESSION)])
   expect(w.prompts[0]).toContain('Não faça commit')
-  expect(w.prompts[0]).toContain('`rein --architect --last`')
+  expect(w.prompts[0]).toContain(`\`rein --architect --resume ${SESSION}\``)
 })
 
 test("a single session's text commits nothing, writes the note and names no team step", () => {
   for (const lang of ['en', 'pt-BR']) {
-    const text = soloPauseText(lang, 'developer')
-    for (const part of ['`rein note`', "`<<'NOTE'`", '`rein --developer --last`']) expect(text).toContain(part)
+    const text = soloPauseText(lang, 'developer', SESSION)
+    for (const part of ['`rein note`', "`<<'NOTE'`", `\`rein --developer --resume ${SESSION}\``]) expect(text).toContain(part)
+    // `--last` may open another conversation: one the user named is not among those it looks at.
+    expect(text).not.toContain('--last')
     for (const part of ['write_note', 'rein team', 'handoff', 'WIP:']) expect(text).not.toContain(part)
   }
-  expect(soloPauseText('en', 'x`; rm')).toContain('`rein --<persona> --last`')
+  expect(soloPauseText('en', 'x`; rm', 'y`; rm')).toContain('`rein --<persona> --resume`')
 })
 
 test('in a single session /pause shares nothing, has no other option, and hands the lead nothing', async ($, on) => {
@@ -184,7 +188,7 @@ test('in a single session /pause shares nothing, has no other option, and hands 
 
 test("outside a team the lead's persona is handed nothing", async ($, on) => {
   const w = world(on, { team: false, env: { REIN_SOLO_PERSONA: 'lead' } })
-  expect((await $.command.run(typed(''))).text).toContain('writes no note')
+  expect((await $.command.run(typed(''))).text).toContain(`writes no note. \`rein --lead --resume ${SESSION}\``)
   await w.clock.advance(100)
   expect(w.prompts).toEqual([])
 })

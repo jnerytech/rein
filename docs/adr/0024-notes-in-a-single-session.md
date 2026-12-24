@@ -77,7 +77,7 @@ Option 3. The notes come first, and are worth more; the short `/pause` follows. 
 
 ### 4. `/pause` with one agent
 
-- The hub hands the session a fixed text of a few lines: finish or undo the step at hand; end the processes you started; **do not commit**, because the branch is the user's; write your note, with what is done, the files changed and not committed, and the next step; say that the computer can be turned off, and how to come back: `rein --<persona> --last`, or a new session or a team, which finds the note.
+- The hub hands the session a fixed text of a few lines: finish or undo the step at hand; end the processes you started; **do not commit**, because the branch is the user's; write your note, with what is done, the files changed and not committed, and the next step; say that the computer can be turned off, and how to come back: `rein --<persona> --resume <id>`, with this session's id, as `--last` may open another conversation; or a new session or a team, which finds the note.
 - No safe copy: with one agent the files simply stay in the folder. No second reader: the conversation itself comes back.
 - **`/pause --share` answers that it is for a team.** The user can ask the session in words for a branch to go on elsewhere, and is there to say yes to the push.
 - "continua" needs nothing. The session replaces or deletes its note when the work is done.

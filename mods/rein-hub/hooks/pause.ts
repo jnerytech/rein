@@ -64,27 +64,30 @@ Para continuar ("continua", ou depois de um resume): leia o handoff, confira que
 
 // A single session has no member to wait for, no handoff and no copy: its files stay where they are.
 const SOLO_TEXTS = {
-  en: (persona: string) => `The user typed /pause: stop your work where it can go on later. Nothing is pushed or published.
+  en: (persona: string, resume: string) => `The user typed /pause: stop your work where it can go on later. Nothing is pushed or published.
 
 1. Finish or undo the step at hand and start nothing new; end the processes you started, yours only.
 2. Commit nothing: the branch and what is staged are the user's.
 3. Write your own note: give \`rein note\` the text through a quoted here-document (\`<<'NOTE'\`), with no subject and no file, its first line "Paused on <date>: read this to go on": the goal; what the user decided; what is done; the files you changed that are in no commit; what waits for the user; the first concrete step. Leave out keys and personal data. If the command is refused, say why and put the same text in your answer.
-4. Answer the user: whether the computer can be turned off, what is in no commit, and how to come back: \`rein --${persona} --last\` opens this conversation again; a new session or a team can read the note.
+4. Answer the user: whether the computer can be turned off, what is in no commit, and how to come back: \`rein --${persona} ${resume}\` opens this conversation again; a new session or a team can read the note.
 
 When the work is done, write the note again with what stays useful, or give it an empty text, which deletes it.`,
-  'pt-BR': (persona: string) => `O usuário digitou /pause: pare o trabalho num ponto de onde dê para continuar depois. Nada é enviado nem publicado.
+  'pt-BR': (persona: string, resume: string) => `O usuário digitou /pause: pare o trabalho num ponto de onde dê para continuar depois. Nada é enviado nem publicado.
 
 1. Termine ou desfaça o passo atual e não comece nada novo; encerre os processos que você iniciou, só os seus.
 2. Não faça commit: o branch e o que está no stage são do usuário.
 3. Escreva a sua nota: passe o texto ao \`rein note\` por um here-document entre aspas (\`<<'NOTE'\`), sem assunto e sem arquivo, com a primeira linha "Pausado em <data>: leia para continuar": o objetivo; o que o usuário decidiu; o que está feito; os arquivos que você mudou e não estão em commit; o que espera o usuário; o primeiro passo concreto. Deixe de fora chaves e dados pessoais. Se o comando for recusado, diga por quê e ponha o mesmo texto na resposta.
-4. Responda ao usuário: se o computador já pode ser desligado, o que não está em commit, e como voltar: \`rein --${persona} --last\` abre esta conversa de novo; uma sessão nova ou uma equipe podem ler a nota.
+4. Responda ao usuário: se o computador já pode ser desligado, o que não está em commit, e como voltar: \`rein --${persona} ${resume}\` abre esta conversa de novo; uma sessão nova ou uma equipe podem ler a nota.
 
 Quando o trabalho terminar, escreva a nota de novo com o que continua útil, ou passe um texto vazio, que a apaga.`,
 } as const
 
+// By its id: `--last` takes the latest conversation that rein named, which is not this one after `--name`.
+const resumeOf = (id: string): string => (/^[0-9a-zA-Z-]+$/.test(id) ? `--resume ${id}` : '--resume')
+
 /** The fixed text of a pause in a single session, in its language. A persona that is no plain name is not quoted. */
-export function soloPauseText(lang: string, persona: string): string {
-  return SOLO_TEXTS[lang === 'pt-BR' ? 'pt-BR' : 'en'](/^[\p{L}\p{N}_-]+$/u.test(persona) ? persona : '<persona>')
+export function soloPauseText(lang: string, persona: string, session: string): string {
+  return SOLO_TEXTS[lang === 'pt-BR' ? 'pt-BR' : 'en'](/^[\p{L}\p{N}_-]+$/u.test(persona) ? persona : '<persona>', resumeOf(session))
 }
 
 /** The fixed text of a pause, in the team's language. `otherProgram`: a member runs on one (ADR 0025, section 3). */
@@ -126,8 +129,8 @@ async function pauseSolo($: EngineInterface, typedByAPerson: boolean, option: st
   if (option === '--share') return { text: 'rein: --share is for a team. Nothing was done: ask in words for a branch to go on elsewhere.' }
   if (option !== '') return { text: 'Usage: /pause. Nothing was done.' }
   // The lead's persona writes no note outside a team, and changes nothing: there is nothing to hand it.
-  if (persona === 'lead') return { text: 'rein: outside a team the lead writes no note. `rein --lead --last` opens this conversation again.' }
-  const text = soloPauseText((await $.env.get('REIN_SOLO_LANG')) || 'en', persona)
+  if (persona === 'lead') return { text: `rein: outside a team the lead writes no note. \`rein --lead ${resumeOf(await $.session.id())}\` opens this conversation again.` }
+  const text = soloPauseText((await $.env.get('REIN_SOLO_LANG')) || 'en', persona, await $.session.id())
   $.clock.after(SUBMIT_AFTER_MS, () => submit($, text))
   return { text: 'rein: pausing this session.' }
 }

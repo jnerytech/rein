@@ -88,11 +88,13 @@ líder. Se os passos não entrarem, um aviso curto diz que a pausa não começou
 `/pause`, o seu continua valendo; peça a pausa em palavras.
 
 Numa sessão sozinha com uma persona, dentro de um projeto, o `/pause` entrega à sessão poucos passos: terminar ou
-desfazer o passo atual, encerrar os processos que ela iniciou, não fazer commit e escrever [a nota
-dela](team-notes.md#uma-sessão-sem-equipe). No modo `default`, o Claude Code pergunta antes de a nota ser escrita. Os
-seus arquivos ficam como estão, e `rein --<persona> --last` abre a conversa de novo. O `/pause --share` é coisa de
-equipe: peça à sessão, em palavras, um branch para continuar em outro lugar. O `rein --lead` sozinho não escreve nota,
-então ali o `/pause` só diz como voltar. Uma sessão sem persona, como o `rein --plain`, ouve que não há equipe.
+desfazer o passo atual, encerrar os processos que ela iniciou, não fazer commit e escrever
+[a nota dela](team-notes.md#uma-sessão-sem-equipe). No modo `default`, o Claude Code pergunta antes de a nota ser
+escrita. Os seus arquivos ficam como estão, e a resposta dela traz o comando que abre esta conversa de novo,
+`rein --<persona> --resume <id>`: o `--last` pode abrir outra, por exemplo quando a sessão tem um `--name` seu. O
+`/pause --share` é coisa de equipe: peça à sessão, em palavras, um branch para continuar em outro lugar. O `rein --lead`
+sozinho não escreve nota, então ali o `/pause` só diz como voltar. Uma sessão sem persona, como o `rein --plain`, ouve
+que não há equipe.
 
 ## Uma sessão avulsa
 
