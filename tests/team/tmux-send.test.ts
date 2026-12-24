@@ -30,7 +30,19 @@ describe('the empty input box', () => {
     expect(inputBoxEmpty(box().replace(' ', ' '))).toBe(true);
   });
 
+  // What Claude Code 2.1.358 draws for a session opened with `--name`, as every member is: the name is on the upper rule.
+  const named = (typed = '') => ['✻ Brewed for 0s · done 7:12 AM', `${'─'.repeat(55)} rein-test-developer-01 ─`, `❯ ${typed}`, '─'.repeat(80), '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n');
+
+  it('is read when the upper rule carries the name of the session', () => {
+    expect(inputBoxEmpty(named())).toBe(true);
+    expect(inputBoxEmpty(named().replace(`${'─'.repeat(55)} rein-test`, '── a name of two words, rein-test'))).toBe(true);
+    expect(inputBoxEmpty(named('half a thought'))).toBe(false);
+    expect(inputBoxEmpty(named('Press up to edit queued messages'))).toBe(false);
+  });
+
   it('is not there with a draft, a second line, a dialog, no rules or a vim mode line', () => {
+    expect(inputBoxEmpty(named().replace(/^─+ rein.*$/m, 'a line of text ──'))).toBe(false);
+    expect(inputBoxEmpty(named().replace(/^─+ rein.*$/m, '──── not closed'))).toBe(false);
     expect(inputBoxEmpty(box('half a thought'))).toBe(false);
     expect(inputBoxEmpty(box(' '.repeat(3) + 'x'))).toBe(false);
     expect(inputBoxEmpty(['', RULE, '❯ first', '  second', RULE].join('\n'))).toBe(false);

@@ -21,6 +21,8 @@ const MAX_SETTINGS_BYTES = 1024 * 1024;
 const MAX_GLOBAL_CONFIG_BYTES = 16 * 1024 * 1024;
 
 const RULE = /^─{10,}$/;
+/** The upper rule of a named session (`--name`, `/rename`): Claude Code writes the name near its right end. */
+const NAMED_RULE = /^─{2,} \S.*? ─+$/;
 /** Claude Code's prompt mark, then a space or a no-break space, then what is typed. */
 const PROMPT = /^❯[\s\u00a0]*(.*)$/;
 /** The mode line Claude Code draws under the box while a vim editor mode is on. */
@@ -28,7 +30,7 @@ const VIM_LINE = /--\s*(INSERT|NORMAL|VISUAL|VISUAL LINE|REPLACE)\s*--/;
 
 /**
  * Whether the screen shows Claude Code's input box with nothing in it: the last prompt line is empty, with a
- * rule right above it and one right below, and no vim mode line under the box. A draft, a second line of text,
+ * rule right above it, which may carry the session's name, and one right below, and no vim mode line under the box. A draft, a second line of text,
  * a dialog or a question in the place of the box all fail it.
  */
 export function inputBoxEmpty(screen: string): boolean {
@@ -40,7 +42,7 @@ export function inputBoxEmpty(screen: string): boolean {
   }
   if (at < 1 || at + 1 >= lines.length) return false;
   if (PROMPT.exec(lines[at]!)![1] !== '') return false;
-  if (!RULE.test(lines[at - 1]!) || !RULE.test(lines[at + 1]!)) return false;
+  if (!(RULE.test(lines[at - 1]!) || NAMED_RULE.test(lines[at - 1]!)) || !RULE.test(lines[at + 1]!)) return false;
   return !lines.slice(at + 2).some((line) => VIM_LINE.test(line));
 }
 
