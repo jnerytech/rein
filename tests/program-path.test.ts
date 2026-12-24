@@ -10,6 +10,7 @@ import { gitProgram } from '../src/hooks/env-key.js';
 import { chain } from '../src/hooks/quota-meter.js';
 import { runGit } from '../src/locations.js';
 import { programPath } from '../src/program-path.js';
+import { readTerminalMode } from '../src/team/pane-resume.js';
 import { displayInPane } from '../src/team/quota-watch.js';
 import { TmuxHost } from '../src/team/tmux-host.js';
 import { hasTmux, requireTmux } from '../src/team/tmux.js';
@@ -101,7 +102,7 @@ describe.skipIf(WINDOWS)('a program that a project planted, with "." in PATH', (
 
   beforeEach(() => {
     before = process.cwd();
-    planted = plant('tmux', 'git', 'claude', 'sh');
+    planted = plant('tmux', 'git', 'claude', 'sh', 'stty');
     process.chdir(planted.dir);
   });
   afterEach(() => {
@@ -137,6 +138,12 @@ describe.skipIf(WINDOWS)('a program that a project planted, with "." in PATH', (
     });
     expect(planted.ran()).toBe(false);
     expect(run).toMatchObject({ status: 0, stdout: 'sk-FAKE-key\n' });
+  });
+
+  it('is not the stty that reads the mode of a pane', async () => {
+    path(tmpDir('rein-empty-'));
+    expect(await readTerminalMode()).toBeUndefined();
+    expect(planted.ran()).toBe(false);
   });
 
   it('is not the claude that rein runs', () => {

@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AFTER_MS, CHECK_MS, modeOf, readTerminalMode, resumeSuspended, type TerminalMode } from '../../src/team/pane-resume.js';
 import { WINDOWS } from '../fakes/machine.js';
@@ -17,11 +17,22 @@ describe('modeOf', () => {
 
 // native Windows has no `stty`, and no job control to need one.
 describe.skipIf(WINDOWS)('readTerminalMode', () => {
+  /** A folder with an `stty` that runs `body`. */
+  const stty = (body: string): string => {
+    const dir = tmpDir();
+    fakeProgram(join(dir, 'stty'), `#!${process.execPath}\n${body}\n`);
+    return dir;
+  };
+
   it('gives the mode the program prints, and nothing where it fails or is missing', async () => {
-    const stty = (name: string, body: string) => fakeProgram(join(tmpDir(), name), `#!${process.execPath}\n${body}\n`);
-    expect(await readTerminalMode(stty('raw', "console.log('-isig -icanon');"))).toBe('raw');
-    expect(await readTerminalMode(stty('fails', "console.log('icanon'); process.exit(1);"))).toBeUndefined();
-    expect(await readTerminalMode(join(tmpDir(), 'missing'))).toBeUndefined();
+    expect(await readTerminalMode({ PATH: stty("console.log('-isig -icanon');") })).toBe('raw');
+    expect(await readTerminalMode({ PATH: stty("console.log('icanon'); process.exit(1);") })).toBeUndefined();
+    expect(await readTerminalMode({ PATH: tmpDir() })).toBeUndefined();
+  });
+
+  it('starts no `stty` of a folder `PATH` does not name in full', async () => {
+    const dir = stty("console.log('icanon');");
+    expect(await readTerminalMode({ PATH: relative(process.cwd(), dir) })).toBeUndefined();
   });
 });
 
