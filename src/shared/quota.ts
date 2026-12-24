@@ -407,10 +407,13 @@ export function quotaLevel(
     if (limit === undefined) continue;
     const margins = marginsFor(options, window);
     let best: WindowReading | undefined;
+    // The farthest reset the fresh readings name: a member can write a file, and an earlier time must not free a team sooner.
+    let farthest = 0;
     for (const reading of readings) {
       const seen = reading[READING_KEY[window]];
       if (!seen || now - reading.at > MAX_READING_AGE_MS || reading.at > now + MAX_READING_AGE_MS || seen.resetsAt <= now) continue;
       if (best === undefined || seen.pct > best.pct) best = seen;
+      farthest = Math.max(farthest, seen.resetsAt);
     }
     const was = previous?.windows[window];
     // A held level stays while the limit and the margins are the ones it was reached under: not at a reset
@@ -418,18 +421,13 @@ export function quotaLevel(
     const kept = was !== undefined && isHeld(was.level) && was.limit === limit && was.margins.join() === margins.join() ? was : undefined;
     const ahead = Math.max(0, climb[window] ?? 0) * CLIMB_AHEAD_MS;
     const fresh = best ? levelFor(Math.min(100, best.pct + ahead), limit, margins) : 'ok';
+    // A held window's reset time never goes back. Once passed it stays: the resume waits for it, not for the next window's.
+    const resetsAt = kept?.resetsAt === undefined ? farthest : kept.resetsAt <= now ? kept.resetsAt : Math.max(kept.resetsAt, farthest);
     const state: WindowState = {
       level: kept && rank(kept.level) > rank(fresh) ? kept.level : fresh,
       limit,
       margins,
-      // A held window that has reset keeps its own reset time: the resume waits for it, not for the next window's.
-      ...(best && kept?.resetsAt !== undefined && kept.resetsAt <= now
-        ? { pct: best.pct, resetsAt: kept.resetsAt }
-        : best
-          ? { pct: best.pct, resetsAt: best.resetsAt }
-          : kept?.resetsAt !== undefined
-            ? { pct: kept.pct, resetsAt: kept.resetsAt }
-            : {}),
+      ...(best ? { pct: best.pct, resetsAt } : kept?.resetsAt !== undefined ? { pct: kept.pct, resetsAt: kept.resetsAt } : {}),
     };
     windows[window] = state;
     level = higher(level, state.level);

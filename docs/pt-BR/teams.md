@@ -451,7 +451,7 @@ rein team quota --limit 5h=70
   o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.
 - **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum). O menu de uma equipe a retomar mostra
   "Seguir depois da parada por cota" enquanto a equipe está retida, que é `rein team quota --continue`.
-  O hub mostra `team 5h 44/80% · 7d 37/60%` na linha de cima e, no nível de parada, quando a janela zera.
+  O hub mostra `team 5h 44/80% · 7d 37/60%` na linha de cima, no nível de parada quando a janela zera e, depois disso, por que a equipe continua presa.
 - **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` e `--continue`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
   não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`, `--continue`): rode esses você mesmo, num terminal.

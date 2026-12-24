@@ -244,6 +244,16 @@ describe('the resume at a reset', () => {
     expect(said()).not.toContain('has resumed it');
   });
 
+  it('is not brought forward by a reading that names an earlier reset than the one kept', () => {
+    const t = stoppedBy('5h', 1);
+    writeFileSync(join(quotaDir(RUN, t.env), 'developer-01.json'), JSON.stringify({ at: t.clock(), fiveHour: { pct: 100, resetsAt: t.clock() + 5000 } }));
+    t.tick();
+    t.at(NOW.getTime() + 15_000);
+    t.tick();
+    expect(t.run().quotaState).toMatchObject({ level: 'stopped' });
+    expect(t.run().quotaState?.resumes).toBeUndefined();
+  });
+
   it('does not lower a held level for a missing reading', () => {
     const t = stoppedBy('5h', 1);
     t.at(t.resetsAt - 1000);

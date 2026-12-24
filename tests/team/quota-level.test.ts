@@ -61,6 +61,18 @@ describe('quota levels', () => {
     expect(quotaLevel(options, [reading(1)], NOW + 60_000, checkpoint).level).toBe('checkpoint');
   });
 
+  // A member can write a meter file: an earlier reset time in one must not bring the team's resume forward.
+  it('takes the farthest reset the fresh readings name, and never moves a held one back', () => {
+    const forged: QuotaReading = { at: NOW, fiveHour: { pct: 100, resetsAt: NOW + 5000 } };
+    const atOnce = quotaLevel(options, [reading(79), forged], NOW);
+    expect(atOnce.level).toBe('stopped');
+    expect(atOnce.windows['5h']).toMatchObject({ pct: 100, resetsAt: LATER });
+    const held = quotaLevel(options, [reading(79)], NOW);
+    expect(quotaLevel(options, [forged], NOW + 1000, held).windows['5h']?.resetsAt).toBe(LATER);
+    // Once its reset has passed, a held window keeps that time, whatever the next window says.
+    expect(quotaLevel(options, [{ at: LATER + 1, fiveHour: { pct: 3, resetsAt: LATER + 18_000_000 } }], LATER + 1, held).windows['5h']?.resetsAt).toBe(LATER);
+  });
+
   it('lets a warning go down by the numbers', () => {
     const warn = quotaLevel(options, [reading(71)], NOW);
     expect(warn.level).toBe('warn');

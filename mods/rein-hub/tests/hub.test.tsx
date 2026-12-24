@@ -1793,6 +1793,18 @@ test('a stopped team says when its window resets, and a state that is not what r
   expect(quotaOf(withQuota({ limits: { '5h': 80 } }, { level: 'stopped', windows: 'x' }))?.level).toBe('ok')
 })
 
+test('a team still held after its reset says why', () => {
+  const held = (level: string, extra: object = {}, run: object = {}) => {
+    const windows = { '5h': { level, limit: 80, margins: [10, 5, 2], pct: 6, resetsAt: NOW - 60_000 }, '7d': { level: 'ok', limit: 60, margins: [10, 5, 2], pct: 9, resetsAt: NOW + 3_600_000 } }
+    return joined(quotaLine(quotaOf({ ...RUN, options: { ...RUN.options, quota: { limits: { '5h': 80, '7d': 60 } } }, quotaState: { level, windows, ...extra }, ...run } as never), NOW))
+  }
+  expect(held('stopped')).toBe('team 5h 6/80% · 7d 9/60% · stop level · window reset, not resumed yet')
+  expect(held('stopped', { blocked: 'resumes' })).toBe('team 5h 6/80% · 7d 9/60% · stop level · window reset, not resumed: automatic resumes used up')
+  expect(held('checkpointed', { blocked: 'manual' })).toBe('team 5h 6/80% · 7d 9/60% · held · window reset, not resumed: manual resume')
+  // A team the user stopped is not waiting for anything.
+  expect(held('stopped', {}, { stoppedAt: '2026-12-24T03:00:00Z' })).not.toContain('not resumed')
+})
+
 // ------------------------------------------------------------------ the model-call stop of a turn (ADR 0014)
 
 test('the table names the sessions that passed the model-call stop, and says nothing when none did', () => {

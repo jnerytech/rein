@@ -184,6 +184,8 @@ later needs `refresh` to open its sessions again (decision 9). A tick:
      members. A change of a window's limit or margins that lowers the level counts as `--continue`. Never
      because a reading is old or missing, so a stopped team does not come back because a member stopped
      answering. The next reading after `resuming` sets the level, with the released windows read as new.
+     A window's reset time is the farthest one the fresh readings name, and a held window's never goes back:
+     a member can write a meter file, and an earlier time there must not free the team sooner (2026-12-24).
 3. Acts (decisions 4 to 6). A member's process acts on its own member only and never sends anything to
    another member's session. The lead's process is the only one that closes a member's session (the hard
    brake) and brings members back (decision 6).
@@ -408,7 +410,8 @@ guessed.
 - The hub: `HubSnapshot.quota?` with level, windows (each with its percentage, limit and reset time) and the
   checkpoint list. The band and the table show the level, and the existing "5h 44% · 7d 37%" part gets each
   window's limit ("5h 44/80% · 7d 37/60%"); a stopped team shows a line with the
-  reset time. The hub reads the state; it decides nothing.
+  reset time, and one still held after it the recorded reason (2026-12-24). The hub reads the state; it decides
+  nothing.
 - **Calibration.** While a limit is set, the meter appends to `quota-samples.jsonl` in the rein's state
   folder, once per change: time, window, percentage, `resetsAt`, and the team's summed dollars. Numbers
   only, no names, paths or addresses, cut at 5 MB. After a few days of use, researcher-01 can fit points of
