@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
+import { slashed } from './slashed'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
 const HOME = '/home/u'
@@ -49,44 +50,51 @@ function world(on: On, mail: Record<string, string>, record: object = run(), sel
   const missing = (path: string) => new Error(`${path} failed: ENOENT`)
   const isDir = (path: string) => [...files.keys()].some(p => p.startsWith(`${path}/`))
   on('fs.read', (_, e) => {
-    const text = e.path.startsWith('/proc/') ? `${e.path.split('/')[2]} (claude) S ${'0 '.repeat(18)}${e.path.split('/')[2]} 0` : files.get(e.path)
-    if (text === undefined) throw missing(e.path)
+    const path = slashed(e.path)
+    const text = path.startsWith('/proc/') ? `${path.split('/')[2]} (claude) S ${'0 '.repeat(18)}${path.split('/')[2]} 0` : files.get(path)
+    if (text === undefined) throw missing(path)
     return { value: text }
   })
   on('fs.stat', (_, e) => {
-    const text = files.get(e.path)
-    if (text === undefined && !isDir(e.path)) throw missing(e.path)
-    return { value: { kind: text === undefined ? 'dir' : 'file', size: text?.length ?? 0, mtimeMs: NOW, isLink: w.links.has(e.path), version: 1 } }
+    const path = slashed(e.path)
+    const text = files.get(path)
+    if (text === undefined && !isDir(path)) throw missing(path)
+    return { value: { kind: text === undefined ? 'dir' : 'file', size: text?.length ?? 0, mtimeMs: NOW, isLink: w.links.has(path), version: 1 } }
   })
-  on('fs.exists', (_, e) => ({ value: files.has(e.path) || isDir(e.path) }))
+  on('fs.exists', (_, e) => ({ value: files.has(slashed(e.path)) || isDir(slashed(e.path)) }))
   on('fs.list', (_, e) => {
-    const names = new Set([...files.keys()].filter(p => p.startsWith(`${e.path}/`)).map(p => p.slice(e.path.length + 1).split('/')[0]!))
-    if (!names.size) throw missing(e.path)
+    const path = slashed(e.path)
+    const names = new Set([...files.keys()].filter(p => p.startsWith(`${path}/`)).map(p => p.slice(path.length + 1).split('/')[0]!))
+    if (!names.size) throw missing(path)
     return {
       value: [...names].map(name => {
-        const path = `${e.path}/${name}`
-        const isLink = w.links.has(path)
-        const text = files.get(path)
+        const entry = `${path}/${name}`
+        const isLink = w.links.has(entry)
+        const text = files.get(entry)
         return { name, kind: isLink ? 'other' : text === undefined ? 'dir' : 'file', size: text?.length ?? 0, mtimeMs: NOW, isLink }
       }),
     }
   })
   on('fs.rename', (_, e) => {
+    const from = slashed(e.from)
+    const to = slashed(e.to)
     // Another hub renames a message between this one's listing and its own rename.
-    if (engine.isTakenByAnother && e.from.startsWith(MAIL)) files.delete(e.from)
-    const text = files.get(e.from)
-    if (text === undefined) throw missing(e.from)
-    files.delete(e.from)
-    files.set(e.to, text)
+    if (engine.isTakenByAnother && from.startsWith(MAIL)) files.delete(from)
+    const text = files.get(from)
+    if (text === undefined) throw missing(from)
+    files.delete(from)
+    files.set(to, text)
     return { value: undefined }
   })
   on('fs.remove', (_, e) => {
-    if (!files.delete(e.path)) throw missing(e.path)
+    const path = slashed(e.path)
+    if (!files.delete(path)) throw missing(path)
     return { value: undefined }
   })
   on('fs.write', (_, e) => {
-    const isSet = !files.has(e.path)
-    files.set(e.path, e.text)
+    const path = slashed(e.path)
+    const isSet = !files.has(path)
+    files.set(path, e.text)
     return { value: { isSet, version: 1 } }
   })
   on('session.id', () => ({ value: 'self-id' }))
