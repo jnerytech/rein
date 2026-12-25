@@ -62,7 +62,7 @@ export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts
   const { root, key } = lookupProject(cwd, env);
   const accepted = readAccepted(key, env);
   // One with a key loads by no yes: `rein memory status` names it.
-  const pending = filesOfFacts(join(folder, FACTS)).filter((fact) => accepted.get(fact.name) !== factHash(fact.text) && keyLine(fact.text) === undefined);
+  let pending = filesOfFacts(join(folder, FACTS)).filter((fact) => accepted.get(fact.name) !== factHash(fact.text) && keyLine(fact.text) === undefined);
   if (!pending.length) return false;
   const texts = io.texts.facts;
   const answers = readAnswers(key, env);
@@ -71,17 +71,22 @@ export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts
     recordAccepted(key, new Map(facts.map((fact) => [fact.name, factHash(fact.text)])), env);
     writeFactIndex(folder, thisMachine(root));
   };
-  // Not from inside a session, which could have changed the files by its shell and would then accept them itself.
-  if (answers.tell && !insideSession(env)) {
-    accept(pending);
-    io.say(texts.loaded(pending.map((fact) => fact.name).join(', ')));
-    return false;
-  }
-  const now = io.now ?? new Date();
   const said = (fact: FactFile) => {
     const answer = answers.facts?.[fact.name];
     return answer?.hash === factHash(fact.text) ? answer : undefined;
   };
+  // Not from inside a session, which could have changed the files by its shell and would then accept them itself.
+  if (answers.tell && !insideSession(env)) {
+    // What was answered of a text as it is now stands: "only tell me" is no yes to it.
+    const fresh = pending.filter((fact) => !said(fact));
+    if (fresh.length) {
+      accept(fresh);
+      io.say(texts.loaded(fresh.map((fact) => fact.name).join(', ')));
+    }
+    pending = pending.filter(said);
+    if (!pending.length) return false;
+  }
+  const now = io.now ?? new Date();
   const isDue = (fact: FactFile): boolean => {
     const answer = said(fact);
     return !answer?.no && (!answer?.later || !(now.getTime() - Date.parse(answer.later) < LATER_DAYS * 24 * 60 * 60 * 1000));
@@ -94,14 +99,19 @@ export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts
   }
   const lines = due.map((fact) => texts.line({ name: fact.name, about: oneLine(summary(fact.note)), from: origin(folder, fact, texts), changed: accepted.has(fact.name) }));
   const answer = await io.ask(texts.question(lines, join(folder, FACTS)));
+  const facts = { ...answers.facts };
   if (answer === 'yes' || answer === 'tell') {
     accept(due);
-    if (answer === 'tell') writeJsonAtomic(answersFile(key, env), { ...answers, tell: true });
+    // A yes takes back what was said before, or an old no would return with the old text.
+    for (const fact of due) delete facts[fact.name];
+    writeJsonAtomic(answersFile(key, env), { ...answers, facts, ...(answer === 'tell' ? { tell: true } : {}) });
     io.say(answer === 'tell' ? texts.telling : texts.accepted);
     return false;
   }
-  const kept = answer === 'no' ? { no: true } : { later: now.toISOString() };
-  writeJsonAtomic(answersFile(key, env), { ...answers, facts: { ...answers.facts, ...Object.fromEntries(due.map((fact) => [fact.name, { hash: factHash(fact.text), ...kept }])) } });
-  io.say(answer === 'no' ? texts.declined : texts.later);
+  // Leaving a refused fact for later takes nothing back: no start asks of that text again.
+  const refused = (fact: FactFile): boolean => answer === 'no' || !!said(fact)?.no;
+  for (const fact of due) facts[fact.name] = { hash: factHash(fact.text), ...(refused(fact) ? { no: true } : { later: now.toISOString() }) };
+  writeJsonAtomic(answersFile(key, env), { ...answers, facts });
+  io.say(due.every(refused) ? texts.declined : texts.later);
   return answer === 'cancel';
 }

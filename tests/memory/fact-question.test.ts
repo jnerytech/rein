@@ -91,6 +91,50 @@ describe('the question about the facts that wait', () => {
     expect(p.said).toEqual([TEXTS.facts.loaded('build, new')]);
   });
 
+  it('after "only tell me" still keeps out what was said no to, until its text changes', async () => {
+    const p = project();
+    p.put('facts', 'build', 'refused');
+    await p.run('no');
+    p.put('facts', 'tests', 'x');
+    await p.run('tell');
+    await p.run(undefined);
+    expect(p.accepted()).toEqual(['tests']);
+    expect([p.asked, p.said]).toEqual([[], []]);
+    await p.run('later', { all: true });
+    expect(p.asked[0]).toContain('  build: about build (');
+    expect(p.said).toEqual([TEXTS.facts.declined]);
+    await p.run('yes', { now: days(100) });
+    expect([p.asked, p.accepted()]).toEqual([[], ['tests']]);
+    p.put('facts', 'build', 'another text');
+    await p.run(undefined);
+    expect(p.accepted()).toEqual(['build', 'tests']);
+  });
+
+  it('after "only tell me" leaves what was left for later waiting', async () => {
+    const p = project();
+    p.put('facts', 'build', 'x');
+    await p.run('later');
+    p.put('facts', 'tests', 'y');
+    await p.run('tell');
+    await p.run(undefined);
+    expect(p.accepted()).toEqual(['tests']);
+    expect(p.said).toEqual([TEXTS.facts.waiting(1)]);
+    await p.run('yes', { now: days(15) });
+    expect(p.accepted()).toEqual(['build', 'tests']);
+  });
+
+  it('forgets a no that a later yes took back', async () => {
+    const p = project();
+    p.put('facts', 'build', 'first');
+    await p.run('no');
+    await p.run('tell', { all: true });
+    p.put('facts', 'build', 'second');
+    await p.run(undefined);
+    p.put('facts', 'build', 'first');
+    await p.run(undefined);
+    expect(p.accepted()).toEqual(['build']);
+  });
+
   it('accepts nothing by itself from inside a session, which could have changed the files', async () => {
     const p = project();
     p.put('facts', 'build', 'x');
