@@ -80,7 +80,7 @@ describe('rein team resume --tier', () => {
     // The lead opened with what the record now says.
     expect(modelOf(t.fake.execs.at(-1)!.args)).toBe(now.lead);
     // The members are started from the record, which already holds the new tier.
-    expect(t.fake.host.starts.map((s) => s.id).length).toBe(2);
+    expect(t.fake.host.starts.map((s) => s.id)).toHaveLength(2);
   });
 
   it('restarts a member that stayed up and whose model or effort changed, as set does', () => {

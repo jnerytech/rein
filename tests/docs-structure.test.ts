@@ -123,7 +123,7 @@ describe('docs in two languages', () => {
 
       it('has the same code blocks and the same number of links', () => {
         expect(codeBlocks(pt)).toEqual(codeBlocks(en));
-        expect(relativeLinks(pt).length).toBe(relativeLinks(en).length);
+        expect(relativeLinks(pt)).toHaveLength(relativeLinks(en).length);
       });
 
       it('links to its twin and back to its README', () => {

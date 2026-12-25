@@ -70,7 +70,7 @@ describe('fitText', () => {
     const lines = fitText(HELP, width);
     expect(Math.max(...lines.map((l) => [...l].length))).toBeLessThanOrEqual(width);
     expect(lines).toContain('Usage:');
-    expect(lines.filter((l) => l.startsWith('  rein context new [<all|persona>...]')).length).toBe(1);
+    expect(lines.filter((l) => l.startsWith('  rein context new [<all|persona>...]'))).toHaveLength(1);
   });
 
   it('wraps a two-column description in its own column', () => {
