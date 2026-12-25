@@ -99,7 +99,9 @@ export function runProject(
   const board = valueOf('--board', isBoardMode);
   const flags = rest.filter((arg) => arg.startsWith('-'));
   const modes = rest.filter((arg) => !arg.startsWith('-'));
-  const gitignore = flags.includes('--gitignore') ? true : flags.includes('--no-gitignore') ? false : undefined;
+  let gitignore: boolean | undefined;
+  if (flags.includes('--gitignore')) gitignore = true;
+  else if (flags.includes('--no-gitignore')) gitignore = false;
   if (flags.some((flag) => flag !== '--gitignore' && flag !== '--no-gitignore') || flags.length > 1 || modes.length > 1) throw usage;
   const [mode] = modes;
   if (mode === undefined && gitignore === undefined && specs === undefined && board === undefined) {

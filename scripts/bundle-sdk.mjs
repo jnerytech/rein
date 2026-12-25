@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 /** By code, not by locale: the licence file comes out the same on every machine. */
-const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const byCode = (a, b) => (a < b ? -1 : 1);
 
 /** Writes into the `dist` folder `out`: the build's own when run as a command; a test builds into one of its own. */
 export async function bundleSdk(out) {

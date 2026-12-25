@@ -55,7 +55,8 @@ function pushUser(out: OpenAIMessage[], text: string): void {
 function convertMessage(out: OpenAIMessage[], message: Json): void {
   const content = message.content;
   if (message.role === 'assistant') {
-    const blocks = Array.isArray(content) ? content : typeof content === 'string' ? [{ type: 'text', text: content }] : [];
+    const written = typeof content === 'string' ? [{ type: 'text', text: content }] : [];
+    const blocks = Array.isArray(content) ? content : written;
     const text = textOf(blocks.filter((block) => isRecord(block) && block.type === 'text'));
     const calls = toolCalls(blocks);
     // An assistant message that only thought has nothing to send.

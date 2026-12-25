@@ -142,7 +142,9 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
       }
       if (isObject(chunk.usage)) {
         const { prompt_tokens: prompt, completion_tokens: completion } = chunk.usage;
-        usage = { ...(typeof prompt === 'number' && prompt >= 0 ? { prompt } : usage.prompt !== undefined ? { prompt: usage.prompt } : {}), ...(typeof completion === 'number' && completion >= 0 ? { completion } : usage.completion !== undefined ? { completion: usage.completion } : {}) };
+        // A count that is not there keeps the one from before.
+        if (typeof prompt === 'number' && prompt >= 0) usage = { ...usage, prompt };
+        if (typeof completion === 'number' && completion >= 0) usage = { ...usage, completion };
       }
       const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
       if (!isObject(choice)) continue;
@@ -261,7 +263,8 @@ export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options:
   }
   // `tool_use` follows the blocks sent: a `tool_calls` finish with no call to send would make `claude` wait for a tool that does not exist.
   const mapped = FINISH[finish ?? ''] ?? 'end_turn';
-  const stop: StopReason = parsed.length > 0 ? 'tool_use' : mapped === 'tool_use' ? 'end_turn' : mapped;
+  const uncalled = mapped === 'tool_use' ? 'end_turn' : mapped;
+  const stop: StopReason = parsed.length > 0 ? 'tool_use' : uncalled;
   yield {
     type: 'message_delta',
     delta: { stop_reason: stop, stop_sequence: null },

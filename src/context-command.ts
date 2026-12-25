@@ -409,7 +409,8 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
     out.push(`${layer.padEnd(9)}${shownPath(dir, root)}`);
     const rows: string[] = [];
     for (const name of contextNames(dir, wanted)) {
-      const row = (text: string) => rows.push(`         ${`${name}.md`.padEnd(14)} ${text}`);
+      const file = `${name}.md`.padEnd(14);
+      const row = (text: string) => rows.push(`         ${file} ${text}`);
       try {
         const text = readContextFile(join(dir, `${name}.md`));
         if (text === undefined) continue;
@@ -465,7 +466,8 @@ export function runContext(
   done?: EditorDone,
 ): void {
   const [command = 'status', ...args] = argv;
-  const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
+  // A Map: what was typed may be the name of a property every object has.
+  const known = new Map([['edit', ['--repo', '--global', '--project']], ['decline', ['--undo']], ['promote', ['--replace']]]).get(command) ?? [];
   const flags = args.filter((arg) => known.includes(arg));
   const [argument, ...rest] = args.filter((arg) => !flags.includes(arg));
   // The name of a context file: `all` or a persona's.
@@ -483,7 +485,7 @@ export function runContext(
     return;
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {
-    const layer = flags[0] === '--repo' ? 'repo' : flags[0] === '--global' ? 'global' : flags[0] === '--project' ? 'project' : undefined;
+    const layer = (['repo', 'global', 'project'] as const).find((name) => flags[0] === `--${name}`);
     editContext(cwd, fileName(argument), layer, env, out, done);
     return;
   }
@@ -651,7 +653,8 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
   };
   if (moved) {
     if (!confirm) {
-      warn(`rein: ${texts.launch.movedNotice(moved.path, `rein context link ${moved.key}`)}`);
+      const link = `rein context link ${moved.key}`;
+      warn(`rein: ${texts.launch.movedNotice(moved.path, link)}`);
       announce(undefined);
       return;
     }
