@@ -114,7 +114,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
       ...worktrees,
       ...sessions,
       { kind: 'say', lines: startSummary(run, ports) },
-      leadStep(run, catalog, bin, undefined, undefined, ports, printCmd, `${run.lead.persona} persona + team`, inTmux ? { first: true } : undefined),
+      leadStep(run, catalog, bin, undefined, undefined, ports, { printCmd, label: `${run.lead.persona} persona + team`, inTmux: inTmux ? { first: true } : undefined }),
     ],
   };
 }
@@ -232,6 +232,13 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   }
 }
 
+/** How the lead's step is made: `inTmux` puts it in tmux, `first` for a run that never had a lead. */
+export interface LeadStepOptions {
+  printCmd?: boolean;
+  label?: string;
+  inTmux?: { first?: boolean };
+}
+
 /**
  * The step that runs the lead: in this terminal, or, with `inTmux`, in tmux (ADR 0027). There its own process makes
  * the arguments, and here they are made only for --print-cmd to show.
@@ -240,7 +247,8 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
  * process that runs it, and `leadArgs` runs once with its session (ADR 0019, section 2). `--print-cmd` builds them as
  * always, with no translator.
  */
-export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts, printCmd = false, label?: string, inTmux?: { first?: boolean }): Step {
+export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts, how: LeadStepOptions = {}): Step {
+  const { printCmd = false, label, inTmux } = how;
   const files = profileFilesOf(run, ports.env);
   // Read here also for a lead in tmux: what is wrong with its profile is said in the user's terminal.
   const session = sessionOf(run, run.lead, files, ports.env, printCmd);
@@ -254,5 +262,5 @@ export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, res
 export function launchLead(run: TeamRun, catalog: PersonaCatalog, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts = realPorts(), inTmux = false): void {
   // What is left in tmux of a lead that ended goes, also when the next one runs in the terminal.
   if (!inTmux) ports.host.stopIfExited?.(leadSessionId(run.run));
-  runPlan({ steps: [leadStep(run, catalog, claudeBin(ports.env), resumeId, note, ports, false, undefined, inTmux ? {} : undefined)] }, ports);
+  runPlan({ steps: [leadStep(run, catalog, claudeBin(ports.env), resumeId, note, ports, { inTmux: inTmux ? {} : undefined })] }, ports);
 }

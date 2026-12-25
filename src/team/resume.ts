@@ -309,7 +309,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     } else {
       let step: Step;
       if (opensInTmux(run.options.lang, source, opts.interactive ?? true, ports)) {
-        step = runLeadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, true, label, {});
+        step = runLeadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, { printCmd: true, label, inTmux: {} });
       } else {
         const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
         step = Object.assign(leadExec(run, claudeBin(ports.env), args, ports.env, label, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), { note: `lead, in this terminal (cd ${run.cwd}):` });

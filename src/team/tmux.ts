@@ -199,9 +199,15 @@ function createSession(args: string[], cwd: string): void {
 /** The variable, of the session's own environment, that says which start made it. */
 const START_MARK = 'REIN_SESSION_START';
 
+/** `kill-session` of exactly `name`, as a command tmux parses itself. */
+function killCommand(name: string): string {
+  const exact = `=${name}`;
+  return `kill-session -t ${tmuxCommandArg(exact)}`;
+}
+
 /** The `tmux` arguments that end the session of `name` only when the start marked `mark` made it. */
 function killIfMarkedArgs(name: string, mark: string): string[] {
-  return ['if-shell', '-F', '-t', paneTarget(name), `#{==:#{${START_MARK}},${mark}}`, `kill-session -t ${tmuxCommandArg(`=${name}`)}`];
+  return ['if-shell', '-F', '-t', paneTarget(name), `#{==:#{${START_MARK}},${mark}}`, killCommand(name)];
 }
 
 /** Ends what a failed start made, and nothing else: a session of that name may be a lead that is running. */
@@ -279,7 +285,7 @@ function tmuxCommandArg(s: string): string {
  * failure over the pane, and leave a live one in view mode, where what is typed is lost.
  */
 export function killIfDeadArgs(name: string): string[] {
-  return ['if-shell', '-F', '-t', paneTarget(name), '#{pane_dead}', `kill-session -t ${tmuxCommandArg(`=${name}`)}`, 'has-session -t "=no.such.session:"'];
+  return ['if-shell', '-F', '-t', paneTarget(name), '#{pane_dead}', killCommand(name), 'has-session -t "=no.such.session:"'];
 }
 
 /** Ends the session if its pane is dead; says whether it did. */

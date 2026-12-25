@@ -442,7 +442,9 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
   ports.out.info('\nRunning teams:');
   if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
-    const lead = isOlder(run) ? `  ${OLDER_NOTE}` : isLeadUp(run, ports, states) ? '' : '  (lead not running)';
+    let lead = '';
+    if (isOlder(run)) lead = `  ${OLDER_NOTE}`;
+    else if (!isLeadUp(run, ports, states)) lead = '  (lead not running)';
     ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${profileOf(run)}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.

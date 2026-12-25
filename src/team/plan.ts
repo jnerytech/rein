@@ -518,7 +518,8 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         break;
       case 'open-lead': {
         leadFoldersShown(step);
-        lines.push(`# ${step.note ?? `lead: ${ports.host.kind} session ${step.hostId}`}`);
+        const title = step.note ?? `lead: ${ports.host.kind} session ${step.hostId}`;
+        lines.push(`# ${title}`);
         hostStart(ports.host, step.hostId, step.spec, step.shows);
         lines.push('# then, in this terminal:', ports.host.attachHint(step.hostId));
         break;
