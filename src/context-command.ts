@@ -339,7 +339,7 @@ function contextNames(dir: string, isPersona: (name: string) => boolean): string
     return [];
   }
   const names = files.filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
-  return [...(names.includes('all') ? ['all'] : []), ...names.filter((n) => n !== 'all' && isPersona(n)).sort()];
+  return [...(names.includes('all') ? ['all'] : []), ...names.filter((n) => n !== 'all' && isPersona(n)).sort((a, b) => (a < b ? -1 : 1))];
 }
 
 /** Whether there is something in the context file, usable or not. */
@@ -430,7 +430,7 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
     return `  ${name.padEnd(18)} ${count(lines)}${over}`;
   };
   out.push('', 'Composed context per persona:');
-  const own = only === undefined ? [...sizes.keys()].filter((name) => name !== 'all').sort() : [only];
+  const own = only === undefined ? [...sizes.keys()].filter((name) => name !== 'all').sort((a, b) => (a < b ? -1 : 1)) : [only];
   for (const name of own) out.push(row(name, shared + (sizes.get(name) ?? 0)));
   if (only === undefined) out.push(row('any other persona', shared));
   return out;

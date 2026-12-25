@@ -28,7 +28,7 @@ import {
 /** The names of the teams saved in `dir`, sorted; none when the folder is not there. */
 function savedTeamNames(dir: string): string[] {
   try {
-    return readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length)).sort();
+    return readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => file.slice(0, -'.json'.length)).sort((a, b) => (a < b ? -1 : 1));
   } catch {
     return [];
   }
