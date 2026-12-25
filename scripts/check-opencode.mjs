@@ -289,7 +289,6 @@ async function check(opencode) {
     report(forLead().some((mail) => mail.text?.trim() === 'FROM-A-FILE') && !existsSync(note), 'it sends a text it wrote to a file in its folder', `${JSON.stringify(forLead())}\n${pane('one')}`);
 
     // Each denied action, in every way there is to ask for it. The server is called as a shell of the member could.
-    const made = (file) => existsSync(join(base, 'project', file));
     /** Calls the member's server, with the password a shell of the member would find in its environment. */
     const api = async (method, path, body) => {
       const { port, pid } = stateOf('one').server;
