@@ -1,11 +1,11 @@
-import { mkdirSync, openSync, readdirSync, readFileSync, unlinkSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
-import { RunBusyError, updateRun, withRunLock, writeRun, type TeamRun, readRun } from '../../src/team/registry.js';
+import { RunBusyError, takeLock, updateRun, withRunLock, writeRun, type TeamRun, readRun } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -225,6 +225,84 @@ describe('the run lock', () => {
   });
 });
 
+// Each case stops a rein at one point and lets another act there, which real processes would do only by chance.
+describe('a team lock and a rein that is paused', () => {
+  const busy = () => new Error('busy');
+  const other = { timeoutMs: 0, staleMs: 5_000, alive: () => true, startOf: () => 'other' };
+  const aMinuteAgo = (file: Parameters<typeof utimesSync>[0]): void => {
+    const then = new Date(Date.now() - 60_000);
+    utimesSync(file, then, then);
+  };
+
+  it('is held by one of two reins when the first is paused right after creating its first file', () => {
+    const folder = tmpDir('rein-lock-');
+    const lock = join(folder, 'x-team-01.lock');
+    let paused = false;
+    const open = ((...args: Parameters<typeof openSync>) => {
+      const fd = openSync(...args);
+      if (!paused) {
+        paused = true;
+        aMinuteAgo(args[0]);
+        takeLock(lock, busy, other);
+      }
+      return fd;
+    }) as typeof openSync;
+    expect(() => takeLock(lock, busy, { timeoutMs: 0, staleMs: 5_000, alive: () => true, ports: { open } })).toThrow('busy');
+    expect(readFileSync(lock, 'utf8')).toBe(`${process.pid} other`);
+    expect(readdirSync(folder)).toEqual(['x-team-01.lock']);
+  });
+
+  it('is not removed by its release once another rein holds it', () => {
+    const lock = join(tmpDir('rein-lock-'), 'x-team-01.lock');
+    const release = takeLock(lock, busy, { startOf: () => 'first' });
+    // Taken over, as from a holder judged dead.
+    takeLock(lock, busy, { ...other, alive: () => false });
+    release();
+    expect(readFileSync(lock, 'utf8')).toBe(`${process.pid} other`);
+  });
+
+  it('keeps an empty lock created after the old empty one it found was left over', () => {
+    const lock = join(tmpDir('rein-lock-'), 'x-team-01.lock');
+    writeFileSync(lock, '');
+    aMinuteAgo(lock);
+    // While this rein takes the takeover file, another takes the old lock over and creates its own, not yet written (an older rein).
+    const open = ((...args: Parameters<typeof openSync>) => {
+      if (String(args[0]).endsWith('.takeover')) {
+        unlinkSync(lock);
+        writeFileSync(lock, '');
+      }
+      return openSync(...args);
+    }) as typeof openSync;
+    expect(() => takeLock(lock, busy, { timeoutMs: 0, staleMs: 5_000, ports: { open } })).toThrow('busy');
+    expect(existsSync(lock)).toBe(true);
+  });
+
+  it('appears with its owner already written, in the form older reins read', () => {
+    const lock = join(tmpDir('rein-lock-'), 'x-team-01.lock');
+    const seen: string[] = [];
+    const link = ((from: string, to: string) => {
+      seen.push(`${existsSync(to)} ${readFileSync(from, 'utf8')}`);
+      linkSync(from, to);
+    }) as typeof linkSync;
+    takeLock(lock, busy, { startOf: () => '123', ports: { link } })();
+    expect(seen).toEqual([`false ${process.pid} 123`]);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('is still taken on a disk without hard links', () => {
+    const folder = tmpDir('rein-lock-');
+    const lock = join(folder, 'x-team-01.lock');
+    const link = (() => {
+      throw Object.assign(new Error('ENOTSUP'), { code: 'ENOTSUP' });
+    }) as typeof linkSync;
+    const release = takeLock(lock, busy, { startOf: () => '123', ports: { link } });
+    expect(readFileSync(lock, 'utf8')).toBe(`${process.pid} 123`);
+    expect(() => takeLock(lock, busy, { timeoutMs: 0, alive: () => true, ports: { link } })).toThrow('busy');
+    release();
+    expect(readdirSync(folder)).toEqual([]);
+  });
+});
+
 // Windows refuses to create a lock another process has just released, so the refusal is faked here.
 describe('a team lock that Windows refuses for a moment', () => {
   const refusing = (code: string, times: number, platform: NodeJS.Platform = 'win32') => {
@@ -251,10 +329,9 @@ describe('a team lock that Windows refuses for a moment', () => {
   it('takes a stale lock over when the takeover file is refused for a moment', () => {
     const folder = tmpDir('rein-lock-');
     writeFileSync(join(folder, 'x-team-01.lock'), '2147483646');
-    let calls = 0;
-    // The second creation is the takeover file's: the first finds the lock there, without opening.
+    let refused = 0;
     const open = ((...args: Parameters<typeof openSync>) => {
-      if (calls++ === 0) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      if (String(args[0]).endsWith('.takeover') && refused++ === 0) throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
       return openSync(...args);
     }) as typeof openSync;
     expect(withRunLock('x-team-01', () => 'ran', { dir: folder, alive: () => false, ports: { platform: 'win32', open } })).toBe('ran');
