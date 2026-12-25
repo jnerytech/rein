@@ -50,6 +50,8 @@ describe('a single session with a persona', () => {
     const { appendix } = soloSession('architect', 'en', p.web)!;
     expect(appendix).toContain(`keep notes in ${folder}, with their index in ${join(folder, 'MEMORY.md')}`);
     expect(appendix).toContain('`rein note <subject>`');
+    // Work another session takes over is not left marked as waiting, for a third one to start again.
+    expect(appendix).toContain('described as "Paused on …"');
     expect(appendix).not.toContain('{{');
     // The lead's persona reads and does not write.
     expect(soloSession('lead', 'en', p.web)!.appendix).not.toContain('rein note');
@@ -93,7 +95,8 @@ describe('a single session with a persona', () => {
     project();
     vi.stubEnv('REIN_SOLO_PERSONA', 'architect');
     vi.stubEnv('REIN_SOLO_FOLDER', '/x');
-    expect(await runSession(process.execPath, ['-e', 'process.exit(process.env.REIN_SOLO_PERSONA || process.env.REIN_SOLO_FOLDER ? 9 : 0)'])).toEqual({ code: 0 });
+    vi.stubEnv('REIN_SOLO_SESSION', 'aaaaaaaa-1111');
+    expect(await runSession(process.execPath, ['-e', 'process.exit(Object.keys(process.env).some((name) => name.startsWith("REIN_SOLO_")) ? 9 : 0)'])).toEqual({ code: 0 });
   });
 
   it('passes over a number that a note of this folder has, and of no other folder', () => {

@@ -24,6 +24,7 @@ import {
   oneLine,
   readNote,
   SOLO,
+  SOLO_SESSION_ENV,
   writeIndex,
   type Note,
 } from '../notes.js';
@@ -97,6 +98,8 @@ function soloWriter(ports: TeamPorts): Writer {
   const folder = ports.env[SOLO_FOLDER_ENV];
   if (!persona || !folder) throw new NoteRefusal('no_team_session', 'rein note works in a session of a team, or in one rein started with a persona. This is neither, and nothing was written.');
   if (persona === LEAD_PERSONA) throw new NoteRefusal('reads_only', "Outside a team, the lead's persona reads the notes and writes none.");
+  const started = ports.env[SOLO_SESSION_ENV];
+  if (started && started !== ports.env.CLAUDE_CODE_SESSION_ID) throw new NoteRefusal('not_a_session', 'This `claude` was opened from inside a session: only the session rein started writes notes. Nothing was written.');
   const session = ports.claude.liveSessions().find((live) => live.id === ports.env.CLAUDE_CODE_SESSION_ID);
   if (!session) throw new NoteRefusal('not_a_session', 'rein finds no open Claude Code session that this command is run from.');
   return { project: { cwd: folder, options: {} }, run: SOLO, id: soloNoteName(session, folder), lead: false };

@@ -38,6 +38,12 @@ export interface Note {
 /** What stands for the run in the name of a single session's note (ADR 0024); no run is called so, as a run's name ends in a number. */
 export const SOLO = 'solo';
 
+/**
+ * The id of the single session rein started, as its Bash commands have it (src/hooks/notes-index.ts). A `claude` opened
+ * from one of them inherits it and has an id of its own.
+ */
+export const SOLO_SESSION_ENV = 'REIN_SOLO_SESSION';
+
 /** A team's handoff; a single session named so has a note like any other. */
 export const isHandoff = (name: string): boolean => name.endsWith(`_${HANDOFF}`) && !name.startsWith(`${SOLO}_`);
 

@@ -1,5 +1,5 @@
 /** Writing the team's notes (ADR 0023, section 1a): who may write and delete which, the limits and the refusals. */
-import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -321,6 +321,19 @@ describe('writing a note as a single session (ADR 0024)', () => {
     expect(w.note('how-to-build')).toContain('author: solo_shop-architect-01');
     // Its own note may be another session's work under the same name: it is told.
     expect(w.by(A, { text: 'again' })).toContain('It replaced a note that solo_shop-architect-01 wrote on 2026-12-23.');
+  });
+
+  it('writes nothing for a claude opened from inside it, which has the id of the session rein started and one of its own', () => {
+    const w = solo();
+    w.session(A, 'shop-architect-01');
+    w.session(B, 'shop-4f', { nameSource: 'derived' });
+    const from = (id: string): TeamPorts => ({ ...w.portsOf(id), env: { ...w.portsOf(id).env, REIN_SOLO_SESSION: A } });
+    for (const request of [{ text: 'mine' }, { text: 'for all', subject: 'how-to-build' }]) {
+      expect(() => writeNote({ description: 'd', ...request }, from(B))).toThrow(/opened from inside a session/);
+    }
+    expect(existsSync(w.folder)).toBe(false);
+    writeNote({ description: 'd', text: 'mine' }, from(A));
+    expect(w.files()).toEqual(['solo_shop-architect-01.md']);
   });
 
   it('keeps the same note after /clear, and goes by its id when Claude Code made up the name', () => {

@@ -212,6 +212,25 @@ describe('the hook', () => {
     expect(await hook(folder)).toMatch(/<team-notes-[0-9a-f]{6}>\n- build\.md — about build\n<\/team-notes-[0-9a-f]{6}>\n$/);
     expect(await hook()).toBe('');
   });
+
+  it("tells a single session's Bash commands its id, and no team's", async () => {
+    const { folder } = project();
+    const file = join(folder, '..', 'env.sh');
+    vi.stubEnv('CLAUDE_ENV_FILE', file);
+    const given = async (id: string, ...args: string[]) => {
+      vi.doMock('node:fs', async (original) => {
+        const fs = await original<typeof import('node:fs')>();
+        return { ...fs, readFileSync: (...read: Parameters<typeof fs.readFileSync>) => (read[0] === 0 ? JSON.stringify({ session_id: id }) : fs.readFileSync(...read)) };
+      });
+      await hook(folder, ...args);
+      vi.doUnmock('node:fs');
+    };
+    await given('aaaaaaaa-1111', 'solo');
+    await given('bbbbbbbb-2222');
+    // A shell reads the file: nothing that is more than a name goes in it.
+    await given('x; rm -rf /', 'solo');
+    expect(readFileSync(file, 'utf8')).toBe('export REIN_SOLO_SESSION=aaaaaaaa-1111\n');
+  });
 });
 
 describe('keyLine', () => {
