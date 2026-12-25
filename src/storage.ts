@@ -9,6 +9,7 @@ import { linkSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './args.js';
 import { reinPathProblem } from './context.js';
+import { isUnder } from './file-place.js';
 import { git, runGit } from './locations.js';
 import { readRegular, removeFile, tempPathOf, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 
@@ -199,8 +200,8 @@ function ruleFor(root: string, path: string): string {
 export function isLocalRule(root: string, rule: string): boolean {
   const file = rule.replace(/:\d+$/, '');
   if (!file) return false;
-  const inside = relative(root, resolve(root, file));
-  return inside.startsWith('..') || isAbsolute(inside) || inside.split(sep).includes('.git');
+  const path = resolve(root, file);
+  return !isUnder(root, path) || relative(root, path).split(sep).includes('.git');
 }
 
 /** The first line of every `.gitignore` rein writes: rein edits or deletes no file without it (ADR 0011, section 3). */

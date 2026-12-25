@@ -8,7 +8,7 @@ import { checkoutRoot, projectReinDir } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { builtinPersonaDir, loadPersonas, projectPersonaDir } from '../src/personas.js';
 import { projectPaths, projectStorage, setStorage } from '../src/project.js';
-import { assertReinPath, ignoreState, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
+import { assertReinPath, ignoreState, isLocalRule, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
 import { builtinTemplateDir } from '../src/templates.js';
 import { projectTeamDir, saveTeam, teamFromPersonas } from '../src/team/definition.js';
 import { claimNewRun } from '../src/team/launch.js';
@@ -647,5 +647,13 @@ describe('a team, by the storage mode', () => {
     track();
     rmSync(join(root, '.rein', '.gitignore'));
     expect(adr()).toContain(`ADRs: ${join('.rein', 'adr')}`);
+  });
+});
+
+describe('whether a rule that ignores is on this machine alone', () => {
+  it('takes a folder whose name begins with two dots as one of the repository, not as the way out', () => {
+    expect(isLocalRule('/repo', '..shared/ignore:1')).toBe(false);
+    expect(isLocalRule('/repo', '../shared/ignore:1')).toBe(true);
+    expect(isLocalRule('/repo', '..shared/.git/ignore:1')).toBe(true);
   });
 });

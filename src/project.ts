@@ -776,8 +776,8 @@ export function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): 
   const made: string[] = [];
   try {
     for (const { from, to } of moves) {
-      const inRepo = relative(join(root, REIN_DIR), to);
-      if (!inRepo.startsWith('..')) inRein(t, root, ...inRepo.split(sep));
+      const rein = join(root, REIN_DIR);
+      if (isBelow(rein, to)) inRein(t, root, ...relative(rein, to).split(sep));
       mkdirSync(dirname(to), { recursive: true });
       try {
         copyNewFile(from, to);

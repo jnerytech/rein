@@ -93,6 +93,13 @@ describe('create', () => {
     expect(existsSync(join(created.cwd, 'index.js'))).toBe(true);
   });
 
+  it('takes a subfolder whose name begins with two dots as one inside the repository', () => {
+    const f = fixture();
+    commit(f.repo, '..app/index.js', '1');
+    const created = create(git, f.spec, { lockReason: 'rein team run', cwd: join(f.repo, '..app') });
+    expect(created.cwd).toBe(join(f.spec.path, '..app'));
+  });
+
   it('refuses a folder that the base does not have, or that is outside the repository, before it adds anything', () => {
     const f = fixture();
     mkdirSync(join(f.repo, 'build'));

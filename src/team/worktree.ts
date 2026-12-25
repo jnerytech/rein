@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isUnder } from '../file-place.js';
 import { copyNewFile } from '../fs-util.js';
 import { runGit, type GitResult, onDiskName } from '../locations.js';
 
@@ -275,8 +276,9 @@ export interface Created {
 export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Created {
   const { repo, path, branch, base } = spec;
   // In the disk's capitals: git reads a path in a branch with its capitals, whatever the folder was typed with.
-  const sub = relative(onDiskName(repo), onDiskName(options.cwd ?? repo));
-  if (sub.startsWith('..') || isAbsolute(sub)) throw new Error(`${options.cwd} is not inside ${repo}`);
+  const [top, at] = [onDiskName(repo), onDiskName(options.cwd ?? repo)];
+  if (!isUnder(top, at)) throw new Error(`${options.cwd} is not inside ${repo}`);
+  const sub = relative(top, at);
   if (sub && read(git, repo, 'rev-parse', '--verify', '--quiet', `${baseRef(base)}:${sub.split(sep).join('/')}`) === undefined) {
     throw new Error(`${sub} is not in ${base}; commit it or run the team from the root of ${repo}`);
   }
