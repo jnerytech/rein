@@ -281,7 +281,7 @@ export async function takeSnapshot(
       state: stateOf({
         removed: w.removed,
         stopped: run.stoppedAt !== null,
-        liveStatus: live ? (live.isStopped ? 'stuck' : (live.status ?? 'unknown')) : undefined,
+        liveStatus: live && (live.isStopped ? 'stuck' : (live.status ?? 'unknown')),
         startedAt: w.startedAt,
         now,
       }),

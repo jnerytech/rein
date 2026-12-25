@@ -43,6 +43,8 @@ function parseContext(raw: unknown): SessionContext | undefined {
   return { files: files as string[], digest };
 }
 
+const SCALE: Record<string, number> = { k: 1000, m: 1_000_000 };
+
 /**
  * Tokens from an auto-compact setting: a number, "256000", "256k" or "1M"; 'off' for off,
  * `undefined` for absent or unreadable.
@@ -54,6 +56,6 @@ export function parseAutocompact(value: unknown): number | 'off' | undefined {
   if (v === 'off' || v === 'false' || v === 'none') return 'off';
   const m = /^(\d+(?:\.\d+)?)\s*([km]?)$/.exec(v);
   if (!m) return undefined;
-  const n = Number(m[1]) * (m[2] === 'm' ? 1_000_000 : m[2] === 'k' ? 1000 : 1);
+  const n = Number(m[1]) * (SCALE[m[2]!] ?? 1);
   return n > 0 ? Math.round(n) : undefined;
 }

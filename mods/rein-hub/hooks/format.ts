@@ -462,11 +462,17 @@ export const STATE_MARK: Record<MemberState, string> = {
 
 /** "idle 5m", "busy 12s", "exited". */
 
+/** The word of a state: what Claude Code calls one the hub does not know, and why a member waits. */
+function stateWord(row: HubRow, w: Words): string {
+  if (row.state === 'unknown') return row.rawStatus ?? w.unknown
+  return row.state === 'waiting' ? waitingWords(row.waitingFor) : w[row.state]
+}
+
 /** The state in a table cell: ["idle", "6m"], without the "for"; just the word when its start is unknown. */
 export function stateCell(row: HubRow, now: number, w: Words): [string] | [string, string] {
   // With a next try, the time left says more than the time waited.
   if (row.state === 'waiting' && row.retryAt !== undefined && row.retryAt > now) return [`${waitingWords(row.waitingFor)} · ${fmtDuration(row.retryAt - now)}`]
-  const label = row.state === 'unknown' ? (row.rawStatus ?? w.unknown) : row.state === 'waiting' ? waitingWords(row.waitingFor) : w[row.state]
+  const label = stateWord(row, w)
   if (['busy', 'idle', 'waiting', 'error', 'unknown'].includes(row.state) && row.stateSince !== undefined) {
     return [label, fmtDuration(Math.max(0, now - row.stateSince))]
   }

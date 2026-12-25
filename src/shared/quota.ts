@@ -157,7 +157,9 @@ export function thresholds(limit: number, margins: Margins): Margins {
 /** The level a share of a window has under a limit. */
 export function levelFor(pct: number, limit: number, margins: Margins): QuotaLevel {
   const [warn, checkpoint, stop] = thresholds(limit, margins);
-  return pct >= stop ? 'stopped' : pct >= checkpoint ? 'checkpoint' : pct >= warn ? 'warn' : 'ok';
+  if (pct >= stop) return 'stopped';
+  if (pct >= checkpoint) return 'checkpoint';
+  return pct >= warn ? 'warn' : 'ok';
 }
 
 /** 0 for `ok` up to 4 for `stopped`. */
@@ -432,11 +434,14 @@ export function quotaLevel(
     const fresh = best ? levelFor(Math.min(100, best.pct + ahead), limit, margins) : 'ok';
     // A held window keeps the time it got, and takes the first it can when it has none: its resume waits for that reset.
     const resetsAt = kept?.resetsAt ?? farthest;
+    // With no fresh reading, a held window that has its time keeps what it had.
+    const carried = kept?.resetsAt === undefined ? {} : { pct: kept.pct, resetsAt: kept.resetsAt };
+    const figures = best ? { pct: best.pct, ...(resetsAt === undefined ? {} : { resetsAt }) } : carried;
     const state: WindowState = {
       level: kept && rank(kept.level) > rank(fresh) ? kept.level : fresh,
       limit,
       margins,
-      ...(best ? { pct: best.pct, ...(resetsAt === undefined ? {} : { resetsAt }) } : kept?.resetsAt !== undefined ? { pct: kept.pct, resetsAt: kept.resetsAt } : {}),
+      ...figures,
     };
     windows[window] = state;
     level = higher(level, state.level);

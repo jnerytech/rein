@@ -270,7 +270,8 @@ export async function deliverMail($: EngineInterface, stateDir: string, runId: s
         }
         const mail = await readMail($, taken, id)
         const end = (result: MailResult | 'unclear') => run().then(r => ended($, root, r, receiver, id, mail, result))
-        const out = 'why' in to ? to : mail ? words(await run(), mail, receiver, !member, room, now) : { why: 'the file holds no message rein can read' }
+        const wording = async () => (mail ? words(await run(), mail, receiver, !member, room, now) : { why: 'the file holds no message rein can read' })
+        const out = 'why' in to ? to : await wording()
         if (out === 'wait') await $.fs.rename(taken, `${dir}/${id}.json`)
         else if ('why' in out) await end(refused(out.why))
         else {
