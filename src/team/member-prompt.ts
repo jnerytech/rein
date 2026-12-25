@@ -5,7 +5,8 @@
  */
 import { closeSync, existsSync, fstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { unknownPersona, UsageError } from '../args.js';
+import { unknownPersona } from '../args.js';
+import { UsageError } from '../errors.js';
 import { readBlock, replyLanguage } from '../blocks.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, type ContextFile } from '../context.js';
 import { openPlain } from '../fs-util.js';

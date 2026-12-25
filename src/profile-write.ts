@@ -6,7 +6,7 @@
  */
 import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { LocalizedError } from './args.js';
+import { LocalizedError } from './errors.js';
 import { readDotenvFile } from './dotenv-file.js';
 import { checksModes, unprotectedPlace } from './file-place.js';
 import { FAMILIES, gitChecks, keyNameOf, parseKeyName, valueProblem, type Family, type Note, type Suffix, type ValueProblem } from './env-profile.js';

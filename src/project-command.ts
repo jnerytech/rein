@@ -1,7 +1,7 @@
 /** `rein project store`: what it shows of a project's files and teams, and the arguments it takes (ADR 0007, section 6). */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { LocalizedError, RefusedError } from './args.js';
+import { LocalizedError, RefusedError } from './errors.js';
 import { reinConfigDir } from './locations.js';
 import { printOut, terminalWidth } from './terminal.js';
 import { inWorkTree, isStorageMode, isBoardMode, isSpecsMode, readBoardMode, readSpecsMode, REIN_DIR } from './storage.js';

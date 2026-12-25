@@ -2,7 +2,7 @@
  * The run a name on the command line means. A run is `<folder>-<team>-NN`, but the name the user
  * knows is the team's: every command that takes a run takes that too, when it points at one run.
  */
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { sameProject, type TeamRun } from './registry.js';
 

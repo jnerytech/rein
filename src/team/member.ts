@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 import { NOTES_INDEX } from '../notes.js';
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
 import { isRepoSpecsDir } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';

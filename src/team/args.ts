@@ -1,4 +1,5 @@
-import { languageOnly, LocalizedError, takeValue, UsageError } from '../args.js';
+import { languageOnly, takeValue } from '../args.js';
+import { LocalizedError, UsageError } from '../errors.js';
 import { parseWindow } from '../command.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';

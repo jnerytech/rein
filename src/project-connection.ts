@@ -7,7 +7,7 @@
  * project's proxy is never used, so only the variable names matter).
  */
 import { join } from 'node:path';
-import { LocalizedError } from './args.js';
+import { LocalizedError } from './errors.js';
 import { claudeConfigDir } from './claude-store.js';
 import {
   ADDRESS_VAR,

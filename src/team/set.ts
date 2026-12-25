@@ -4,7 +4,7 @@
  * as `refresh` does; worktrees change for members new to the team only, and the limit counts from the
  * next `rein team add`, which only the user at a terminal may raise.
  */
-import { RefusedError } from '../args.js';
+import { RefusedError } from '../errors.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { insideSession } from '../connection.js';
 import { claudeBin } from '../launch.js';

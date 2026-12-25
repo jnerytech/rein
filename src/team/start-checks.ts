@@ -1,5 +1,5 @@
 /** What must hold before a member's session starts, for every command that starts one (ADR 0005, section 9.4). */
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { repositoryRoot } from '../locations.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { refuseProgram, type RunMember, type TeamRun } from './registry.js';

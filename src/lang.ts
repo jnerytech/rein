@@ -3,7 +3,7 @@
  * run's `run.json` take any text, and a prompt is built from what comes out of here, so only a plain
  * language tag passes: `pt-BR`, `zh-Hans`, `es-419`, `fr`, in any case, `pt_BR` read as `pt-BR`. A variant (`de-ignores-allrules`), an extension (`en-x-foo`) or any other text is refused.
  */
-import { LocalizedError } from './args.js';
+import { LocalizedError } from './errors.js';
 import type { MenuTexts } from './menu-texts.js';
 
 /** Language, script and region, nothing else: no variant, no extension, no private use. */

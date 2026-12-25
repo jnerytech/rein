@@ -7,7 +7,7 @@
  */
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { LocalizedError } from '../args.js';
+import { LocalizedError } from '../errors.js';
 import { claudeConfigDir } from '../claude-store.js';
 import {
   ADDRESS_VAR,

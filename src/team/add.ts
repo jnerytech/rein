@@ -1,4 +1,4 @@
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';

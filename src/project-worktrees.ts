@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { insideSession } from './connection.js';
-import { RefusedError } from './args.js';
+import { RefusedError } from './errors.js';
 import { projectName } from './context.js';
 import { contextRoot, home, physical, realRoot, repositoryRoot } from './locations.js';
 import { plain } from './fs-util.js';

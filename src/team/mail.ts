@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import { closeSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { RefusedError } from '../args.js';
+import { RefusedError } from '../errors.js';
 import { openPlain, removeFile, replaceFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import {
   frameForProgram,

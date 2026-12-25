@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { FolderError, LocalizedError, RefusedError } from '../args.js';
+import { FolderError, LocalizedError, RefusedError } from '../errors.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';

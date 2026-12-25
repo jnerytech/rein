@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { UsageError } from '../../args.js';
+import { UsageError } from '../../errors.js';
 
 const MIN_VERSION = [2, 6, 7] as const;
 const INSTALL = 'npm install -g @opencode/cli@2';

@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, st
 import { basename, dirname, join, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
-import { RefusedError, unknownPersona, UsageError } from './args.js';
+import { unknownPersona } from './args.js';
+import { RefusedError, UsageError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile } from './context.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
 import { copyNewFile, writeFileAtomic, writeNewFile } from './fs-util.js';

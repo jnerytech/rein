@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { RefusedError } from './args.js';
+import { RefusedError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES } from './context.js';
 import { isBelow, isUnder } from './file-place.js';
 import { replaceFile, safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';

@@ -1,6 +1,6 @@
 /** What a member's host and, for one on another program, its state file say of it (ADR 0021, section 3). */
 import { join } from 'node:path';
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { isProcessStopped, isSessionAlive } from '../claude-store.js';
 import { safeRead } from '../fs-util.js';
 import { MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js';
