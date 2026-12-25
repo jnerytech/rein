@@ -1,7 +1,7 @@
 ---
 id: "0026"
 title: "One memory for every rein session: candidates, a review with no tools, and an index of what was reviewed"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-25
 related: ["0004", "0007", "0009", "0011", "0013", "0015", "0018", "0021", "0022", "0023", "0024", "0025"]
@@ -19,7 +19,14 @@ The user wrote a pattern for a project's memory (first link above): one fact for
 - it works with skills and hooks, as in the pattern;
 - from now on rein installs skills and hooks in the repository it is used in.
 
-**Decided by the user on 2026-12-25,** after hearing the risks: the notes are versioned in git; the hooks in the repository may carry code; the present native memory is perhaps migrated. This text does not reopen them.
+**Decided by the user on 2026-12-25,** knowing the costs, and relayed by the lead:
+
+- the notes are versioned in git, and the hooks in the repository may carry code;
+- rein installs by itself, with no question, in every repository it is used in, those of clients included;
+- the native notes are not migrated: Claude Code's memory goes off in rein's sessions, and its files stay;
+- the review runs by itself from the first release.
+
+In the last three I had proposed a question for each project, a list to choose from, and a month of reviews on request.
 
 **What rein has** (ADR 0023 and 0024, built): `.rein/memory/` in the main checkout, out of git; `write_note` and `rein note`, which know the author from the process; an index that rein writes; a `SessionStart` hook that loads at most 8,000 characters of it, framed as information; a check for keys; locks; rules on who may change what.
 
@@ -79,26 +86,23 @@ In this order:
 
 **Worktrees.** Every session reads and writes the memory of the **main checkout**, by its full path, as today. A member's worktree also holds the committed facts, as they were in its base: nobody reads that copy. Every Claude session of rein gets a deny rule for its file tools on the main folder, and a member also on its own copy, so a branch does not bring facts that no review saw. A shell still gets through: it is order, not a wall. What came that way does not load (section 5).
 
-**Who commits.** rein, at the end of a review, in the main checkout: only `.rein/memory/`, with the report as the message, and **never a push**. The yes to the review covers it.
+**Who commits.** rein, at the end of a review, in the main checkout: only `.rein/memory/`, with the report as the message, and **never a push**. No question: the user decided it.
 
 - What the user has changed or staged is not touched. The project's own git hooks run, so its scan for secrets counts.
 - The key check runs on every file before the commit, those edited by hand included.
 - During a merge, or when a hook or a signature refuses, the files stay uncommitted and rein says so.
-- It commits on the project's main branch, or on the base of the running team. On another branch, rein says which one it is and asks.
+- It commits on the project's **main branch** (what `origin/HEAD` names, else the only one of `main` and `master`) or on the base of the running team. On another branch a review by itself does not start; one that the user asks for says which branch it is and asks.
+- When `.rein/memory/` has changes that nobody committed, a review by itself does not start either, so rein never commits what the user was editing.
 - `rein memory undo` reverts the commit of the last review. `git log -p -- .rein/memory` shows everything.
 
-**A project that says no to the installation, keeps rein's files outside, or has no git,** has the same memory, all local. There `rein memory undo` can take back only the last review, from a copy that rein keeps.
+**A project where the installation is off, that keeps rein's files outside, or that has no git,** has the same memory, all local. There `rein memory undo` can take back only the last review, from a copy that rein keeps.
 
 ### 2. Claude Code's own memory
 
 - `autoMemoryEnabled: false` in `--settings`, for each team session and each single session with a persona. The user's global settings, colleagues, and `claude` opened without rein do not change. `rein --plain` keeps the native memory.
 - **The user's preferences get a place of their own,** rein's private folder `~/.config/rein/projects/<key>/preferences/`, never git. The lead or a single session may *propose* one, by `write_note` with `type: preference`. **It does not load until the user says yes to its exact text, in a question that rein draws in a terminal** (the next start, or `rein memory`), as ADR 0015 does for context. No session and no `-p` run can give that yes; until then one line says how many wait. The accepted ones load first, as short rules of at most 150 characters each, 3,000 in all.
-- **Migration is optional, and rein never does it by itself.** In a project with native notes, rein asks once: *choose what to bring*, *bring nothing*, or *keep Claude Code's memory*. Until it is answered the native memory stays on, with one line, so no rule of the user stops without a word. With *choose*:
-  - rein lists the notes, each with its line and its text at hand, none selected. Any session may have written them, so only what the user picks counts.
-  - A picked `feedback` or `user` note becomes a preference: its description is the rule, and the user can shorten it. The others become candidates. The key check runs on each.
-  - rein names what was left out. If a picked one does not fit, the native memory is not turned off.
-  - **The originals are never changed or deleted.**
-- **A permission does not come along.** A note such as "publish verified work without asking" would stop counting, because this memory approves nothing. rein marks notes that read like one (publish, push, "without asking") and says so. To keep it, the user puts it in instructions of their own: the private context of the project (`rein context edit all --project`; without `--project` the file would go in `.rein/`), which reaches the members too, or `~/.claude/CLAUDE.md` for all projects.
+- **Nothing is migrated.** In a project with native notes rein says once, in one line: "Claude Code's memory is off in rein's sessions. Its N notes in <folder> are no longer read, and the rules and permissions in them no longer apply here." **The files are never changed or deleted.**
+- **To keep a rule or a permission,** the user puts it in instructions of their own: the private context of the project (`rein context edit all --project`; without `--project` the file would go in `.rein/`), which reaches the members too, or `~/.claude/CLAUDE.md` for all projects. A permission such as "publish verified work without asking" belongs only there, because this memory approves nothing. The docs say so.
 - The lead's guard then has no folder to let through: the lead writes by `write_note` only.
 
 ### 3. The review
@@ -111,19 +115,51 @@ In this order:
 - **Who pays:** the account and the profile of the session or terminal that asks, so the notes reach no other company. Model: Sonnet. One review at a time for each project, by a lock that a dead process does not hold; none for a team over its quota limit.
 - **Rules and skills:** the review may *suggest* that a repeated lesson becomes a rule, a test or a hook. rein shows the text, and only the user's yes makes it so.
 
-**When it runs.** In the first release: when somebody asks (`rein memory review`, the skill, or a yes to an offer). The offer is one line at a start, and one from the lead when it delivers, once there are 10 candidates, or any older than 14 days. **By itself: not yet.** The gain is not proven, and it would use the user's quota unattended.
+**It runs by itself,** in the background:
 
-**How we would know,** with what rein counts (`rein memory status`): *already known* outcomes, which are facts learned again although the memory had them (**the main measure**, the repeated correction of the pattern); facts "to check"; reviews undone. After a month, or four reviews: turn it on by itself if none had to be undone and *already known* does not grow. If the memory does not help, stop at steps 1 and 2.
+- **When:** there are 10 candidates, or one older than 14 days. rein looks at a start (a single session with a persona, a team; not each member) and when a team's session writes a candidate, since a team may stay open for days.
+- **Never:** a second time on the same day in a project, failed attempts included; two at once; for a team whose quota limit says stop; under `-p`, `--print-cmd` or in CI; where it could not commit (section 1).
+- **A start never waits for it.** It is a separate process, with a limit of 5 minutes.
+- **The next start says in one line** what it did: "memory review: 6 facts added, 3 discarded, 1 left for you (commit abc1234). Undo: `rein memory undo`". A failure is said the same way, once.
+- **After an undo,** the candidates of that review do not go back to the inbox, or the next one would do the same again.
+- **A candidate from a member on another program** is not decided by a review that nobody asked for: it waits for one that the user starts.
+- `rein memory review` runs one now. `rein memory review --off` and `--on` are the switch, for this project or with `--all-projects`.
+
+**What nobody checks:** a false candidate can become a fact with no person in between. The user accepted this. What limits it: the reviewer has no tools, rein writes only what fits the format, a fact approves nothing, and each review is one commit with one line that says how to undo it.
+
+**Does it stay on?** `rein memory status` shows what rein counts: *already known* outcomes, which are facts learned again although the memory had them (**the main measure**, the repeated correction of the pattern); facts "to check"; reviews undone. After a month, or four reviews, the user decides with these numbers. After two undone reviews the line at the start also names the switch.
 
 ### 4. Skills and hooks
 
 **rein's own sessions need nothing in the repository.** They get the hooks by `--settings`, and the skills from a small plugin, `mods/rein-memory`, loaded as the hub is. This holds in every worktree, also in one whose branch is older than the installation.
 
-**In the repository, after one yes for each project,** for `claude` opened without rein and for colleagues. `rein memory install` and `uninstall` do it later:
+**In the repository, by itself, with no question,** for `claude` opened without rein and for colleagues:
 
 - `.claude/skills/remember/` and `.claude/skills/memory-review/`: text;
 - `.claude/hooks/rein-memory.mjs`, a script, and its `SessionStart` entry in `.claude/settings.json`;
-- the memory folder of section 1. All of it goes in one commit, with no push, by the same yes.
+- the memory folder of section 1.
+
+**How it installs.** At the first start of a session with a persona, or of a team, before the worktrees are made, so that members have it. All of it is **one local commit, never a push**, of these files only. One line: "rein installed its memory in this repository (6 files, commit abc1234, not pushed). Undo: `rein memory uninstall`".
+
+| Case | What rein does |
+|---|---|
+| Another branch than the main one, or no branch | Waits for a start on the main one. `rein memory install` does it here, if the user wants |
+| A merge, a rebase or the like under way | Waits |
+| `.claude/settings.json` has changes that are not committed | Waits: the commit would take them along |
+| No way to tell the main branch | Waits for `rein memory install` |
+| A git hook or a signature refuses the commit | Takes its files out again, says why, and does not try again by itself |
+| A rule of the project ignores `.claude/` or `.rein/` | Writes the files, which work on this machine, and does not force them into git |
+| Not a git repository, or rein's files kept outside (`external`) | Installs nothing. The memory is local, and rein's own sessions have all of it |
+| `rein --plain`, `-p`, `--print-cmd`, CI, a guided session | Installs nothing |
+
+While it waits, the memory works, all local, and `rein memory status` says why.
+
+**How it is turned off.**
+
+- `rein memory uninstall`: takes out what is rein's, and takes the facts out of git but not from the disk, in one local commit. rein notes in its private record that this project does not want it, and **never installs there again by itself**.
+- `rein memory uninstall --all-projects`: no new installation anywhere. It does not touch the repositories that have it.
+- **Taken out by a `git revert`, by hand, or by a colleague:** rein sees in the history that its script was there and was deleted, and does not install again.
+- `rein memory install` turns it on again, for the project or with `--all-projects`.
 
 **Why a script, and a small one:**
 
@@ -137,7 +173,7 @@ In this order:
 - With rein installed, the script hands over to it. It looks for `rein` in the `PATH`, and never takes one from the project's folder. Without rein it prints `INDEX.md` as information, with the frame and the limit of rein's hook, and does nothing else. In a session that rein opened it prints nothing, so nothing loads twice.
 - It is started as `node` with arguments and no shell. A machine without Node shows a hook error and goes on; the docs say so.
 - No import of the index in `CLAUDE.md`: there Claude would read it as instructions. No agent file: the reviewer is not a subagent. Without rein, `remember` says that it recorded nothing.
-- **Rules for the files:** rein writes only a file that is not there, or that is exactly a version rein wrote. One that somebody changed, or that has the name already, stays, and rein names it. Links are refused. In `settings.json` rein joins one entry, keeps the rest, refuses what it cannot read as JSON, and adds no `allow` rule. The question shows the list of files, and the change to `settings.json` on request. `uninstall` takes out only what is rein's.
+- **Rules for the files:** rein writes only a file that is not there, or that is exactly a version rein wrote. One that somebody changed, or that has the name already, stays, and rein names it. Links are refused. In `settings.json` rein joins one entry, keeps the rest, leaves alone what it cannot read as JSON, and adds no `allow` rule. One that cannot be written is named, and the others are installed.
 
 ### 5. Facts and hooks that come with git
 
@@ -151,13 +187,13 @@ This replaces, for `facts/`, `archive/` and `INDEX.md`, the rule of ADR 0023, se
 - **The script:** rein knows every version it ever shipped. For any other content it says so in one line, with the path, before it opens a session, and in a terminal asks whether to go on.
 - **With nobody to ask,** the session opens without the facts that wait, and one line says so. For a changed script it opens with that line. rein cannot turn off one hook of a project, and turning off all would take out its own guards. Refusing would add little: who can change this script in the repository can add another hook beside it, which runs today in the same way.
 
-**What is left of the risk:** whoever can push to the repository can change what the script runs, as with any hook of a project; and a fact that the user accepts without reading reaches every session, as information. The docs suggest a review of `.claude/` and `.rein/memory/` in pull requests (`CODEOWNERS`).
+**What is left of the risk:** whoever can push to the repository can change what the script runs, as with any hook of a project; a fact that the user accepts without reading reaches every session, as information; and so does what a review by itself got wrong, until somebody undoes it. The docs suggest a review of `.claude/` and `.rein/memory/` in pull requests (`CODEOWNERS`).
 
 ### 6. How many questions the user sees
 
 | Case | Questions |
 |---|---|
-| One machine, alone | One, for the installation, and one more if the project has native notes. **Then none** |
+| One machine, alone | **None.** One line for the installation, and one if the project has native notes |
 | A second machine | One, for the facts that came. With "only tell me what changed", none after it; otherwise one after a pull that brings changes |
 | A team | The same ones, asked **in the lead's terminal before the members open**. Never in a member |
 | Resumed or `-p`, with nobody there | None: it opens without what waits, and says so in one line |
@@ -182,6 +218,7 @@ As in ADR 0023, 1e: they do not read the notes. When they can write (ADR 0021), 
 - **The inbox in git, as in the pattern.** Candidates would reach other machines, together with whatever nobody looked at.
 - **The reviewer as a subagent with `Read` and `Edit`.** Better at checking the code. But it reads any file of the user, it needs a guard on paths, and it writes by itself.
 - **Load candidates too, marked "not reviewed".** Nothing waits, but a false fact reaches every session at once, which is the case the review exists for. The index only says how many wait.
+- **A question before installing in each repository, and reviews only on request at first.** My proposals, for clients' repositories and for a gain that is not proven. The user decided for no questions.
 - **One yes for a repository, for ever and with no word.** Simplest, but then any later pull puts text in every session unseen.
 - **Refuse to open when the script changed and nobody is there.** See section 5.
 
@@ -189,34 +226,32 @@ As in ADR 0023, 1e: they do not read the notes. When they can write (ADR 0021), 
 
 - Easier: to know where a fact came from, whether it still holds, to take back a review, and to have it on another machine.
 - Harder: a discovery reaches later sessions only after a review. A teammate who needs it now gets a message, as today.
-- The user's main branch gets a local commit at each review. In a repository shared with others, facts become visible to them at the next push.
+- **The user's local main branch gets commits that nobody typed:** one for the installation and one for each review. They go out with the next push or with a branch made from it, to a client's repository too. Until then, a `git pull --ff-only` fails when the remote has moved, and the user has to rebase or merge.
+- A repository where nobody may push to the main branch keeps these commits on this machine, unless a pull request takes them. The docs give both cases, and how to turn it off.
 - **A key or a personal fact that is committed stays in the history,** as any file does; deleting the fact is not enough. The key check finds known forms only. The docs say so.
 - One more plugin, one group of commands (`rein memory`), and more fields in `write_note`, which every team session carries.
 - **One-way door:** what is pushed. The place and the format of facts are the nearest to one: plain Markdown, and all old fields stay.
 
 ## Implementation plan
 
-Security-01 and a reviewer verify every step. Steps 3 and 4 are one release, as the yes to the installation covers both.
+Security-01 and a reviewer verify every step. Steps 3 and 4 are one release: the first puts facts in git, the second makes the place for them in the repository.
 
 1. **Origin and checks. Useful alone:** facts say where they come from, and old ones are marked "to check". Subjects are still local and loaded as today. `rein memory status`.
    *Files:* `src/notes.ts`, `src/team/notes.ts`, `src/mcp/team-tools.ts`, `src/cli.ts` (`rein note`), new `src/memory/{checks,command}.ts`, `src/help.ts`, `blocks/en/{team-notes,solo-notes-write}.md`.
    *Tests:* each reason for "to check"; a `check` on a link, an uncommitted file or a secret's file; a pattern in `paths` taken literally.
-2. **One memory instead of two.** The switch, preferences with their yes, the optional migration, the lead's guard.
+2. **One memory instead of two.** Native memory off, with its one line; preferences with their yes; the lead's guard. Smaller than before, as nothing is migrated.
    *Files:* new `src/memory/{native,preferences}.ts`, `src/launch.ts`, `src/solo-notes.ts`, `src/team/{session-args,lead-settings}.ts`, `src/hooks/{notes-index,lead-guard}.ts`, `src/menu-texts.ts`, `personas/en/lead.md`, the same blocks.
-   *Tests:* unanswered keeps the native memory on; a preference does not load before the yes; nothing is selected at first; what does not fit keeps the native memory on; the originals do not change.
-3. **Inbox, review and facts in git.** From here only reviewed facts are in the index.
-   *Files:* new `src/memory/{inbox,review,apply,commit,accepted}.ts`, `guides/en/memory-review.md`, `src/notes.ts`, `src/storage.ts`, `src/project.ts`.
-   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once. With real git: only the four entries are seen; changed and staged files stay; a merge under way; a hook that refuses; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits, also when only its front matter changed; a line added to `INDEX.md` alone does not load. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
+   *Tests:* the line is said once, only where there are native notes; their files do not change; `--plain` keeps the native memory; a preference does not load before the yes, and `-p` cannot give it.
+3. **Inbox, review by itself, and facts in git.** From here only reviewed facts are in the index.
+   *Files:* new `src/memory/{inbox,review,apply,commit,accepted,auto}.ts`, `guides/en/memory-review.md`, `src/notes.ts`, `src/team/notes.ts`, `src/storage.ts`, `src/project.ts`, `src/launch.ts`, `src/team/{start,resume}.ts`.
+   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once; each reason not to start; one attempt a day; a start that does not wait; the switch; no return after an undo. With real git: only the four entries are seen; changed and staged files stay; a merge under way; a hook that refuses; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits, also when only its front matter changed; a line added to `INDEX.md` alone does not load. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
 4. **Skills, and the installation in the repository.**
-   *Files:* new `mods/rein-memory/`, new `src/memory/install.ts`, new `src/hooks/repo-memory.ts` (the script), `src/interactive.ts`, `src/menu-texts.ts`, `package.json` (`files`).
-   *Tests:* each rule for the files; uninstall leaves the repository as it was; the script with and without rein, in a session of rein, and on native Windows; the questions of section 6, counted.
-5. **By itself,** only after the measure of section 3 and the user's yes.
+   *Files:* new `mods/rein-memory/`, new `src/memory/install.ts`, new `src/hooks/repo-memory.ts` (the script), `src/interactive.ts`, `src/menu-texts.ts`, `src/launch.ts`, `src/team/start.ts`, `package.json` (`files`).
+   *Tests:* each rule for the files, and each row of the table of section 4; no new installation after `uninstall`, a revert or a colleague's removal; changed and staged files of the user stay out of the commit; the script with and without rein, in a session of rein, and on native Windows; the questions of section 6, counted.
 
-**Two developers.** Step 1 first, by one; the installer and the script of step 4 need nothing of it and can be made beside it. After step 1, steps 2 and 3 run in parallel: step 2 owns `src/launch.ts`, the hook and the prompts, step 3 owns `src/notes.ts` and the storage files. Documentation in both languages goes with each step.
+**Two developers.** Step 1 first, by one; the installer and the script of step 4 need nothing of it and can be made beside it, all but their call at a start. Then step 2, which is short, and step 3 after it: both change `src/launch.ts` and the prompts. The call of step 4 at a start comes last. Documentation in both languages goes with each step.
 
 ## Open questions
 
-- **Install after one yes for each project?** (user) Proposed answer: yes, instead of by itself, because of clients' repositories.
-- **Migrate the native notes?** (user) Proposed answer: offer the choice of section 2 once for each project.
-- **The review by itself?** (user) Proposed answer: not in the first release.
+- **For the user:** none.
 - **For tester-01:** does `autoMemoryEnabled: false` in `--settings` win over the user's and the project's settings? Do a plugin's skills reach a member in a worktree? Does a deny rule on the folder hold in `bypassPermissions`? Does the entry in `settings.json` start `node` with `${CLAUDE_PROJECT_DIR}` in its arguments on native Windows, and what shows with no Node? Does the review's command line work on native Windows and with a profile? Proposed answer: yes to all, from the docs and from similar uses in rein; a "no" changes the step that needs it, not the design.
