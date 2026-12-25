@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { reviewSession, takeSnapshot, type ReviewIo } from '../src/context-review.js';
@@ -96,6 +96,15 @@ describe('what else the session touched', () => {
     });
     expect(existsSync(ran)).toBe(false);
     expect(said).toEqual(['  A  new.txt', '  D  old.txt']);
+  });
+
+  it('says it too when the session leaves a configuration git cannot read', async () => {
+    const { repo, env } = committed();
+    const said = await review(repo, env, () => {
+      writeFileSync(join(repo, 'run.sh'), 'echo\n');
+      appendFileSync(join(repo, '.git', 'config'), '[broken\n');
+    });
+    expect(said).toEqual([textsFor('en').contextReview.gitUnlisted]);
   });
 
   it('says that it could not list the changes when git status fails', async () => {

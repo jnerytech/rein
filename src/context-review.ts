@@ -589,7 +589,8 @@ function showGitChanges(before: readonly string[] | undefined, dirs: readonly st
   const now = gitStatus(cwd);
   // Outside git there is no list to give. In a repository a missing one is said, or it reads as "nothing else changed".
   if (!before || !now) {
-    if (repositoryRoot(cwd) !== undefined) io.out(texts.gitUnlisted);
+    // A list from before proves the repository, which a session can leave so broken that git no longer finds it.
+    if (before || repositoryRoot(cwd) !== undefined) io.out(texts.gitUnlisted);
     return;
   }
   const root = checkoutRoot(cwd);
