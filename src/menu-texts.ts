@@ -156,6 +156,19 @@ const en = {
       later: 'Not now: they wait. rein asks again in 14 days, or at once with `rein memory`.',
       loaded: (names: string) => `facts new or changed since your yes, loaded now: ${names}.`,
     },
+    /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
+    install: {
+      done: (hidden: boolean) => `installed its memory in this repository, ${hidden ? 'and its files are hidden from git' : 'not committed'}. Undo: \`rein memory uninstall\`.`,
+      left: (files: string) => `left these as they are, so its memory in this repository is not complete: ${files}. Once they are right, run \`rein memory install\`.`,
+      why: { changed: 'not a version rein wrote', link: 'a link', unreadable: 'rein cannot read it', tracked: 'git tracks it', failed: 'rein could not write it' },
+      failed: (problem: string) => `could not install its memory in this repository: ${problem}. The start goes on.`,
+    },
+    /** A script of the repository that this machine does not know (ADR 0026, section 5). */
+    script: {
+      unknown: (path: string) => `${path} is not a script rein wrote, and it runs at each start of a session here.`,
+      question: (path: string) => `rein: ${path} is not a script rein wrote, and it runs at each start of a session here. Read it first. Go on? y goes on, and rein does not ask about this text again; n or Enter starts nothing.`,
+      stopped: 'Nothing was started. Read the script and see who changed it, then start again.',
+    },
   },
   /** What `rein project store` and the settings screen say; one line each, `rein: ` first where the CLI shows it. */
   storage: {
@@ -226,6 +239,7 @@ const en = {
     deletedStillIgnored: (path: string, rule: string): string =>
       `rein: deleted ${path}, but git still ignores .rein/ by another rule${rule ? ` (${rule})` : ''}; rein does not edit it.`,
     stillOutside: 'rein: some context and ADRs are still outside the repository: rein project store repo moves them into .rein/.',
+    memoryMoves: "rein: the memory's files in this repository follow the earlier choice: rein memory install puts them where they belong now.",
     staysWhileRunning: (folders: string, mode: string): string =>
       `rein: left in place while this team runs: ${folders}. Run rein project store ${mode} again after it stops.`,
     /** `rein team prune`, for each board it keeps. */
@@ -1345,6 +1359,17 @@ const ptBR: MenuTexts = {
       later: 'Agora não: eles esperam. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
       loaded: (names: string) => `fatos novos ou mudados desde o seu sim, carregados agora: ${names}.`,
     },
+    install: {
+      done: (hidden: boolean) => `instalou a memória dele neste repositório, ${hidden ? 'e os arquivos ficam escondidos do git' : 'sem commit'}. Para desfazer: \`rein memory uninstall\`.`,
+      left: (files: string) => `deixou estes como estavam, então a memória dele neste repositório não está completa: ${files}. Quando estiverem certos, rode \`rein memory install\`.`,
+      why: { changed: 'não é uma versão que o rein escreveu', link: 'é um link', unreadable: 'o rein não consegue ler', tracked: 'o git o rastreia', failed: 'o rein não conseguiu escrever' },
+      failed: (problem: string) => `não conseguiu instalar a memória dele neste repositório: ${problem}. O início continua.`,
+    },
+    script: {
+      unknown: (path: string) => `${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui.`,
+      question: (path: string) => `rein: ${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui. Leia antes. Continuar? y continua, e o rein não pergunta de novo sobre este texto; n ou Enter não inicia nada.`,
+      stopped: 'Nada foi iniciado. Leia o script e veja quem o mudou, e então inicie de novo.',
+    },
   },
   storage: {
     where: { external: 'fora do repositório', repo: 'no repositório (.rein/)' },
@@ -1409,6 +1434,7 @@ const ptBR: MenuTexts = {
     deletedIgnore: (path: string): string => `rein: apaguei ${path}: o git rastreia o .rein/ agora.`,
     tracksNow: 'rein: o git rastreia o .rein/ nesta máquina agora.',
     stillOutside: 'rein: parte do contexto e dos ADRs ainda está fora do repositório: rein project store repo os move para o .rein/.',
+    memoryMoves: 'rein: os arquivos da memória neste repositório seguem a escolha anterior: rein memory install os coloca onde devem ficar agora.',
     staysWhileRunning: (folders, mode) => `rein: ficam onde estão enquanto esta equipe roda: ${folders}. Rode rein project store ${mode} de novo depois que ela parar.`,
     archivedBoard: (run, path) => `Board de ${run} arquivado em ${path}.`,
     onlyHere: 'rein: o git ignora o .rein/, então só esta máquina tem o arquivo: rein project store --no-gitignore passa a versionar o .rein/.',

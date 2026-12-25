@@ -8,10 +8,12 @@ import { sh } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
 const started = vi.hoisted(() => [] as string[][]);
+/** The `guided` argument each session's opening was given. */
+const guided = vi.hoisted(() => [] as unknown[]);
 vi.mock('../src/launch.js', async (original) => ({ ...(await original<object>()), launch: (_bin: string, args: string[]) => void started.push(args) }));
 vi.mock('../src/interactive.js', async (original) => ({
   ...(await original<object>()),
-  openSessionProject: async () => {},
+  openSessionProject: async (...args: unknown[]) => void guided.push(args[8]),
   runInteractive: async () => ({ confirmed: true, options: { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: [] } }),
 }));
 
@@ -23,6 +25,7 @@ describe('a session with a persona gets the notes', () => {
     [process.stdin.isTTY, process.stdout.isTTY] = before.tty;
     vi.unstubAllEnvs();
     started.length = 0;
+    guided.length = 0;
   });
 
   it.each([
@@ -49,5 +52,8 @@ describe('a session with a persona gets the notes', () => {
     const args = started[0]!;
     expect(JSON.parse(args[args.indexOf('--settings') + 1]!).env).toMatchObject({ REIN_SOLO_PERSONA: 'architect', REIN_SOLO_FOLDER: process.cwd() });
     expect(args.join('\n')).toContain('## Project notes');
+    // Not a guided session, so its start installs the memory in the repository.
+    expect(guided).toHaveLength(1);
+    expect(guided[0]).toBeFalsy();
   });
 });

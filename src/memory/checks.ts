@@ -23,14 +23,8 @@ const MAX_CHECKED_BYTES = 1024 * 1024;
 const GIT_TIMEOUT_MS = 5000;
 const UNCHECKED = 'rein could not check it';
 
-/** git as the checks ask it: it fetches nothing from a server, as a partial clone would, and is not waited for. */
-const ask = (root: string, args: readonly string[], input?: string) =>
-  runGit(root, args, {
-    input,
-    // The second one also stops a git that does not know the first.
-    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
-    timeout: Math.min(GIT_TIMEOUT_MS, timeLeft() ?? GIT_TIMEOUT_MS),
-  });
+/** git as the checks ask it: it is not waited for. */
+const ask = (root: string, args: readonly string[], input?: string) => runGit(root, args, { input, timeout: Math.min(GIT_TIMEOUT_MS, timeLeft() ?? GIT_TIMEOUT_MS) });
 
 export interface Check {
   file: string;

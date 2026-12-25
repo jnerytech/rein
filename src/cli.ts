@@ -129,7 +129,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const profile = await soloProfile(flags, options.passthrough, texts);
   options = { ...options, profile };
   checkSoloProject(options.passthrough, texts);
-  await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough);
+  await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough, undefined, true);
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   await openGuided({ bin, catalog, options, guard, refreshPrompt: true, userFlags: options.passthrough }, (args, hooks) =>
     runOpened(bin, args, hooks, target, catalog, texts, options.permission),
@@ -309,8 +309,8 @@ async function main(): Promise<void> {
       const profile = await soloProfile(parsed.profile ?? result.profile, result.options.passthrough, language.texts);
       const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
-      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough, { profile: options.profile?.name });
       const target = { context: contextNew, persona: personaNew };
+      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough, { profile: options.profile?.name }, Boolean(contextNew || personaNew));
       // No reading copies from the menu: offering them is the user's decision.
       const guard = creatorGuard(target, catalog, bin, language.texts, options.permission);
       const unguarded = guard ? undefined : soloSession(options.persona, options.lang);

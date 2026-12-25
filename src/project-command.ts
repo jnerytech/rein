@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { LocalizedError, RefusedError } from './errors.js';
 import { reinConfigDir } from './locations.js';
 import { printOut, terminalWidth } from './terminal.js';
-import { inWorkTree, isStorageMode, isBoardMode, isSpecsMode, readBoardMode, readSpecsMode, REIN_DIR } from './storage.js';
+import { inWorkTree, ignoreState, isStorageMode, isBoardMode, isSpecsMode, readBoardMode, readSpecsMode, REIN_DIR } from './storage.js';
+import { installedHere } from './memory/install.js';
 import { worktreesLine, type WorktreesOptions, setWorktrees } from './project-worktrees.js';
 import {
   specsTracked,
@@ -116,11 +117,13 @@ export function runProject(
   const { root } = projectStorage(cwd, env, t);
   // Before anything moves: the two cannot both be had.
   if (mode === 'external' && specs === 'tracked') throw new RefusedError(`${t.specsNeedRepo} ${t.nothingChanged}`);
+  const seen = ignoreState(root);
   if (mode !== undefined) {
     for (const line of setStorage(root, mode, { ...opts, gitignore, env })) out(line);
   } else if (gitignore !== undefined) {
     for (const line of setGitignore(root, gitignore, { env, texts: t })) out(line);
   }
+  if (ignoreState(root) !== seen && installedHere(root, env)) out(t.memoryMoves);
   if (specs !== undefined) for (const line of setSpecsMode(root, specs, { ...opts, env })) out(line);
   if (board !== undefined) for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
 }

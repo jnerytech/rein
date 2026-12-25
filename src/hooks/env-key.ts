@@ -139,8 +139,10 @@ function open(file: string): Opened {
   }
 }
 
-/** The same flags as `GIT_NO_PROGRAMS` in src/locations.ts (this file imports only `node:`): no file-system monitor, no submodule stepped into on its own. */
-const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false'];
+/** The same flags as `GIT_NO_PROGRAMS` in src/locations.ts (this file imports only `node:`): no file-system monitor, no submodule stepped into on its own, no signature handed to a program. */
+const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'log.showSignature=false', '-c', 'merge.verifySignatures=false'];
+/** `GIT_NO_FETCH` of src/locations.ts, repeated here: nothing is fetched, as a partial clone would, running a program its config names. */
+const GIT_NO_FETCH = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' };
 
 /** The platform this process really runs on, read from `node:path` as `OS_PLATFORM` in src/locations.ts is: a test may fake `process.platform`, but PATH is split and resolved by the real OS. */
 const OS_PLATFORM: NodeJS.Platform = delimiter === ';' ? 'win32' : 'linux';
@@ -202,7 +204,7 @@ function gitProblem(file: string, env: NodeJS.ProcessEnv): string | undefined {
   const git = gitProgram(clean);
   if (git === undefined) return unknown;
   const ask = (...args: string[]) => {
-    const run = spawnSync(git, [...GIT_NO_PROGRAMS, '-C', dir, ...args], { encoding: 'utf8', env: clean, timeout: GIT_TIMEOUT_MS });
+    const run = spawnSync(git, [...GIT_NO_PROGRAMS, '-C', dir, ...args], { encoding: 'utf8', env: { ...clean, ...GIT_NO_FETCH }, timeout: GIT_TIMEOUT_MS });
     return { status: run.status, out: run.stdout ?? '' };
   };
   const tracked = `${file} is now tracked by git, so no key is given.`;

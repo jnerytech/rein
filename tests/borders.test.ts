@@ -236,6 +236,7 @@ function constant(file: string, constantName: string): string {
 const COPIES: { copy: [string, string]; original: [string, string]; as?: (original: string) => string }[] = [
   { copy: ['hooks/env-key.ts', 'GIT_REPOSITORY_ENV'], original: ['locations.ts', 'GIT_REPOSITORY_ENV'] },
   { copy: ['hooks/env-key.ts', 'GIT_NO_PROGRAMS'], original: ['locations.ts', 'GIT_NO_PROGRAMS'] },
+  { copy: ['hooks/env-key.ts', 'GIT_NO_FETCH'], original: ['locations.ts', 'GIT_NO_FETCH'] },
   { copy: ['hooks/env-key.ts', 'MAX_BYTES'], original: ['dotenv-file.ts', 'MAX_DOTENV_BYTES'] },
   { copy: ['hooks/quota-guard.ts', 'LEVELS'], original: ['shared/quota.ts', 'LEVELS'] },
   { copy: ['hooks/quota-guard.ts', 'MEMBER'], original: ['shared/hub-status.ts', 'MEMBER_NAME'] },

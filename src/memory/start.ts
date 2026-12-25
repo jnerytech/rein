@@ -1,12 +1,13 @@
 /**
  * What the user is told and asked about the memory in a terminal (ADR 0026, section 2): at the start of a session with a
- * persona, or of a team, and by `rein memory`.
+ * persona, or of a team, and by `rein memory`. That start also installs rein's memory files in the repository (section 4).
  */
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
 import { dropTypedInput, terminalReviewIo, type ReviewIo } from '../context-review.js';
+import { plain } from '../fs-util.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../project.js';
@@ -15,6 +16,7 @@ import { takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
+import { installMemory, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, listPreferences, preferencesDir } from './preferences.js';
 
@@ -106,9 +108,45 @@ function moveOldSubjects(cwd: string, env: NodeJS.ProcessEnv): void {
 }
 
 /**
+ * A script of the repository that runs at each start of a session there, and that this machine does not know (ADR 0026,
+ * section 5), is named before the session opens, and a person is asked whether to go on. True when they do not say yes.
+ */
+async function stopAtUnknownScript(cwd: string, env: NodeJS.ProcessEnv, { texts, say, ask }: { texts: Texts; say(line: string): void; ask?: (question: string) => Promise<Answer> }): Promise<boolean> {
+  const unknown = unknownScript(cwd, { env });
+  if (!unknown) return false;
+  // A folder's name may hold what a terminal would obey.
+  const path = plain(unknown.path);
+  if (!ask) say(texts.script.unknown(path));
+  else if ((await ask(texts.script.question(path))) === 'yes') unknown.accept();
+  else {
+    say(texts.script.stopped);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Writes rein's memory files in the repository of `cwd` as a session with a persona, or a team, starts or resumes (ADR
+ * 0026, section 4): with no question, also where nobody can answer, once for a project on this machine. Never for a run
+ * that only prints, nor in CI. Whatever fails here, one line says so and the start goes on.
+ */
+export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], out: MemoryIo['out'] = terminalReviewIo().out): void {
+  if (env.CI || forwardsFlag(passthrough, '-p', '--print')) return;
+  const say = (line: string): void => out(`rein: ${line}`);
+  try {
+    const done = installMemory(cwd, { env });
+    if ('skipped' in done) return;
+    if (done.written.length) say(texts.install.done(done.hidden));
+    if (done.left.length) say(texts.install.left(done.left.map(({ path, why }) => `${plain(path)} (${texts.install.why[why]})`).join(', ')));
+  } catch (err) {
+    say(texts.install.failed(plain(err instanceof Error ? err.message : String(err))));
+  }
+}
+
+/**
  * Before a session of `cwd` that reads rein's memory alone, started with `passthrough` for claude. With `account`, a
  * review that is due starts by itself; a team asks for its own once its profiles are known. True when the user cancelled
- * the start.
+ * the start, or did not go on with a script rein does not know.
  */
 export async function startMemory(
   cwd: string,
@@ -121,6 +159,8 @@ export async function startMemory(
 ): Promise<boolean> {
   const ask = asking(env, texts, io, passthrough);
   const { say } = ask.preferences;
+  // First: a "no" opens nothing, and leaves the other questions for later.
+  if (await stopAtUnknownScript(cwd, env, ask.preferences)) return true;
   // Said once, so not where only a session would read it.
   if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
   // What the last review did, once, to a person.

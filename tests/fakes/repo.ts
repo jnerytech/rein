@@ -1,4 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { realGit } from '../../src/team/worktree.js';
 import { tmpDir } from './tmp.js';
@@ -41,7 +42,32 @@ export function command(args: readonly string[]): readonly string[] {
 
 /** `git <args>` in `cwd`, its output trimmed; a failure fails the test. */
 export function sh(cwd: string, ...args: string[]): string {
-  const result = git(cwd, args);
+  // A test's setup clones and adds submodules from folders: it may fetch.
+  const result = git(cwd, args, undefined, { fetch: true });
   if (!result.ok) throw new Error(`git ${args.join(' ')} in ${cwd}: ${result.err}`);
   return result.out.trim();
 }
+
+/** Gives `HEAD`'s commit a signature, which `git log` hands to `gpg.program` where the repository says to show it. */
+export function signHead(dir: string): void {
+  const signed = sh(dir, 'cat-file', 'commit', 'HEAD').replace('\n\n', '\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n');
+  const commit = execFileSync('git', ['-C', dir, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: `${signed}\n`, encoding: 'utf8' }).trim();
+  sh(dir, 'update-ref', 'HEAD', commit);
+}
+
+/**
+ * Makes `dir` a partial clone by its own config, as a folder that arrives with its `.git` may: what is missing would
+ * be fetched through `program`, which it names.
+ */
+export function partialBy(dir: string, program: string): void {
+  for (const [key, value] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'origin'], ['remote.origin.promisor', 'true'], ['remote.origin.url', 'ssh://host.invalid/shop.git'], ['core.sshCommand', program]] as const) {
+    sh(dir, 'config', key, value);
+  }
+}
+
+/** Takes the object `name` out of the repository `dir`, where it is a loose one. */
+export function loseObject(dir: string, name: string): void {
+  const hash = sh(dir, 'rev-parse', name);
+  rmSync(join(dir, '.git', 'objects', hash.slice(0, 2), hash.slice(2)), { force: true });
+}
+

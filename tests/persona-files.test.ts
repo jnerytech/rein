@@ -46,6 +46,10 @@ function refused(cwd: string, env: NodeJS.ProcessEnv): string[] {
   return folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 }
 
+/** The rules for single files, after the folders: the memory's private script and what the user accepted to run. */
+const memoryFiles = (cwd: string, env: NodeJS.ProcessEnv): string[] =>
+  ['rein-memory.mjs', 'memory-scripts.json'].flatMap((name) => inConfig(cwd, env, [name]).slice(1).map((file) => `Edit(${absoluteRulePath(file)})`));
+
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
@@ -81,7 +85,8 @@ describe('the persona and context files in a single session', () => {
     const args = prepare(catalog, options, { cwd: t.cwd, env: t.env, ...(solo ? { solo } : {}) });
     const { permissions } = JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions: typeof own };
     const allow = [...own.allow, ...(solo?.permissions.allow ?? [])];
-    expect(permissions).toEqual({ ...own, allow, deny: [...own.deny, ...(persona === 'persona-creator' ? preferencesOnly(t.cwd, t.env) : refused(t.cwd, t.env))] });
+    const folders = persona === 'persona-creator' ? preferencesOnly(t.cwd, t.env) : refused(t.cwd, t.env);
+    expect(permissions).toEqual({ ...own, allow, deny: [...own.deny, ...folders, ...memoryFiles(t.cwd, t.env)] });
   });
 });
 
@@ -111,5 +116,14 @@ describe('personaSettings', () => {
     const { cwd } = sandbox();
     const rules = personaSettings('developer', cwd, { XDG_CONFIG_HOME: 'C:\\Users\\Me\\cfg' })!.permissions.deny;
     expect(rules).toContain('Edit(//c/Users/Me/cfg/rein/personas/**)');
+  });
+
+  it("keeps the file tools off the memory's private script and what the user accepted, in every project", () => {
+    const { cwd } = sandbox();
+    const rules = personaSettings('developer', cwd, { XDG_CONFIG_HOME: 'C:\\Users\\Me\\cfg' }).permissions.deny;
+    for (const file of ['rein-memory.mjs', 'memory-scripts.json']) {
+      expect(rules).toContain(`Edit(//c/Users/Me/cfg/rein/projects/*/${file})`);
+      expect(rules.filter((rule) => rule.endsWith(`/${file})`))).toHaveLength(2);
+    }
   });
 });

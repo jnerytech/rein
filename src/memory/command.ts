@@ -1,20 +1,25 @@
 /**
  * `rein memory` (ADR 0026): asks the user about the preferences that wait (section 2), says how the project's memory is,
- * runs a review now or as by itself, and takes one back.
+ * runs a review now or as by itself, takes one back, and puts rein's files in the repository or takes them out (section 4).
  */
 import { join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
+import { plain } from '../fs-util.js';
+import { git } from '../locations.js';
+import { MENU_TEXTS } from '../menu-texts.js';
 import { factRoot, listFacts, NOTES_PROBLEMS, notesProblem, UNSOURCED } from '../notes.js';
 import { lookupProject, notesFolder } from '../project.js';
+import { REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { countUndone, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
+import { installMemory, type Left, type MemorySkip, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
 import type { Reviewer } from './review.js';
 import { listReviews, undoReview } from './undo.js';
 
-const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>]]';
+const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>] | install [--all-projects] | uninstall [--all-projects]]';
 
 /** What a review needs from who runs the command: the lock, and the account and profile to ask as. */
 export interface ReviewPorts {
@@ -74,6 +79,51 @@ function undo(named: string | undefined, { cwd, env }: Context): string {
   return `Review ${done.id} taken back: ${counted(done.restored.length, 'file')} restored.${kept}`;
 }
 
+/** Why `rein memory install` writes nothing; the other reasons are only those of an installation by itself. */
+const NOT_INSTALLED: Partial<Record<MemorySkip, string>> = {
+  'not-git': 'this folder is in no git repository',
+  'user-folder': "the .claude folder here is your own, for every project",
+  external: "this project keeps rein's files outside the repository",
+};
+
+const leftLines = (left: readonly Left[]): string[] => left.map(({ path, why }) => `- ${plain(path)}: ${MENU_TEXTS.en.memory.install.why[why]}.`);
+
+function install({ cwd, env }: Context): string {
+  const done = installMemory(cwd, { env, asked: true });
+  if ('skipped' in done) throw new RefusedError(`rein installs nothing here: ${NOT_INSTALLED[done.skipped]}.`);
+  const { hidden, written, left } = done;
+  const wrote = written.length
+    ? `rein wrote ${written.join(', ')}. ${hidden ? 'git does not see them.' : 'Nothing is committed.'}`
+    : left.length
+      ? 'rein wrote nothing.'
+      : "rein's memory is in this repository already.";
+  return [wrote, ...(left.length ? ['Left as they are:', ...leftLines(left)] : [])].join('\n');
+}
+
+function uninstall({ cwd, env }: Context): string {
+  const { removed, left } = uninstallMemory(cwd, { env });
+  const { root } = lookupProject(cwd, env);
+  const facts = `${REIN_DIR}/memory`;
+  return [
+    removed.length ? `rein removed ${removed.join(', ')}.` : "There was nothing of rein's to remove.",
+    ...(left.length ? ['Left as they are:', ...leftLines(left)] : []),
+    'rein does not install it here again by itself; `rein memory install` does.',
+    // Never run by rein: it changes what the user commits.
+    ...(git(root, 'ls-files', '--', facts) ? [`The facts stay on the disk, and git tracks some: to take them out of git, run git rm -r --cached ${facts}.`] : []),
+  ].join('\n');
+}
+
+/** `rein memory install` and `uninstall`, for this project or, with `--all-projects`, whether rein installs by itself at all. */
+function inRepository(command: 'install' | 'uninstall', flags: readonly string[], context: Context): string {
+  if (!flags.length) return command === 'install' ? install(context) : uninstall(context);
+  if (flags.length > 1 || flags[0] !== '--all-projects') throw new UsageError(USAGE);
+  const on = command === 'install';
+  setMemoryEverywhere(on, context.env);
+  return on
+    ? 'rein installs its memory by itself again, at the first start in a project.'
+    : 'rein installs its memory in no repository by itself. Those that have it keep it: run `rein memory uninstall` in each.';
+}
+
 async function review(flags: readonly string[], context: Context, ports: ReviewPorts): Promise<string> {
   const { cwd, env, now } = context;
   const everywhere = flags.includes('--all-projects');
@@ -116,6 +166,7 @@ export function runMemory(argv: readonly string[], cwd: string = process.cwd(), 
   const [command, ...rest] = argv;
   if (command === 'status' && !rest.length) return status({ cwd, env, now });
   if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return undo(rest[0], { cwd, env, now });
+  if (command === 'install' || command === 'uninstall') return inRepository(command, rest, { cwd, env, now });
   throw new UsageError(USAGE);
 }
 

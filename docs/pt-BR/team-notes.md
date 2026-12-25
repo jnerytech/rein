@@ -9,6 +9,7 @@
 - [De onde vem uma nota, e quando ela é para conferir](#de-onde-vem-uma-nota-e-quando-ela-é-para-conferir)
 - [Uma só memória, e as suas preferências](#uma-só-memória-e-as-suas-preferências)
 - [Os fatos e a revisão](#os-fatos-e-a-revisão)
+- [Os arquivos da memória no seu repositório](#os-arquivos-da-memória-no-seu-repositório)
 - [Quem pode escrever e apagar o quê](#quem-pode-escrever-e-apagar-o-quê)
 - [O que uma sessão lê](#o-que-uma-sessão-lê)
 - [Uma sessão sem equipe](#uma-sessão-sem-equipe)
@@ -231,6 +232,62 @@ máquina. O rein escreve esses arquivos e nunca faz commit nem push deles. Leia 
 `.rein/memory/` nos pull requests: quem pode fazer push ali pode pôr texto na frente de toda sessão que o aceitar. O
 `INDEX.md` lista os fatos para quem não tem o rein, aceitos aqui ou não. Com os arquivos do rein fora do repositório, o
 git não vê nada disso.
+
+## Os arquivos da memória no seu repositório
+
+Na primeira vez que uma sessão com persona, ou uma equipe, começa ou é retomada num repositório git, o rein escreve ali
+alguns arquivos da memória dele. Ele não pergunta nada, mesmo onde ninguém pode responder, e avisa numa linha com o
+comando que desfaz. Faz isso uma vez para cada projeto numa máquina. O rein só escreve arquivos: nunca os põe no stage,
+nem faz commit ou push.
+
+Os arquivos servem para o `claude` aberto sem o rein. As sessões do próprio rein recebem o mesmo pelo rein e não
+precisam de nenhum deles.
+
+| | `.rein/` escondida do git (o padrão) | `.rein/` vista pelo git |
+| --- | --- | --- |
+| Duas skills, `remember` e `memory-review` | `.claude/skills/` | `.claude/skills/` |
+| Um pequeno script que carrega os fatos no início | pasta privada do rein | `.claude/hooks/rein-memory.mjs` |
+| A entrada `SessionStart` dele | `.claude/settings.local.json` | `.claude/settings.json` |
+| O que o `git status` mostra | Nada: o rein põe os arquivos dele em `.git/info/exclude` | Os arquivos, para você fazer o commit |
+
+Ou seja, nada do rein entra num repositório a menos que você tenha escolhido mostrar a `.rein/` com
+[`rein project store --no-gitignore`](project-files.md#compartilhando-o-rein-pelo-git). Depois de mudar essa escolha, rode
+`rein memory install` para levar os arquivos ao lugar certo.
+
+Com o rein instalado, o script pede ao rein os fatos que você aceitou nesta máquina. Sem o rein, ele imprime o índice
+dos fatos que está no commit, como informação. Numa sessão que o rein abriu ele não imprime nada. Ele precisa do Node:
+numa máquina sem Node aparece um erro de hook e a sessão segue.
+
+**Numa subpasta** do projeto, um `claude` aberto sem o rein não carrega o índice: ali o Claude Code não lê as
+configurações da raiz do projeto. Abra-o na raiz do projeto.
+
+**O script é conferido a cada início.** Quando `.claude/hooks/rein-memory.mjs` não é uma versão que o rein escreveu,
+como depois de um pull que o mudou, o rein diz o nome dele antes de abrir uma sessão com persona ou uma equipe, e
+pergunta no seu terminal se deve continuar. `y` continua, e o rein não pergunta de novo sobre aquele texto nesta máquina;
+qualquer outra resposta não inicia nada. Onde ninguém pode responder, uma linha avisa e a sessão abre. Uma versão nova
+do próprio rein não pergunta nada. Quem pode fazer push no repositório pode mudar o script, como qualquer hook de um
+projeto, então revise `.claude/` e `.rein/memory/` nos pull requests, com `CODEOWNERS`, por exemplo.
+
+**O que é seu fica.** O rein só escreve um arquivo que não existe, ou que é uma versão que o próprio rein escreveu. Um
+arquivo seu com o mesmo nome, um link, um `settings.local.json` rastreado pelo git ou um arquivo de configurações que
+não é um JSON válido fica como está, e uma linha diz qual é. Num arquivo de configurações o rein acrescenta a entrada
+dele e mantém as suas configurações e os seus hooks. Se a instalação falhar, uma linha avisa e o início continua.
+
+**Nada é instalado** por `rein --plain`, `-p`, `--print-cmd`, uma sessão guiada que escreve contexto ou personas, uma
+execução em CI, uma pasta sem git, um projeto que
+[guarda os arquivos do rein fora do repositório](project-files.md#escolhendo-o-modo), ou onde a `.claude/` é a sua
+própria: a sua pasta pessoal sob git, ou a sua pasta do Claude Code.
+
+```sh
+rein memory uninstall                  # tira os arquivos deste projeto, e os mantém fora
+rein memory install                    # escreve os arquivos de novo
+rein memory uninstall --all-projects   # não instala sozinho em nenhum repositório; os que já têm os arquivos os mantêm
+rein memory install --all-projects     # volta a instalar sozinho
+```
+
+Os fatos continuam no disco depois do `uninstall`. Quando o git rastreia algum, ele mostra o comando `git rm --cached`
+e não o executa. O rein não traz de volta o que sumiu: arquivos apagados à mão, pelo `git clean` ou num branch que não
+os tem continuam apagados, e num clone novo o rein não instala nada se alguém removeu o script dele num commit.
 
 ## Quem pode escrever e apagar o quê
 

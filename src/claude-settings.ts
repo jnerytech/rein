@@ -8,6 +8,7 @@ import { realpathSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
+import { ACCEPTED_SCRIPTS, SCRIPT_NAME } from './memory/install.js';
 import { lookupProject, notesFolder } from './project.js';
 
 export const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
@@ -225,7 +226,10 @@ export function personaSettings(persona: string | undefined, cwd: string, env: N
   const creator = persona === CREATOR;
   const roots = creator ? [] : [...new Set([...projectRoots(cwd), contextRoot(cwd)])];
   const memory = [notesFolder({ cwd, options: {} }, env), ...[...new Set([...projectRoots(cwd), contextRoot(cwd)])].map((root) => join(root, '.rein', 'memory'))];
-  const folders = [...new Set([...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(reinConfigDir(env), key, creator ? ['preferences', 'review'] : undefined), ...memory])];
+  const config = reinConfigDir(env);
+  const folders = [...new Set([...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(config, key, creator ? ['preferences', 'review'] : undefined), ...memory])];
+  // The private script runs at each start of a session, and beside it is what the user accepted to run (ADR 0026, section 5).
+  const files = [SCRIPT_NAME, ACCEPTED_SCRIPTS].flatMap((name) => [`${config}/projects/*/${name}`, `${config}/projects/${key}/${name}`]);
   // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-  return { permissions: { deny: folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`) } };
+  return { permissions: { deny: [...folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`), ...files.map((file) => `Edit(${absoluteRulePath(file)})`)] } };
 }

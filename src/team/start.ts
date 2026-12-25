@@ -15,6 +15,7 @@ import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { teamReview } from './review.js';
+import { hasUncommittedWork } from '../memory/install.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
@@ -51,11 +52,10 @@ function warnNoWorktrees(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, po
   ports.out.warn(`rein: ${why} ${texts.place.shared(run.cwd)}`);
 }
 
-/** Says once that uncommitted work of the main checkout is not in the members' worktrees. */
+/** Says once that uncommitted work of the main checkout is not in the members' worktrees; rein's own files are none. */
 function warnUncommitted(run: TeamRun, ports: TeamPorts): void {
   if (!missingWorktrees(run, run.members).length) return;
-  const status = ports.git(run.cwd, ['status', '--porcelain']);
-  if (status.ok && status.out.trim()) ports.out.warn(`rein: uncommitted changes in ${run.cwd} are not in members' worktrees`);
+  if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.warn(`rein: uncommitted changes in ${run.cwd} are not in members' worktrees`);
 }
 
 export function printMembers(run: TeamRun, ports: TeamPorts = realPorts()): void {

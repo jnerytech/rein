@@ -159,8 +159,8 @@ describe("the team's notes in a session", () => {
       };
       return {
         hooks: settings.hooks.SessionStart.flatMap((entry) => entry.hooks).filter((hook) => JSON.stringify(hook).includes('notes-index')),
-        allow: (settings.permissions?.allow ?? []).filter((rule) => rule.includes('memory')),
-        deny: (settings.permissions?.deny ?? []).filter((rule) => rule.includes('memory')),
+        allow: (settings.permissions?.allow ?? []).filter((rule) => rule.includes('/memory/**')),
+        deny: (settings.permissions?.deny ?? []).filter((rule) => rule.includes('/memory/**')),
         prompt: systemPrompt(argv)!,
       };
     };

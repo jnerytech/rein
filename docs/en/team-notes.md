@@ -9,6 +9,7 @@
 - [Where a note comes from, and when it is to check](#where-a-note-comes-from-and-when-it-is-to-check)
 - [One memory, and your preferences](#one-memory-and-your-preferences)
 - [Facts and their review](#facts-and-their-review)
+- [The memory files in your repository](#the-memory-files-in-your-repository)
 - [Who may write and delete what](#who-may-write-and-delete-what)
 - [What a session reads](#what-a-session-reads)
 - [A session without a team](#a-session-without-a-team)
@@ -225,6 +226,59 @@ Where the project [lets git see `.rein/`](project-files.md#sharing-rein-through-
 rein writes these files and never commits or pushes them. Read them before you commit, and review `.rein/memory/` in
 pull requests: who can push there can put text in front of every session that accepts it. `INDEX.md` lists the facts for
 who has no rein, whether accepted here or not. With rein's files outside the repository, git sees none of this.
+
+## The memory files in your repository
+
+The first time a session with a persona, or a team, starts or resumes in a git repository, rein writes a few files of its
+memory there. It asks nothing, also where nobody can answer, and says so in one line with the command that undoes it. It
+does this once for each project on a machine. rein only writes files: it never stages, commits or pushes them.
+
+The files are for `claude` opened without rein. rein's own sessions have the same from rein and need none of them.
+
+| | `.rein/` hidden from git (the default) | `.rein/` seen by git |
+| --- | --- | --- |
+| Two skills, `remember` and `memory-review` | `.claude/skills/` | `.claude/skills/` |
+| A small script that loads the facts at a start | rein's private folder | `.claude/hooks/rein-memory.mjs` |
+| Its `SessionStart` entry | `.claude/settings.local.json` | `.claude/settings.json` |
+| What `git status` shows | Nothing: rein names its files in `.git/info/exclude` | The files, for you to commit |
+
+So nothing of rein's enters a repository unless you chose to show `.rein/` with
+[`rein project store --no-gitignore`](project-files.md#sharing-rein-through-git). After you change that choice, run
+`rein memory install` to move the files to where they then belong.
+
+With rein installed, the script asks rein for the facts you accepted on this machine. Without rein, it prints the
+committed index of the facts as information. In a session that rein opened it prints nothing. It needs Node: a machine
+without it shows a hook error and goes on.
+
+**In a sub-folder** of the project, a `claude` opened without rein does not load the index: Claude Code does not read the
+settings of the project's root there. Open it at the root of the project.
+
+**The script is checked at each start.** When `.claude/hooks/rein-memory.mjs` is not a version rein wrote, as after a
+pull that changed it, rein names it before a session with a persona or a team opens, and asks in your terminal whether to
+go on. `y` goes on, and rein does not ask about that text again on this machine; anything else starts nothing. Where
+nobody can answer, one line says so and the session opens. A new version of rein's own asks nothing. Whoever can push to
+the repository can change the script, as any hook of a project, so review `.claude/` and `.rein/memory/` in pull requests,
+with `CODEOWNERS` for example.
+
+**What is yours stays.** rein writes only a file that is not there, or that is a version rein wrote. A file of yours with
+the same name, a link, a tracked `settings.local.json` or a settings file that is not valid JSON stays as it is, and one
+line names it. In a settings file rein adds its one entry and keeps your settings and hooks. If the installation fails,
+one line says so and the start goes on.
+
+**Nothing is installed** by `rein --plain`, `-p`, `--print-cmd`, a guided session that writes context or personas, a run
+in CI, a folder with no git, a project that [keeps rein's files outside the repository](project-files.md#choosing-the-mode),
+or where `.claude/` is your own: a home folder under git, or your Claude Code folder.
+
+```sh
+rein memory uninstall                  # take the files out of this project, and keep them out
+rein memory install                    # write them again
+rein memory uninstall --all-projects   # install by itself in no repository; those that have the files keep them
+rein memory install --all-projects     # install by itself again
+```
+
+The facts stay on the disk after `uninstall`. When git tracks some, it prints the `git rm --cached` command and does not
+run it. rein does not bring back what is gone: files deleted by hand, by `git clean` or on a branch without them stay
+deleted, and in a new clone rein installs nothing when somebody removed its script in a commit.
 
 ## Who may write and delete what
 

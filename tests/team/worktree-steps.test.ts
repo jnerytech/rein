@@ -20,7 +20,8 @@ import { stubHome } from '../fakes/machine.js';
 import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { GIT_ENV, git, sh, worktrees } from '../fakes/repo.js';
+import { GIT_ENV, git, sh, worktrees, write } from '../fakes/repo.js';
+import { installMemory } from '../../src/memory/install.js';
 
 // ADR 0005, step 3: worktrees switched on in start, add, resume and refresh. Real git, in temporary
 // repositories; the host, Claude Code and the run records are fakes.
@@ -190,6 +191,17 @@ describe('start', () => {
     writeFileSync(join(g.repo, 'a.txt'), 'changed');
     start(g, teamFromPersonas(['developer', 'developer']));
     expect(g.ports.warnings.filter((w) => w.includes('uncommitted'))).toEqual([`rein: uncommitted changes in ${g.repo} are not in members' worktrees`]);
+  });
+
+  it("does not warn about rein's own files in a project that shows .rein/ to git", () => {
+    const f = fixture();
+    write(join(f.repo, '.rein', '.gitignore'), '# mine\n');
+    sh(f.repo, 'add', '.rein');
+    sh(f.repo, 'commit', '-q', '-m', 'show');
+    installMemory(f.repo, { env: f.env });
+    expect(sh(f.repo, 'status', '--porcelain')).toContain('.claude/');
+    start(f, teamFromPersonas(['developer']));
+    expect(f.ports.warnings.filter((w) => w.includes('uncommitted'))).toEqual([]);
   });
 
   it('a start that fails at its second session leaves no worktree, no branch and no record', () => {

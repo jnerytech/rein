@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, s
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installMemory, memorySource, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
-import { lookupProject, projectKeyDir } from '../../src/project.js';
+import { lookupProject, projectKeyDir, withProjectLock } from '../../src/project.js';
 import { writeStorage } from '../../src/storage.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';
@@ -381,3 +381,39 @@ describe('the versions rein shipped', () => {
     });
   });
 });
+
+describe("the user's own .claude folder", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['a home folder under git', (root: string, env: NodeJS.ProcessEnv) => (vi.stubEnv('HOME', root), vi.stubEnv('USERPROFILE', root), env)],
+    ["a project whose .claude is Claude Code's folder", (root: string, env: NodeJS.ProcessEnv) => ({ ...env, CLAUDE_CONFIG_DIR: join(root, '.claude') })],
+  ])('gets nothing: %s', (_, make) => {
+    const t = sandbox();
+    const env = make(t.root, t.env);
+    for (const asked of [false, true]) expect(installMemory(t.root, { env, asked })).toEqual({ skipped: 'user-folder' });
+    expect(t.has('.claude')).toBe(false);
+  });
+});
+
+describe('an entry whose path leaves the private folders', () => {
+  it.each(['..', '../../elsewhere'])("is not taken for rein's: projects/%s", (way) => {
+    const t = sandbox();
+    const script = `${join(t.env.XDG_CONFIG_HOME!, 'rein', 'projects')}/${way}/rein-memory.mjs`;
+    write(join(t.root, LOCAL), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node', args: [script] }] }] } }));
+    expect(t.install()).toMatchObject({ left: [{ path: LOCAL, why: 'changed' }] });
+    t.uninstall();
+    expect(scripts(t.json(LOCAL))).toEqual([`node ${script}`]);
+  });
+});
+
+describe('two at once', () => {
+  it("takes nothing out while another session holds the project's lock", () => {
+    const t = sandbox();
+    t.install();
+    const { key } = lookupProject(t.root, t.env);
+    expect(() => withProjectLock(key, t.env, () => t.uninstall())).toThrow(/store\.lock/);
+    expect(t.has(LOCAL)).toBe(true);
+  });
+});
+
