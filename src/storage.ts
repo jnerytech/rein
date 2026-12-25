@@ -185,7 +185,8 @@ export function gitWouldSee(root: string, file: string, gitignore: boolean | und
   // A tracked file shows whatever a rule says, deleted ones too.
   if (git(root, '--literal-pathspecs', 'ls-files', '--', path)) return true;
   const ours = ignoreFileOf(root);
-  if (gitignore === false && ours === 'rein') return true;
+  // rein's file goes. A rule of another's that names the folder still hides it: one inside the folder does not answer for it.
+  if (gitignore === false && ours === 'rein') return !git(root, 'check-ignore', '--', REIN_DIR);
   if (ours === 'none' && (gitignore ?? !tracking)) return false;
   return !git(root, 'check-ignore', '--', path);
 }

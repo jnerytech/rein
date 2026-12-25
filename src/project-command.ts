@@ -1,8 +1,10 @@
 /** `rein project store`: what it shows of a project's files and teams, and the arguments it takes (ADR 0007, section 6). */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Ask } from './project-connection.js';
 import { insideSession } from './connection.js';
 import { LocalizedError, RefusedError } from './errors.js';
+import type { MenuTexts } from './menu-texts.js';
 import { reinConfigDir } from './locations.js';
 import { printOut, terminalWidth } from './terminal.js';
 import { inWorkTree, ignoreState, isStorageMode, isBoardMode, isSpecsMode, readBoardMode, readSpecsMode, REIN_DIR } from './storage.js';
@@ -69,8 +71,8 @@ export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env,
 export function runProject(
   argv: string[],
   opts: Pick<StorageOptions, 'activeRuns' | 'activeMembers' | 'texts'> & Pick<WorktreesOptions, 'place' | 'platform' | 'machine'> & {
-    /** A yes to a question of this terminal; left out with nobody to ask. */
-    ask?: (question: string) => boolean;
+    /** How to ask at this terminal, with the answers of its language; left out with nobody to ask. */
+    terminal?: { ask: Ask; words: Pick<MenuTexts['connection'], 'answerHint' | 'yesAnswers'> };
   },
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
@@ -127,9 +129,11 @@ export function runProject(
   if (mode !== undefined) {
     const switching = { ...opts, gitignore, env };
     // Private context that git would see moves only on a person's yes to its names, never one from inside a session.
-    const exposed = opts.ask && !insideSession(env) ? planStorage(root, mode, switching).exposed : [];
+    const terminal = insideSession(env) ? undefined : opts.terminal;
+    const exposed = terminal ? planStorage(root, mode, switching).exposed : [];
     const files = exposed.map((move) => `  ${shown(root, move.from)} -> ${shown(root, move.to)}${personalNote(move, t)}`).join('\n');
-    const share = exposed.length && opts.ask?.(t.shareContext(files)) ? exposed.map((move) => move.from) : [];
+    const yes = exposed.length > 0 && terminal?.ask(t.shareContext(files), terminal.words.answerHint, terminal.words.yesAnswers);
+    const share = yes ? exposed.map((move) => move.from) : [];
     for (const line of setStorage(root, mode, { ...switching, share })) out(line);
   } else if (gitignore !== undefined) {
     for (const line of setGitignore(root, gitignore, { env, texts: t })) out(line);

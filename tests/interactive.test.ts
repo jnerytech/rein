@@ -729,6 +729,15 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(notes.join('\n')).toContain(mine);
     expect([config().storage, existsSync(mine), existsSync(join(cwd, '.rein', file))]).toEqual(['repo', true, false]);
 
+    // From inside a session nobody's yes is taken.
+    writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
+    process.env.CLAUDECODE = '1';
+    asked.length = 0;
+    answers = around('files', true);
+    await runInteractive(catalog, 'claude', cwd);
+    delete process.env.CLAUDECODE;
+    expect([asked.map((a) => a.message).includes(second), existsSync(mine)]).toEqual([false, true]);
+
     // Back outside, and in again with both yeses.
     writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
     answers = around('files', true, true);

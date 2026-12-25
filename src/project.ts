@@ -970,25 +970,16 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = fals
     const unfit = unfitFacts(join(reinDir, 'memory'), thisMachine(root));
     if (unfit.length) lines.push(t.unfitFacts, ...unfit.map((name) => `  ${REIN_DIR}/memory/${name}`));
     // Context written there while git saw none of it goes with the next commit, private or not.
-    const context = unseenContext(root, contextFolder(reinDir));
-    if (context.length) lines.push(t.contextNowSeen, ...context.map((file) => `  ${shown(root, file)}`));
+    const context = unseenContext(root);
+    if (context.length) lines.push(t.contextNowSeen, ...context.map((file) => `  ${shown(root, join(root, file))}`));
   } else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
   return lines;
 }
 
-/** The context files of `dir` that git does not track yet. Links are left out, not refused: nothing moves here. */
-function unseenContext(root: string, dir: string): string[] {
-  let entries;
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const names = new Set([ALL_COMPLEMENT, ...builtinPersonaNames()].map((name) => `${name}.md`));
-  return entries
-    .filter((entry) => entry.isFile() && names.has(entry.name))
-    .map((entry) => join(dir, entry.name))
-    .filter((file) => !git(root, '--literal-pathspecs', 'ls-files', '--', relative(root, file)));
+/** The context and persona files of `.rein/`, in every language, that git sees and does not track yet. */
+function unseenContext(root: string): string[] {
+  const listed = git(root, '--literal-pathspecs', 'ls-files', '-z', '--others', '--exclude-standard', '--', `${REIN_DIR}/personas`);
+  return listed.split('\0').filter((file) => file.endsWith('.md'));
 }
 
 /** Records under the project's key whether this machine chose to have git track `.rein/`, or the specs. */

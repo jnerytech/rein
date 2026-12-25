@@ -40,6 +40,7 @@ import { complementNames, interfaceDescription, personaTuning, resolveVariant, t
 import { matchLang } from './lang.js';
 import { RefusedError } from './errors.js';
 import { readBoardMode } from './storage.js';
+import { insideSession } from './connection.js';
 import { isProject, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import { contextTarget, openProject, personaContextLines } from './context-command.js';
 import { setWorktrees, worktreesChoice, worktreesLine } from './project-worktrees.js';
@@ -382,7 +383,7 @@ async function changeFiles(state: SettingsState, t: MenuTexts): Promise<void> {
   );
   if (yes === BACK || !yes) return;
   let share: string[] = [];
-  if (exposed.length > 0) {
+  if (exposed.length > 0 && !insideSession(process.env)) {
     // A second yes, of its own: the lines above name the files, and a commit would publish them.
     const also = await askStep(confirm({ message: t.settings.shareContext, initialValue: false, active: t.yes, inactive: t.no }), t);
     if (also === BACK) return;

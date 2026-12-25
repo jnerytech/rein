@@ -1592,7 +1592,7 @@ describe('setStorage', () => {
     // A tracked clone this machine chose nothing for: the switch out moves nothing of the repository's.
     expect(set('external')).toEqual(["rein: this project's files are kept outside the repository now; there was nothing to move."]);
     expect(readFileSync(join(repoDir, 'personas', 'en', 'team.md'), 'utf8')).toBe('Shared.\n');
-    expect(set('repo')).toContain('rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store --no-gitignore.');
+    expect(set('repo')).toContain('rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it. To work in its .rein/, run rein project store --no-gitignore; your private context stays outside until you say yes to moving it (rein project store repo).');
     expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(false);
     set('repo', { gitignore: false });
     // git sees .rein/ now: the ADRs move, the context that may be private waits for a yes.
@@ -1823,8 +1823,9 @@ describe('private context where git sees .rein/', () => {
     const asked: string[] = [];
     const run = (argv: string[], answer?: boolean, env: NodeJS.ProcessEnv = box.env) => {
       const out: string[] = [];
-      const ask = answer === undefined ? undefined : (question: string) => (asked.push(question), answer);
-      runProject(['store', ...argv], { ...NO_RUNS, ask }, box.root, env, (line) => out.push(line));
+      const ask = (question: string) => (asked.push(question), answer!);
+      const terminal = answer === undefined ? undefined : { ask, words: textsFor('en').connection };
+      runProject(['store', ...argv], { ...NO_RUNS, terminal }, box.root, env, (line) => out.push(line));
       return out;
     };
     const inRepo = (name: string) => existsSync(join(box.repoDir, 'personas', 'en', `${name}.md`));
@@ -1854,6 +1855,36 @@ describe('private context where git sees .rein/', () => {
     expect(p.asked).toHaveLength(1);
     expect(p.asked[0]).toContain(`  ${p.all} -> ${join('.rein', 'personas', 'en', 'all.md')}`);
     expect([p.inRepo('all'), p.inRepo('developer'), existsSync(p.all)]).toEqual([true, true, false]);
+  });
+
+  it('takes the yes of the language it asks in', () => {
+    const p = privateSandbox();
+    p.run(['--no-gitignore']);
+    const hints: string[] = [];
+    const ask = (_question: string, hint: string, yes: readonly string[]) => (hints.push(hint), yes.includes('sim'));
+    const pt = textsFor('pt-BR');
+    runProject(['store', 'repo'], { ...NO_RUNS, texts: pt.storage, terminal: { ask, words: pt.connection } }, p.root, p.env, () => {});
+    expect([hints, p.inRepo('all')]).toEqual([['s/N'], true]);
+  });
+
+  it('names every file of the context folders the next commit takes, a persona of the user\'s too', () => {
+    const p = privateSandbox();
+    p.run(['repo']);
+    write(join(p.repoDir, 'personas', 'en', 'mine.md'), 'My rules.\n');
+    write(join(p.repoDir, 'personas', 'pt-BR', 'lead.md'), 'Minhas.\n');
+    const out = p.run(['--no-gitignore']);
+    for (const file of [['en', 'all.md'], ['en', 'mine.md'], ['pt-BR', 'lead.md']]) expect(out).toContain(`  ${join('.rein', 'personas', ...file)}`);
+  });
+
+  it('asks nothing while another rule still hides .rein/', () => {
+    const p = privateSandbox();
+    write(join(p.root, '.gitignore'), '.rein/\n');
+    p.run(['repo']);
+    p.run(['external']);
+    p.run(['repo', '--gitignore']);
+    p.run(['external']);
+    p.run(['repo', '--no-gitignore'], false);
+    expect([p.asked, p.inRepo('all')]).toEqual([[], true]);
   });
 
   /** A fact, an archived one, one with an e-mail address and one with a key, kept outside, and `.rein/` shown to git. */
@@ -2060,7 +2091,7 @@ describe('rein project store in pt-BR', () => {
     expect(lines).toContain(`rein: escrevi ${IGNORE}: o git ignora o .rein/ agora.`);
     expect(setGitignore(root, false, { env, texts })).toEqual([
       `rein: apaguei ${IGNORE}: o git rastreia o .rein/ agora.`,
-      'rein: o git vê estes arquivos de contexto agora, e o próximo commit os leva (um privado fica fora do repositório: rein context edit <all|persona> --project):',
+      texts.contextNowSeen,
       `  ${join('.rein', 'personas', 'en', 'all.md')}`,
       `  ${join('.rein', 'personas', 'en', 'developer.md')}`,
     ]);

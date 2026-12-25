@@ -284,7 +284,7 @@ async function main(): Promise<void> {
         activeMembers: activeMemberCount,
         texts: texts.storage,
         place: texts.place,
-        ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
+        ...(ask ? { terminal: { ask, words: texts.connection } } : {}),
       });
       return;
     }
