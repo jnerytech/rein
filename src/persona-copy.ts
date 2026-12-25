@@ -10,7 +10,7 @@ import { UsageError } from './errors.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR } from './context-new.js';
 import { invalidLanguage, languageName, normalizeLang } from './lang.js';
 import type { MenuTexts } from './menu-texts.js';
-import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
+import { isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { builtinPersonaDir } from './personas.js';
 import { copyLang, englishAt, personaCopyPath, prepareCopyDirs, type FinishedCopy } from './prompt-copy.js';
 
@@ -70,7 +70,7 @@ export function personaCopyPrompt(names: readonly string[], paths: readonly stri
 export function personaCopyLaunch(
   request: PersonaCopyRequest,
   texts: MenuTexts,
-  lang: string = DEFAULT_LANG,
+  lang: string,
   personas: ReadonlySet<string>,
   env: NodeJS.ProcessEnv = process.env,
 ): { options: LaunchOptions; paths: string[]; tag: string } {
