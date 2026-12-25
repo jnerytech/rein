@@ -114,7 +114,7 @@ export interface QuotaState {
 
 /** Why a wake line was not typed into a member's session, as a short word. */
 export type NotWokenReason = 'draft' | 'editor-mode' | 'dead' | 'screen' | 'unsent' | 'failed';
-const NOT_WOKEN_REASONS: readonly string[] = ['draft', 'editor-mode', 'dead', 'screen', 'unsent', 'failed'];
+const NOT_WOKEN_REASONS: ReadonlySet<string> = new Set(['draft', 'editor-mode', 'dead', 'screen', 'unsent', 'failed']);
 
 /** One member that was not woken: why, when it was first seen, for which wake, and whether the lead's pane said so. */
 export interface NotWoken {
@@ -130,7 +130,7 @@ export const notWokenNow = (state: QuotaState | undefined): [string, NotWoken][]
 
 /** What keeps the automatic resume from freeing a held team at a reset (ADR 0013, decision 6). */
 export type ResumeBlock = 'manual' | 'resumes' | 'recent' | 'wait';
-const BLOCKS: readonly string[] = ['manual', 'resumes', 'recent', 'wait'];
+const BLOCKS: ReadonlySet<string> = new Set(['manual', 'resumes', 'recent', 'wait']);
 
 /** The least time between two automatic resumes. */
 export const RESUME_GAP_MS = 30 * 60_000;
@@ -484,7 +484,7 @@ export function cleanState(input: unknown): QuotaState | undefined {
     ...(finite(input.resumes) && input.resumes >= 0 ? { resumes: Math.floor(input.resumes) } : {}),
     ...(finite(input.lastResumeAt) ? { lastResumeAt: input.lastResumeAt } : {}),
     ...notWokenOf(input.notWoken),
-    ...(typeof input.blocked === 'string' && BLOCKS.includes(input.blocked) ? { blocked: input.blocked as ResumeBlock } : {}),
+    ...(typeof input.blocked === 'string' && BLOCKS.has(input.blocked) ? { blocked: input.blocked as ResumeBlock } : {}),
   };
 }
 
@@ -496,7 +496,7 @@ function notWokenOf(input: unknown): { notWoken: Record<string, NotWoken> } | Re
   const out: Record<string, NotWoken> = {};
   for (const [name, entry] of Object.entries(input)) {
     if (!MEMBER_NAME.test(name) || !isObject(entry)) continue;
-    if (typeof entry.reason !== 'string' || !NOT_WOKEN_REASONS.includes(entry.reason) || !finite(entry.at) || !finite(entry.wakeAt)) continue;
+    if (typeof entry.reason !== 'string' || !NOT_WOKEN_REASONS.has(entry.reason) || !finite(entry.at) || !finite(entry.wakeAt)) continue;
     out[name] = { reason: entry.reason as NotWokenReason, at: entry.at, wakeAt: entry.wakeAt, ...(entry.told === true ? { told: true as const } : {}) };
   }
   return Object.keys(out).length > 0 ? { notWoken: out } : {};

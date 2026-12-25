@@ -12,7 +12,7 @@ import { W } from './format'
 const SUBMIT_AFTER_MS = 100
 
 /** Where a command typed by a person comes from: the terminal, a phone or web client, or the program that drives `claude -p`. */
-const BY_A_PERSON = ['composer', 'bridge', 'sdk']
+const BY_A_PERSON = new Set(['composer', 'bridge', 'sdk'])
 const NOT_TYPED = 'rein: /pause is for the person to type. Nothing was done.'
 
 const TEXTS = {
@@ -138,7 +138,7 @@ async function pauseSolo($: EngineInterface, typedByAPerson: boolean, option: st
 export function registerPause(on: On): void {
   on('command.run', { command: 'pause' }, async ($, e) => {
     const run = (await $.env.get('REIN_TEAM_RUN')) || undefined
-    const typedByAPerson = BY_A_PERSON.includes(e.origin.kind)
+    const typedByAPerson = BY_A_PERSON.has(e.origin.kind)
     const option = e.args.trim()
     if (!run) return pauseSolo($, typedByAPerson, option)
     if (!typedByAPerson) return { text: NOT_TYPED }
