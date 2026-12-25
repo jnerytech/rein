@@ -126,7 +126,7 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 > **Amended (2026-12-25):** research reports have a place of their own: `<root>/.rein/research/`, or
 > `projects/<key>/research/` in `external`. They follow the rules of the ignored specs (their own `.gitignore`,
 > moved by `rein project store`, kept by prune), are named `YYYY-MM-DD-<subject>.md` and have no index. The
-> researcher writes them. Not built yet.
+> researcher writes them.
 
 > **Amended (2026-12-14), while implementing step 4:**
 > - A run id is used again once its run is pruned, so an archive whose name is taken gets
