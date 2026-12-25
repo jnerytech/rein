@@ -203,8 +203,7 @@ export function projectRoots(cwd: string): string[] {
  * The user's persona folders and the old `context/` ones under rein's config folder `dir`: the user's own, every
  * project's (`*`, which Claude Code may not match in the middle of a path) and this project's by its key.
  */
-export function configDenies(dir: string, key?: string): string[] {
-  const folders = ['personas', 'context', 'preferences'];
+export function configDenies(dir: string, key?: string, folders = ['personas', 'context', 'preferences']): string[] {
   return folders.flatMap((folder) => [`${dir}/${folder}`, `${dir}/projects/*/${folder}`, ...(key ? [`${dir}/projects/${key}/${folder}`] : [])]);
 }
 
@@ -214,14 +213,15 @@ const CREATOR = 'persona-creator';
 /**
  * What keeps the file tools of the session of `persona`, started in `cwd`, off the persona and context files: they enter
  * the prompt of every later session (ADR 0017). The project's `.rein/personas` (in the checkout `cwd` is in, the main one
- * and the context root) and the user's folders under rein's config folder, the old `context/` ones too. Nothing for the
- * persona creator, whose guided sessions have a guard of their own (ADR 0015); a `personas/` folder of the project's own
- * is not one of these.
+ * and the context root) and the user's folders under rein's config folder, the old `context/` ones too, and the folder of
+ * the user's preferences (ADR 0026). The persona creator, whose guided sessions have a guard of their own (ADR 0015),
+ * is kept off the preferences alone; a `personas/` folder of the project's own is not one of these.
  */
-export function personaSettings(persona: string | undefined, cwd: string, env: NodeJS.ProcessEnv = process.env): { permissions: { deny: string[] } } | undefined {
-  if (persona === CREATOR) return undefined;
-  const roots = [...new Set([...projectRoots(cwd), contextRoot(cwd)])];
-  const folders = [...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(reinConfigDir(env), lookupProject(cwd, env).key)];
+export function personaSettings(persona: string | undefined, cwd: string, env: NodeJS.ProcessEnv = process.env): { permissions: { deny: string[] } } {
+  const { key } = lookupProject(cwd, env);
+  const creator = persona === CREATOR;
+  const roots = creator ? [] : [...new Set([...projectRoots(cwd), contextRoot(cwd)])];
+  const folders = [...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(reinConfigDir(env), key, creator ? ['preferences'] : undefined)];
   // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
   return { permissions: { deny: folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`) } };
 }

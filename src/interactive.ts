@@ -208,7 +208,7 @@ export async function openSessionProject(
   const texts = textsFor(lang);
   const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
   await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
-  await startMemory(cwd, env, texts.memory, passthrough);
+  if (await startMemory(cwd, env, texts.memory, passthrough)) throw new MenuCancelled();
 }
 
 /** How many saved sessions of the persona the Session step offers to resume. */

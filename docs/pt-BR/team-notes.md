@@ -123,9 +123,13 @@ quando você roda:
 rein memory
 ```
 
-Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam. Qualquer
-resposta que não seja sim (y) descarta a proposta. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
+Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam. `y`
+guarda a preferência e `n` a descarta. Qualquer outra coisa, como Enter ou Esc, a deixa esperando: um início pergunta de
+novo depois de 14 dias, e `rein memory` pergunta na hora. Ctrl+C também a deixa esperando, e cancela o início. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
 sessão com persona deste projeto a partir daí. Para tirar uma, apague o arquivo dela na pasta `accepted`.
+
+As ferramentas de arquivo de uma sessão são negadas nessa pasta. Um comando que ela roda num shell ainda consegue
+escrever lá, como nos arquivos das suas instruções: a regra mantém a ordem, não é um muro.
 
 ## Quem pode escrever e apagar o quê
 

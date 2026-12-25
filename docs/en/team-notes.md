@@ -122,9 +122,13 @@ its exact text**, in a question rein draws in a terminal: at the next start of a
 rein memory
 ```
 
-A session cannot say that yes, nor a run with `-p`: until you answer, one line says how many wait. Anything but yes
-discards the proposal. The accepted ones, 3,000 characters in all, come first in the prompt of every later session of
+A session cannot say that yes, nor a run with `-p`: until you answer, one line says how many wait. `y` keeps the
+preference and `n` discards it. Anything else, such as Enter or Esc, leaves it waiting: a start asks again after 14 days,
+and `rein memory` asks at once. Ctrl+C leaves it waiting too, and cancels the start. The accepted ones, 3,000 characters in all, come first in the prompt of every later session of
 the project with a persona. To remove one, delete its file in the folder `accepted`.
+
+A session's file tools are denied that folder. A command it runs in a shell can still write there, as in the files of
+your instructions: the rule keeps order, it is not a wall.
 
 ## Who may write and delete what
 

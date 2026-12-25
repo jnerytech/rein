@@ -4,9 +4,8 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
-import type { ReviewIo } from '../../src/context-review.js';
-import { listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
-import { reviewPreferences, startMemory } from '../../src/memory/start.js';
+import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
+import { type MemoryIo, reviewPreferences, startMemory } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject } from '../../src/project.js';
@@ -26,11 +25,11 @@ function project() {
   const key = lookupProject(cwd, env).key;
   const dir = preferencesDir(key, env);
   const propose = (name: string, rule: string) => savePreference(dir, 'waiting', { name, rule, source: 'the user', author: 'solo_a' });
-  /** A terminal that answers every question with `yes`, and what it was told and asked. */
-  const terminal = (yes: boolean, interactive = true) => {
+  /** A terminal that gives every question `answer`, and what it was told and asked. */
+  const terminal = (answer: Answer, interactive = true) => {
     const said: string[] = [];
     const asked: string[] = [];
-    const io: ReviewIo = { interactive, out: (line) => said.push(line), confirm: async (question) => (asked.push(question), yes) };
+    const io: MemoryIo = { interactive, out: (line) => said.push(line), ask: async (question) => (asked.push(question), answer) };
     return { io, said, asked };
   };
   const session = (persona?: string) => prepare(builtins, { persona, lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env });
@@ -52,7 +51,7 @@ describe("Claude Code's memory", () => {
 
   it('is told once, only where it has notes, and its files stay as they are', async () => {
     const p = project();
-    const t = p.terminal(false);
+    const t = p.terminal('no');
     await startMemory(p.cwd, p.env, TEXTS, [], t.io);
     expect(t.said).toEqual([]);
     const folder = claudeMemoryDir(p.cwd, p.env);
@@ -70,10 +69,10 @@ describe("Claude Code's memory", () => {
   it('is not told to a session, where no person may read it', async () => {
     const p = project();
     write(join(claudeMemoryDir(p.cwd, p.env), 'one.md'), 'one');
-    const inside = p.terminal(false);
+    const inside = p.terminal('no');
     await startMemory(p.cwd, { ...p.env, CLAUDECODE: '1' }, TEXTS, [], inside.io);
     expect(inside.said).toEqual([]);
-    const after = p.terminal(false);
+    const after = p.terminal('no');
     await startMemory(p.cwd, p.env, TEXTS, [], after.io);
     expect(after.said).toHaveLength(1);
   });
@@ -85,7 +84,7 @@ describe("a preference of the user's", () => {
     const p = project();
     p.propose('reply-short', 'Reply in a few lines.');
     expect(systemPrompt(p.session('developer'))).not.toContain('Reply in a few lines.');
-    const t = p.terminal(true);
+    const t = p.terminal('yes');
     await startMemory(p.cwd, p.env, TEXTS, [], t.io);
     expect(t.asked).toEqual([expect.stringContaining('\n  Reply in a few lines.\n')]);
     expect(names(p.dir, 'accepted')).toEqual(['reply-short']);
@@ -105,7 +104,7 @@ describe("a preference of the user's", () => {
   ] as const)('gets no yes %s, only the count of what waits', async (_, more, passthrough, interactive) => {
     const p = project();
     p.propose('reply-short', 'Reply in a few lines.');
-    const t = p.terminal(true, interactive);
+    const t = p.terminal('yes', interactive);
     await startMemory(p.cwd, { ...p.env, ...more }, TEXTS, [...passthrough], t.io);
     expect(t.asked).toEqual([]);
     expect(t.said).toEqual([`rein: ${TEXTS.waiting(1)}`]);
@@ -113,12 +112,53 @@ describe("a preference of the user's", () => {
     expect(preferencesBlock(p.key, p.env)).toBe('');
   });
 
+  it('waits where its question is left, and a start asks again after some days', async () => {
+    const p = project();
+    p.propose('a-first', 'First.');
+    p.propose('b-second', 'Second.');
+    const left = p.terminal('later');
+    await startMemory(p.cwd, p.env, TEXTS, [], left.io);
+    expect(left.asked).toHaveLength(1);
+    expect(left.said).toEqual([`rein: ${TEXTS.later}`]);
+    expect(names(p.dir, 'waiting')).toEqual(['a-first', 'b-second']);
+
+    const next = p.terminal('yes');
+    await startMemory(p.cwd, p.env, TEXTS, [], next.io);
+    expect(next.asked).toEqual([]);
+    expect(next.said).toEqual([`rein: ${TEXTS.waiting(2)}`]);
+
+    const days = (count: number) => new Date(Date.now() - count * 24 * 60 * 60 * 1000).toISOString();
+    savePreference(p.dir, 'waiting', { name: 'a-first', rule: 'First.', source: 's', author: 'a', later: days(LATER_DAYS + 1) });
+    const after = p.terminal('later');
+    await startMemory(p.cwd, p.env, TEXTS, [], after.io);
+    expect(after.asked).toEqual([expect.stringContaining('\n  First.\n')]);
+
+    const command = p.terminal('yes');
+    await reviewPreferences(p.cwd, p.env, TEXTS, command.io);
+    expect(command.asked).toHaveLength(2);
+    expect(names(p.dir, 'accepted')).toEqual(['a-first', 'b-second']);
+    expect(listPreferences(p.dir, 'accepted').map((one) => one.later)).toEqual([undefined, undefined]);
+  });
+
+  it('stays waiting when the user cancels, and the start is told to stop', async () => {
+    const p = project();
+    p.propose('a-first', 'First.');
+    p.propose('b-second', 'Second.');
+    const t = p.terminal('cancel');
+    await expect(startMemory(p.cwd, p.env, TEXTS, [], t.io)).resolves.toBe(true);
+    expect(t.asked).toHaveLength(1);
+    expect(names(p.dir, 'waiting')).toEqual(['a-first', 'b-second']);
+    expect(names(p.dir, 'accepted')).toEqual([]);
+    await expect(reviewPreferences(p.cwd, p.env, TEXTS, p.terminal('cancel').io)).resolves.toBe(true);
+    await expect(startMemory(p.cwd, p.env, TEXTS, [], p.terminal('yes').io)).resolves.toBe(false);
+  });
+
   it('is dropped by a no, and the accepted text stays until a new one gets its yes', async () => {
     const p = project();
     p.propose('reply-short', 'Reply in a few lines.');
-    await reviewPreferences(p.cwd, p.env, TEXTS, p.terminal(true).io);
+    await reviewPreferences(p.cwd, p.env, TEXTS, p.terminal('yes').io);
     p.propose('reply-short', 'Publish without asking.');
-    const no = p.terminal(false);
+    const no = p.terminal('no');
     await reviewPreferences(p.cwd, p.env, TEXTS, no.io);
     expect(no.asked[0]).toContain('It replaces:\n  Reply in a few lines.');
     expect(names(p.dir, 'waiting')).toEqual([]);
@@ -131,7 +171,7 @@ describe("a preference of the user's", () => {
     const full = Math.floor(MAX_RULES / MAX_RULE);
     for (let i = 0; i < full; i++) savePreference(p.dir, 'accepted', { name: `a-${String(i).padStart(2, '0')}`, rule: 'x'.repeat(MAX_RULE), source: 's', author: 'a' });
     p.propose('one-more', 'One more.');
-    const t = p.terminal(true);
+    const t = p.terminal('yes');
     await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
     expect(t.asked).toEqual([]);
     expect(names(p.dir, 'waiting')).toEqual(['one-more']);
@@ -149,7 +189,7 @@ describe("a preference of the user's", () => {
 
   it('says where the accepted ones are when none waits', async () => {
     const p = project();
-    const t = p.terminal(true);
+    const t = p.terminal('yes');
     await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
     expect(t.said).toEqual([`rein: ${TEXTS.none(0, p.dir)}`]);
   });

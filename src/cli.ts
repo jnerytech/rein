@@ -210,7 +210,7 @@ async function main(): Promise<void> {
       return;
     case 'memory':
       if (parsed.argv.length) printOut(runMemory(parsed.argv));
-      else await reviewPreferences(process.cwd(), process.env, menuLanguage(languageFlag(process.argv.slice(2))).texts.memory);
+      else if (await reviewPreferences(process.cwd(), process.env, menuLanguage(languageFlag(process.argv.slice(2))).texts.memory)) throw new MenuCancelled();
       return;
     case 'context':
       if (parsed.argv[0] === 'review') {

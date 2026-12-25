@@ -1,7 +1,7 @@
 /**
  * The user's preferences (ADR 0026, section 2): what a lead or a single session proposes waits, and loads into later
- * sessions only after the user's yes, in a terminal, to its exact text. They are rein's private files of the project,
- * never in git.
+ * sessions only after the user's yes, in a terminal, to its exact text. A no discards it; a question left unanswered
+ * keeps it waiting. They are rein's private files of the project, never in git.
  */
 import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +16,8 @@ export const MAX_RULE = 150;
 /** The most characters all the accepted rules have together. */
 export const MAX_RULES = 3000;
 export const MAX_WAITING = 20;
+/** How long a start leaves a preference alone after the user left its question (section 6, "not now"). */
+export const LATER_DAYS = 14;
 const MAX_FILE_BYTES = 4 * 1024;
 const FILE_NAME = /^([a-z0-9][a-z0-9-]*)\.json$/;
 
@@ -25,7 +27,12 @@ export interface Preference {
   /** Where the session that proposed it says it knows it from. */
   source: string;
   author: string;
+  /** When the user last left its question without a yes or a no. */
+  later?: string;
 }
+
+/** `cancel` is `later` from a user who also leaves what the question was part of (Ctrl+C). */
+export type Answer = 'yes' | 'no' | 'later' | 'cancel';
 
 export type PreferenceState = 'waiting' | 'accepted';
 
@@ -42,7 +49,13 @@ function readOne(dir: string, state: PreferenceState, name: string): Preference 
     const stored = JSON.parse(read.text) as Partial<Preference>;
     const rule = ruleLine(String(stored.rule ?? ''));
     if (!rule || [...rule].length > MAX_RULE) return undefined;
-    return { name, rule, source: ruleLine(String(stored.source ?? '')).slice(0, MAX_RULE), author: ruleLine(String(stored.author ?? '')).slice(0, MAX_RULE) };
+    return {
+      name,
+      rule,
+      source: ruleLine(String(stored.source ?? '')).slice(0, MAX_RULE),
+      author: ruleLine(String(stored.author ?? '')).slice(0, MAX_RULE),
+      ...(typeof stored.later === 'string' && { later: stored.later }),
+    };
   } catch {
     return undefined;
   }
@@ -74,23 +87,39 @@ function answered(dir: string, asked: Preference): void {
   if (now?.rule === asked.rule) removeFile(preferenceFile(dir, 'waiting', asked.name));
 }
 
+/** Notes that the question of `asked` was left, unless the proposal changed meanwhile. */
+function postpone(dir: string, asked: Preference, now: Date): void {
+  const stored = readOne(dir, 'waiting', asked.name);
+  if (stored?.rule === asked.rule) savePreference(dir, 'waiting', { ...stored, later: now.toISOString() });
+}
+
+const isDue = ({ later }: Preference, now: Date): boolean => !later || !(now.getTime() - Date.parse(later) < LATER_DAYS * 24 * 60 * 60 * 1000);
+
 export interface AskPreferences {
   texts: MenuTexts['memory'];
   say(line: string): void;
-  /** Asks the user a yes/no question, default no. Left out where nobody can give a yes: a session, `-p`, no terminal. */
-  confirm?: (question: string) => Promise<boolean>;
+  /** Asks the user. Left out where nobody can give a yes: a session, `-p`, no terminal. */
+  ask?: (question: string) => Promise<Answer>;
+  /** Asks about those left unanswered too, as `rein memory` does. */
+  all?: boolean;
+  now?: Date;
 }
 
-/** Asks the user about each preference that waits in the project of `cwd`, or, where nobody can answer, says how many do. */
-export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: AskPreferences): Promise<void> {
+/**
+ * Asks the user about each preference of the project of `cwd` that is due, or else says how many wait. True when the user
+ * cancelled, and what asked should stop.
+ */
+export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: AskPreferences): Promise<boolean> {
   const dir = preferencesDir(lookupProject(cwd, env).key, env);
   const waiting = listPreferences(dir, 'waiting');
-  if (!waiting.length) return;
-  if (!io.confirm) {
+  if (!waiting.length) return false;
+  const now = io.now ?? new Date();
+  const due = io.all ? waiting : waiting.filter((one) => isDue(one, now));
+  if (!io.ask || !due.length) {
     io.say(io.texts.waiting(waiting.length));
-    return;
+    return false;
   }
-  for (const preference of waiting) {
+  for (const [i, preference] of due.entries()) {
     const accepted = listPreferences(dir, 'accepted');
     const others = accepted.filter((one) => one.name !== preference.name);
     const replaced = accepted.find((one) => one.name === preference.name)?.rule;
@@ -98,13 +127,21 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
       io.say(io.texts.full(preference.name, join(dir, 'accepted')));
       continue;
     }
-    if (await io.confirm(io.texts.question(preference, replaced))) {
+    const answer = await io.ask(io.texts.question(preference, replaced));
+    if (answer === 'later' || answer === 'cancel') {
+      // Whoever leaves one question is not asked the next ones.
+      for (const left of due.slice(i)) postpone(dir, left, now);
+      io.say(io.texts.later);
+      return answer === 'cancel';
+    }
+    if (answer === 'yes') {
       // The text that was shown, not the file as it is now.
-      savePreference(dir, 'accepted', preference);
+      savePreference(dir, 'accepted', { ...preference, later: undefined });
       io.say(io.texts.accepted);
     } else io.say(io.texts.discarded);
     answered(dir, preference);
   }
+  return false;
 }
 
 /** Whether `rule` is the accepted text of the preference `name` already. */
