@@ -66,7 +66,8 @@ const { runTeamMenu } = await import('../../src/team/menu.js');
 const { carryOutChoice } = await import('../../src/team/index.js');
 const { builtinPersonaDir, loadPersonas } = await import('../../src/personas.js');
 const { teamFromPersonas, userTeamDir } = await import('../../src/team/definition.js');
-const { shortPath } = await import('../../src/team/prune.js');
+const { tildePath } = await import('../../src/file-place.js');
+const { home } = await import('../../src/locations.js');
 const { claimNewRun } = await import('../../src/team/run-factory.js');
 const { realPorts } = await import('../../src/team/ports.js');
 
@@ -398,7 +399,7 @@ describe('team menu: building a team', () => {
     answers = [...fixedWalk.slice(0, -1), 'user', 'launch'];
     await runTeamMenu(catalog, cwd);
     // The folder is one word that cannot be folded, and its length is the machine's: measure without it.
-    const lines = notes.find((n) => n.includes('Sessions: '))!.split('\n').map((l) => l.replace(shortPath(userTeamDir()), 'DIR'));
+    const lines = notes.find((n) => n.includes('Sessions: '))!.split('\n').map((l) => l.replace(tildePath(userTeamDir(), home()), 'DIR'));
     const saving = lines.findIndex((l) => l.startsWith('Will be saved'));
     expect(saving).toBeGreaterThan(-1);
     for (const line of lines.slice(saving)) {
@@ -849,7 +850,7 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
     saveTeamFile(userTeams(), 'mine', team);
     answers = ['saved', 'mine', 'tier', 'low', 'worktrees', false, 'launch', 'saveStart'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { tier: 'low', worktrees: false } });
-    expect(question()!.message).toBe(`Save these changes to ${shortPath(file())}?`);
+    expect(question()!.message).toBe(`Save these changes to ${tildePath(file(), home())}?`);
     expect(labels(question()!)).toEqual(['Save and start', 'Start without saving', 'Save only, do not start']);
     // The menu's language and member numbers are not the file's.
     expect(written()).toEqual({ ...team, tier: 'low', worktrees: false });

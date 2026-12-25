@@ -3,9 +3,10 @@
  * chooses a place and again before a worktree is made. None of it is for native Windows, where teams do not run.
  */
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, posix, resolve, sep } from 'node:path';
+import { isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
-import { home, physical, realRoot, reinConfigDir, reinStateDir, comparable, sameFolder } from '../locations.js';
+import { home, physical, realRoot, reinConfigDir, reinStateDir, sameFolder } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { assertReinPath, keepsOut, PathRefusal, REIN_DIR } from '../storage.js';
 import type { Git } from './worktree.js';
@@ -44,11 +45,6 @@ export function machineOf(replaced: Partial<Machine> = {}): Machine {
   };
 }
 
-const within = (path: string, folder: string, separator: string = sep): boolean => {
-  const [inner, outer, step] = [comparable(path), comparable(folder), comparable(separator)];
-  return inner === outer || inner.startsWith(outer.endsWith(step) ? outer : `${outer}${step}`);
-};
-
 /**
  * Whether `path` is on a Windows drive seen from WSL: known by its filesystem, since the user can mount one
  * anywhere. `/proc/mounts` writes a space in a mount point as `\040`; of two mounts at one point, the last is on top.
@@ -60,7 +56,7 @@ export function isWindowsDrive(path: string, mounts: string): boolean {
     const [, written, type, options = ''] = line.split(' ');
     if (!written || !type) continue;
     const mount = written.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)));
-    if (mount.length < at.length || !within(path, mount, '/')) continue;
+    if (mount.length < at.length || !isUnder(mount, path, posix)) continue;
     at = mount;
     windows = type === 'drvfs' || (type === '9p' && /(^|,)aname=drvfs(;|,|$)/.test(options));
   }
@@ -170,7 +166,7 @@ export function judgePlace(question: PlaceQuestion): Judgement {
     const own = repo === undefined ? undefined : commonDir(git, repo);
     if (repo !== undefined && own !== undefined && sameFolder(common, own)) {
       // The one place in a repository rein accepts is its own, which git is told to leave out.
-      if (!within(folder, repoPlace(physical(repo)))) judged.unfit.push(texts.inRepository(plain(folder)));
+      if (!isUnder(repoPlace(physical(repo)), folder)) judged.unfit.push(texts.inRepository(plain(folder)));
     } else {
       const top = git(at, ['rev-parse', '--show-toplevel']);
       // A home folder kept in git already reaches every folder of the user.
@@ -180,9 +176,9 @@ export function judgePlace(question: PlaceQuestion): Judgement {
   }
 
   // rein's own place in its state folder is the one exception.
-  if (!within(folder, physical(join(reinStateDir(env), 'teams', 'worktrees')))) {
+  if (!isUnder(physical(join(reinStateDir(env), 'teams', 'worktrees')), folder)) {
     const kept = [reinConfigDir(env), reinStateDir(env), join(home(), '.claude'), env.CLAUDE_CONFIG_DIR, ...question.claudeFolders];
-    const inside = kept.find((other) => other !== undefined && other !== '' && within(folder, physical(resolve(other))));
+    const inside = kept.find((other) => other !== undefined && other !== '' && isUnder(physical(resolve(other)), folder));
     if (inside !== undefined) judged.unfit.push(texts.keptFolder(plain(folder), plain(inside)));
   }
   if (isWindowsDrive(folder, mounts)) judged.warnings.push(texts.windowsDrive(plain(folder)));

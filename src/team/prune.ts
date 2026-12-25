@@ -2,6 +2,7 @@ import { confirm, multiselect } from '@clack/prompts';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../args.js';
+import { tildePath } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { ask, wordKeyHints } from '../interactive.js';
 import { contextRoot, home as userHome } from '../locations.js';
@@ -125,14 +126,9 @@ export function pruneCandidates(cwd: string | undefined, ports: TeamPorts = real
     .sort((a, b) => a.lastActivity.getTime() - b.lastActivity.getTime());
 }
 
-/** A folder with the home directory as `~`. */
-export function shortPath(path: string, home: string = userHome()): string {
-  return path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
-}
-
 /** "imgx-old-01 · stopped · 3 d ago · 2 dead sessions", with the folder after the run when `withFolder`. */
-function describeRun(entry: PruneEntry, now: Date, withFolder: boolean, home?: string): string {
-  const folder = withFolder ? [shortPath(entry.run.cwd, home)] : [];
+function describeRun(entry: PruneEntry, now: Date, withFolder: boolean, home: string = userHome()): string {
+  const folder = withFolder ? [tildePath(entry.run.cwd, home)] : [];
   return [entry.run.run, ...folder, entry.state, timeAgo(entry.lastActivity, now), ...deadNote(entry.dead)].join(' · ');
 }
 
@@ -434,7 +430,7 @@ export async function prune(
     }
   }
   if (interactive && !args.yes) {
-    const list = chosen.map((e) => `  ${e.run.run}  ${shortPath(e.run.cwd, opts.home)}`).join('\n');
+    const list = chosen.map((e) => `  ${e.run.run}  ${tildePath(e.run.cwd, opts.home ?? userHome())}`).join('\n');
     const ok = await ask(confirm({ message: `Delete these team runs?\n${list}\n${confirmNote(chosen, args.discard)}`, initialValue: false }));
     if (!ok) {
       ports.out.info('Nothing deleted.');
