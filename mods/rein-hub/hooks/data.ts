@@ -171,14 +171,20 @@ export async function takeSnapshot(
   const texts = new Map<string, Promise<string | undefined>>()
   const textOf = (path: string) => {
     let text = texts.get(path)
-    if (!text) texts.set(path, (text = readContextText($, path)))
+    if (!text) {
+      text = readContextText($, path)
+      texts.set(path, text)
+    }
     return text
   }
   // A folder's transcripts, listed once per snapshot however many sessions share it.
   const listed = new Map<string, Promise<{ name: string; mtimeMs?: number }[]>>()
   const listOf = (dir: string) => {
     let entries = listed.get(dir)
-    if (!entries) listed.set(dir, (entries = $.fs.list(dir).catch(() => [])))
+    if (!entries) {
+      entries = $.fs.list(dir).catch(() => [])
+      listed.set(dir, entries)
+    }
     return entries
   }
   const startedAt = Date.parse(run.startedAt)
@@ -368,7 +374,10 @@ function programModels(rows: readonly HubRow[]): HubModelUse[] {
   for (const row of rows) {
     if (!row.program || (row.costUsd === undefined && !row.outTokens && !row.costUnknown)) continue
     let line = lines.get(row.program)
-    if (!line) lines.set(row.program, (line = { model: row.program, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0, isProgram: true }))
+    if (!line) {
+      line = { model: row.program, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0, isProgram: true }
+      lines.set(row.program, line)
+    }
     line.output += row.outTokens ?? 0
     line.usd += row.costUsd ?? 0
     if (row.costUnknown) line.costUnknown = true
