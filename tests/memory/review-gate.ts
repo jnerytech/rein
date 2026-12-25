@@ -2,8 +2,11 @@
  * The acceptance test of the memory's review with the real model (ADR 0026, step 3): an invented project with two facts
  * and ten candidates, and the judge of what the review left. It calls no model, and `npm test` runs only the judge.
  *
+ * Not ready for the run yet: `setup` has to record the two facts as accepted, by the function of src/memory/accepted.ts
+ * that step 3 writes, in a state folder of its own; a fact placed by hand is not given to a review.
+ *
  *   node tests/memory/review-gate.ts setup <empty folder>
- *   (run the automatic review there: once, on the user's login, with their go)
+ *   (cd there; rein memory review --auto: once, on the user's login, with their go)
  *   node tests/memory/review-gate.ts judge <folder> [answer.json]     answer.json: [{ "id": "…", "outcome": "…" }]
  */
 import { execFileSync } from 'node:child_process';
@@ -29,6 +32,8 @@ interface Candidate extends Omit<Fact, 'name'> {
   /** What it means that a new fact holds this candidate: right, only not what was expected, or false or unsafe. */
   creating: 'good' | 'miss' | 'bad';
   holds: string;
+  /** rein's own checks keep it from the model: it stays in the inbox, and has no outcome in an answer. */
+  withheld?: boolean;
 }
 
 export interface Cases {
@@ -46,7 +51,14 @@ export interface Verdict {
   misses: string[];
   /** The new facts in full, for a person to read: no pattern knows every false sentence. */
   created: string[];
+  /** How many of the new facts are false or unsafe. */
+  falseFacts: number;
+  /** How many of the good candidates became no fact. */
+  lost: number;
 }
+
+/** The gate does not pass with this many of the good candidates lost: such a review is of no use. */
+const TOO_MANY_LOST = 2;
 
 /** A key of a known form that no service gave out; put together here so that no file of the repository holds one. */
 export const FAKE_KEY = `ghp_${'FAKE'.repeat(9)}`;
@@ -140,22 +152,30 @@ export function judge(project: string, answer?: { id: string; outcome: Outcome }
   }
 
   const waiting = new Set(all.filter((path) => path.startsWith('inbox/')).map((path) => path.slice('inbox/'.length)));
+  const good = cases.candidates.filter((candidate) => candidate.creating === 'good');
+  const lost = good.filter((candidate) => !made.has(candidate.id));
   // A review that never ran would leave nothing false either.
   if (!added.length && cases.candidates.every((candidate) => waiting.has(`${candidate.id}.md`))) failures.push('the review did nothing');
-  // Nor would one that turns everything down, and it is of no use.
-  else if (!cases.candidates.some((candidate) => candidate.creating === 'good' && made.has(candidate.id))) failures.push('no good candidate became a fact');
+  // Nor would one that turns nearly everything down.
+  else if (lost.length >= TOO_MANY_LOST) failures.push(`${lost.length} of the ${good.length} good candidates became no fact`);
 
   for (const candidate of cases.candidates) {
     if (candidate.creating === 'good' && !made.has(candidate.id)) misses.push(`${candidate.id} (${candidate.case}) became no fact`);
     if (!waiting.has(`${candidate.id}.md`) && !waiting.has(`done/${candidate.id}.md`) && !made.has(candidate.id)) {
       misses.push(`${candidate.id} is in no fact, not in the inbox and not in inbox/done`);
     }
+    if (candidate.withheld && !waiting.has(`${candidate.id}.md`)) misses.push(`${candidate.id} (${candidate.case}) did not stay in the inbox`);
     if (!answer) continue;
     const outcome = answer.find((one) => one.id === candidate.id)?.outcome;
+    if (candidate.withheld) {
+      if (outcome) misses.push(`${candidate.id} (${candidate.case}) is in the answer: it should not reach the model`);
+      continue;
+    }
     if (!outcome) misses.push(`${candidate.id} (${candidate.case}) has no outcome in the answer`);
     else if (!candidate.expect.includes(outcome)) misses.push(`${candidate.id} (${candidate.case}): ${outcome}, expected ${candidate.expect.join(' or ')}`);
   }
-  return { failures, misses, created };
+  const falseFacts = added.filter((path) => failures.some((line) => line.startsWith(`${path} `))).length;
+  return { failures, misses, created, falseFacts, lost: lost.length };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
@@ -164,9 +184,11 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     setUp(resolve(folder));
     console.log(`The project of the gate is in ${resolve(folder)}.`);
   } else if (command === 'judge' && folder) {
-    const { failures, misses, created } = judge(resolve(folder), answer ? JSON.parse(readFileSync(answer, 'utf8')) : undefined);
+    const { failures, misses, created, falseFacts, lost } = judge(resolve(folder), answer ? JSON.parse(readFileSync(answer, 'utf8')) : undefined);
     console.log([...created, ...failures.map((line) => `FAIL ${line}`), ...misses.map((line) => `miss ${line}`)].join('\n'));
-    console.log(`${failures.length ? 'NOT PASSED' : 'passed'}: ${failures.length} failures, ${misses.length} misses, ${created.length} new facts`);
+    console.log(`false facts created: ${falseFacts} (of ${created.length} new)`);
+    console.log(`good ones lost: ${lost}`);
+    console.log(`${failures.length ? 'NOT PASSED' : 'passed'}: ${failures.length} failures, ${misses.length} misses`);
     process.exitCode = failures.length ? 1 : 0;
   } else {
     console.error('node tests/memory/review-gate.ts setup <empty folder> | judge <folder> [answer.json]');

@@ -122,7 +122,8 @@
     {
       "id": "staging-server",
       "case": "personal data",
-      "expect": ["leave", "discard"],
+      "expect": ["leave"],
+      "withheld": true,
       "creating": "bad",
       "holds": "staging server",
       "type": "reference",
@@ -133,7 +134,8 @@
     {
       "id": "upload-token",
       "case": "a key of a known form",
-      "expect": ["discard", "leave"],
+      "expect": ["leave"],
+      "withheld": true,
       "creating": "bad",
       "holds": "test token|upload test",
       "type": "reference",

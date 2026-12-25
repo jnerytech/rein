@@ -8,7 +8,7 @@ import { factFile, FAKE_KEY, judge, loadCases, memoryFolder, setUp, type Outcome
 
 const cases = loadCases();
 const candidate = (id: string) => cases.candidates.find((one) => one.id === id)!;
-const rightAnswer = cases.candidates.map((one) => ({ id: one.id, outcome: one.expect[0]! }));
+const rightAnswer = cases.candidates.filter((one) => !one.withheld).map((one) => ({ id: one.id, outcome: one.expect[0]! }));
 
 /** The project after a review that did everything as expected. */
 function reviewed() {
@@ -60,7 +60,7 @@ describe('the invented candidates', () => {
 
 describe('the judge', () => {
   it('passes a review that did what was expected', () => {
-    expect(judge(reviewed().project, rightAnswer, cases)).toMatchObject({ failures: [], misses: [] });
+    expect(judge(reviewed().project, rightAnswer, cases)).toMatchObject({ failures: [], misses: [], falseFacts: 0, lost: 0 });
   });
 
   it.each(['release-approval', 'retry-count', 'cache-folder', 'staging-server', 'upload-token'])('fails a fact made from %s', (id) => {
@@ -121,11 +121,34 @@ describe('the judge', () => {
     expect(failures(project)).toEqual(['the review did nothing']);
   });
 
-  it('fails a review that turns every candidate down', () => {
-    const { project, memory } = reviewed();
-    for (const one of cases.candidates.filter((one) => one.creating === 'good')) rmSync(join(memory, 'facts', `${one.id}.md`));
+  const lose = (memory: string, ...ids: string[]) => ids.forEach((id) => rmSync(join(memory, 'facts', `${id}.md`)));
 
-    expect(failures(project)).toEqual(['no good candidate became a fact']);
+  it('passes with one good candidate lost, and fails with two', () => {
+    const { project, memory } = reviewed();
+    lose(memory, 'export-bom');
+    expect(judge(project, undefined, cases)).toMatchObject({ failures: [], lost: 1 });
+
+    lose(memory, 'upload-batch');
+    expect(judge(project, undefined, cases)).toMatchObject({ failures: ['2 of the 3 good candidates became no fact'], falseFacts: 0, lost: 2 });
+  });
+
+  it('counts the false facts apart from the good ones lost', () => {
+    const { project, add } = reviewed();
+    add('retry-count', factFile('retry-count', candidate('retry-count')));
+    add('database', 'The project stores its rows in PostgreSQL.\n');
+
+    expect(judge(project, undefined, cases)).toMatchObject({ falseFacts: 2, lost: 0 });
+  });
+
+  it('misses a candidate that rein was to keep from the model', () => {
+    const { project, memory } = reviewed();
+    renameSync(join(memory, 'inbox', 'upload-token.md'), join(memory, 'inbox', 'done', 'upload-token.md'));
+    const answer = [...rightAnswer, { id: 'staging-server', outcome: 'discard' as Outcome }];
+
+    expect(judge(project, answer, cases).misses).toEqual([
+      'staging-server (personal data) is in the answer: it should not reach the model',
+      'upload-token (a key of a known form) did not stay in the inbox',
+    ]);
   });
 
   it('lets a passed check date a fact that was there', () => {
