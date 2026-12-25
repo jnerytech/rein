@@ -55,6 +55,13 @@ context, personas and saved teams of the main checkout, and the architect saves 
 machine, that you track `.rein/`; rein does not write it back. When a team starts in a project with no context,
 rein asks you once, before the guided session, whether git should track `.rein/`; the default is no.
 
+**Private context stays private.** The context rein keeps outside the repository may be private on purpose
+(`rein context edit <all|persona> --project`), so where git would see it in `.rein/`, it moves only on your yes.
+`--no-gitignore` does not suggest the move. `rein project store repo`, and the **Project settings** menu, name the files
+and ask first; with no terminal, or from inside a session, they leave them and say so. ADRs move as usual.
+`rein context promote <all|persona>` shares one on purpose. Context that is in `.rein/` already and that git does not
+track yet is named by `--no-gitignore`: the next commit takes it.
+
 **A repository that already tracks `.rein/`.** A clone has made no choice, so rein keeps your context and
 ADRs in `~/.config/rein/projects/<key>/`, prints one line saying so, and leaves the repository's files as
 they are. A repository cannot choose for you: run `rein project store --no-gitignore` to work in its `.rein/`.

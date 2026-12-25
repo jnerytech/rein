@@ -709,6 +709,33 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(JSON.parse(readFileSync(join(cwd, '.rein', 'config.json'), 'utf8'))).toEqual({ storage: 'external' });
   });
 
+  it('Files moves private context into a .rein/ git sees only on a second yes', async () => {
+    execFileSync('git', ['init', '-q'], { cwd });
+    project();
+    const { lookupProject, projectKeyDir } = await import('../src/project.js');
+    const file = join('personas', 'en', 'developer.md');
+    const mine = join(projectKeyDir(lookupProject(cwd).key), file);
+    mkdirSync(dirname(mine), { recursive: true });
+    writeFileSync(mine, 'Mine.\n');
+    writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
+    // This machine chose to have git track .rein/: rein writes no .gitignore there by itself.
+    const { setGitignore } = await import('../src/project.js');
+    setGitignore(cwd, false);
+    const second = 'git sees .rein/: move the private context too? A commit would publish it.';
+
+    answers = around('files', true, false);
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[3]!.message).toBe(second);
+    expect(notes.join('\n')).toContain(mine);
+    expect([config().storage, existsSync(mine), existsSync(join(cwd, '.rein', file))]).toEqual(['repo', true, false]);
+
+    // Back outside, and in again with both yeses.
+    writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
+    answers = around('files', true, true);
+    await runInteractive(catalog, 'claude', cwd);
+    expect([existsSync(mine), readFileSync(join(cwd, '.rein', file), 'utf8')]).toEqual([false, 'Mine.\n']);
+  });
+
   it('says so when there is nothing to move', async () => {
     project();
     answers = around('files', false);

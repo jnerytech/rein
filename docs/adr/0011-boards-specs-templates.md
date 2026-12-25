@@ -98,6 +98,12 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 >   nothing.
 > - A link at `.rein/context` or `.rein/adr` keeps the context and ADRs outside.
 
+> **Amended (2026-12-25):** where git would see it in `.rein/`, the context rein keeps outside the repository no longer
+> goes there with `rein project store repo` by itself: it may be private on purpose. rein names the files and asks in a
+> terminal; with none, or from inside a session, they stay. `--no-gitignore` does not suggest the move, and names the
+> context files of `.rein/` that git does not track yet, with no question, as they enter git at the next commit. ADRs
+> move as before, and with `.rein/` hidden from git nothing changes.
+
 ### 2. Where each file lives
 
 | File | `repo` (default in git) | `external` |

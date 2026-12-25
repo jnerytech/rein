@@ -116,6 +116,7 @@ const en = {
     moves: 'Moves',
     nothingToMove: 'No files to move.',
     confirm: (mode: string): string => `Keep this project's files ${mode}?`,
+    shareContext: 'git sees .rein/: move the private context too? A commit would publish it.',
     done: 'Done',
     refused: 'Nothing changed',
   },
@@ -240,6 +241,11 @@ const en = {
       `rein: deleted ${path}, but git still ignores .rein/ by another rule${rule ? ` (${rule})` : ''}; rein does not edit it.`,
     stillOutside: 'rein: some context and ADRs are still outside the repository: rein project store repo moves them into .rein/.',
     memoryMoves: "rein: the memory's files in this repository follow the earlier choice: rein memory install puts them where they belong now.",
+    adrStillOutside: 'rein: some ADRs are still outside the repository: rein project store repo moves them into .rein/.',
+    contextNowSeen: 'rein: git sees these context files now, and the next commit takes them (a private one belongs outside the repository: rein context edit <all|persona> --project):',
+    privateStays: 'rein: private context stays outside the repository, since git would see it in .rein/ (to share one on purpose: rein context promote <all|persona>):',
+    shareContext: (files: string): string =>
+      `rein: these private context files would move into .rein/, where git sees them and a commit publishes them:\n${files}\nMove them too?`,
     staysWhileRunning: (folders: string, mode: string): string =>
       `rein: left in place while this team runs: ${folders}. Run rein project store ${mode} again after it stops.`,
     /** `rein team prune`, for each board it keeps. */
@@ -1327,6 +1333,7 @@ const ptBR: MenuTexts = {
     moves: 'Movimentos',
     nothingToMove: 'Nenhum arquivo para mover.',
     confirm: (mode: string): string => `Guardar os arquivos deste projeto ${mode}?`,
+    shareContext: 'O git vê o .rein/: mover também o contexto privado? Um commit o publicaria.',
     done: 'Pronto',
     refused: 'Nada mudou',
   },
@@ -1442,6 +1449,11 @@ const ptBR: MenuTexts = {
     tracksNow: 'rein: o git rastreia o .rein/ nesta máquina agora.',
     stillOutside: 'rein: parte do contexto e dos ADRs ainda está fora do repositório: rein project store repo os move para o .rein/.',
     memoryMoves: 'rein: os arquivos da memória neste repositório seguem a escolha anterior: rein memory install os coloca onde devem ficar agora.',
+    adrStillOutside: 'rein: alguns ADRs ainda estão fora do repositório: rein project store repo os move para o .rein/.',
+    contextNowSeen: 'rein: o git vê estes arquivos de contexto agora, e o próximo commit os leva (um privado fica fora do repositório: rein context edit <all|persona> --project):',
+    privateStays: 'rein: o contexto privado fica fora do repositório, porque o git o veria em .rein/ (para compartilhar um de propósito: rein context promote <all|persona>):',
+    shareContext: (files: string): string =>
+      `rein: estes arquivos de contexto privado iriam para o .rein/, onde o git os vê e um commit os publica:\n${files}\nMover também?`,
     staysWhileRunning: (folders, mode) => `rein: ficam onde estão enquanto esta equipe roda: ${folders}. Rode rein project store ${mode} de novo depois que ela parar.`,
     archivedBoard: (run, path) => `Board de ${run} arquivado em ${path}.`,
     onlyHere: 'rein: o git ignora o .rein/, então só esta máquina tem o arquivo: rein project store --no-gitignore passa a versionar o .rein/.',

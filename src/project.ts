@@ -34,6 +34,7 @@ import {
   specsIgnoreRule,
   trackedSpecs,
   trackedMemory,
+  gitWouldSee,
   trackedResearch,
   trackedReinFiles,
   REIN_DIR,
@@ -639,6 +640,11 @@ export interface StorageOptions {
    * machine tracks `.rein/`; left out keeps it as it is.
    */
   gitignore?: boolean;
+  /**
+   * The private context files the user said yes to moving where git sees them, by the paths `StoragePlan.exposed` has
+   * them at. Any other such file stays where it is.
+   */
+  share?: readonly string[];
   env?: NodeJS.ProcessEnv;
   /** How long to wait for another rein switching the same project (default 5 s). */
   lockTimeoutMs?: number;
@@ -657,6 +663,8 @@ export interface StoragePlan {
   placed: number;
   /** The folders with files that stay behind, because the caller's own team runs and names them. */
   stays: string[];
+  /** The moves of private context that git would see in `.rein/`: each is made only when `share` names its file. */
+  exposed: StorageMove[];
   /** What `setStorage` is about to do, for a question before it does. */
   lines: string[];
 }
@@ -720,11 +728,18 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   // in a repository that tracks `.rein/` on its own, the files there are the repository's.
   const source = place.to === 'repo' ? 'external' : place.from === 'repo' ? 'repo' : undefined;
   const moves: StorageMove[] = [];
+  const exposed: StorageMove[] = [];
   if (source) {
     const sources = storageDirs(root, key, source, env);
     const target = storageDirs(root, key, place.to, env);
     for (const kind of ['context', 'adr'] as const) {
-      for (const file of storedFiles(sources, kind, t)) moves.push({ from: join(sources[kind], file), to: join(target[kind], file) });
+      for (const file of storedFiles(sources, kind, t)) {
+        const move = { from: join(sources[kind], file), to: join(target[kind], file) };
+        // Context kept outside may be private on purpose (`rein context edit --project`): a commit must not take it along.
+        const shows = kind === 'context' && place.to === 'repo' && gitWouldSee(root, move.to, opts.gitignore, tracking);
+        if (shows) exposed.push(move);
+        if (!shows || opts.share?.includes(move.from)) moves.push(move);
+      }
     }
   }
   const placed = moves.length;
@@ -760,7 +775,14 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   }
   const lines = moves.length ? [t.toMove(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move))] : [];
   if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
-  return { from, mode, place, moves, placed, stays, lines };
+  lines.push(...privateLines(root, exposed, moves, t));
+  return { from, mode, place, moves, placed, stays, exposed, lines };
+}
+
+/** Names the private context that stays outside because git would see it where it was to go. */
+function privateLines(root: string, exposed: readonly StorageMove[], moves: readonly StorageMove[], t: StorageTexts): string[] {
+  const left = exposed.filter((move) => !moves.some((made) => made.from === move.from));
+  return left.length ? [t.privateStays, ...left.map((move) => `  ${shown(root, move.from)}`)] : [];
 }
 
 function moveLine(root: string, move: StorageMove): string {
@@ -910,8 +932,26 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = fals
     // A fact accepted while git saw none of it may hold what only this machine should.
     const unfit = unfitFacts(join(reinDir, 'memory'), thisMachine(root));
     if (unfit.length) lines.push(t.unfitFacts, ...unfit.map((name) => `  ${REIN_DIR}/memory/${name}`));
+    // Context written there while git saw none of it goes with the next commit, private or not.
+    const context = unseenContext(root, contextFolder(reinDir));
+    if (context.length) lines.push(t.contextNowSeen, ...context.map((file) => `  ${shown(root, file)}`));
   } else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
   return lines;
+}
+
+/** The context files of `dir` that git does not track yet. Links are left out, not refused: nothing moves here. */
+function unseenContext(root: string, dir: string): string[] {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const names = new Set([ALL_COMPLEMENT, ...builtinPersonaNames()].map((name) => `${name}.md`));
+  return entries
+    .filter((entry) => entry.isFile() && names.has(entry.name))
+    .map((entry) => join(dir, entry.name))
+    .filter((file) => !git(root, '--literal-pathspecs', 'ls-files', '--', relative(root, file)));
 }
 
 /** Records under the project's key whether this machine chose to have git track `.rein/`, or the specs. */
@@ -945,7 +985,15 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
     if (!on) {
       // What rein kept outside while nothing was chosen stays there until asked for.
       const kept = storageDirs(root, project.key, 'external', env);
-      if (filesBelow(kept.context, '', t).length + filesBelow(kept.adr, '', t).length > 0) lines.push(t.stillOutside);
+      const adrs = filesBelow(kept.adr, '', t).length;
+      if (ignoreState(root) !== 'tracked') {
+        if (filesBelow(kept.context, '', t).length + adrs > 0) lines.push(t.stillOutside);
+      } else {
+        // git sees `.rein/`: the private context is not to be moved on rein's word.
+        if (adrs) lines.push(t.adrStillOutside);
+        const context = storedFiles(kept, 'context', t);
+        if (context.length) lines.push(t.privateStays, ...context.map((file) => `  ${shown(root, join(kept.context, file))}`));
+      }
     }
     return lines;
   };
@@ -956,7 +1004,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN_STORAGE_TEXTS;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
-  const { from, place, moves, placed, stays } = planStorage(root, mode, opts);
+  const { from, place, moves, placed, stays, exposed } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);
   const changed = place.from !== place.to || moves.length > 0;
   // Asked before anything moves: only the note below depends on it, and it must not fail a switch that worked.
@@ -1022,6 +1070,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   } else {
     lines.unshift(t.keptNow(t.where[mode]));
   }
+  lines.push(...privateLines(root, exposed, moves, t));
   if (members > 0 && own) lines.push(t.refresh(own));
   return lines;
 }

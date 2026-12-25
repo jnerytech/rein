@@ -55,6 +55,13 @@ contexto, as personas e as equipes salvas do checkout principal, e o arquiteto s
 máquina, que você versiona o `.rein/`; o rein não o escreve de volta. Quando uma equipe começa num projeto sem contexto,
 o rein pergunta uma vez, antes da sessão guiada, se o git deve versionar o `.rein/`; o padrão é não.
 
+**O contexto privado continua privado.** O contexto que o rein guarda fora do repositório pode ser privado de propósito
+(`rein context edit <all|persona> --project`), então onde o git o veria em `.rein/`, ele só vai com o seu sim. O
+`--no-gitignore` não sugere a mudança. O `rein project store repo`, e o menu **Configurações do projeto**, dizem quais
+são os arquivos e perguntam antes; sem terminal, ou de dentro de uma sessão, deixam-nos onde estão e avisam. Os ADRs
+vão como sempre. O `rein context promote <all|persona>` compartilha um de propósito. O contexto que já está em `.rein/`
+e que o git ainda não versiona é citado pelo `--no-gitignore`: o próximo commit o leva.
+
 **Um repositório que já versiona o `.rein/`.** Um clone ainda não fez nenhuma escolha, então o rein guarda o seu contexto e os
 ADRs em `~/.config/rein/projects/<key>/`, imprime uma linha dizendo isso e deixa os arquivos do repositório como
 estão. Um repositório não pode escolher por você: rode `rein project store --no-gitignore` para trabalhar no `.rein/` dele.

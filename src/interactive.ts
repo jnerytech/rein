@@ -374,14 +374,21 @@ async function changeIgnore(state: SettingsState, t: MenuTexts): Promise<void> {
 async function changeFiles(state: SettingsState, t: MenuTexts): Promise<void> {
   const other = state.mode === 'repo' ? 'external' : 'repo';
   // Refuses here, before any question: a switch that cannot run is not offered.
-  const { lines } = planStorage(state.root, other, { activeRuns, texts: t.storage });
+  const { lines, exposed } = planStorage(state.root, other, { activeRuns, texts: t.storage });
   note(lines.length > 0 ? lines.join('\n') : t.settings.nothingToMove, t.settings.moves);
   const yes = await askStep(
     confirm({ message: t.settings.confirm(t.settings.modes[other]), initialValue: false, active: t.yes, inactive: t.no }),
     t,
   );
   if (yes === BACK || !yes) return;
-  note(setStorage(state.root, other, { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+  let share: string[] = [];
+  if (exposed.length > 0) {
+    // A second yes, of its own: the lines above name the files, and a commit would publish them.
+    const also = await askStep(confirm({ message: t.settings.shareContext, initialValue: false, active: t.yes, inactive: t.no }), t);
+    if (also === BACK) return;
+    if (also) share = exposed.map((move) => move.from);
+  }
+  note(setStorage(state.root, other, { activeRuns, texts: t.storage, share }).join('\n'), t.settings.done);
 }
 
 /** Does what the chosen item of the settings is for. */

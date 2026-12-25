@@ -176,6 +176,21 @@ export function ignoreState(root: string): IgnoreState {
 }
 
 /**
+ * Whether git would see `file` of `.rein/` once a switch wrote rein's `.gitignore` (`true`), removed it (`false`) or left
+ * things as they are. With no file there, rein writes one before anything gets in, unless this machine tracks `.rein/`.
+ */
+export function gitWouldSee(root: string, file: string, gitignore: boolean | undefined, tracking: boolean): boolean {
+  if (!inWorkTree(root)) return false;
+  const path = relative(root, file);
+  // A tracked file shows whatever a rule says, deleted ones too.
+  if (git(root, '--literal-pathspecs', 'ls-files', '--', path)) return true;
+  const ours = ignoreFileOf(root);
+  if (gitignore === false && ours === 'rein') return true;
+  if (ours === 'none' && (gitignore ?? !tracking)) return false;
+  return !git(root, 'check-ignore', '--', path);
+}
+
+/**
  * The rule that ignores `.rein/`, as `file:line` (`git check-ignore -v`), or '' when none does or
  * git does not say. Used to tell the user whose rule it is when it is not rein's file.
  */

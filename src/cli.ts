@@ -278,7 +278,14 @@ async function main(): Promise<void> {
     }
     case 'project': {
       const { texts } = menuLanguage(parsed.lang);
-      runProject(parsed.argv, { activeRuns, activeMembers: activeMemberCount, texts: texts.storage, place: texts.place });
+      const ask = terminalAsk();
+      runProject(parsed.argv, {
+        activeRuns,
+        activeMembers: activeMemberCount,
+        texts: texts.storage,
+        place: texts.place,
+        ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
+      });
       return;
     }
     case 'interactive': {

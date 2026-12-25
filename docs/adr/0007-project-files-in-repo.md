@@ -264,6 +264,9 @@ The function `setStorage`:
 Then it prints, when files moved into a tracked `.rein/`: "review them before you commit"; when files
 left a tracked `.rein/`: "deleted from the repository: commit the removal".
 
+> **Amended (2026-12-25):** context that git would see in `.rein/` moves only after a yes to its names (ADR 0011,
+> section 1).
+
 The move runs under a project lock (`projects/<key>/store.lock`, same helper as the run lock), so two
 switches cannot interleave. It runs the safety checks of section 4 first.
 

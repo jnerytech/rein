@@ -1572,7 +1572,7 @@ describe('setStorage', () => {
     expect(record(key).tracking).toEqual({ rein: true });
     expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
     expect(lines).toContain('rein: git tracks .rein/ on this machine now.');
-    expect(lines.at(-1)).toBe('rein: they are in a tracked .rein/: review them before you commit.');
+    expect(lines).toContain('rein: they are in a tracked .rein/: review them before you commit.');
     set('repo');
     ignoreReinDir(root, env);
     expect(existsSync(join(repoDir, '.gitignore'))).toBe(false);
@@ -1593,8 +1593,13 @@ describe('setStorage', () => {
     expect(set('repo')).toContain('rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it until you run rein project store --no-gitignore.');
     expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(false);
     set('repo', { gitignore: false });
+    // git sees .rein/ now: the ADRs move, the context that may be private waits for a yes.
+    expect(existsSync(join(repoDir, 'personas', 'en', 'all.md'))).toBe(false);
+    expect(existsSync(join(repoDir, 'adr', '0001-first.md'))).toBe(true);
+    set('repo', { share: [join(keyDir, 'personas', 'en', 'all.md')] });
     expect(readFileSync(join(repoDir, 'personas', 'en', 'all.md'), 'utf8')).toBe('All.\n');
     expect(existsSync(join(keyDir, 'personas', 'en', 'all.md'))).toBe(false);
+    expect(existsSync(join(keyDir, 'personas', 'en', 'developer.md'))).toBe(true);
   });
 
   it('with nothing to move, writes the choice and says so; to the mode in use it only applies the options', () => {
@@ -1805,6 +1810,82 @@ describe('setStorage', () => {
   });
 });
 
+describe('private context where git sees .rein/', () => {
+  const EN = textsFor('en').storage;
+  /** A sandbox with context and ADRs outside, and `run`, which answers `rein project store` as a terminal would. */
+  function privateSandbox() {
+    const box = storeSandbox();
+    box.seed();
+    const all = join(box.keyDir, 'personas', 'en', 'all.md');
+    const developer = join(box.keyDir, 'personas', 'en', 'developer.md');
+    const asked: string[] = [];
+    const run = (argv: string[], answer?: boolean, env: NodeJS.ProcessEnv = box.env) => {
+      const out: string[] = [];
+      const ask = answer === undefined ? undefined : (question: string) => (asked.push(question), answer);
+      runProject(['store', ...argv], { ...NO_RUNS, ask }, box.root, env, (line) => out.push(line));
+      return out;
+    };
+    const inRepo = (name: string) => existsSync(join(box.repoDir, 'personas', 'en', `${name}.md`));
+    return { ...box, all, developer, asked, run, inRepo };
+  }
+
+  it('is not suggested for a move by --no-gitignore: only the ADRs are', () => {
+    const p = privateSandbox();
+    expect(p.run(['--no-gitignore'])).toEqual([EN.tracksNow, EN.adrStillOutside, EN.privateStays, `  ${p.all}`, `  ${p.developer}`]);
+  });
+
+  it.each([['nobody to ask', undefined], ['a no', false]])('stays outside with %s, and the ADRs move', (_case, answer) => {
+    const p = privateSandbox();
+    p.run(['--no-gitignore']);
+    const out = p.run(['repo'], answer);
+    expect([p.inRepo('all'), p.inRepo('developer'), existsSync(p.all), existsSync(p.developer)]).toEqual([false, false, true, true]);
+    expect(existsSync(join(p.repoDir, 'adr', '0001-first.md'))).toBe(true);
+    expect(out.slice(-3)).toEqual([EN.privateStays, `  ${p.all}`, `  ${p.developer}`]);
+  });
+
+  it('moves after a yes to the files it names, and is never asked about from inside a session', () => {
+    const p = privateSandbox();
+    p.run(['--no-gitignore']);
+    p.run(['repo'], true, { ...p.env, CLAUDECODE: '1' });
+    expect([p.asked, p.inRepo('all')]).toEqual([[], false]);
+    p.run(['repo'], true);
+    expect(p.asked).toHaveLength(1);
+    expect(p.asked[0]).toContain(`  ${p.all} -> ${join('.rein', 'personas', 'en', 'all.md')}`);
+    expect([p.inRepo('all'), p.inRepo('developer'), existsSync(p.all)]).toEqual([true, true, false]);
+  });
+
+  it('is asked about too when the same command stops the ignoring, and not while git sees none of it', () => {
+    const p = privateSandbox();
+    p.run(['repo', '--no-gitignore'], false);
+    expect([p.asked.length, p.inRepo('all')]).toEqual([1, false]);
+    const hidden = privateSandbox();
+    hidden.run(['repo'], false);
+    expect([hidden.asked, hidden.inRepo('all'), hidden.inRepo('developer')]).toEqual([[], true, true]);
+  });
+
+  it('names the context git is about to see: moved while hidden, then shown', () => {
+    const p = privateSandbox();
+    p.run(['repo']);
+    const out = p.run(['--no-gitignore']);
+    expect(out.slice(out.indexOf(EN.contextNowSeen))).toEqual([
+      EN.contextNowSeen,
+      `  ${join('.rein', 'personas', 'en', 'all.md')}`,
+      `  ${join('.rein', 'personas', 'en', 'developer.md')}`,
+    ]);
+  });
+
+  it('names it for `store repo --no-gitignore` in repo mode too, without what git tracks', () => {
+    const p = privateSandbox();
+    p.run(['repo']);
+    git(p.root, 'add', '--force', '.rein/personas/en/all.md');
+    git(p.root, 'commit', '--quiet', '-m', 'share');
+    const out = p.run(['repo', '--no-gitignore']);
+    expect(out).toContain(EN.contextNowSeen);
+    expect(out).toContain(`  ${join('.rein', 'personas', 'en', 'developer.md')}`);
+    expect(out).not.toContain(`  ${join('.rein', 'personas', 'en', 'all.md')}`);
+  });
+});
+
 describe('setGitignore', () => {
   it('changes only .rein/.gitignore: the stored choice and the files stay', () => {
     const { root, env, repoDir } = storeSandbox();
@@ -1840,11 +1921,14 @@ describe('setGitignore', () => {
   });
 
   it('records the choice with no file there yet, and names what is still outside', () => {
-    const { root, env, repoDir, seed, record, key } = storeSandbox();
+    const { root, env, keyDir, repoDir, seed, record, key } = storeSandbox();
     seed();
     expect(setGitignore(root, false, { env })).toEqual([
       'rein: git tracks .rein/ on this machine now.',
-      'rein: some context and ADRs are still outside the repository: rein project store repo moves them into .rein/.',
+      'rein: some ADRs are still outside the repository: rein project store repo moves them into .rein/.',
+      'rein: private context stays outside the repository, since git would see it in .rein/ (to share one on purpose: rein context promote <all|persona>):',
+      `  ${join(keyDir, 'personas', 'en', 'all.md')}`,
+      `  ${join(keyDir, 'personas', 'en', 'developer.md')}`,
     ]);
     expect(record(key).tracking).toEqual({ rein: true });
     expect(existsSync(repoDir)).toBe(false);
@@ -1900,7 +1984,12 @@ describe('rein project store in pt-BR', () => {
     expect(lines[0]).toBe('rein: 4 arquivos movidos no repositório (.rein/):');
     expect(lines).toContain(`  ${join(keyDir, 'personas', 'en', 'all.md')} -> ${join('.rein', 'personas', 'en', 'all.md')}`);
     expect(lines).toContain(`rein: escrevi ${IGNORE}: o git ignora o .rein/ agora.`);
-    expect(setGitignore(root, false, { env, texts })).toEqual([`rein: apaguei ${IGNORE}: o git rastreia o .rein/ agora.`]);
+    expect(setGitignore(root, false, { env, texts })).toEqual([
+      `rein: apaguei ${IGNORE}: o git rastreia o .rein/ agora.`,
+      'rein: o git vê estes arquivos de contexto agora, e o próximo commit os leva (um privado fica fora do repositório: rein context edit <all|persona> --project):',
+      `  ${join('.rein', 'personas', 'en', 'all.md')}`,
+      `  ${join('.rein', 'personas', 'en', 'developer.md')}`,
+    ]);
     expect(setStorage(root, 'repo', opts({ texts }))).toEqual(['rein: os arquivos deste projeto já ficam no repositório (.rein/).']);
 
     write(join(repoDir, '.gitignore'), 'mine\n');
