@@ -354,7 +354,7 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
 
   for (const [name, files] of byProfile) {
     // The last file that sets the address gives the whole profile; without one, the last file that says anything.
-    let winner = files[files.length - 1]!;
+    let winner = files.at(-1)!;
     for (const f of files) if (f.suffixes.get('GATEWAY_URL')?.value) winner = f;
     for (const f of files) {
       if (f === winner) continue;

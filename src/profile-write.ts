@@ -106,7 +106,7 @@ export function editProfileText(text: string, name: string, changes: Map<Suffix,
   });
   if (added.length) {
     // At the end of the file: past the last line that has text, before the empty piece a final newline leaves.
-    if (out[out.length - 1] === '') out.splice(out.length - 1, 0, ...added);
+    if (out.at(-1) === '') out.splice(-1, 0, ...added);
     else out.push(...added, '');
   }
   const result = out.join('\n');
