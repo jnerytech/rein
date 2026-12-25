@@ -11,7 +11,8 @@ import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSes
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { complementNames, PERSONA_NAME, privatePersonaDir, projectPersonaDir, RESERVED_PERSONA_NAMES, userPersonaDir } from './personas.js';
-import { assertPlainPath, defaultContextLayer, ignoreReinDir, isProject, lookupProject } from './project.js';
+import { ignoreReinDir, isProject, lookupProject } from './project.js';
+import { assertPlainPath, defaultContextLayer } from './context-command.js';
 import { assertReinLayerPath, isIgnored } from './storage.js';
 
 /**

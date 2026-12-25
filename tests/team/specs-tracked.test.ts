@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { projectPaths, projectStorage, runProject, setGitignore, specsTracked } from '../../src/project.js';
+import { projectPaths, projectStorage, setGitignore, specsTracked } from '../../src/project.js';
+import { runProject } from '../../src/project-command.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { createRun, memberArgs, startTeam } from '../../src/team/launch.js';
 import { fakePorts } from '../fakes/ports.js';

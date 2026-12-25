@@ -6,7 +6,7 @@ import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
-import { worktreesChoice } from '../project.js';
+import { worktreesChoice } from '../project-worktrees.js';
 import { namesWorktreesDir } from '../shared/run-record.js';
 import { ignoreWorktrees } from '../storage.js';
 import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../worktrees-choice.js';

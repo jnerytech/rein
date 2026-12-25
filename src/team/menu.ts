@@ -55,7 +55,7 @@ import { describeTeamAccount } from './account.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
 import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf, teamPickState, teamProfileSteps, type TeamPick } from '../profile-menu.js';
-import { saveTeamProfileChoice } from '../project.js';
+import { saveTeamProfileChoice } from '../project-answers.js';
 import { ideasProfile, type ProfileFlags } from './profiles.js';
 import { shortPath } from './prune.js';
 import { activeMembers, runFolderName, sessionNameFor, type TeamRun } from './registry.js';

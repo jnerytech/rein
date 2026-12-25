@@ -7,7 +7,7 @@ import { shownSettings } from '../src/connection.js';
 import { prepare, runSession } from '../src/launch.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { loadPersonas } from '../src/personas.js';
-import { acceptedProfiles, projectRecordPath } from '../src/project.js';
+import { acceptedProfiles, projectRecordPath } from '../src/project-answers.js';
 import { namedProfileSession, profileEnv, profileLines, profileSettings, soloEnv, startProfileSession, type ProfileFlags, type ProfileSession } from '../src/profile-session.js';
 import { MODEL_IDS } from '../src/shared/model-ids.js';
 import { absoluteRulePath } from '../src/team/lead-settings.js';

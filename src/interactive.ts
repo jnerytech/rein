@@ -36,8 +36,10 @@ import {
 import { complementNames, interfaceDescription, matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
 import { RefusedError } from './args.js';
 import { readBoardMode } from './storage.js';
-import { contextTarget, isProject, openProject, personaContextLines, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, setWorktrees, specsTracked, storageState, worktreesChoice, worktreesLine } from './project.js';
-import type { ContextTarget } from './project.js';
+import { isProject, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
+import { contextTarget, openProject, personaContextLines } from './context-command.js';
+import { setWorktrees, worktreesChoice, worktreesLine } from './project-worktrees.js';
+import type { ContextTarget } from './context-command.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';

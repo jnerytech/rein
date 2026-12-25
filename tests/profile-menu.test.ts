@@ -19,7 +19,7 @@ import {
   type TeamPick,
 } from '../src/profile-menu.js';
 import { walk } from '../src/interactive.js';
-import { savedProfile, saveTeamProfileChoice, teamProfileChoice } from '../src/project.js';
+import { savedProfile, saveTeamProfileChoice, teamProfileChoice } from '../src/project-answers.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
 import { sh } from './fakes/repo.js';
 

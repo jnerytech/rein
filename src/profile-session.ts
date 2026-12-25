@@ -19,7 +19,7 @@ import type { TranslatorOptions } from './translator/types.js';
 import { checkoutRoot, reinConfigDir, comparable } from './locations.js';
 import type { LaunchHooks } from './launch.js';
 import type { MenuTexts } from './menu-texts.js';
-import { acceptedProfiles, acceptProfile, projectRecordPath } from './project.js';
+import { acceptedProfiles, acceptProfile, projectRecordPath } from './project-answers.js';
 import type { Ask } from './project-connection.js';
 import { MODEL_IDS } from './shared/model-ids.js';
 import { absoluteRulePath } from './team/lead-settings.js';

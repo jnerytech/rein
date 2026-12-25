@@ -10,7 +10,7 @@ import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, r
 import { checksModes, unprotectedPlace } from './file-place.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
-import { acceptProfile, saveProfile } from './project.js';
+import { acceptProfile, saveProfile } from './project-answers.js';
 import { brokenKeys, cleanSource, readSource, sameOrigin, wholeProfile, type SourceProfile } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { userProfileFile } from './profile-session.js';

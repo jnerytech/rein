@@ -8,7 +8,7 @@ import { MENU_TEXTS } from '../src/menu-texts.js';
 import { startProfileSession } from '../src/profile-session.js';
 import { addProfile, editProfile, equivalentCommand, listProfiles, parseProfileArgs, removeProfile, replaceKey, runProfile, useProfile } from '../src/profile-command.js';
 import { addToExclude, editProfileText, ProfileWriteRefused, writeProfile } from '../src/profile-write.js';
-import { acceptedProfiles, projectRecordPath, savedProfile } from '../src/project.js';
+import { acceptedProfiles, projectRecordPath, savedProfile } from '../src/project-answers.js';
 import { parseDotenv } from '../src/shared/dotenv.js';
 import { sh } from './fakes/repo.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';

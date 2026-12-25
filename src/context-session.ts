@@ -17,7 +17,7 @@ import { RefusedError } from './args.js';
 import { join } from 'node:path';
 import type { PersonaTarget } from './persona-new.js';
 import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglishPath, type PersonaCopyRequest } from './persona-copy.js';
-import { declineSetup, prepareContextFile, type ContextTarget } from './project.js';
+import { declineSetup, prepareContextFile, type ContextTarget } from './context-command.js';
 import { copyItems, englishAt, finishCopies, watchCopies } from './prompt-copy.js';
 import { soloHooks, withTranslator, type ProfileSession } from './profile-session.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
