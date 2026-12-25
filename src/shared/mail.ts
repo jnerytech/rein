@@ -85,7 +85,7 @@ function senderOf(from: { member?: unknown; outside?: unknown }): { member: stri
 
 export function parseMail(json: string, id: string): Mail | undefined {
   const raw = object(json);
-  if (!raw || raw.version !== 1 || raw.id !== id || !isMailId(id) || typeof raw.at !== 'number') return undefined;
+  if (raw?.version !== 1 || raw.id !== id || !isMailId(id) || typeof raw.at !== 'number') return undefined;
   const head = { id, at: raw.at };
   if (raw.notice === 'not-delivered') {
     const { sender, member, sentAt, reason } = raw;
