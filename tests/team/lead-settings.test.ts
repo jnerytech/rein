@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { absoluteRulePath, personaSettings, projectRoots } from '../../src/claude-settings.js';
+import { absoluteRulePath, personaSettings, projectRoots, shWord } from '../../src/claude-settings.js';
 import { leadSettings } from '../../src/team/lead-settings.js';
 import { tmpDir } from '../fakes/tmp.js';
 

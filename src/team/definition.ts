@@ -13,6 +13,7 @@ import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../opt
 import { nextSessionName } from '../session-name.js';
 import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
 import { normalizeModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
+import { LEAD_PERSONA } from '../personas.js';
 
 /** One member of a team; `name` is how teammates and the lead refer to it. */
 export interface MemberDef {
@@ -73,8 +74,6 @@ export interface SavedTeam {
   error?: string;
 }
 
-/** The persona that leads every team. */
-export const LEAD_PERSONA = 'lead';
 /** Above this many members rein warns about token cost. */
 export const MEMBER_WARNING_THRESHOLD = 5;
 /** Default limit of active members in a dynamic team. */

@@ -11,7 +11,7 @@ import { addProfile } from '../src/profile-command.js';
 import { startProfileSession } from '../src/profile-session.js';
 import { readSource } from '../src/profile-import.js';
 import { ProfileWriteRefused, writeProfile } from '../src/profile-write.js';
-import { absoluteRulePath } from '../src/team/lead-settings.js';
+import { absoluteRulePath } from '../src/claude-settings.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';

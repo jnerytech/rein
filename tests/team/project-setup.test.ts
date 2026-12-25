@@ -13,7 +13,7 @@ import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { write } from '../fakes/repo.js';
 import { systemPrompt } from '../fakes/prompt.js';
-import { absoluteRulePath } from '../../src/team/lead-settings.js';
+import { absoluteRulePath } from '../../src/claude-settings.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const personas = new Set(catalog.keys());

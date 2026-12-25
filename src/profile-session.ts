@@ -22,7 +22,7 @@ import type { MenuTexts } from './menu-texts.js';
 import { acceptedProfiles, acceptProfile, projectRecordPath } from './project-answers.js';
 import type { Ask } from './project-connection.js';
 import { MODEL_IDS } from './shared/model-ids.js';
-import { absoluteRulePath } from './team/lead-settings.js';
+import { absoluteRulePath } from './claude-settings.js';
 
 type Json = Record<string, unknown>;
 

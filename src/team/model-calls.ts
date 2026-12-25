@@ -21,7 +21,7 @@ import {
   type ModelCallsOver,
 } from '../shared/model-calls.js';
 import { COUNTER_PREFIX, LIMITS_FILE, readCounter } from '../hooks/model-calls-guard.js';
-import { absoluteRulePath, scriptHook } from './lead-settings.js';
+import { absoluteRulePath, scriptHook } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
 import { displayInPane, paneOf } from './quota-watch.js';
 import { runDir, type TeamRun } from './registry.js';

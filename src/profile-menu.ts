@@ -20,7 +20,7 @@ import { userProfileFile } from './profile-session.js';
 import type { TeamProfileChoice } from './project.js';
 import { savedProfile, teamProfileChoice } from './project-answers.js';
 import type { ProfileFlags as TeamProfileFlags } from './team/profiles.js';
-import { shWord } from './team/lead-settings.js';
+import { shWord } from './claude-settings.js';
 
 /** What the screens ask the terminal: each answer, or `BACK` for Esc. The one place that touches clack here, so tests drive the rest without a terminal. */
 export interface Screen {

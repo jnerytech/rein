@@ -6,7 +6,7 @@ import { isAccountVar } from '../../src/connection.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { recordLogin } from '../../src/team/opencode/consent.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
-import { absoluteRulePath } from '../../src/team/lead-settings.js';
+import { absoluteRulePath } from '../../src/claude-settings.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';

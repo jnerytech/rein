@@ -10,11 +10,11 @@ import type { LiveSession } from './claude-store.js';
 import { comparable, contextRoot, onDiskName } from './locations.js';
 import { listNotes, NOTES_INDEX, notesProblem, SOLO } from './notes.js';
 import { DEFAULT_LANG } from './options.js';
+import { LEAD_PERSONA } from './personas.js';
 import { isProject, lookupProject, projectKeyDir, projectPaths } from './project.js';
 import { sessionBase } from './session-name.js';
 import { REIN_DIR } from './storage.js';
-import { LEAD_PERSONA } from './team/definition.js';
-import { absoluteRulePath, scriptHook } from './team/lead-settings.js';
+import { absoluteRulePath, scriptHook } from './claude-settings.js';
 
 /** The persona rein started a single session with: without it, a session outside a team writes no note. */
 export const SOLO_PERSONA_ENV = 'REIN_SOLO_PERSONA';

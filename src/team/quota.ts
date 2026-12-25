@@ -34,7 +34,7 @@ import {
   type QuotaOptions,
   type QuotaState,
 } from '../shared/quota.js';
-import { absoluteRulePath, scriptHook, shWord } from './lead-settings.js';
+import { absoluteRulePath, scriptHook, shWord } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
 import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
@@ -120,41 +120,6 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
     env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },
     ...(member === 'lead' ? {} : { promptSuggestionEnabled: false }),
     permissions: { deny: [deny(values.flag), deny(dir, '/*.json'), deny(dir, '/watch/**'), deny(dir, '/seen/**'), ...(member === 'lead' ? [] : commands)] },
-  };
-}
-
-/**
- * Two `--settings` objects as one: hooks of the same event and the allow and deny rules are joined, the rest of the
- * second wins. The first may be the user's own: a part of it that has not the shape Claude Code takes stays as it is,
- * for Claude Code to judge.
- */
-export function mergeSettings(a: object | undefined, b: object | undefined): object | undefined {
-  if (!a || !b) return a ?? b;
-  const x = a as Record<string, unknown>;
-  const y = b as Record<string, Record<string, unknown[]> | undefined>;
-  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-  const joined = (mine: unknown, more: unknown[]): unknown => (mine === undefined ? more : Array.isArray(mine) ? [...mine, ...more] : mine);
-
-  let hooks: unknown = x.hooks ?? {};
-  if (isObject(hooks)) {
-    const all = { ...hooks };
-    for (const [event, list] of Object.entries(y.hooks ?? {})) all[event] = joined(all[event], list);
-    hooks = all;
-  }
-  let permissions = x.permissions;
-  const second = y.permissions;
-  if ((permissions === undefined || isObject(permissions)) && (permissions || second)) {
-    const mine: Record<string, unknown> = permissions ?? {};
-    const deny = joined(mine.deny, second?.deny ?? []);
-    const allow = joined(mine.allow, second?.allow ?? []);
-    permissions = { ...mine, ...second, deny, ...(Array.isArray(allow) && allow.length === 0 ? {} : { allow }) };
-  }
-  return {
-    ...a,
-    ...b,
-    hooks,
-    env: { ...(isObject(x.env) ? x.env : {}), ...y.env },
-    ...(permissions !== undefined ? { permissions } : {}),
   };
 }
 
