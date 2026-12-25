@@ -636,15 +636,38 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
   return kept;
 }
 
+/** A target of the manifest is one rein wrote: the path rein gives that layer and name, and a copy named as rein names one. */
+function isPendingTarget(target: Pending['targets'][number], cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv): boolean {
+  return (
+    !!target &&
+    (target.layer === 'repo' || target.layer === 'project' || target.layer === 'global') &&
+    typeof target.name === 'string' &&
+    (target.name === 'all' || personas.has(target.name)) &&
+    typeof target.path === 'string' &&
+    target.path === contextFiles(cwd, target.name, env).paths[target.layer] &&
+    (target.copy === undefined || (typeof target.copy === 'string' && /^\d+-(repo|project|global)-[a-z0-9-]+\.md$/.test(target.copy)))
+  );
+}
+
+/** A file of the manifest is one rein wrote: under a watched folder, of a known type, and a copy named as rein names one. */
+function isPendingFile(file: Pending['files'][number], dirs: readonly string[]): boolean {
+  return (
+    !!file &&
+    typeof file.path === 'string' &&
+    file.path === normalize(file.path) &&
+    dirs.some((d) => isBelow(d, file.path)) &&
+    ENTRY_KINDS.has(file.type) &&
+    typeof file.sig === 'string' &&
+    (file.copy === undefined || (file.type === 'file' && typeof file.copy === 'string' && /^f\d+\.md$/.test(file.copy)))
+  );
+}
+
 /**
- * Finishes a review a closed terminal left: the copies are the base, and each target is checked against them. False when
- * nothing was pending. Refused without a terminal.
+ * The manifest of a review left in `dir`. Nothing in it is trusted: anything rein would not have written for this folder
+ * refuses it whole.
  */
-export async function reviewPending(cwd: string, personas: ReadonlySet<string>, io: ReviewIo, texts: Texts, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
-  if (!hasPendingReview(cwd, env)) return false;
-  refuseContextWrite('context review', env, true);
-  if (!io.interactive) throw new RefusedError(texts.pendingRefused);
-  const dir = contextPrevDir(cwd, env);
+function readPending(dir: string, dirs: readonly string[], cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv): Pending {
+  const refused = (): RefusedError => new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
   const read = safeRead(join(dir, MANIFEST), MANIFEST_MAX);
   let manifest: Pending | undefined;
   try {
@@ -652,29 +675,16 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   } catch {
     manifest = undefined;
   }
-  if (manifest?.version !== 2 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
-  // Nothing in the manifest is trusted: the path is the one rein would have written for that layer and name, and the copy has the name rein gives one.
-  const valid = (target: Pending['targets'][number]): boolean =>
-    !!target &&
-    (target.layer === 'repo' || target.layer === 'project' || target.layer === 'global') &&
-    typeof target.name === 'string' &&
-    (target.name === 'all' || personas.has(target.name)) &&
-    typeof target.path === 'string' &&
-    target.path === contextFiles(cwd, target.name, env).paths[target.layer] &&
-    (target.copy === undefined || (typeof target.copy === 'string' && /^\d+-(repo|project|global)-[a-z0-9-]+\.md$/.test(target.copy)));
-  const dirs = watchedDirs(cwd, env);
-  const validFile = (file: Pending['files'][number]): boolean =>
-    !!file &&
-    typeof file.path === 'string' &&
-    file.path === normalize(file.path) &&
-    dirs.some((d) => isBelow(d, file.path)) &&
-    ENTRY_KINDS.has(file.type) &&
-    typeof file.sig === 'string' &&
-    (file.copy === undefined || (file.type === 'file' && typeof file.copy === 'string' && /^f\d+\.md$/.test(file.copy)));
-  if (!Array.isArray(manifest.files) || !manifest.files.every(validFile) || (manifest.git !== undefined && !(Array.isArray(manifest.git) && manifest.git.every((line) => typeof line === 'string')))) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
-  if (!manifest.targets.every(valid)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
-  io.out(texts.pendingNote);
-  for (const target of manifest.targets) {
+  if (manifest?.version !== 2 || !Array.isArray(manifest.targets)) throw refused();
+  if (!Array.isArray(manifest.files) || !manifest.files.every((file) => isPendingFile(file, dirs))) throw refused();
+  if (manifest.git !== undefined && !(Array.isArray(manifest.git) && manifest.git.every((line) => typeof line === 'string'))) throw refused();
+  if (!manifest.targets.every((target) => isPendingTarget(target, cwd, personas, env))) throw refused();
+  return manifest;
+}
+
+/** Decides the targets of a review left in `dir` that are not as their copies. */
+async function decidePendingTargets(targets: Pending['targets'], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
+  for (const target of targets) {
     let before: Entry | undefined;
     if (typeof target.copy === 'string') {
       const copy = safeRead(join(dir, target.copy), MAX_BYTES);
@@ -685,6 +695,19 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
     if (same(now, before) || (now?.kind === 'file' && before?.kind === 'file' && now.text === before.text)) continue;
     await decide({ path: target.path, target: { layer: target.layer, name: target.name }, before }, io, texts, cwd, env);
   }
+}
+
+/** What a file of the manifest was; `null` when its copy is gone, so there is nothing to restore it from. */
+function pendingBefore(file: Pending['files'][number] | undefined, dir: string): Entry | undefined | null {
+  // A file rein kept no copy of (a link, a folder, a big file) is told as changed, and never restored.
+  if (file?.copy === undefined) return file && { kind: 'big', sig: file.sig };
+  const copy = safeRead(join(dir, file.copy), MAX_BYTES);
+  if (!('text' in copy)) return null;
+  return { kind: 'file', text: copy.text, mode: typeof file.mode === 'number' ? file.mode & 0o777 : 0o600 };
+}
+
+/** Decides the other files of the watched folders that changed, appeared or went away since a review left in `dir` began. */
+async function decidePendingFiles(manifest: Pending, dirs: readonly string[], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
   const targetPaths = new Set(manifest.targets.map((target) => target.path));
   const was = new Map(manifest.files.map((file) => [file.path, file]));
   const now = scan(dirs);
@@ -694,16 +717,27 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
     const entry = now.tree.get(path);
     if (file && entry && signature(entry) === file.sig) continue;
     if (!file && !entry) continue;
-    // A file rein kept no copy of (a link, a folder, a big file) is told as changed, and never restored.
-    let before: Entry | undefined;
-    if (file?.copy !== undefined) {
-      const copy = safeRead(join(dir, file.copy), MAX_BYTES);
-      if (!('text' in copy)) continue;
-      before = { kind: 'file', text: copy.text, mode: typeof file.mode === 'number' ? file.mode & 0o777 : 0o600 };
-    } else if (file) before = { kind: 'big', sig: file.sig };
+    const before = pendingBefore(file, dir);
+    if (before === null) continue;
     await decide({ path, before, ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) }, io, texts, cwd, env);
   }
   if (now.truncated) io.out(texts.truncated(MAX_WATCHED));
+}
+
+/**
+ * Finishes a review a closed terminal left: the copies are the base, and each target is checked against them. False when
+ * nothing was pending. Refused without a terminal.
+ */
+export async function reviewPending(cwd: string, personas: ReadonlySet<string>, io: ReviewIo, texts: Texts, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  if (!hasPendingReview(cwd, env)) return false;
+  refuseContextWrite('context review', env, true);
+  if (!io.interactive) throw new RefusedError(texts.pendingRefused);
+  const dir = contextPrevDir(cwd, env);
+  const dirs = watchedDirs(cwd, env);
+  const manifest = readPending(dir, dirs, cwd, personas, env);
+  io.out(texts.pendingNote);
+  await decidePendingTargets(manifest.targets, dir, io, texts, cwd, env);
+  await decidePendingFiles(manifest, dirs, dir, io, texts, cwd, env);
   showGitChanges(manifest.git, dirs, cwd, io, texts);
   clearPending(cwd, env);
   return true;
