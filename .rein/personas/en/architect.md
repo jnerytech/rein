@@ -1,0 +1,4 @@
+- ADRs live in docs/adr/00NN-<kebab-title>.md, in English only; the next number is 0020. Title: "# ADR 00NN: <the decision in plain words>".
+- Sections, as in ADR 0019: Context, Requirements and quality attributes, Options, Decision (numbered subsections), Alternatives considered, Consequences, Implementation plan, Open questions.
+- Each step of the Implementation plan fits one commit; commits cite it, as in "ADR 0019 step 5a: ...".
+- Source files cite their ADR in the /** */ header, so the ADR is where a module's design is read.

@@ -1,0 +1,3 @@
+- Cite code as file:line, with the ADR its header names; docs/adr/ holds why, .archive/ only history.
+- Claude Code changes between versions: say which version you tested (claude --version).
+- tests/fakes shows what the suite simulates of claude and tmux; check a claim about the real tools against the real tools.

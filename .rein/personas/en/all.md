@@ -1,0 +1,14 @@
+# rein — project context
+- rein: TypeScript CLI (Node >=26.15, ESM, npm) published as @jnerytech/rein; only runtime dep is @clack/prompts.
+- Check: `npm run typecheck`, `npm test` (vitest, tests/ mirrors src/), `npm run build`. No linter: these three are the gate. GitHub Actions runs them on every push to main and on pull requests (.github/workflows/ci.yml).
+- Release: bump `version`, commit, tag `v<version>`, then `git push origin main v<version>`; .github/workflows/release.yml publishes to npm (trusted publishing). Never run `npm publish` locally.
+- `dist/` is build output and not in git (npm publish builds it); never commit it.
+- `mods/rein-hub/shared/` is a generated copy of src/shared/*.ts and not in git; `npm test`, `npm run test:hub`, `npm run build` and `npm pack` write it (`npm run sync:hub` alone). Never commit it; edit src/shared/ instead.
+- No users yet: breaking changes are fine, without aliases or migration code.
+- Code, comments, commits and README in English. Files kebab-case; file headers in /** */ state the module's role and its ADR.
+- User-facing text is bilingual: menu strings in src/menu-texts.ts (en and pt-BR objects), team texts in blocks/<lang>/*.md, personas in personas/<lang>/. Change both languages together; tests/persona-structure.test.ts needs matching headings.
+- User docs: README.md and docs/en/ (English), docs/pt-BR/ (Portuguese, including its README). Update both languages in the same commit as the behaviour they describe; tests/docs-structure.test.ts checks them. No other README in the root: npm would show it. No CHANGELOG: history is the git log.
+- Decisions live in docs/adr/000N-*.md; .archive/ is history only, IDEAS.md is unplanned items.
+- Writing style (docs, personas, blocks): say what to do, plain language, no CRITICAL/MUST, short sentences.
+- The user reads reports in Brazilian Portuguese: write what goes to the lead for the user in pt-BR.
+- In tmux experiments, run `unset TMUX` and use your own socket (`tmux -L <name>`) in every command, `kill-server` included: inside a member, `$TMUX` wins over `TMUX_TMPDIR`, and a bare `tmux kill-server` closes the whole team.

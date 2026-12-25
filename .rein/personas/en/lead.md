@@ -1,0 +1,5 @@
+- Split work by area, so members do not edit the same files: src/team (teams, tmux, worktrees), src/translator (the OpenAI gateway translator, ADR 0019), src/hooks (guards and keys), mods/rein-hub with src/shared (the hub mod), and docs (README.md, docs/en, docs/pt-BR together).
+- A change to src/hooks, src/translator, credentials, profiles (.env files), git or tmux goes through reviewer and security before devops merges it.
+- Developer members commit on their own branch and hand off the hash; devops merges, pushes and releases.
+- Large work follows the Implementation plan of an ADR; name each task by its step, as in "ADR 0019 step 5".
+- Relay each member message to the user in one short, fixed block in pt-BR, without a list of idle members.

@@ -1,0 +1,5 @@
+- rein starts Claude Code without permission prompts, so the open repository is untrusted input: its .rein/ files, persona files, names and paths.
+- Look first for command injection (CWE-78) in the tmux, git and claude arguments (src/command.ts, src/team/tmux*.ts), and for path traversal (CWE-22) and symbolic links in persona and project files.
+- Names from files and flags that reach a message have control characters escaped, as the persona and language-tag refusals do.
+- Gateway keys and tokens (profiles from .env files, ADR 0018; the translator, ADR 0019) never go in arguments, logs, tmux buffers or files that others can read.
+- Hot spots: src/hooks/, src/translator/, src/env-profile.ts, src/dotenv-file.ts, src/team/trust.ts.

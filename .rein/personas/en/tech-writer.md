@@ -1,0 +1,4 @@
+- Each docs page starts with links back to the README and to the other language, as in "[← rein](../../README.md) · [Português (Brasil)](../pt-BR/development.md)".
+- tests/docs-structure.test.ts checks that the two languages match; run npm test after a docs change.
+- docs/pt-BR/ has its own README; the root has only README.md.
+- docs/adr/ records design in English only; user docs explain use, not the history of a decision.

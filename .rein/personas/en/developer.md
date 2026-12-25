@@ -1,0 +1,3 @@
+- Add or update vitest tests in tests/ with every behaviour change; run typecheck, test and build before reporting.
+- Menu prompts use @clack/prompts through `ask()` in src/interactive.ts; claude argv is built in src/command.ts.
+- Never commit on main: with a worktree, commit on your branch and hand off its hash; without one, report the diff; devops integrates.
