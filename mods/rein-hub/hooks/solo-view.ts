@@ -127,7 +127,7 @@ export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, stale
     return [...out, ...mark]
   }
   while (shown.length > 1 && width(lay()) > columns) {
-    const lowest = shown.reduce((a, b) => (b.rank < a.rank ? b : a))
+    const lowest = shown.reduce((a, b) => (b.rank < a.rank ? b : a), shown[0]!)
     shown = shown.filter(p => p !== lowest)
   }
   return lay()
