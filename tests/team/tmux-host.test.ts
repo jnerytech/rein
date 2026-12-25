@@ -125,7 +125,7 @@ describe('TmuxHost', () => {
     expect(new TmuxHost().stopIfExited('rein-x')).toBe(false);
     expect(basename(spawn.mock.calls[0]![0])).toBe('tmux');
     expect(spawn.mock.calls[0]![1]).toEqual(
-      ['if-shell', '-F', '-t', '=rein-x:', '#{pane_dead}', 'kill-session -t "=rein-x"', 'run-shell "exit 1"'],
+      ['if-shell', '-F', '-t', '=rein-x:', '#{pane_dead}', 'kill-session -t "=rein-x"', 'has-session -t "=no.such.session:"'],
     );
   });
 
@@ -464,6 +464,14 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
     expect(window).toContain('remain-on-exit on');
     expect(window).toContain('allow-passthrough on');
     expect(keys).toBe('on');
+  });
+
+  it('stopIfExited on a lead that runs leaves its pane as it is', () => {
+    const host = new TmuxHost();
+    host.start(id, sleeps());
+    expect(host.stopIfExited(id)).toBe(false);
+    // In view mode the pane would take what is typed, and `claude` would get none of it.
+    expect(show('#{pane_mode}|#{pane_dead}')).toBe('|0');
   });
 
   it('with a configuration file, changes nothing but remain-on-exit', () => {

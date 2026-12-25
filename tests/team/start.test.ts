@@ -94,7 +94,8 @@ describe('startTeam', () => {
     const member = out.split('\n').find((line) => line.includes('which runs:'))!;
     expect(member).toContain('--model opus --effort high');
     expect(member.match(/--model/g)).toHaveLength(1);
-    expect(out).toMatch(/lead, in this terminal:\n.*--model haiku --effort max/);
+    // Printed from a terminal outside tmux: the lead's tmux command, then what runs in it (ADR 0027).
+    expect(out).toMatch(/# lead: tmux session rein-imgx-team-01-lead-01\n.*\n#   which runs: .*--model haiku --effort max/);
   });
 
   it('warns once about a persona frontmatter problem', () => {

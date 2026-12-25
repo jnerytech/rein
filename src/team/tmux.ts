@@ -274,10 +274,12 @@ function tmuxCommandArg(s: string): string {
 /**
  * The `tmux` arguments that end a session only if its pane is dead, in one tmux command, so a
  * session started again under the same name meanwhile is never killed. The other branch fails
- * (exit 1), as tmux does for a missing session: exit 0 means it was closed.
+ * (exit 1), as tmux does for a missing session: exit 0 means it was closed. It asks for a session
+ * that cannot be there (tmux takes no dot in a name): a `run-shell` that fails would show its
+ * failure over the pane, and leave a live one in view mode, where what is typed is lost.
  */
 export function killIfDeadArgs(name: string): string[] {
-  return ['if-shell', '-F', '-t', paneTarget(name), '#{pane_dead}', `kill-session -t ${tmuxCommandArg(`=${name}`)}`, 'run-shell "exit 1"'];
+  return ['if-shell', '-F', '-t', paneTarget(name), '#{pane_dead}', `kill-session -t ${tmuxCommandArg(`=${name}`)}`, 'has-session -t "=no.such.session:"'];
 }
 
 /** Ends the session if its pane is dead; says whether it did. */

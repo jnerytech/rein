@@ -224,7 +224,7 @@ describe.skipIf(process.platform === 'win32')('a named pipe in the way of a quer
     expect(serve(repoWorld().env, queries).text(4)).toContain('the board');
   });
 
-  it('gives a tmux that does not answer its time, and says the member is not known to be down', () => {
+  it('gives a tmux that does not answer its time, and says no session is known to be down', () => {
     const w = repoWorld();
     const record = join(w.teams, 'shop-team-01.json');
     const run = JSON.parse(readFileSync(record, 'utf8')) as { members: object[] };
@@ -234,7 +234,7 @@ describe.skipIf(process.platform === 'win32')('a named pipe in the way of a quer
     writeFileSync(join(w.base, 'bin', 'tmux'), '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 });
     const served = serve({ ...w.env, PATH: `${join(w.base, 'bin')}:${w.env.PATH}` }, [...LEGACY, tool(3, 'team_status', { team: 'shop-team-01' })]);
     expect(served.status).toBe(0);
-    expect((JSON.parse(served.text(3)) as { sessions: { state: string }[] }).sessions.map((one) => one.state)).toEqual(['not running', 'unknown']);
+    expect((JSON.parse(served.text(3)) as { sessions: { state: string }[] }).sessions.map((one) => one.state)).toEqual(['unknown', 'unknown']);
   }, 40_000);
 
   it.each([
