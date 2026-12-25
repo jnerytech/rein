@@ -119,7 +119,7 @@ const commandLines = () =>
     .filter((pid) => /^\d+$/.test(pid))
     .flatMap((pid) => {
       try {
-        return [{ pid: Number(pid), args: readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim() }];
+        return [{ pid: Number(pid), args: readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ').trim() }];
       } catch {
         return [];
       }
