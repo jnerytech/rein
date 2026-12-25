@@ -6,6 +6,7 @@
 
 - [O que são](#o-que-são)
 - [Escrever uma nota](#escrever-uma-nota)
+- [De onde vem uma nota, e quando ela é para conferir](#de-onde-vem-uma-nota-e-quando-ela-é-para-conferir)
 - [Quem pode escrever e apagar o quê](#quem-pode-escrever-e-apagar-o-quê)
 - [O que uma sessão lê](#o-que-uma-sessão-lê)
 - [Uma sessão sem equipe](#uma-sessão-sem-equipe)
@@ -30,12 +31,13 @@ Uma nota é informação. Ela pode estar velha e não aprova nada: uma autoriza�
 ## Escrever uma nota
 
 A líder e cada membro no Claude Code têm a ferramenta `write_note`, uma das [ferramentas da equipe](teams.md#como-as-sessões-conversam-e-rodam),
-com três argumentos:
+com estes argumentos:
 
 - `description`: a linha da nota no índice, com no máximo 150 caracteres.
 - `text`: a nota, com no máximo 8 KB (o handoff da líder, 16 KB). Um texto vazio apaga a nota.
 - `subject`, opcional: sem ele a sessão escreve a própria nota, `<run>_<member>`. Com ele a nota tem esse nome:
-  letras minúsculas, dígitos e hífens, no máximo 64. `memory` e os nomes de dispositivo do Windows são recusados.
+  letras minúsculas, dígitos e hífens, no máximo 64. `memory` e os nomes de dispositivo do Windows são recusados. Uma
+  nota de um assunto também [diz de onde vem](#de-onde-vem-uma-nota-e-quando-ela-é-para-conferir).
 
 Uma sessão sem ferramentas, porque uma empresa administra os servidores MCP, escreve com um comando. A primeira linha do
 arquivo é a descrição e o resto é o texto; um arquivo vazio apaga a nota:
@@ -52,6 +54,45 @@ conhece (`sk-ant-…`, `ghp_…`, `AKIA…`, `-----BEGIN … PRIVATE KEY-----` e
 e não escreve nada. Ele só conhece esses formatos, então a regra continua sendo sua e das sessões.
 
 Um membro em outro programa que não o Claude Code ainda não lê nem escreve notas: ele diz à líder o que diria.
+
+## De onde vem uma nota, e quando ela é para conferir
+
+A nota de um assunto dura mais que a sessão que a escreveu, por isso ela diz quanto se pode confiar nela. A `write_note`
+e o `rein note` recebem, com um `subject`:
+
+| Argumento | O que é |
+| --- | --- |
+| `source` | Obrigatório. De onde quem escreve sabe aquilo, uma linha com no máximo 100 caracteres. O rein carimba o autor e a data; a origem é só o que o autor afirma. |
+| `type` | `decision`, `learning` (o padrão) ou `reference`. |
+| `paths` | No máximo 10 arquivos ou pastas a partir da raiz do repositório, separados por vírgulas. São nomes, nunca padrões. |
+| `check_file` e `check_text` | Um arquivo com commit, e um texto simples de uma linha que está nele, com no máximo 200 caracteres. |
+
+No `rein note`, são linhas logo depois da descrição:
+
+```text
+The build needs Node 26.15 or later
+source: the engines field of package.json
+type: reference
+paths: package.json
+check_file: package.json
+check_text: "node": ">=26.15"
+
+An older Node fails at the first import.
+```
+
+Sem nenhum modelo, o rein marca uma nota como **to check** (para conferir) quando:
+
+- o texto da conferência não está no arquivo como o último commit o tem;
+- um commit feito depois que a nota foi escrita mudou um dos `paths` dela;
+- ela tem mais de 90 dias (um aprendizado) ou 180 dias (uma referência). Uma decisão não tem limite de idade.
+
+O rein lê o arquivo como o git o tem no commit, nunca do disco: nem um link, nem uma mudança sem commit, nem um arquivo
+cujo nome diz que ele pode guardar um segredo. Uma conferência que passa prova que o texto está lá, não que a nota é
+verdadeira. Para tirar a marca, olhe de novo e escreva a nota outra vez.
+
+O índice mostra a origem e o autor de cada assunto, e diz quando uma nota não tem conferência. O que uma sessão carrega
+acrescenta a marca, perguntada de novo a cada início. Uma nota anterior a isto, ou escrita à mão, aparece como
+`source: written before reviews`. O `rein memory status` lista as notas para conferir e por quê.
 
 ## Quem pode escrever e apagar o quê
 

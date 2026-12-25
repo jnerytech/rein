@@ -6,6 +6,8 @@ import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { reinPathProblem } from './context.js';
 import { removeFile, safeRead, writeFileAtomic } from './fs-util.js';
+import { repositoryRoot } from './locations.js';
+import { FACT_TYPES, MAX_PATH, MAX_PATHS, repositoryPath, toCheck, type Fact } from './memory/checks.js';
 import { clean } from './shared/clean-text.js';
 import { keepsOut, REIN_DIR, trackedNotes } from './storage.js';
 
@@ -13,12 +15,17 @@ export const NOTES_INDEX = 'MEMORY.md';
 /** The subject of the lead's note at a pause. */
 export const HANDOFF = 'handoff';
 export const MAX_DESCRIPTION = 150;
+export const MAX_SOURCE = 100;
+/** The source of a note with a subject that says none: every one written since has to (ADR 0026). */
+export const UNSOURCED = 'written before reviews';
 export const MAX_NOTE_BYTES = 8 * 1024;
 export const MAX_HANDOFF_BYTES = 16 * 1024;
 /** Handoffs are not counted, so a pause is never refused for the number of notes. */
 export const MAX_NOTES = 200;
 /** The most characters of the index a session loads. */
 export const MAX_LOADED = 8_000;
+/** A line of the index: the description, and where a note with a subject came from. */
+const MAX_LINE = 320;
 /** A note that is edited by hand may be longer than rein writes one. */
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_INDEX_BYTES = 256 * 1024;
@@ -26,13 +33,12 @@ const MAX_INDEX_BYTES = 256 * 1024;
 /** A note's name, its file's without `.md`: `<run>_<member>`, `solo_<name>` of a single session, or a subject. */
 export const NOTE_NAME = /^(?:[a-z0-9][a-z0-9-]*_)?[a-z0-9][a-z0-9-]*$/;
 
-export interface Note {
-  name: string;
+export interface Note extends Fact {
   description: string;
+  /** Where its writer says it knows it from. */
+  source?: string;
   /** The session that wrote it last, `<run>_<member>`; none in a file a person wrote. */
   author?: string;
-  /** When, as ISO 8601; '' when the file does not say. */
-  modified: string;
 }
 
 /** What stands for the run in the name of a single session's note (ADR 0024); no run is called so, as a run's name ends in a number. */
@@ -87,15 +93,35 @@ function field(head: string, key: string): string {
   return value.replace(/^'(.*)'$/, '$1');
 }
 
+/** The texts of a `["a", "b"]` of the frontmatter; none when it is not one. */
+function list(value: string): string[] {
+  try {
+    const items: unknown = JSON.parse(value);
+    return Array.isArray(items) ? items.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 function parsed(name: string, text: string): Note {
   const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
   const author = field(head, 'author');
   const modified = field(head, 'modified');
+  const source = oneLine(field(head, 'source')).slice(0, MAX_SOURCE);
+  const type = FACT_TYPES.find((one) => one === field(head, 'type'));
+  // A note can be written by hand: what goes into a line of the index or to git is held to what rein writes.
+  const written = (value: string) => repositoryPath(oneLine(value).slice(0, MAX_PATH));
+  const paths = list(field(head, 'paths')).slice(0, MAX_PATHS).flatMap((path) => written(path) ?? []);
+  const check = { file: written(field(head, 'check_file')), text: field(head, 'check_text') };
   return {
     name,
     description: oneLine(field(head, 'description')).slice(0, MAX_DESCRIPTION),
     ...(NOTE_NAME.test(author) && author.includes('_') ? { author } : {}),
     modified: /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(modified) ? modified : '',
+    ...(source ? { source } : {}),
+    ...(type ? { type } : {}),
+    ...(paths.length ? { paths } : {}),
+    ...(check.file && check.text ? { check: { file: check.file, text: check.text } } : {}),
   };
 }
 
@@ -122,8 +148,17 @@ export function listNotes(folder: string): Note[] {
 
 /** A note's file: Claude Code's memory format. */
 export function noteText(note: Note, text: string): string {
-  const author = note.author ? `  author: ${note.author}\n` : '';
-  return `---\nname: ${note.name}\ndescription: ${JSON.stringify(note.description)}\nmetadata:\n  type: project\n${author}  modified: ${note.modified}\n---\n\n${text}\n`;
+  const optional = (key: string, value: string | undefined) => (value === undefined ? '' : `  ${key}: ${value}\n`);
+  const quoted = (value: string | undefined) => (value === undefined ? undefined : JSON.stringify(value));
+  const metadata = [
+    optional('type', note.type ?? 'project'),
+    optional('author', note.author),
+    optional('source', quoted(note.source)),
+    optional('paths', note.paths && JSON.stringify(note.paths)),
+    optional('check_file', quoted(note.check?.file)),
+    optional('check_text', quoted(note.check?.text)),
+  ].join('');
+  return `---\nname: ${note.name}\ndescription: ${JSON.stringify(note.description)}\nmetadata:\n${metadata}  modified: ${note.modified}\n---\n\n${text}\n`;
 }
 
 const indexLine = (name: string, description: string): string => `- [${name}](${name}.md) — ${description}`;
@@ -132,7 +167,7 @@ const indexLine = (name: string, description: string): string => `- [${name}](${
 export function writeIndex(folder: string): void {
   const index = join(folder, NOTES_INDEX);
   const notes = listNotes(folder);
-  if (notes.length) writeFileAtomic(index, `# Team notes\n\n${notes.map((note) => indexLine(note.name, note.description)).join('\n')}\n`);
+  if (notes.length) writeFileAtomic(index, `# Team notes\n\n${notes.map((note) => indexLine(note.name, summary(note))).join('\n')}\n`);
   else if (lstatSync(index, { throwIfNoEntry: false })) removeFile(index);
 }
 
@@ -145,13 +180,30 @@ function stateOf(name: string): NotesReader | undefined {
   return name.startsWith(`${SOLO}_`) ? 'solo' : 'team';
 }
 
+/** A note's line of the index. A note with a subject says too what its writer claims of it (ADR 0026). */
+function summary(note: Note): string {
+  if (stateOf(note.name)) return note.description;
+  const by = note.author ? `, by ${note.author}` : '';
+  const check = note.check ? '' : '; no check';
+  return `${note.description} (source: ${note.source ?? UNSOURCED}${by}${check})`;
+}
+
+/** The notes with a subject, which are the facts rein checks. */
+export const listFacts = (folder: string): Note[] => listNotes(folder).filter((note) => !stateOf(note.name));
+
+/** The repository the facts of `folder` are about: of a folder outside it, the one the session is in. */
+export function factRoot(folder: string, cwd: string = process.cwd()): string | undefined {
+  const rein = dirname(folder);
+  return repositoryRoot(basename(rein) === REIN_DIR ? dirname(rein) : cwd);
+}
+
 /** The notes the index names, its lines cleaned again: a file in this folder can be written by hand. */
 function indexed(folder: string): { name: string; line: string }[] {
   const read = safeRead(join(folder, NOTES_INDEX), MAX_INDEX_BYTES);
   if (!('text' in read)) return [];
   return read.text.split('\n').flatMap((line) => {
     const [, name = '', description = ''] = /^- \[([^\]]*)\]\([^)]*\) — (.*)$/.exec(line.trimEnd()) ?? [];
-    return NOTE_NAME.test(name) ? [{ name, line: `- ${name}.md — ${oneLine(description).slice(0, MAX_DESCRIPTION)}` }] : [];
+    return NOTE_NAME.test(name) ? [{ name, line: `- ${name}.md — ${oneLine(description).slice(0, MAX_LINE)}` }] : [];
   });
 }
 
@@ -168,13 +220,16 @@ function elsewhere(others: readonly string[], reader: NotesReader, index: string
  * tags named after `tag`. The subjects are for all; the notes on the state of the work only for their own kind, with one
  * line for the other's (ADR 0024, section 2). '' when there is no note.
  */
-export function loadedNotes(folder: string, tag: string, reader: NotesReader = 'team'): string {
+export function loadedNotes(folder: string, tag: string, reader: NotesReader = 'team', now: Date = new Date()): string {
   const problem = notesProblem(folder);
   if (problem) return `rein loads no team note of this project from ${folder}: ${NOTES_PROBLEMS[problem]}.\n`;
   const all = indexed(folder);
   if (!all.length) return '';
   const own = (name: string): boolean => (stateOf(name) ?? reader) === reader;
-  const lines = all.filter(({ name }) => own(name)).map(({ line }) => line);
+  // Asked at each start: a commit or the date may have changed since the index was written.
+  const stale = toCheck(listFacts(folder), factRoot(folder), now);
+  const marked = (name: string, line: string): string => (stale.has(name) ? `${line} [to check: ${stale.get(name)}]` : line);
+  const lines = all.filter(({ name }) => own(name)).map(({ name, line }) => marked(name, line));
   const index = join(folder, NOTES_INDEX);
   const other = elsewhere(all.map(({ name }) => name).filter((name) => !own(name)), reader, index);
   const head =

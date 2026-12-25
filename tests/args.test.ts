@@ -142,6 +142,8 @@ describe('a language before a subcommand', () => {
     expect(parseArgs(['--pt', 'note', 'how-to-build'], personas, env)).toEqual({ action: 'note', argv: ['how-to-build'] });
     expect(parseArgs(['note', '--profile', 'x'], personas, env)).toEqual({ action: 'note', argv: ['--profile', 'x'] });
     expect(parseArgs(['note', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['memory', 'status'], personas, env)).toEqual({ action: 'memory', argv: ['status'] });
+    expect(parseArgs(['memory', '--help'], personas, env)).toEqual({ action: 'help' });
   });
 
   it('runs context and project in the subcommand, not as a launch', () => {

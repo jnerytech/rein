@@ -48,7 +48,8 @@ import { guidedProfile, type ProfileFlags } from './profiles.js';
 import { MAX_MAIL_TEXT } from '../shared/mail.js';
 import { copyStart } from './workspace.js';
 import { copyFolder, copyLines, deleteCopies, deleteLines } from './copy.js';
-import { writeNote } from './notes.js';
+import { writeNote, type NoteRequest } from './notes.js';
+import { HANDOFF } from '../notes.js';
 import { tell } from './tell.js';
 import { dropTypedInput } from '../context-review.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
@@ -201,6 +202,9 @@ async function textFromInput(command: string, input: NodeJS.ReadStream = process
   return text;
 }
 
+/** The lines that say where a note with a subject came from and how to check it, right after its description. */
+const NOTE_HEADER = /^(source|type|paths|check_file|check_text):(.*)$/;
+
 /** `rein note [<subject>]`: writes a note of the project from standard input, as a session of a team or a single one. */
 export async function runNote(argv: readonly string[]): Promise<void> {
   dropGitRepositoryEnv();
@@ -215,10 +219,18 @@ export async function runNote(argv: readonly string[]): Promise<void> {
   // Reading stopped there: what is left would be cut off.
   if (input.length > MAX_MAIL_TEXT) throw new UsageError('That text is too long for a note. Nothing was written: make it shorter.');
   const [description = '', ...body] = input.replace(/\r\n?/g, '\n').split('\n');
+  const origin: Pick<NoteRequest, 'source' | 'type' | 'paths' | 'check_file' | 'check_text'> = {};
+  // A session's own note and the handoff have no origin: such a line is text there.
+  while (subject && subject !== HANDOFF) {
+    const [, key, value = ''] = NOTE_HEADER.exec(body[0] ?? '') ?? [];
+    if (!key) break;
+    origin[key as keyof typeof origin] = value.trim();
+    body.shift();
+  }
   const text = body.join('\n').trim();
   // An empty file deletes the note; one with a first line alone is more likely a mistake than a wish to delete.
   if (!text && input.trim()) throw new UsageError('There is no text after the first line, which is the description. An empty file deletes the note.');
-  printOut(writeNote({ description: description.trim(), text, subject: subject || undefined }));
+  printOut(writeNote({ description: description.trim(), text, subject: subject || undefined, ...origin }));
 }
 
 /** Entry point for `rein team ...`. */

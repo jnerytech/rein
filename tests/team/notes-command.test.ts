@@ -71,9 +71,21 @@ describe('rein note', () => {
 
   it('takes the first line as the description and the rest as the text, and deletes on an empty file', async () => {
     const w = world();
-    expect(await note(w, 'how to build\r\n\r\nRun npm run build.\r\nThen test.\r\n', 'build')).toContain('Saved ');
+    expect(await note(w, 'how to build\r\nsource: the package file\r\n\r\nRun npm run build.\r\nThen test.\r\n', 'build')).toContain('Saved ');
     expect(readFileSync(join(w.folder, 'build.md'), 'utf8')).toMatch(/description: "how to build"[\s\S]*\nRun npm run build\.\nThen test\.\n$/);
     expect(await note(w, '  \n', 'build')).toBe('Deleted build.md.');
+  });
+
+  it('takes where a subject note came from in the lines after the description, and leaves them in a session note', async () => {
+    const w = world();
+    const lines = 'source: the CI file\ntype: reference\npaths: src, package.json\ncheck_file: package.json\ncheck_text: "name": "shop"\n';
+    expect(await note(w, `how to build\n${lines}\nsource: said again in the text.`, 'build')).toContain('It reads as to check already: ');
+    expect(readFileSync(join(w.folder, 'build.md'), 'utf8')).toContain(
+      '  type: reference\n  author: shop-team-01_lead-01\n  source: "the CI file"\n  paths: ["src","package.json"]\n  check_file: "package.json"\n  check_text: "\\"name\\": \\"shop\\""\n',
+    );
+    expect(readFileSync(join(w.folder, 'build.md'), 'utf8')).toMatch(/---\n\nsource: said again in the text\.\n$/);
+    await note(w, 'where I stopped\nsource: a line of the text');
+    expect(readFileSync(join(w.folder, 'shop-team-01_lead-01.md'), 'utf8')).toMatch(/---\n\nsource: a line of the text\n$/);
   });
 
   it('writes nothing from a first line alone, or from more than it reads', async () => {
@@ -109,12 +121,12 @@ describe('rein note', () => {
   it('keeps every line in the index when thirty commands write at once', async () => {
     const w = world();
     const subjects = Array.from({ length: 30 }, (_, i) => `note-${i}`);
-    const runs = await Promise.all(subjects.map((subject) => run(w, `about ${subject}\ntext`, subject)));
+    const runs = await Promise.all(subjects.map((subject) => run(w, `about ${subject}\nsource: a test\ntext`, subject)));
     expect(runs.filter((r) => r.status !== 0).map((r) => r.said)).toEqual([]);
     // Each one saved in the project's folder: one that took another folder would leave the index short of its line.
     expect(runs.filter((r) => !r.said.includes(`Saved ${w.folder}`)).map((r) => r.said)).toEqual([]);
     const index = readFileSync(join(w.folder, 'MEMORY.md'), 'utf8');
-    expect(subjects.filter((subject) => !index.includes(`- [${subject}](${subject}.md) — about ${subject}\n`))).toEqual([]);
+    expect(subjects.filter((subject) => !index.includes(`- [${subject}](${subject}.md) — about ${subject} (source: a test, by ${RUN}_lead-01; no check)\n`))).toEqual([]);
   }, 180_000);
 
   it('refuses a key without showing it', async () => {

@@ -2,6 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, unlinkSync, writeFileSync, type BigIntStats } from 'node:fs';
 import { dirname } from 'node:path';
 
+/** A file that by its name may hold a secret. */
+export const SECRET_NAME = /^(\.env.*|.*\.pem|.*\.key|id_.*)$/i;
+
 /** What a test replaces: the platform, and the open itself, to change the file between the look and the open. */
 export interface OpenPorts {
   platform?: NodeJS.Platform;
