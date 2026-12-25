@@ -133,6 +133,24 @@ function discard(req: IncomingMessage, ms: number): Promise<void> {
 const FINISHED = /"finish_reason"\s*:\s*"[^"]/;
 
 /**
+ * Whether the answer is one this module can read as a stream. A gateway that answers a chat request with a plain JSON body did not
+ * stream; and `fetch` unpacked a compressed answer, this call does not, so one that arrives anyway is not something it can read.
+ */
+function isStream(response: IncomingMessage): boolean {
+  const type = String(response.headers['content-type'] ?? '');
+  const coding = String(response.headers['content-encoding'] ?? 'identity').trim().toLowerCase();
+  return !/\bjson\b/i.test(type) && (coding === 'identity' || coding === '');
+}
+
+/** The pieces of `source` as they are, with `touch` called for each one. */
+async function* touching(source: AsyncIterable<Uint8Array>, touch: () => void): AsyncGenerator<Uint8Array> {
+  for await (const piece of source) {
+    touch();
+    yield piece;
+  }
+}
+
+/**
  * The payloads of `source`, which end `ms` after the one that holds a `finish_reason` (the usage chunk and `[DONE]` come right
  * after it): then `stop` is called to abort the gateway's call. Without a `finish_reason` nothing changes: the idle timer decides.
  */
@@ -246,6 +264,41 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     } catch {
       return send(res, LOCAL.json);
     }
+    return answer(res, parsed);
+  };
+
+  /** What `claude` is told when the gateway answers with a status that is not 2xx; the body is only looked at, never passed on. */
+  const refusalOf = async (response: IncomingMessage, status: number): Promise<Failure> => {
+    const after = response.headers['retry-after'];
+    const failure = failureOf(status, retryAfterOf(typeof after === 'string' ? after : undefined, Date.now()));
+    if (status === 400 && saysTooLong(await prefixOf(response, 64 * 1024))) return { ...LOCAL.tooLong };
+    response.destroy();
+    return failure;
+  };
+
+  /** Writes the events as they come. Every write starts the wait again, so `claude` never goes more than `pingMs` without a byte. */
+  const stream = async (res: ServerResponse, events: AsyncIterable<AnthropicEvent>): Promise<void> => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+    const pinging = idleTimer(timers.pingMs, () => {
+      if (res.destroyed) return;
+      res.write(writeEvent({ type: 'ping' }));
+      pinging.touch();
+    });
+    pinging.touch();
+    try {
+      for await (const event of events) {
+        if (res.destroyed) break;
+        res.write(writeEvent(event));
+        pinging.touch();
+      }
+      res.end();
+    } finally {
+      pinging.stop();
+    }
+  };
+
+  /** Sends the request to the gateway, and its answer back to `claude`. */
+  const answer = async (res: ServerResponse, parsed: unknown): Promise<void> => {
     const asked = toOpenAI(parsed, options);
     const text = JSON.stringify(asked);
     const wantsStream = typeof parsed === 'object' && parsed !== null && (parsed as { stream?: unknown }).stream === true;
@@ -259,7 +312,6 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     }, timers.headersMs);
     headersTimer.unref();
     const idle = idleTimer(timers.idleMs, () => controller.abort());
-    let pulse: ReturnType<typeof idleTimer> | undefined;
     // `claude` went away (or the translator is closing): the gateway stops generating.
     const gone = (): void => {
       if (!res.writableEnded) controller.abort();
@@ -276,28 +328,13 @@ export async function startTranslator(options: StartOptions): Promise<Translator
       }
       idle.touch();
       const status = response.statusCode ?? 0;
-      const type = String(response.headers['content-type'] ?? '');
-      if (status < 200 || status >= 300) {
-        const after = response.headers['retry-after'];
-        let failure = failureOf(status, retryAfterOf(typeof after === 'string' ? after : undefined, Date.now()));
-        if (status === 400 && saysTooLong(await prefixOf(response, 64 * 1024))) failure = { ...LOCAL.tooLong };
-        else response.destroy();
-        return send(res, failure);
-      }
-      // `fetch` unpacked a compressed answer; this call does not, so one that arrives anyway is not something it can read.
-      const coding = String(response.headers['content-encoding'] ?? 'identity').trim().toLowerCase();
-      // A gateway that answers a chat request with a plain JSON body did not stream.
-      if (/\bjson\b/i.test(type) || (coding !== 'identity' && coding !== '')) {
+      if (status < 200 || status >= 300) return send(res, await refusalOf(response, status));
+      if (!isStream(response)) {
         response.destroy();
         return send(res, LOCAL.notChat);
       }
 
-      const source = (async function* () {
-        for await (const piece of response) {
-          idle.touch();
-          yield piece;
-        }
-      })();
+      const source = touching(response, () => idle.touch());
       // A gateway that says the turn is finished and then keeps sending, or never closes, must not hold `claude` for ever.
       const payloads = untilFinished(readSse(source, { maxLineBytes: limits.lineBytes }), timers.finishMs, () => controller.abort());
       const events = toAnthropicEvents(payloads, {
@@ -312,21 +349,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
         res.end(JSON.stringify(collected.body));
         return;
       }
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      // Every write starts the wait again, so `claude` never goes more than `pingMs` without a byte.
-      const pinging = idleTimer(timers.pingMs, () => {
-        if (res.destroyed) return;
-        res.write(writeEvent({ type: 'ping' }));
-        pinging.touch();
-      });
-      pulse = pinging;
-      pinging.touch();
-      for await (const event of events as AsyncIterable<AnthropicEvent>) {
-        if (res.destroyed) break;
-        res.write(writeEvent(event));
-        pinging.touch();
-      }
-      res.end();
+      await stream(res, events as AsyncIterable<AnthropicEvent>);
     } catch {
       // Nothing of the exception is said: the class is fixed.
       if (res.headersSent) res.end();
@@ -334,7 +357,6 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     } finally {
       clearTimeout(headersTimer);
       idle.stop();
-      pulse?.stop();
       res.off('close', gone);
       active.delete(controller);
     }

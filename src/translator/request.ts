@@ -52,19 +52,17 @@ function pushUser(out: OpenAIMessage[], text: string): void {
   else out.push({ role: 'user', content: text });
 }
 
-function convertMessage(out: OpenAIMessage[], message: Json): void {
-  const content = message.content;
-  if (message.role === 'assistant') {
-    const written = typeof content === 'string' ? [{ type: 'text', text: content }] : [];
-    const blocks = Array.isArray(content) ? content : written;
-    const text = textOf(blocks.filter((block) => isRecord(block) && block.type === 'text'));
-    const calls = toolCalls(blocks);
-    // An assistant message that only thought has nothing to send.
-    if (text === '' && calls.length === 0) return;
-    out.push({ role: 'assistant', content: text === '' ? null : text, ...(calls.length ? { tool_calls: calls } : {}) });
-    return;
-  }
-  // `user`, and a `system` in the middle (Claude Code sends some for a model it does not know): both are a user message.
+function convertAssistant(out: OpenAIMessage[], content: unknown): void {
+  const written = typeof content === 'string' ? [{ type: 'text', text: content }] : [];
+  const blocks = Array.isArray(content) ? content : written;
+  const text = textOf(blocks.filter((block) => isRecord(block) && block.type === 'text'));
+  const calls = toolCalls(blocks);
+  // An assistant message that only thought has nothing to send.
+  if (text === '' && calls.length === 0) return;
+  out.push({ role: 'assistant', content: text === '' ? null : text, ...(calls.length ? { tool_calls: calls } : {}) });
+}
+
+function convertUser(out: OpenAIMessage[], content: unknown): void {
   if (!Array.isArray(content)) {
     const text = textOf(content);
     if (text !== '') pushUser(out, text);
@@ -74,6 +72,12 @@ function convertMessage(out: OpenAIMessage[], message: Json): void {
   for (const block of content) if (isRecord(block) && block.type === 'tool_result') out.push(toolMessage(block));
   const text = textOf(content.filter((block) => !(isRecord(block) && block.type === 'tool_result')));
   if (text !== '') pushUser(out, text);
+}
+
+function convertMessage(out: OpenAIMessage[], message: Json): void {
+  // `user`, and a `system` in the middle (Claude Code sends some for a model it does not know): both are a user message.
+  if (message.role === 'assistant') convertAssistant(out, message.content);
+  else convertUser(out, message.content);
 }
 
 /** The custom tools, with the three fields the OpenAI format has; a tool of another type is dropped. */
@@ -100,6 +104,26 @@ function toolChoiceOf(choice: unknown): OpenAIToolChoice | undefined {
   return undefined;
 }
 
+/** The tools and what the request says about calling them; nothing when there is no tool to call. */
+function toolFields(source: Json): Pick<OpenAIRequest, 'tools' | 'tool_choice' | 'parallel_tool_calls'> {
+  const tools = toolsOf(source.tools);
+  if (tools.length === 0) return {};
+  const choice = toolChoiceOf(source.tool_choice);
+  const oneAtATime = isRecord(source.tool_choice) && source.tool_choice.disable_parallel_tool_use === true;
+  return { tools, ...(choice !== undefined ? { tool_choice: choice } : {}), ...(oneAtATime ? { parallel_tool_calls: false as const } : {}) };
+}
+
+/** The numbers and the stop texts the request gives the model, those that are of the right type. */
+function samplingFields(source: Json): Pick<OpenAIRequest, 'max_tokens' | 'temperature' | 'top_p' | 'stop'> {
+  const stop = Array.isArray(source.stop_sequences) ? source.stop_sequences.filter((item): item is string => typeof item === 'string' && item !== '') : [];
+  return {
+    ...(isNumber(source.max_tokens) ? { max_tokens: source.max_tokens } : {}),
+    ...(isNumber(source.temperature) ? { temperature: source.temperature } : {}),
+    ...(isNumber(source.top_p) ? { top_p: source.top_p } : {}),
+    ...(stop.length ? { stop } : {}),
+  };
+}
+
 /** The OpenAI request for a request of Claude Code. Anything that is not a request gives an empty conversation: the gateway answers. */
 export function toOpenAI(request: unknown, options: TranslatorOptions): OpenAIRequest {
   const source: Json = isRecord(request) ? request : {};
@@ -108,20 +132,12 @@ export function toOpenAI(request: unknown, options: TranslatorOptions): OpenAIRe
   if (system !== '') messages.push({ role: 'system', content: system });
   if (Array.isArray(source.messages)) for (const message of source.messages) if (isRecord(message)) convertMessage(messages, message);
 
-  const tools = toolsOf(source.tools);
-  const choice = tools.length ? toolChoiceOf(source.tool_choice) : undefined;
-  const stop = Array.isArray(source.stop_sequences) ? source.stop_sequences.filter((item): item is string => typeof item === 'string' && item !== '') : [];
   const named = typeof source.model === 'string' && options.models.includes(source.model);
   return {
     model: named ? (source.model as string) : options.model,
     messages,
-    ...(tools.length ? { tools } : {}),
-    ...(choice !== undefined ? { tool_choice: choice } : {}),
-    ...(tools.length && isRecord(source.tool_choice) && source.tool_choice.disable_parallel_tool_use === true ? { parallel_tool_calls: false as const } : {}),
-    ...(isNumber(source.max_tokens) ? { max_tokens: source.max_tokens } : {}),
-    ...(isNumber(source.temperature) ? { temperature: source.temperature } : {}),
-    ...(isNumber(source.top_p) ? { top_p: source.top_p } : {}),
-    ...(stop.length ? { stop } : {}),
+    ...toolFields(source),
+    ...samplingFields(source),
     stream: true,
     stream_options: { include_usage: true },
     ...(options.thinking ? { chat_template_kwargs: { enable_thinking: true as const } } : {}),

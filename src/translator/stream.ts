@@ -69,6 +69,258 @@ interface Call {
   bytes: number;
 }
 
+interface ParsedCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+}
+
+/** Why an answer failed: a key of `MESSAGES`. */
+type Failure = keyof typeof MESSAGES;
+
+/** The failures that are a limit of rein's, not a fault of the gateway. */
+const OURS: ReadonlySet<Failure> = new Set(['line', 'call', 'answer']);
+
+const errorEvent = (type: ErrorType, why: Failure): AnthropicEvent => ({ type: 'error', error: { type, message: MESSAGES[why] } });
+
+/** A piece of the gateway's answer as an object, or why it ends the answer. */
+function chunkOf(text: string): Record<string, unknown> | 'json' | 'reported' {
+  let chunk: unknown;
+  try {
+    chunk = JSON.parse(text);
+  } catch {
+    return 'json';
+  }
+  if (!isObject(chunk)) return 'json';
+  return chunk.error === undefined ? chunk : 'reported';
+}
+
+/** The content blocks sent to `claude`: one open at a time, numbered in the order they start. */
+class Blocks {
+  private open: { kind: 'text' | 'thinking'; index: number } | undefined;
+  private next = 0;
+
+  *close(): Generator<AnthropicEvent> {
+    if (this.open) yield { type: 'content_block_stop', index: this.open.index };
+    this.open = undefined;
+  }
+
+  *write(kind: 'text' | 'thinking', piece: string): Generator<AnthropicEvent> {
+    if (this.open?.kind !== kind) {
+      yield* this.close();
+      this.open = { kind, index: this.next++ };
+      yield { type: 'content_block_start', index: this.open.index, content_block: kind === 'text' ? { type: 'text', text: '' } : { type: 'thinking', thinking: '' } };
+    }
+    yield { type: 'content_block_delta', index: this.open.index, delta: kind === 'text' ? { type: 'text_delta', text: piece } : { type: 'thinking_delta', thinking: piece } };
+  }
+
+  /** A whole tool call as a block of its own. */
+  *tool(call: ParsedCall): Generator<AnthropicEvent> {
+    const index = this.next++;
+    yield { type: 'content_block_start', index, content_block: { type: 'tool_use', id: call.id, name: call.name, input: {} } };
+    yield { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(call.input) } };
+    yield { type: 'content_block_stop', index };
+  }
+}
+
+/** The tool calls of an answer, told apart as their pieces arrive. */
+class Calls {
+  private readonly calls = new Map<string, Call>();
+  // Without an `index`: the call each position of a chunk has now, and the call each `id` named.
+  private readonly atPosition = new Map<number, string>();
+  private readonly byId = new Map<string, string>();
+  private opened = 0;
+  private readonly max: number;
+
+  constructor(max: number) {
+    this.max = max;
+  }
+
+  values(): Iterable<Call> {
+    return this.calls.values();
+  }
+
+  /** The call that a piece belongs to, made when it is new; undefined when that would be one call more than `max`. */
+  of(piece: Record<string, unknown>, position: number): Call | undefined {
+    const id = typeof piece.id === 'string' && piece.id !== '' ? piece.id : undefined;
+    // The `index` says which call it is.
+    const key = typeof piece.index === 'number' ? `i${piece.index}` : this.unindexed(id, position);
+    let call = this.calls.get(key);
+    if (!call) {
+      if (this.calls.size >= this.max) return undefined;
+      this.opened++;
+      call = { args: '', bytes: 0 };
+      this.calls.set(key, call);
+    }
+    if (typeof piece.index !== 'number') {
+      this.atPosition.set(position, key);
+      if (id !== undefined) this.byId.set(id, key);
+    }
+    call.id ??= id;
+    return call;
+  }
+
+  /** Without an `index`, an `id` that a call already has says which it is; else the call the position had last, unless the piece names another `id`, which opens a new one. */
+  private unindexed(id: string | undefined, position: number): string {
+    const key = (id !== undefined ? this.byId.get(id) : undefined) ?? this.atPosition.get(position) ?? `p${this.opened}`;
+    const another = id !== undefined && !this.byId.has(id) && this.calls.get(key)?.id !== undefined;
+    return another ? `p${this.opened}` : key;
+  }
+}
+
+/** What the gateway has sent of one answer so far, and the events its pieces give as they arrive. */
+class Turn {
+  readonly blocks = new Blocks();
+  readonly calls: Calls;
+  finish: string | undefined;
+  produced = false;
+  /** The characters of text, thinking and arguments, for the estimate of the usage. */
+  chars = 0;
+  usage: { prompt?: number; completion?: number } = {};
+  /** The same in bytes, for the limit of the answer. */
+  private bytes = 0;
+  private readonly maxCallBytes: number;
+  private readonly maxAnswerBytes: number;
+
+  constructor(options: StreamOptions) {
+    this.calls = new Calls(options.maxCalls ?? MAX_CALLS);
+    this.maxCallBytes = options.maxCallBytes ?? Infinity;
+    this.maxAnswerBytes = options.maxAnswerBytes ?? Infinity;
+  }
+
+  /** Takes one piece of the answer, as `chunkOf` read it; returns why the answer failed, when this piece made it fail. */
+  *take(chunk: ReturnType<typeof chunkOf>): Generator<AnthropicEvent, Failure | undefined> {
+    // A turn that has its `finish_reason` is whole: what comes after it can only cost the usage.
+    if (typeof chunk === 'string') return this.finish === undefined ? chunk : undefined;
+    if (isObject(chunk.usage)) this.takeUsage(chunk.usage);
+    const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
+    // After the `finish_reason` only the usage and `[DONE]` are expected: more content is not given to `claude`.
+    if (!isObject(choice) || this.finish !== undefined) return undefined;
+    const failure = yield* this.takeDelta(isObject(choice.delta) ? choice.delta : {});
+    // Some gateways send `""` in the pieces of the middle: that is not a finish.
+    if (typeof choice.finish_reason === 'string' && choice.finish_reason !== '') this.finish = choice.finish_reason;
+    return failure;
+  }
+
+  /** A count that is not there keeps the one from before. */
+  private takeUsage({ prompt_tokens: prompt, completion_tokens: completion }: Record<string, unknown>): void {
+    if (typeof prompt === 'number' && prompt >= 0) this.usage.prompt = prompt;
+    if (typeof completion === 'number' && completion >= 0) this.usage.completion = completion;
+  }
+
+  /** Counts a piece of text, thinking or arguments, and returns its bytes. */
+  private count(piece: string): number {
+    const size = byteLength(piece);
+    this.bytes += size;
+    this.chars += piece.length;
+    return size;
+  }
+
+  private *takeDelta(delta: Record<string, unknown>): Generator<AnthropicEvent, Failure | undefined> {
+    for (const [kind, piece] of [['thinking', delta.reasoning_content ?? delta.reasoning], ['text', delta.content]] as const) {
+      if (typeof piece !== 'string' || piece === '') continue;
+      this.count(piece);
+      if (this.bytes > this.maxAnswerBytes) return 'answer';
+      this.produced = true;
+      yield* this.blocks.write(kind, piece);
+    }
+    return Array.isArray(delta.tool_calls) ? this.takeCalls(delta.tool_calls) : undefined;
+  }
+
+  private takeCalls(pieces: unknown[]): Failure | undefined {
+    for (const [position, piece] of pieces.entries()) {
+      const failure = isObject(piece) ? this.takeCall(piece, position) : undefined;
+      if (failure !== undefined) return failure;
+    }
+    return undefined;
+  }
+
+  /** Takes one piece of one tool call. */
+  private takeCall(piece: Record<string, unknown>, position: number): Failure | undefined {
+    const call = this.calls.of(piece, position);
+    if (!call) return 'call';
+    const fn = isObject(piece.function) ? piece.function : {};
+    if (typeof fn.name === 'string' && fn.name !== '') call.name ??= fn.name;
+    if (typeof fn.arguments === 'string') {
+      call.args += fn.arguments;
+      call.bytes += this.count(fn.arguments);
+      if (call.bytes > this.maxCallBytes) return 'call';
+      if (this.bytes > this.maxAnswerBytes) return 'answer';
+    }
+    this.produced = true;
+    return undefined;
+  }
+}
+
+/** Why an answer failed, when reading it threw. */
+const thrownBy = (err: unknown): Failure => (err instanceof TranslatorLimit ? err.limit : 'failed');
+
+/** Reads the gateway's pieces into `turn`, giving the events of text and thinking as they come; returns why the answer failed, if it did. */
+async function* readTurn(chunks: AsyncIterable<string>, turn: Turn): AsyncGenerator<AnthropicEvent, Failure | undefined> {
+  let done = false;
+  try {
+    for await (const payload of chunks) {
+      const text = payload.trim();
+      if (text === '') continue;
+      if (text === '[DONE]') {
+        done = true;
+        break;
+      }
+      const failure = yield* turn.take(chunkOf(text));
+      if (failure !== undefined) return failure;
+    }
+  } catch (err) {
+    // A failure after the turn finished costs only the usage, which is then estimated.
+    if (turn.finish === undefined) return thrownBy(err);
+  }
+  // `[DONE]` with something produced and no `finish_reason` counts as the end, on purpose: the gateway of step 0 always sends both, but another may not.
+  return turn.finish === undefined && !(done && turn.produced) ? 'early' : undefined;
+}
+
+/** The input of a call: `{}` for no arguments, undefined for arguments that are not JSON. */
+function inputOf(args: string): unknown {
+  if (args.trim() === '') return {};
+  try {
+    return JSON.parse(args);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The calls with their arguments parsed; undefined when one has no name or its arguments are not a complete object. */
+function parseCalls(calls: Iterable<Call>, newId: () => string): ParsedCall[] | undefined {
+  const parsed: ParsedCall[] = [];
+  for (const call of calls) {
+    const input = inputOf(call.args);
+    if (!isObject(input) || call.name === undefined) return undefined;
+    parsed.push({ id: call.id ?? `toolu_${newId()}`, name: call.name, input });
+  }
+  return parsed;
+}
+
+/** The events that end a whole turn: its calls, then why it stopped and what it used. */
+function* endOfTurn(turn: Turn, requestChars: number, newId: () => string): Generator<AnthropicEvent> {
+  // `length` ends the turn with what was sent: the calls are all dropped, the whole ones too (one that is cut cannot be told from the
+  // others in a gateway that sends no `index`), and an error would only repeat what `max_tokens` says.
+  const parsed = turn.finish === 'length' ? [] : parseCalls(turn.calls.values(), newId);
+  if (!parsed) {
+    yield errorEvent('api_error', 'arguments');
+    return;
+  }
+  yield* turn.blocks.close();
+  for (const call of parsed) yield* turn.blocks.tool(call);
+  // `tool_use` follows the blocks sent: a `tool_calls` finish with no call to send would make `claude` wait for a tool that does not exist.
+  const mapped = FINISH[turn.finish ?? ''] ?? 'end_turn';
+  const uncalled = mapped === 'tool_use' ? 'end_turn' : mapped;
+  const stop: StopReason = parsed.length > 0 ? 'tool_use' : uncalled;
+  yield {
+    type: 'message_delta',
+    delta: { stop_reason: stop, stop_sequence: null },
+    usage: { input_tokens: turn.usage.prompt ?? quarter(requestChars), output_tokens: turn.usage.completion ?? quarter(turn.chars) },
+  };
+  yield { type: 'message_stop' };
+}
+
 /**
  * `chunks` are the `data` payloads of the gateway's events (`readSse`): JSON texts and the `[DONE]` mark. The
  * first event, `message_start`, comes before any chunk is read, so the server can send it as the answer starts.
@@ -77,206 +329,39 @@ interface Call {
  */
 export async function* toAnthropicEvents(chunks: AsyncIterable<string>, options: StreamOptions): AsyncGenerator<AnthropicEvent> {
   const newId = options.newId ?? defaultId;
-  const maxCall = options.maxCallBytes ?? Infinity;
-  const maxAnswer = options.maxAnswerBytes ?? Infinity;
-  const maxCalls = options.maxCalls ?? MAX_CALLS;
+  const requestChars = options.requestChars ?? 0;
   yield {
     type: 'message_start',
-    message: { id: `msg_${newId()}`, type: 'message', role: 'assistant', model: options.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: quarter(options.requestChars ?? 0), output_tokens: 0 } },
+    message: { id: `msg_${newId()}`, type: 'message', role: 'assistant', model: options.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: quarter(requestChars), output_tokens: 0 } },
   };
 
-  let open: { kind: 'text' | 'thinking'; index: number } | undefined;
-  let next = 0;
-  const calls = new Map<string, Call>();
-  // Without an `index`: the call each position of a chunk has now, and the call each `id` named.
-  const atPosition = new Map<number, string>();
-  const byId = new Map<string, string>();
-  let opened = 0;
-  let finish: string | undefined;
-  let done = false;
-  let produced = false;
-  let sent = 0; // bytes of text, thinking and arguments
-  let chars = 0; // the same in characters, for the estimate of the usage
-  let usage: { prompt?: number; completion?: number } = {};
-  let failure: keyof typeof MESSAGES | undefined;
-
-  const close = function* (): Generator<AnthropicEvent> {
-    if (open) yield { type: 'content_block_stop', index: open.index };
-    open = undefined;
-  };
-  const write = function* (kind: 'text' | 'thinking', piece: string): Generator<AnthropicEvent> {
-    if (open?.kind !== kind) {
-      yield* close();
-      open = { kind, index: next++ };
-      yield { type: 'content_block_start', index: open.index, content_block: kind === 'text' ? { type: 'text', text: '' } : { type: 'thinking', thinking: '' } };
-    }
-    yield { type: 'content_block_delta', index: open.index, delta: kind === 'text' ? { type: 'text_delta', text: piece } : { type: 'thinking_delta', thinking: piece } };
-  };
-
-  try {
-    read: for await (const payload of chunks) {
-      const text = payload.trim();
-      if (text === '') continue;
-      if (text === '[DONE]') {
-        done = true;
-        break;
-      }
-      let chunk: unknown;
-      try {
-        chunk = JSON.parse(text);
-      } catch {
-        // A turn that has its `finish_reason` is whole: what comes after it can only cost the usage.
-        if (finish !== undefined) continue;
-        failure = 'json';
-        break;
-      }
-      if (!isObject(chunk)) {
-        if (finish !== undefined) continue;
-        failure = 'json';
-        break;
-      }
-      if (chunk.error !== undefined) {
-        if (finish !== undefined) continue;
-        failure = 'reported';
-        break;
-      }
-      if (isObject(chunk.usage)) {
-        const { prompt_tokens: prompt, completion_tokens: completion } = chunk.usage;
-        // A count that is not there keeps the one from before.
-        if (typeof prompt === 'number' && prompt >= 0) usage = { ...usage, prompt };
-        if (typeof completion === 'number' && completion >= 0) usage = { ...usage, completion };
-      }
-      const choice = Array.isArray(chunk.choices) ? chunk.choices[0] : undefined;
-      if (!isObject(choice)) continue;
-      // After the `finish_reason` only the usage and `[DONE]` are expected: more content is not given to `claude`.
-      if (finish !== undefined) continue;
-      const delta = isObject(choice.delta) ? choice.delta : {};
-      for (const [kind, piece] of [['thinking', delta.reasoning_content ?? delta.reasoning], ['text', delta.content]] as const) {
-        if (typeof piece !== 'string' || piece === '') continue;
-        sent += byteLength(piece);
-        chars += piece.length;
-        if (sent > maxAnswer) {
-          failure = 'answer';
-          break read;
-        }
-        produced = true;
-        yield* write(kind, piece);
-      }
-      if (Array.isArray(delta.tool_calls)) {
-        for (const [position, piece] of delta.tool_calls.entries()) {
-          if (!isObject(piece)) continue;
-          const fn = isObject(piece.function) ? piece.function : {};
-          const id = typeof piece.id === 'string' && piece.id !== '' ? piece.id : undefined;
-          // The `index` says which call it is. Without one, an `id` that a call already has says it; else the call the position had last,
-          // unless the piece names another `id`, which opens a new one.
-          let key: string;
-          if (typeof piece.index === 'number') key = `i${piece.index}`;
-          else {
-            key = (id !== undefined ? byId.get(id) : undefined) ?? atPosition.get(position) ?? `p${opened}`;
-            if (id !== undefined && !byId.has(id) && calls.get(key)?.id !== undefined) key = `p${opened}`;
-          }
-          let call = calls.get(key);
-          if (!call) {
-            if (calls.size >= maxCalls) {
-              failure = 'call';
-              break read;
-            }
-            opened++;
-            call = { args: '', bytes: 0 };
-            calls.set(key, call);
-          }
-          if (typeof piece.index !== 'number') {
-            atPosition.set(position, key);
-            if (id !== undefined) byId.set(id, key);
-          }
-          call.id ??= id;
-          if (typeof fn.name === 'string' && fn.name !== '') call.name ??= fn.name;
-          if (typeof fn.arguments === 'string') {
-            const size = byteLength(fn.arguments);
-            call.args += fn.arguments;
-            call.bytes += size;
-            sent += size;
-            chars += fn.arguments.length;
-            if (call.bytes > maxCall) {
-              failure = 'call';
-              break read;
-            }
-            if (sent > maxAnswer) {
-              failure = 'answer';
-              break read;
-            }
-          }
-          produced = true;
-        }
-      }
-      // Some gateways send `""` in the pieces of the middle: that is not a finish.
-      if (typeof choice.finish_reason === 'string' && choice.finish_reason !== '') finish = choice.finish_reason;
-    }
-  } catch (err) {
-    // A failure after the turn finished costs only the usage, which is then estimated.
-    if (finish === undefined) failure = err instanceof TranslatorLimit ? err.limit : 'failed';
-  }
-  // `[DONE]` with something produced and no `finish_reason` counts as the end, on purpose: the gateway of step 0 always sends both, but another may not.
-  if (failure === undefined && finish === undefined && !(done && produced)) failure = 'early';
-
-  if (failure === 'line' || failure === 'call' || failure === 'answer') {
+  const turn = new Turn(options);
+  const failure = yield* readTurn(chunks, turn);
+  if (failure === undefined) {
+    yield* endOfTurn(turn, requestChars, newId);
+  } else if (OURS.has(failure)) {
     // A limit of rein's: what is open and a text or thinking block is kept, and the error says it is not the gateway's.
-    yield* close();
-    yield { type: 'error', error: { type: 'invalid_request_error', message: MESSAGES[failure] } };
-    return;
-  }
-  const fail = (why: keyof typeof MESSAGES): AnthropicEvent => ({ type: 'error', error: { type: 'api_error', message: MESSAGES[why] } });
-  if (failure !== undefined) {
+    yield* turn.blocks.close();
+    yield errorEvent('invalid_request_error', failure);
+  } else {
     // A failure of the gateway's: the open block stays open, so `claude` drops it and may ask again.
-    yield fail(failure);
-    return;
+    yield errorEvent('api_error', failure);
   }
-
-  // The turn is whole. `length` ends it with what was sent: the calls are all dropped, the whole ones too (one that is cut cannot be told
-  // from the others in a gateway that sends no `index`), and an error would only repeat what `max_tokens` says.
-  const cut = finish === 'length';
-  const parsed: { id: string; name: string; input: Record<string, unknown> }[] = [];
-  if (!cut) {
-    for (const call of calls.values()) {
-      let input: unknown = {};
-      if (call.args.trim() !== '') {
-        try {
-          input = JSON.parse(call.args);
-        } catch {
-          yield fail('arguments');
-          return;
-        }
-      }
-      if (!isObject(input) || call.name === undefined) {
-        yield fail('arguments');
-        return;
-      }
-      parsed.push({ id: call.id ?? `toolu_${newId()}`, name: call.name, input });
-    }
-  }
-  yield* close();
-  for (const call of parsed) {
-    const index = next++;
-    yield { type: 'content_block_start', index, content_block: { type: 'tool_use', id: call.id, name: call.name, input: {} } };
-    yield { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(call.input) } };
-    yield { type: 'content_block_stop', index };
-  }
-  // `tool_use` follows the blocks sent: a `tool_calls` finish with no call to send would make `claude` wait for a tool that does not exist.
-  const mapped = FINISH[finish ?? ''] ?? 'end_turn';
-  const uncalled = mapped === 'tool_use' ? 'end_turn' : mapped;
-  const stop: StopReason = parsed.length > 0 ? 'tool_use' : uncalled;
-  yield {
-    type: 'message_delta',
-    delta: { stop_reason: stop, stop_sequence: null },
-    usage: { input_tokens: usage.prompt ?? quarter(options.requestChars ?? 0), output_tokens: usage.completion ?? quarter(chars) },
-  };
-  yield { type: 'message_stop' };
 }
 
 /** What a request that did not ask for streaming is answered with: a status and a body. */
 export interface CollectedMessage {
   status: number;
   body: Record<string, unknown>;
+}
+
+type Delta = Extract<AnthropicEvent, { type: 'content_block_delta' }>['delta'];
+
+/** Adds a delta to its block; the pieces of a call's arguments are kept aside in `json` until the block stops. */
+function addDelta(block: Record<string, unknown>, json: Record<number, string>, index: number, delta: Delta): void {
+  if (delta.type === 'text_delta') block.text = `${block.text as string}${delta.text}`;
+  else if (delta.type === 'thinking_delta') block.thinking = `${block.thinking as string}${delta.thinking}`;
+  else json[index] += delta.partial_json;
 }
 
 /**
@@ -301,10 +386,7 @@ export async function collectMessage(events: AsyncIterable<AnthropicEvent>): Pro
         break;
       case 'content_block_delta': {
         const block = content[event.index];
-        if (!block) break;
-        if (event.delta.type === 'text_delta') block.text = `${block.text as string}${event.delta.text}`;
-        else if (event.delta.type === 'thinking_delta') block.thinking = `${block.thinking as string}${event.delta.thinking}`;
-        else json[event.index] += event.delta.partial_json;
+        if (block) addDelta(block, json, event.index, event.delta);
         break;
       }
       case 'content_block_stop': {
