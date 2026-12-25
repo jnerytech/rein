@@ -226,7 +226,7 @@ This replaces, for `facts/`, `archive/` and `INDEX.md`, the rule of ADR 0023, se
 | rein is updated, with a new script | None: rein knows its own versions |
 | The user states a new preference | One, with its text, at the next start |
 
-Questions due at the same start come together on one screen. "Not now" waits 14 days; "no" is not asked again.
+Questions due at the same start come together on one screen. "Not now" waits 14 days; after a "no", no start asks again about that text. A fact that changes is asked about again, and `rein memory`, run by the user in a terminal, asks again about all that wait or were refused, so that a "no" by mistake can be taken back.
 
 ### 7. Members on another program
 
