@@ -448,7 +448,7 @@ rein team quota --limit 5h=70
   `rein team resume` faz, também quando foi o processo de um membro que retomou a equipe; se isso fizesse uma pergunta (a conta, a rede, uma pasta a confiar), ele não inicia ninguém e diz para rodar `rein team resume`.
   Sem uma líder conferindo, o aviso da retomada diz o nome dos membros que continuam fechados e pede `rein team resume`.
   Se a caixa de entrada de um membro não está vazia ou o modo do editor é vim, a linha que o acorda não é digitada (o texto de uma pessoa nunca se mistura com ela):
-  o membro fica ocioso e a equipe não fica parada, mas nada fica em silêncio: `rein team status` e `rein team quota` dizem "membro não acordado: <membro>: a caixa de entrada dele não está vazia" (ou modo vim, ou janela fechada) com a hora, e
+  o membro fica ocioso e a equipe não fica parada, mas nada fica em silêncio: `rein team status` e `rein team quota` dizem "membro não acordado: <membro>: a caixa de entrada dele não está vazia" (ou modo vim, janela fechada, ou linha digitada mas não enviada) com a hora, e
   o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.
 - **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum). O menu de uma equipe a retomar mostra
   "Seguir depois da parada por cota" enquanto a equipe está retida, que é `rein team quota --continue`.

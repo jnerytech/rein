@@ -344,9 +344,12 @@ members are being brought back.
 - **Waking a member.** A stopped member is idle, and an idle session runs nothing. Each member's own process
   starts its turn with a new optional method, `SessionHost.send?(id, text): boolean`, like `stopIfExited?`:
   a host that does not have it answers "no" and the notice tells the user to run `--continue` where it
-  works. The tmux host sends with the exact target (`=name`, as `tmux.ts` does), the text and `Enter` in one
-  tmux call (`send-keys -l -- text ; send-keys Enter`), and only after these checks, the last one just
-  before the call:
+  works. The tmux host sends with the exact target (`=name`, as `tmux.ts` does), the text first
+  (`send-keys -l -- text`) and `Enter` in a second call, once `capture-pane` shows the text in the input box:
+  an Enter that arrives together with a text this long is taken for a line break of a paste, and nothing is
+  sent (Claude Code 2.1.358, 2026-12-25). A member counts as woken only when the box is empty again; else it is
+  named as not woken, and the next try presses only Enter. It types only after these checks, the last one just
+  before the text:
   1. the member's live state is `idle`;
   2. `capture-pane` shows an empty input box (a draft or a question on screen means do not send);
   3. the user's `editorMode` is not `vim` (letters would be commands);

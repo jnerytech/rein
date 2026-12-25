@@ -113,8 +113,8 @@ export interface QuotaState {
 }
 
 /** Why a wake line was not typed into a member's session, as a short word. */
-export type NotWokenReason = 'draft' | 'editor-mode' | 'dead' | 'screen' | 'failed';
-const NOT_WOKEN_REASONS: readonly string[] = ['draft', 'editor-mode', 'dead', 'screen', 'failed'];
+export type NotWokenReason = 'draft' | 'editor-mode' | 'dead' | 'screen' | 'unsent' | 'failed';
+const NOT_WOKEN_REASONS: readonly string[] = ['draft', 'editor-mode', 'dead', 'screen', 'unsent', 'failed'];
 
 /** One member that was not woken: why, when it was first seen, for which wake, and whether the lead's pane said so. */
 export interface NotWoken {

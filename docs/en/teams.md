@@ -444,7 +444,7 @@ rein team quota --limit 5h=70
   lead's process, as `rein team resume` does, also when a member's process resumed the team; if that would ask a question (the account, the network, a folder to trust), it starts nobody and says to run `rein team resume`.
   With no lead checking, the notice of the resume names the members that stay closed and says to run `rein team resume`.
   If a member's input box is not empty or its editor mode is vim, the line that wakes it is not typed (a person's text is never mixed with it): the member stays idle and
-  the team is not stopped, but nothing is silent: `rein team status` and `rein team quota` say "member not woken: <member>: its input box is not empty" (or vim mode, or a closed window) with the time, and
+  the team is not stopped, but nothing is silent: `rein team status` and `rein team quota` say "member not woken: <member>: its input box is not empty" (or vim mode, a closed window, or a line typed but not sent) with the time, and
   the lead's pane says so once per member and wake, with what to run: `rein team attach <member>` and type there, or `rein team quota --continue` to try again.
 - **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`; empty for none). The menu of a team to resume shows
   "Go on after the quota stop" while the team is held, which is `rein team quota --continue`.

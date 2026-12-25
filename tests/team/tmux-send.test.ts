@@ -107,8 +107,8 @@ describe('the editor mode', () => {
 describe('the tmux call', () => {
   afterEach(() => exec.mockReset());
 
-  it('types the text and Enter in one call, to the exact session, after `--`', () => {
-    expect(sendKeysArgs('rein-x', '-n hello')).toEqual(['send-keys', '-t', '=rein-x:', '-l', '--', '-n hello', ';', 'send-keys', '-t', '=rein-x:', 'Enter']);
+  it('types the text to the exact session, after `--`', () => {
+    expect(sendKeysArgs('rein-x', '-n hello')).toEqual(['send-keys', '-t', '=rein-x:', '-l', '--', '-n hello']);
   });
 
   it('escapes a semicolon at the end of the text, so tmux does not read it as the end of a command', () => {
@@ -124,11 +124,45 @@ describe('the tmux call', () => {
       return '';
     }) as never);
   const sends = () => exec.mock.calls.filter(([, args]) => (args as string[])[0] === 'send-keys');
+  const keys = () => sends().map(([, args]) => ((args as string[]).at(-1) === 'Enter' ? 'Enter' : 'text'));
+  /** A box that shows what is typed into it, as `typed` draws it, and takes the Enter after that or not. */
+  const claude = ({ held = '', typed = (text: string) => box(text), takesEnter = true } = {}) => {
+    let now = box(held);
+    exec.mockImplementation(((_file: string, args: string[]) => {
+      if (args[0] === 'display-message') return `0\t${tmpdir()}\n`;
+      if (args[0] === 'capture-pane') return now;
+      if (args.at(-1) !== 'Enter') now = typed(args.at(-1)!);
+      else if (takesEnter) now = box();
+      return '';
+    }) as never);
+  };
 
-  it('sends once when the box is empty and the editor mode is not vim', () => {
-    screen(box());
+  it('types the text, and Enter in a second call once the box shows it', () => {
+    claude();
     expect(sendText('rein-x', TEXT, folder())).toBe('sent');
-    expect(sends()).toHaveLength(1);
+    expect(keys()).toEqual(['text', 'Enter']);
+  });
+
+  it('sees the text in a box that wraps it', () => {
+    claude({ typed: (text) => box(`${text.slice(0, 40)}\n  ${text.slice(40)}`) });
+    expect(sendText('rein-x', TEXT, folder())).toBe('sent');
+  });
+
+  it('says unsent when the box still holds the text after Enter', () => {
+    claude({ takesEnter: false });
+    expect(sendText('rein-x', TEXT, folder())).toBe('unsent');
+  }, 20_000);
+
+  it('sends no Enter when the box does not show the text, as with a dialog in its place', () => {
+    claude({ typed: () => 'Do you want to proceed?\n❯ 1. Yes' });
+    expect(sendText('rein-x', TEXT, folder())).toBe('unsent');
+    expect(keys()).toEqual(['text']);
+  }, 20_000);
+
+  it('only presses Enter when the box holds the text from an earlier try', () => {
+    claude({ held: `${TEXT}\n` });
+    expect(sendText('rein-x', TEXT, folder())).toBe('sent');
+    expect(keys()).toEqual(['Enter']);
   });
 
   it.each([
@@ -160,7 +194,7 @@ describe('the tmux call', () => {
   });
 
   it('TmuxHost.send says sent only when the text was sent, and else why not', () => {
-    screen(box());
+    claude();
     process.env.CLAUDE_CONFIG_DIR = folder().CLAUDE_CONFIG_DIR;
     try {
       expect(new TmuxHost().send('rein-x', TEXT)).toBe('sent');
@@ -191,14 +225,15 @@ describe('FakeHost.send', () => {
 });
 
 /**
- * With a real tmux on a socket of its own: a program that draws a Claude-like box (its prompt line is
- * what `inputBoxEmpty` reads) and logs every line it receives.
+ * With a real tmux on a socket of its own: a program that draws a Claude-like box and logs what is sent from it. As
+ * Claude Code 2.1.358 does with a text as long as the wake notice, it takes an Enter that arrives together with the
+ * text for a line break of a paste: only an Enter on its own sends.
  */
 const REAL = TMUX && hasTmux();
 describe.skipIf(!REAL)('typing into a real tmux session', () => {
   const dir = tmpDir('rein-send-');
   const log = join(dir, 'typed.log');
-  const program = join(dir, 'box.sh');
+  const program = join(dir, 'box.mjs');
   const config = join(dir, 'config');
   mkdirSync(config);
   const sockets = join(dir, 'tmux');
@@ -217,13 +252,28 @@ describe.skipIf(!REAL)('typing into a real tmux session', () => {
 
   function start(drawn: string) {
     rmSync(log, { force: true });
-    // The program shows `drawn` and then appends each line typed to the log.
-    writeFileSync(join(dir, 'screen.txt'), `${drawn}\n`);
-    writeFileSync(program, `#!/bin/sh\ncat ${JSON.stringify(join(dir, 'screen.txt'))}\nwhile IFS= read -r line; do printf '%s\\n' "$line" >> ${JSON.stringify(log)}; done\n`, { mode: 0o755 });
+    writeFileSync(
+      program,
+      `import { appendFileSync } from 'node:fs';
+let typed = ${JSON.stringify(drawn)};
+const draw = () => process.stdout.write(['\\x1b[2J\\x1b[H${RULE}', '❯ ' + typed.replaceAll('\\n', '\\r\\n  '), '${RULE}', ''].join('\\r\\n'));
+process.stdin.setRawMode(true);
+process.stdin.on('data', (data) => {
+  const got = String(data);
+  if (got !== '\\r') typed += got.replaceAll('\\r', '\\n');
+  else {
+    appendFileSync(${JSON.stringify(log)}, typed + '\\n');
+    typed = '';
+  }
+  draw();
+});
+draw();
+`,
+    );
     process.env.TMUX_TMPDIR = sockets;
     process.env.CLAUDE_CONFIG_DIR = config;
     delete process.env.TMUX;
-    expect(new TmuxHost().start(id, { cwd: dir, argv: [program], env: {} })).toBe('started');
+    expect(new TmuxHost().start(id, { cwd: dir, argv: [process.execPath, program], env: {} })).toBe('started');
     wait(600);
   }
 
@@ -235,19 +285,19 @@ describe.skipIf(!REAL)('typing into a real tmux session', () => {
   });
 
   it('types the text once, with Enter, into an empty box', () => {
-    start(`${RULE}\n❯ \n${RULE}`);
+    start('');
     expect(new TmuxHost().send(id, TEXT)).toBe('sent');
     expect(logged()).toBe(`${TEXT}\n`);
   });
 
   it('types nothing when a draft is on the screen', () => {
-    start(`${RULE}\n❯ a draft\n${RULE}`);
+    start('a draft');
     expect(new TmuxHost().send(id, TEXT)).toBe('draft');
     expect(logged()).toBe('');
   });
 
   it('types a text with a semicolon at the end, a leading dash, a hash and quotes as they are', () => {
-    start(`${RULE}\n❯ \n${RULE}`);
+    start('');
     const texts = ['-x -- done;', 'a #(touch /tmp/never) #{pane_id} "q" \'s\' $HOME;', ';', 'a\\;'];
     for (const text of texts) {
       expect(sendText(id, text, process.env)).toBe('sent');
