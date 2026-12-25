@@ -428,7 +428,10 @@ export function isRepoSpecsDir(dir: string): boolean {
 export function prepareSpecsDir(dir: string, tracked = false): void {
   if (!isRepoSpecsDir(dir)) throw new Error(`${dir} is not a project's .rein/specs folder`);
   const root = dirname(dirname(dir));
-  if (!tracked) return void prepareSelfIgnored(root, 'specs');
+  if (!tracked) {
+    prepareSelfIgnored(root, 'specs');
+    return;
+  }
   assertReinPath(root, 'specs');
   mkdirSync(dir, { recursive: true });
 }

@@ -13,7 +13,7 @@ import { lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync } 
 import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { RefusedError } from './args.js';
-import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES, readContextFile } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES } from './context.js';
 import { isBelow, isUnder } from './file-place.js';
 import { replaceFile, safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
 import { checkoutRoot, runGit } from './locations.js';
@@ -223,7 +223,7 @@ function clearPending(cwd: string, env: NodeJS.ProcessEnv): void {
 
 /** The lines of a text: `\r\n` is a line feed, and the line feed that ends the last line does not start another. */
 export function splitLines(text: string): string[] {
-  const body = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+  const body = text.replaceAll('\r\n', '\n').replace(/\n$/, '');
   return body === '' && text === '' ? [] : body.split('\n');
 }
 
@@ -637,7 +637,7 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   } catch {
     manifest = undefined;
   }
-  if (!manifest || manifest.version !== 2 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
+  if (manifest?.version !== 2 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
   // Nothing in the manifest is trusted: the path is the one rein would have written for that layer and name, and the copy has the name rein gives one.
   const valid = (target: Pending['targets'][number]): boolean =>
     !!target &&

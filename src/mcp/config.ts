@@ -127,7 +127,7 @@ function report(dropped: readonly Dropped[], t: MenuTexts): string[] {
 }
 
 /** `value` as one word of a POSIX shell. */
-const quoted = (value: string): string => (/^[\w./:=@,+-]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`);
+const quoted = (value: string): string => (/^[\w./:=@,+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`);
 
 export function buildConfig(inputs: ConfigInputs): ConfigResult {
   const { env, disk, platform, client } = inputs;

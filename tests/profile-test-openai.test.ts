@@ -68,7 +68,7 @@ describe('rein profile test, profile of an OpenAI gateway', () => {
     expect(out()).not.toContain('SECRET-ECHO');
     expect(out()).not.toContain(KEY);
     // The default model failed: the two checks that need it are not asked.
-    expect(gateway.requests.length).toBe(2);
+    expect(gateway.requests).toHaveLength(2);
   });
 
   it.each(['RESETMID', 'BADJSON', 'TOOLCUT', 'CTXCODE', 'STALL'])('says the answer was not finished, and no status, when the gateway breaks it in the middle (%s)', async (marker) => {

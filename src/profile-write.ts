@@ -5,7 +5,7 @@
  * mode is read back from the open file. The key is a parameter of one call and is never returned, logged or put in a message.
  */
 import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { LocalizedError } from './args.js';
 import { readDotenvFile } from './dotenv-file.js';
 import { checksModes, unprotectedPlace } from './file-place.js';

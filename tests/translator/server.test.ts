@@ -104,7 +104,7 @@ describe('where it listens and what it checks first', () => {
     expect((await post(t, bodyOf(), { authorization: `Bearer ${t.localKey.slice(1)}` })).status).toBe(401);
     expect((await post(t, bodyOf(), { authorization: '', 'x-api-key': t.localKey })).status).toBe(200);
     expect((await post(t, bodyOf())).status).toBe(200);
-    expect(gateway.requests.length).toBe(2);
+    expect(gateway.requests).toHaveLength(2);
     const body = JSON.stringify(await errorOf(await post(t, bodyOf(), { authorization: 'Bearer nope' })));
     expect(body).not.toContain('nope');
     expect(body).not.toContain(t.localKey);
@@ -129,7 +129,7 @@ describe('the routes', () => {
     }
     const absolute = await raw(t, head(t, [`POST http://other.example.com/v1/messages HTTP/1.1`, `Host: 127.0.0.1:${port(t)}`, `Authorization: Bearer ${t.localKey}`, 'Content-Length: 2', 'Connection: close']) + '{}');
     expect(statusOf(absolute)).toBe(404);
-    expect(gateway.requests.length).toBe(1);
+    expect(gateway.requests).toHaveLength(1);
   });
 
   it('answers 404 with an Anthropic error body to count_tokens, models, the warm-up, OPTIONS, a wrong method and the rest, with no CORS header', async () => {
@@ -142,7 +142,7 @@ describe('the routes', () => {
       expect([...res.headers.keys()].some((name) => name.startsWith('access-control'))).toBe(false);
       if (method !== 'HEAD') expect(await errorOf(res)).toMatchObject({ type: 'not_found_error' });
     }
-    expect(gateway.requests.length).toBe(0);
+    expect(gateway.requests).toHaveLength(0);
   });
 });
 
@@ -187,7 +187,7 @@ describe('the request it sends to the gateway', () => {
     const res = await post(await start(), bodyOf('R302'));
     expect(res.status).toBe(502);
     expect(await errorOf(res)).toMatchObject({ type: 'api_error' });
-    expect(gateway.requests.length).toBe(1);
+    expect(gateway.requests).toHaveLength(1);
   });
 
   it('answers an unreachable gateway with api_error at once', async () => {
@@ -346,14 +346,14 @@ describe('the limits and the times', () => {
     const chunked = await fetch(`${t.url}/v1/messages`, { method: 'POST', headers: { authorization: `Bearer ${t.localKey}` }, body: pieces, duplex: 'half' } as RequestInit).catch(() => undefined);
     // The answer comes first, or the connection is cut: both mean the body was not read to its end.
     if (chunked) expect(chunked.status).toBe(413);
-    expect(gateway.requests.length).toBe(1);
+    expect(gateway.requests).toHaveLength(1);
   });
 
   it('answers 413 to a body of 65 MB with the real limit', async () => {
     const t = await start();
     const res = await post(t, bodyOf('OKAY', { padding: 'x'.repeat(65 * 1024 * 1024) })).catch(() => undefined);
     if (res) expect(res.status).toBe(413);
-    expect(gateway.requests.length).toBe(0);
+    expect(gateway.requests).toHaveLength(0);
   });
 
   it('answers a request that is not JSON with 400', async () => {
@@ -457,7 +457,7 @@ describe('no proxy', () => {
       const res = await fetch(`${url}/v1/messages`, { method: 'POST', body: bodyOf(), headers: { authorization: `Bearer ${localKey}` } });
       expect(res.status).toBe(200);
       expect((await events(res)).at(-1)).toMatchObject({ type: 'message_stop' });
-      expect(gateway.requests.length).toBe(1);
+      expect(gateway.requests).toHaveLength(1);
       expect(connections).toBe(before);
     } finally {
       child.stdin.end();

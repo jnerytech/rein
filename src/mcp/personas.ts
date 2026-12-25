@@ -51,7 +51,9 @@ export interface PersonaText {
 }
 
 /** A fixed code on standard error: what rein refused holds paths and what a file says. */
-export const report = (code: 'refused' | 'unreadable' | 'no_prompt'): void => void process.stderr.write(`rein mcp: personas: ${code}\n`);
+export const report = (code: 'refused' | 'unreadable' | 'no_prompt'): void => {
+  process.stderr.write(`rein mcp: personas: ${code}\n`);
+};
 
 function catalogOf(env: NodeJS.ProcessEnv): PersonaCatalog {
   const folder = userPersonaDir(env);
@@ -67,7 +69,7 @@ function catalogOf(env: NodeJS.ProcessEnv): PersonaCatalog {
 const described = (persona: Persona) => resolveVariant(persona, DEFAULT_LANG).variant;
 const sourceOf = (persona: Persona): PersonaSummary['source'] => (described(persona).source === 'built-in' ? 'rein' : 'yours');
 // Cleaned again after the cut, which may leave half of a character.
-const oneLine = (text: string): string => clean(clean(text).replace(/\n/g, ' ').slice(0, MAX_DESCRIPTION));
+const oneLine = (text: string): string => clean(clean(text).replaceAll('\n', ' ').slice(0, MAX_DESCRIPTION));
 
 /** The personas, and how many files or folders of the user's rein could not read. */
 export function listPersonas(env: NodeJS.ProcessEnv): { personas: PersonaSummary[]; unreadable?: number } {

@@ -90,7 +90,7 @@ function originText(value: string): string | undefined {
 
 /** The key names of `profile` (`REIN_COMPANY_A_GATEWAY_URL`; the profile `env` has none in the middle). */
 function names(profile: string): { url: string; key: string } {
-  const middle = profile === 'env' ? '' : `${profile.toUpperCase().replace(/-/g, '_')}_`;
+  const middle = profile === 'env' ? '' : `${profile.toUpperCase().replaceAll('-', '_')}_`;
   return { url: `REIN_${middle}GATEWAY_URL`, key: `REIN_${middle}GATEWAY_KEY` };
 }
 

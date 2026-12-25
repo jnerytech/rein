@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { NOTES_INDEX } from '../notes.js';
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
-import { isRepoSpecsDir, type StorageMode } from '../storage.js';
+import { isRepoSpecsDir } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
@@ -39,7 +39,7 @@ function teammateLines(run: TeamRun, catalog: PersonaCatalog, reader: RunMember)
  * members have worktrees, else a fingerprint of the diff, which every verifier and devops recompute.
  */
 export function handoffRule(run: TeamRun, shared = false): string {
-  const { lang, worktrees } = run.options;
+  const { worktrees } = run.options;
   if (!worktrees) return teamText('team-handoff-fingerprint');
   const branch = teamText('team-handoff-worktree', { BASE: worktrees.base });
   if (!shared) return branch;
@@ -86,7 +86,6 @@ const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
 
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false, notes?: string): string {
-  const lang = run.options.lang;
   const others = teammateLines(run, catalog, member);
   const onAnother = member.program !== undefined;
   // Only a member on another program writes through a file: the block for Claude Code has no such names.
@@ -176,7 +175,7 @@ export function attachLine(member: RunMember, host?: SessionHost, lang: string =
 
 /** What the lead is told about where members work: all in worktrees, all in the folder, or some of each. */
 function worktreesLine(run: TeamRun, shared: boolean): string {
-  const { lang, worktrees } = run.options;
+  const { worktrees } = run.options;
   const vars = { RUN: run.run, BASE: worktrees?.base ?? '', CWD: run.cwd };
   if (!worktrees) return teamText('team-description-shared', vars);
   if (!shared) return teamText('team-description-worktrees', vars);
@@ -256,7 +255,6 @@ export type MemberEvent = Revival | Refresh;
 
 /** First message of a member restarted by `rein team refresh`. */
 export function memberRefreshNotice(run: TeamRun, files: string[]): string {
-  const lang = run.options.lang;
   return teamText('team-refresh', {
     FILES: files.length ? ` ${teamText('team-refresh-files', { FILES: files.join(', ') })}` : '',
   });
@@ -269,7 +267,6 @@ export function projectContext(): string {
 
 /** First message of a member brought back with its conversation (once: resume does not repeat it). */
 export function memberRevivalNotice(run: TeamRun, member: RunMember, removedAt?: string): string {
-  const lang = run.options.lang;
   const when = removedAt ? new Date(removedAt) : undefined;
   const valid = when && !Number.isNaN(when.getTime()) ? shortUtc(when) : undefined;
   return teamText('team-revival', {

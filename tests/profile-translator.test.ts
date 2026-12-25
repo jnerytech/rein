@@ -179,7 +179,7 @@ describe('the name ideas of an openai profile', () => {
     const bare = { ...session, forced: { ...session.forced, env: { ...(session.forced.env as Record<string, string>), ANTHROPIC_DEFAULT_HAIKU_MODEL: '' } } };
     const before = gateway.requests.length;
     expect(await suggestNamesWithClaude(bin, { cwd: w.root, members: [] }, 5000, bare)).toEqual([]);
-    expect(gateway.requests.length).toBe(before);
+    expect(gateway.requests).toHaveLength(before);
     // A translator that cannot start is no names, and not the account of the terminal.
     vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
     expect(await suggestNamesWithClaude(bin, { cwd: w.root, members: [] }, 5000, session)).toEqual([]);

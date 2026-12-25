@@ -52,7 +52,7 @@ describe('a body over the limit', () => {
     await closed;
     expect(failed).toBeUndefined();
     expect(statusOf(answer)).toBe(413);
-    expect(gateway.requests.length).toBe(0);
+    expect(gateway.requests).toHaveLength(0);
   });
 
   it('is not waited for for ever', async () => {

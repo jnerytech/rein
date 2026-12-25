@@ -145,7 +145,7 @@ export function readSource(file: string, env?: NodeJS.ProcessEnv): Source | { re
 /** The key names of a profile that stop it from being copied: names only, never values. */
 export function brokenKeys(profile: SourceProfile, as: string): string[] {
   const broken: string[] = [];
-  const name = (suffix: Suffix): string => (as === ENV_PROFILE ? `REIN_${suffix}` : `REIN_${as.toUpperCase().replace(/-/g, '_')}_${suffix}`);
+  const name = (suffix: Suffix): string => (as === ENV_PROFILE ? `REIN_${suffix}` : `REIN_${as.toUpperCase().replaceAll('-', '_')}_${suffix}`);
   for (const [suffix, value] of profile.values) if (valueProblem(suffix, value)) broken.push(name(suffix));
   if (!profile.values.has('GATEWAY_URL')) broken.push(name('GATEWAY_URL'));
   if (!profile.values.has('GATEWAY_KEY')) broken.push(name('GATEWAY_KEY'));

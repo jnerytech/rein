@@ -21,7 +21,9 @@ for (const method of ['log', 'info', 'debug', 'warn', 'error'] as const) console
 
 const tools = teamToolsOf(process.argv.includes(SEND_ARGUMENT));
 
-const send = (message: object): void => void process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+const send = (message: object): void => {
+  process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+};
 const fail = (id: unknown, code: number, message: string): void => send({ id, error: { code, message } });
 
 interface Message {
@@ -60,4 +62,6 @@ async function answer(line: string): Promise<void> {
   }
 }
 
-createInterface({ input: process.stdin }).on('line', (line) => void (line.trim() && answer(line)));
+createInterface({ input: process.stdin }).on('line', (line) => {
+  if (line.trim()) void answer(line);
+});
