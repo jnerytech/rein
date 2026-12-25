@@ -7,7 +7,7 @@ import { languageFlag, LocalizedError, MCP_USAGE, mcpArgv, parseArgs, parseMcpAr
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { helpText } from './help.js';
-import { claudeBin, endLike, launch, prepare } from './launch.js';
+import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { menuLanguage, MenuCancelled, openSessionProject, runInteractive } from './interactive.js';
@@ -20,10 +20,10 @@ import { clackPrompter } from './profile-prompts.js';
 import type { LaunchOptions } from './options.js';
 import { builtinPersonaNames, complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { reviewPending, terminalReviewIo } from './context-review.js';
-import { finishPendingReview, runPersonaCopy, runPersonaReviewed, runReviewed } from './context-session.js';
+import { finishPendingReview, openGuided, runPersonaCopy, runPersonaReviewed, runReviewed } from './context-session.js';
 import { parsePersonaCopy } from './persona-copy.js';
 import { markLabel, personaCopyMarks } from './prompt-copy.js';
-import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew, withNotices } from './context-new.js';
+import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew } from './context-new.js';
 import type { ContextTarget } from './context-command.js';
 import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
 import { privatePersonasOf } from './project.js';
@@ -93,8 +93,14 @@ function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarg
     : target.persona
       ? personaNewSession(target.persona, personas, bin, texts, permission)
       : undefined;
-  for (const line of guard?.notes ?? []) printErr(line);
   return guard;
+}
+
+/** Runs a session the command line or the menu opened: with the review after one that writes, else until `claude` ends rein. */
+async function runOpened(bin: string, args: string[], hooks: LaunchHooks, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, texts: MenuTexts, permission: LaunchOptions['permission']): Promise<void> {
+  if (target.context) endLike((await runReviewed(bin, args, hooks, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, permission))).end);
+  else if (target.persona) endLike(await runPersonaReviewed(bin, args, hooks, target.persona, texts));
+  else launch(bin, args, hooks);
 }
 
 /** Opens the persona-creator session that `context new` and `persona new` prepared. */
@@ -105,12 +111,9 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang);
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices(options, guard)), bin), guard ? { settings: guard.settings } : {});
-  exportEffort(args);
-  const hooks = soloHooks(profile, guard?.env, options.passthrough);
-  if (target.context) endLike((await runReviewed(bin, args, hooks, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, options.permission))).end);
-  else if (target.persona) endLike(await runPersonaReviewed(bin, args, hooks, target.persona, texts));
-  else launch(bin, args, hooks);
+  await openGuided({ bin, catalog, options, guard, refreshPrompt: true, userFlags: options.passthrough }, (args, hooks) =>
+    runOpened(bin, args, hooks, target, catalog, texts, options.permission),
+  );
 }
 
 function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
@@ -284,13 +287,13 @@ async function main(): Promise<void> {
       const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
-      const guard = creatorGuard({ context: contextNew, persona: personaNew }, catalog, bin, language.texts, options.permission);
-      const args = prepare(catalog, withSoloHub(withNotices(options, guard)), guard ? { settings: guard.settings } : soloSession(options.persona, options.lang));
-      exportEffort(args);
-      const hooks = soloHooks(profile, guard?.env, options.passthrough);
-      if (contextNew) endLike((await runReviewed(bin, args, hooks, contextNew, language.texts, [], maintainerOffer(process.cwd(), catalog, options.permission))).end);
-      else if (personaNew) endLike(await runPersonaReviewed(bin, args, hooks, personaNew, language.texts));
-      else launch(bin, args, hooks);
+      const target = { context: contextNew, persona: personaNew };
+      // No reading copies from the menu: offering them is the user's decision.
+      const guard = creatorGuard(target, catalog, bin, language.texts, options.permission);
+      const unguarded = guard ? undefined : soloSession(options.persona, options.lang);
+      await openGuided({ bin, catalog, options, guard, unguarded, refreshPrompt: false, userFlags: options.passthrough }, (args, hooks) =>
+        runOpened(bin, args, hooks, target, catalog, language.texts, options.permission),
+      );
       return;
     }
     case 'launch': {
