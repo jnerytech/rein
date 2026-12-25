@@ -156,119 +156,150 @@ export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env
   return { ...parsed, profile: flags } as ParsedArgs;
 }
 
+/** The arguments without `--pt` and `--lang`, and the language they name, else `given`. */
+function takeLanguage(argv: string[], given: string | undefined): { argv: string[]; lang?: string } {
+  const rest: string[] = [];
+  let lang = given;
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!;
+    if (token === '--pt') lang = 'pt-BR';
+    else if (token === '--lang' || token.startsWith('--lang=')) {
+      const taken = takeValue(argv, i, '--lang');
+      lang = taken.value;
+      i += taken.used;
+    } else rest.push(token);
+  }
+  return { argv: rest, ...(lang !== undefined ? { lang } : {}) };
+}
+
+/** A subcommand of rein, with the arguments after it; undefined when there is none. */
+function parseSubcommand(argv: string[]): ParsedArgs | undefined {
+  // Only a leading "team" is the subcommand (after any language flags), so `rein --architect team` still sends "team" to claude.
+  const { lang, rest } = leadingLanguage(argv);
+  const [command, ...after] = rest;
+  const withLang = lang !== undefined ? { lang } : {};
+  switch (command) {
+    case 'team':
+      return { action: command, argv: after, ...withLang };
+    case 'note':
+    case 'memory':
+      return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: command, argv: after };
+    case 'profile':
+      // `-h` is the command's own: it prints the usage of `rein profile`.
+      return { action: command, ...takeLanguage(after, lang) };
+    case 'persona':
+    case 'context':
+    case 'project':
+      if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
+      return command === 'project' ? { action: command, ...takeLanguage(after, lang) } : { action: command, argv: after, ...withLang };
+    default:
+      return undefined;
+  }
+}
+
+/** What rein reads of a launch: its own flags, and the arguments left for `claude`. */
+interface LaunchFlags {
+  persona?: string;
+  lang?: string;
+  permission: LaunchOptions['permission'];
+  printCmd: boolean;
+  last: boolean;
+  list: boolean;
+  interactive: boolean;
+  passthrough: string[];
+}
+
+function setPersona(flags: LaunchFlags, name: string): void {
+  if (flags.persona && flags.persona !== name) {
+    throw new UsageError(`Only one persona per session (got --${flags.persona} and --${name}).`);
+  }
+  flags.persona = name;
+}
+
+/** Reads a flag of rein that takes a value. Returns how many further arguments it used; undefined for another argument. */
+function takeLaunchValue(argv: string[], index: number, flags: LaunchFlags, personaNames: ReadonlySet<string>): number | undefined {
+  const [flag] = argv[index]!.split('=', 1);
+  if (flag !== '--lang' && flag !== '--mode' && flag !== '--persona') return undefined;
+  const { value, used } = takeValue(argv, index, flag);
+  if (flag === '--lang') flags.lang = value;
+  else if (flag === '--mode') {
+    if (!isPermissionMode(value)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+    flags.permission = value;
+  } else {
+    if (!personaNames.has(value)) throw unknownPersona(value, personaNames);
+    setPersona(flags, value);
+  }
+  return used;
+}
+
+/** Reads a flag of rein without a value, or `--<persona>`; anything else goes to `claude`. */
+function takeLaunchSwitch(token: string, flags: LaunchFlags, personaNames: ReadonlySet<string>): void {
+  switch (token) {
+    case '--list':
+      flags.list = true;
+      break;
+    case '-i':
+    case '--interactive':
+      flags.interactive = true;
+      break;
+    case '--plain':
+      // No persona: plain claude with rein's defaults.
+      break;
+    case '--safe':
+      flags.permission = 'default';
+      break;
+    case '--print-cmd':
+      flags.printCmd = true;
+      break;
+    case '--last':
+      flags.last = true;
+      break;
+    case '--pt':
+      flags.lang = 'pt-BR';
+      break;
+    default:
+      if (token.startsWith('--') && personaNames.has(token.slice(2))) setPersona(flags, token.slice(2));
+      else flags.passthrough.push(token);
+  }
+}
+
+/** The flags of a launch, or the help or version the arguments ask for before `--`. */
+function readLaunchFlags(argv: string[], personaNames: ReadonlySet<string>): LaunchFlags | { action: 'help' | 'version' } {
+  const flags: LaunchFlags = { permission: 'yolo', printCmd: false, last: false, list: false, interactive: false, passthrough: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i] ?? '';
+
+    if (token === '--') {
+      flags.passthrough.push(...argv.slice(i));
+      break;
+    }
+    if (token === '-h' || token === '--help') return { action: 'help' };
+    if (token === '--version') return { action: 'version' };
+
+    const used = takeLaunchValue(argv, i, flags, personaNames);
+    if (used === undefined) takeLaunchSwitch(token, flags, personaNames);
+    else i += used;
+  }
+  return flags;
+}
+
 function parseCommand(
   argv: string[],
   personaNames: ReadonlySet<string>,
   env: NodeJS.ProcessEnv = process.env,
 ): ParsedArgs {
   if (argv.length === 0) return { action: 'interactive' };
-  // Only a leading "team" is the subcommand (after any language flags), so `rein --architect team` still sends "team" to claude.
-  const leading = leadingLanguage(argv);
-  const [command, ...after] = leading.rest;
-  if (command === 'team') return { action: 'team', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
-  if (command === 'note' || command === 'memory') {
-    return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: command, argv: after };
-  }
-  if (command === 'persona') {
-    if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
-    return { action: 'persona', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
-  }
-  if (command === 'profile') {
-    // `-h` is the command's own: it prints the usage of `rein profile`.
-    const rest: string[] = [];
-    let lang = leading.lang;
-    for (let i = 0; i < after.length; i++) {
-      const token = after[i]!;
-      if (token === '--pt') lang = 'pt-BR';
-      else if (token === '--lang' || token.startsWith('--lang=')) {
-        const taken = takeValue(after, i, '--lang');
-        lang = taken.value;
-        i += taken.used;
-      } else rest.push(token);
-    }
-    return { action: 'profile', argv: rest, ...(lang !== undefined ? { lang } : {}) };
-  }
-  if (command === 'context' || command === 'project') {
-    if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
-    if (command === 'project') {
-      const rest: string[] = [];
-      let lang = leading.lang;
-      for (let i = 0; i < after.length; i++) {
-        const token = after[i]!;
-        if (token === '--pt') lang = 'pt-BR';
-        else if (token === '--lang' || token.startsWith('--lang=')) {
-          const taken = takeValue(after, i, '--lang');
-          lang = taken.value;
-          i += taken.used;
-        } else rest.push(token);
-      }
-      return { action: 'project', argv: rest, ...(lang !== undefined ? { lang } : {}) };
-    }
-    return { action: 'context', argv: after, ...(leading.lang !== undefined ? { lang: leading.lang } : {}) };
-  }
+  const subcommand = parseSubcommand(argv);
+  if (subcommand) return subcommand;
   const menuLang = languageOnly(argv);
   if (menuLang) return { action: 'interactive', lang: menuLang };
 
-  let persona: string | undefined;
-  let langFlag: string | undefined;
-  let permission: LaunchOptions['permission'] = 'yolo';
-  let printCmd = false;
-  let last = false;
-  let list = false;
-  let interactive = false;
-  const passthrough: string[] = [];
-
-  const setPersona = (name: string): void => {
-    if (persona && persona !== name) {
-      throw new UsageError(`Only one persona per session (got --${persona} and --${name}).`);
-    }
-    persona = name;
-  };
-
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i] ?? '';
-
-    if (token === '--') {
-      passthrough.push(...argv.slice(i));
-      break;
-    }
-    if (token === '-h' || token === '--help') return { action: 'help' };
-    if (token === '--version') return { action: 'version' };
-
-    if (token === '--list') list = true;
-    else if (token === '-i' || token === '--interactive') interactive = true;
-    else if (token === '--plain') {
-      // No persona: plain claude with rein's defaults.
-    } else if (token === '--safe') permission = 'default';
-    else if (token === '--print-cmd') printCmd = true;
-    else if (token === '--last') last = true;
-    else if (token === '--pt') langFlag = 'pt-BR';
-    else if (token === '--lang' || token.startsWith('--lang=')) {
-      const { value, used } = takeValue(argv, i, '--lang');
-      langFlag = value;
-      i += used;
-    } else if (token === '--mode' || token.startsWith('--mode=')) {
-      const { value, used } = takeValue(argv, i, '--mode');
-      if (!isPermissionMode(value)) {
-        throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
-      }
-      permission = value;
-      i += used;
-    } else if (token === '--persona' || token.startsWith('--persona=')) {
-      const { value, used } = takeValue(argv, i, '--persona');
-      if (!personaNames.has(value)) throw unknownPersona(value, personaNames);
-      setPersona(value);
-      i += used;
-    } else if (token.startsWith('--') && personaNames.has(token.slice(2))) {
-      setPersona(token.slice(2));
-    } else {
-      passthrough.push(token);
-    }
-  }
-
-  const lang = langFlag ?? (env.REIN_LANG || DEFAULT_LANG);
-  if (list) return { action: 'list', lang };
-  if (interactive) return { action: 'interactive', ...(langFlag ? { lang: langFlag } : {}) };
+  const flags = readLaunchFlags(argv, personaNames);
+  if ('action' in flags) return flags;
+  const { persona, permission, printCmd, last, passthrough } = flags;
+  const lang = flags.lang ?? (env.REIN_LANG || DEFAULT_LANG);
+  if (flags.list) return { action: 'list', lang };
+  if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
   if (last && !persona) throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
 
   return {
