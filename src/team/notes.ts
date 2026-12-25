@@ -1,13 +1,16 @@
 /**
  * Writing the team's notes (ADR 0023, section 1a): who calls, what that session may change, the limits and the index.
  * `write_note` of the team's tools and `rein note` are both this one function, and `rein note` is also a single session's
- * (ADR 0024). The sender is a claim, as for `tell`.
+ * (ADR 0024). The sender is a claim, as for `tell`. A note with a subject says where it came from and how to check it
+ * (ADR 0026, section 1).
  */
 import { lstatSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
-import { removeFile, writeFileAtomic } from '../fs-util.js';
+import { removeFile, SECRET_NAME, writeFileAtomic } from '../fs-util.js';
+import { FACT_TYPES, MAX_PATH, MAX_PATHS, repositoryPath, toCheck } from '../memory/checks.js';
 import {
+  factRoot,
   HANDOFF,
   isHandoff,
   keyLine,
@@ -16,6 +19,7 @@ import {
   MAX_HANDOFF_BYTES,
   MAX_NOTE_BYTES,
   MAX_NOTES,
+  MAX_SOURCE,
   NOTE_NAME,
   noteFile,
   noteText,
@@ -42,6 +46,7 @@ import { senderOf, TellRefusal } from './tell.js';
 /** Longer than a project's lock is usually waited for: every member of a team may write at once. */
 const LOCK_MS = 20_000;
 const MAX_SUBJECT = 64;
+const MAX_CHECK_TEXT = 200;
 /** `memory` is the index on a disk that does not tell capitals apart; the others are devices on Windows. */
 const RESERVED = /^(memory|con|prn|aux|nul|com\d|lpt\d)$/;
 
@@ -52,6 +57,10 @@ export type NoteCode =
   | 'bad_subject'
   | 'bad_description'
   | 'bad_text'
+  | 'bad_source'
+  | 'bad_type'
+  | 'bad_path'
+  | 'bad_check'
   | 'too_long'
   | 'too_many'
   | 'has_key'
@@ -79,7 +88,18 @@ export interface NoteRequest {
   text: string;
   /** Left out: the caller's own session note. */
   subject?: string;
+  /** The rest is of a note with a subject, and ignored without one. Where its writer knows it from: it has to say. */
+  source?: string;
+  type?: string;
+  /** Paths from the repository's root, between commas or lines: once a commit changes one, the note is to check. */
+  paths?: string;
+  /** A committed file, and a plain text in it: once the text is gone, the note is to check. Both or neither. */
+  check_file?: string;
+  check_text?: string;
 }
+
+/** Where a note with a subject came from, and how to check it. */
+type Origin = Pick<Note, 'source' | 'type' | 'paths' | 'check'>;
 
 interface Writer {
   /** The project's folder and the notes folder the session started with, as a team's record has them. */
@@ -197,8 +217,48 @@ function refuseRights(writer: Writer, target: string, existing: Note | undefined
   throw new NoteRefusal('not_yours', `The note ${target} is ${author}'s. Write one with another subject, or send them a message.`);
 }
 
-/** The text and index line a note is stored with, or why it is refused. */
-function checked(target: string, request: NoteRequest): { description: string; text: string } {
+/** A path of `paths` or of `check_file`, or why it is refused. */
+function pathOf(written: string): string {
+  const path = repositoryPath(written);
+  if (!path || path.length > MAX_PATH) {
+    throw new NoteRefusal('bad_path', `A path is from the root of the repository, without "..", and at most ${MAX_PATH} characters.`);
+  }
+  return path;
+}
+
+/** The origin a note with a subject is stored with, or why it is refused. */
+function originOf(request: NoteRequest): Origin {
+  const source = oneLine(request.source ?? '');
+  if (!source || [...source].length > MAX_SOURCE) {
+    const how = `\`source\`, one line of 1 to ${MAX_SOURCE} characters; with \`rein note\`, a line \`source: …\` right after the description`;
+    throw new NoteRefusal('bad_source', `A note with a subject says where it comes from: ${how}.`);
+  }
+  const asked = oneLine(request.type ?? '');
+  const type = FACT_TYPES.find((one) => one === asked);
+  if (asked && !type) throw new NoteRefusal('bad_type', `\`type\` is one of: ${FACT_TYPES.join(', ')}.`);
+
+  const paths = (request.paths ?? '').split(/[,\n]/).map((path) => path.trim()).filter(Boolean).map(pathOf);
+  if (paths.length > MAX_PATHS) throw new NoteRefusal('bad_path', `A note watches at most ${MAX_PATHS} paths.`);
+
+  const file = request.check_file?.trim() ?? '';
+  const text = clean(request.check_text ?? '').trim();
+  let check: Origin['check'];
+  if (file || text) {
+    if (!file || !text || text.includes('\n') || text.length > MAX_CHECK_TEXT) {
+      throw new NoteRefusal('bad_check', `A check is \`check_file\` with \`check_text\`, one line of plain text of at most ${MAX_CHECK_TEXT} characters.`);
+    }
+    check = { file: pathOf(file), text };
+    if (SECRET_NAME.test(posix.basename(check.file))) throw new NoteRefusal('bad_check', 'rein searches no file whose name says it may hold a secret: check another one.');
+  }
+
+  if ([source, ...paths, check?.file ?? '', check?.text ?? ''].some((value) => keyLine(value) !== undefined)) {
+    throw new NoteRefusal('has_key', 'The source, a path or the check looks like it holds a key. Nothing was written: take it out.');
+  }
+  return { source, ...(type ? { type } : {}), ...(paths.length ? { paths } : {}), ...(check ? { check } : {}) };
+}
+
+/** What a note is stored with, or why it is refused. */
+function checked(target: string, request: NoteRequest): Origin & { description: string; text: string } {
   const text = clean(request.text).trim();
   const description = oneLine(request.description);
   if (!text) throw new NoteRefusal('bad_text', 'A note has some text.');
@@ -211,7 +271,7 @@ function checked(target: string, request: NoteRequest): { description: string; t
   const line = keyLine(clean(request.text));
   if (line !== undefined) throw new NoteRefusal('has_key', `Line ${line} of the text looks like a key. Nothing was written: take it out.`);
   if (keyLine(description) !== undefined) throw new NoteRefusal('has_key', 'The description looks like it holds a key. Nothing was written: take it out.');
-  return { description, text };
+  return { description, text, ...(target.includes('_') ? {} : originOf(request)) };
 }
 
 /** Makes the folder, so that git does not see it, and refuses one rein would not read. */
@@ -261,11 +321,16 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
     if (!stat && !isHandoff(target) && listNotes(folder).filter((other) => !isHandoff(other.name)).length >= MAX_NOTES) {
       throw new NoteRefusal('too_many', `There are ${MAX_NOTES} notes already. Delete an old one, or write in one of yours.`);
     }
-    writeFileAtomic(file, noteText({ name: target, description: note.description, author: writer.id, modified: ports.now().toISOString() }, note.text));
+    const { text, ...rest } = note;
+    const stored: Note = { ...rest, name: target, author: writer.id, modified: ports.now().toISOString() };
+    writeFileAtomic(file, noteText(stored, text));
     writeIndex(folder);
     // A single session's name can be typed again, or given again: its own note may be another session's work.
     const over = stat && (existing?.author !== writer.id || (writer.run === SOLO && target === writer.id));
-    return `Saved ${file}. The index has its line.${over ? replaced(existing) : ''}`;
+    // Said at once: the text may be one that is not committed yet, or not in the file at all.
+    const stale = stored.check && toCheck([stored], factRoot(folder, writer.project.cwd), ports.now()).get(target);
+    const marked = stale ? ` It reads as to check already: ${stale}.` : '';
+    return `Saved ${file}. The index has its line.${over ? replaced(existing) : ''}${marked}`;
   };
 
   try {

@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { RefusedError } from '../errors.js';
+import { SECRET_NAME } from '../fs-util.js';
 import { runGit, type GitResult } from '../locations.js';
 
 export const COPY_REFS = 'refs/rein/paused';
@@ -17,8 +18,6 @@ export const COPY_REFS = 'refs/rein/paused';
  */
 const SWITCHED_OFF = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'submodule.recurse=false'];
 
-/** A file that by its name may hold a secret. */
-const SECRET_NAME = /^(\.env.*|.*\.pem|.*\.key|id_.*)$/i;
 
 /** What a folder of one repository has in no copy. */
 export interface Left {

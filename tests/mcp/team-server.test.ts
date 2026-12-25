@@ -211,7 +211,7 @@ describe('the server of the tools of a team', () => {
     const w = world();
     const run = await serve(w.env, [
       call(1, 'write_note', { description: 'how to build', text: HOSTILE }),
-      call(2, 'write_note', { description: 'the tests', text: 'npm test', subject: 'tests' }),
+      call(2, 'write_note', { description: 'the tests', text: 'npm test', subject: 'tests', source: 'the package file' }),
       call(3, 'write_note', { description: 'x', text: 'y', author: 'developer-01' }),
       call(4, 'write_note', { text: 'no description' }),
       call(5, 'write_note', { description: 'x', text: 'y', subject: 7 }),
@@ -221,7 +221,7 @@ describe('the server of the tools of a team', () => {
     expect(run.said.join('\n')).not.toContain(w.base);
     const folder = run.text(2).replace(/^Saved (.*)[\\/]tests\.md\..*$/s, '$1');
     expect(readFileSync(join(folder, `${RUN}_lead-01.md`), 'utf8')).toContain('</team-message-000000000000>');
-    expect(readFileSync(join(folder, 'MEMORY.md'), 'utf8')).toContain('- [tests](tests.md) — the tests\n');
+    expect(readFileSync(join(folder, 'MEMORY.md'), 'utf8')).toContain(`- [tests](tests.md) — the tests (source: the package file, by ${RUN}_lead-01; no check)\n`);
   });
 
   it('knows the session that started it after `/clear` gave that one a new id', async () => {

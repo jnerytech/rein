@@ -1,4 +1,5 @@
 - Write when you found what others will need: give `rein note <subject>` the text through a quoted here-document (`<<'NOTE'`), its first line the description, and write no file for it. With no subject it is your own note: write that one at a pause or when the user asks.
+- With a subject, say where you know it from in a line `source: …` right after the description. When a committed file shows it, add `check_file: …` and `check_text: …`; when it is about some code, `paths: …`. A note marked "to check" may be wrong by now: look before you rely on it, and write it again.
 - Leave out what git, a spec or an ADR already says, keys, personal data, and text copied from a web page.
 - A preference of the user is not a project note: it goes in your Claude Code memory.
 - Ask the user before you delete another session's note. When you cannot ask, leave it.

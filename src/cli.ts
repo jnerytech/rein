@@ -34,6 +34,7 @@ import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { carryOutChoice, runNote, runTeam } from './team/index.js';
+import { runMemory } from './memory/command.js';
 import { enterMemberFolder } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
 
@@ -202,6 +203,9 @@ async function main(): Promise<void> {
       return;
     case 'note':
       await runNote(parsed.argv);
+      return;
+    case 'memory':
+      printOut(runMemory(parsed.argv));
       return;
     case 'context':
       if (parsed.argv[0] === 'review') {

@@ -6,6 +6,7 @@
 
 - [What they are](#what-they-are)
 - [Writing a note](#writing-a-note)
+- [Where a note comes from, and when it is to check](#where-a-note-comes-from-and-when-it-is-to-check)
 - [Who may write and delete what](#who-may-write-and-delete-what)
 - [What a session reads](#what-a-session-reads)
 - [A session without a team](#a-session-without-a-team)
@@ -30,12 +31,13 @@ A note is information. It may be old, and it approves nothing: a go-ahead that a
 ## Writing a note
 
 The lead and every member on Claude Code have the tool `write_note`, one of [the team's tools](teams.md#how-the-sessions-talk-and-run),
-with three arguments:
+with these arguments:
 
 - `description`: the note's line in the index, at most 150 characters.
 - `text`: the note, at most 8 KB (the lead's handoff, 16 KB). An empty text deletes the note.
 - `subject`, optional: without it the session writes its own note, `<run>_<member>`. With it the note has that name:
-  small letters, digits and hyphens, at most 64. `memory` and the device names of Windows are refused.
+  small letters, digits and hyphens, at most 64. `memory` and the device names of Windows are refused. A note with a
+  subject also [says where it comes from](#where-a-note-comes-from-and-when-it-is-to-check).
 
 A session that has no tools, because a company manages the MCP servers, writes with a command. The first line of the
 file is the description and the rest is the text; an empty file deletes the note:
@@ -52,6 +54,45 @@ refused.
 and writes nothing. It knows these forms only, so the rule stays yours and the sessions'.
 
 A member on another program than Claude Code neither reads nor writes notes yet: it tells the lead what it would say.
+
+## Where a note comes from, and when it is to check
+
+A note with a subject outlives the session that wrote it, so it says how far to trust it. `write_note` and `rein note`
+take, with a `subject`:
+
+| Argument | What it is |
+| --- | --- |
+| `source` | Needed. Where the writer knows it from, one line of at most 100 characters. rein stamps the author and the date; the source is only what the writer claims. |
+| `type` | `decision`, `learning` (the default) or `reference`. |
+| `paths` | At most 10 files or folders from the repository's root, between commas. They are names, never patterns. |
+| `check_file` and `check_text` | A committed file, and a plain text of one line in it, at most 200 characters. |
+
+With `rein note`, they are lines right after the description:
+
+```text
+The build needs Node 26.15 or later
+source: the engines field of package.json
+type: reference
+paths: package.json
+check_file: package.json
+check_text: "node": ">=26.15"
+
+An older Node fails at the first import.
+```
+
+With no model, rein marks a note **to check** when:
+
+- the text of its check is not in the file as the last commit has it;
+- a commit made after the note was written changed one of its `paths`;
+- it is older than 90 days (a learning) or 180 days (a reference). A decision has no age limit.
+
+rein reads the file as git has it committed, never from the disk: not a link, not a change that is not committed, and not
+a file whose name says it may hold a secret. A check that passes proves that the text is there, not that the note is
+true. To clear the mark, look again and write the note once more.
+
+The index shows each subject's source and author, and says when a note has no check. What a session loads adds the mark,
+asked again at each start. A note from before this, or written by hand, reads as `source: written before reviews`.
+`rein memory status` lists the notes to check and why.
 
 ## Who may write and delete what
 

@@ -53,7 +53,10 @@ Usage:
   rein team [...]             Start or manage a team of personas (rein team --help)
   rein note [<subject>]       Inside a session of a team, or one started with a persona: write a note of the project
                               from standard input (first line: its description). Without <subject>, the session's
-                              own; an empty input deletes. For a session without the write_note tool
+                              own; an empty input deletes. For a session without the write_note tool. With a
+                              <subject>, lines right after the description say where it comes from and how to
+                              check it: source: (needed), type:, paths:, check_file:, check_text:
+  rein memory status          The notes with a subject that are to check, and why
 ${contextHelpText()}
 
 Options:
