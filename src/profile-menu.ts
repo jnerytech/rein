@@ -139,7 +139,7 @@ const whereOf = (t: MenuTexts, profile: Profile): string => (profile.source === 
 const problemOf = (t: MenuTexts, profile: Profile): string | undefined => (profile.problems.length ? profile.problems.map((note) => t.envProfile.notes[note.code](note)).join('; ') : undefined);
 
 /** A refusal of a flow (a bad value, a file that is not safe to write, a tracked key) is shown with the words of the command, and the menu goes on. */
-async function attempt(menu: MenuIo, work: () => Promise<unknown> | unknown): Promise<void> {
+async function attempt(menu: MenuIo, work: () => unknown): Promise<void> {
   try {
     await work();
   } catch (err) {
