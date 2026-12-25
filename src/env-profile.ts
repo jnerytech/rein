@@ -364,7 +364,7 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
   }
   result.profiles.sort((a, b) => a.name.localeCompare(b.name));
 
-  const last = (source: 'user' | 'project') => choices.filter((c) => c.source === source).pop();
+  const last = (source: 'user' | 'project') => choices.findLast((c) => c.source === source);
   const project = last('project');
   const user = last('user');
   if (project) result.choice.project = { name: project.name, file: project.file };
