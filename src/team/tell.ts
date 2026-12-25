@@ -3,7 +3,7 @@
  * runs on another program. The text comes from standard input, never from an argument. The sender is a claim: the
  * members run as the same user, so a message is information, as with SendMessage.
  */
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { clean } from '../shared/clean-text.js';
 import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender } from '../shared/mail.js';
 import { isStopped } from '../shared/quota.js';

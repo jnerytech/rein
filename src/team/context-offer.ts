@@ -5,7 +5,7 @@
 import { comparable } from '../locations.js';
 import { insideSession } from '../connection.js';
 import { existsSync, realpathSync } from 'node:fs';
-import { RefusedError } from '../args.js';
+import { RefusedError } from '../errors.js';
 import type { ContextSessionResult } from '../context-session.js';
 import type { SessionEnd } from '../launch.js';
 import { textsFor } from '../menu-texts.js';

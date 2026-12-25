@@ -35,7 +35,7 @@ import {
   type SessionMode,
 } from './options.js';
 import { complementNames, interfaceDescription, matchLang, personaTuning, resolveVariant, type PersonaCatalog, type Tuning } from './personas.js';
-import { RefusedError } from './args.js';
+import { RefusedError } from './errors.js';
 import { readBoardMode } from './storage.js';
 import { isProject, planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage, specsTracked, storageState } from './project.js';
 import { contextTarget, openProject, personaContextLines } from './context-command.js';

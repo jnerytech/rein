@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
-import { LocalizedError } from '../args.js';
+import { LocalizedError } from '../errors.js';
 import { terminalAsk } from '../ask-sync.js';
 import { autocompactWindow } from '../command.js';
 import { sleepSync } from '../fs-util.js';

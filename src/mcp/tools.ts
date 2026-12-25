@@ -5,7 +5,7 @@
  */
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { answerWithin, isOutOfTime } from '../deadline.js';
 import { isBelow, isUnder } from '../file-place.js';
 import { safeRead } from '../fs-util.js';

@@ -2,7 +2,7 @@
  * `rein team edit` (ADR 0010, section 1): changes the cost tier, the worktrees or the member limit of
  * a saved team file. Nothing starts; a running team is changed with `rein team set`.
  */
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { terminalAsk } from '../ask-sync.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { MenuTexts } from '../menu-texts.js';

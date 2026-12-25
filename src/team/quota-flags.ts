@@ -3,7 +3,7 @@
  * of `rein team start`, and `--limit`, `--margins`, `--resume`, `--max-resumes`, `--max-wait-hours` and `--off`
  * of `rein team quota`, read into the one `QuotaChange` both apply.
  */
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { parseLimits, parseMargins, QuotaError, type QuotaChange } from '../shared/quota.js';
 
 /** The text of each option as the person typed it; `margins` holds every `--margins` given. */

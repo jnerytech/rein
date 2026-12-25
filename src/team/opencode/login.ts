@@ -5,7 +5,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
-import { RefusedError } from '../../args.js';
+import { RefusedError } from '../../errors.js';
 import { insideSession } from '../../connection.js';
 import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';

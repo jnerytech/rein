@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LocalizedError } from './args.js';
+import { LocalizedError } from './errors.js';
 import { claudeConfigDir } from './claude-store.js';
 import type { MenuTexts } from './menu-texts.js';
 

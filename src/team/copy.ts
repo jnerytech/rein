@@ -6,7 +6,7 @@
 import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { RefusedError } from '../args.js';
+import { RefusedError } from '../errors.js';
 import { runGit, type GitResult } from '../locations.js';
 
 export const COPY_REFS = 'refs/rein/paused';

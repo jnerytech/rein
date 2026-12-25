@@ -1,7 +1,7 @@
 // The team use cases, split by module (start, add, resume, run-factory, session-args), each over
 // the ports in ports.ts. This module keeps the names callers import, and what a member process runs.
 
-import { LocalizedError, UsageError } from '../args.js';
+import { LocalizedError, UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import type { PersonaCatalog } from '../personas.js';

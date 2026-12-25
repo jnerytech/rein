@@ -9,7 +9,7 @@
  * An `openai` profile (ADR 0019, section 8) is tested through the local translator, started in memory for the test and closed at
  * the end, so the translation and the gateway are checked together.
  */
-import { LocalizedError } from './args.js';
+import { LocalizedError } from './errors.js';
 import { FAMILIES, readEnvProfiles, type Family, type Profile } from './env-profile.js';
 import { ownAgent, postText, sendToGateway, type Send } from './gateway-call.js';
 import { readProfileKey } from './hooks/env-key.js';

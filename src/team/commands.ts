@@ -1,4 +1,4 @@
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { heldByWindows, plain } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';

@@ -5,7 +5,7 @@
  * every start, and the member's process gets their paths on its command line.
  */
 import { pairs } from '../shared/pairs.js';
-import { LocalizedError, UsageError } from '../args.js';
+import { LocalizedError, UsageError } from '../errors.js';
 import { chooseProfile, readEnvProfiles } from '../env-profile.js';
 import { checkoutRoot } from '../locations.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';

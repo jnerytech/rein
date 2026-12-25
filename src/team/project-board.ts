@@ -3,7 +3,7 @@
  * a time, checked and recorded under the project's lock.
  */
 import { basename, dirname } from 'node:path';
-import { RefusedError } from '../args.js';
+import { RefusedError } from '../errors.js';
 import { isSessionAlive, procStartTime } from '../claude-store.js';
 import { textsFor } from '../menu-texts.js';
 import { lookupProject, projectPaths, withProjectLock } from '../project.js';

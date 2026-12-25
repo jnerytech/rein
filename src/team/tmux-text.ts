@@ -2,7 +2,7 @@
  * What the tmux of native Windows cannot pass on (ADR 0005, section 9). Apart from tmux.ts, which runs tmux:
  * the command line of a member is checked while it is built.
  */
-import { LocalizedError } from '../args.js';
+import { LocalizedError } from '../errors.js';
 import { plain } from '../fs-util.js';
 
 /**

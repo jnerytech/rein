@@ -1,4 +1,4 @@
-import { LocalizedError, UsageError } from './args.js';
+import { LocalizedError, UsageError } from './errors.js';
 import { shownSettings } from './connection.js';
 import type { LaunchOptions } from './options.js';
 import { parseAutocompact } from './shared/session-record.js';

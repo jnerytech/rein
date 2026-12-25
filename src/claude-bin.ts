@@ -5,7 +5,7 @@
  */
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { win32 } from 'node:path';
-import { LocalizedError } from './args.js';
+import { LocalizedError } from './errors.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
 import { isFull, pathFolders, programPath } from './program-path.js';
 

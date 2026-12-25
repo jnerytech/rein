@@ -6,7 +6,7 @@
  */
 import { statSync } from 'node:fs';
 import { win32 } from 'node:path';
-import { RefusedError } from './args.js';
+import { RefusedError } from './errors.js';
 import { shown } from './claude-bin.js';
 import { lookUpOnPathOnly } from './program-lookup.js';
 import { isFull, pathFolders } from './program-path.js';
