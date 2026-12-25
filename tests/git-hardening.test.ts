@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { GIT_NO_PROGRAMS, pathNamedInFull, runGit } from '../src/locations.js';
 import { pathNamedInFull as envKeyPathNamedInFull, readProfileKey } from '../src/hooks/env-key.js';
-import { GIT_ENV, sh, signHead, write } from './fakes/repo.js';
+import { copyFolder } from '../src/team/copy.js';
+import { create, reset, state } from '../src/team/worktree.js';
+import { GIT_ENV, git, loseObject, partialBy, sh, signHead, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 import { POSIX_MODES } from './fakes/machine.js';
 
@@ -47,6 +49,54 @@ describe('rein git hands no signature to a program the repository names', () => 
     sh(r.dir, 'config', 'gpg.program', join(r.base, 'gpg.sh'));
     runGit(r.dir, ['log', '-1', '--format=%H'], { env: GIT_ENV });
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('rein git fetches nothing by itself, so a partial clone runs no program its config names', () => {
+  /** A partial clone by its own config that lacks the tree of its first commit, and the mark of the program it names. */
+  function partial() {
+    const r = repo();
+    const marker = r.program('ssh');
+    write(join(r.dir, 'b.txt'), 'b');
+    sh(r.dir, 'add', 'b.txt');
+    sh(r.dir, 'commit', '-q', '-m', 'b');
+    loseObject(r.dir, 'HEAD~1^{tree}');
+    partialBy(r.dir, join(r.base, 'ssh.sh'));
+    return { ...r, marker };
+  }
+
+  it.skipIf(!POSIX_MODES).each([
+    ['log', ['log', '--name-only', '--format=%H']],
+    ['diff', ['diff', '--name-only', 'HEAD~1', 'HEAD']],
+  ])('runs none for %s', (_, args) => {
+    const r = partial();
+    expect(runGit(r.dir, args, { env: GIT_ENV }).ok).toBe(false);
+    expect(existsSync(r.marker)).toBe(false);
+  });
+
+  // To tell that a staged file was renamed and edited, git reads what it was.
+  it.skipIf(!POSIX_MODES)('runs none for status, with an edited rename staged', () => {
+    const r = repo();
+    const marker = r.program('ssh');
+    const text = Array.from({ length: 200 }, (_, i) => i).join('\n');
+    write(join(r.dir, 'b.txt'), text);
+    sh(r.dir, 'add', 'b.txt');
+    sh(r.dir, 'commit', '-q', '-m', 'b');
+    sh(r.dir, 'mv', 'b.txt', 'c.txt');
+    write(join(r.dir, 'c.txt'), `${text}\none more`);
+    sh(r.dir, 'add', 'c.txt');
+    loseObject(r.dir, 'HEAD:b.txt');
+    partialBy(r.dir, join(r.base, 'ssh.sh'));
+    expect(runGit(r.dir, ['status', '--porcelain'], { env: GIT_ENV }).ok).toBe(false);
+    expect(existsSync(marker)).toBe(false);
+    runGit(r.dir, ['status', '--porcelain'], { env: GIT_ENV, fetch: true });
+    expect(existsSync(marker)).toBe(true);
+  });
+
+  it.skipIf(!POSIX_MODES)('runs it where the call asks for the fetch by name', () => {
+    const r = partial();
+    runGit(r.dir, ['log', '--name-only', '--format=%H'], { env: GIT_ENV, fetch: true });
+    expect(existsSync(r.marker)).toBe(true);
   });
 });
 
@@ -103,6 +153,23 @@ describe('what git is given by the hardened call sites', () => {
     expect(r.calls()).toEqual([`${first}${r.dir} status`]);
   });
 
+  it.skipIf(!POSIX_MODES)('both places start git with no fetch', () => {
+    const base = realpathSync(tmpDir('rein-harden-env-'));
+    const log = join(base, 'env');
+    write(join(base, 'bin', 'git'), `#!/bin/sh\necho "$GIT_NO_LAZY_FETCH:\${GIT_ALLOW_PROTOCOL-unset}" >> ${JSON.stringify(log)}\nexit 1\n`);
+    chmodSync(join(base, 'bin', 'git'), 0o755);
+    const r = repo();
+    const env = { ...GIT_ENV, PATH: `${join(base, 'bin')}${delimiter}${GIT_ENV.PATH ?? ''}`, GIT_ALLOW_PROTOCOL: 'ssh' };
+    runGit(r.dir, ['status'], { env });
+    const file = join(r.dir, '.env');
+    write(file, 'REIN_GATEWAY_URL=https://gw.example\nREIN_GATEWAY_KEY=not-a-key\n');
+    chmodSync(file, 0o600);
+    readProfileKey([file], 'https://gw.example', 'env', env);
+    const seen = readFileSync(log, 'utf8').trim().split('\n');
+    expect(seen.length).toBeGreaterThan(1);
+    expect([...new Set(seen)]).toEqual(['1:']);
+  });
+
   it.skipIf(!POSIX_MODES)('the profile-key hook starts each of its calls with the same', () => {
     const r = recorded();
     const file = join(r.dir, '.env');
@@ -151,6 +218,12 @@ describe('only the hardened call sites start git, and they pass GIT_NO_PROGRAMS'
     expect(offenders).toEqual([]);
   });
 
+  // In a repository the user chose to start something in, and for what writes files there: a partial clone needs it.
+  it("only the calls that make or move a member's worktree ask git to fetch", () => {
+    const asking = files.flatMap((rel) => (readFileSync(join(srcDir, rel), 'utf8').match(/^.*(?:\bMAY_FETCH\b|\bfetch:\s*true).*$/gm) ?? []).map((line) => `${rel.replaceAll('\\', '/')} ${/'(rev-parse|worktree|merge|read-tree)'/.exec(line)?.[1] ?? 'declares it'}`));
+    expect(asking).toEqual(['team/worktree.ts declares it', 'team/worktree.ts rev-parse', 'team/worktree.ts worktree', 'team/worktree.ts merge', 'team/worktree.ts read-tree', 'team/worktree.ts read-tree']);
+  });
+
   it('every git call of a hardened site starts with GIT_NO_PROGRAMS', () => {
     for (const rel of allowed) {
       const calls = readFileSync(join(srcDir, rel), 'utf8').match(/\bspawnSync\(.*/g) ?? [];
@@ -171,5 +244,48 @@ describe('pathNamedInFull keeps only full folders, and does not lose git', () =>
 
   it('on Windows drops relative entries but keeps a full folder that holds a semicolon, quoted', () => {
     expect(pathNamedInFull(String.raw`foo;.;"C:\a;b";C:\c`, 'win32')).toBe(String.raw`"C:\a;b";C:\c`);
+  });
+});
+
+describe("a team's worktree in a real partial clone, whose content is still at its remote", () => {
+  it.skipIf(!POSIX_MODES)('is made and moved to the base, as those calls ask for the fetch', () => {
+    const base = realpathSync(tmpDir('rein-harden-partial-'));
+    const origin = join(base, 'origin');
+    const clone = join(base, 'clone');
+    write(join(origin, 'a.txt'), 'one\n');
+    sh(origin, 'init', '-q', '-b', 'main');
+    sh(origin, 'config', 'uploadpack.allowFilter', 'true');
+    sh(origin, 'add', 'a.txt');
+    sh(origin, 'commit', '-q', '-m', 'one');
+    // The content of this branch is in no checkout of the clone.
+    sh(origin, 'checkout', '-q', '-b', 'old');
+    write(join(origin, 'a.txt'), 'of the old branch\n');
+    sh(origin, 'commit', '-q', '-a', '-m', 'old');
+    write(join(origin, 'b.txt'), 'later\n');
+    sh(origin, 'add', 'b.txt');
+    sh(origin, 'commit', '-q', '-m', 'later');
+    sh(origin, 'checkout', '-q', 'main');
+    sh(base, 'clone', '-q', '--filter=blob:none', `file://${origin}`, clone);
+    sh(clone, 'branch', 'old', 'origin/old~1');
+    const spec = { repo: clone, path: join(base, 'worktree'), branch: 'rein/x/developer', base: 'old' };
+    create(git, spec, { lockReason: 'test' });
+    expect(readFileSync(join(spec.path, 'a.txt'), 'utf8')).toBe('of the old branch\n');
+    sh(clone, 'update-ref', 'refs/heads/old', 'origin/old');
+    expect(reset(git, spec, state(git, spec))).toEqual({ ok: true });
+    expect(readFileSync(join(spec.path, 'b.txt'), 'utf8')).toBe('later\n');
+    // The copy of what is not committed needs nothing from the remote.
+    write(join(spec.path, 'a.txt'), 'changed\n');
+    write(join(spec.path, 'new.txt'), 'new\n');
+    const marker = join(base, 'fetched');
+    const program = join(base, 'ssh.sh');
+    write(program, `#!/bin/sh\ntouch ${JSON.stringify(marker)}\nexit 1\n`);
+    chmodSync(program, 0o755);
+    sh(clone, 'config', 'remote.origin.url', 'ssh://host.invalid/shop.git');
+    sh(clone, 'config', 'core.sshCommand', program);
+    const [copy] = copyFolder(spec.path, 'x', new Date());
+    expect(copy).toMatchObject({ left: [] });
+    expect(copy!.ref).toBeDefined();
+    expect(sh(clone, 'show', `${copy!.ref}:a.txt`)).toBe('changed');
+    expect(existsSync(marker)).toBe(false);
   });
 });

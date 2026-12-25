@@ -23,17 +23,8 @@ const MAX_CHECKED_BYTES = 1024 * 1024;
 const GIT_TIMEOUT_MS = 5000;
 const UNCHECKED = 'rein could not check it';
 
-/**
- * git for what rein asks of a repository's history by itself: it fetches nothing from a server, as a partial clone would
- * and with it run a program the repository names, and it is not waited for.
- */
-export const askGit = (root: string, args: readonly string[], input?: string) =>
-  runGit(root, args, {
-    input,
-    // The second one also stops a git that does not know the first.
-    env: { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' },
-    timeout: Math.min(GIT_TIMEOUT_MS, timeLeft() ?? GIT_TIMEOUT_MS),
-  });
+/** git as the checks ask it: it is not waited for. */
+const ask = (root: string, args: readonly string[], input?: string) => runGit(root, args, { input, timeout: Math.min(GIT_TIMEOUT_MS, timeLeft() ?? GIT_TIMEOUT_MS) });
 
 export interface Check {
   file: string;
@@ -67,7 +58,7 @@ function committed(root: string, files: readonly string[]): Map<string, string |
   const texts = new Map<string, string | null>();
   const asked = files.filter((file) => !SECRET_NAME.test(posix.basename(file)));
   if (!asked.length) return texts;
-  const tree = askGit(root, ['--literal-pathspecs', 'ls-tree', '-z', '-l', '--full-tree', 'HEAD', '--', ...asked]);
+  const tree = ask(root, ['--literal-pathspecs', 'ls-tree', '-z', '-l', '--full-tree', 'HEAD', '--', ...asked]);
   if (!tree.ok) return undefined;
   const found = tree.out.split('\0').flatMap((entry) => {
     const [, oid = '', size = '', path = ''] = /^100(?:644|755) blob (\S+) +(\S+)\t([\s\S]+)$/.exec(entry) ?? [];
@@ -77,7 +68,7 @@ function committed(root: string, files: readonly string[]): Map<string, string |
     return Number(size) <= MAX_CHECKED_BYTES ? [{ oid, path }] : [];
   });
   if (!found.length) return texts;
-  const read = askGit(root, ['cat-file', '--batch'], found.map(({ oid }) => `${oid}\n`).join(''));
+  const read = ask(root, ['cat-file', '--batch'], found.map(({ oid }) => `${oid}\n`).join(''));
   if (!read.ok) return undefined;
   // One answer for each name asked, in order: its header line, then the file. Found by the headers, as the sizes are in bytes.
   const starts: number[] = [];
@@ -120,7 +111,7 @@ export function committedCheck(root: string | undefined, check: Check): Checked 
  * git could not be asked.
  */
 function changes(root: string, paths: readonly string[], since: number): { at: number; files: string[] }[] | undefined {
-  const log = askGit(root, [
+  const log = ask(root, [
     '-c', 'log.showSignature=false', '--literal-pathspecs', 'log', '-z', '--name-only', '--no-renames',
     // What a merge brought in counts from the day of the merge.
     '--diff-merges=first-parent', '--format=%x01%ct', `--since=${new Date(since).toISOString()}`, 'HEAD', '--', ...paths,

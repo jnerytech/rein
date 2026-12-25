@@ -83,12 +83,19 @@ export interface GitResult {
 /**
  * The config that stops git running a program a repository names, prepended to every call: the open repository is
  * untrusted (a team member's worktree, or a folder the user chose), and rein never wants its file-system monitor to run,
- * nor to step into a submodule on its own, nor `git log` to hand a signature to the `gpg.program` it names. It leaves `core.hooksPath` alone: `git worktree add` keeps the user's
+ * nor to step into a submodule on its own, nor to hand a signature to the `gpg.program` it names, in `git log` or a merge. It leaves `core.hooksPath` alone: `git worktree add` keeps the user's
  * post-checkout hook (ADR 0005), and where rein reads a member's own content it turns hooks off itself (`SWITCHED_OFF`
  * in `team/worktree.ts` and `team/copy.ts`). It does not touch content filters (`filter.*`), which git-lfs and the user's
  * own filters need. The last `-c` wins, so a caller that already passes these (ADR 0021/0023) is unchanged.
  */
-export const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'log.showSignature=false'] as const;
+export const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'log.showSignature=false', '-c', 'merge.verifySignatures=false'] as const;
+
+/**
+ * What keeps git from fetching anything by itself: in a partial clone it would fetch a missing object from the remote,
+ * through the `core.sshCommand` or the helper that the repository's config names. The second one also stops a git that
+ * does not know the first.
+ */
+export const GIT_NO_FETCH = { GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' } as const;
 
 /**
  * `path`, a `PATH` list, with only the folders named in full kept, in order: an empty entry and a relative one such as
@@ -116,9 +123,12 @@ export function pathNamedInFull(path: string, platform: NodeJS.Platform = OS_PLA
  * Runs `git -C <cwd> <args>` with `input` on its standard input (and, with `timeout`, killed after that many milliseconds), in `env` less `GIT_REPOSITORY_ENV`:
  * git works on the repository of `cwd`, whatever rein inherited. It runs no file-system monitor and does not step into a submodule on its own (`GIT_NO_PROGRAMS`), and no program named by a bare
  * word comes from the folder it works in (`pathNamedInFull`). `index` is the index file it works on in place of the repository's.
+ *
+ * It fetches nothing (`GIT_NO_FETCH`), so in a partial clone a question about what is not there fails. `fetch` is for a
+ * call that writes files and needs their content, made only where the user chose to start something.
  */
-export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number; index?: string } = {}): GitResult {
-  const env = { ...(opts.env ?? process.env) };
+export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeout?: number; index?: string; fetch?: boolean } = {}): GitResult {
+  const env: NodeJS.ProcessEnv = { ...(opts.env ?? process.env), ...(opts.fetch ? {} : GIT_NO_FETCH) };
   dropGitRepositoryEnv(env);
   // Windows spells it `Path`, so the name is matched however it is written (as `pathFolders` does).
   for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH' && env[key] !== undefined) env[key] = pathNamedInFull(env[key]);

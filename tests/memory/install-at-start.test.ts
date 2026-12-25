@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openSessionProject } from '../../src/interactive.js';
 import { SCRIPT_PATH, SKILL_FILES } from '../../src/memory/install.js';
-import { installAtStart } from '../../src/memory/start.js';
+import { installAtStart, type MemoryIo, startMemory } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { noteText } from '../../src/notes.js';
 import { POSIX_MODES } from '../fakes/machine.js';
-import { sh, signHead, write } from '../fakes/repo.js';
+import { loseObject, partialBy, sh, signHead, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const TEXTS = MENU_TEXTS.en.memory;
@@ -116,14 +117,11 @@ describe('a start', () => {
     write(join(t.root, SCRIPT_PATH), 'x\n');
     sh(t.root, 'add', SCRIPT_PATH);
     sh(t.root, 'commit', '-q', '-m', 'add');
-    const tree = sh(t.root, 'rev-parse', 'HEAD^{tree}');
     rmSync(join(t.root, SCRIPT_PATH));
     sh(t.root, 'commit', '-q', '-a', '-m', 'remove');
     // A tree of an old commit that is not here, in a clone that says it gets what is missing from a server.
-    rmSync(join(t.root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)), { force: true });
-    for (const [key, value] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'origin'], ['remote.origin.promisor', 'true'], ['remote.origin.url', 'ssh://host.invalid/shop.git'], ['core.sshCommand', program]] as const) {
-      sh(t.root, 'config', key, value);
-    }
+    loseObject(t.root, 'HEAD~1^{tree}');
+    partialBy(t.root, program);
     t.start();
     expect(existsSync(mark)).toBe(false);
   });
@@ -156,5 +154,27 @@ describe('a session that opens from a terminal', () => {
     mkdirSync(plain);
     await openSessionProject(plain, new Map(), 'en', t.env, false);
     expect(existsSync(join(plain, '.claude'))).toBe(false);
+  });
+});
+
+describe('the whole start of a session, in a partial clone by its own config with an object missing', () => {
+  // The questions of a start read the history of the facts that wait, and the installation that of its script.
+  it.skipIf(!POSIX_MODES)('runs no program the config names', async () => {
+    const t = sandbox({ shown: true });
+    const mark = join(t.base, 'ran');
+    const program = join(t.base, 'ssh');
+    writeFileSync(program, `#!/bin/sh\ntouch ${mark}\nexit 1\n`);
+    chmodSync(program, 0o755);
+    write(join(t.root, '.rein', 'memory', 'facts', 'one.md'), noteText({ name: 'one', description: 'one', modified: '2026-12-23T12:00:00.000Z', source: 'the user' }, 'text'));
+    sh(t.root, 'add', '--force', '.rein/memory/facts/one.md');
+    sh(t.root, 'commit', '-q', '-m', 'fact');
+    loseObject(t.root, 'HEAD~1^{tree}');
+    partialBy(t.root, program);
+    const asked: string[] = [];
+    const io: MemoryIo = { interactive: true, out: () => {}, ask: async () => 'later', askFacts: async (question) => (asked.push(question), 'later') };
+    await startMemory(t.root, t.env, TEXTS, [], io);
+    installAtStart(t.root, t.env, TEXTS, [], () => {});
+    expect(asked).toHaveLength(1);
+    expect(existsSync(mark)).toBe(false);
   });
 });

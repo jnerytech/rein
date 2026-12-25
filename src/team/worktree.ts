@@ -16,12 +16,18 @@ import { runGit, type GitResult, onDiskName } from '../locations.js';
  */
 
 /** Runs `git <args>` in `cwd`, with `input` on its standard input. Tests run real git in temporary repositories. */
-export type Git = (cwd: string, args: readonly string[], input?: string) => GitResult;
+export type Git = (cwd: string, args: readonly string[], input?: string, options?: { fetch?: boolean }) => GitResult;
+
+/**
+ * Asked by name for the calls that make or move a member's worktree, and need what a partial clone may not have yet
+ * (`runGit`). They run where the user started or resumed a team.
+ */
+const MAY_FETCH = { fetch: true } as const;
 
 /** The real git. Its messages are in English, since `remove` reads one. */
 export function realGit(env: NodeJS.ProcessEnv = process.env): Git {
   const gitEnv: NodeJS.ProcessEnv = { ...env, LC_ALL: 'C' };
-  return (cwd, args, input) => runGit(cwd, args, { env: gitEnv, input });
+  return (cwd, args, input, options) => runGit(cwd, args, { env: gitEnv, input, ...options });
 }
 
 /** One member's worktree. */
@@ -143,9 +149,9 @@ export function gitRefusal(git: Git, { repo, path }: Pick<WorktreeSpec, 'repo' |
  * `git <args>` in a member's worktree, only when `gitRefusal` allows it, with `SWITCHED_OFF`. Every git rein
  * runs there goes through this. When it is refused, nothing runs and `status` is null.
  */
-export function inWorktree(git: Git, spec: Pick<WorktreeSpec, 'repo' | 'path'>, args: readonly string[], input?: string): GitResult {
+export function inWorktree(git: Git, spec: Pick<WorktreeSpec, 'repo' | 'path'>, args: readonly string[], input?: string, options?: { fetch?: boolean }): GitResult {
   if (gitRefusal(git, spec)) return { ok: false, status: null, out: '', err: `${spec.path} is not the worktree rein made, so git was not run in it` };
-  return git(spec.path, [...SWITCHED_OFF, ...args], input);
+  return git(spec.path, [...SWITCHED_OFF, ...args], input, options);
 }
 
 /** The full name of the branch `base` (a tag of the same name does not stand for it). */
@@ -279,14 +285,15 @@ export function create(git: Git, spec: WorktreeSpec, options: CreateOptions): Cr
   const [top, at] = [onDiskName(repo), onDiskName(options.cwd ?? repo)];
   if (!isUnder(top, at)) throw new Error(`${options.cwd} is not inside ${repo}`);
   const sub = relative(top, at);
-  if (sub && read(git, repo, 'rev-parse', '--verify', '--quiet', `${baseRef(base)}:${sub.split(sep).join('/')}`) === undefined) {
+  // A clone without the base's folders gets them here, as `worktree add` below would.
+  if (sub && !git(repo, ['rev-parse', '--verify', '--quiet', `${baseRef(base)}:${sub.split(sep).join('/')}`], undefined, MAY_FETCH).ok) {
     throw new Error(`${sub} is not in ${base}; commit it or run the team from the root of ${repo}`);
   }
   const branchExisted = read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) !== undefined;
   const registered = (): boolean => worktreeList(git, repo).split('\n').includes(`worktree ${path}`);
   const wasRegistered = registered();
   // The user's hooks are left on here: this is their repository making a folder of its own.
-  const added = git(repo, options.existingBranch ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, baseRef(base)]);
+  const added = git(repo, options.existingBranch ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, baseRef(base)], undefined, MAY_FETCH);
   // What this call made goes when it fails: nobody has work in a worktree or on a branch that is new, and
   // a member name with leftovers stays taken. A worktree that was there before is not ours to remove.
   const undo = (): void => {
@@ -404,14 +411,14 @@ export function reset(git: Git, spec: WorktreeSpec, checked: WorktreeState): Res
   if (checked.kind !== 'merged') return { ok: false, reason: `the worktree is not merged and clean (${checked.kind})` };
   const ref = `refs/heads/${branch}`;
   if (checked.ancestor) {
-    const merge = inWorktree(git, spec, ['merge', '--ff-only', checked.base]);
+    const merge = inWorktree(git, spec, ['merge', '--ff-only', checked.base], undefined, MAY_FETCH);
     if (!merge.ok) return { ok: false, reason: `git merge --ff-only ${checked.base}: ${merge.err}` };
   } else {
-    const files = inWorktree(git, spec, ['read-tree', '-m', '-u', checked.tip, checked.base]);
+    const files = inWorktree(git, spec, ['read-tree', '-m', '-u', checked.tip, checked.base], undefined, MAY_FETCH);
     if (!files.ok) return { ok: false, reason: `git read-tree ${checked.tip} ${checked.base}: ${files.err}` };
     const swap = inWorktree(git, spec, ['update-ref', ref, checked.base, checked.tip]);
     if (!swap.ok) {
-      const back = inWorktree(git, spec, ['read-tree', '-m', '-u', checked.base, 'HEAD']);
+      const back = inWorktree(git, spec, ['read-tree', '-m', '-u', checked.base, 'HEAD'], undefined, MAY_FETCH);
       const restored = back.ok ? '' : `; and its files could not be put back (${back.err})`;
       return { ok: false, reason: `the branch moved during the reset: git update-ref: ${swap.err}${restored}` };
     }
