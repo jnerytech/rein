@@ -1812,6 +1812,18 @@ describe('setStorage', () => {
   });
 });
 
+describe('names that rein project store lists from a folder', () => {
+  // Windows has no such names.
+  it.skipIf(process.platform === 'win32')('reach the terminal with no control character, moved or in the way', () => {
+    const { keyDir, repoDir, set } = storeSandbox();
+    const name = '\u001b[2Jx.md';
+    write(join(repoDir, 'adr', name), 'ADR.\n');
+    expect(set('external')).toContain(`  ${join('.rein', 'adr', '?[2Jx.md')} -> ${join(keyDir, 'adr', '?[2Jx.md')}`);
+    write(join(repoDir, 'adr', name), 'Another.\n');
+    expect(() => set('repo')).toThrow(`  ${join(keyDir, 'adr', '?[2Jx.md')}\n  ${join('.rein', 'adr', '?[2Jx.md')}`);
+  });
+});
+
 describe('private context where git sees .rein/', () => {
   const EN = textsFor('en').storage;
   /** A sandbox with context and ADRs outside, and `run`, which answers `rein project store` as a terminal would. */

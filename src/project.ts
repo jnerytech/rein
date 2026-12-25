@@ -450,10 +450,13 @@ export function problemText(t: StorageTexts, problem: ConfigProblem): string {
   return { json: t.configJson, object: t.configObject, value: t.configValue, board: t.configBoard, specs: t.configSpecs }[problem.kind](problem.file);
 }
 
-/** A path as the user reads it: under the project, from its root; under home, with ~; elsewhere, whole. */
+/**
+ * A path as the user reads it: under the project, from its root; under home, with ~; elsewhere, whole. For the eye only:
+ * a folder received from somebody may name a file with the codes a terminal obeys.
+ */
 export function shown(root: string, path: string): string {
-  if (terminalWidth(process.stdout) !== undefined) return shortPath(path, root);
-  return isBelow(root, path) ? relative(root, path) : path;
+  if (terminalWidth(process.stdout) !== undefined) return plain(shortPath(path, root));
+  return plain(isBelow(root, path) ? relative(root, path) : path);
 }
 
 /** `assertReinPath`, with the refusal in the user's language. */
@@ -463,7 +466,7 @@ function inRein(t: StorageTexts, root: string, ...parts: string[]): void {
   } catch (err) {
     if (!(err instanceof PathRefusal)) throw err;
     const path = shown(root, err.path);
-    const what = err.kind === 'link' ? t.pathLink(path) : t.pathLeaves(path, root, err.real ?? '');
+    const what = err.kind === 'link' ? t.pathLink(path) : t.pathLeaves(path, root, plain(err.real ?? ''));
     throw new RefusedError(`${what} ${t.nothingChanged}`);
   }
 }
@@ -606,7 +609,7 @@ export function filesBelow(dir: string, path = '', t: StorageTexts = EN_STORAGE_
   }
   return entries.flatMap((entry) => {
     const rel = join(path, entry.name);
-    if (entry.isSymbolicLink()) throw new RefusedError(`${t.link(join(dir, rel))} ${t.nothingChanged}`);
+    if (entry.isSymbolicLink()) throw new RefusedError(`${t.link(plain(join(dir, rel)))} ${t.nothingChanged}`);
     if (entry.isDirectory()) return filesBelow(dir, rel, t);
     return entry.isFile() ? [rel] : [];
   });
@@ -821,8 +824,8 @@ function privateLines(root: string, exposed: readonly StorageMove[], held: Stora
   // Sessions read the facts of one folder, so one left behind loads in none until it is moved.
   const unread = held.length > 0 || left.some((move) => basename(dirname(move.from)) === FACTS);
   return [
-    ...(left.length ? [t.privateStays, ...left.map((move) => `  ${plain(shown(root, move.from))}${personalNote(move, t)}`)] : []),
-    ...(held.length ? [t.unfitStays, ...held.map(({ from, line }) => `  ${plain(shown(root, from))}${line ? `:${line}` : ''}`)] : []),
+    ...(left.length ? [t.privateStays, ...left.map((move) => `  ${shown(root, move.from)}${personalNote(move, t)}`)] : []),
+    ...(held.length ? [t.unfitStays, ...held.map(({ from, line }) => `  ${shown(root, from)}${line ? `:${line}` : ''}`)] : []),
     ...(unread ? [t.factsDoNotLoad] : []),
   ];
 }
@@ -963,7 +966,7 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = fals
     // Specs this machine tracks on purpose are not to be taken out.
     const tracked = [...trackedReinFiles(root), ...(specs ? [] : trackedSpecs(root))];
     if (tracked.length) {
-      lines.push(t.stillTracked, ...tracked.map((name) => `  ${name}`));
+      lines.push(t.stillTracked, ...tracked.map((name) => `  ${plain(name)}`));
       lines.push(t.untrack);
     }
     if (['teams', 'personas'].some((name) => existsSync(join(reinDir, name)))) lines.push(t.teamsPersonasLeave);
@@ -979,7 +982,7 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = fals
     if (unfit.length) lines.push(t.unfitFacts, ...unfit.map((name) => `  ${REIN_DIR}/memory/${name}`));
     // Context written there while git saw none of it goes with the next commit, private or not.
     const context = unseenContext(root);
-    if (context.length) lines.push(t.contextNowSeen, ...context.map((file) => `  ${plain(shown(root, join(root, file)))}`));
+    if (context.length) lines.push(t.contextNowSeen, ...context.map((file) => `  ${shown(root, join(root, file))}`));
   } else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
   return lines;
 }
@@ -1117,7 +1120,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
 }
 
 export function movedHint(moved: NonNullable<ProjectLookup['moved']>): string {
-  return `This looks like the project formerly at ${moved.path}; to keep its context: rein context link ${moved.key}`;
+  return `This looks like the project formerly at ${plain(moved.path)}; to keep its context: rein context link ${moved.key}`;
 }
 
 /**
