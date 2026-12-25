@@ -12,16 +12,16 @@ const BOARD = '{{BOARD}}';
 
 describe.each(['en'])('roles in %s', (lang) => {
 
-  it('the lead delegates, staffs by size, reads the board and knows its guard', () => {
+  it('the lead delegates, staffs by size, reads the board and knows what is its to write', () => {
     const lead = read(lang, 'lead');
     expect(lead).toContain(BOARD);
     expect(lead).toContain('rein --lead');
-    expect(lead).toContain('You may write only in your Claude Code memory');
+    expect(lead).toContain('You write plans, handoffs, reports and other Markdown yourself');
+    expect(lead).toContain('a one-line fix included');
     expect(lead).not.toContain('~/.config/rein/projects/');
-    // The guard's own message, so the lead recognises a refusal.
-    expect(lead).toContain('rein: the lead does not edit files');
-    // What the guard keeps it from writing has a way out: a member, not the chat (ADR 0004, note of 2026-12-23).
-    expect(lead).toContain('Whatever you want in a file');
+    // No lock holds its edits (ADR 0004): the prompt says which files are a member's.
+    expect(lead).not.toContain('does not edit');
+    expect(lead).toContain('Leave a file a member is working on');
     for (const cmd of ['git commit', 'git push', 'npm publish']) {
       expect(LEAD_DENIED_COMMANDS).toContain(cmd);
       expect(lead).toContain(cmd);

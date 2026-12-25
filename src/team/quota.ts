@@ -103,9 +103,9 @@ export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPort
 
 /**
  * What keeps a session inside the stop level (ADR 0013, decision 5): the `PostToolBatch` hook that reads the flag file,
- * with its paths on the command line and in `env` (where a project's own settings cannot change them), and, for a member,
- * deny rules on the files it must not write: the flag, the meter files and the watchers' and hook's folders, one by one.
- * Its checkpoint folder stays writable. The lead has no deny rules here: it already has the project's.
+ * with its paths on the command line and in `env` (where a project's own settings cannot change them), and deny rules on
+ * the files no session may write: the flag, the meter files and the watchers' and hook's folders, one by one. The
+ * checkpoint folder stays writable. A member is also denied `rein team quota`, and suggests no next prompt.
  */
 function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): object {
   const script = fileURLToPath(new URL('../hooks/quota-guard.js', import.meta.url));
@@ -118,9 +118,8 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
   return {
     hooks: { PostToolBatch: [{ hooks: [hook] }] },
     env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },
-    ...(member === 'lead'
-      ? {}
-      : { promptSuggestionEnabled: false, permissions: { deny: [deny(values.flag), deny(dir, '/*.json'), deny(dir, '/watch/**'), deny(dir, '/seen/**'), ...commands] } }),
+    ...(member === 'lead' ? {} : { promptSuggestionEnabled: false }),
+    permissions: { deny: [deny(values.flag), deny(dir, '/*.json'), deny(dir, '/watch/**'), deny(dir, '/seen/**'), ...(member === 'lead' ? [] : commands)] },
   };
 }
 

@@ -6,10 +6,9 @@ import { setWorktrees } from '../../src/project-worktrees.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
-import { absoluteRulePath } from '../../src/team/lead-settings.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
-import { leadArgs, sessionResumeId } from '../../src/team/session-args.js';
+import { sessionResumeId } from '../../src/team/session-args.js';
 import { setTeam } from '../../src/team/set.js';
 import { confirmDiscard, sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers, runWorktreesDir } from '../../src/team/workspace.js';
@@ -107,13 +106,6 @@ function idle(f: Fixture, name: string): void {
 
 const resumes = (f: Fixture, name: string) => sessionResumeId(theRun(f), memberNamed(f, name), f.ports) !== undefined;
 
-const denyRules = (f: Fixture): string[] => {
-  const argv = leadArgs(theRun(f), catalog, undefined, undefined, f.ports);
-  const value = argv[argv.indexOf('--settings') + 1]!;
-  const settings = JSON.parse(value.startsWith('{') ? value : readFileSync(value, 'utf8')) as { permissions: { deny: string[] } };
-  return settings.permissions.deny;
-};
-
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -158,7 +150,7 @@ describe('the folder of a run', () => {
     }
   });
 
-  it('is where a new member goes, and what the lead may not edit', () => {
+  it('is where a new member goes, wherever the record moved it', () => {
     const f = fixture();
     start(f);
     const elsewhere = join(f.base, 'elsewhere', theRun(f).run);
@@ -168,13 +160,9 @@ describe('the folder of a run', () => {
     const { member } = addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
     expect(member.worktree!.root).toBe(join(elsewhere, 'developer-02'));
     expect(existsSync(join(elsewhere, 'developer-02', 'a.txt'))).toBe(true);
-    expect(denyRules(f).some((rule) => rule.includes('/elsewhere/'))).toBe(true);
-    // A member can write the record: the folders it names for the members stay denied, wherever `dir` points.
-    const old = memberNamed(f, 'developer-01').worktree!.root;
-    expect(denyRules(f)).toContain(`Edit(${absoluteRulePath(old)}/**)`);
   });
 
-  it('refuses a folder not named for the run: no new member, no lead, and prune keeps the run', () => {
+  it('refuses a folder not named for the run: no new member, no resume, and prune keeps the run', () => {
     const f = fixture();
     start(f);
     const { run } = theRun(f);
@@ -183,7 +171,7 @@ describe('the folder of a run', () => {
     });
     const before = readFileSync(recordFile(f), 'utf8');
     expect(() => addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports)).toThrow('is not one rein makes for this run');
-    expect(() => denyRules(f)).toThrow('is not one rein makes for this run');
+    expect(() => resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports)).toThrow('is not one rein makes for this run');
     expect(readFileSync(recordFile(f), 'utf8')).toBe(before);
     expect(existsSync(join(f.base, 'elsewhere'))).toBe(false);
     stopRun(theRun(f), f.ports);
@@ -218,7 +206,6 @@ describe('a team with a version 5 record', () => {
     expect(onDisk(f).schemaVersion).toBe(5);
     expect(memberNamed(f, 'developer-01').worktree!.root).toBe(join(folder, 'developer-01'));
     expect(resumes(f, 'developer-01')).toBe(true);
-    expect(denyRules(f).some((rule) => rule.includes('state-real/rein/teams/worktrees'))).toBe(true);
   });
 
   it('is swept, has a member removed, is stopped and is pruned from the old folder', () => {

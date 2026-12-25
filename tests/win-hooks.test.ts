@@ -76,16 +76,15 @@ const withQuota: TeamDef = { ...teamFromPersonas(['developer']), quota: { limits
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
 
-describe('the guard of the lead and of a guided session', () => {
-  const lead = (platform: NodeJS.Platform) => leadSettings('/p', NODE, GUARD, undefined, undefined, platform) as Settings;
+describe('the guard of a guided session', () => {
   const guided = (platform: NodeJS.Platform) => contextNewGuard(['/p/a.md'], [], [], NODE, GUARD, [], platform).settings as Settings;
 
-  it.each([['lead', lead], ['guided', guided]] as const)('%s: on Windows runs node with no shell and refuses when it cannot run', (_who, settings) => {
-    expect(hooksOf(settings('win32'), 'PreToolUse')).toEqual([{ type: 'command', command: NODE, args: [GUARD], onFailure: 'block' }]);
+  it('on Windows runs node with no shell and refuses when it cannot run', () => {
+    expect(hooksOf(guided('win32'), 'PreToolUse')).toEqual([{ type: 'command', command: NODE, args: [GUARD], onFailure: 'block' }]);
   });
 
-  it.each([['lead', lead], ['guided', guided]] as const)('%s: elsewhere is the sh line it was', (_who, settings) => {
-    expect(hooksOf(settings('linux'), 'PreToolUse')).toEqual([{ type: 'command', command: `${shWord(NODE)} ${shWord(GUARD)} || exit 2` }]);
+  it('elsewhere is the sh line it was', () => {
+    expect(hooksOf(guided('linux'), 'PreToolUse')).toEqual([{ type: 'command', command: `${shWord(NODE)} ${shWord(GUARD)} || exit 2` }]);
   });
 });
 
@@ -102,8 +101,8 @@ describe('the hooks of a batch', () => {
     }
     const [calls] = hooksOf(modelCallsSettings(t.run(), 'developer-01', t.env, 'win32') as Settings, 'PostToolBatch');
     expect(calls).toEqual({ type: 'command', command: process.execPath, args: [expect.stringMatching(/model-calls-guard\.js$/), turnsDir(RUN, t.env), 'developer-01'] });
-    // The lead's arguments are built with the platform of the ports.
-    expect(hooksOf(settingsOf(leadArgs(t.run(), catalog, undefined, undefined, t.ports)), 'PreToolUse')[0]).toMatchObject({ command: process.execPath, onFailure: 'block' });
+    // The lead has no hook on its edits (ADR 0004).
+    expect(hooksOf(settingsOf(leadArgs(t.run(), catalog, undefined, undefined, t.ports)), 'PreToolUse')).toEqual([]);
   });
 
   it('elsewhere are the sh lines they were', () => {
@@ -117,7 +116,7 @@ describe('the hooks of a batch', () => {
   });
 
   it('keep their arguments and what refuses when two settings are joined', () => {
-    const guard = leadSettings('/p', NODE, GUARD, undefined, undefined, 'win32');
+    const guard = contextNewGuard(['/p/a.md'], [], [], NODE, GUARD, [], 'win32').settings;
     const batch = modelCallsSettings({ run: RUN } as TeamRun, 'lead', { XDG_STATE_HOME: '/s' }, 'win32');
     const merged = mergeSettings(guard, batch) as Settings;
     expect(hooksOf(merged, 'PreToolUse')).toEqual(hooksOf(guard as Settings, 'PreToolUse'));
@@ -145,7 +144,7 @@ describe('the deny rules', () => {
 
   // Linux and macOS have the PowerShell tool too (`CLAUDE_CODE_USE_POWERSHELL_TOOL` with pwsh): a `Bash` rule alone would not hold there.
   it.each(['win32', 'linux', 'darwin'] as const)('have the PowerShell twin of every command on %s', (platform) => {
-    const lead = (leadSettings('/p', NODE, GUARD, undefined, undefined, platform) as Settings).permissions!.deny;
+    const lead = (leadSettings('/p') as Settings).permissions!.deny;
     const guided = (contextNewGuard([], [], [], NODE, GUARD, [], platform).settings as Settings).permissions!.deny;
     for (const rules of [lead, guided]) {
       for (const bash of rules.filter((r) => r.startsWith('Bash('))) expect(rules).toContain(`PowerShell(${bash.slice('Bash('.length, -':*)'.length)} *)`);
@@ -271,54 +270,13 @@ describe('a resume that is refused', () => {
   });
 });
 
-describe('the Claude Code the guards need on Windows', () => {
-  it.each(['2.1.294', '2.0.999', '1.9.999'])('a team does not start with %s', (version) => {
-    const t = sandbox('win32', { version });
-    expect(() => t.start()).toThrow(new RegExp(`${version.replaceAll('.', '\\.')}.*2\\.1\\.295.*claude update`, 's'));
-    expect(t.fake.execs).toEqual([]);
-    expect(t.ports.runs.list()).toEqual([]);
-  });
-
-  it.each(['2.1.295', '2.1.1000', '2.2.0', '10.0.0'])('it starts with %s', (version) => {
-    const t = sandbox('win32', { version });
-    t.start();
-    expect(t.fake.execs).toHaveLength(1);
-  });
-
-  it('starts and says so when the version cannot be read', () => {
-    const t = sandbox('win32');
-    t.start();
-    expect(t.fake.execs).toHaveLength(1);
-    expect(t.fake.warnings.join('\n')).toContain('2.1.295');
-  });
-
-  it('is not asked for elsewhere', () => {
-    const t = sandbox('linux', { version: '2.1.221' });
+describe('the Claude Code the guard of a guided session needs on Windows', () => {
+  // A team's lead has no guard (ADR 0004), so a team asks for no newer Claude Code than the rest of rein.
+  it('is not asked of a team', () => {
+    const t = sandbox('win32', { version: '2.1.294' });
     t.start();
     expect(t.fake.execs).toHaveLength(1);
     expect(t.fake.warnings.join('\n')).not.toContain('2.1.295');
-  });
-
-  it('a team is not resumed with an older one, and no member is brought back', () => {
-    const t = sandbox('win32', { version: '2.1.295' });
-    t.start();
-    const sessions = t.fake.host.starts.length;
-    t.env.REIN_CLAUDE_BIN = fakeClaude(t.base, '2.1.294');
-    expect(() => resumeTeam(t.run(), catalog, {}, t.ports)).toThrow(/2\.1\.295/);
-    expect(t.fake.execs).toHaveLength(1);
-    expect(t.fake.host.starts).toHaveLength(sessions);
-  });
-
-  // Open when the resume was planned and closed by the time of opening: the check is made where the lead is opened.
-  it('is asked for when the lead closed while the team was being resumed', () => {
-    const t = sandbox('win32', { version: '2.1.295' });
-    t.start();
-    t.env.REIN_CLAUDE_BIN = fakeClaude(t.base, '2.1.294');
-    const lead = t.run().lead.session;
-    let asked = 0;
-    vi.spyOn(t.fake.claude, 'liveState').mockImplementation((session) => (session === lead && asked++ === 0 ? 'idle' : undefined));
-    expect(() => resumeTeam(t.run(), catalog, { interactive: true }, t.ports)).toThrow(/2\.1\.295/);
-    expect(t.fake.execs).toHaveLength(1);
   });
 
   const creator = (platform: NodeJS.Platform, version?: string) => {
@@ -349,7 +307,7 @@ describe('the advice about a key in the settings.json of the folder', () => {
 describe('a guard of Windows run as Claude Code runs it', () => {
   // The exec form: `command` and `args`, no shell. A script that is not there ends in an exit other than 0 and 2, which only `onFailure` turns into a refusal.
   it('ends in an error when its script is gone', () => {
-    const [hook] = hooksOf(leadSettings('/p', process.execPath, '/no such/lead-guard.js', undefined, undefined, 'win32') as Settings, 'PreToolUse');
+    const [hook] = hooksOf(contextNewGuard(['/p/a.md'], [], [], process.execPath, '/no such/lead-guard.js', [], 'win32').settings as Settings, 'PreToolUse');
     const result = spawnSync(hook!.command, hook!.args, { input: '{}', encoding: 'utf8' });
     expect(result.status).not.toBe(0);
     expect(hook!.onFailure).toBe('block');

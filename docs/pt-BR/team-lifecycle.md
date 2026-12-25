@@ -59,7 +59,7 @@ de novo, use [`rein team resume`](#retomar-uma-equipe).
 [como mudar uma equipe em execução](teams.md#equipes). Só você pode aumentá-lo, no seu próprio terminal.
 
 Os limites controlam custo; não são uma barreira de segurança. No modo yolo, a líder pode rodar a maioria
-dos comandos (a [guarda](teams.md#a-líder-só-coordena) bloqueia só edições de arquivo e comandos de integração), então ela poderia contorná-los, por exemplo editando o registro da equipe ou iniciando outra
+dos comandos (a [regras da líder](teams.md#a-líder-só-coordena) bloqueiam só comandos de integração e edições dos arquivos de contexto), então ela poderia contorná-los, por exemplo editando o registro da equipe ou iniciando outra
 equipe. A política dela proíbe isso, mas só o prompt a impede. Se você precisa de um limite rígido, rode a equipe
 com `--safe` ou `--mode <mode>` e revise os comandos dela.
 

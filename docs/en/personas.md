@@ -33,7 +33,7 @@ using acronyms or task IDs, and explain the ones it uses ([text](../../blocks/en
 | `--3d-artist` | 3D models, characters, rigs, scenes, renders, CAD parts and print files, made with scripts and measured after export; says where the result falls short of the quality asked | sonnet · high | [en](../../personas/en/3d-artist.md) |
 | `--audio-designer` | Sound effects, adaptive music, mixing and integration; asks for recordings it cannot make and for someone to listen | sonnet · high | [en](../../personas/en/audio-designer.md) |
 | `--persona-creator` | Reads the project, interviews you with Claude's question dialog and writes a new persona file | opus · medium | [en](../../personas/en/persona-creator.md) |
-| `--lead` | Leads a rein team: plans, delegates, follows up and decides, never edits the project; alone, a guide to rein | opus · medium | [en](../../personas/en/lead.md) |
+| `--lead` | Leads a rein team: plans, delegates, follows up and decides, leaves product code to members; alone, a guide to rein | opus · medium | [en](../../personas/en/lead.md) |
 
 Thinking personas (architect, reviewer, debugger, pm, researcher, game-designer) plan, investigate and judge; executor
 personas (developer, gameplay-developer, tester, devops, tech-writer, security, technical-artist, 3d-artist, audio-designer) change the project

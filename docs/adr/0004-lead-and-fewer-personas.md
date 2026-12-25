@@ -333,3 +333,24 @@ The user weighed removing the lead's guard, after a lead could not write its pla
 the deny rules and the denied commands stay. What changes is what the lead does: whatever it wants written, a
 plan or a `HANDOFF.md` included, it asks of a member with the fitting persona, right away, and tells the user
 the path. It writes only its Claude Code memory itself. The guard's refusal says the same.
+
+## Note (2026-12-25): the lead writes files
+
+The user decided to remove the lead's edit lock, because it got in the way. This reverses the note of 2026-12-23 and
+replaces layers 1 and 2 of section 2.
+
+- **Removed:** the `PreToolUse` hook on the lead's edits, the `Edit` deny rules on the project and on the members'
+  worktrees, `REIN_LEAD_MEMORY`, and with the hook the Claude Code 2.1.295 a team needed on native Windows.
+  `git tag` left the denied commands: its rule also refused listing tags, and a tag goes nowhere without the push.
+- **Kept:** the other denied commands of layer 3, since devops integrates, and deny rules on the context and persona
+  files (the project's `.rein/personas/`, now with a rule of its own, and the user's folders), since they enter every
+  session's prompt and are the user's.
+- **Added:** the lead gets the deny rules a member has on the team notes, the quota files and the model-call counters.
+  The removed rules were what kept its file tools off them.
+- **The prompt, not a lock, draws the line:** the lead writes plans, handoffs, reports and other Markdown when that is
+  quicker than delegating; product code goes to a member, a one-line fix included; it leaves a file a member is working
+  on to that member; devops commits what it writes in the repository. So a lead can now change product code by mistake,
+  and only the prompt and the verification of the change stand against it.
+
+This also ends what other decisions say of the lead's deny rule on the worktrees (ADR 0005, ADR 0010) and that the lead
+cannot write in the project (ADR 0023).

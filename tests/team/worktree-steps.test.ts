@@ -10,7 +10,7 @@ import { sweepRun } from '../../src/team/sweep.js';
 import { leadArgs } from '../../src/team/session-args.js';
 import { teamDescription } from '../../src/team/member.js';
 import { createRun } from '../../src/team/run-factory.js';
-import { leadSettings, absoluteRulePath } from '../../src/team/lead-settings.js';
+import { absoluteRulePath } from '../../src/team/lead-settings.js';
 import { stateDir, withRunLock } from '../../src/team/registry.js';
 import { realPorts } from '../../src/team/ports.js';
 import { worktreesDir } from '../../src/team/workspace.js';
@@ -244,17 +244,19 @@ describe('start', () => {
   });
 });
 
-describe('the lead guard', () => {
-  it("denies edits in the run's worktrees only when the run has them", () => {
+describe("the lead's deny rules", () => {
+  // It writes plans and notes in the project, and reads and writes what its members' folders hold (ADR 0004).
+  it('cover no worktree and not the project, only its persona files', () => {
     const f = fixture();
-    const without = leadSettings('/repo', 'node', '/guard.js') as { permissions: { deny: string[] } };
-    const withWt = leadSettings('/repo', 'node', '/guard.js', ['/state/rein/teams/worktrees/t-01']) as typeof without;
-    expect(withWt.permissions.deny.slice(0, 2)).toEqual(['Edit(//repo/**)', 'Edit(//state/rein/teams/worktrees/t-01/**)']);
-    expect(withWt.permissions.deny.slice(2)).toEqual(without.permissions.deny.slice(1));
     start(f, teamFromPersonas(['developer']));
     const args = leadArgs(theRun(f), catalog, undefined, undefined, f.ports);
-    const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as typeof without;
-    expect(settings.permissions.deny).toContain(`Edit(${absoluteRulePath(runFolder(f, theRun(f).run))}/**)`);
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1]!) as { hooks: { PreToolUse?: unknown }; permissions: { deny: string[] } };
+    expect(settings.hooks.PreToolUse).toBeUndefined();
+    const edits = settings.permissions.deny.filter((rule) => rule.startsWith('Edit('));
+    const covering = (path: string) => edits.filter((rule) => rule === `Edit(${absoluteRulePath(path)}/**)`);
+    expect(covering(theRun(f).cwd)).toEqual([]);
+    expect(covering(runFolder(f, theRun(f).run))).toEqual([]);
+    expect(edits).toContain(`Edit(${absoluteRulePath(join(theRun(f).cwd, '.rein', 'personas'))}/**)`);
   });
 });
 

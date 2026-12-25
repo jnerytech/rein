@@ -1,18 +1,13 @@
 /**
- * Claude Code `PreToolUse` hook for a team's lead (ADR 0004): a file edit is allowed only inside
- * the folder in `REIN_LEAD_MEMORY` (Claude Code's memory of the project). Context is not the lead's to write
- * (ADR 0015, section 1): it goes through a guided session of the user's. Anything else, a missing path or a missing folder included,
- * exits 2: Claude Code blocks the tool call and shows the model stderr.
- * With `REIN_GUARD_FILES` set it guards a guided context session instead (ADR 0015, section 2): an edit is
- * allowed only in the files of that list, by exact equality of the resolved path.
+ * Claude Code `PreToolUse` hook for a guided context or persona session (ADR 0015, section 2): a file edit is allowed only
+ * in the files of `REIN_GUARD_FILES`, by exact equality of the resolved path, or as a persona file of the folders of
+ * `REIN_GUARD_DIRS`. Anything else, a missing path or a missing list included, exits 2: Claude Code blocks the tool call
+ * and shows the model stderr. A team's lead has no such guard (ADR 0004): the file keeps its name from when it had one.
  * Runs standalone from `dist/hooks/lead-guard.js`, so it imports only node.
  */
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-/** One folder, never a list: no path is ever split on a separator. */
-export const MEMORY_ENV = 'REIN_LEAD_MEMORY';
 
 /** One JSON array of absolute paths, the only files a guided context session may edit; read as a whole, never split on a separator. */
 export const FILES_ENV = 'REIN_GUARD_FILES';
@@ -55,34 +50,6 @@ export function realish(path: string, links = 0): string {
     missing.unshift(basename(at));
     at = parent;
   }
-}
-
-/**
- * `path` with each existing name as the disk has it. Windows opens a folder under any capitals, the drive letter's too,
- * and `realpathSync` keeps the ones typed: the disk's own decide whether two paths are one, so no other folder is let in.
- */
-function onDisk(path: string): string {
-  if (process.platform !== 'win32') return path;
-  const missing: string[] = [];
-  for (let at = path; ; at = dirname(at)) {
-    if (lstatSync(at, { throwIfNoEntry: false })) return join(realpathSync.native(at), ...missing);
-    if (dirname(at) === at) return path;
-    missing.unshift(basename(at));
-  }
-}
-
-/** Why the edit is refused, or undefined when it is allowed. `input` is the hook's stdin JSON. */
-export function refusal(input: unknown, memory?: string): string | undefined {
-  const folder = isAbsolute(memory ?? '') ? memory : undefined;
-  const where = folder ? ` only ${folder} (Claude Code memory)` : ' nothing (no writable folder is set)';
-  const message = `rein: the lead does not edit files;${where}. Have a member with the fitting persona write it, plans and handoffs included.`;
-  const event = (input ?? {}) as { cwd?: unknown; tool_input?: { file_path?: unknown; notebook_path?: unknown } };
-  const target = event.tool_input?.file_path ?? event.tool_input?.notebook_path;
-  if (!folder || typeof target !== 'string' || target === '') return message;
-  const cwd = typeof event.cwd === 'string' ? event.cwd : process.cwd();
-  const path = onDisk(realish(resolve(cwd, target)));
-  const root = onDisk(realish(resolve(folder)));
-  return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep) ? undefined : message;
 }
 
 function parsed(list: string): unknown {
@@ -145,9 +112,9 @@ function main(): void {
     } catch {
       input = undefined;
     }
-    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[KEEP_ENV]) : refusal(input, process.env[MEMORY_ENV]);
+    why = filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[KEEP_ENV]);
   } catch (err) {
-    why = `rein: the lead guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked. Have a member with the fitting persona write it.`;
+    why = `rein: the guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked.`;
   }
   if (why) {
     process.stderr.write(`${why}\n`);

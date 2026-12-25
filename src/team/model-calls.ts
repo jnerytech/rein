@@ -60,8 +60,8 @@ export function writeLimits(run: string, env: NodeJS.ProcessEnv, limits: ModelCa
 }
 
 /**
- * The `--settings` piece that makes a session count its model calls: the hook, with its paths on the command line, and,
- * for a member, deny rules on the files it must not write (its counter and the limits) and on `rein team calls`.
+ * The `--settings` piece that makes a session count its model calls: the hook, with its paths on the command line, and
+ * deny rules on the files no session may write (the counters and the limits). A member is also denied `rein team calls`.
  * Every session gets the hook, with or without a limit: the limits file (see `writeLimits`) says `off`, so a limit turned on
  * later reaches sessions that are already open. Nothing is written here: building a command line writes no file.
  */
@@ -71,7 +71,7 @@ export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.Pro
   const commands = ['Bash(rein team calls*)', 'PowerShell(rein team calls*)'];
   return {
     hooks: { PostToolBatch: [{ hooks: [scriptHook([script, dir, member], { platform })] }] },
-    ...(member === 'lead' ? {} : { permissions: { deny: [`Edit(${absoluteRulePath(dir)}/**)`, ...commands] } }),
+    permissions: { deny: [`Edit(${absoluteRulePath(dir)}/**)`, ...(member === 'lead' ? [] : commands)] },
   };
 }
 

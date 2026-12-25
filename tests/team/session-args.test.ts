@@ -170,7 +170,7 @@ describe("the team's notes in a session", () => {
     };
   };
 
-  it('loads the index by a hook, lets all read the folder and no member edit it, and names it in the prompt', () => {
+  it('loads the index by a hook, lets all read the folder and none edit it with a file tool, and names it in the prompt', () => {
     const { folder, lead, member } = sessions();
     const rule = `${absoluteRulePath(folder)}/**`;
     for (const session of [lead, member]) {
@@ -182,7 +182,7 @@ describe("the team's notes in a session", () => {
       expect(session.prompt).toContain('rein note');
     }
     expect(member.deny).toEqual([`Edit(${rule})`]);
-    expect(lead.deny).toEqual([]);
+    expect(lead.deny).toEqual([`Edit(${rule})`]);
     expect(lead.prompt).toContain('shop-team-01_<member>');
     expect(member.prompt).not.toContain('shop-team-01_<member>');
     // With no tool, nobody writes a file for a note: it would be in a worktree, and not yet checked for keys.

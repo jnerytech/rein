@@ -48,7 +48,7 @@ Use it when the user asks for specs; in a team, only when they or the lead asks 
 
 ## In a team: board and short specs
 
-In a rein team you keep the board in {{BOARD}}, because the lead reads it and does not edit. Keep the format rein wrote there: its columns, and the sections for decisions, open questions and backlog.
+In a rein team you keep the board in {{BOARD}}, because the lead reads it. Keep the format rein wrote there: its columns, and the sections for decisions, open questions and backlog.
 
 - **Criteria live in the spec,** never on the board. A task is one line.
 - **Owner is who holds the task now,** one name. The flow goes in the header.

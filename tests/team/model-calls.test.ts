@@ -37,14 +37,14 @@ function team(extraEnv: NodeJS.ProcessEnv = {}, modelCalls?: object) {
 const member = (t: ReturnType<typeof team>) => t.run().members[0]!.name;
 
 describe('the model-call limit in a team', () => {
-  it('puts the hook in every session, and deny rules only in a member', () => {
+  it('puts the hook and the rule on the counters in every session, and denies the command only to a member', () => {
     const t = team();
     const settings = modelCallsSettings(t.run(), 'developer-01', t.env) as { hooks: { PostToolBatch: { hooks: { command: string }[] }[] }; permissions: { deny: string[] } };
     const command = hookLine(settings.hooks.PostToolBatch[0]!.hooks[0]!);
     expect(command).toMatch(/model-calls-guard\.js'? /);
     expect(command).toContain(` ${shWord(turnsDir(RUN, t.env))} developer-01`);
     expect(settings.permissions.deny).toEqual([`Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
-    expect(modelCallsSettings(t.run(), 'lead', t.env)).not.toHaveProperty('permissions');
+    expect((modelCallsSettings(t.run(), 'lead', t.env) as typeof settings).permissions.deny).toEqual([`Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`]);
     // It is in the command line of a member, next to nothing of the quota (the team has no quota limit).
     const argv = memberArgs(t.run(), t.run().members[0]!, catalog, undefined, undefined, t.ports).join(' ');
     expect(argv).toContain('model-calls-guard.js');

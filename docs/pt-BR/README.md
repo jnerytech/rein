@@ -28,8 +28,8 @@ rein team --members architect,reviewer   # uma líder aqui, dois membros em segu
 Exige Node.js 26.15+ e a [CLI `claude`](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 ou mais nova
 no seu `PATH`: o rein passa `--autocompact`, que precisa dessa versão. Com um Claude Code mais antigo, defina
 `REIN_AUTOCOMPACT=off` (veja [Uso](usage.md#janela-de-contexto-compactação-em-400k)).
-No Windows nativo, uma equipe e uma sessão guiada precisam da v2.1.295 ou mais nova (veja
-[A líder só coordena](teams.md#a-líder-só-coordena)).
+No Windows nativo, uma sessão guiada precisa da v2.1.295 ou mais nova (veja
+[Editar e gerenciar os arquivos](project-context.md#editar-e-gerenciar-os-arquivos)).
 
 ```sh
 npm install -g @jnerytech/rein
@@ -79,7 +79,7 @@ As personas são escritas em inglês, porque orientam um modelo. `--pt` (ou `--l
 | `--3d-artist` | Modelos 3D, cenas, renders, peças CAD e arquivos de impressão, medidos antes da entrega |
 | `--audio-designer` | Efeitos sonoros, música adaptativa, mixagem e integração de áudio |
 | `--persona-creator` | Entrevista você e escreve um novo arquivo de persona |
-| `--lead` | Lidera uma equipe: planeja, delega e decide, sem nunca editar o projeto |
+| `--lead` | Lidera uma equipe: planeja, delega e decide, deixa o código do produto aos membros |
 
 Modelos, efforts, suas próprias personas e o método por trás delas estão em [Personas](personas.md).
 
