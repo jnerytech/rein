@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { isBelow } from './file-place.js';
-import { RefusedError, UsageError } from './args.js';
+import { RefusedError, UsageError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, projectKey, projectName, reinPathProblem } from './context.js';
 import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, onDiskName, realRoot, reinConfigDir, reinStateDir, repositoryRoot } from './locations.js';
 import { copyNewFile, readRegular, writeFileAtomic, writeJsonAtomic } from './fs-util.js';

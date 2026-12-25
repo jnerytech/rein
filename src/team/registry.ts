@@ -1,6 +1,6 @@
 import { closeSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { isUnder } from '../file-place.js';
 import { reinStateDir, comparable } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';

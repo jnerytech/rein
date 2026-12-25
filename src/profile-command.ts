@@ -5,7 +5,7 @@
  * field and is never an argument, a variable of the environment, a message, a record or part of a printed command.
  */
 import { basename, join, resolve } from 'node:path';
-import { LocalizedError, UsageError } from './args.js';
+import { LocalizedError, UsageError } from './errors.js';
 import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, describeNote, valueProblem, type EnvProfiles, type Family, type Profile, type Suffix } from './env-profile.js';
 import { checksModes, unprotectedPlace } from './file-place.js';
 import { checkoutRoot } from './locations.js';

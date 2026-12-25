@@ -5,7 +5,7 @@
  * the files.
  */
 
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { hooksBlock, managedSettingsFile } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
 import { textsFor } from '../menu-texts.js';

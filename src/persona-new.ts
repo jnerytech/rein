@@ -5,7 +5,8 @@
  */
 import { mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { RefusedError, takeValue, UsageError } from './args.js';
+import { takeValue } from './args.js';
+import { RefusedError, UsageError } from './errors.js';
 import { configPathProblem, describeProblem, type ContextLayer } from './context.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR, maintainerLines, type MaintainerOffer } from './context-new.js';
 import type { MenuTexts } from './menu-texts.js';

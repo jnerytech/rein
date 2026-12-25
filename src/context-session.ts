@@ -14,7 +14,7 @@ import { menuLanguage } from './interactive.js';
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, type LaunchOptions } from './options.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
-import { RefusedError } from './args.js';
+import { RefusedError } from './errors.js';
 import { join } from 'node:path';
 import type { PersonaTarget } from './persona-new.js';
 import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglishPath, type PersonaCopyRequest } from './persona-copy.js';

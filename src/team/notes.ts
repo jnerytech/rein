@@ -6,7 +6,7 @@
  */
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { removeFile, SECRET_NAME, writeFileAtomic } from '../fs-util.js';
 import { FACT_TYPES, MAX_PATH, MAX_PATHS, repositoryPath, toCheck } from '../memory/checks.js';
 import { isAccepted, listPreferences, MAX_RULE, MAX_WAITING, preferencesDir, ruleLine, savePreference } from '../memory/preferences.js';

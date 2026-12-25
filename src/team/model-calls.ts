@@ -7,7 +7,7 @@
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';

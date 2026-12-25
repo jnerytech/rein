@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { parseWindow, resolveWindow } from '../command.js';
 import { DEFAULT_LANG, type Tier } from '../options.js';
 import { LEAD_PERSONA, personaTuning, pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';

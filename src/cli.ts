@@ -3,7 +3,8 @@
 import './program-lookup.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { languageFlag, LocalizedError, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, RefusedError, UsageError, type McpClient } from './args.js';
+import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClient } from './args.js';
+import { LocalizedError, RefusedError, UsageError } from './errors.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { helpText } from './help.js';

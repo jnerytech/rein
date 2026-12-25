@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { UsageError } from './args.js';
+import { UsageError } from './errors.js';
 import { claudeProgram } from './claude-bin.js';
 import { resumesConversation } from './command.js';
 import type { MenuTexts } from './menu-texts.js';

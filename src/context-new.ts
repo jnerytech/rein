@@ -6,7 +6,8 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { takeValue, UsageError, unknownPersona } from './args.js';
+import { takeValue, unknownPersona } from './args.js';
+import { UsageError } from './errors.js';
 import { layerPathProblem, type ContextLayer } from './context.js';
 import { isBelow } from './file-place.js';
 import { DIRS_ENV, FILES_ENV, KEEP_ENV, realish } from './hooks/lead-guard.js';

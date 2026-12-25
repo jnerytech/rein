@@ -5,7 +5,7 @@ import { catalogTuning } from './run-factory.js';
 import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';

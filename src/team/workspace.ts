@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { RefusedError } from '../args.js';
+import { RefusedError } from '../errors.js';
 import { isBelow, isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';

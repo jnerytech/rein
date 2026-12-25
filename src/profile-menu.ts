@@ -8,7 +8,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { multiselect, password, select, text, confirm, log } from '@clack/prompts';
-import { LocalizedError, RefusedError } from './args.js';
+import { LocalizedError, RefusedError } from './errors.js';
 import { chooseProfile, isProfileName, readEnvProfiles, type EnvProfiles, type Profile } from './env-profile.js';
 import { askStep, BACK, walk, type Step } from './interactive.js';
 import { checkoutRoot } from './locations.js';

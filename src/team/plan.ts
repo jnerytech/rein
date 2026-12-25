@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
-import { FolderError, UsageError } from '../args.js';
+import { FolderError, UsageError } from '../errors.js';
 import { formatCommand, inFolder, shellQuote, terminalShell, withEnv } from '../command.js';
 import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';

@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isAbsolute, join } from 'node:path';
-import { RefusedError, UsageError } from '../args.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { safeRead } from '../fs-util.js';
 import { reinStateDir } from '../locations.js';

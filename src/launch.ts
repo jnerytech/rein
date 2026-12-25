@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { LocalizedError, unknownPersona } from './args.js';
+import { unknownPersona } from './args.js';
+import { LocalizedError } from './errors.js';
 import { readBlock, replyLanguage } from './blocks.js';
 import { claudeBin, claudeProgram } from './claude-bin.js';
 import { buildClaudeArgs, detachFlag, forwardsFlag, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';

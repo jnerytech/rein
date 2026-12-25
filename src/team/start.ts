@@ -1,4 +1,4 @@
-import { LocalizedError } from '../args.js';
+import { LocalizedError } from '../errors.js';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { findProjectRoot } from '../locations.js';

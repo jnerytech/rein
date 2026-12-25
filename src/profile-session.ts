@@ -7,7 +7,7 @@
  */
 import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { LocalizedError } from './args.js';
+import { LocalizedError } from './errors.js';
 import { detachFlag, NO_BACKGROUND_ENV } from './command.js';
 import { envKeyCommand, hostOf, PROVIDER_SWITCHES, readSettingsFile, readUserSettings, resolveConnection, settingsEnv, switchedOn, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
 import { accountLabel, nameAndHost, type AccountKind } from './shared/run-record.js';

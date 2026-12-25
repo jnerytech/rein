@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { UsageError } from '../args.js';
+import { UsageError } from '../errors.js';
 import { parseWindow } from '../command.js';
 import { describeProblem, repoFileProblem } from '../context.js';
 import { projectReinDir, reinConfigDir } from '../locations.js';
