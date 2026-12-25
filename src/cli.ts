@@ -72,10 +72,6 @@ function printCommand(bin: string, args: string[]): void {
   console.log(formatCommand(bin, args, undefined, undefined, terminalShell()));
 }
 
-/**
- * The profile of `.env` files a solo or guided session uses (ADR 0018): stops, or asks once, and says where the session goes.
- * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
- */
 /** `rein memory review`: the account and the profile are those of this terminal or session. */
 async function reviewMemory(argv: string[]): Promise<void> {
   const ask = terminalAsk();
@@ -92,6 +88,10 @@ async function reviewMemory(argv: string[]): Promise<void> {
   );
 }
 
+/**
+ * The profile of `.env` files a solo or guided session uses (ADR 0018): stops, or asks once, and says where the session goes.
+ * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
+ */
 async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], texts: MenuTexts, printCmd = false): Promise<ProfileSession | undefined> {
   const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd, saved: savedProfile(process.cwd()) });
   if (!session) return undefined;

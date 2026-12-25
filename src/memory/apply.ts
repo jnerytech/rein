@@ -6,7 +6,7 @@
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeFile, writeFileAtomic } from '../fs-util.js';
-import { keyLine, MAX_NOTE_BYTES, NOTE_NAME, noteText, type Note } from '../notes.js';
+import { keyLine, MAX_NOTE_BYTES, NOTE_NAME, noteText, oneLine, type Note } from '../notes.js';
 import { ARCHIVE, factHash, FACTS, recordAccepted, writeFactIndex, type FactFile } from './accepted.js';
 import { personalLine, type Personal } from './checks.js';
 import { closeCandidate, freeName } from './inbox.js';
@@ -118,7 +118,8 @@ export function planReview(input: PlanInput): Plan {
         plan.known.push(id);
         break;
       case 'leave':
-        refuse(decision.reason ?? 'the review leaves it for you');
+        // The model's words go to a terminal.
+        refuse(oneLine(decision.reason ?? '').slice(0, 200) || 'the review leaves it for you');
         break;
       case 'create': {
         const name = free(FACTS, named(decision.name ?? candidate.note.name));
@@ -167,6 +168,8 @@ export function planReview(input: PlanInput): Plan {
       plan.left.push({ id: candidate.name, why: err.message });
     }
   }
+  // One with no word on it is left too: an old one would otherwise be asked about every day.
+  for (const candidate of input.candidates) if (!seen.has(candidate.name)) plan.left.push({ id: candidate.name, why: 'the review said nothing of it' });
   return plan;
 }
 

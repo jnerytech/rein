@@ -10,8 +10,8 @@ import { reinConfigDir } from '../locations.js';
 import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
 import { lookupProject, notesFolder } from '../project.js';
 import { ignoreState } from '../storage.js';
-import { factsOf, reviewDir, type FactFile } from './accepted.js';
-import { planReview, writePlan, type Plan, type PlanInput } from './apply.js';
+import { FACTS, factsOf, filesOfFacts, reviewDir, type FactFile } from './accepted.js';
+import { planReview, writePlan, type Decision, type Plan, type PlanInput } from './apply.js';
 import { personalLine, thisMachine, toCheck } from './checks.js';
 import { listCandidates, moveSubjects, purgeDone } from './inbox.js';
 import { askReviewer, reviewPrompt, type Reviewer } from './review.js';
@@ -105,6 +105,23 @@ function line(plan: Plan, id: string | undefined, shown: boolean): string {
   return `memory review: ${parts.join(', ')}${id && shown ? '; not committed' : ''}${undo}`;
 }
 
+/**
+ * The decisions about what stayed as it was sent. The call takes minutes, and a candidate or a fact that its writer or
+ * the user changed meanwhile is not what was judged: that candidate stays, and nothing is written over the change.
+ */
+function stillSent(folder: string, candidates: readonly FactFile[], facts: readonly FactFile[], decisions: readonly Decision[]): { decisions: Decision[]; changed: Set<string> } {
+  const read = (files: readonly FactFile[]): Map<string, string> => new Map(files.map((file) => [file.name, file.text]));
+  const [sent, inbox, known, kept] = [read(candidates), read(listCandidates(folder)), read(facts), read(filesOfFacts(join(folder, FACTS)))];
+  const changed = new Set<string>();
+  const still = decisions.map((decision): Decision => {
+    const fact = decision.fact === undefined ? undefined : known.get(decision.fact);
+    if (!sent.has(decision.id) || (inbox.get(decision.id) === sent.get(decision.id) && (fact === undefined || kept.get(decision.fact!) === fact))) return decision;
+    changed.add(decision.id);
+    return { id: decision.id, outcome: 'leave', reason: 'it changed during the review' };
+  });
+  return { decisions: still, changed };
+}
+
 /** Why a review by itself does not run now; undefined when it does. */
 function notDue(state: State, everywhere: State, candidates: readonly FactFile[], options: ReviewOptions, now: Date): string | undefined {
   if (state.off || everywhere.off) return 'the review by itself is off';
@@ -112,7 +129,8 @@ function notDue(state: State, everywhere: State, candidates: readonly FactFile[]
   if (options.overQuota) return 'the team is over its quota limit';
   if (state.day === now.toISOString().slice(0, 10)) return 'it already ran today';
   const waiting = new Set(state.waiting);
-  const counts = candidates.filter((candidate) => !waiting.has(candidate.name));
+  // One of a member on another program is never sent by itself, so it calls for no review.
+  const counts = candidates.filter((candidate) => !waiting.has(candidate.name) && !candidate.note.program);
   const old = counts.some((candidate) => now.getTime() - Date.parse(candidate.note.modified) > TRIGGER_DAYS * DAY_MS);
   return counts.length >= TRIGGER_COUNT || old ? undefined : `fewer than ${TRIGGER_COUNT} candidates, and none older than ${TRIGGER_DAYS} days`;
 }
@@ -171,8 +189,9 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       writeJsonAtomic(file, { ...readState(file), say: failed });
       return { ran: true, line: failed };
     }
+    const still = stillSent(folder, candidates, facts, decisions);
     const plan = planReview({
-      folder, candidates, facts, decisions, now, auto, who,
+      folder, candidates, facts, decisions: still.decisions, now, auto, who,
       passes: (note) => !toCheck([note], repository, now).has(note.name),
       ...(options.allowPersonal ? { allowPersonal: options.allowPersonal } : {}),
     });
@@ -183,7 +202,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     // After two reviews taken back, the line names the switch too.
     const said = `${line(plan, id, ignoreState(root) === 'tracked')}${(state.undone ?? 0) >= 2 ? '. Turn it off: `rein memory review --off`' : ''}`;
     const inbox = new Set(listCandidates(folder).map((candidate) => candidate.name));
-    const waiting = [...new Set([...(state.waiting ?? []), ...plan.left.map((one) => one.id)])].filter((name) => inbox.has(name));
+    const waiting = [...new Set([...(state.waiting ?? []), ...plan.left.map((one) => one.id)])].filter((name) => inbox.has(name) && !still.changed.has(name));
     // The user's own review says it as it ends.
     const after = readState(file);
     writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto ? { say: said } : {}) });

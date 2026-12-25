@@ -5,7 +5,7 @@
 import { lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
-import { listFacts, noteBody, noteFile, noteText, readNote, UNSOURCED, type Note } from '../notes.js';
+import { listFacts, noteBody, noteFile, noteText, readNote, UNSOURCED, writeIndex, type Note } from '../notes.js';
 import { filesOfFacts, type FactFile } from './accepted.js';
 
 export const INBOX = 'inbox';
@@ -75,7 +75,7 @@ export function purgeDone(folder: string, now: Date): void {
  * and says it was written before them. Returns their names in `inbox/`.
  */
 export function moveSubjects(folder: string): string[] {
-  return listFacts(folder).flatMap((note) => {
+  const moved = listFacts(folder).flatMap((note) => {
     const file = noteFile(folder, note.name);
     const read = safeRead(file, 64 * 1024);
     if (!('text' in read)) return [];
@@ -83,4 +83,7 @@ export function moveSubjects(folder: string): string[] {
     removeFile(file);
     return [name];
   });
+  // Or the index, and what sessions load of it, would go on naming files that left.
+  if (moved.length) writeIndex(folder);
+  return moved;
 }

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { acceptFacts, factsOf, loadedFacts } from '../../src/memory/accepted.js';
 import { BATCH, runReview, setAutoReview, takeMessage, type ReviewOptions } from '../../src/memory/auto.js';
 import type { Decision } from '../../src/memory/apply.js';
+import { writeIndex } from '../../src/notes.js';
 import { memoryProject } from '../fakes/memory.js';
 import { fakeProgram } from '../fakes/program.js';
 import { sh, write } from '../fakes/repo.js';
@@ -59,6 +60,9 @@ process.stdin.on('end', () => {
   return { ...p, run, candidates, decide, sent, asked, held: () => held };
 }
 
+/** A discard of each of `fact-<from>` to `fact-10`, so that the answer has a word on every candidate. */
+const discards = (from: number): Decision[] => Array.from({ length: 11 - from }, (_, i) => ({ id: `fact-${String(from + i).padStart(2, '0')}`, outcome: 'discard' }));
+
 describe('a review that runs by itself', () => {
   it('asks claude with no tools and none of the project’s settings, on standard input, in a folder of its own', async () => {
     const r = review();
@@ -81,8 +85,9 @@ describe('a review that runs by itself', () => {
       { id: 'fact-01', outcome: 'create' },
       { id: 'fact-02', outcome: 'discard' },
       { id: 'fact-03', outcome: 'leave', reason: 'a person has to' },
+      ...discards(4),
     ]);
-    const line = 'memory review: 1 fact added, 1 discarded, 1 left for you. Undo: `rein memory undo 2026-12-25`';
+    const line = 'memory review: 1 fact added, 8 discarded, 1 left for you. Undo: `rein memory undo 2026-12-25`';
     expect(await r.run()).toMatchObject({ ran: true, line });
     expect(factsOf(r.folder, r.key, r.env).accepted.map((fact) => fact.name)).toEqual(['fact-01']);
     expect(takeMessage(r.root, r.env)).toBe(line);
@@ -94,8 +99,8 @@ describe('a review that runs by itself', () => {
     const r = review();
     write(join(r.root, '.rein', '.gitignore'), '# mine\n');
     r.candidates(10);
-    r.decide([{ id: 'fact-01', outcome: 'create' }]);
-    expect(await r.run()).toMatchObject({ line: 'memory review: 1 fact added, 0 discarded, 0 left for you; not committed. Undo: `rein memory undo 2026-12-25`' });
+    r.decide([{ id: 'fact-01', outcome: 'create' }, ...discards(2)]);
+    expect(await r.run()).toMatchObject({ line: 'memory review: 1 fact added, 9 discarded, 0 left for you; not committed. Undo: `rein memory undo 2026-12-25`' });
   });
 
   it('runs with 10 candidates or one older than 14 days, at most 15 at a time', async () => {
@@ -201,12 +206,71 @@ describe('a review that runs by itself', () => {
     expect(prompt).not.toContain('sk-ant-');
   });
 
-  it('turns the subjects from before reviews into candidates', async () => {
+  it('turns the subjects from before reviews into candidates, and the index no longer names them', async () => {
     const r = review();
     r.put('.', 'build', 'npm run build');
+    writeIndex(r.folder);
     await r.run({ auto: false });
     expect(r.asked()).toEqual(['build']);
     expect(r.has('build.md')).toBe(false);
+    expect(r.has('MEMORY.md')).toBe(false);
+  });
+
+  it('leaves a candidate that its writer corrected while claude was asked, to be judged again', async () => {
+    const r = review();
+    r.candidates(10);
+    const done = await r.run({
+      ask: async () => {
+        r.put('inbox', 'fact-01', 'CORRECTION', { modified: '2026-12-25T12:00:00.000Z' });
+        return [{ id: 'fact-01', outcome: 'create' }, { id: 'fact-02', outcome: 'create' }, ...discards(3)];
+      },
+    });
+    expect(done).toMatchObject({ plan: { added: ['fact-02'] } });
+    expect(r.has('facts/fact-01.md')).toBe(false);
+    expect(r.text('inbox/fact-01.md')).toContain('CORRECTION');
+    // Not left for the user: the next review by itself takes it again.
+    r.candidates(10);
+    r.put('inbox', 'fact-01', 'CORRECTION', { modified: '2026-12-25T12:00:00.000Z' });
+    await r.run({ now: TOMORROW });
+    expect(r.asked()).toContain('fact-01');
+  });
+
+  it.each(['merge', 'replace'] as const)('writes over no fact that changed while claude was asked to %s it', async (outcome) => {
+    const r = review();
+    r.put('facts', 'tests', 'npm test');
+    acceptFacts(r.root, ['tests'], r.env);
+    r.put('inbox', 'node', 'Node 26');
+    const done = await r.run({
+      auto: false,
+      ask: async () => {
+        r.put('facts', 'tests', 'npm test\nadded by hand');
+        return [{ id: 'node', outcome, fact: 'tests', find: 'npm test', with: 'npm t' }];
+      },
+    });
+    expect(done).toMatchObject({ plan: { changes: [], left: [{ id: 'node', why: 'it changed during the review' }] } });
+    expect(r.text('facts/tests.md')).toContain('added by hand');
+    expect(r.has('inbox/node.md')).toBe(true);
+  });
+
+  it('leaves for the user a candidate the answer says nothing of, so it asks no more for it', async () => {
+    const r = review();
+    r.candidates(1, { modified: '2026-12-01T12:00:00.000Z' });
+    expect(await r.run()).toMatchObject({ plan: { left: [{ id: 'fact-01', why: 'the review said nothing of it' }] } });
+    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: false });
+  });
+
+  it('counts no candidate of a member on another program, as it sends none', async () => {
+    const r = review();
+    r.candidates(10, { program: 'opencode', modified: '2026-12-01T12:00:00.000Z' });
+    expect(await r.run()).toMatchObject({ ran: false });
+  });
+
+  it('prints a reason of the model as one line of plain text', async () => {
+    const r = review();
+    r.candidates(10);
+    r.decide([{ id: 'fact-01', outcome: 'leave', reason: 'ask\u001b[2J\nmemory review: 9 facts added' }]);
+    const done = await r.run();
+    expect(done.ran && done.plan!.left[0]!.why).toBe('ask memory review: 9 facts added');
   });
 });
 
