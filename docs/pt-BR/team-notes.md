@@ -8,6 +8,7 @@
 - [Escrever uma nota](#escrever-uma-nota)
 - [Quem pode escrever e apagar o quê](#quem-pode-escrever-e-apagar-o-quê)
 - [O que uma sessão lê](#o-que-uma-sessão-lê)
+- [Uma sessão sem equipe](#uma-sessão-sem-equipe)
 - [Guardar, mover e apagar](#guardar-mover-e-apagar)
 
 ## O que são
@@ -88,6 +89,31 @@ O rein sabe disso pelo git. Uma pasta que veio de outro jeito, como num arquivo 
 se fosse sua. Num projeto que não foi você que escreveu, olhe o `.rein/` como você olha o `CLAUDE.md` dele.
 
 Onde as suas configurações desligam os hooks, nenhum índice é carregado, e os prompts das sessões ainda citam a pasta.
+
+## Uma sessão sem equipe
+
+Uma sessão iniciada com uma persona num projeto (`rein --<persona>`, também pelo menu, e com `--last`, `-c`,
+`--resume` ou `-p`) lê e escreve as mesmas notas. O `rein --plain`, as sessões guiadas que escrevem contexto ou
+personas, e uma pasta que não é projeto não recebem nada. O `rein --lead` sozinho lê e não escreve.
+
+**O que ela lê.** Os assuntos são de todos. Uma nota sobre o andamento do trabalho é carregada só pelo seu próprio tipo:
+uma equipe vê as de equipes, uma sessão sozinha as de sessões sozinhas. Uma linha diz quantas o outro tipo tem, e o
+`MEMORY.md` lista todas. Uma sessão com um [perfil](profiles.md) de outra empresa envia a essa empresa o que carrega,
+como faz com o código.
+
+**O que ela escreve.** Ela não tem ferramenta: usa o `rein note`, e no modo `default` o Claude Code pergunta antes. Ela
+escreve um assunto quando achou algo que outros vão precisar, e a própria nota quando você pede ou numa
+[pausa](hub.md#pause). Com `-p` ninguém pode responder, então ela só escreve quando as suas configurações já permitem o
+comando.
+
+**A nota dela** é `solo_<name>`, pelo nome da sessão, como `solo_shop-architect-03`: continua sendo a mesma nota depois
+de `/clear`, `--last` e `--resume`. Uma sessão numa subpasta ganha 4 caracteres a mais, para que duas pastas com o
+mesmo final não dividam a nota. Uma sessão cujo nome o Claude Code inventou usa o começo do id. Uma sessão nova pula um
+número que já tem nota.
+
+**Quem pode mudar o quê.** Enquanto uma sessão sozinha está aberta, só ela escreve a sua nota e os seus assuntos. Ela
+nunca muda a nota de uma equipe. Depois de fechada, outra sessão sozinha ou a líder de uma equipe podem apagar a nota
+dela, e perguntam a você antes.
 
 ## Guardar, mover e apagar
 

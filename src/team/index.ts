@@ -1,4 +1,5 @@
 import { RefusedError, UsageError } from '../args.js';
+import { SOLO_PERSONA_ENV } from '../solo-notes.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
@@ -200,14 +201,16 @@ async function textFromInput(command: string, input: NodeJS.ReadStream = process
   return text;
 }
 
-/** `rein note [<subject>]`: writes a note of the project from standard input. Only a session of a team has notes yet. */
+/** `rein note [<subject>]`: writes a note of the project from standard input, as a session of a team or a single one. */
 export async function runNote(argv: readonly string[]): Promise<void> {
   dropGitRepositoryEnv();
   const [subject, ...extra] = argv;
   // Never an argument, as for `rein team tell`: the description and the text come from a file.
   if (subject?.startsWith('-') || extra.length) throw new UsageError('Usage: rein note [<subject>] < <file>. The first line of the file is the description; an empty file deletes the note.');
   // Said before the text is read, so that nobody writes one for nothing.
-  if (!process.env[RUN_ENV]) throw new RefusedError('rein note works only in a session of a team for now. This session is not in a team, and nothing was written.');
+  if (!process.env[RUN_ENV] && !process.env[SOLO_PERSONA_ENV]) {
+    throw new RefusedError('rein note works in a session of a team, or in one rein started with a persona. This is neither, and nothing was written.');
+  }
   const input = await textFromInput('rein note [<subject>]');
   // Reading stopped there: what is left would be cut off.
   if (input.length > MAX_MAIL_TEXT) throw new UsageError('That text is too long for a note. Nothing was written: make it shorter.');

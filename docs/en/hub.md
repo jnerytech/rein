@@ -84,8 +84,16 @@ In the lead's session, `/pause` stops the team where it can go on later, and `/p
 for another machine. The hub only answers one line and hands the lead the steps; [the lead and the members do the
 work](team-lifecycle.md#pausing-a-team). Typed while the lead works, it runs when the turn ends. Any other argument
 shows the usage and nothing else happens: what you type after it never reaches the lead. If the steps do not get in,
-a short notice says that the pause did not begin. In a session with no team it says that there is none. If you have a
-command of your own named `/pause`, yours stays; ask the lead for a pause in words.
+a short notice says that the pause did not begin. If you have a command of your own named `/pause`, yours stays; ask
+for a pause in words.
+
+In a single session with a persona, inside a project, `/pause` hands the session a few steps: finish or undo the step at
+hand, end the processes it started, commit nothing, and write [its note](team-notes.md#a-session-without-a-team). In the
+`default` mode Claude Code asks you before the note is written. Your files stay as they are, and its answer gives the
+command that opens this conversation again, `rein --<persona> --resume <id>`: `--last` may open another one, such as
+when the session has a `--name` of your own. `/pause --share` is for a team: ask the session in words for a branch to go
+on elsewhere. `rein --lead` alone writes no note, so `/pause` there only says how to come back. A session with no
+persona, such as `rein --plain`, is told that there is no team.
 
 ## A single session
 

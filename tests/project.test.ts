@@ -1335,10 +1335,13 @@ describe('rein project store: specs, board archives and the project board', () =
     const { root, keyDir, repoDir, set } = storeSandbox();
     write(join(repoDir, 'specs', 'theirs.md'), 'theirs');
     write(join(repoDir, 'memory', 'theirs.md'), 'theirs');
+    // And the other way round: capitals on the disk, small letters in git.
+    write(join(repoDir, 'specs', 'Upper.md'), 'theirs');
     // As after a folder and a file were renamed in capitals alone: git keeps the old ones.
     const blob = execFileSync('git', ['hash-object', '-w', join(repoDir, 'specs', 'theirs.md')], { cwd: root, encoding: 'utf8' }).trim();
     execFileSync('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},.rein/Specs/Theirs.md`], { cwd: root });
     execFileSync('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},.rein/memory/Theirs.md`], { cwd: root });
+    execFileSync('git', ['update-index', '--add', '--cacheinfo', `100644,${blob},.rein/specs/upper.md`], { cwd: root });
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     try {
       set('external');
@@ -1347,6 +1350,7 @@ describe('rein project store: specs, board archives and the project board', () =
     }
     expect(readFileSync(join(repoDir, 'specs', 'theirs.md'), 'utf8')).toBe('theirs');
     expect(existsSync(join(keyDir, 'specs', 'theirs.md'))).toBe(false);
+    expect(readFileSync(join(repoDir, 'specs', 'Upper.md'), 'utf8')).toBe('theirs');
     expect(readFileSync(join(repoDir, 'memory', 'theirs.md'), 'utf8')).toBe('theirs');
     expect(existsSync(join(keyDir, 'memory', 'theirs.md'))).toBe(false);
   });

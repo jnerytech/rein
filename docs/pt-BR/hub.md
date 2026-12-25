@@ -84,8 +84,17 @@ Na sessão da líder, o `/pause` para a equipe num ponto de onde dá para contin
 prepara um handoff para outra máquina. O hub só responde uma linha e entrega os passos à líder; [quem faz o trabalho
 são a líder e os membros](team-lifecycle.md#pausar-uma-equipe). Digitado enquanto a líder trabalha, ele roda quando o
 turno termina. Qualquer outro argumento mostra o uso e nada mais acontece: o que você digita depois dele nunca chega à
-líder. Se os passos não entrarem, um aviso curto diz que a pausa não começou. Numa sessão sem equipe, ele diz que não
-há equipe. Se você tem um comando seu chamado `/pause`, o seu continua valendo; peça a pausa à líder em palavras.
+líder. Se os passos não entrarem, um aviso curto diz que a pausa não começou. Se você tem um comando seu chamado
+`/pause`, o seu continua valendo; peça a pausa em palavras.
+
+Numa sessão sozinha com uma persona, dentro de um projeto, o `/pause` entrega à sessão poucos passos: terminar ou
+desfazer o passo atual, encerrar os processos que ela iniciou, não fazer commit e escrever
+[a nota dela](team-notes.md#uma-sessão-sem-equipe). No modo `default`, o Claude Code pergunta antes de a nota ser
+escrita. Os seus arquivos ficam como estão, e a resposta dela traz o comando que abre esta conversa de novo,
+`rein --<persona> --resume <id>`: o `--last` pode abrir outra, por exemplo quando a sessão tem um `--name` seu. O
+`/pause --share` é coisa de equipe: peça à sessão, em palavras, um branch para continuar em outro lugar. O `rein --lead`
+sozinho não escreve nota, então ali o `/pause` só diz como voltar. Uma sessão sem persona, como o `rein --plain`, ouve
+que não há equipe.
 
 ## Uma sessão avulsa
 

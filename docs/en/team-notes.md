@@ -8,6 +8,7 @@
 - [Writing a note](#writing-a-note)
 - [Who may write and delete what](#who-may-write-and-delete-what)
 - [What a session reads](#what-a-session-reads)
+- [A session without a team](#a-session-without-a-team)
 - [Keeping, moving and deleting](#keeping-moving-and-deleting)
 
 ## What they are
@@ -87,6 +88,29 @@ rein knows this from git. A folder that came another way, such as in an archive 
 a project you did not write, look at `.rein/` as you look at its `CLAUDE.md`.
 
 Where your settings turn hooks off, no index loads, and the sessions' prompts still name the folder.
+
+## A session without a team
+
+A session started with a persona in a project (`rein --<persona>`, also from the menu, and with `--last`, `-c`,
+`--resume` or `-p`) reads and writes the same notes. `rein --plain`, the guided sessions that write context or personas,
+and a folder that is no project get none. `rein --lead` alone reads and does not write.
+
+**What it reads.** The subjects are for all. A note on the state of the work is loaded only for its own kind: a team
+sees those of teams, a single session those of single sessions. One line says how many the other kind has, and
+`MEMORY.md` lists them all. A session with a [profile](profiles.md) of another company sends what it loads to that
+company, as it does with the code.
+
+**What it writes.** It has no tool: it uses `rein note`, and in the `default` mode Claude Code asks you first. It writes
+a subject when it found what others will need, and its own note when you ask or at a [pause](hub.md#pause). With `-p`
+nobody can answer, so it writes only when your own settings already allow the command.
+
+**Its own note** is `solo_<name>`, after the session's name, such as `solo_shop-architect-03`: it stays the same note
+after `/clear`, `--last` and `--resume`. A session in a subfolder gets 4 characters more, so two folders with the same
+last part do not share a note. A session whose name Claude Code made up uses the start of its id instead. A new session
+passes over a number that has a note.
+
+**Who may change what.** While a single session is open, only it writes its note and its subjects. It never changes the
+note of a team. Once it is closed, another single session or a team's lead may delete its note, and asks you first.
 
 ## Keeping, moving and deleting
 

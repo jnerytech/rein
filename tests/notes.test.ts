@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFi
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  isHandoff,
   keyLine,
   listNotes,
   loadedNotes,
@@ -236,3 +237,57 @@ describe('keyLine', () => {
     expect(keyLine('Keys start with sk- or ghp_.\nSet npm_config_cache; the variable is REIN_GATEWAY_KEY.\ntask-runner-with-a-very-long-name-of-many-words')).toBeUndefined();
   });
 });
+
+describe('what each kind of session loads (ADR 0024, section 2)', () => {
+  function mixed() {
+    const p = project();
+    for (const name of ['build', 'shop-team-01_developer-01', 'shop-team-01_handoff', 'solo_shop-architect-01']) p.add(name);
+    writeIndex(p.folder);
+    const lines = (reader: 'team' | 'solo') => loadedNotes(p.folder, 'abc123', reader).split('<team-notes-abc123>\n')[1]!.split('\n</team-notes-abc123>')[0]!.split('\n');
+    return { ...p, lines };
+  }
+
+  it('gives the subjects to all, the notes on the state of the work to their own kind, and a line on the other', () => {
+    const p = mixed();
+    const read = `read ${join(p.folder, 'MEMORY.md')}`;
+    expect(p.lines('solo')).toEqual(['- build.md — about build', '- solo_shop-architect-01.md — about solo_shop-architect-01', `2 notes of teams, 1 of them a handoff: ${read}`]);
+    expect(p.lines('team')).toEqual([
+      '- shop-team-01_handoff.md — about shop-team-01_handoff',
+      '- build.md — about build',
+      '- shop-team-01_developer-01.md — about shop-team-01_developer-01',
+      `1 note of single sessions: ${read}`,
+    ]);
+  });
+
+  it('says the line alone when the other kind is all there is, and stays within the limit', () => {
+    const p = project();
+    p.add('solo_shop-architect-01');
+    writeIndex(p.folder);
+    expect(loadedNotes(p.folder, 'abc123', 'team')).toContain(`<team-notes-abc123>\n1 note of single sessions: read ${join(p.folder, 'MEMORY.md')}\n</team-notes-abc123>`);
+    for (let i = 0; i < 90; i++) {
+      p.add(`subject-${i}`, { description: 'x'.repeat(MAX_DESCRIPTION) });
+      p.add(`shop-team-01_member-${i}`, { description: 'x'.repeat(MAX_DESCRIPTION) });
+    }
+    writeIndex(p.folder);
+    const loaded = loadedNotes(p.folder, 'abc123', 'solo');
+    expect(loaded.length).toBeLessThanOrEqual(MAX_LOADED);
+    // Only what this kind is shown is counted as older.
+    const shown = loaded.match(/^- /gm)!.length;
+    expect(loaded).toContain(`${91 - shown} older notes`);
+    expect(loaded).toContain('90 notes of teams: read');
+  });
+});
+
+describe('the note of a single session named "handoff"', () => {
+  it('is no handoff: not first in the index, and not counted as one for a team', () => {
+    const { folder, add } = project();
+    add('solo_handoff', { modified: '2026-12-01T00:00:00.000Z' });
+    add('build');
+    writeIndex(folder);
+    expect(index(folder).indexOf('build.md')).toBeLessThan(index(folder).indexOf('solo_handoff.md'));
+    expect(loadedNotes(folder, 'abc123', 'team')).toContain('1 note of single sessions: read');
+    expect(isHandoff('solo_handoff')).toBe(false);
+    expect(isHandoff('shop-team-01_handoff')).toBe(true);
+  });
+});
+

@@ -21,6 +21,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { withSoloHub } from './solo-hub.js';
+import { notedNames } from './solo-notes.js';
 import { writeFileAtomic } from './fs-util.js';
 import { reinConfigDir } from './locations.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
@@ -649,7 +650,7 @@ export async function runInteractive(
 
   const nameStep: Step = async () => {
     if (quick || !persona || sessionOf() !== 'new') return 'skip';
-    const suggested = suggestSessionName(cwd, persona);
+    const suggested = suggestSessionName(cwd, persona, undefined, undefined, notedNames(cwd, persona));
     const typed = await askStep(
       text({
         message: t.session.name,

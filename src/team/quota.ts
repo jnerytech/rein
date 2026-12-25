@@ -123,21 +123,38 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
   };
 }
 
-/** Two `--settings` objects as one: hooks of the same event and deny rules are joined, the rest of the second wins. */
+/**
+ * Two `--settings` objects as one: hooks of the same event and the allow and deny rules are joined, the rest of the
+ * second wins. The first may be the user's own: a part of it that has not the shape Claude Code takes stays as it is,
+ * for Claude Code to judge.
+ */
 export function mergeSettings(a: object | undefined, b: object | undefined): object | undefined {
   if (!a || !b) return a ?? b;
-  const x = a as Record<string, Record<string, unknown[]> | undefined>;
+  const x = a as Record<string, unknown>;
   const y = b as Record<string, Record<string, unknown[]> | undefined>;
-  const hooks: Record<string, unknown[]> = { ...x.hooks };
-  for (const [event, list] of Object.entries(y.hooks ?? {})) hooks[event] = [...(hooks[event] ?? []), ...list];
-  const deny = [...(x.permissions?.deny ?? []), ...(y.permissions?.deny ?? [])];
-  const allow = [...(x.permissions?.allow ?? []), ...(y.permissions?.allow ?? [])];
+  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  const joined = (mine: unknown, more: unknown[]): unknown => (mine === undefined ? more : Array.isArray(mine) ? [...mine, ...more] : mine);
+
+  let hooks: unknown = x.hooks ?? {};
+  if (isObject(hooks)) {
+    const all = { ...hooks };
+    for (const [event, list] of Object.entries(y.hooks ?? {})) all[event] = joined(all[event], list);
+    hooks = all;
+  }
+  let permissions = x.permissions;
+  const second = y.permissions;
+  if ((permissions === undefined || isObject(permissions)) && (permissions || second)) {
+    const mine: Record<string, unknown> = permissions ?? {};
+    const deny = joined(mine.deny, second?.deny ?? []);
+    const allow = joined(mine.allow, second?.allow ?? []);
+    permissions = { ...mine, ...second, deny, ...(Array.isArray(allow) && allow.length === 0 ? {} : { allow }) };
+  }
   return {
     ...a,
     ...b,
     hooks,
-    env: { ...x.env, ...y.env },
-    ...(deny.length > 0 || a.hasOwnProperty('permissions') || b.hasOwnProperty('permissions') ? { permissions: { ...x.permissions, ...y.permissions, deny, ...(allow.length > 0 ? { allow } : {}) } } : {}),
+    env: { ...(isObject(x.env) ? x.env : {}), ...y.env },
+    ...(permissions !== undefined ? { permissions } : {}),
   };
 }
 
