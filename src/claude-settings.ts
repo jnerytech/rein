@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
-import { lookupProject } from './project.js';
+import { lookupProject, notesFolder } from './project.js';
 
 export const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
@@ -203,7 +203,7 @@ export function projectRoots(cwd: string): string[] {
  * The user's persona folders and the old `context/` ones under rein's config folder `dir`: the user's own, every
  * project's (`*`, which Claude Code may not match in the middle of a path) and this project's by its key.
  */
-export function configDenies(dir: string, key?: string, folders = ['personas', 'context', 'preferences']): string[] {
+export function configDenies(dir: string, key?: string, folders = ['personas', 'context', 'preferences', 'review']): string[] {
   return folders.flatMap((folder) => [`${dir}/${folder}`, `${dir}/projects/*/${folder}`, ...(key ? [`${dir}/projects/${key}/${folder}`] : [])]);
 }
 
@@ -215,13 +215,17 @@ const CREATOR = 'persona-creator';
  * the prompt of every later session (ADR 0017). The project's `.rein/personas` (in the checkout `cwd` is in, the main one
  * and the context root) and the user's folders under rein's config folder, the old `context/` ones too, and the folder of
  * the user's preferences (ADR 0026). The persona creator, whose guided sessions have a guard of their own (ADR 0015),
- * is kept off the preferences alone; a `personas/` folder of the project's own is not one of these.
+ * is kept off none of the persona and context files; a `personas/` folder of the project's own is not one of these.
+ * Every session, that one too, is kept off the project's memory, which the notes tool and a review write, in the folder
+ * rein reads and in the copy of each checkout; and off rein's record of the reviews and of what the user accepted.
+ * A shell gets around all of this.
  */
 export function personaSettings(persona: string | undefined, cwd: string, env: NodeJS.ProcessEnv = process.env): { permissions: { deny: string[] } } {
   const { key } = lookupProject(cwd, env);
   const creator = persona === CREATOR;
   const roots = creator ? [] : [...new Set([...projectRoots(cwd), contextRoot(cwd)])];
-  const folders = [...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(reinConfigDir(env), key, creator ? ['preferences'] : undefined)];
+  const memory = [notesFolder({ cwd, options: {} }, env), ...[...new Set([...projectRoots(cwd), contextRoot(cwd)])].map((root) => join(root, '.rein', 'memory'))];
+  const folders = [...new Set([...roots.map((root) => join(root, '.rein', 'personas')), ...configDenies(reinConfigDir(env), key, creator ? ['preferences', 'review'] : undefined), ...memory])];
   // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
   return { permissions: { deny: folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`) } };
 }

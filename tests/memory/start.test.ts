@@ -29,7 +29,7 @@ function project() {
   const terminal = (answer: Answer, interactive = true) => {
     const said: string[] = [];
     const asked: string[] = [];
-    const io: MemoryIo = { interactive, out: (line) => said.push(line), ask: async (question) => (asked.push(question), answer) };
+    const io: MemoryIo = { interactive, out: (line) => said.push(line), ask: async (question) => (asked.push(question), answer), askFacts: async (question) => (asked.push(question), answer) };
     return { io, said, asked };
   };
   const session = (persona?: string) => prepare(builtins, { persona, lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env });

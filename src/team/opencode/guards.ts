@@ -303,6 +303,8 @@ export function memberPermissions(folders: readonly string[]): PermissionRule[] 
     ...['git push', 'git push *', 'npm publish', 'npm publish *', 'gh', 'gh *'].map((command) => deny('shell', command)),
     // The persona and context files of the project are the persona creator's to write (ADR 0017); the user's are outside it.
     deny('edit', '.rein/personas/*'),
+    // The project's memory is the notes tool's and a review's (ADR 0026); the main checkout's is outside a worktree's member.
+    deny('edit', '.rein/memory/*'),
     deny('external_directory'),
     ...folders.map((folder): PermissionRule => ({ action: 'external_directory', resource: `${folder}/*`, effect: 'allow' })),
     // Asking the person, the scheduler, the tools that reach other sessions, skills, web search and a browser.

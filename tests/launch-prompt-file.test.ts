@@ -167,7 +167,7 @@ describe('the system prompt file of a session', () => {
 
       const lines = printed.join('\n').split('\n');
       expect(lines.at(-1)).toContain(powershell ? " --append-system-prompt-file '<system prompt>' " : ' --append-system-prompt-file <system prompt> ');
-      expect(lines.at(-1)!.length).toBeLessThan(2_000);
+      expect(lines.at(-1)!.length).toBeLessThan(3_000);
       expect(lines.filter((line) => line === '#   - Say "não" to %PATH% and $HOME, then \\ go on.')).toHaveLength(1000);
       expect(lines.filter((line) => !line.startsWith('#'))).toEqual([lines.at(-1)]);
       // The lone carriage return ends a comment line too, and the escape sequence is shown, not sent to the terminal.

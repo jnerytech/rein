@@ -181,8 +181,9 @@ describe("the team's notes in a session", () => {
       expect(session.prompt).toContain(join(folder, 'MEMORY.md'));
       expect(session.prompt).toContain('rein note');
     }
-    expect(member.deny).toEqual([`Edit(${rule})`]);
-    expect(lead.deny).toEqual([`Edit(${rule})`]);
+    // Twice over: every session of rein is kept off the memory, and a team off the folder its run started with.
+    expect([...new Set(member.deny)]).toEqual([`Edit(${rule})`]);
+    expect([...new Set(lead.deny)]).toEqual([`Edit(${rule})`]);
     expect(lead.prompt).toContain('shop-team-01_<member>');
     expect(member.prompt).not.toContain('shop-team-01_<member>');
     // With no tool, nobody writes a file for a note: it would be in a worktree, and not yet checked for keys.
@@ -201,13 +202,15 @@ describe("the team's notes in a session", () => {
   });
 
   it('gives no rule and no line of a folder rein does not read, only the hook that says why', () => {
-    const { lead, member } = sessions((cwd) => {
+    const { folder, lead, member } = sessions((cwd) => {
       write(join(cwd, '.rein', 'memory', 'shared.md'), 'x');
       sh(cwd, 'add', '-f', '.rein/memory/shared.md');
     });
     for (const session of [lead, member]) {
       expect(session.hooks).toHaveLength(1);
-      expect([...session.allow, ...session.deny]).toEqual([]);
+      expect(session.allow).toEqual([]);
+      // Still kept off with the file tools, as every session is.
+      expect(session.deny).toEqual([`Edit(${absoluteRulePath(folder)}/**)`]);
       expect(session.prompt).not.toContain('## Team notes');
     }
   });

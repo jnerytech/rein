@@ -39,6 +39,7 @@ const SAME = new Set([
   'team.entry.lead',
   'storage.stop',
   'storage.configRead',
+  'memory.facts.line',
 ]);
 
 describe('menu texts', () => {
