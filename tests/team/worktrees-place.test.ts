@@ -114,10 +114,10 @@ it('knows a Windows drive by its filesystem, wherever it is mounted', () => {
 });
 
 describe.skipIf(WINDOWS)('where worktrees go', () => {
-  it("is this project's choice, else the one for all projects, else ~/rein", () => {
+  it("is this project's choice, else the one for all projects, else the project's own .rein/worktrees", () => {
     const f = fixture();
     start(f);
-    expect(worktreeOf(f)).toBe(join(defaultPlace(f), 'shop-team-01', 'developer-01'));
+    expect(worktreeOf(f)).toBe(join(f.repo, '.rein', 'worktrees', 'shop-team-01', 'developer-01'));
     stopRun(theRun(f), f.ports);
     f.ports.runs.remove('shop-team-01');
 
@@ -167,7 +167,7 @@ describe.skipIf(WINDOWS)('where worktrees go', () => {
     write(join(f.repo, '.rein', 'teams', 'team.json'), JSON.stringify({ members: ['developer'], worktrees: elsewhere }));
     vi.stubEnv('REIN_WORKTREES', elsewhere.dir);
     start(f);
-    expect(worktreeOf(f)).toBe(join(defaultPlace(f), 'shop-team-01', 'developer-01'));
+    expect(worktreeOf(f)).toBe(join(f.repo, '.rein', 'worktrees', 'shop-team-01', 'developer-01'));
   });
 
   it('is not changed from inside a session, nor on Windows', () => {
@@ -240,6 +240,8 @@ describe.skipIf(WINDOWS)('prune when the folder the team ran in is not found', (
 
   it('says what --discard deletes, and what to delete by hand, when the repository is not found either', () => {
     const f = fixture();
+    // Kept outside the repository, and chosen for all projects: what still names the folder once the project is gone.
+    choose(f, f.chosen, { allProjects: true });
     const { run, wt } = stoppedInSubfolder(f);
     rmSync(f.repo, { recursive: true });
     const hand = `. If the project is gone for good, delete ${wt} by hand first`;
@@ -274,6 +276,7 @@ describe.skipIf(WINDOWS)('prune of a run whose record names a folder rein did no
 describe.skipIf(WINDOWS)('the default place, ~/rein/<project>/worktrees', () => {
   it('is shared by two projects with one name, each run with its own id and folder', () => {
     const f = fixture();
+    choose(f, '~/rein', { allProjects: true });
     start(f);
     const g = { ...f, repo: gitRepo(join(f.base, 'other', 'shop')) };
     start(g);
@@ -291,6 +294,8 @@ describe.skipIf(WINDOWS)('the default place, ~/rein/<project>/worktrees', () => 
   it('is refused for a repository at ~/rein, with the command that chooses another, and nothing is made', () => {
     const f = fixture('rein');
     const g = { ...f, repo: gitRepo(join(f.base, 'home', 'rein')) };
+    // ~/rein is where a run goes when its project takes no rein files: inside this repository, then.
+    runProject(['store', 'external'], { activeRuns: () => [] }, g.repo, g.env, () => {});
     expect(() => start(g)).toThrow(/is inside this repository\. .*rein project store --worktrees/);
     nothingMade(g);
     expect(existsSync(join(g.repo, 'rein'))).toBe(false);
@@ -303,6 +308,7 @@ describe.skipIf(WINDOWS)('the default place, ~/rein/<project>/worktrees', () => 
   it('works when the home folder is a git repository, and says what that means', () => {
     const f = fixture();
     gitRepo(join(f.base, 'home'));
+    choose(f, '~/rein', { allProjects: true });
     start(f);
     expect(worktreeOf(f)).toBe(join(defaultPlace(f), 'shop-team-01', 'developer-01'));
     expect(f.warnings.some((line) => line.includes('Your home folder is a git repository'))).toBe(true);
@@ -319,7 +325,7 @@ describe.skipIf(WINDOWS)('the default place, ~/rein/<project>/worktrees', () => 
       f.ports.git = (cwd, args, input) => (args[0] === 'worktree' && args[1] === 'add' ? { ok: false, out: '', err: 'disk full' } : git(cwd, args, input));
     }
     expect(() => start(f)).toThrow(which === 'the session' ? 'tmux went away' : 'disk full');
-    expect(readdirSync(defaultPlace(f))).toEqual([]);
+    expect(readdirSync(join(f.repo, '.rein', 'worktrees'))).toEqual(['.gitignore']);
     nothingMade(f);
   });
 });
@@ -882,5 +888,105 @@ describe.skipIf(WINDOWS)("rein's two places", () => {
     sweepRun(RUN, f.ports);
     expect(readFileSync(ignore, 'utf8')).toContain('\n*\n');
     expect(sh(f.repo, 'status', '--porcelain').trim()).toBe('');
+  });
+});
+
+// ADR 0005, section 10: with no choice made the worktrees go inside the project, else in ~/rein, and rein says why.
+describe.skipIf(WINDOWS)('the default place', () => {
+  const RUN = 'shop-team-01';
+  const inside = (f: Fixture): string => join(f.repo, '.rein', 'worktrees', RUN, 'developer-01');
+  const outside = (f: Fixture): string => join(defaultPlace(f), RUN, 'developer-01');
+  const wentOutside = (f: Fixture): string[] => f.warnings.filter((line) => line.startsWith(`rein: worktrees go to ${defaultPlace(f)}`));
+
+  it("is .rein/worktrees with nothing set up, out of git's sight", () => {
+    const f = fixture();
+    start(f);
+    expect(worktreeOf(f)).toBe(inside(f));
+    expect(sh(f.repo, 'status', '--porcelain').trim()).toBe('');
+    expect(f.warnings).toEqual([]);
+    expect(storageStatus(f.repo, f.env).at(-1)).toContain(join(f.repo, '.rein', 'worktrees'));
+  });
+
+  const link = (f: Fixture): void => {
+    mkdirSync(join(f.repo, '.rein'));
+    mkdirSync(join(f.base, 'elsewhere'));
+    symlinkSync(join(f.base, 'elsewhere'), join(f.repo, '.rein', 'worktrees'), 'junction');
+  };
+
+  it.each([
+    ['the project keeps no rein files', '', (f: Fixture) => void runProject(['store', 'external'], { activeRuns: () => [] }, f.repo, f.env, () => {})],
+    ['a link is in the way', 'is a symbolic link', link],
+    ['a .gitignore lets files through', 'lets git see files', (f: Fixture) => write(join(f.repo, '.rein', 'worktrees', '.gitignore'), '!*\n')],
+    [
+      'others can write there',
+      'chmod go-w',
+      (f: Fixture) => {
+        mkdirSync(join(f.repo, '.rein'));
+        chmodSync(join(f.repo, '.rein'), 0o777);
+      },
+    ],
+    ['the project is on a Windows drive', 'Windows drive', (f: Fixture) => void (f.ports.machine = windowsDrive(f.repo))],
+  ])('is ~/rein, with one line saying why, when %s', (_, why, setUp) => {
+    const f = fixture();
+    setUp(f);
+    start(f);
+    expect(worktreeOf(f)).toBe(outside(f));
+    expect(wentOutside(f)).toHaveLength(1);
+    expect(wentOutside(f)[0]).toContain(why);
+  });
+
+  /** A project below a folder with the list separator in its name: git's limit on where it looks cannot name such a path. */
+  const separated = (): Fixture => {
+    const f = fixture();
+    return { ...f, repo: gitRepo(join(f.base, 'a:b', 'shop')) };
+  };
+
+  it("is ~/rein when the folder's path has the separator of git's list", () => {
+    const f = separated();
+    start(f);
+    expect(worktreeOf(f)).toBe(outside(f));
+    expect(wentOutside(f)).toHaveLength(1);
+  });
+
+  it('is not left for ~/rein by a choice of repo, which is refused instead', () => {
+    const f = separated();
+    expect(() => choose(f, 'repo')).toThrow(':');
+    nothingMade(f);
+  });
+
+  it('refuses the start when ~/rein cannot be used either', () => {
+    const f = fixture();
+    link(f);
+    mkdirSync(join(f.base, 'home', 'rein'));
+    chmodSync(join(f.base, 'home', 'rein'), 0o777);
+    expect(() => start(f)).toThrow('chmod go-w');
+    nothingMade(f);
+  });
+
+  it('gives way to a folder chosen for all projects, and repo puts one project inside again', () => {
+    const f = fixture();
+    choose(f, join(f.base, 'all'), { allProjects: true });
+    choose(f, 'repo');
+    start(f);
+    expect(worktreeOf(f)).toBe(inside(f));
+  });
+
+  it('says that repo for all projects is the default already', () => {
+    const f = fixture();
+    expect(() => choose(f, 'repo', { allProjects: true })).toThrow('default --all-projects');
+  });
+
+  it('leaves a team that started in ~/rein there', () => {
+    const f = fixture();
+    const old = join(f.base, 'home', 'rein');
+    mkdirSync(old);
+    choose(f, old, { allProjects: true });
+    start(f);
+    choose(f, 'default', { allProjects: true });
+    addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
+    expect(theRun(f).members.at(-1)!.worktree!.root).toBe(join(defaultPlace(f), RUN, 'developer-02'));
+    expect(sweepRun(RUN, f.ports).map((entry) => entry.outcome)).toEqual(['unchanged', 'unchanged']);
+    stopRun(theRun(f), f.ports);
+    expect(readdirSync(join(defaultPlace(f), RUN))).toEqual([]);
   });
 });

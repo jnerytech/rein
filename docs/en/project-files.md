@@ -165,7 +165,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Specs, project board, archived boards | a team's lead, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: each also has a `.gitignore` of its own | No |
 | A run's task board | `rein team` | `.rein/runs/<run>/` (`repo` mode), with its own `.gitignore` | No |
 | Board and spec templates | you | `.rein/templates/` in both modes | No |
-| The members' worktrees, [if you choose this place](worktrees.md#choosing-where-worktrees-go) | `rein team` | `.rein/worktrees/`, with its own `.gitignore` | No |
+| The members' worktrees, [unless they go elsewhere](worktrees.md#the-default-place) | `rein team` | `.rein/worktrees/`, with its own `.gitignore` | No |
 | The storage choice | `rein project store` | `.rein/config.json` | No, unless your repository tracks it |
 
 In `external` mode the templates and teams of the project stay in `.rein/`, so rein still writes

@@ -14,6 +14,7 @@ import { confirmDiscard, sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers, runWorktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import { stubHome } from '../fakes/machine.js';
+import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -55,6 +56,8 @@ function fixture(): Fixture {
   ports.git = realGit(env);
   // The record files matter here: what version each write leaves.
   Object.assign(ports, { runs: fsRunStore({ dir: stateDir(env) }) });
+  // These cases are about a place outside the project, which the user chose here; inside it is the default (ADR 0005, section 10).
+  saveAllProjectsChoice(env, { dir: join(base, 'home-real', 'rein'), mount: '/' });
   const place = join(base, 'home-real', 'rein', 'repo', 'worktrees');
   return { base, repo, env, ports, place, old: join(base, 'state-real', 'rein', 'teams', 'worktrees') };
 }

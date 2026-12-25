@@ -29,7 +29,8 @@ export function contextHelpText(): string {
                               project's teams share one task board)
   rein project store --worktrees <folder>|repo|default [--all-projects] [--copy-ignored]
                               Choose where the worktrees of new teams go, for this project or all
-                              (default: remove the choice, back to ~/rein/<project>/worktrees;
+                              (default: remove the choice, back to the project's .rein/worktrees, or
+                              ~/rein/<project>/worktrees when that cannot be used;
                               --copy-ignored: ignored files such as .env go there too, also when
                               the folder cannot protect them)`;
 }

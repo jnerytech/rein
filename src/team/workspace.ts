@@ -6,7 +6,7 @@ import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
-import { worktreesChoice } from '../project-worktrees.js';
+import { defaultRunFolder, worktreesChoice } from '../project-worktrees.js';
 import { namesWorktreesDir } from '../shared/run-record.js';
 import { ignoreWorktrees } from '../storage.js';
 import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../worktrees-choice.js';
@@ -254,7 +254,14 @@ function judgeRunFolder(
 export function choosePlace(run: string, lang: string, ports: TeamPorts, request: PlaceRequest): { dir: string; mount: string; copyIgnored?: true } {
   const texts = textsFor(lang).place;
   const old = { folder: worktreesDir(run, ports.env), choice: undefined, copyIgnored: undefined };
-  const { folder: named, choice, copyIgnored } = request.oldRecord ? old : namedRunFolder(run, request.cwd, request.repo, ports.env);
+  const found = request.oldRecord ? old : namedRunFolder(run, request.cwd, request.repo, ports.env);
+  const { choice, copyIgnored } = found;
+  // With no choice made: in the project, or in ~/rein with why (section 10).
+  const unchosen =
+    request.oldRecord || choice !== undefined
+      ? undefined
+      : defaultRunFolder({ run, cwd: request.cwd, repo: request.repo, members: request.members, env: ports.env, git: ports.git, texts, machine: ports.machine, claude: request.claude });
+  const named = unchosen?.folder ?? found.folder;
   // The disk of a chosen folder may be away: nothing is made on what is under its mount point.
   if (typeof choice === 'object' && !isMounted(choice.mount, ports.deviceOf)) throw new WorktreeError(texts.unmounted(plain(named), plain(choice.mount)));
   const inRepo = choice === 'repo' ? repoPlaceRefusal(request.repo, texts) : undefined;
@@ -269,7 +276,8 @@ export function choosePlace(run: string, lang: string, ports: TeamPorts, request
   if ('unreadable' in disk) throw new WorktreeError(texts.unreadable(plain(folder), disk.unreadable));
   if ('unwritable' in disk) throw new WorktreeError(texts.unwritable(plain(folder)));
   const older = request.oldRecord ? [texts.oldPlace] : [];
-  warnOnce(ports, [...judged.warnings, ...older]);
+  const moved = unchosen?.why === undefined ? [] : [texts.goesTo(plain(dirname(folder)), unchosen.why)];
+  warnOnce(ports, [...moved, ...judged.warnings, ...older]);
   return { dir: folder, mount: disk.mount, ...(copyIgnored ? { copyIgnored: true } : {}) };
 }
 

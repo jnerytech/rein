@@ -24,7 +24,6 @@ import { textsFor } from '../src/menu-texts.js';
 import { loadContext, projectKey } from '../src/context.js';
 import { openSessionProject } from '../src/interactive.js';
 import { home, reinConfigDir } from '../src/locations.js';
-import { runFolderName } from '../src/team/registry.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
 import { personaText } from './fakes/persona-file.js';
@@ -1946,7 +1945,7 @@ describe('rein project store', () => {
       `Saved teams of yours (${join(reinConfigDir(env), 'teams')}): mine.`,
       `  external: context and ADRs: 2 in ${join(keyDir, 'personas', 'en')}, 2 in ${join(keyDir, 'adr')}`,
       `  repo: context and ADRs: 1 in ${join('.rein', 'personas', 'en')}, 0 in ${join('.rein', 'adr')}`,
-      `Worktrees of new teams: ${join(home(), 'rein', runFolderName(dirname(repoDir)), 'worktrees')} (the default).`,
+      `Worktrees of new teams: ${join(repoDir, 'worktrees')} (the default).`,
     ]);
   });
 

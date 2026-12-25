@@ -3,7 +3,7 @@
  * chooses a place and again before a worktree is made. None of it is for native Windows, where teams do not run.
  */
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, posix, resolve, sep } from 'node:path';
+import { delimiter, dirname, join, posix, resolve, sep } from 'node:path';
 import { isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { home, physical, realRoot, reinConfigDir, reinStateDir, sameFolder } from '../locations.js';
@@ -159,6 +159,8 @@ export function judgePlace(question: PlaceQuestion): Judgement {
   if (unmatched(folder)) judged.unfit.push(texts.unmatched(plain(folder)));
   const long = cwds.find((cwd) => cwd.length > MAX_CWD);
   if (long !== undefined) judged.unfit.push(texts.tooLong(plain(long), MAX_CWD));
+  // git reads GIT_CEILING_DIRECTORIES, which keeps a member's git below its run's folder, as a list (section 10).
+  if (folder.includes(delimiter)) judged.unfit.push(texts.listed(plain(folder), delimiter));
 
   const at = existing(folder);
   const common = commonDir(git, at);

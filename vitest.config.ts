@@ -20,8 +20,9 @@ process.on('exit', () => {
 
 export default defineConfig({
   test: {
-    // mods/ holds Claude Code mods; their tests run under `claude plugin test`, not vitest.
-    exclude: [...configDefaults.exclude, 'mods/**'],
+    // mods/ holds Claude Code mods; their tests run under `claude plugin test`, not vitest. .rein/ holds the worktrees
+    // of a team, copies of these tests among them.
+    exclude: [...configDefaults.exclude, 'mods/**', '.rein/**'],
     // Windows takes the user's folder from USERPROFILE, the other systems from HOME.
     env: { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: join(home, '.config') },
     globalSetup: ['./tests/global-setup.ts'],

@@ -70,12 +70,14 @@ export function saveAllProjectsChoice(env: NodeJS.ProcessEnv, choice: ChosenFold
 }
 
 /**
- * The folder of the worktrees of `run`, in the chosen place, or with no choice in `~/rein/<project>/worktrees`
- * (section 9.1); `repo` is the project's main checkout.
+ * The folder of the worktrees of `run`, in the chosen place; with no choice, the one in `~/rein/<project>/worktrees`, where
+ * `defaultRunFolder` sends what cannot be inside its project
+ * (sections 9.1 and 10); `repo` is the project's main checkout.
  */
 export function chosenRunFolder(choice: WorktreesChoice | undefined, source: ChoiceSource, run: string, repo: string): string {
   if (choice === 'repo') return join(repo, '.rein', 'worktrees', run);
-  // A folder for one project holds its runs. One for all projects, the default included, has a folder for each, named as its run ids are.
+  // A folder for one project holds its runs. One for all projects has a folder for each, named as its run ids are; so has
+  // ~/rein, where a run with no choice goes when it cannot be inside its project.
   if (choice && source !== 'all') return join(choice.dir, run);
   return join(choice?.dir ?? join(home(), 'rein'), runFolderName(repo), 'worktrees', run);
 }

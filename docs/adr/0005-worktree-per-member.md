@@ -2,7 +2,7 @@
 id: "0005"
 title: "A git worktree per member, cleaned up by rein"
 status: accepted
-implementation: partial
+implementation: done
 date: 2026-12-11
 related: ["0001", "0002", "0003", "0004", "0006", "0007"]
 supersedes: []
@@ -720,7 +720,7 @@ Step 1 is a release of its own. Steps 2 to 6 ship together.
 
 **Decided by the user on 2026-12-25, knowing the costs:** with no choice made, a team's worktrees go in the
 project's `.rein/worktrees/<run>/<member>`. Whoever starts a team in a new project finds them there with nothing
-to configure. Not built yet.
+to configure.
 
 **The reason for the old default, kept for the record:** on 2026-12-22 the user wanted the folder outside the
 repository and easy to find, `~/rein/<project>/worktrees`. Outside, no tool of the main checkout reads the copies
@@ -728,8 +728,9 @@ and no `git clean` reaches them. The user now prefers one place per project over
 
 1. **`~/rein/<project>/worktrees` becomes the second place.** A start without a choice uses it, and says why in one
    line, when the inside place cannot be used: `external` storage, a link in the way, a `.gitignore` that lets
-   files through, a rule of 9.6, or a project on a Windows drive seen from WSL (ignored files would not be copied
-   there). Falling back keeps a start without configuration working; both places are rein's own, so a repository
+   files through, a rule of 9.6, a `:` in the path (git reads the
+   limit of point 4 as a list; `;` on native Windows), or a project on a Windows drive seen from WSL (ignored files
+   would not be copied there). Falling back keeps a start without configuration working; both places are rein's own, so a repository
    that causes the fallback does not choose a path.
 2. **A choice never falls back.** `repo` now means "inside, or refuse"; it also puts one project inside when a folder
    is chosen for all. `default` still removes the choice. The old place needs no word of its own:

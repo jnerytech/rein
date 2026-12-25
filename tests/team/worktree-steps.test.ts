@@ -17,6 +17,7 @@ import { worktreesDir } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { stubHome } from '../fakes/machine.js';
+import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV, git, sh, worktrees } from '../fakes/repo.js';
@@ -57,6 +58,8 @@ function fixture(): Fixture {
   sh(repo, 'add', '.');
   sh(repo, 'commit', '-q', '-m', 'ignore files');
   const env: NodeJS.ProcessEnv = { ...GIT_ENV, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
+  // These cases are about a place outside the project, which the user chose here; inside it is the default (ADR 0005, section 10).
+  saveAllProjectsChoice(env, { dir: join(base, 'rein'), mount: '/' });
   const ports = fakePorts(NOW, env);
   ports.git = realGit(env);
   return { base, repo, env, ports };
@@ -64,7 +67,7 @@ function fixture(): Fixture {
 
 const start = (f: Fixture, def: TeamDef, cwd = f.repo) => startTeam(def, 'team', catalog, { cwd }, f.ports);
 const theRun = (f: Fixture) => f.ports.runs.list()[0]!;
-/** Where the worktrees of a run go without a choice: `~/rein/repo/worktrees/<run>`. */
+/** Where the worktrees of a run go with the fixture's choice: `~/rein/repo/worktrees/<run>`. */
 const runFolder = (f: Fixture, run: string) => join(f.base, 'rein', 'repo', 'worktrees', run);
 const memberOf = (f: Fixture, name: string) => theRun(f).members.find((m) => m.name === name)!;
 const startedIn = (f: Fixture) => Object.fromEntries(f.ports.host.starts.map((s) => [s.id.replace(/^rein-.*-(?=[a-z]+-\d+$)/, ''), s.spec.cwd]));
@@ -534,6 +537,7 @@ describe('worktree safety (SP-10)', () => {
     mkdirSync(join(real, '.claude'), { recursive: true });
     symlinkSync(real, join(f.base, 'link-home'), 'junction');
     stubHome(join(f.base, 'link-home'));
+    saveAllProjectsChoice(f.env, { dir: join(f.base, 'link-home', 'rein'), mount: '/' });
     start(f, teamFromPersonas(['developer']));
     const dev = memberOf(f, 'developer-01');
     expect(dev.worktree!.root.startsWith(realpathSync(real))).toBe(true);
