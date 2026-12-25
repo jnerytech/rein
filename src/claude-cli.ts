@@ -29,7 +29,8 @@ export function claudeSupports(bin: string, flag: string): boolean | undefined {
   }
   const help = helps.get(bin);
   if (help === undefined) return undefined;
-  return new RegExp(`(^|\\s)${flag.replaceAll('-', '\\-')}(\\s|=|$)`, 'm').test(help);
+  const literal = flag.replaceAll('-', String.raw`\-`);
+  return new RegExp(String.raw`(^|\s)${literal}(\s|=|$)`, 'm').test(help);
 }
 
 /** The version `claude --version` at `bin` prints (`2.1.349 (Claude Code)` gives `2.1.349`); undefined when it does not run or prints none. */

@@ -138,8 +138,8 @@ export function parsePersonaFile(text: string): ParsedPersona {
   if (!match) return { description: '', body: text.trim(), invalid: [] };
   const [, header = '', body = ''] = match;
   const field = (key: string): string | undefined => {
-    const line = header.split(/\r?\n/).find((l) => new RegExp(`^${key}\\s*:`).test(l));
-    return line?.replace(new RegExp(`^${key}\\s*:\\s*`), '').replace(/^["']|["']$/g, '').trim();
+    const line = header.split(/\r?\n/).find((l) => new RegExp(String.raw`^${key}\s*:`).test(l));
+    return line?.replace(new RegExp(String.raw`^${key}\s*:\s*`), '').replace(/^["']|["']$/g, '').trim();
   };
   const parsed: ParsedPersona = { description: field('description') ?? '', body: body.trim(), invalid: [] };
   const name = field('name');
@@ -351,7 +351,7 @@ export function loadPersonas(
   if (privateDir) addVariants(catalog, refused, unreadable, privateDir, 'private', builtinNames);
   if (projectDir) addVariants(catalog, refused, unreadable, projectDir, 'project', builtinNames);
   // A file or folder name is chosen by whoever wrote the layer, a repository included: no control character reaches the terminal.
-  const printable = refused.map((line) => line.replace(/[\u0000-\u001f\u007f-\u009f]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`));
+  const printable = refused.map((line) => line.replace(/[\u0000-\u001f\u007f-\u009f]/g, (char) => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`));
   return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable, unreadable: unreadable.length });
 }
 
