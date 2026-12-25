@@ -7,6 +7,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { requireCanStart } from '../../src/team/start-checks.js';
 import { realGit } from '../../src/team/worktree.js';
 import { stubHome } from '../fakes/machine.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -145,5 +146,19 @@ describe('refresh', () => {
     f.ports.host.starts.length = 0;
     expect(() => refreshMembers(theRun(f), [first!.name, second!.name], {}, catalog, f.ports)).toThrow(/runs on another program/);
     expect(f.ports.host.starts).toHaveLength(1);
+  });
+});
+
+describe('when there is more than one problem', () => {
+  it('tells them in one order: the program, the worktree, the host, the trust', () => {
+    const f = started();
+    for (const problem of Object.values(PROBLEMS)) problem.make(f);
+    const check = () => requireCanStart(theRun(f), theRun(f).members, f.ports);
+    expect(check).toThrow(PROBLEMS['a member on another program']!.says);
+    f.ports.runs.update(theRun(f).run, (run) => void delete run.members[0]!.program);
+    expect(check).toThrow(PROBLEMS['a worktree whose disk is not there']!.says);
+    expect(() => requireCanStart(theRun(f), theRun(f).members, f.ports, ['places'])).toThrow(PROBLEMS['no host']!.says);
+    expect(() => requireCanStart(theRun(f), theRun(f).members, f.ports, ['places', 'host'])).toThrow(PROBLEMS['a folder Claude Code has not trusted']!.says);
+    expect(() => requireCanStart(theRun(f), [], f.ports)).not.toThrow();
   });
 });

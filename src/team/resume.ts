@@ -23,7 +23,7 @@ import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
 import { launchLead, printMembers, warnNoHost } from './start.js';
-import { requireTrustedMembers } from './start-checks.js';
+import { requireCanStart } from './start-checks.js';
 import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 
@@ -313,11 +313,9 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   }
 
   // Before the record changes or a session starts: the members to bring back, and those a new tier restarts (ADR 0005, section 9.4).
-  requirePlaces(run, [...revive.map((p) => p.member), ...(retuned?.members ?? [])], ports);
-  if (revive.length) {
-    ports.host.check?.();
-    requireTrustedMembers(run, revive.map((p) => p.member), ports);
-  } else warnNoHost(run, ports);
+  requirePlaces(run, retuned?.members ?? [], ports);
+  requireCanStart(run, revive.map((p) => p.member), ports);
+  if (!revive.length) warnNoHost(run, ports);
   // The project's files are asked about first, and only then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
   const writes = Object.keys(moved).length > 0 || newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined || adoption !== undefined;
   if (writes) {
