@@ -99,7 +99,7 @@ function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room
   if (!sender) return { why: 'the sender is not a member on another program' }
   // Of a removed member, only what waited as it was removed goes in. The removal takes the rest and tells the lead.
   if (!maySend(sender, mail.id)) return 'wait'
-  const tag = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+  const tag = crypto.randomUUID().replaceAll('-', '').slice(0, 12)
   return limited(sender.name, () => frameForClaude(sender.name, programName(sender.program), mail.text, tag))
 }
 
@@ -128,7 +128,7 @@ async function readMail($: EngineInterface, path: string, id: string): Promise<M
   return parseMail(await $.fs.read(path), id)
 }
 
-const newId = (now: number): string => mailId(now, crypto.randomUUID().replace(/-/g, '').slice(0, 12))
+const newId = (now: number): string => mailId(now, crypto.randomUUID().replaceAll('-', '').slice(0, 12))
 
 /** Writes the report owed for `mail`, whole before it can be taken. */
 async function report($: EngineInterface, root: string, run: TeamRun, receiver: string, mail: Mail, reason: 'refused' | 'unknown'): Promise<void> {

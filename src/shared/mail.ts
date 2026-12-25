@@ -151,7 +151,7 @@ export function parseResult(json: string): MailResult | undefined {
   const raw = object(json);
   if (raw?.status === 'delivered') return { status: 'delivered' };
   if (raw?.status !== 'not-delivered') return undefined;
-  return { status: 'not-delivered', reason: clean(String(raw.reason ?? '')).replace(/\n/g, ' ').slice(0, 200) };
+  return { status: 'not-delivered', reason: clean(String(raw.reason ?? '')).replaceAll('\n', ' ').slice(0, 200) };
 }
 
 function tagged(head: string, text: string, tag: string): string {
