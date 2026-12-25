@@ -175,8 +175,7 @@ describe('docs in two languages', () => {
         expect(broken).toEqual([]);
       });
 
-      it('lists its sections at the top, when it has a list', () => {
-        if (!text.includes(TOC_TITLES[lang])) return;
+      it.skipIf(!text.includes(TOC_TITLES[lang]))('lists its sections at the top, when it has a list', () => {
         const list = text.split(`${TOC_TITLES[lang]}\n`)[1]!.trimStart().split('\n\n')[0]!;
         const listed = [...list.matchAll(/^- \[.*?\]\(#(.+?)\)$/gm)].map((m) => m[1]);
         const sections = headings(text)
