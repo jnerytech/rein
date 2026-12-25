@@ -88,7 +88,7 @@ In this order:
 
 - **`.rein/` hidden (the default):** facts, archive and index stay on this machine. Everything else works the same.
 - **`.rein/` seen by git:** `.rein/memory/.gitignore` lets in only the four entries marked above. The inbox, the notes of sessions and `MEMORY.md` stay out in both cases; preferences are not in the project at all.
-- **rein writes `.rein/memory/.gitignore` again before each write in the folder,** as today, also with the installation off. Without it, a shown `.rein/` would let the inbox into git. The file of today hides everything, so rein replaces it, when it is its own.
+- **rein writes `.rein/memory/.gitignore` again before each write in the folder,** as today, also with the installation off. Without it, a shown `.rein/` would let the inbox into git. The file of today hides everything, so rein replaces it, when it is its own. **This comes with a change of `keepsOut` (`src/storage.ts`), in the same commit of step 3:** today it takes any `.gitignore` with a `!` line for one that lets the notes out, and rein then stops loading them. It accepts rein's new file by its exact text, and no other with such a line.
 - **When the user shows `.rein/`,** rein runs both checks over `facts/` and `archive/` and names the files that match: a personal line may have been accepted because the folder was hidden.
 - `trackedReinFiles` needs no exception, as committed facts are then part of a `.rein/` that the project tracks.
 - When the choice changes, nothing moves. The checks for keys and personal data run in both cases, since a hidden folder may be shown later.
@@ -193,7 +193,9 @@ If git already tracks `settings.local.json`, rein leaves it alone, and names the
 
 - With rein installed, the script hands over to it. It finds `rein` in the `PATH`, skipping entries that are not absolute, follows its links to the installed package, refuses one inside the project or whose `package.json` has another name, and runs its `dist/hooks/memory-start.js` with `node`. **It never calls `rein memory …`:** a rein without that command passes the words on to `claude`, and would open one inside the other. When it finds `rein` but not that file (an older rein, or an installer that keeps it elsewhere), it prints nothing.
 - It is written by hand as `.mjs` in `mods/rein-memory`, not compiled, so its bytes change only when somebody changes it.
-- For the same reason the skill `memory-review` first looks at `rein --version`.
+- What that file prints on its standard output goes to the session's context. Its exit code is ignored, and it has 20 seconds.
+- For the same reason the skill `memory-review` first looks for `rein memory` in `rein --help`.
+- A `claude` opened in a sub-folder does not read the settings of the project's root, so the index does not load there (measured by developer-03). It is a limit of Claude Code, and the docs say it.
 - Without rein it prints `INDEX.md` as information, with the frame and the limit of rein's hook, and does nothing else. In a session that rein opened with a persona or in a team it prints nothing (`REIN_SOLO_PERSONA`, `REIN_TEAM_RUN`), so nothing loads twice. `rein --plain` is like `claude`: there it prints.
 - It is started as `node` with arguments and no shell. A machine without Node shows a hook error and goes on; the docs say so.
 - No import of the index in `CLAUDE.md`: there Claude would read it as instructions. No agent file: the reviewer is not a subagent. Without rein, `remember` says that it recorded nothing.
