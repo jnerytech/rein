@@ -9,6 +9,7 @@
 - [Sharing `.rein/` through git](#sharing-rein-through-git)
 - [Choosing the mode](#choosing-the-mode)
 - [Git and `.rein/`](#git-and-rein)
+- [Research reports](#research-reports)
 - [Specs in git](#specs-in-git)
 - [One board per team, or per project](#one-board-per-team-or-per-project)
 - [Context in `repo` mode](#context-in-repo-mode)
@@ -26,6 +27,7 @@ files outside the repository (`external`):
 | A team's task board | `.rein/runs/<run>/board.md` | `~/.local/state/rein/teams/<run>/board.md` |
 | The [project's board](#one-board-per-team-or-per-project), when its teams share one | `.rein/board/board.md` | `~/.config/rein/projects/<key>/board/board.md` |
 | The project's short specs, shared by its teams | `.rein/specs/` | `~/.config/rein/projects/<key>/specs/` |
+| The [researcher's reports](#research-reports), shared by its teams and sessions | `.rein/research/` | `~/.config/rein/projects/<key>/research/` |
 | The [team notes](team-notes.md), shared by its teams | `.rein/memory/` | `~/.config/rein/projects/<key>/memory/` |
 | The boards of [pruned runs](team-lifecycle.md#deleting-old-runs) | `.rein/boards/<run>.md` | `~/.config/rein/projects/<key>/boards/<run>.md` |
 | Your [saved teams](teams.md#where-teams-are-stored), in a git project | `.rein/teams/` | `~/.config/rein/teams/` |
@@ -71,10 +73,10 @@ file or key means `repo` in git and `external` outside it.
   the one you pick. When the only ignore rule is on this machine, it says so and offers to write
   `.rein/.gitignore`. It is not shown outside a project.
 
-Switching moves the context, the ADRs, the specs, the team notes, the archived boards and the project's board: it copies each file, checks the
+Switching moves the context, the ADRs, the specs, the team notes, the research reports, the archived boards and the project's board: it copies each file, checks the
 copy and only then deletes the original. It refuses and moves nothing when a file is already at the
 destination (merging two files is a hand edit), and while another team of the project is running (`rein team
-stop <run>` first). The lead may ask for a switch from inside its own team: the specs, the team notes and the project's board
+stop <run>` first). The lead may ask for a switch from inside its own team: the specs, the team notes, the research reports and the project's board
 then stay until you run the command again with the team stopped. A team started before a switch keeps its own
 board where it was until you resume it: `rein team resume` then shows where its board and specs would go in `.rein/` (the same places a new team gets),
 and asks. On yes it copies what is there (never over a file already at the new place, which stays as it is, and it deletes nothing), checks the copies and records the new paths. On no, or with no
@@ -88,10 +90,19 @@ can commit a link that points at a private file.
 While ignored, the whole `.rein/` is left out, including saved teams, personas and templates. A
 file that git already tracks stays tracked: `--gitignore` lists them and tells you to run
 `git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and
-`.rein/boards/`, the project's board in `.rein/board/`, the team notes in `.rein/memory/` and the specs in `.rein/specs/`
+`.rein/boards/`, the project's board in `.rein/board/`, the team notes in `.rein/memory/`, the research reports in `.rein/research/` and the specs in `.rein/specs/`
 ([unless you track them](#specs-in-git)) have their own `.gitignore`: git leaves them out, tracked
 `.rein/` or not. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
 folders and says so.
+
+## Research reports
+
+The [researcher](personas.md) writes each report in the project's research folder, as `YYYY-MM-DD-<subject>.md`:
+the question, the short answer, the findings with their sources and dates, and what was not verified. It is the
+one file the persona writes. rein makes the folder and its `.gitignore` when a session opens with the researcher,
+and tells a team's lead and members where it is. git never sees it, and `rein project store` says where it is and
+how many files it holds. Files a repository committed there stay where they are when you switch modes. An
+opencode member cannot write there, so it gives its report in its message.
 
 ## Specs in git
 
@@ -131,7 +142,7 @@ review the files before you commit them.
 ## Before `git clean`
 
 Do not run `git clean -x` in the main checkout while you use `.rein/`: it deletes the ignored context,
-ADRs, boards, team notes and specs there, and with `-ff` the [worktrees in `.rein/worktrees/`](worktrees.md#choosing-where-worktrees-go),
+ADRs, boards, team notes, research reports and specs there, and with `-ff` the [worktrees in `.rein/worktrees/`](worktrees.md#choosing-where-worktrees-go),
 with the work in them. `rein team prune` deletes a run's folder in `.rein/runs/` with the run; specs and
 archived boards stay.
 
@@ -150,6 +161,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Saved teams of the project | `rein team ... --save --project` | `.rein/teams/` | No |
 | ADRs of the architect | the architect persona | `.rein/adr/` (`repo` mode) | No |
 | [Team notes](team-notes.md) and their index | `write_note`, `rein note` | `.rein/memory/`, with its own `.gitignore` (`repo` mode) | No |
+| [Research reports](#research-reports) | a researcher session | `.rein/research/`, with its own `.gitignore` (`repo` mode) | No |
 | Specs, project board, archived boards | a team's lead, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: each also has a `.gitignore` of its own | No |
 | A run's task board | `rein team` | `.rein/runs/<run>/` (`repo` mode), with its own `.gitignore` | No |
 | Board and spec templates | you | `.rein/templates/` in both modes | No |

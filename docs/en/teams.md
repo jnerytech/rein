@@ -178,6 +178,7 @@ The lead plans, delegates, follows up, talks to you and decides. The work goes t
 | Integration: commit, push, release | devops, with the lead's approval |
 | The task board | the pm, in `.rein/runs/<run>/board.md` (the default in a git project), or in `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`) when the project [keeps its files outside the repository](project-files.md#where-rein-keeps-project-files). A project may [share one board](project-files.md#one-board-per-team-or-per-project) across its teams. In a small team, the lead keeps it in its conversation |
 | Short specs | the pm, one per item of work, in `SP-NN-<slug>.md` in the project's [specs folder](project-files.md#where-rein-keeps-project-files), numbered across its teams; pruning a run keeps them. When git [tracks the specs](project-files.md#specs-in-git), the pm commits each one |
+| Research reports | the researcher, in the project's [research folder](project-files.md#research-reports); its message to the lead carries the short answer and the file's path |
 
 The board and the short specs start from two templates, so every run looks the same. When a team starts,
 rein writes `board.md` from the board template: a header with the date, the flow and the done checks, a
@@ -534,6 +535,7 @@ tracked in your state folder:
 | Running team | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | A team's task board | `.rein/runs/<run>/` (the default in a git project), or `~/.local/state/rein/teams/<run>/` when the project [keeps its files outside the repository](project-files.md#where-rein-keeps-project-files) |
 | A project's short specs | `.rein/specs/` ([in git if you choose](project-files.md#specs-in-git)), or `~/.config/rein/projects/<key>/specs/` when it keeps its files outside |
+| A project's [research reports](project-files.md#research-reports) | `.rein/research/`, or `~/.config/rein/projects/<key>/research/` when it keeps its files outside |
 | A project's [team notes](team-notes.md) | `.rein/memory/`, or `~/.config/rein/projects/<key>/memory/` when it keeps its files outside |
 | The members' worktrees | `~/rein/<project>/worktrees/<run>/`, or [the place you choose](worktrees.md#choosing-where-worktrees-go) |
 | Each session's compaction window and [context](project-context.md#project-context), for `status` and the hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |

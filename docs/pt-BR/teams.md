@@ -178,6 +178,7 @@ A líder planeja, delega, acompanha, conversa com você e decide. O trabalho vai
 | Integração: commit, push, release | devops, com a aprovação da líder |
 | O board de tarefas | o pm, em `.rein/runs/<run>/board.md` (o padrão num projeto git), ou em `~/.local/state/rein/teams/<run>/board.md` (`$XDG_STATE_HOME`) quando o projeto [guarda os arquivos fora do repositório](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto). Um projeto pode [compartilhar um board](project-files.md#um-board-por-equipe-ou-por-projeto) entre as suas equipes. Numa equipe pequena, a líder o mantém na própria conversa |
 | Specs curtas | o pm, uma por item de trabalho, em `SP-NN-<slug>.md` na [pasta de specs](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) do projeto, numeradas entre as suas equipes; apagar uma run as mantém. Quando o git [versiona as specs](project-files.md#specs-no-git), o pm faz o commit de cada uma |
+| Relatórios de pesquisa | o pesquisador, na [pasta de pesquisa](project-files.md#relatórios-de-pesquisa) do projeto; a mensagem dele à líder leva a resposta curta e o caminho do arquivo |
 
 O board e as specs curtas partem de dois templates, para que toda run tenha a mesma cara. Quando uma equipe inicia,
 o rein escreve o `board.md` a partir do template do board: um cabeçalho com a data, o fluxo e as verificações de pronto, uma
@@ -539,6 +540,7 @@ acompanhadas na sua pasta de estado:
 | Equipe em execução | `~/.local/state/rein/teams/<run>.json` (`$XDG_STATE_HOME`) |
 | O board de tarefas de uma equipe | `.rein/runs/<run>/` (o padrão num projeto git), ou `~/.local/state/rein/teams/<run>/` quando o projeto [guarda os arquivos fora do repositório](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
 | As specs curtas de um projeto | `.rein/specs/` ([no git, se você escolher](project-files.md#specs-no-git)), ou `~/.config/rein/projects/<key>/specs/` quando ele guarda os arquivos fora |
+| Os [relatórios de pesquisa](project-files.md#relatórios-de-pesquisa) de um projeto | `.rein/research/`, ou `~/.config/rein/projects/<key>/research/` quando ele guarda os arquivos fora |
 | As [notas da equipe](team-notes.md) de um projeto | `.rein/memory/`, ou `~/.config/rein/projects/<key>/memory/` quando ele guarda os arquivos fora |
 | As worktrees dos membros | `~/rein/<project>/worktrees/<run>/`, ou [o lugar que você escolher](worktrees.md#escolhendo-onde-as-worktrees-ficam) |
 | A janela de compactação e o [contexto](project-context.md#contexto-do-projeto) de cada sessão, para o `status` e o hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
