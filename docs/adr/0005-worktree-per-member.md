@@ -2,7 +2,7 @@
 id: "0005"
 title: "A git worktree per member, cleaned up by rein"
 status: accepted
-implementation: done
+implementation: partial
 date: 2026-12-11
 related: ["0001", "0002", "0003", "0004", "0006", "0007"]
 supersedes: []
@@ -417,6 +417,9 @@ setup and one merge, which `--no-worktrees` avoids.
 
 ### 9. The place of the worktrees, and how the user changes it (2026-12-22, replaces D3)
 
+> **Amended by section 10 (2026-12-25):** the default place. The choices, the recorded folder, the checks
+> and the removal rules still hold.
+
 **Why.** The user wants to find the worktrees easily and to choose their place. Decided by the user: the
 default stays outside the repository, "something like rein/{project}/worktrees", and it is configurable.
 The rest was accepted by the lead on 2026-12-22, within that request; the user is told and may still change
@@ -712,6 +715,44 @@ Step 1 is a release of its own. Steps 2 to 6 ship together.
   project at a time and with its warning; a new choice counts from the next team.
 - **Decided (lead, 2026-12-22 and 2026-12-23):** ignored files are not copied to a place that cannot protect them,
   with the two exceptions of 9.6. No question is open.
+
+### 10. Inside the project by default (2026-12-25, replaces the default of 9.1)
+
+**Decided by the user on 2026-12-25, knowing the costs:** with no choice made, a team's worktrees go in the
+project's `.rein/worktrees/<run>/<member>`. Whoever starts a team in a new project finds them there with nothing
+to configure. Not built yet.
+
+**The reason for the old default, kept for the record:** on 2026-12-22 the user wanted the folder outside the
+repository and easy to find, `~/rein/<project>/worktrees`. Outside, no tool of the main checkout reads the copies
+and no `git clean` reaches them. The user now prefers one place per project over that protection.
+
+1. **`~/rein/<project>/worktrees` becomes the second place.** A start without a choice uses it, and says why in one
+   line, when the inside place cannot be used: `external` storage, a link in the way, a `.gitignore` that lets
+   files through, a rule of 9.6, or a project on a Windows drive seen from WSL (ignored files would not be copied
+   there). Falling back keeps a start without configuration working; both places are rein's own, so a repository
+   that causes the fallback does not choose a path.
+2. **A choice never falls back.** `repo` now means "inside, or refuse"; it also puts one project inside when a folder
+   is chosen for all. `default` still removes the choice. The old place needs no word of its own:
+   `--worktrees ~/rein --all-projects` gives exactly it.
+3. **Teams that exist keep their place** (9.3), and a saved choice still wins. rein recognises a run's folder in both
+   places, so a team in `~/rein` is swept, pruned and discarded as before.
+4. **Against the costs.** Probed on 2026-12-25 with git 2.43:
+   - A member's process gets `GIT_CEILING_DIRECTORIES` with the run's folder. A worktree that loses its `.git` file
+     then gives "not a git repository", instead of the main checkout. A healthy worktree is not affected.
+   - `git clean -fdx` keeps the worktrees but deletes `.rein/worktrees/.gitignore`, and git then shows them. rein
+     writes it again on resume and sweep. `git clean -ffdx` deletes the worktrees: the docs warn.
+   - vitest runs the tests of the copies; `tsc` with its default `include` does not read them. The docs give the lines
+     to exclude `.rein/` for vitest and ESLint, and say what `tsc` and Unity need.
+
+**Alternatives.** *Refuse instead of falling back:* a project in `external` mode could not start a team without
+configuration. *Keep the old default and only offer `repo`:* what 9.1 did; the user decided against it. *A new word for
+the old place:* one more word for what a folder already says.
+
+**Consequences.** Worktrees go with the project's folder when it is deleted or moved. Tools without an exclusion may
+read the copies. It is easy to undo, since each run records its place.
+
+**Plan.** (a) Both places recognised, the ceiling and the `.gitignore` written again. (b) The new default and its
+fallback. (c) Documentation in both languages, and this repository's `vitest.config.ts`.
 
 ## Alternatives considered
 
