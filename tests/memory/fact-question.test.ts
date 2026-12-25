@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { factsOf } from '../../src/memory/accepted.js';
 import { askFacts, type FactsAnswer } from '../../src/memory/fact-question.js';
+import type { Answer } from '../../src/memory/preferences.js';
+import { type MemoryIo, reviewPreferences } from '../../src/memory/start.js';
 import { memoryProject } from '../fakes/memory.js';
 import { sh } from '../fakes/repo.js';
 
@@ -133,6 +135,33 @@ describe('the question about the facts that wait', () => {
     p.put('facts', 'build', 'first');
     await p.run(undefined);
     expect(p.accepted()).toEqual(['build']);
+  });
+
+  it('goes back to asking when the user says so in `rein memory`, and only in their terminal', async () => {
+    const p = project();
+    p.put('facts', 'build', 'x');
+    await p.run('tell');
+    const memory = async (answer: Answer, interactive = true) => {
+      const asked: string[] = [];
+      const say = async (question: string) => (asked.push(question), answer);
+      const io: MemoryIo = { interactive, out: () => {}, ask: say, askFacts: say };
+      await reviewPreferences(p.root, p.env, TEXTS, io);
+      return asked;
+    };
+    expect(await memory('no')).toEqual([TEXTS.facts.stopTelling]);
+    expect(await memory('yes', false)).toEqual([]);
+    p.put('facts', 'build', 'changed');
+    await p.run(undefined);
+    expect(p.accepted()).toEqual(['build']);
+    p.put('facts', 'build', 'changed again');
+    // The one that waits is asked about in the same run, and no longer loads by itself.
+    const asked = await memory('yes');
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toContain('  build (changed): ');
+    p.put('facts', 'new', 'y');
+    await p.run(undefined);
+    expect(p.accepted()).toEqual(['build']);
+    expect(await memory('no')).not.toContain(TEXTS.facts.stopTelling);
   });
 
   it('accepts nothing by itself from inside a session, which could have changed the files', async () => {

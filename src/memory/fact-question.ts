@@ -47,6 +47,22 @@ function readAnswers(key: string, env: NodeJS.ProcessEnv): Answers {
   }
 }
 
+/**
+ * With "only tell me" on, offers in `rein memory` to ask again before what is new or changed loads. What loaded already
+ * stays accepted. True when the user cancelled.
+ */
+export async function offerAsking(cwd: string, env: NodeJS.ProcessEnv, io: Pick<AskFacts, 'texts' | 'say'> & { ask?: (question: string) => Promise<Answer> }): Promise<boolean> {
+  const { key } = lookupProject(cwd, env);
+  const { tell, ...rest } = readAnswers(key, env);
+  if (!tell || !io.ask) return false;
+  const answer = await io.ask(io.texts.facts.stopTelling);
+  if (answer === 'yes') {
+    writeJsonAtomic(answersFile(key, env), rest);
+    io.say(io.texts.facts.asking);
+  }
+  return answer === 'cancel';
+}
+
 /** Where a fact comes from, by git where it has it: the author a file names is only what the file says. */
 function origin(folder: string, fact: FactFile, texts: MenuTexts['memory']['facts']): string {
   const path = `${FACTS}/${fact.name}.md`;
