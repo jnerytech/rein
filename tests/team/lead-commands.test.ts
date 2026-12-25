@@ -45,6 +45,18 @@ describe('attach lead', () => {
     expect(f.ports.host.attached).toEqual([f.lead, f.lead]);
   });
 
+  it('says afterwards that the lead goes on, or how it ended', () => {
+    const f = fixture();
+    expect(attachMember(f.run(), 'lead', f.ports)).toBe(0);
+    expect(said(f.ports)).toContain('The lead goes on in tmux.');
+    f.ports.info.length = 0;
+    f.ports.host.screens.set(f.lead, ['Error: no such model']);
+    f.ports.host.attach = () => (f.ports.host.exit(f.lead), 0);
+    expect(attachMember(f.run(), 'lead', f.ports)).toBe(1);
+    expect(said(f.ports)).toContain('Error: no such model');
+    expect(said(f.ports)).toContain(`rein team resume ${f.id}`);
+  });
+
   it('says where a lead without a tmux session is, or how to start it again', () => {
     const f = fixture({ hosted: false });
     expect(() => attachMember(f.run(), 'lead', f.ports)).toThrow(`rein team resume ${f.id}`);

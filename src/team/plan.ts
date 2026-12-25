@@ -270,11 +270,17 @@ function closingNotice(run: string, lang: string, ports: TeamPorts): void {
 
 /**
  * Opens the lead's session in this terminal and waits; then says that the lead goes on, or how it ended: with its last
- * lines when it failed, and the exit code it had (ADR 0027, section 3).
+ * lines when it failed (ADR 0027, section 3). Gives the exit code rein ends with.
  */
-function openLead({ run, hostId, lang }: { run: string; hostId: string; lang: string }, ports: TeamPorts): void {
+export function openLead({ run, hostId, lang }: { run: string; hostId: string; lang: string }, ports: TeamPorts): number {
   const texts = textsFor(lang);
-  const isUp = (): boolean => readLeadEnd(run, ports.env) === undefined && ports.host.probe(hostId) === 'running';
+  // The host says whether the lead runs. One that says how it ended exits right after and is waited for; a file beside
+  // a lead that keeps running is not its own (a member can write it).
+  const isUp = (): boolean => {
+    const runs = (): boolean => ports.host.probe(hostId) === 'running';
+    if (readLeadEnd(run, ports.env) !== undefined) for (let tries = 0; tries < 20 && runs(); tries++) ports.sleep(100);
+    return runs();
+  };
   // A lead that has ended sends nobody back any more: there is nothing to attach to.
   const attached = isUp() ? ports.host.attach(hostId) : undefined;
   if (attached !== undefined && isUp()) {
@@ -284,22 +290,20 @@ function openLead({ run, hostId, lang }: { run: string; hostId: string; lang: st
       line: attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened,
       commands: [[t.comeBack, `rein team attach lead --run ${run}`], [t.stop, `rein team stop ${run}`]],
     });
-    if (attached !== 0) process.exitCode = attached;
-    return;
+    return attached;
   }
   const record = recordOf(run, ports);
   const code = readLeadEnd(run, ports.env);
   // A stop ends the lead: nothing failed.
-  if (!record?.stoppedAt && code !== 0) {
+  const failed = !record?.stoppedAt && code !== 0;
+  if (failed) {
     ports.out.warn(`rein: ${code === undefined ? texts.leadTmux.endedUnknown : texts.leadTmux.endedWith(code)}`);
     for (const line of ports.host.lastLines?.(hostId) ?? []) ports.out.warn(`  ${line}`);
-    process.exitCode = code ?? 1;
   }
-  // The lead's process exits right after it sends its terminals back.
-  for (let tries = 0; tries < 20 && ports.host.probe(hostId) === 'running'; tries++) ports.sleep(100);
   ports.host.stopIfExited?.(hostId);
   // A first start in which `claude` never ran has forgotten the run: there is nothing to come back to.
   if (record) closingNotice(run, lang, ports);
+  return failed ? (code ?? 1) : 0;
 }
 
 /**
@@ -445,7 +449,8 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           undo();
           throw err;
         }
-        openLead(step, ports);
+        const code = openLead(step, ports);
+        if (code !== 0) process.exitCode = code;
         break;
       }
     }

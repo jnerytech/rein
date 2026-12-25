@@ -323,12 +323,36 @@ describe('the lead in tmux, as a step of the plan (ADR 0027, section 3)', () => 
     const start = t.ports.host.start.bind(t.ports.host);
     t.ports.host.start = (id, spec) => {
       const made = start(id, spec);
-      writeLeadEnd(t.run.run, { code: 1 }, NOW, t.ports.env);
+      ends(1)({ ports: t.ports, id, run: t.run.run });
       return made;
     };
     t.open();
     expect(t.ports.host.attached).toEqual([]);
     expect(process.exitCode).toBe(1);
+  });
+
+  it('a lead that has said it ended is waited for, though its pane still runs', () => {
+    const t = opened((lead) => (writeLeadEnd(lead.run, { code: 0 }, NOW, lead.ports.env), 0));
+    t.ports.sleep = () => t.ports.host.exit(t.id);
+    t.open();
+    expect(t.said()).not.toContain('goes on in tmux');
+    expect(t.ports.host.probe(t.id)).toBe('absent');
+  });
+
+  it('a file beside a lead that keeps running says nothing: it is opened, and said to go on', () => {
+    const t = opened();
+    const start = t.ports.host.start.bind(t.ports.host);
+    t.ports.host.start = (id, spec) => {
+      const made = start(id, spec);
+      writeLeadEnd(t.run.run, { code: 9 }, NOW, t.ports.env);
+      return made;
+    };
+    t.open();
+    expect(t.ports.host.attached).toEqual([t.id]);
+    expect(t.said()).toContain('goes on in tmux');
+    expect(t.ports.warnings).toEqual([]);
+    expect(t.ports.host.probe(t.id)).toBe('running');
+    expect(process.exitCode).toBeUndefined();
   });
 
   it('stopped meanwhile: says the team stopped, and nothing failed', () => {

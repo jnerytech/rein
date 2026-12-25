@@ -14,6 +14,7 @@ import { availableHost, programMemberRow } from './member-row.js';
 import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memberState, type LiveStates } from './run-state.js';
 import { isLeadSession, leadSessionId } from './lead-place.js';
 import { RUN_ENV } from './session-args.js';
+import { openLead } from './plan.js';
 import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { quotaStatus } from './quota.js';
 import { modelCallsLines } from './model-calls.js';
@@ -306,7 +307,8 @@ function attachLead(run: TeamRun, ports: TeamPorts): number {
   // A member can make a session of this name before rein does: attached to only when it runs the lead of this run.
   if (!isLeadSession(run.run, ports.host.startCommands?.(id) ?? [])) throw new UsageError(texts.notOurs(id));
   if (probe === 'exited') throw new UsageError(texts.ended(run.run));
-  return ports.host.attach(id);
+  // As after a start: the terminal says whether the lead goes on, or how it ended.
+  return openLead({ run: run.run, hostId: id, lang: run.options.lang }, ports);
 }
 
 export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts = realPorts()): number {

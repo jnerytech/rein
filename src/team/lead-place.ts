@@ -10,6 +10,16 @@ import { tmuxNameFor } from './registry.js';
 /** The tmux session of a run's lead: from the run alone, so the record does not change with where the lead runs. */
 export const leadSessionId = (run: string): string => tmuxNameFor(run, LEAD_NAME);
 
+/**
+ * Deny rules that keep a member from the lead's tmux session: they stop a mistake, not an agent that sets out to get
+ * around them (a pane number is enough). The name ends at `-lead`, as tmux takes the start of a name for it (ADR 0027,
+ * section 5).
+ */
+export function leadPaneSettings(run: string): object {
+  const command = `tmux *${tmuxNameFor(run, 'lead')}*`;
+  return { permissions: { deny: [`Bash(${command})`, `PowerShell(${command})`] } };
+}
+
 /** How the lead's session looks. Only fixed text of rein's: a record can hold what tmux would run. */
 export const leadView = (texts: MenuTexts): SessionView => ({ history: 50_000, mouse: true, status: texts.leadTmux.status });
 

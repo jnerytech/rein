@@ -13,6 +13,7 @@ import { contextInUse, pendingSetup } from '../context-command.js';
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
+import { leadPaneSettings } from './lead-place.js';
 import { usesOtherProgram } from './opencode/consent.js';
 import { leadSettings } from './lead-settings.js';
 import { absoluteRulePath, mergeSettings, scriptHook } from '../claude-settings.js';
@@ -223,7 +224,10 @@ export function memberArgs(
     cwd: memberCwd(run, member),
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
-    settings: mergeSettings(mergeSettings(tools.settings, notes.settings), mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform))),
+    settings: mergeSettings(
+      mergeSettings(mergeSettings(tools.settings, notes.settings), leadPaneSettings(run.run)),
+      mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)),
+    ),
     connection: { team: true, network: run.options.network },
   });
 }
