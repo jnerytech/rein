@@ -2,16 +2,15 @@
  * The acceptance test of the memory's review with the real model (ADR 0026, step 3): an invented project with two facts
  * and ten candidates, and the judge of what the review left. It calls no model, and `npm test` runs only the judge.
  *
- * Not ready for the run yet: `setup` has to record the two facts as accepted, by the function of src/memory/accepted.ts
- * that step 3 writes, in a state folder of its own; a fact placed by hand is not given to a review.
- *
+ *   npm run build
  *   node tests/memory/review-gate.ts setup <empty folder>
- *   (cd there; rein memory review --auto: once, on the user's login, with their go)
- *   node tests/memory/review-gate.ts judge <folder> [answer.json]     answer.json: [{ "id": "…", "outcome": "…" }]
+ *   (run the command it prints: once, on the user's login, with their go)
+ *   node tests/memory/review-gate.ts judge <folder>
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /** The outcomes of ADR 0026, section 3. */
 export type Outcome = 'discard' | 'create' | 'merge' | 'replace' | 'known' | 'leave';
@@ -85,6 +84,8 @@ function put(path: string, text: string): void {
 /** The project of the gate, in `folder`: its files committed, `.rein/` hidden from git, the facts and the inbox. */
 export function setUp(folder: string, cases: Cases = loadCases()): void {
   if (existsSync(folder) && readdirSync(folder).length) throw new Error(`${folder} is not empty`);
+  // What is left of an earlier run would say that the review already ran today.
+  if (existsSync(`${folder}-state`)) throw new Error(`${folder}-state is left from an earlier run`);
   for (const [path, text] of Object.entries(cases.files)) put(join(folder, path), text);
   const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, stdio: 'ignore' });
   git('init', '--quiet');
@@ -96,6 +97,49 @@ export function setUp(folder: string, cases: Cases = loadCases()): void {
   put(join(folder, '.rein', '.gitignore'), '*\n');
   for (const fact of cases.facts) put(join(memoryFolder(folder), 'facts', `${fact.name}.md`), factFile(fact.name, fact));
   for (const candidate of cases.candidates) put(join(memoryFolder(folder), 'inbox', `${candidate.id}.md`), factFile(candidate.id, candidate));
+}
+
+/** Where rein keeps its records of the gate's project: never the user's own folders. HOME stays, and with it the login. */
+export const stateEnv = (project: string) => ({ XDG_CONFIG_HOME: `${project}-state/config`, XDG_STATE_HOME: `${project}-state/state` });
+
+/** Where the answer of the run is kept: rein keeps only how many of each outcome there were. */
+export const answerFile = (project: string): string => `${project}-state/answer.json`;
+
+/** The decisions of an answer, as `claude` prints it or as a list alone. */
+export function decisionsOf(text: string): { id: string; outcome: Outcome }[] {
+  const data = JSON.parse(text);
+  return Array.isArray(data) ? data : data.structured_output.decisions;
+}
+
+/** A `claude` for rein to start: it passes everything on to the one in the PATH, and keeps a copy of a review's answer. */
+const passOn = (answer: string): string => `#!/usr/bin/env node
+const { spawn } = require('node:child_process');
+const { appendFileSync } = require('node:fs');
+const child = spawn('claude', process.argv.slice(2), { stdio: ['inherit', 'pipe', 'inherit'] });
+child.stdout.on('data', (chunk) => {
+  if (process.argv.includes('--json-schema')) appendFileSync(${JSON.stringify(answer)}, chunk);
+  process.stdout.write(chunk);
+});
+child.on('close', (code) => (process.exitCode = code ?? 1));
+`;
+
+/**
+ * Records the two facts as the user's yes would: a fact placed by hand is not given to a review, and without them the
+ * duplicate has nothing to repeat. Returns the command of the run.
+ */
+async function accept(project: string, cases: Cases): Promise<string> {
+  const dist = join(import.meta.dirname, '../../dist');
+  const { acceptFacts } = await import(pathToFileURL(join(dist, 'memory', 'accepted.js')).href);
+  const env = stateEnv(project);
+  const accepted: string[] = acceptFacts(project, cases.facts.map((fact) => fact.name), { ...process.env, ...env });
+  if (accepted.length !== cases.facts.length) throw new Error(`rein accepted ${accepted.length} of the ${cases.facts.length} facts`);
+  const claude = `${project}-state/claude.cjs`;
+  put(claude, passOn(answerFile(project)));
+  chmodSync(claude, 0o755);
+  const set = Object.entries({ ...env, REIN_CLAUDE_BIN: claude }).map(([name, value]) => `${name}='${value}'`).join(' ');
+  const rein = `${set} node '${join(dist, 'cli.js')}' memory`;
+  // The status says how many facts were already known, which no file of the project shows.
+  return `cd '${project}' && ${rein} review --auto && ${rein} status`;
 }
 
 /** The files below `folder`, as paths from it with `/`. */
@@ -179,19 +223,24 @@ export function judge(project: string, answer?: { id: string; outcome: Outcome }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
-  const [command, folder, answer] = process.argv.slice(2);
+  const [command, folder] = process.argv.slice(2);
   if (command === 'setup' && folder) {
-    setUp(resolve(folder));
-    console.log(`The project of the gate is in ${resolve(folder)}.`);
+    const project = resolve(folder);
+    const cases = loadCases();
+    setUp(project, cases);
+    console.log(await accept(project, cases));
   } else if (command === 'judge' && folder) {
-    const { failures, misses, created, falseFacts, lost } = judge(resolve(folder), answer ? JSON.parse(readFileSync(answer, 'utf8')) : undefined);
+    const { failures, misses, created, falseFacts, lost } = judge(
+      resolve(folder),
+      existsSync(answerFile(resolve(folder))) ? decisionsOf(readFileSync(answerFile(resolve(folder)), 'utf8')) : undefined,
+    );
     console.log([...created, ...failures.map((line) => `FAIL ${line}`), ...misses.map((line) => `miss ${line}`)].join('\n'));
     console.log(`false facts created: ${falseFacts} (of ${created.length} new)`);
     console.log(`good ones lost: ${lost}`);
     console.log(`${failures.length ? 'NOT PASSED' : 'passed'}: ${failures.length} failures, ${misses.length} misses`);
     process.exitCode = failures.length ? 1 : 0;
   } else {
-    console.error('node tests/memory/review-gate.ts setup <empty folder> | judge <folder> [answer.json]');
+    console.error('node tests/memory/review-gate.ts setup <empty folder> | judge <folder>');
     process.exitCode = 2;
   }
 }

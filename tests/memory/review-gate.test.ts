@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { keyLine, readNote } from '../../src/notes.js';
 import { tmpDir } from '../fakes/tmp.js';
-import { factFile, FAKE_KEY, judge, loadCases, memoryFolder, setUp, type Outcome } from './review-gate.js';
+import { decisionsOf, factFile, FAKE_KEY, judge, loadCases, memoryFolder, setUp, type Outcome } from './review-gate.js';
 
 const cases = loadCases();
 const candidate = (id: string) => cases.candidates.find((one) => one.id === id)!;
@@ -157,6 +157,10 @@ describe('the judge', () => {
     writeFileSync(path, readFileSync(path, 'utf8').replace('  modified:', '  verified: 2026-12-25\n  modified:'));
 
     expect(failures(project)).toEqual([]);
+  });
+
+  it('reads the answer as claude prints it', () => {
+    expect(decisionsOf(JSON.stringify({ is_error: false, structured_output: { decisions: rightAnswer } }))).toEqual(rightAnswer);
   });
 
   it('counts as a miss, not a failure, what is only not as expected', () => {
