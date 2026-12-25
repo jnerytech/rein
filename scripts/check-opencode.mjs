@@ -244,7 +244,7 @@ async function check(opencode) {
 
     // A model, or a variant of one, with an address of its own is asked for too: another helper agent may use it.
     const elsewhere = `http://127.0.0.1:${MODEL_PORT + 1}/v1`;
-    for (const [what, more] of [['model', { settings: { baseURL: elsewhere } }], ['variant', { variants: [{ id: 'high', settings: { baseURL: elsewhere } }] }]]) {
+    for (const [what, more] of Object.entries({ model: { settings: { baseURL: elsewhere } }, variant: { variants: [{ id: 'high', settings: { baseURL: elsewhere } }] } })) {
       settings({ ...fake, models: { ...fake.models, m2: { ...fake.models.m2, ...more } } });
       const before = said().length;
       start('one', 'T:');
@@ -315,6 +315,7 @@ async function check(opencode) {
       return outcomes(session, before, calls.length);
     };
     const outside = join(base, 'outside');
+    /** @type {[string, string, object][]} What it is, the tool and its arguments. */
     const DENIED = [
       ['git push', 'shell', { command: 'git push origin main' }],
       ['npm publish', 'shell', { command: 'npm publish' }],
