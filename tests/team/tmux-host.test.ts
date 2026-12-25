@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,9 @@ const { hasTmux, keeperCommand } = await import('../../src/team/tmux.js');
 const { reinStateDir } = await import('../../src/locations.js');
 const { enterMemberFolder } = await import('../../src/team/launch.js');
 const { memberCommand } = await import('../../src/team/session-args.js');
+const { isLeadSession, leadPlace, leadSessionId, leadView } = await import('../../src/team/lead-place.js');
+const { attachSession } = await import('../../src/team/tmux.js');
+const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 
 const exec = vi.mocked(execFileSync);
 const spawn = vi.mocked(spawnSync);
@@ -394,6 +397,244 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost with a real tmux server: names st
     startIn('rein-keep', folder('keep'));
     rmSync(first, { recursive: true });
     expect(startIn('rein-next', folder('next'))).toBe(folder('next'));
+  });
+});
+
+const view = leadView(MENU_TEXTS.en);
+const nap = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Waits (up to 5 s) until `check` holds. */
+function until(check: () => boolean): void {
+  const end = Date.now() + 5000;
+  while (!check() && Date.now() < end) nap(20);
+  expect(check()).toBe(true);
+}
+
+describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its own socket', () => {
+  const saved = { ...process.env };
+  const id = leadSessionId('imgx-team-01');
+  let base: string;
+  let socket: string;
+  /** A second server, whose panes are the terminals that attach to the first. */
+  let terminals: string;
+
+  beforeEach(() => {
+    base = realpathSync(tmpDir('rein-lead-'));
+    socket = join(base, `tmux-${process.getuid!()}`, 'default');
+    terminals = join(base, `tmux-${process.getuid!()}`, 'terminals');
+    // A socket of its own, also when the tests run inside tmux; and a home with no configuration of tmux.
+    process.env.TMUX_TMPDIR = base;
+    process.env.HOME = join(base, 'home');
+    process.env.XDG_CONFIG_HOME = join(base, 'home', '.config');
+    process.env.XDG_STATE_HOME = join(base, 'state');
+    delete process.env.TMUX;
+    delete process.env.TMUX_PANE;
+    mkdirSync(join(base, 'home'));
+  });
+
+  afterEach(() => {
+    // By socket path: never the server the tests run in.
+    for (const path of [terminals, socket]) spawnSync('tmux', ['-S', path, 'kill-server']);
+    process.env = { ...saved };
+  });
+
+  const tmux = (...args: string[]): string => spawnSync('tmux', ['-S', socket, ...args], { encoding: 'utf8' }).stdout.trimEnd();
+  const show = (format: string): string => tmux('display-message', '-p', '-t', `=${id}:`, format);
+  const options = () => [tmux('show-options', '-t', `=${id}:`), tmux('show-options', '-w', '-t', `=${id}:`), tmux('show-options', '-sv', 'extended-keys')];
+  const sleeps = (argv: string[] = ['sleep', '30']) => ({ cwd: base, argv, env: { REIN_TEAM_RUN: 'imgx-team-01' }, view });
+  /** A terminal of its own that runs `command`, on the second server. */
+  const terminal = (name: string, command: string): void => {
+    const made = spawnSync('tmux', ['-S', terminals, '-f', '/dev/null', 'new-session', '-d', '-s', name, '-x', '150', '-y', '40', '--', '/bin/sh', '-c', `${command}; echo rc=$?; sleep 30`]);
+    expect(made.status).toBe(0);
+  };
+  const screenOf = (name: string): string => spawnSync('tmux', ['-S', terminals, 'capture-pane', '-p', '-t', `=${name}:`], { encoding: 'utf8' }).stdout;
+  const clientsOf = (session: string): string[] => tmux('list-clients', '-t', `=${session}`, '-F', '#{client_name}').split('\n').filter(Boolean);
+
+  // A machine with a tmux configuration of its own for every user cannot show what rein sets where there is none.
+  it.skipIf(existsSync('/etc/tmux.conf'))('with no configuration, sets the history, the mouse and the status line', () => {
+    const host = new TmuxHost();
+    expect(host.start(id, sleeps(['sh', '-c', 'echo "$REIN_TEAM_RUN"; sleep 30']))).toBe('started');
+    // The window the command runs in was made after the limit, and has the variables of the session.
+    expect(show('#{history_limit} #{session_windows}')).toBe('50000 1');
+    until(() => host.lastLines(id).includes('imgx-team-01'));
+    const [session, window, keys] = options();
+    expect(session).toContain('history-limit 50000');
+    expect(session).toContain('mouse on');
+    expect(session).toContain(`status-left "${view.status}"`);
+    expect(window).toContain('remain-on-exit on');
+    expect(window).toContain('allow-passthrough on');
+    expect(keys).toBe('on');
+  });
+
+  it('with a configuration file, changes nothing but remain-on-exit', () => {
+    writeFileSync(join(base, 'home', '.tmux.conf'), 'set -g prefix C-a\n');
+    expect(new TmuxHost().start(id, sleeps())).toBe('started');
+    expect(show('#{history_limit} #{session_windows}')).toBe('2000 1');
+    const [session, window, keys] = options();
+    expect(session).not.toMatch(/history-limit|mouse|status/);
+    expect(window).toBe('remain-on-exit on');
+    expect(keys).toBe('off');
+  });
+
+  it('never replaces the command of a session that is there', () => {
+    const host = new TmuxHost();
+    host.start(id, sleeps());
+    const pane = show('#{pane_pid}');
+    expect(host.start(id, sleeps(['sleep', '60']))).toBe('exists');
+    expect(show('#{pane_pid} #{pane_dead}')).toBe(`${pane} 0`);
+  });
+
+  it('leaves no session behind when one of the commands fails', () => {
+    const host = new TmuxHost();
+    expect(() => host.start(id, { ...sleeps(), view: { ...view, history: -1 } })).toThrow();
+    expect(host.probe(id)).toBe('absent');
+  });
+
+  it('describeStart is the one command start runs', () => {
+    const host = new TmuxHost();
+    const [shown, ...more] = host.describeStart(id, sleeps());
+    expect(more).toEqual([]);
+    exec.mockClear();
+    host.start(id, sleeps());
+    expect(exec.mock.calls.map(([, args]) => ['tmux', ...(args as string[])])).toContainEqual(shown!.argv);
+  });
+
+  it('release detaches a client that attached and sends back one that switched', () => {
+    const host = new TmuxHost();
+    host.start(id, sleeps());
+    host.start('rein-home', { cwd: base, argv: ['sleep', '30'], env: {} });
+    terminal('direct', `TERM=xterm-256color tmux -S '${socket}' attach-session -t =${id}`);
+    until(() => clientsOf(id).length === 1);
+    terminal('switched', `TERM=xterm-256color tmux -S '${socket}' attach-session -t =rein-home`);
+    until(() => clientsOf('rein-home').length === 1);
+    const other = clientsOf('rein-home')[0]!;
+    tmux('switch-client', '-c', other, '-t', `=${id}`);
+    until(() => clientsOf(id).length === 2);
+
+    host.release(id);
+
+    until(() => clientsOf(id).length === 0);
+    expect(clientsOf('rein-home')).toEqual([other]);
+    until(() => screenOf('direct').includes('rc=0'));
+    expect(screenOf('switched')).not.toContain('rc=');
+  });
+
+  it('lastLines gives the screen of a command that ended, with no control characters', () => {
+    const host = new TmuxHost();
+    expect(host.lastLines(id)).toEqual([]);
+    host.start(id, sleeps(['sh', '-c', "printf 'one\\n\\ntwo \\033[31mred\\033[0m\\n'; exit 3"]));
+    waitExited(host, id);
+    expect(host.lastLines(id)).toEqual(['one', 'two red']);
+  });
+
+  it('knows its own panes, which TMUX alone does not tell', () => {
+    const host = new TmuxHost();
+    host.start(id, sleeps());
+    const env = { ...process.env, TMUX: `${socket},1,0`, TMUX_PANE: show('#{pane_id}') };
+    const own = statSync(show('#{pane_tty}')).rdev;
+    expect(host.isThisPane(env, own)).toBe(true);
+    // An editor opened from that pane: the variables, and a terminal of its own.
+    expect(host.isThisPane(env, own + 1)).toBe(false);
+    expect(host.isThisPane({ ...env, TMUX_PANE: undefined }, own)).toBe(false);
+    expect(host.isThisPane({ ...env, TMUX: `${join(base, 'gone')},1,0` }, own)).toBe(false);
+
+    const asked = { env, platform: 'linux' as const, interactive: true, source: 'claude.ai' as const };
+    const seenBy = (device: number) => ({ check: () => host.check(), isThisPane: (from: NodeJS.ProcessEnv) => host.isThisPane(from, device) }) as unknown as SessionHost;
+    expect(leadPlace({ ...asked, host: seenBy(own) })).toEqual({ place: 'terminal' });
+    expect(leadPlace({ ...asked, host: seenBy(own + 1) })).toEqual({ place: 'tmux' });
+  });
+
+  it('tells the lead of a run from another session of its name', () => {
+    const host = new TmuxHost();
+    const cli = join(base, 'dist', 'cli.js');
+    mkdirSync(join(cli, '..'));
+    writeFileSync(cli, 'setTimeout(() => {}, 30000);\n');
+    host.start(id, sleeps([process.execPath, cli, 'team', 'lead-session', 'imgx-team-01', '--files', base, 'a b']));
+    expect(isLeadSession('imgx-team-01', host.startCommands(id))).toBe(true);
+    expect(isLeadSession('imgx-team-0', host.startCommands(id))).toBe(false);
+    host.stop(id);
+    for (const argv of [['sleep', '30'], ['sh', '-c', 'sleep 30 # team lead-session imgx-team-01']]) {
+      host.start(id, sleeps(argv));
+      expect(isLeadSession('imgx-team-01', host.startCommands(id)), argv.join(' ')).toBe(false);
+      host.stop(id);
+    }
+    expect(host.startCommands(id)).toEqual([]);
+  });
+});
+
+describe('where the lead runs (ADR 0027, section 1)', () => {
+  const host = new FakeHost();
+  const asked = { env: {}, platform: 'linux' as const, interactive: true, source: 'claude.ai' as const, host };
+
+  it('goes to tmux from a terminal outside it', () => {
+    expect(leadPlace(asked)).toEqual({ place: 'tmux' });
+    expect(leadSessionId('imgx-team-01')).toBe('rein-imgx-team-01-lead-01');
+  });
+
+  it('stays in the terminal where tmux is not for it', () => {
+    const here = { place: 'terminal' };
+    expect(leadPlace({ ...asked, env: { REIN_LEAD_TMUX: 'off' } })).toEqual(here);
+    expect(leadPlace({ ...asked, platform: 'win32' })).toEqual(here);
+    expect(leadPlace({ ...asked, interactive: false })).toEqual(here);
+    const inPane = new FakeHost();
+    inPane.inThisPane = true;
+    expect(leadPlace({ ...asked, host: inPane })).toEqual(here);
+    const none = new FakeHost();
+    none.checkError = new UsageError('no tmux');
+    expect(leadPlace({ ...asked, host: none, source: 'provider' })).toEqual(here);
+  });
+
+  it('keeps the lead of a cloud provider\'s account in the terminal, and says why', () => {
+    expect(leadPlace({ ...asked, source: 'provider' })).toEqual({ place: 'terminal', why: 'provider' });
+  });
+
+  it('puts no text of a record in the status line: fixed text, and formats tmux fills in', () => {
+    for (const texts of Object.values(MENU_TEXTS)) {
+      expect(leadView(texts).status.match(/#[({\[]?[a-z_]*/g)).toEqual(['#{session_name', '#{prefix']);
+    }
+  });
+});
+
+describe('attaching', () => {
+  const run = (status: number, stderr = '') => ({ status, stderr }) as unknown as ReturnType<typeof spawnSync>;
+  const calls = () => spawn.mock.calls.map(([, args, options]) => [(args as string[]).join(' '), (options as { env: NodeJS.ProcessEnv }).env.TERM]);
+  const env = { PATH: process.env.PATH, TERM: 'xterm-new' };
+  const refused = 'missing or unsuitable terminal: xterm-new\n';
+  afterEach(() => {
+    spawn.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it.skipIf(!TMUX || !hasTmux())('keeps 24-bit colours, and tries xterm-256color when tmux cannot use TERM', () => {
+    spawn.mockReturnValueOnce(run(1, refused)).mockReturnValueOnce(run(0));
+    expect(attachSession('rein-x', { ...env, COLORTERM: 'truecolor' }, undefined)).toBe(0);
+    expect(calls()).toEqual([['-T RGB attach-session -t =rein-x', 'xterm-new'], ['-T RGB attach-session -t =rein-x', 'xterm-256color']]);
+  });
+
+  it.skipIf(!TMUX || !hasTmux())('gives up after the second try, and says what tmux said', () => {
+    const written = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    spawn.mockReturnValue(run(1, refused));
+    expect(attachSession('rein-x', env, undefined)).toBe(1);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(written).toHaveBeenCalledWith(refused);
+  });
+
+  it.skipIf(!TMUX || !hasTmux())('leaves the colours out for a tmux that has no -T', () => {
+    spawn.mockReturnValueOnce(run(1, 'tmux: unknown option -- T\nusage: tmux\n')).mockReturnValueOnce(run(0));
+    expect(attachSession('rein-x', { ...env, COLORTERM: '24bit' }, undefined)).toBe(0);
+    expect(calls().map(([args]) => args)).toEqual(['-T RGB attach-session -t =rein-x', 'attach-session -t =rein-x']);
+  });
+
+  it.skipIf(!TMUX || !hasTmux())('switches inside tmux, and attaches to the same server from a terminal that only inherited TMUX', () => {
+    spawn.mockReturnValue(run(0));
+    attachSession('rein-x', { ...env, TMUX: '/tmp/a,b/work,12,0' }, undefined);
+    expect(calls()).toEqual([['switch-client -t =rein-x', 'xterm-new']]);
+    spawn.mockClear();
+    // A terminal that is not the pane TMUX_PANE names.
+    exec.mockImplementationOnce(() => '/dev/null\n');
+    attachSession('rein-x', { ...env, TMUX: '/tmp/a,b/work,12,0', TMUX_PANE: '%3' }, -1);
+    expect(calls()).toEqual([['-S /tmp/a,b/work attach-session -t =rein-x', 'xterm-new']]);
+    expect((spawn.mock.calls[0]![2] as { env: NodeJS.ProcessEnv }).env.TMUX).toBeUndefined();
   });
 });
 

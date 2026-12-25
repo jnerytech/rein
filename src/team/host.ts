@@ -12,6 +12,16 @@ export interface HostSpec {
   cwd: string;
   argv: string[];
   env: Record<string, string>;
+  /** How the session looks to a person who attaches. Applied only where the host has no configuration of the user's. */
+  view?: SessionView;
+}
+
+export interface SessionView {
+  /** Lines of history kept. */
+  history: number;
+  mouse: boolean;
+  /** The status line, a tmux format of rein's own. Never text of a record: tmux runs a `#(command)` written there. */
+  status: string;
 }
 
 /** One command `start` runs; `cwd` when it takes the session's folder from the one it runs in. */
@@ -55,6 +65,14 @@ export interface SessionHost {
   send?(id: string, text: string): 'sent' | SendRefusal;
   /** Opens the session in this terminal; returns the exit code. */
   attach(id: string): number;
+  /** Whether this terminal is one of the host's own panes, which already outlives the terminal it is seen in. */
+  isThisPane?(env: NodeJS.ProcessEnv): boolean;
+  /** Sends each client attached to the session back where it came from, or detaches it. */
+  release?(id: string): void;
+  /** The last lines on the session's screen, fit to print; none when it cannot be read. */
+  lastLines?(id: string): string[];
+  /** What the panes of the session were started with, as the host writes it; none when there is no session. */
+  startCommands?(id: string): string[];
   /** One line telling a person (or the lead) how to open it, e.g. `tmux attach -t rein-x`. */
   attachHint(id: string): string;
   /** The commands `start` runs, for --print-cmd. Must be exactly what start executes. */

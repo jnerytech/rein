@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, constants, mkdirSync, statSync } from 'node:fs';
+import { accessSync, constants, fstatSync, mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isatty } from 'node:tty';
 import { FolderError, UsageError } from '../errors.js';
 import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
@@ -8,6 +9,7 @@ import { plain } from '../fs-util.js';
 import { reinStateDir } from '../locations.js';
 import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
+import type { SessionView } from './host.js';
 import { garbled, requirePassable } from './tmux-text.js';
 
 /**
@@ -46,14 +48,17 @@ function tmuxSays(args: string[]): boolean {
   return run.status === 0;
 }
 
-/** With `cwd`, the tmux client runs in that folder, which is where `new-session` without `-c` starts the session. */
-export function execTmux(args: string[], cwd?: string): string {
-  const env = tmuxEnv();
+/**
+ * With `cwd`, the tmux client runs in that folder, which is where `new-session` without `-c` starts the session.
+ * `from` is the environment that says which server to talk to.
+ */
+export function execTmux(args: string[], cwd?: string, from: NodeJS.ProcessEnv = process.env): string {
+  const env = tmuxEnv(from);
   // `PWD` too: tmux takes it for the client's folder when both lead to the same one. A relative
   // `TMUX_TMPDIR` would name another socket folder from there than from the other calls.
   const socketDir = env.TMUX_TMPDIR ? { TMUX_TMPDIR: resolve(env.TMUX_TMPDIR) } : {};
-  const from = cwd === undefined ? { env } : { cwd, env: { ...env, ...socketDir, PWD: cwd } };
-  return execFileSync(tmuxProgram(env), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeLeft(), killSignal: 'SIGKILL', ...from });
+  const where = cwd === undefined ? { env } : { cwd, env: { ...env, ...socketDir, PWD: cwd } };
+  return execFileSync(tmuxProgram(env), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeLeft(), killSignal: 'SIGKILL', ...where });
 }
 
 export function hasTmux(): boolean {
@@ -89,12 +94,42 @@ export function literalArg(text: string): string {
 /**
  * The `tmux` arguments that start `command` in a new detached session (what `newDetachedSession` runs, in the
  * session's folder). The folder is not among them: tmux expands `-c` as a format, where `#(…)` runs a command.
+ *
+ * With a `view`, they are several tmux commands in one: the history limit counts only for a window made after it
+ * is set, so the session opens on a placeholder, and `command` gets a window of its own in its place. The server
+ * runs them together, and stops at the first that fails, a session that is already there included.
  */
-export function newSessionArgs(name: string, command: string[], env: Record<string, string> = {}): string[] {
+export function newSessionArgs(name: string, command: string[], env: Record<string, string> = {}, view?: SessionView): string[] {
   // tmux expands a new session's name as a format too. rein makes no such name; a record can hold one.
   if (/[#;]/.test(name)) throw new UsageError(`rein does not start a tmux session named ${plain(name)}: tmux reads "#" and ";" in a name as commands.`);
   const envArgs = Object.entries(env).flatMap(([key, value]) => ['-e', literalArg(`${key}=${value}`)]);
-  return ['new-session', '-d', '-s', name, '-x', '200', '-y', '50', ...envArgs, '--', ...command.map(literalArg)];
+  const session = ['new-session', '-d', '-s', name, '-x', '200', '-y', '50', ...envArgs, '--'];
+  if (!view) return [...session, ...command.map(literalArg)];
+  const target = paneTarget(name);
+  // `-q`: an option this tmux does not have is left out, not an error.
+  const option = (scope: string, key: string, value: string): string[] => ['set-option', scope, ...(scope === '-qs' ? [] : ['-t', target]), key, value];
+  return [
+    ...session, ...keeperCommand().map(literalArg),
+    ';', ...ifUnconfigured([option('-q', 'history-limit', String(view.history))]),
+    // `^` is the first window, whatever number the server gives it.
+    ';', 'new-window', '-k', '-t', `${target}^`, '--', ...command.map(literalArg),
+    ';', ...remainOnExitArgs(name),
+    ';', ...ifUnconfigured([
+      option('-q', 'mouse', view.mouse ? 'on' : 'off'),
+      option('-q', 'status', 'on'),
+      option('-q', 'status-left-length', '120'),
+      option('-q', 'status-left', view.status),
+      option('-qw', 'allow-passthrough', 'on'),
+      // On the server, the one setting other sessions see: Shift+Enter then makes a new line.
+      option('-qs', 'extended-keys', 'on'),
+    ]),
+  ];
+}
+
+/** One tmux command that runs `commands` only where the server loaded no configuration file: a user who has one keeps their own. */
+function ifUnconfigured(commands: string[][]): string[] {
+  const script = commands.map((command) => command.map(tmuxCommandArg).join(' ')).join(' ; ');
+  return ['if-shell', '-F', '#{config_files}', '', script];
 }
 
 /** The `tmux` arguments that keep a session's pane open after its command exits. */
@@ -165,14 +200,14 @@ function createSession(args: string[], cwd: string): void {
  * (remain-on-exit), so a crash leaves its output visible. Returns false when a session with that
  * name already exists (e.g. another rein started it a moment ago): the name works as a lock.
  */
-export function newDetachedSession(name: string, cwd: string, command: string[], env: Record<string, string> = {}): boolean {
+export function newDetachedSession(name: string, cwd: string, command: string[], env: Record<string, string> = {}, view?: SessionView): boolean {
   // A folder in PATH that arrives garbled is only not looked into; anything else would be read.
   requirePassable([...command, ...Object.entries(env).map(([key, value]) => (key === 'PATH' ? '' : value))]);
   const from = startFolder(cwd);
   // tmux would not say it: the session does not open there.
   if (from !== cwd) requireEnterable(cwd);
   try {
-    const args = newSessionArgs(name, command, env);
+    const args = newSessionArgs(name, command, env, view);
     if (from !== cwd) mkdirSync(from, { recursive: true });
     withServer(() => createSession(args, from));
   } catch (err) {
@@ -181,8 +216,12 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
     const code = (err as NodeJS.ErrnoException).code;
     // Both the folder and the name come from the record, which a member can write.
     if (code && !canEnter(cwd)) throw new FolderError(`No session was started: the folder ${plain(cwd)} cannot be opened (${code}).`);
+    // A later command of the several may have failed: the session with the placeholder is not left behind.
+    if (view) killSession(name);
     throw err;
   }
+  // With a view it is among the commands that started the session.
+  if (view) return true;
   try {
     execTmux(remainOnExitArgs(name));
   } catch {
@@ -230,10 +269,92 @@ export function killSession(name: string): boolean {
   return tmuxSays(killSessionArgs(name));
 }
 
-/** Opens a session in this terminal: switch-client inside tmux, attach outside. */
-export function attachSession(name: string, env: NodeJS.ProcessEnv = process.env): number {
-  const args = env.TMUX ? ['switch-client', '-t', `=${name}`] : ['attach-session', '-t', `=${name}`];
-  return spawnSync(tmuxProgram(env), args, { stdio: 'inherit' }).status ?? 1;
+/** This process's terminal, as a device; undefined when its input is not one. */
+export function terminalDevice(): number | undefined {
+  return isatty(0) ? fstatSync(0).rdev : undefined;
+}
+
+/**
+ * Whether the terminal with `device` is the pane that `$TMUX_PANE` names. `TMUX` alone does not say so: an editor
+ * opened from tmux hands it to its own terminals.
+ */
+export function isOwnPane(env: NodeJS.ProcessEnv, device: number | undefined): boolean {
+  if (!env.TMUX || !env.TMUX_PANE || device === undefined) return false;
+  try {
+    const tty = execTmux(['display-message', '-p', '-t', env.TMUX_PANE, '#{pane_tty}'], undefined, env).trim();
+    return statSync(tty).rdev === device;
+  } catch (err) {
+    ended(err);
+    if (isOutOfTime()) throw err;
+    return false;
+  }
+}
+
+/** What tmux says when it cannot draw on a terminal whose `TERM` this machine does not know. */
+const TERM_REFUSED = /missing or unsuitable terminal|can't find terminfo|unknown terminal|terminal does not support/i;
+
+/**
+ * Opens a session in this terminal: switch-client inside tmux, attach outside, or in a terminal that only inherited
+ * `TMUX`. An attach keeps 24-bit colours where the terminal has them, and is tried again as `xterm-256color` when
+ * tmux cannot use the terminal's `TERM`.
+ */
+export function attachSession(name: string, env: NodeJS.ProcessEnv = process.env, device = terminalDevice()): number {
+  const program = tmuxProgram(env);
+  const target = ['-t', `=${name}`];
+  // With no terminal to compare, `TMUX` is taken at its word.
+  if (env.TMUX && (device === undefined || isOwnPane(env, device))) return spawnSync(program, ['switch-client', ...target], { stdio: 'inherit', env }).status ?? 1;
+  const { TMUX: inherited, TMUX_PANE: _pane, ...outside } = env;
+  // The same server still: `$TMUX` is the socket, then two numbers.
+  const server = inherited ? ['-S', inherited.replace(/,[^,]*,[^,]*$/, '')] : [];
+  let colours = /^(truecolor|24bit)$/.test(env.COLORTERM ?? '') ? ['-T', 'RGB'] : [];
+  let client: NodeJS.ProcessEnv = outside;
+  for (;;) {
+    const run = spawnSync(program, [...server, ...colours, 'attach-session', ...target], { env: client, stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' });
+    const said = run.stderr ?? '';
+    // A tmux from before 3.2 has no `-T`.
+    if (run.status !== 0 && colours.length && /unknown option|^usage:/m.test(said)) colours = [];
+    else if (run.status !== 0 && TERM_REFUSED.test(said) && client.TERM !== 'xterm-256color') client = { ...client, TERM: 'xterm-256color' };
+    else {
+      process.stderr.write(said);
+      return run.status ?? 1;
+    }
+  }
+}
+
+/** Sends each client of the session back to the session it came from, or detaches it: what a session does before it ends. */
+export function releaseClients(name: string): void {
+  let clients: string;
+  try {
+    clients = execTmux(['list-clients', '-t', `=${name}`, '-F', '#{client_name}']);
+  } catch {
+    return;
+  }
+  for (const client of clients.split('\n').filter(Boolean)) {
+    // It has no session to go back to unless it came by switch-client.
+    if (!tmuxSays(['switch-client', '-c', client, '-l'])) tmuxSays(['detach-client', '-t', client]);
+  }
+}
+
+/** The last lines on the session's screen, with no control characters; none when it cannot be read. */
+export function screenTail(name: string, count = 20): string[] {
+  let screen: string;
+  try {
+    screen = execTmux(['capture-pane', '-p', '-J', '-S', '-200', '-t', paneTarget(name)]);
+  } catch {
+    return [];
+  }
+  const lines = screen.split('\n').map((line) => plain(line).trimEnd());
+  // What tmux itself writes under a command that ended.
+  return lines.filter((line) => line !== '' && !line.startsWith('Pane is dead (')).slice(-count);
+}
+
+/** What each pane of the session was started with, as tmux writes it. */
+export function paneStartCommands(name: string): string[] {
+  try {
+    return execTmux(['list-panes', '-s', '-t', paneTarget(name), '-F', '#{pane_start_command}']).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 export function attachCommand(name: string): string {

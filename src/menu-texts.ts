@@ -394,6 +394,11 @@ const en = {
   /** Under `rein team status`, for each session whose process is stopped. */
   teamStuck: (name: string, pid: number): string =>
     `  ${name} is stuck: its process is stopped and does nothing. kill -CONT ${pid} lets it go on.`,
+  /** The lead of a team in tmux (ADR 0027). */
+  leadTmux: {
+    /** A tmux format: tmux fills in the session's name and the user's own prefix key. */
+    status: ' #{session_name} · #{prefix} d leaves it running ',
+  },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
     teamLine: (label: string): string => `  profile ${label}`,
@@ -1583,6 +1588,9 @@ const ptBR: MenuTexts = {
   },
   teamStuck: (name: string, pid: number): string =>
     `  ${name} está travado: o processo está parado e não faz nada. kill -CONT ${pid} deixa ele continuar.`,
+  leadTmux: {
+    status: ' #{session_name} · #{prefix} d sai e deixa rodando ',
+  },
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,
     listed: (label: string): string => `  perfil: ${label}`,

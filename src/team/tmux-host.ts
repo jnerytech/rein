@@ -6,16 +6,21 @@ import {
   attachCommand,
   attachSession,
   hasSession,
+  isOwnPane,
   isPaneDead,
   killSession,
   killSessionIfDead,
   killSessionArgs,
   newDetachedSession,
   newSessionArgs,
+  paneStartCommands,
+  releaseClients,
   remainOnExitArgs,
   requireEnterable,
   requireTmux,
+  screenTail,
   startFolder,
+  terminalDevice,
 } from './tmux.js';
 import { sendText, type SendRefusal } from './tmux-send.js';
 import { requirePassable } from './tmux-text.js';
@@ -37,7 +42,7 @@ export class TmuxHost implements SessionHost {
 
   /** tmux refuses a second session with the same name ("duplicate session"): that is the lock. */
   start(id: string, spec: HostSpec): 'started' | 'exists' {
-    return newDetachedSession(id, spec.cwd, spec.argv, spec.env) ? 'started' : 'exists';
+    return newDetachedSession(id, spec.cwd, spec.argv, spec.env, spec.view) ? 'started' : 'exists';
   }
 
   probe(id: string): HostProbe {
@@ -63,19 +68,33 @@ export class TmuxHost implements SessionHost {
     return attachSession(id);
   }
 
+  isThisPane(env: NodeJS.ProcessEnv, device = terminalDevice()): boolean {
+    return isOwnPane(env, device);
+  }
+
+  release(id: string): void {
+    releaseClients(id);
+  }
+
+  lastLines(id: string): string[] {
+    return screenTail(id);
+  }
+
+  startCommands(id: string): string[] {
+    return paneStartCommands(id);
+  }
+
   attachHint(id: string): string {
     return attachCommand(id);
   }
 
   /**
    * The two commands of `newDetachedSession`: new-session, run in the session's folder, then remain-on-exit.
-   * With no tmux server up, it also starts one from rein's state folder first.
+   * With a view, one command that holds both. With no tmux server up, it also starts one from rein's state folder first.
    */
   describeStart(id: string, spec: HostSpec): HostCommand[] {
-    return [
-      { argv: ['tmux', ...newSessionArgs(id, spec.argv, spec.env)], cwd: startFolder(spec.cwd) },
-      { argv: ['tmux', ...remainOnExitArgs(id)] },
-    ];
+    const session = { argv: ['tmux', ...newSessionArgs(id, spec.argv, spec.env, spec.view)], cwd: startFolder(spec.cwd) };
+    return spec.view ? [session] : [session, { argv: ['tmux', ...remainOnExitArgs(id)] }];
   }
 
   describeStop(id: string): string[][] {

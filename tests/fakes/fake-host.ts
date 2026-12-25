@@ -16,6 +16,12 @@ export class FakeHost implements SessionHost {
   readonly sent: { id: string; text: string; sent: boolean }[] = [];
   /** Ids whose `send` is refused, as a screen with a draft on it would. */
   readonly refuseSend = new Map<string, SendRefusal>();
+  /** Whether the terminal that asks is one of this host's panes. */
+  inThisPane = false;
+  /** Every `release` call. */
+  readonly released: string[] = [];
+  /** What `lastLines` answers, per id. */
+  readonly screens = new Map<string, string[]>();
   /** Set to make `check()` throw it (e.g. a UsageError for "tmux is not installed"). */
   checkError: Error | undefined;
   private nextStartError: Error | undefined;
@@ -62,6 +68,23 @@ export class FakeHost implements SessionHost {
   attach(id: string): number {
     this.attached.push(id);
     return this.sessions.has(id) ? 0 : 1;
+  }
+
+  isThisPane(): boolean {
+    return this.inThisPane;
+  }
+
+  release(id: string): void {
+    this.released.push(id);
+  }
+
+  lastLines(id: string): string[] {
+    return this.screens.get(id) ?? [];
+  }
+
+  startCommands(id: string): string[] {
+    const argv = this.sessions.get(id)?.spec.argv;
+    return argv ? [argv.join(' ')] : [];
   }
 
   attachHint(id: string): string {
