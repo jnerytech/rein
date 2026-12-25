@@ -40,6 +40,6 @@ describe('rein memory status', () => {
   });
 
   it('takes nothing but status', () => {
-    for (const argv of [[], ['review'], ['status', 'x']]) expect(() => runMemory(argv)).toThrow('Usage: rein memory [status]');
+    for (const argv of [[], ['review'], ['status', 'x']]) expect(() => runMemory(argv)).toThrow('Usage: rein memory [status');
   });
 });

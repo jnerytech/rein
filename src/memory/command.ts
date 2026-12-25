@@ -1,28 +1,120 @@
 /**
- * `rein memory` (ADR 0026): asks the user about the preferences that wait (section 2), and `status` says how many of the
- * project's notes with a subject are to check, and why (section 1).
+ * `rein memory` (ADR 0026): asks the user about the preferences that wait (section 2), says how the project's memory is,
+ * runs a review now or as by itself, and takes one back.
  */
+import { join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
 import { factRoot, listFacts, NOTES_PROBLEMS, notesProblem, UNSOURCED } from '../notes.js';
-import { notesFolder } from '../project.js';
-import { toCheck } from './checks.js';
+import { lookupProject, notesFolder } from '../project.js';
+import { FACTS, factsOf, filesOfFacts } from './accepted.js';
+import { countUndone, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
+import { thisMachine, toCheck } from './checks.js';
+import { listCandidates } from './inbox.js';
+import type { Reviewer } from './review.js';
+import { listReviews, undoReview } from './undo.js';
 
-const USAGE = 'Usage: rein memory [status]';
+const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] | undo [<review>]]';
 
-/** What `rein memory <argv>`, run in `cwd`, prints. */
-export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {
-  if (argv.length !== 1 || argv[0] !== 'status') throw new UsageError(USAGE);
+/** What a review needs from who runs the command: the lock, and the account and profile to ask as. */
+export interface ReviewPorts {
+  lock: ReviewOptions['lock'];
+  /** `close` stops what was started for the call, such as a profile's translator. */
+  reviewer: () => Promise<{ reviewer: Reviewer; close?: () => Promise<void> }>;
+  /** A yes to a line with something personal; undefined with nobody to ask. */
+  ask?: (question: string) => boolean;
+}
+
+interface Context {
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  now: Date;
+}
+
+const counted = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
+
+function status({ cwd, env, now }: Context): string {
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
   if (problem) throw new RefusedError(`rein reads no note in ${folder}: ${NOTES_PROBLEMS[problem]}.`);
-  const facts = listFacts(folder);
-  if (!facts.length) return `No note with a subject in ${folder}.`;
+  const { key } = lookupProject(cwd, env);
+  // The notes with a subject from before there were reviews are facts until a review takes them as candidates.
+  const facts = [...filesOfFacts(join(folder, FACTS)).map((fact) => fact.note), ...listFacts(folder)];
+  const candidates = listCandidates(folder).length;
+  const { reviews, known, undone, waiting } = reviewCounts(key, env);
+  if (!facts.length && !candidates && !reviews) return `No note with a subject in ${folder}.`;
   const stale = toCheck(facts, factRoot(folder, cwd), now);
   const unchecked = facts.filter((fact) => !fact.check).length;
   const lines = facts.flatMap((fact) => {
     const why = stale.get(fact.name);
     return why ? [`- ${fact.name} (source: ${fact.source ?? UNSOURCED}): ${why}`] : [];
   });
-  const count = `${facts.length} ${facts.length === 1 ? 'note' : 'notes'} with a subject in ${folder}: ${stale.size} to check, ${unchecked} with no check.`;
-  return [count, ...lines].join('\n');
+  const count = `${counted(facts.length, 'note')} with a subject in ${folder}: ${stale.size} to check, ${unchecked} with no check.`;
+  const held = factsOf(folder, key, env).waiting.map((one) => (one.why === 'key' ? `${one.name} (holds what looks like a key)` : one.name));
+  const more = [
+    ...(candidates ? [`${counted(candidates, 'candidate')} in the inbox, ${waiting} left for you.`] : []),
+    ...(held.length ? [`Not loaded until you accept them: ${held.join(', ')}.`] : []),
+    ...(reviews ? [`Reviews: ${reviews}; already known: ${known}; undone: ${undone}.`] : []),
+  ];
+  return [count, ...lines, ...more].join('\n');
+}
+
+function undo(named: string | undefined, { cwd, env }: Context): string {
+  const { root, key } = lookupProject(cwd, env);
+  const folder = notesFolder({ cwd, options: {} }, env);
+  const problem = notesProblem(folder);
+  if (problem) throw new RefusedError(`rein writes no note in ${folder}: ${NOTES_PROBLEMS[problem]}.`);
+  const done = undoReview(folder, key, thisMachine(root), named, env);
+  if (!done) {
+    const ids = listReviews(key, env).filter((review) => !review.undone && review.changes.length).map((review) => review.id);
+    throw new RefusedError(ids.length ? `No review ${named} to take back. There are: ${ids.join(', ')}.` : 'No review to take back.');
+  }
+  countUndone(key, env);
+  const kept = done.left.length ? ` Changed since, so they stay: ${done.left.join(', ')}.` : '';
+  return `Review ${done.id} taken back: ${counted(done.restored.length, 'file')} restored.${kept}`;
+}
+
+async function review(flags: readonly string[], context: Context, ports: ReviewPorts): Promise<string> {
+  const { cwd, env, now } = context;
+  const everywhere = flags.includes('--all-projects');
+  const rest = flags.filter((flag) => flag !== '--all-projects');
+  const [flag, ...extra] = rest;
+  if (extra.length || (flag !== undefined && !['--auto', '--off', '--on'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw new UsageError(USAGE);
+  if (flag === '--off' || flag === '--on') {
+    setAutoReview(flag === '--on', cwd, env, everywhere);
+    return `The memory review that runs by itself is ${flag === '--on' ? 'on' : 'off'} ${everywhere ? 'in every project' : 'in this project'}.`;
+  }
+  const auto = flag === '--auto';
+  let close: (() => Promise<void>) | undefined;
+  try {
+    const { ask } = ports;
+    const result = await runReview({
+      cwd, env, now, auto,
+      lock: ports.lock,
+      // Started only when there is something to send, after the run has said that it is due.
+      reviewer: async () => {
+        const started = await ports.reviewer();
+        close = started.close;
+        return started.reviewer;
+      },
+      ...(!auto && ask ? { allowPersonal: (id: string, line: number, what: string) => ask(`${id}: line ${line} holds ${what}. Use it anyway?`) } : {}),
+    });
+    if (!result.ran) return `No memory review: ${result.why}.`;
+    const left = auto ? [] : (result.plan?.left ?? []).map((one) => `- ${one.id}: ${one.why}`);
+    return [result.line, ...left].join('\n');
+  } finally {
+    await close?.();
+  }
+}
+
+/** What `rein memory <argv>`, run in `cwd`, prints. */
+export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {
+  const [command, ...rest] = argv;
+  if (command === 'status' && !rest.length) return status({ cwd, env, now });
+  if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return undo(rest[0], { cwd, env, now });
+  throw new UsageError(USAGE);
+}
+
+/** `rein memory review`, which waits for the call to the model. */
+export function runMemoryReview(argv: readonly string[], ports: ReviewPorts, cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): Promise<string> {
+  return review(argv, { cwd, env, now }, ports);
 }

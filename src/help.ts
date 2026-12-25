@@ -59,6 +59,8 @@ Usage:
                               check it: source: (needed), type:, paths:, check_file:, check_text:
   rein memory                 Say yes or no to the preferences that wait, in a terminal
   rein memory status          The notes with a subject that are to check, and why
+  rein memory review          Review the candidates now; --off and --on the review that runs by itself
+  rein memory undo [<review>] Take back a review, the last one when none is named
 ${contextHelpText()}
 
 Options:

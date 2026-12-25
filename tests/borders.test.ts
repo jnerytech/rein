@@ -63,9 +63,12 @@ const FOLDERS: [string, Layer][] = [
   ['hooks/', 'hook'],
 ];
 const ALONE = ['hooks/api-key.ts', 'hooks/env-key.ts', 'hooks/lead-guard.ts'];
+/** Programs Claude Code calls that read the project's notes: they are of the project's layer. */
+const WITH_NOTES = ['hooks/memory-start.ts', 'hooks/notes-index.ts'];
 
 function layerOf(file: string): Layer | undefined {
   if (ALONE.includes(file)) return 'alone';
+  if (WITH_NOTES.includes(file)) return 'project';
   if (file.includes('/')) return FOLDERS.find(([folder]) => file.startsWith(folder))?.[1];
   return (Object.keys(ROOT) as Layer[]).find((layer) => ROOT[layer]!.includes(file.slice(0, -3)));
 }
@@ -74,7 +77,6 @@ function layerOf(file: string): Layer | undefined {
 const KNOWN_WRONG_WAY: string[] = [
   'args.ts -> profile-session.ts',
   'context-session.ts -> interactive.ts',
-  'hooks/notes-index.ts -> notes.ts',
   'menu-texts.ts -> command.ts',
   'menu-texts.ts -> env-profile.ts',
   'menu-texts.ts -> session-name.ts',
