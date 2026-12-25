@@ -102,7 +102,8 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 > goes there with `rein project store repo` by itself: it may be private on purpose. rein names the files and asks in a
 > terminal; with none, or from inside a session, they stay. `--no-gitignore` does not suggest the move, and names the
 > context files of `.rein/` that git does not track yet, with no question, as they enter git at the next commit. ADRs
-> move as before, and with `.rein/` hidden from git nothing changes.
+> move as before, and with `.rein/` hidden from git nothing changes. The memory's facts are asked about in the same
+> question (ADR 0026, section 1).
 
 ### 2. Where each file lives
 

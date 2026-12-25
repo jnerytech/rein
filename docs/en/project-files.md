@@ -62,6 +62,11 @@ and ask first; with no terminal, or from inside a session, they leave them and s
 `rein context promote <all|persona>` shares one on purpose. Context that is in `.rein/` already and that git does not
 track yet is named by `--no-gitignore`: the next commit takes it.
 
+The memory's facts, archived ones too, are asked about in the same question, with the line of anything personal. One
+that holds what looks like a key never moves. A fact that stays outside does not load until it is moved:
+`rein memory status` says how many there are. Bring them with `rein project store repo` in a terminal, or read them
+where they are with `rein project store external`.
+
 **A repository that already tracks `.rein/`.** A clone has made no choice, so rein keeps your context and
 ADRs in `~/.config/rein/projects/<key>/`, prints one line saying so, and leaves the repository's files as
 they are. A repository cannot choose for you: run `rein project store --no-gitignore` to work in its `.rein/`.

@@ -48,6 +48,8 @@ import { installMemory } from '../src/memory/install.js';
 import { tmpDir } from './fakes/tmp.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
+import { factHash, factsOf, recordAccepted } from '../src/memory/accepted.js';
+import { runMemory } from '../src/memory/command.js';
 
 /** As rein's messages write them: with the system's separator. */
 const IGNORE = join('.rein', '.gitignore');
@@ -1854,6 +1856,78 @@ describe('private context where git sees .rein/', () => {
     expect([p.inRepo('all'), p.inRepo('developer'), existsSync(p.all)]).toEqual([true, true, false]);
   });
 
+  /** A fact, an archived one, one with an e-mail address and one with a key, kept outside, and `.rein/` shown to git. */
+  function factSandbox() {
+    const p = privateSandbox();
+    const memory = join(p.keyDir, 'memory');
+    const fact = (folder: string, name: string, body: string) => write(join(memory, folder, `${name}.md`), `---\ndescription: about ${name}\n---\n\n${body}\n`);
+    fact('facts', 'build', 'npm run build');
+    fact('archive', 'old', 'npm run old');
+    fact('facts', 'contact', 'Ask ana@example.com');
+    fact('facts', 'token', `The token is ghp_${'a1B2'.repeat(9)}`);
+    write(join(memory, 'inbox', 'one.md'), 'A candidate.\n');
+    write(join(memory, 'INDEX.md'), '# Facts\n');
+    p.run(['--no-gitignore']);
+    const at = (where: string, path: string) => existsSync(join(where, ...path.split('/')));
+    return { ...p, memory, shared: join(p.repoDir, 'memory'), at };
+  }
+  const indexed = (folder: string) => [...readFileSync(join(folder, 'INDEX.md'), 'utf8').matchAll(/^- \[([^\]]+)\]/gm)].map((found) => found[1]);
+
+  it.each([['nobody to ask', undefined], ['a no', false]])('keeps the facts outside with %s, and moves what git does not see of the memory', (_case, answer) => {
+    const p = factSandbox();
+    const out = p.run(['repo'], answer);
+    expect([p.at(p.memory, 'facts/build.md'), p.at(p.memory, 'archive/old.md'), p.at(p.shared, 'facts/build.md'), p.at(p.shared, 'archive/old.md')]).toEqual([true, true, false, false]);
+    expect(p.at(p.shared, 'inbox/one.md')).toBe(true);
+    expect([p.at(p.shared, 'INDEX.md'), indexed(p.memory)]).toEqual([false, ['build']]);
+    expect(out).toContain(`  ${join(p.memory, 'facts', 'build.md')}`);
+  });
+
+  it('asks one question for the facts and the context, with the line of what is personal, and never moves a key', () => {
+    const p = factSandbox();
+    const out = p.run(['repo'], true);
+    expect(p.asked).toHaveLength(1);
+    for (const name of ['all.md', 'build.md', 'old.md']) expect(p.asked[0]).toContain(name);
+    expect(p.asked[0]).toContain(`${join('.rein', 'memory', 'facts', 'contact.md')} ${EN.personalAt(5)}`);
+    expect(p.asked[0]).not.toContain('token.md');
+    expect([p.inRepo('all'), p.at(p.shared, 'facts/build.md'), p.at(p.shared, 'archive/old.md'), p.at(p.shared, 'facts/contact.md')]).toEqual([true, true, true, true]);
+    expect([p.at(p.memory, 'facts/token.md'), p.at(p.shared, 'facts/token.md')]).toEqual([true, false]);
+    expect(out.slice(-3)).toEqual([EN.unfitStays, `  ${join(p.memory, 'facts', 'token.md')}:5`, EN.factsDoNotLoad]);
+    // The index lists no fact with something personal, moved or not.
+    expect([indexed(p.shared), p.at(p.memory, 'INDEX.md')]).toEqual([['build'], false]);
+  });
+
+  it('keeps what was accepted of a fact left outside, which loads again once moved, with no other question', () => {
+    const p = factSandbox();
+    const read = (folder: string) => factsOf(folder, p.key, p.env);
+    const hash = factHash(readFileSync(join(p.memory, 'facts', 'build.md'), 'utf8'));
+    recordAccepted(p.key, new Map([['build', hash]]), p.env);
+    p.run(['repo'], false);
+    expect(read(p.shared).accepted).toEqual([]);
+    p.run(['repo'], true);
+    expect(read(p.shared).accepted.map((one) => one.name)).toEqual(['build']);
+    // And back out, where sessions read them again.
+    p.run(['external']);
+    expect(read(p.memory).accepted.map((one) => one.name)).toEqual(['build']);
+    expect([p.at(p.memory, 'facts/token.md'), p.at(p.memory, 'facts/contact.md')]).toEqual([true, true]);
+  });
+
+  it('counts in rein memory status the facts left outside, until there are none', () => {
+    const p = factSandbox();
+    const status = () => runMemory(['status'], p.root, p.env);
+    p.run(['repo'], false);
+    expect(status()).toContain(`3 facts left outside the repository, in ${join(p.memory, 'facts')}, do not load here`);
+    write(join(p.memory, 'facts', 'token.md'), 'No token now.\n');
+    p.run(['repo'], true);
+    expect(status()).not.toContain('outside the repository');
+  });
+
+  it('moves the facts with no question while git sees none of them', () => {
+    const p = privateSandbox();
+    write(join(p.keyDir, 'memory', 'facts', 'contact.md'), 'Ask ana@example.com\n');
+    p.run(['repo'], false);
+    expect([p.asked, existsSync(join(p.repoDir, 'memory', 'facts', 'contact.md'))]).toEqual([[], true]);
+  });
+
   it('is asked about too when the same command stops the ignoring, and not while git sees none of it', () => {
     const p = privateSandbox();
     p.run(['repo', '--no-gitignore'], false);
@@ -1926,7 +2000,7 @@ describe('setGitignore', () => {
     expect(setGitignore(root, false, { env })).toEqual([
       'rein: git tracks .rein/ on this machine now.',
       'rein: some ADRs are still outside the repository: rein project store repo moves them into .rein/.',
-      'rein: private context stays outside the repository, since git would see it in .rein/ (to share one on purpose: rein context promote <all|persona>):',
+      'rein: these private files stay outside the repository, since git would see them in .rein/ (to share a context file on purpose: rein context promote <all|persona>):',
       `  ${join(keyDir, 'personas', 'en', 'all.md')}`,
       `  ${join(keyDir, 'personas', 'en', 'developer.md')}`,
     ]);

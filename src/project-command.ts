@@ -24,6 +24,7 @@ import {
   type StorageOptions,
   setStorage,
   planStorage,
+  personalNote,
   setBoardMode,
   setSpecsMode,
   setGitignore,
@@ -127,7 +128,7 @@ export function runProject(
     const switching = { ...opts, gitignore, env };
     // Private context that git would see moves only on a person's yes to its names, never one from inside a session.
     const exposed = opts.ask && !insideSession(env) ? planStorage(root, mode, switching).exposed : [];
-    const files = exposed.map((move) => `  ${shown(root, move.from)} -> ${shown(root, move.to)}`).join('\n');
+    const files = exposed.map((move) => `  ${shown(root, move.from)} -> ${shown(root, move.to)}${personalNote(move, t)}`).join('\n');
     const share = exposed.length && opts.ask?.(t.shareContext(files)) ? exposed.map((move) => move.from) : [];
     for (const line of setStorage(root, mode, { ...switching, share })) out(line);
   } else if (gitignore !== undefined) {

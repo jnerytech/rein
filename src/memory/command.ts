@@ -8,7 +8,7 @@ import { plain } from '../fs-util.js';
 import { git } from '../locations.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { factRoot, listFacts, NOTES_PROBLEMS, notesProblem, UNSOURCED } from '../notes.js';
-import { lookupProject, notesFolder } from '../project.js';
+import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
 import { REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
@@ -38,6 +38,19 @@ interface Context {
 
 const counted = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
+/**
+ * A line on the facts that `rein project store` left outside the repository (ADR 0026, section 1): sessions read one
+ * folder, so they load nowhere while it is another, and this is where the user still sees them.
+ */
+function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv): string[] {
+  const kept = join(projectKeyDir(key, env), 'memory');
+  const count = folder === kept ? 0 : filesOfFacts(join(kept, FACTS)).length;
+  if (!count) return [];
+  return [
+    `${counted(count, 'fact')} left outside the repository, in ${join(kept, FACTS)}, do not load here. rein project store repo, in a terminal, moves what can go: a fact with a key never does. rein project store external reads them where they are.`,
+  ];
+}
+
 function status({ cwd, env, now }: Context): string {
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
@@ -47,7 +60,8 @@ function status({ cwd, env, now }: Context): string {
   const facts = [...filesOfFacts(join(folder, FACTS)).map((fact) => fact.note), ...listFacts(folder)];
   const candidates = listCandidates(folder).length;
   const { reviews, known, undone, waiting } = reviewCounts(key, env);
-  if (!facts.length && !candidates && !reviews) return `No note with a subject in ${folder}.`;
+  const outside = leftOutside(folder, key, env);
+  if (!facts.length && !candidates && !reviews) return [`No note with a subject in ${folder}.`, ...outside].join('\n');
   const stale = toCheck(facts, factRoot(folder, cwd), now);
   const unchecked = facts.filter((fact) => !fact.check).length;
   const lines = facts.flatMap((fact) => {
@@ -60,6 +74,7 @@ function status({ cwd, env, now }: Context): string {
     ...(candidates ? [`${counted(candidates, 'candidate')} in the inbox, ${waiting} left for you.`] : []),
     ...(held.length ? [`Not loaded until you accept them: ${held.join(', ')}.`] : []),
     ...(reviews ? [`Reviews: ${reviews}; already known: ${known}; undone: ${undone}.`] : []),
+    ...outside,
   ];
   return [count, ...lines, ...more].join('\n');
 }

@@ -62,6 +62,10 @@ são os arquivos e perguntam antes; sem terminal, ou de dentro de uma sessão, d
 vão como sempre. O `rein context promote <all|persona>` compartilha um de propósito. O contexto que já está em `.rein/`
 e que o git ainda não versiona é citado pelo `--no-gitignore`: o próximo commit o leva.
 
+Os fatos da memória, arquivados também, entram na mesma pergunta, com a linha do que for pessoal. Um que tenha o que
+parece uma chave nunca vai. Um fato que fica fora não carrega até ser movido: o `rein memory status` diz quantos são.
+Traga-os com `rein project store repo` num terminal, ou leia-os onde estão com `rein project store external`.
+
 **Um repositório que já versiona o `.rein/`.** Um clone ainda não fez nenhuma escolha, então o rein guarda o seu contexto e os
 ADRs em `~/.config/rein/projects/<key>/`, imprime uma linha dizendo isso e deixa os arquivos do repositório como
 estão. Um repositório não pode escolher por você: rode `rein project store --no-gitignore` para trabalhar no `.rein/` dele.

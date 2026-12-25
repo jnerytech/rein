@@ -3,7 +3,7 @@
  * are read, which of them hold what must not be shared, and the index git may see.
  */
 import { lstatSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import { FACT_INDEX, keyLine, noteBody, NOTE_NAME, parsedNote, summary, type Note } from '../notes.js';
 import { personalLine, type Personal } from './checks.js';
@@ -35,6 +35,22 @@ export function filesOfFacts(dir: string): FactFile[] {
 
 /** The first line of `text` with a key or something personal that rein knows of. */
 const unfitLine = (text: string, who: Personal): number | undefined => keyLine(text) ?? personalLine(text, who)?.line;
+
+/** Whether `file` of a memory folder, as a path from that folder, is one git may be let see: a fact's, or an archived one's. */
+export const isFactFile = (file: string): boolean => [FACTS, ARCHIVE].includes(dirname(file)) && file.endsWith('.md');
+
+/**
+ * What stands in the way of git seeing `file`: the line with a key, or one with something personal, which the user's yes
+ * can still let through (`never` false). Line 0 when rein cannot read the file to tell. Undefined when nothing does.
+ */
+export function unfitAt(file: string, who: Personal): { line: number; never: boolean } | undefined {
+  const read = safeRead(file, MAX_FILE_BYTES);
+  if (!('text' in read)) return { line: 0, never: true };
+  const key = keyLine(read.text);
+  if (key !== undefined) return { line: key, never: true };
+  const personal = personalLine(read.text, who)?.line;
+  return personal === undefined ? undefined : { line: personal, never: false };
+}
 
 /**
  * The facts of the memory `folder`, archived ones too, that hold a key or something personal, as `facts/<name>.md:<line>`:

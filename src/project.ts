@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { isBelow } from './file-place.js';
 import { RefusedError, UsageError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, projectKey, projectName, reinPathProblem } from './context.js';
@@ -8,7 +8,7 @@ import { copyNewFile, readRegular, writeFileAtomic, writeJsonAtomic } from './fs
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { thisMachine } from './memory/checks.js';
-import { unfitFacts } from './memory/facts.js';
+import { FACTS, isFactFile, unfitAt, unfitFacts, writeFactIndex } from './memory/facts.js';
 import { FACT_INDEX, listNotes, NOTES_INDEX, notesProblem, writeIndex } from './notes.js';
 import { printErr, shortPath, terminalWidth } from './terminal.js';
 import {
@@ -625,6 +625,8 @@ export function storedFiles(dirs: Record<'context' | 'adr', string>, kind: 'cont
 export interface StorageMove {
   from: string;
   to: string;
+  /** The line of a fact with something personal, to show where the user is asked about it. */
+  personal?: number;
 }
 
 export interface StorageOptions {
@@ -663,8 +665,10 @@ export interface StoragePlan {
   placed: number;
   /** The folders with files that stay behind, because the caller's own team runs and names them. */
   stays: string[];
-  /** The moves of private context that git would see in `.rein/`: each is made only when `share` names its file. */
+  /** The moves of private context and facts that git would see in `.rein/`: each is made only when `share` names its file. */
   exposed: StorageMove[];
+  /** The facts that stay outside whatever the answer: each holds a key at `line`, or rein cannot read it (`line` 0). */
+  held: { from: string; line: number }[];
   /** What `setStorage` is about to do, for a question before it does. */
   lines: string[];
 }
@@ -729,6 +733,12 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   const source = place.to === 'repo' ? 'external' : place.from === 'repo' ? 'repo' : undefined;
   const moves: StorageMove[] = [];
   const exposed: StorageMove[] = [];
+  const held: StoragePlan['held'] = [];
+  /** A file that may be private: it moves where git sees it only when the user said yes to its name. */
+  const onAYes = (move: StorageMove): void => {
+    exposed.push(move);
+    if (opts.share?.includes(move.from)) moves.push(move);
+  };
   if (source) {
     const sources = storageDirs(root, key, source, env);
     const target = storageDirs(root, key, place.to, env);
@@ -737,8 +747,8 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
         const move = { from: join(sources[kind], file), to: join(target[kind], file) };
         // Context kept outside may be private on purpose (`rein context edit --project`): a commit must not take it along.
         const shows = kind === 'context' && place.to === 'repo' && gitWouldSee(root, move.to, opts.gitignore, tracking);
-        if (shows) exposed.push(move);
-        if (!shows || opts.share?.includes(move.from)) moves.push(move);
+        if (shows) onAYes(move);
+        else moves.push(move);
       }
     }
   }
@@ -748,6 +758,9 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   const own = env.REIN_TEAM_RUN;
   const ownRuns = own !== undefined && opts.activeRuns(root).includes(own);
   const stays: string[] = [];
+  // The facts of the memory are the one part of it git may see (ADR 0026, section 1). Asked of the folder itself, so that
+  // the `.gitignore` in it, which rein writes again before a move, does not answer.
+  const factsShow = mode === 'repo' && gitWouldSee(root, join(root, REIN_DIR, 'memory'), opts.gitignore, tracking);
   for (const folder of SELF_IGNORED_FOLDERS) {
     const inRepo = join(root, REIN_DIR, folder);
     if (!keepsOut(inRepo)) continue;
@@ -758,15 +771,30 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const theirs = tracked && source === inRepo ? new Set(tracked(root).map(comparable)) : undefined;
     // The notes' index is written again where they go: both places may have one. So may both have the facts' index and
     // git's attributes, and then those where the files go stay.
-    const notMoved = (file: string): boolean => folder === 'memory' && (file === NOTES_INDEX || ((file === FACT_INDEX || file === '.gitattributes') && existsSync(join(target, file))));
+    const gated = folder === 'memory' && factsShow;
+    // Where git sees the facts, their index is written again in both places from the facts that are there.
+    const notMoved = (file: string): boolean =>
+      folder === 'memory' && (file === NOTES_INDEX || (file === FACT_INDEX && gated) || ((file === FACT_INDEX || file === '.gitattributes') && existsSync(join(target, file))));
     const files = theirs?.has(comparable(`${REIN_DIR}/${folder}`))
       ? []
       : filesBelow(source, '', t).filter(
           (file) => file !== '.gitignore' && !notMoved(file) && !theirs?.has(comparable(`${REIN_DIR}/${folder}/${file}`)),
         );
     // The caller's own team was told where its specs, board, notes and reports are; an archive is read by nobody.
-    if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);
-    else moves.push(...files.map((file) => ({ from: join(source, file), to: join(target, file) })));
+    if (ownRuns && folder !== 'boards' && files.length) {
+      stays.push(folder);
+      continue;
+    }
+    const who = gated && files.some(isFactFile) ? thisMachine(root) : undefined;
+    for (const file of files) {
+      const move = { from: join(source, file), to: join(target, file) };
+      if (!who || !isFactFile(file)) moves.push(move);
+      else {
+        const unfit = unfitAt(move.from, who);
+        if (unfit?.never) held.push({ from: move.from, line: unfit.line });
+        else onAYes(unfit ? { ...move, personal: unfit.line } : move);
+      }
+    }
   }
   const taken = moves.filter((move) => lstatSync(move.to, { throwIfNoEntry: false }) !== undefined);
   if (taken.length) {
@@ -775,15 +803,24 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   }
   const lines = moves.length ? [t.toMove(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move))] : [];
   if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
-  lines.push(...privateLines(root, exposed, moves, t));
-  return { from, mode, place, moves, placed, stays, exposed, lines };
+  lines.push(...privateLines(root, exposed, held, moves, t));
+  return { from, mode, place, moves, placed, stays, exposed, held, lines };
 }
 
-/** Names the private context that stays outside because git would see it where it was to go. */
-function privateLines(root: string, exposed: readonly StorageMove[], moves: readonly StorageMove[], t: StorageTexts): string[] {
+/** Names what stays outside because git would see it where it was to go. */
+function privateLines(root: string, exposed: readonly StorageMove[], held: StoragePlan['held'], moves: readonly StorageMove[], t: StorageTexts): string[] {
   const left = exposed.filter((move) => !moves.some((made) => made.from === move.from));
-  return left.length ? [t.privateStays, ...left.map((move) => `  ${shown(root, move.from)}`)] : [];
+  // Sessions read the facts of one folder, so one left behind loads in none until it is moved.
+  const unread = held.length > 0 || left.some((move) => basename(dirname(move.from)) === FACTS);
+  return [
+    ...(left.length ? [t.privateStays, ...left.map((move) => `  ${shown(root, move.from)}${personalNote(move, t)}`)] : []),
+    ...(held.length ? [t.unfitStays, ...held.map(({ from, line }) => `  ${shown(root, from)}${line ? `:${line}` : ''}`)] : []),
+    ...(unread ? [t.factsDoNotLoad] : []),
+  ];
 }
+
+/** What follows the name of a fact with something personal, wherever the user is told of it. */
+export const personalNote = (move: StorageMove, t: StorageTexts): string => (move.personal ? ` ${t.personalAt(move.personal)}` : '');
 
 function moveLine(root: string, move: StorageMove): string {
   return `  ${shown(root, move.from)} -> ${shown(root, move.to)}`;
@@ -1004,7 +1041,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN_STORAGE_TEXTS;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
-  const { from, place, moves, placed, stays, exposed } = planStorage(root, mode, opts);
+  const { from, place, moves, placed, stays, exposed, held } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);
   const changed = place.from !== place.to || moves.length > 0;
   // Asked before anything moves: only the note below depends on it, and it must not fail a switch that worked.
@@ -1049,6 +1086,10 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   if (moves.some((move) => noteFolders.includes(dirname(move.to)))) {
     for (const folder of noteFolders) if (!notesProblem(folder)) writeIndex(folder);
   }
+  if (moves.some((move) => noteFolders.includes(dirname(dirname(move.to))))) {
+    const who = thisMachine(root);
+    for (const folder of noteFolders) if (!notesProblem(folder)) writeFactIndex(folder, who);
+  }
   const source = place.to === 'repo' ? 'external' : 'repo';
   const stops = [
     ...Object.values(storageDirs(root, project.key, source, env)),
@@ -1070,7 +1111,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   } else {
     lines.unshift(t.keptNow(t.where[mode]));
   }
-  lines.push(...privateLines(root, exposed, moves, t));
+  lines.push(...privateLines(root, exposed, held, moves, t));
   if (members > 0 && own) lines.push(t.refresh(own));
   return lines;
 }
