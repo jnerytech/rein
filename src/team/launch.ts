@@ -39,7 +39,7 @@ export {
   type SessionStates,
 } from './resume.js';
 export { refreshMembers, type RefreshOptions } from './refresh.js';
-export { catalogTuning, claimNewRun, createRun, newMember, type CreateRunOptions, type TuningOf } from './run-factory.js';
+export { catalogTuning, createRun, newMember, type CreateRunOptions, type TuningOf } from './run-factory.js';
 export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam, type StartOptions } from './start.js';
 

@@ -8,7 +8,6 @@ import { checkoutRoot, contextRoot } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';
 import { teamFromPersonas } from '../src/team/definition.js';
-import { claimNewRun } from '../src/team/launch.js';
 import { leadArgs, memberArgs } from '../src/team/session-args.js';
 import { personaText } from './fakes/persona-file.js';
 import { fakePorts } from './fakes/ports.js';
@@ -16,6 +15,7 @@ import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { FILE_LINKS, WINDOWS, stubHome } from './fakes/machine.js';
+import { claimNewRun } from './fakes/claim-run.js';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });

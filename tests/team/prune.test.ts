@@ -8,7 +8,6 @@ import { wordKeyHints } from '../../src/interactive.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { claimNewRun } from '../../src/team/launch.js';
 import { realPorts } from '../../src/team/ports.js';
 import { prune, pruneCandidates, pruneRuns, STAYS_NOTE } from '../../src/team/prune.js';
 import { boardPath, deleteRun, fsRunStore, listRuns, readRun, RUN_SCHEMA_VERSION, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
@@ -17,6 +16,7 @@ import { sh, write } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS } from '../fakes/machine.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 
 interface Asked {
   message: string;

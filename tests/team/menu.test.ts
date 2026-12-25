@@ -68,7 +68,7 @@ const { builtinPersonaDir, loadPersonas } = await import('../../src/personas.js'
 const { teamFromPersonas, userTeamDir } = await import('../../src/team/definition.js');
 const { tildePath } = await import('../../src/file-place.js');
 const { home } = await import('../../src/locations.js');
-const { claimNewRun } = await import('../../src/team/run-factory.js');
+const { claimNewRun } = await import('../fakes/claim-run.js');
 const { realPorts } = await import('../../src/team/ports.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
