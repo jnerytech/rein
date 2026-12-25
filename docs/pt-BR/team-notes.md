@@ -113,7 +113,10 @@ número que já tem nota.
 
 **Quem pode mudar o quê.** Enquanto uma sessão sozinha está aberta, só ela escreve a sua nota e os seus assuntos. Ela
 nunca muda a nota de uma equipe. Depois de fechada, outra sessão sozinha ou a líder de uma equipe podem apagar a nota
-dela, e perguntam a você antes.
+dela, e perguntam a você antes. Um `claude` que a sessão abre a partir de um comando Bash não escreve nota: o
+`rein note` recusa.
+Uma sessão que termina o trabalho de uma nota pausada a reescreve, quando é a dela, ou a apaga depois de perguntar a
+você, para que ninguém comece aquele trabalho de novo.
 
 ## Guardar, mover e apagar
 

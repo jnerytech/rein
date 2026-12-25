@@ -111,6 +111,9 @@ passes over a number that has a note.
 
 **Who may change what.** While a single session is open, only it writes its note and its subjects. It never changes the
 note of a team. Once it is closed, another single session or a team's lead may delete its note, and asks you first.
+A `claude` that the session opens from a Bash command writes no note: `rein note` refuses it.
+A session that finishes the work of a paused note rewrites it, when it is its own, or deletes it after asking you, so that
+nobody starts that work again.
 
 ## Keeping, moving and deleting
 

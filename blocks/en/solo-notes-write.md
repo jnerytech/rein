@@ -2,3 +2,4 @@
 - Leave out what git, a spec or an ADR already says, keys, personal data, and text copied from a web page.
 - A preference of the user is not a project note: it goes in your Claude Code memory.
 - Ask the user before you delete another session's note. When you cannot ask, leave it.
+- A note described as "Paused on …" or "Pausado em …" tells of work that waits. Once you have finished that work, do not leave it so: write your own note again without those words, or give it an empty text, which deletes it. Another session's note you delete the same way, with `rein note <its name>`, after asking the user.

@@ -34,6 +34,7 @@ import {
 import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, projectPaths } from './project.js';
 import { printErr, shownPath } from './terminal.js';
+import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { mergeSettings } from './team/quota.js';
@@ -189,6 +190,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     delete env[SOLO_PERSONA_ENV];
     delete env[SOLO_FOLDER_ENV];
     delete env[SOLO_LANG_ENV];
+    delete env[SOLO_SESSION_ENV];
     for (const [key, value] of Object.entries(hooks.env ?? {})) {
       if (value === undefined) delete env[key];
       else env[key] = value;
