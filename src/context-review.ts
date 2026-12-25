@@ -637,7 +637,7 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   } catch {
     manifest = undefined;
   }
-  if (!manifest || manifest.version !== 2 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
+  if (manifest?.version !== 2 || !Array.isArray(manifest.targets)) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
   // Nothing in the manifest is trusted: the path is the one rein would have written for that layer and name, and the copy has the name rein gives one.
   const valid = (target: Pending['targets'][number]): boolean =>
     !!target &&
