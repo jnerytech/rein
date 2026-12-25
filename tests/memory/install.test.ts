@@ -1,0 +1,310 @@
+/**
+ * The installation of rein's memory files in a repository (ADR 0026, section 4): each rule for the files and each row of
+ * the two tables, in repositories made for the test.
+ */
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installMemory, memorySource, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
+import { lookupProject, projectKeyDir } from '../../src/project.js';
+import { writeStorage } from '../../src/storage.js';
+import { FILE_LINKS } from '../fakes/machine.js';
+import { sh, write } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const LOCAL = '.claude/settings.local.json';
+const SHARED = '.claude/settings.json';
+const SKILLS = SKILL_FILES.map(([path]) => path);
+const SHOWN = `\${CLAUDE_PROJECT_DIR}/${SCRIPT_PATH}`;
+const source = (name: string): string => readFileSync(join(memorySource(), name), 'utf8');
+
+/** A repository with one commit, and rein's folders outside it. `shown`: the user lets git see `.rein/`. */
+function sandbox({ shown = false } = {}) {
+  const base = realpathSync(tmpDir('rein-memory-'));
+  const root = join(base, 'shop');
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  write(join(root, 'README.md'), 'shop\n');
+  sh(root, 'init', '-q', '-b', 'main');
+  if (shown) write(join(root, '.rein', '.gitignore'), '# mine\n');
+  sh(root, 'add', '.');
+  sh(root, 'commit', '-q', '-m', 'start');
+  const own = () => projectKeyDir(lookupProject(root, env).key, env);
+  return {
+    base,
+    root,
+    env,
+    own,
+    install: (asked = false) => installMemory(root, { env, asked }),
+    uninstall: () => uninstallMemory(root, { env }),
+    has: (path: string) => existsSync(join(root, path)),
+    text: (path: string) => readFileSync(join(root, path), 'utf8'),
+    json: (path: string) => JSON.parse(readFileSync(join(root, path), 'utf8')) as { hooks?: { SessionStart?: { hooks: { command: string; args: string[] }[] }[] } } & Record<string, unknown>,
+    // Without the line of the test's own `.rein/.gitignore`, which some tests change.
+    status: () => sh(root, 'status', '--porcelain', '--untracked-files=all').replace(/^.*\.rein\/\.gitignore\n?/m, ''),
+    exclude: () => (existsSync(join(root, '.git', 'info', 'exclude')) ? readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8') : ''),
+  };
+}
+
+const scripts = (settings: ReturnType<ReturnType<typeof sandbox>['json']>): string[] => (settings.hooks?.SessionStart ?? []).flatMap((entry) => entry.hooks.map((hook) => `${hook.command} ${hook.args?.join(' ')}`));
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('with .rein/ hidden from git, the default', () => {
+  it('writes the skills and a private script, and nothing shows in git', () => {
+    const t = sandbox();
+    const head = sh(t.root, 'rev-parse', 'HEAD');
+    const script = join(t.own(), 'rein-memory.mjs');
+    expect(t.install()).toEqual({ hidden: true, written: [...SKILLS, script, LOCAL], left: [] });
+    for (const [path, from] of SKILL_FILES) expect(t.text(path)).toBe(source(from));
+    expect(readFileSync(script, 'utf8')).toBe(source(SCRIPT_SOURCE));
+    // The script is not in the project: a merge replaces a file git's exclude file names, with no word.
+    expect(t.has(SCRIPT_PATH)).toBe(false);
+    expect(t.json(LOCAL)).toEqual({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node', args: [script] }] }] } });
+    expect(t.has(SHARED)).toBe(false);
+    expect(t.status()).toBe('');
+    expect(t.exclude()).toContain(['/.claude/skills/remember/SKILL.md', '/.claude/skills/memory-review/SKILL.md', `/${LOCAL}`, '# <<< rein'].join('\n'));
+    expect(t.exclude()).not.toContain('rein-memory.mjs');
+    expect(sh(t.root, 'rev-parse', 'HEAD')).toBe(head);
+  });
+
+  it("keeps the user's lines of the exclude file, names its own once, and takes only those out", () => {
+    const t = sandbox();
+    writeFileSync(join(t.root, '.git', 'info', 'exclude'), '# mine\n*.log');
+    t.install();
+    t.install(true);
+    expect(t.exclude().split('\n').filter((line) => line === `/${LOCAL}`)).toHaveLength(1);
+    expect(t.exclude()).toMatch(/^# mine\n\*\.log\n# >>> rein/);
+    t.uninstall();
+    expect(t.exclude()).toBe('# mine\n*.log\n');
+  });
+
+  it.skipIf(!FILE_LINKS)('writes nothing in a project whose exclude file is a link', () => {
+    const t = sandbox();
+    const file = join(t.root, '.git', 'info', 'exclude');
+    rmSync(file, { force: true });
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(join(t.base, 'elsewhere'), 'keep\n');
+    symlinkSync(join(t.base, 'elsewhere'), file, 'file');
+    expect(t.install()).toEqual({ hidden: true, written: [], left: [{ path: file, why: 'link' }] });
+    expect(t.has('.claude')).toBe(false);
+    expect(readFileSync(join(t.base, 'elsewhere'), 'utf8')).toBe('keep\n');
+  });
+
+  it('uses the exclude file and the folder of the main checkout from a linked worktree', () => {
+    const t = sandbox();
+    const linked = join(t.base, 'linked');
+    sh(t.root, 'worktree', 'add', '-q', '-b', 'side', linked);
+    installMemory(linked, { env: t.env });
+    expect(t.has(LOCAL)).toBe(true);
+    expect(t.status()).toBe('');
+    expect(sh(linked, 'status', '--porcelain')).toBe('');
+  });
+
+  it('leaves a settings file that git tracks, and names it', () => {
+    const t = sandbox();
+    write(join(t.root, LOCAL), '{}\n');
+    sh(t.root, 'add', '-f', LOCAL);
+    sh(t.root, 'commit', '-q', '-m', 'theirs');
+    expect(t.install()).toMatchObject({ left: [{ path: LOCAL, why: 'tracked' }] });
+    expect(t.text(LOCAL)).toBe('{}\n');
+    expect(t.status()).toBe('');
+  });
+});
+
+describe('with .rein/ seen by git', () => {
+  it('writes the script and the entry in the project, for the user to commit', () => {
+    const t = sandbox({ shown: true });
+    expect(t.install()).toEqual({ hidden: false, written: [...SKILLS, SCRIPT_PATH, SHARED], left: [] });
+    expect(t.text(SCRIPT_PATH)).toBe(source(SCRIPT_SOURCE));
+    expect(scripts(t.json(SHARED))).toEqual([`node ${SHOWN}`]);
+    expect(t.exclude()).not.toContain('rein');
+    expect(t.status().split('\n').sort()).toEqual([...SKILLS, SCRIPT_PATH, SHARED].map((path) => `?? ${path}`).sort());
+    expect(sh(t.root, 'diff', '--cached', '--name-only')).toBe('');
+  });
+
+  it('moves the files when the choice changes and the user asks', () => {
+    const t = sandbox({ shown: true });
+    t.install();
+    rmSync(join(t.root, '.rein', '.gitignore'));
+    expect(t.install(true)).toMatchObject({ hidden: true, left: [] });
+    expect(t.has(SCRIPT_PATH)).toBe(false);
+    expect(t.has(SHARED)).toBe(false);
+    expect(scripts(t.json(LOCAL))).toEqual([`node ${join(t.own(), 'rein-memory.mjs')}`]);
+    expect(t.status()).toBe('');
+    write(join(t.root, '.rein', '.gitignore'), '# mine\n');
+    expect(t.install(true)).toMatchObject({ hidden: false, left: [] });
+    expect(t.has(LOCAL)).toBe(false);
+    expect(existsSync(join(t.own(), 'rein-memory.mjs'))).toBe(false);
+    expect(scripts(t.json(SHARED))).toEqual([`node ${SHOWN}`]);
+    expect(t.exclude()).not.toContain('rein');
+  });
+
+  it('keeps a script that an entry it may not change still runs', () => {
+    const t = sandbox({ shown: true });
+    t.install();
+    sh(t.root, 'add', '-f', SHARED);
+    sh(t.root, 'commit', '-q', '-m', 'entry');
+    rmSync(join(t.root, '.rein', '.gitignore'));
+    expect(t.install(true)).toMatchObject({ hidden: true, left: [] });
+    expect(t.has(SCRIPT_PATH)).toBe(true);
+    expect(t.has(LOCAL)).toBe(false);
+  });
+
+  it("adds no second entry where a colleague's committed one already runs the script", () => {
+    const t = sandbox();
+    write(join(t.root, SHARED), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node', args: [SHOWN] }] }] } }));
+    write(join(t.root, SCRIPT_PATH), source(SCRIPT_SOURCE));
+    sh(t.root, 'add', '-f', SHARED, SCRIPT_PATH);
+    sh(t.root, 'commit', '-q', '-m', 'memory');
+    t.install();
+    expect(t.has(LOCAL)).toBe(false);
+    expect(t.status()).toBe('');
+  });
+});
+
+describe('a file that is not rein’s', () => {
+  it('stays, and rein names it; no entry runs a script that is not rein’s', () => {
+    const t = sandbox({ shown: true });
+    write(join(t.root, SCRIPT_PATH), 'console.log("mine")\n');
+    write(join(t.root, SKILLS[0]!), 'my skill\n');
+    expect(t.install()).toEqual({ hidden: false, written: [SKILLS[1]!], left: [{ path: SKILLS[0], why: 'changed' }, { path: SCRIPT_PATH, why: 'changed' }] });
+    expect(t.text(SCRIPT_PATH)).toBe('console.log("mine")\n');
+    expect(t.has(SHARED)).toBe(false);
+  });
+
+  it('keeps a version rein wrote, whatever the line ends git gave it', () => {
+    const t = sandbox({ shown: true });
+    write(join(t.root, SCRIPT_PATH), source(SCRIPT_SOURCE).replaceAll('\n', '\r\n'));
+    expect(t.install()).toMatchObject({ left: [] });
+    expect(t.text(SCRIPT_PATH)).toContain('\r\n');
+  });
+
+  it('is not reached through a link', () => {
+    const t = sandbox();
+    const outside = join(t.base, 'outside');
+    mkdirSync(outside);
+    symlinkSync(outside, join(t.root, '.claude'), 'junction');
+    expect(t.install()).toMatchObject({ written: [join(t.own(), 'rein-memory.mjs')], left: [...SKILLS.map((path) => ({ path, why: 'link' })), { path: LOCAL, why: 'link' }] });
+    expect(existsSync(join(outside, 'skills'))).toBe(false);
+  });
+});
+
+describe('the settings file', () => {
+  it('gets one entry, and keeps the rest and its indent, with no allow rule', () => {
+    const t = sandbox({ shown: true });
+    const mine = { permissions: { deny: ['Read(./.env)'] }, hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo hi' }] }], Stop: [] } };
+    write(join(t.root, SHARED), JSON.stringify(mine, null, '\t'));
+    t.install();
+    const now = t.json(SHARED);
+    expect(now.permissions).toEqual(mine.permissions);
+    expect(now.hooks).toMatchObject({ Stop: [], SessionStart: [mine.hooks.SessionStart[0], { hooks: [{ args: [SHOWN] }] }] });
+    expect(t.text(SHARED)).toContain('\n\t"permissions"');
+    t.uninstall();
+    expect(t.json(SHARED)).toEqual(mine);
+  });
+
+  it.each(['<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> side\n', '// mine\n{}\n', '[]\n', '{"hooks":{"SessionStart":{}}}\n'])('is left alone when rein cannot read it, the rest is installed: %j', (bad) => {
+    const t = sandbox({ shown: true });
+    write(join(t.root, SHARED), bad);
+    expect(t.install()).toEqual({ hidden: false, written: [...SKILLS, SCRIPT_PATH], left: [{ path: SHARED, why: 'unreadable' }] });
+    expect(t.text(SHARED)).toBe(bad);
+  });
+});
+
+describe('when rein installs by itself', () => {
+  it('writes the same on any branch, in a merge and beside other changes, and stages nothing', () => {
+    const t = sandbox({ shown: true });
+    sh(t.root, 'checkout', '-q', '-b', 'feature');
+    write(join(t.root, 'staged.txt'), 'a');
+    sh(t.root, 'add', 'staged.txt');
+    write(join(t.root, 'README.md'), 'changed\n');
+    write(join(t.root, '.git', 'MERGE_HEAD'), `${sh(t.root, 'rev-parse', 'HEAD')}\n`);
+    expect(t.install()).toMatchObject({ left: [] });
+    expect(sh(t.root, 'diff', '--cached', '--name-only')).toBe('staged.txt');
+    expect(t.text('README.md')).toBe('changed\n');
+  });
+
+  it('writes the files where a rule of the project ignores .claude/', () => {
+    const t = sandbox({ shown: true });
+    write(join(t.root, '.gitignore'), '.claude/\n');
+    expect(t.install()).toMatchObject({ written: [...SKILLS, SCRIPT_PATH, SHARED], left: [] });
+  });
+
+  it('installs nothing outside git, or with the files of rein kept outside', () => {
+    const t = sandbox();
+    const plain = join(t.base, 'plain');
+    mkdirSync(plain);
+    expect(installMemory(plain, { env: t.env })).toEqual({ skipped: 'not-git' });
+    writeStorage(t.root, 'external');
+    expect(t.install()).toEqual({ skipped: 'external' });
+    expect(t.has('.claude')).toBe(false);
+  });
+
+  it('never comes back by itself, until the user asks', () => {
+    const t = sandbox();
+    t.install();
+    rmSync(join(t.root, '.claude'), { recursive: true });
+    expect(t.install()).toEqual({ skipped: 'installed-before' });
+    expect(t.has('.claude')).toBe(false);
+    expect(t.install(true)).toMatchObject({ left: [] });
+    expect(t.has(LOCAL)).toBe(true);
+  });
+
+  it('does not come back after an uninstall', () => {
+    const t = sandbox({ shown: true });
+    t.install();
+    expect(t.uninstall()).toEqual({ removed: [SHARED, ...SKILLS, SCRIPT_PATH], left: [] });
+    expect(t.has('.claude')).toBe(false);
+    expect(t.status()).toBe('');
+    expect(t.install()).toEqual({ skipped: 'off' });
+    expect(t.install(true)).toMatchObject({ left: [] });
+  });
+
+  it('installs nowhere new after uninstall --all-projects, and again after install', () => {
+    const t = sandbox();
+    setMemoryEverywhere(false, t.env);
+    expect(t.install()).toEqual({ skipped: 'off' });
+    setMemoryEverywhere(true, t.env);
+    expect(t.install()).toMatchObject({ left: [] });
+  });
+
+  it('installs nothing in a clone where a colleague had it and took it out', () => {
+    const t = sandbox({ shown: true });
+    write(join(t.root, SCRIPT_PATH), source(SCRIPT_SOURCE));
+    sh(t.root, 'add', SCRIPT_PATH);
+    sh(t.root, 'commit', '-q', '-m', 'memory');
+    sh(t.root, 'rm', '-q', SCRIPT_PATH);
+    sh(t.root, 'commit', '-q', '-m', 'no memory');
+    expect(t.install()).toEqual({ skipped: 'removed-in-git' });
+    expect(t.has('.claude')).toBe(false);
+  });
+
+  it('keeps on uninstall what the user changed, and names it', () => {
+    const t = sandbox({ shown: true });
+    t.install();
+    write(join(t.root, SKILLS[0]!), 'mine now\n');
+    expect(t.uninstall()).toEqual({ removed: [SHARED, SKILLS[1]!, SCRIPT_PATH], left: [{ path: SKILLS[0], why: 'changed' }] });
+    expect(t.text(SKILLS[0]!)).toBe('mine now\n');
+  });
+
+  it('takes the private script out too', () => {
+    const t = sandbox();
+    t.install();
+    t.uninstall();
+    expect(existsSync(join(t.own(), 'rein-memory.mjs'))).toBe(false);
+    expect(t.has('.claude')).toBe(false);
+    expect(t.status()).toBe('');
+  });
+});
+
+describe('the versions rein shipped', () => {
+  // When one of these changes, its old hash goes in `PAST` of src/memory/install.ts, so rein still updates and removes it.
+  it('are those of today’s files', () => {
+    const now = Object.fromEntries([...SKILL_FILES.map(([, from]) => from), SCRIPT_SOURCE].map((from) => [from, versionOf(source(from))]));
+    expect(now).toEqual({
+      'skills/remember/SKILL.md': '57fb0d1ff55538561258ce7ca725fe711bc5fd59f97738da3ef55f72769593a4',
+      'skills/memory-review/SKILL.md': 'a605a7d1dba57eacf1f0194dc48fa02eac68bd7b97d665178ab622daab675f99',
+      'repo/rein-memory.mjs': 'ef4e9302f125e1cf1e05b23ee94953b189d53d895023a2d85af9e0c766d4a98e',
+    });
+  });
+});

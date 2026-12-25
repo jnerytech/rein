@@ -33,7 +33,8 @@
     "!mods/rein-hub/tests",
     "!mods/rein-hub/.claude-plugin/types",
     "!mods/rein-hub/tsconfig.json",
-    "!mods/rein-hub/.gitignore"
+    "!mods/rein-hub/.gitignore",
+    "mods/rein-memory"
   ],
   "engines": {
     "node": ">=26.15"

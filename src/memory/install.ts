@@ -1,0 +1,352 @@
+/**
+ * rein's memory files in a repository (ADR 0026, section 4): the two skills, the script a `claude` opened without rein runs
+ * at its start, and its `SessionStart` entry. rein only writes files, never adds or commits them, and writes over nothing
+ * that is not a version it wrote. Where `.rein/` is hidden from git nothing shows there either: the skills and the settings
+ * file are named in git's own exclude file, and the script stays in rein's private folder.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
+import { basename, dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
+import { git, reinConfigDir } from '../locations.js';
+import { projectKeyDir, projectStorage } from '../project.js';
+import { ignoreFileOf, ignoreState, inWorkTree, writeNew } from '../storage.js';
+
+export const SCRIPT_PATH = '.claude/hooks/rein-memory.mjs';
+export const SCRIPT_SOURCE = 'repo/rein-memory.mjs';
+/** The skills rein writes, and where each is in `mods/rein-memory`. */
+export const SKILL_FILES: readonly (readonly [path: string, source: string])[] = [
+  ['.claude/skills/remember/SKILL.md', 'skills/remember/SKILL.md'],
+  ['.claude/skills/memory-review/SKILL.md', 'skills/memory-review/SKILL.md'],
+];
+/** The script's name in the project's private folder, where it stays while `.rein/` is hidden: a merge replaces a file git's exclude file names, with no word. */
+const SCRIPT_NAME = 'rein-memory.mjs';
+/** The SHA-256 of every earlier version rein shipped of a file, so it still knows it as its own. Add one when a file changes. */
+const PAST: Record<string, readonly string[]> = {};
+
+const SHARED = '.claude/settings.json';
+const LOCAL = '.claude/settings.local.json';
+const SHOWN_ARGUMENT = `\${CLAUDE_PROJECT_DIR}/${SCRIPT_PATH}`;
+/** No shell, so the same line works on Windows. */
+const entryFor = (script: string): object => ({ hooks: [{ type: 'command', command: 'node', args: [script] }] });
+const EXCLUDE_BEGIN = '# >>> rein: its memory in this repository. `rein memory uninstall` takes these lines out';
+const EXCLUDE_END = '# <<< rein';
+const RECORD = 'memory-install.json';
+
+/** Why rein writes nothing at all. */
+export type MemorySkip = 'off' | 'installed-before' | 'not-git' | 'external' | 'removed-in-git';
+/** Why one file stays as it is. */
+export type LeftWhy = 'changed' | 'link' | 'unreadable' | 'tracked' | 'failed';
+export interface Left {
+  path: string;
+  why: LeftWhy;
+}
+
+interface Options {
+  env?: NodeJS.ProcessEnv;
+  /** `mods/rein-memory` of this rein. */
+  source?: string;
+}
+
+export const memorySource = (): string => fileURLToPath(new URL('../../mods/rein-memory/', import.meta.url));
+
+/** The SHA-256 of a file's text, the same however git wrote its line ends on this machine. */
+export const versionOf = (text: string): string => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
+
+const read = (file: string): string | undefined => {
+  const got = safeRead(file, 1 << 20);
+  return 'text' in got ? got.text : undefined;
+};
+
+/** Why rein may not touch `path` under `root`: a link on the way, or a file where a folder goes. */
+function inTheWay(root: string, path: string): LeftWhy | undefined {
+  let at = root;
+  const parts = path.split('/');
+  for (const [i, part] of parts.entries()) {
+    at = join(at, part);
+    const stat = lstatSync(at, { throwIfNoEntry: false });
+    if (!stat) return undefined;
+    if (stat.isSymbolicLink()) return 'link';
+    if (i < parts.length - 1 ? !stat.isDirectory() : !stat.isFile()) return 'failed';
+  }
+  return undefined;
+}
+
+type FileState = 'missing' | 'current' | 'old' | LeftWhy;
+
+/** What is at `path`: nothing, a version rein wrote, or the reason rein leaves it. `name` is the file's among `PAST`. */
+function fileState(root: string, path: string, current: string, name: string): FileState {
+  const way = inTheWay(root, path);
+  if (way) return way;
+  const file = join(root, path);
+  if (!lstatSync(file, { throwIfNoEntry: false })) return 'missing';
+  const text = read(file);
+  if (text === undefined) return 'unreadable';
+  const version = versionOf(text);
+  if (version === versionOf(current)) return 'current';
+  return PAST[name]?.includes(version) ? 'old' : 'changed';
+}
+
+/** rein's own text of a file, from `mods/rein-memory`. */
+function ownText(source: string, name: string): string {
+  const text = read(join(source, name));
+  if (text === undefined) throw new Error(`rein's own file is missing: ${join(source, name)}`);
+  return text;
+}
+
+/** Writes the file unless it is there and not rein's; true when rein's current version is there. */
+function place(root: string, path: string, shown: string, current: string, name: string, { written, left }: Report): boolean {
+  const state = fileState(root, path, current, name);
+  if (state === 'current') return true;
+  if (state !== 'missing' && state !== 'old') {
+    left.push({ path: shown, why: state });
+    return false;
+  }
+  try {
+    const file = join(root, path);
+    mkdirSync(dirname(file), { recursive: true });
+    if (state === 'old') writeFileAtomic(file, current);
+    else writeNew(file, current);
+    written.push(shown);
+    return true;
+  } catch {
+    left.push({ path: shown, why: 'failed' });
+    return false;
+  }
+}
+
+/** Removes the file when it is a version rein wrote. */
+function takeOut(root: string, path: string, shown: string, current: string, name: string, removed: string[], left: Left[]): void {
+  const state = fileState(root, path, current, name);
+  if (state === 'current' || state === 'old') {
+    removeFile(join(root, path));
+    removed.push(shown);
+  } else if (state !== 'missing') left.push({ path: shown, why: state });
+}
+
+interface Report {
+  written: string[];
+  left: Left[];
+}
+
+type Json = Record<string, unknown>;
+const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isTracked = (root: string, path: string): boolean => git(root, 'ls-files', '--', path) !== '';
+
+/** A settings file as rein can change it: its JSON, with `hooks.SessionStart` a list or not there. */
+function readSettings(root: string, path: string): { data: Json; text?: string } | LeftWhy {
+  const way = inTheWay(root, path);
+  if (way) return way;
+  const file = join(root, path);
+  if (!lstatSync(file, { throwIfNoEntry: false })) return { data: {} };
+  const text = read(file);
+  if (text === undefined) return 'unreadable';
+  try {
+    const data: unknown = JSON.parse(text);
+    if (!isObject(data) || (data.hooks !== undefined && !isObject(data.hooks))) return 'unreadable';
+    const list = (data.hooks as Json | undefined)?.SessionStart;
+    return list === undefined || Array.isArray(list) ? { data, text } : 'unreadable';
+  } catch {
+    return 'unreadable';
+  }
+}
+
+const sessionStart = (data: Json): unknown[] => ((data.hooks as Json | undefined)?.SessionStart as unknown[] | undefined) ?? [];
+const runsScript = (hook: unknown): boolean => JSON.stringify(hook ?? null).includes(SCRIPT_NAME);
+
+/** Whether `entry` is one rein writes: for the script in the project, or for one in a private folder under `config`. */
+function isOwnEntry(entry: unknown, config: string): boolean {
+  const script = (entry as { hooks?: { args?: unknown[] }[] } | null)?.hooks?.[0]?.args?.[0];
+  if (typeof script !== 'string' || JSON.stringify(entry) !== JSON.stringify(entryFor(script))) return false;
+  return script === SHOWN_ARGUMENT || (script.startsWith(join(config, 'projects', sep)) && basename(script) === SCRIPT_NAME);
+}
+
+/** Writes `data` back with the indent and the file mode it had. */
+function writeSettings(root: string, path: string, data: Json, before?: string): void {
+  const file = join(root, path);
+  const indent = /^([ \t]+)"/m.exec(before ?? '')?.[1] ?? '  ';
+  const mode = before === undefined ? undefined : statSync(file).mode & 0o777;
+  writeFileAtomic(file, `${JSON.stringify(data, null, indent)}\n`, mode);
+}
+
+/** Takes rein's entry out of a settings file, and the file with it when nothing else is in it; false when it has none. */
+function removeEntry(root: string, path: string, settings: { data: Json; text?: string }, config: string): boolean {
+  const list = sessionStart(settings.data);
+  const rest = list.filter((entry) => !isOwnEntry(entry, config));
+  if (rest.length === list.length) return false;
+  const hooks = { ...(settings.data.hooks as Json), SessionStart: rest };
+  if (!rest.length) delete (hooks as Json).SessionStart;
+  const data: Json = { ...settings.data, hooks };
+  if (!Object.keys(hooks).length) delete data.hooks;
+  if (Object.keys(data).length) writeSettings(root, path, data, settings.text);
+  else removeFile(join(root, path));
+  return true;
+}
+
+/** git's own exclude file of the repository, which every worktree of it reads. */
+const excludeFile = (root: string): string => resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
+
+/** Why rein may not write git's exclude file. */
+function excludeProblem(root: string): LeftWhy | undefined {
+  const file = excludeFile(root);
+  if ([dirname(file), file].some((path) => lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())) return 'link';
+  return existsSync(file) && read(file) === undefined ? 'unreadable' : undefined;
+}
+
+/** Puts `paths`, each a file, in git's exclude file under rein's mark, in place of what rein had there; none takes the mark out too. */
+function exclude(root: string, paths: readonly string[]): void {
+  const file = excludeFile(root);
+  const before = existsSync(file) ? (read(file) ?? '') : '';
+  const prefix = git(root, 'rev-parse', '--show-prefix');
+  const own = [...SKILL_FILES.map(([path]) => path), LOCAL].map((path) => `/${prefix}${path}`);
+  const lines = before.split('\n');
+  const begin = lines.indexOf(EXCLUDE_BEGIN);
+  const end = lines.indexOf(EXCLUDE_END, begin + 1);
+  // What someone else wrote between the marks stays.
+  const rest = begin < 0 || end < 0 ? lines : [...lines.slice(0, begin), ...lines.slice(begin + 1, end).filter((line) => !own.includes(line)), ...lines.slice(end + 1)];
+  const kept = rest.join('\n').replace(/\n*$/, '');
+  const block = paths.length ? [EXCLUDE_BEGIN, ...paths.map((path) => `/${prefix}${path}`), EXCLUDE_END].join('\n') : '';
+  const after = [kept, block].filter(Boolean).join('\n');
+  const text = after ? `${after}\n` : '';
+  if (text !== before) writeFileAtomic(file, text);
+}
+
+const readRecord = (folder: string): { installed?: boolean; off?: boolean } => {
+  try {
+    const data: unknown = JSON.parse(read(join(folder, RECORD)) ?? '{}');
+    return isObject(data) ? data : {};
+  } catch {
+    return {};
+  }
+};
+const writeRecord = (folder: string, record: { installed?: boolean; off?: boolean }): void => writeFileAtomic(join(folder, RECORD), `${JSON.stringify(record)}\n`);
+
+/** `rein memory install` and `uninstall` with `--all-projects`: whether rein installs in a repository by itself at all. */
+export function setMemoryEverywhere(on: boolean, env: NodeJS.ProcessEnv = process.env): void {
+  writeRecord(reinConfigDir(env), on ? {} : { off: true });
+}
+
+/**
+ * Writes rein's memory files in the repository of `cwd`. By itself, at a start, once for a project on this machine: what
+ * is gone afterwards stays gone. `asked` is `rein memory install`: it writes whatever the records say, and moves the files
+ * where the choice about `.rein/` now puts them.
+ */
+export function installMemory(
+  cwd: string,
+  { env = process.env, source = memorySource(), asked = false }: Options & { asked?: boolean } = {},
+): { skipped: MemorySkip } | { hidden: boolean; written: string[]; left: Left[] } {
+  const { root, key, mode, tracking } = projectStorage(cwd, env);
+  if (!inWorkTree(root)) return { skipped: 'not-git' };
+  if (mode === 'external') return { skipped: 'external' };
+  const own = projectKeyDir(key, env);
+  if (!asked) {
+    const record = readRecord(own);
+    if (record.off || readRecord(reinConfigDir(env)).off) return { skipped: 'off' };
+    if (record.installed) return { skipped: 'installed-before' };
+    // A new clone: a colleague may have taken it out.
+    if (!existsSync(join(root, SCRIPT_PATH)) && git(root, 'log', '-1', '--format=%H', '--diff-filter=D', '--', SCRIPT_PATH)) return { skipped: 'removed-in-git' };
+  }
+  // As rein decides it for `.rein/`: with no `.gitignore` of its own yet, the one it is about to write hides the folder.
+  const hidden = ignoreState(root) !== 'tracked' || (!tracking && ignoreFileOf(root) === 'none');
+  const report: Report = { written: [], left: [] };
+  const unhidden = hidden ? excludeProblem(root) : undefined;
+  if (unhidden) {
+    // What cannot be hidden is not written: it would show in the repository.
+    report.left.push({ path: excludeFile(root), why: unhidden });
+  } else {
+    const ours = SKILL_FILES.filter(([path, from]) => place(root, path, path, ownText(source, from), from, report)).map(([path]) => path);
+    const script = ownText(source, SCRIPT_SOURCE);
+    const inPrivate = join(own, SCRIPT_NAME);
+    // No entry runs a script that is not rein's.
+    const placed = hidden ? place(own, SCRIPT_NAME, inPrivate, script, SCRIPT_SOURCE, report) : place(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, report);
+    if (placed) {
+      writeEntry(root, reinConfigDir(env), { hidden, move: asked, script: hidden ? inPrivate : SHOWN_ARGUMENT }, report, ours);
+      // The script of the other choice goes, unless git tracks it or a settings file rein did not change still runs it.
+      const other = hidden ? SHOWN_ARGUMENT : inPrivate;
+      if (!stillRuns(root, other)) {
+        if (!hidden) takeOut(own, SCRIPT_NAME, inPrivate, script, SCRIPT_SOURCE, [], []);
+        else if (!isTracked(root, SCRIPT_PATH)) takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, [], []);
+      }
+    }
+    if (!excludeProblem(root)) exclude(root, hidden ? ours : []);
+  }
+  writeRecord(own, { installed: true });
+  return { hidden, ...report };
+}
+
+/** Whether an entry in one of the two settings files runs `script`. */
+const stillRuns = (root: string, script: string): boolean =>
+  [SHARED, LOCAL].some((path) => {
+    const settings = readSettings(root, path);
+    return typeof settings !== 'string' && sessionStart(settings.data).some((entry) => JSON.stringify(entry).includes(JSON.stringify(script)));
+  });
+
+/** Puts the entry in the settings file that goes with `hidden`, unless one of the two already runs the script. */
+function writeEntry(root: string, config: string, { hidden, move, script }: { hidden: boolean; move: boolean; script: string }, { written, left }: Report, ours: string[]): void {
+  const [target, other] = hidden ? [LOCAL, SHARED] : [SHARED, LOCAL];
+  const elsewhere = readSettings(root, other);
+  if (typeof elsewhere !== 'string' && sessionStart(elsewhere.data).some(runsScript)) {
+    // After a change of the choice about `.rein/`; a file git tracks is someone's to change, not rein's.
+    if (!move || isTracked(root, other) || !removeEntry(root, other, elsewhere, config)) {
+      if (other === LOCAL && !isTracked(root, other)) ours.push(other);
+      return;
+    }
+  }
+  const settings = readSettings(root, target);
+  if (typeof settings === 'string') {
+    left.push({ path: target, why: settings });
+    return;
+  }
+  const list = sessionStart(settings.data);
+  const wanted = entryFor(script);
+  // rein's own entry with another path, as after the project moved, is rein's to set right.
+  const kept = move ? list.filter((entry) => !isOwnEntry(entry, config) || JSON.stringify(entry) === JSON.stringify(wanted)) : list;
+  if (!kept.some(runsScript)) {
+    if (target === LOCAL && isTracked(root, target)) {
+      left.push({ path: target, why: 'tracked' });
+      return;
+    }
+    try {
+      writeSettings(root, target, { ...settings.data, hooks: { ...(settings.data.hooks as Json | undefined), SessionStart: [...kept, wanted] } }, settings.text);
+      written.push(target);
+    } catch {
+      left.push({ path: target, why: 'failed' });
+      return;
+    }
+  } else if (!kept.some((entry) => isOwnEntry(entry, config))) left.push({ path: target, why: 'changed' });
+  if (target === LOCAL && !isTracked(root, target)) ours.push(target);
+}
+
+/** `rein memory uninstall`: takes out what is rein's in `.claude/`, in git's exclude file and in the private folder, and notes that the project says no. */
+export function uninstallMemory(cwd: string, { env = process.env, source = memorySource() }: Options = {}): { removed: string[]; left: Left[] } {
+  const { root, key } = projectStorage(cwd, env);
+  const own = projectKeyDir(key, env);
+  writeRecord(own, { off: true });
+  const removed: string[] = [];
+  const left: Left[] = [];
+  for (const path of [SHARED, LOCAL]) {
+    const settings = readSettings(root, path);
+    if (typeof settings === 'string') left.push({ path, why: settings });
+    else if (path === LOCAL && sessionStart(settings.data).some(runsScript) && isTracked(root, path)) left.push({ path, why: 'tracked' });
+    else if (removeEntry(root, path, settings, reinConfigDir(env))) removed.push(path);
+  }
+  for (const [path, from] of SKILL_FILES) takeOut(root, path, path, ownText(source, from), from, removed, left);
+  const script = ownText(source, SCRIPT_SOURCE);
+  takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, removed, left);
+  takeOut(own, SCRIPT_NAME, join(own, SCRIPT_NAME), script, SCRIPT_SOURCE, removed, left);
+  for (const folder of ['.claude/skills/remember', '.claude/skills/memory-review', '.claude/skills', '.claude/hooks', '.claude']) {
+    try {
+      // A name inside it: the check is then of the folder and of those above it, none a link.
+      if (!inTheWay(root, `${folder}/any`)) rmdirSync(join(root, folder));
+    } catch {
+      // Not empty, or not there.
+    }
+  }
+  if (inWorkTree(root)) {
+    const why = excludeProblem(root);
+    if (why) left.push({ path: excludeFile(root), why });
+    else exclude(root, []);
+  }
+  return { removed, left };
+}

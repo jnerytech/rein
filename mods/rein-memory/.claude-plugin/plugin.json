@@ -1,0 +1,9 @@
+{
+  "name": "rein-memory",
+  "version": "0.1.0",
+  "description": "rein's memory of a project: the skill that records a fact and the skill that asks rein for a review.",
+  "author": {
+    "name": "rein"
+  },
+  "license": "MIT"
+}
