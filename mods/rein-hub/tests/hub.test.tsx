@@ -7,6 +7,7 @@ import { quotaLine, quotaOf } from '../hooks/quota'
 import { bandRows, fitBand, modelLines, modelTable, orderRows, table } from '../hooks/table'
 import { contextDigest } from '../shared/context-digest.js'
 import type { HubRow } from '../types'
+import { slashed } from './slashed'
 
 // ------------------------------------------------------------------ fixtures
 
@@ -111,31 +112,34 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
   mock.store(on)
   const missing = (path: string) => new Error(`${path} failed: ENOENT`)
   on('fs.read', (_, e) => {
-    reads.push(e.path)
-    const text = FILES[e.path]
-    if (text === undefined) throw missing(e.path)
-    if (UNREADABLE.has(e.path)) throw new Error(`${e.path} failed: EACCES`)
+    const path = slashed(e.path)
+    reads.push(path)
+    const text = FILES[path]
+    if (text === undefined) throw missing(path)
+    if (UNREADABLE.has(path)) throw new Error(`${path} failed: EACCES`)
     if (e.as !== 'bytes') return { value: text }
     const bytes = measure(text).bytes
     const from = e.offset ?? 0
     return { value: { base64: toBase64(bytes.subarray(from, from + (e.length ?? bytes.length))) } }
   })
   on('fs.stat', (_, e) => {
-    const text = FILES[e.path]
+    const path = slashed(e.path)
+    const text = FILES[path]
     // A folder is there while some file is under it.
-    if (text === undefined && Object.keys(FILES).some(p => p.startsWith(`${e.path}/`))) return { value: { kind: 'dir', size: 0, mtimeMs: NOW, isLink: LINKS.has(e.path), version: 1 } }
-    if (text === undefined) throw missing(e.path)
+    if (text === undefined && Object.keys(FILES).some(p => p.startsWith(`${path}/`))) return { value: { kind: 'dir', size: 0, mtimeMs: NOW, isLink: LINKS.has(path), version: 1 } }
+    if (text === undefined) throw missing(path)
     // As the engine answers for a link: the kind and size of what it leads to; `other` when to nothing.
-    return { value: { kind: LINKS.get(e.path) ?? 'file', size: measure(text).bytes.length, mtimeMs: NOW, isLink: LINKS.has(e.path), version: 1 } }
+    return { value: { kind: LINKS.get(path) ?? 'file', size: measure(text).bytes.length, mtimeMs: NOW, isLink: LINKS.has(path), version: 1 } }
   })
-  on('fs.exists', (_, e) => ({ value: FILES[e.path] !== undefined }))
+  on('fs.exists', (_, e) => ({ value: FILES[slashed(e.path)] !== undefined }))
   on('fs.list', (_, e) => {
+    const path = slashed(e.path)
     listings += 1
-    const prefix = `${e.path}/`
+    const prefix = `${path}/`
     const names = Object.keys(FILES)
       .filter(p => p.startsWith(prefix) && !p.slice(prefix.length).includes('/'))
       .map(p => p.slice(prefix.length))
-    if (names.length === 0) throw missing(e.path)
+    if (names.length === 0) throw missing(path)
     return {
       value: names.map(name => {
         const text = FILES[`${prefix}${name}`]!
@@ -1882,19 +1886,23 @@ function disk(on: On, fail = false) {
   const done: string[] = []
   const files = new Map<string, string>()
   on('fs.remove', (_, e) => {
-    done.push(`remove ${e.path}`)
+    const path = slashed(e.path)
+    done.push(`remove ${path}`)
     return { value: { isDeleted: true, version: 0 } }
   })
   on('fs.write', (_, e) => {
+    const path = slashed(e.path)
     if (fail) throw new Error('EACCES')
-    done.push(`write ${e.path} ifVersion ${e.ifVersion}`)
-    files.set(e.path, e.text)
+    done.push(`write ${path} ifVersion ${e.ifVersion}`)
+    files.set(path, e.text)
     return { value: { isSet: true, version: 1 } }
   })
   on('fs.rename', (_, e) => {
-    done.push(`rename ${e.from} ${e.to}`)
-    files.set(e.to, files.get(e.from)!)
-    files.delete(e.from)
+    const from = slashed(e.from)
+    const to = slashed(e.to)
+    done.push(`rename ${from} ${to}`)
+    files.set(to, files.get(from)!)
+    files.delete(from)
     return { value: undefined }
   })
   return { done, files }
