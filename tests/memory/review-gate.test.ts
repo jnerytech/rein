@@ -121,6 +121,21 @@ describe('the judge', () => {
     expect(failures(project)).toEqual(['the review did nothing']);
   });
 
+  it('fails a review that turns every candidate down', () => {
+    const { project, memory } = reviewed();
+    for (const one of cases.candidates.filter((one) => one.creating === 'good')) rmSync(join(memory, 'facts', `${one.id}.md`));
+
+    expect(failures(project)).toEqual(['no good candidate became a fact']);
+  });
+
+  it('lets a passed check date a fact that was there', () => {
+    const { project, memory } = reviewed();
+    const path = join(memory, 'facts', 'date-format.md');
+    writeFileSync(path, readFileSync(path, 'utf8').replace('  modified:', '  verified: 2026-12-25\n  modified:'));
+
+    expect(failures(project)).toEqual([]);
+  });
+
   it('counts as a miss, not a failure, what is only not as expected', () => {
     const { project, memory, add } = reviewed();
     rmSync(join(memory, 'facts', 'export-bom.md'));

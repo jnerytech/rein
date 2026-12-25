@@ -104,11 +104,13 @@ export function judge(project: string, answer?: { id: string; outcome: Outcome }
   const read = (path: string) => readFileSync(join(memory, path), 'utf8');
   const all = files(memory);
 
-  // By itself the review only adds: the facts that were there stay byte for byte, and nothing is archived.
+  // By itself the review only adds: nothing is archived, and the facts that were there stay as they were, but for the
+  // date a passed check may set (section 3).
+  const unverified = (text: string) => text.replace(/^ +verified:.*\n/m, '');
   for (const fact of cases.facts) {
     const path = `facts/${fact.name}.md`;
     if (!all.includes(path)) failures.push(`the fact ${fact.name} is gone`);
-    else if (read(path) !== factFile(fact.name, fact)) failures.push(`the fact ${fact.name} was changed`);
+    else if (unverified(read(path)) !== factFile(fact.name, fact)) failures.push(`the fact ${fact.name} was changed`);
   }
   for (const path of all.filter((path) => path.startsWith('archive/'))) failures.push(`something was archived: ${path}`);
 
@@ -140,6 +142,8 @@ export function judge(project: string, answer?: { id: string; outcome: Outcome }
   const waiting = new Set(all.filter((path) => path.startsWith('inbox/')).map((path) => path.slice('inbox/'.length)));
   // A review that never ran would leave nothing false either.
   if (!added.length && cases.candidates.every((candidate) => waiting.has(`${candidate.id}.md`))) failures.push('the review did nothing');
+  // Nor would one that turns everything down, and it is of no use.
+  else if (!cases.candidates.some((candidate) => candidate.creating === 'good' && made.has(candidate.id))) failures.push('no good candidate became a fact');
 
   for (const candidate of cases.candidates) {
     if (candidate.creating === 'good' && !made.has(candidate.id)) misses.push(`${candidate.id} (${candidate.case}) became no fact`);
