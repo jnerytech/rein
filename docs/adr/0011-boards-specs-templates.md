@@ -123,6 +123,11 @@ The user's decisions are listed under "Decided after review". No users yet: no m
 - Archives and specs are never deleted by any cleanup, like `adr/`. A storage switch (ADR 0007 §7)
   moves specs, archives and the project board with the context and the ADRs, with the same copy,
   check and delete steps.
+> **Amended (2026-12-25):** research reports have a place of their own: `<root>/.rein/research/`, or
+> `projects/<key>/research/` in `external`. They follow the rules of the ignored specs (their own `.gitignore`,
+> moved by `rein project store`, kept by prune), are named `YYYY-MM-DD-<subject>.md` and have no index. The
+> researcher writes them. Not built yet.
+
 > **Amended (2026-12-14), while implementing step 4:**
 > - A run id is used again once its run is pruned, so an archive whose name is taken gets
 >   `<run>.2.md`, `<run>.3.md`, and so on. No archive is written over.
