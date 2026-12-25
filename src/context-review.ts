@@ -16,7 +16,8 @@ import { RefusedError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MAX_CONTEXT_LINES } from './context.js';
 import { isBelow, isUnder } from './file-place.js';
 import { replaceFile, safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
-import { checkoutRoot, runGit } from './locations.js';
+import { quietStatus } from './git-status.js';
+import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextText } from './shared/context-digest.js';
@@ -156,8 +157,7 @@ function signature(entry: Entry): string {
 
 /** The lines of `git status --porcelain` in the checkout of `cwd`; undefined outside a git repository. */
 function gitStatus(cwd: string): string[] | undefined {
-  // Or git writes a letter beyond ASCII as `\303\247`, which is no file on disk and unreadable to the person.
-  const run = runGit(checkoutRoot(cwd), ['-c', 'core.quotePath=false', 'status', '--porcelain']);
+  const run = quietStatus(checkoutRoot(cwd), ['--porcelain']);
   return run.ok ? run.out.split('\n').filter(Boolean) : undefined;
 }
 

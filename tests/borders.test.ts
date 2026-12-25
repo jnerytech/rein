@@ -50,7 +50,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'gateway-call', 'launch', 'notes', 'personas', 'profile-import', 'profile-session', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'lang', 'locations', 'menu-texts', 'options', 'program-lookup', 'program-path', 'terminal'],
+  base: ['args', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-texts', 'options', 'program-lookup', 'program-path', 'terminal'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
