@@ -42,7 +42,7 @@ For the installation, the migration and the review I had proposed a question for
 | Can git see only the reviewed facts, in a `.rein/` it otherwise ignores? | Yes, by the `.gitignore` files of section 1: the inbox, the notes of sessions and `.rein/runs/` stay out |
 | Can `claude -p` review with no tool at all, and answer in a fixed format? | Yes: `--tools ""`, `--json-schema`, `--setting-sources ""`, `--strict-mcp-config`, `--disable-slash-commands`. One run with three candidates and Sonnet: 2 seconds, about 0.01 dollar at API prices, and a candidate that held an order was discarded. **One run is not evidence of quality** |
 
-From the docs: a worktree with no `.claude/skills` of its own uses the main checkout's, and one that has its own uses only that. A plugin's skills are always there, as `/plugin:skill`. The protected folder `.claude/` asks before a write in most modes. **Not yet checked by tester-01:** see "Open questions".
+From the docs: a worktree with no `.claude/skills` of its own uses the main checkout's, and one that has its own uses only that. A plugin's skills are always there, as `/plugin:skill`. The protected folder `.claude/` asks before a write in most modes. What tester-01 tried is under "Open questions".
 
 ## Requirements and quality attributes
 
@@ -279,4 +279,19 @@ Security-01 and a reviewer verify every step. Steps 3 and 4 are one release.
 ## Open questions
 
 - **For the user:** none.
-- **For tester-01:** does `autoMemoryEnabled: false` in `--settings` win over the user's and the project's settings? Do a plugin's skills reach a member in a worktree? Does a deny rule on the folder hold in `bypassPermissions`? Does the entry in `settings.json` start `node` with `${CLAUDE_PROJECT_DIR}` in its arguments on native Windows, and what shows with no Node? Does the review's command line work on native Windows and with a profile? Proposed answer: yes to all, from the docs and from similar uses in rein; a "no" changes the step that needs it, not the design.
+
+**Answered by tester-01 on 2026-12-25,** one run each, with Claude Code 2.1.358 and a fake model:
+
+| Question | Answer |
+|---|---|
+| Does `autoMemoryEnabled: false` in `--settings` win over `true` in the user's and the project's settings? | Yes. The instructions, the index and the folder leave the prompt. Tried with `claude` itself, not yet through rein |
+| Do a plugin's skills reach a member in a worktree? | Yes, beside a skill of the same name in the repository |
+| Do pieces of the project that git ignores reach a member in a worktree? | Skills yes, from the main checkout; hooks no. So rein gives the hooks by `--settings`, as section 4 says |
+| Does a deny rule on the folder hold in `bypassPermissions`? | Yes, for `Write` and `Edit` |
+| What shows when the hook cannot run? | With no Node, "SessionStart:startup hook failed", and the session goes on. The same when the script ends with an error, so it always ends with 0 |
+| Does the review's command work on native Windows? | Yes |
+| Is a hook of the project run in a folder that is not trusted? | Not in an interactive session before the answer. Under `claude -p`, yes: there is no question |
+
+The entry names `node`, without a path: `rein` needs it in the `PATH` as well, and a full path would grow old with each new Node.
+
+**Not tried yet:** the entry with arguments and `${CLAUDE_PROJECT_DIR}` on native Windows (step 4 checks it), and the review with a profile (step 3 checks it).
