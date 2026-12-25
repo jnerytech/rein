@@ -270,7 +270,7 @@ function readTranscripts(claudeDir: string, cwd: string, needle = '"custom-title
     }
     if (since && updatedAt < since) continue;
     const bytes = safeReadBytes(path);
-    if (!bytes || bytes.indexOf(needleBytes) === -1) continue;
+    if (!bytes || !bytes.includes(needleBytes)) continue;
     transcripts.push({ id: file.slice(0, -'.jsonl'.length), titles: customTitlesOf(bytes), updatedAt });
   }
   return transcripts;
