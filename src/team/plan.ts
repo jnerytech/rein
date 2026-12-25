@@ -14,7 +14,9 @@ import { folderHooks, runFolder } from './account.js';
 import { hubFolders } from './hub.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
-import { bothTicks } from './lead-session.js';
+import { bothTicks, leadSpec, type LeadStart } from './lead-session.js';
+import { readLeadEnd, removeLeadEnd } from './lead-end.js';
+import { isLeadSession, leadSessionId } from './lead-place.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
@@ -29,6 +31,22 @@ export interface Shown {
   args: string[];
   /** Placeholder for the long persona prompt (see `formatCommand`). */
   label?: string;
+}
+
+/** What the lead's folders need before it starts, wherever it runs. */
+export interface LeadFolders {
+  /** Folders made first: the one its guard lets it write in, the run's, where its session records are, and its work folder when that is somewhere else. */
+  dirs: string[];
+  /** The run's work folder when it is in the repository (ADR 0007), made after the checks of `prepareRunDir`; a run's other work folder is made with the others. */
+  workDir?: string;
+  /** The project's `.rein/specs`, made the same way (`prepareSpecsDir`); a specs folder elsewhere is made with the others. */
+  specsDir?: string;
+  /** Git tracks the specs, so their folder gets no `.gitignore`. */
+  specsTracked?: boolean;
+  /** The project's `.rein/board`, made the same way (`prepareBoardDir`). */
+  boardDir?: string;
+  /** The task board rein writes when the run has none yet, from `template` (ADR 0011, section 5). */
+  board?: { file: string; template: string; text: string; warning?: string };
 }
 
 /**
@@ -76,23 +94,27 @@ export type Step =
       rebuild?: (live: ProfileSession) => string[];
       /** What the lead's environment gets; an undefined value takes that variable out (the account variables, ADR 0012, section 10). */
       env: Record<string, string | undefined>;
-      /** Folders made first: the one its guard lets it write in, the run's, where its session records are, and its work folder when that is somewhere else. */
-      dirs: string[];
-      /** The run's work folder when it is in the repository (ADR 0007), made after the checks of `prepareRunDir`; a run's other work folder is made with the others. */
-      workDir?: string;
-      /** The project's `.rein/specs`, made the same way (`prepareSpecsDir`); a specs folder elsewhere is made with the others. */
-      specsDir?: string;
-      /** Git tracks the specs, so their folder gets no `.gitignore`. */
-      specsTracked?: boolean;
-      /** The project's `.rein/board`, made the same way (`prepareBoardDir`). */
-      boardDir?: string;
-      /** The task board rein writes when the run has none yet, from `template` (ADR 0011, section 5). */
-      board?: { file: string; template: string; text: string; warning?: string };
       label?: string;
       note?: string;
       /** The lead's profile (ADR 0018): the variables that look like a profile's key are taken out of its environment, and in `token` mode its key is put there when it runs. */
       profile?: ProfileSession;
-    };
+    } & LeadFolders
+  /**
+   * Starts the lead's session in tmux, or takes the one a resume finds running, and opens it in this terminal (ADR
+   * 0027). The session's own process reads the account and the profile: nothing of them is in the step.
+   */
+  | ({
+      kind: 'open-lead';
+      run: string;
+      hostId: string;
+      spec: HostSpec;
+      cwd: string;
+      lang: string;
+      network?: Record<string, string>;
+      note?: string;
+      /** The `claude` command the session runs, for --print-cmd. */
+      shows?: () => Shown;
+    } & LeadFolders);
 
 export interface Plan {
   steps: Step[];
@@ -138,16 +160,28 @@ function newBoard(run: TeamRun): { file: string; template: string; text: string;
   return { file, template: board.path, text: board.text, warning: templateWarning(board, run.options.lang) };
 }
 
-/**
- * The step that turns this terminal into the lead: the run id and the folders its guard lets it
- * write in (from `env`, rein's own environment) go in its environment.
- */
-export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string, profile?: ProfileSession, rebuild?: (live: ProfileSession) => string[]): Step {
+/** The lead's folders, and the task board when the run has none yet. */
+function leadFolders(run: TeamRun, env: NodeJS.ProcessEnv): LeadFolders {
   const { workDir: work, specs } = run.options;
   const repoSpecs = specs !== undefined && isRepoSpecsDir(specs);
   // The board the project's teams share has a folder of its own; a run's board is in the run's.
   const shared = isProjectBoard(run.options.board) ? dirname(run.options.board!) : undefined;
   const repoBoard = shared !== undefined && isRepoBoardDir(shared);
+  return {
+    dirs: [runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
+    workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
+    specsDir: repoSpecs ? specs : undefined,
+    specsTracked: repoSpecs && specsTracked(contextRoot(run.cwd), env),
+    boardDir: repoBoard ? shared : undefined,
+    board: newBoard(run),
+  };
+}
+
+/**
+ * The step that turns this terminal into the lead: the run id and the folders its guard lets it
+ * write in (from `env`, rein's own environment) go in its environment.
+ */
+export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string, profile?: ProfileSession, rebuild?: (live: ProfileSession) => string[]): Step {
   return {
     kind: 'exec-lead',
     run: run.run,
@@ -159,14 +193,24 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     args,
     rebuild,
     env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...hubFolders(stateDir(env), runFolder(run, env).dir) },
-    dirs: [runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
-    workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
-    specsDir: repoSpecs ? specs : undefined,
-    specsTracked: repoSpecs && specsTracked(contextRoot(run.cwd), env),
-    boardDir: repoBoard ? shared : undefined,
-    board: newBoard(run),
+    ...leadFolders(run, env),
     label,
     profile,
+  };
+}
+
+/** The step that runs the lead in tmux and opens it in this terminal. */
+export function leadOpen(run: TeamRun, env: NodeJS.ProcessEnv, start: LeadStart = {}, shows?: () => Shown): Step {
+  return {
+    kind: 'open-lead',
+    run: run.run,
+    hostId: leadSessionId(run.run),
+    spec: leadSpec(run, env, start),
+    cwd: run.cwd,
+    lang: run.options.lang,
+    network: run.options.network,
+    shows,
+    ...leadFolders(run, env),
   };
 }
 
@@ -195,6 +239,69 @@ function runningCount(members: readonly RunMember[], ports: TeamPorts): number |
   }
 }
 
+function prepareLeadFolders(step: LeadFolders, ports: TeamPorts): void {
+  for (const dir of step.dirs) ports.mkdir(dir);
+  if (step.workDir !== undefined) prepareRunDir(step.workDir);
+  if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir, step.specsTracked);
+  if (step.boardDir !== undefined) prepareBoardDir(step.boardDir);
+  if (step.board) {
+    if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);
+    ports.writeNew(step.board.file, step.board.text);
+  }
+}
+
+/** What the user's terminal says when the lead has closed and the team goes on. */
+function closingNotice(run: string, lang: string, ports: TeamPorts): void {
+  const t = textsFor(lang).launch;
+  const left = recordOf(run, ports);
+  const title = t.teamTitle(run);
+  const comeBack = [t.comeBack, `rein team resume ${run}`] as const;
+  // A stopped team runs nothing; named, it can still be resumed.
+  if (left?.stoppedAt) return ports.out.notice({ title, line: t.stopped, commands: [comeBack] });
+  // A dynamic team's lead may end with no member recruited, or all removed: nothing runs in the background then.
+  const members = left?.members.filter((m) => !m.removedAt);
+  const stop = [t.stop, `rein team stop ${run}`] as const;
+  ports.out.notice({
+    title,
+    line: members?.length === 0 ? t.noMembers : t.stillRunning(members && runningCount(members, ports)),
+    commands: members?.length === 0 ? [comeBack, stop] : [comeBack, [t.see, `rein team status ${run}`], stop],
+  });
+}
+
+/**
+ * Opens the lead's session in this terminal and waits; then says that the lead goes on, or how it ended: with its last
+ * lines when it failed, and the exit code it had (ADR 0027, section 3).
+ */
+function openLead({ run, hostId, lang }: { run: string; hostId: string; lang: string }, ports: TeamPorts): void {
+  const texts = textsFor(lang);
+  const isUp = (): boolean => readLeadEnd(run, ports.env) === undefined && ports.host.probe(hostId) === 'running';
+  // A lead that has ended sends nobody back any more: there is nothing to attach to.
+  const attached = isUp() ? ports.host.attach(hostId) : undefined;
+  if (attached !== undefined && isUp()) {
+    const t = texts.launch;
+    ports.out.notice({
+      title: t.teamTitle(run),
+      line: attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened,
+      commands: [[t.comeBack, `rein team attach lead --run ${run}`], [t.stop, `rein team stop ${run}`]],
+    });
+    if (attached !== 0) process.exitCode = attached;
+    return;
+  }
+  const record = recordOf(run, ports);
+  const code = readLeadEnd(run, ports.env);
+  // A stop ends the lead: nothing failed.
+  if (!record?.stoppedAt && code !== 0) {
+    ports.out.warn(`rein: ${code === undefined ? texts.leadTmux.endedUnknown : texts.leadTmux.endedWith(code)}`);
+    for (const line of ports.host.lastLines?.(hostId) ?? []) ports.out.warn(`  ${line}`);
+    process.exitCode = code ?? 1;
+  }
+  // The lead's process exits right after it sends its terminals back.
+  for (let tries = 0; tries < 20 && ports.host.probe(hostId) === 'running'; tries++) ports.sleep(100);
+  ports.host.stopIfExited?.(hostId);
+  // A first start in which `claude` never ran has forgotten the run: there is nothing to come back to.
+  if (record) closingNotice(run, lang, ports);
+}
+
 /**
  * Runs the steps in order. When a plan with a `claim` fails at a session (already there, or the host
  * throws), it stops the sessions it started and removes the record it claimed, then rethrows. When the
@@ -206,7 +313,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   let claimed: string | undefined;
   const skip = new Set<string>();
   // Before anything starts: the lead's terminal may be asked, and a start that is stopped leaves nothing behind.
-  for (const step of plan.steps) if (step.kind === 'exec-lead') checkConnection(ports, step.cwd, step.lang, step.network);
+  for (const step of plan.steps) if (step.kind === 'exec-lead' || step.kind === 'open-lead') checkConnection(ports, step.cwd, step.lang, step.network);
   /** The worktrees this plan made on new branches, as the run recorded them. */
   const made: { run: TeamRun; member: RunMember }[] = [];
   const undo = () => {
@@ -303,32 +410,10 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         break;
       case 'exec-lead': {
         try {
-          for (const dir of step.dirs) ports.mkdir(dir);
-          if (step.workDir !== undefined) prepareRunDir(step.workDir);
-          if (step.specsDir !== undefined) prepareSpecsDir(step.specsDir, step.specsTracked);
-          if (step.boardDir !== undefined) prepareBoardDir(step.boardDir);
-          if (step.board) {
-            if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);
-            ports.writeNew(step.board.file, step.board.text);
-          }
+          prepareLeadFolders(step, ports);
           ports.sessions.record(step.run, step.session);
           // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
-          const teamStillRunning = (): void => {
-            const t = textsFor(step.lang).launch;
-            const left = recordOf(step.run, ports);
-            const title = t.teamTitle(step.run);
-            const comeBack = [t.comeBack, `rein team resume ${step.run}`] as const;
-            // A stopped team runs nothing; named, it can still be resumed.
-            if (left?.stoppedAt) return ports.out.notice({ title, line: t.stopped, commands: [comeBack] });
-            // A dynamic team's lead may end with no member recruited, or all removed: nothing runs in the background then.
-            const members = left?.members.filter((m) => !m.removedAt);
-            const stop = [t.stop, `rein team stop ${step.run}`] as const;
-            ports.out.notice({
-              title,
-              line: members?.length === 0 ? t.noMembers : t.stillRunning(members && runningCount(members, ports)),
-              commands: members?.length === 0 ? [comeBack, stop] : [comeBack, [t.see, `rein team status ${step.run}`], stop],
-            });
-          };
+          const teamStillRunning = (): void => closingNotice(step.run, step.lang, ports);
           const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
           ports.exec(step.bin, step.args, {
             // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
@@ -344,6 +429,25 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         }
         break;
       }
+      case 'open-lead': {
+        try {
+          prepareLeadFolders(step, ports);
+          // What is left of a lead that ended goes, and with it what said how: that is not of the one that starts now.
+          ports.host.stopIfExited?.(step.hostId);
+          if (ports.host.probe(step.hostId) === 'absent') removeLeadEnd(step.run, ports.env);
+          // The session's name is the lock: of two resumes at once, the second one opens what the first started.
+          if (ports.host.start(step.hostId, step.spec) === 'exists') {
+            if (claimed !== undefined) throw existsError(ports.host, step.hostId, `team ${step.run} was not started`);
+            // A member can make a session of this name: attached to only when it runs the lead of this run.
+            if (!isLeadSession(step.run, ports.host.startCommands?.(step.hostId) ?? [])) throw new UsageError(textsFor(step.lang).leadTmux.notOurs(step.hostId));
+          }
+        } catch (err) {
+          undo();
+          throw err;
+        }
+        openLead(step, ports);
+        break;
+      }
     }
   }
   return result;
@@ -356,6 +460,22 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
   const show = (bin: string, args: string[], promptLabel?: string, settingsLabel?: string) => formatCommand(bin, args, promptLabel, settingsLabel, shell);
   const commands = (cmds: string[][]) => {
     for (const [bin, ...args] of cmds) lines.push(show(bin!, args));
+  };
+  /** How the host would start a session, and the `claude` it would run. */
+  const hostStart = (host: SessionHost, hostId: string, spec: HostSpec, shows?: () => Shown) => {
+    for (const { argv: [bin, ...args], cwd } of host.describeStart(hostId, spec)) {
+      const line = show(bin!, args);
+      // What follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
+      lines.push(cwd === undefined ? line : inFolder(cwd, line, shell));
+    }
+    const shown = shows?.();
+    if (shown) lines.push(`#   which runs: ${show(shown.bin, shown.args, shown.label)}`);
+  };
+  const leadFoldersShown = (step: LeadFolders & { cwd: string; network?: Record<string, string> }) => {
+    for (const dir of [...step.dirs, step.workDir, step.specsDir, step.boardDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
+    if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
+    const lead = describeConnection(ports, step.cwd, step.network);
+    if (lead) lines.push(`# ${lead}`);
   };
   for (const step of plan.steps) {
     switch (step.kind) {
@@ -386,22 +506,20 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         lines.push(`# ${step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`}`);
         const check = describeConnection(ports, step.spec.cwd, step.network);
         if (check) lines.push(`# ${check}`);
-        for (const { argv: [bin, ...args], cwd } of host.describeStart(step.hostId, step.spec)) {
-          const line = show(bin!, args);
-          // What follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
-          lines.push(cwd === undefined ? line : inFolder(cwd, line, shell));
-        }
-        const shown = step.shows?.();
-        if (shown) lines.push(`#   which runs: ${show(shown.bin, shown.args, shown.label)}`);
+        hostStart(host, step.hostId, step.spec, step.shows);
         break;
       }
       case 'say':
         break;
+      case 'open-lead': {
+        leadFoldersShown(step);
+        lines.push(`# ${step.note ?? `lead: ${ports.host.kind} session ${step.hostId}`}`);
+        hostStart(ports.host, step.hostId, step.spec, step.shows);
+        lines.push('# then, in this terminal:', ports.host.attachHint(step.hostId));
+        break;
+      }
       case 'exec-lead': {
-        for (const dir of [...step.dirs, step.workDir, step.specsDir, step.boardDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
-        if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
-        const lead = describeConnection(ports, step.cwd, step.network);
-        if (lead) lines.push(`# ${lead}`);
+        leadFoldersShown(step);
         lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
         // The names of what the lead does not get, never a value.
         const removed = [...Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key), ...(step.profile ? Object.keys(profileEnv(undefined, ports.env)) : [])];

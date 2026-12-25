@@ -1,6 +1,6 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { formatCommand } from '../../src/command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember } from '../../src/team/commands.js';
@@ -8,9 +8,12 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { addMember, describeAdd } from '../../src/team/add.js';
 import { teamFolder } from '../../src/team/account.js';
-import { describePlan, runPlan, type Plan } from '../../src/team/plan.js';
+import { describePlan, leadOpen, runPlan, type Plan } from '../../src/team/plan.js';
+import { readLeadEnd, writeLeadEnd } from '../../src/team/lead-end.js';
+import { leadSessionId } from '../../src/team/lead-place.js';
+import { createRun } from '../../src/team/run-factory.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
+import { fsRunStore, runDir, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { resumeTeam } from '../../src/team/resume.js';
 import { planStart, startTeam } from '../../src/team/start.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
@@ -249,5 +252,149 @@ describe('--print-cmd writes nothing', () => {
     resumeTeam(run, catalog, { printCmd: true }, quiet);
 
     expect(tree(state)).toEqual(before);
+  });
+});
+
+describe('the lead in tmux, as a step of the plan (ADR 0027, section 3)', () => {
+  /** A run on record with one member, its lead's step, and a host whose attach does what `onAttach` says. */
+  function opened(onAttach: (t: { ports: FakePorts; id: string; run: string }) => number = () => 0, { claim = false } = {}) {
+    const state = tmpDir('rein-open-lead-');
+    const ports = fakePorts(NOW, { ...ENV, XDG_STATE_HOME: state });
+    const def = teamFromPersonas(['tester']);
+    const run = claim ? createRun(def, 'team', CWD, {}, ports) : claimNewRun(def, 'team', CWD, {}, ports);
+    mkdirSync(runDir(run.run, ports.env), { recursive: true });
+    const id = leadSessionId(run.run);
+    const attach = ports.host.attach.bind(ports.host);
+    ports.host.attach = (session) => (attach(session), onAttach({ ports, id, run: run.run }));
+    const plan: Plan = { steps: [...(claim ? [{ kind: 'claim' as const, run }] : []), leadOpen(run, ports.env, { first: claim })] };
+    const said = () => [...ports.info, ...ports.warnings].join('\n');
+    return { ports, run, id, plan, said, open: () => runPlan(plan, ports) };
+  }
+  /** The lead ends as its own process ends it: it says how, and its pane stays. */
+  const ends = (code: number) => (t: { ports: FakePorts; id: string; run: string }) => {
+    writeLeadEnd(t.run, { code }, NOW, t.ports.env);
+    t.ports.host.exit(t.id);
+    return 0;
+  };
+
+  afterEach(() => {
+    process.exitCode = undefined;
+  });
+
+  it('detached: says the lead goes on, and how to come back and to stop', () => {
+    const t = opened();
+    t.open();
+    expect(t.ports.host.attached).toEqual([t.id]);
+    expect(t.ports.host.probe(t.id)).toBe('running');
+    expect(t.said()).toContain('The lead goes on in tmux.');
+    expect(t.said()).toContain(`rein team attach lead --run ${t.run.run}`);
+    expect(t.said()).toContain(`rein team stop ${t.run.run}`);
+    expect(t.ports.execs).toEqual([]);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('ended with 0: the closing notice of today, and the session closed', () => {
+    const t = opened(ends(0));
+    t.open();
+    expect(t.said()).toContain(`rein team resume ${t.run.run}`);
+    expect(t.said()).not.toContain('goes on in tmux');
+    expect(t.ports.warnings).toEqual([]);
+    expect(t.ports.host.probe(t.id)).toBe('absent');
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('ended with an error: its last lines first, and rein ends with its code', () => {
+    const t = opened((lead) => (lead.ports.host.screens.set(lead.id, ['Error: no such model']), ends(2)(lead)));
+    t.open();
+    expect(t.ports.warnings).toEqual(['rein: The lead ended with code 2. Its last lines:', '  Error: no such model']);
+    expect(t.said()).toContain(`rein team resume ${t.run.run}`);
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('ended without saying how: said so, as a failure', () => {
+    const t = opened((lead) => (lead.ports.host.exit(lead.id), 0));
+    t.open();
+    expect(t.ports.warnings[0]).toContain('how is not known');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('ended before it was attached to: not attached, as nothing would send the terminal back', () => {
+    const t = opened();
+    const start = t.ports.host.start.bind(t.ports.host);
+    t.ports.host.start = (id, spec) => {
+      const made = start(id, spec);
+      writeLeadEnd(t.run.run, { code: 1 }, NOW, t.ports.env);
+      return made;
+    };
+    t.open();
+    expect(t.ports.host.attached).toEqual([]);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('stopped meanwhile: says the team stopped, and nothing failed', () => {
+    const t = opened((lead) => {
+      lead.ports.runs.update(lead.run, (r) => void (r.stoppedAt = NOW.toISOString()));
+      lead.ports.host.stop(lead.id);
+      return 0;
+    });
+    t.open();
+    expect(t.ports.warnings).toEqual([]);
+    expect(t.said()).toContain('stopped');
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('attach refused: says the lead runs and how to reach it', () => {
+    const t = opened(() => 1);
+    t.open();
+    expect(t.said()).toContain('could not open the lead');
+    expect(t.said()).toContain(`rein team attach lead --run ${t.run.run}`);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('a lead that cannot start: the start is undone', () => {
+    const t = opened(undefined, { claim: true });
+    t.ports.host.failNextStart(new Error('tmux refused'));
+    expect(() => t.open()).toThrow('tmux refused');
+    expect(() => t.ports.runs.read(t.run.run)).toThrow();
+  });
+
+  it('a session of the name: a resume opens its own lead, never another command, and a start refuses both', () => {
+    const t = opened();
+    t.open();
+    t.open();
+    expect(t.ports.host.attached).toEqual([t.id, t.id]);
+
+    const other = opened();
+    other.ports.host.start(other.id, { cwd: CWD, argv: ['bash'], env: {} });
+    expect(() => other.open()).toThrow('does not run the lead of this team');
+    expect(other.ports.host.attached).toEqual([]);
+
+    const fresh = opened(undefined, { claim: true });
+    fresh.ports.host.start(fresh.id, { cwd: CWD, argv: ['bash'], env: {} });
+    expect(() => fresh.open()).toThrow('already exists');
+    expect(fresh.ports.host.probe(fresh.id)).toBe('running');
+    expect(() => fresh.ports.runs.read(fresh.run.run)).toThrow();
+  });
+
+  it('closes what is left of a lead that ended, and takes nothing it said for the new one', () => {
+    const t = opened();
+    t.ports.host.start(t.id, { cwd: CWD, argv: ['bash'], env: {} });
+    t.ports.host.exit(t.id);
+    writeLeadEnd(t.run.run, { code: 3 }, NOW, t.ports.env);
+    t.open();
+    expect(readLeadEnd(t.run.run, t.ports.env)).toBeUndefined();
+    expect(t.said()).toContain('goes on in tmux');
+  });
+
+  it('--print-cmd shows the session as it is started, what runs in it, then the attach', () => {
+    const t = opened();
+    const step = t.plan.steps.at(-1) as Extract<Plan['steps'][number], { kind: 'open-lead' }>;
+    step.shows = () => ({ bin: 'claude', args: ['--name', t.run.lead.session] });
+    const lines = describePlan(t.plan, t.ports);
+    expect(t.ports.host.starts).toEqual([]);
+    t.open();
+    const at = lines.indexOf(startLines(t.ports)[0]!);
+    expect(at).toBeGreaterThan(-1);
+    expect(lines.slice(at + 1)).toEqual([`#   which runs: claude --name ${t.run.lead.session}`, '# then, in this terminal:', `fake attach ${t.id}`]);
   });
 });
