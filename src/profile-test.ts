@@ -213,8 +213,10 @@ export async function testOpenaiModels(profile: Profile, key: string, options: {
     for (const family of named) results.push(await ask(family, profile.models[family]!, { max_tokens: 1, stream: false, messages: HI }));
     // The two checks on the default model are for a gateway that answered the first request of that model.
     if (results.find((result) => result.family === defaultFamily)?.outcome === 'ok') {
-      results.push(await ask('stream', defaultModel, { max_tokens: 16, stream: true, messages: HI }));
-      results.push(await ask('tool', defaultModel, { max_tokens: 128, stream: true, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content: 'What time is it in Lisbon? Use the tool.' }] }));
+      results.push(
+        await ask('stream', defaultModel, { max_tokens: 16, stream: true, messages: HI }),
+        await ask('tool', defaultModel, { max_tokens: 128, stream: true, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content: 'What time is it in Lisbon? Use the tool.' }] }),
+      );
     }
   } finally {
     await translator.close();
