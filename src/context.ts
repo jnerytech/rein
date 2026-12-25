@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { RepoFileTexts } from './menu-texts.js';
 import { isUnder, tildePath } from './file-place.js';
 import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';

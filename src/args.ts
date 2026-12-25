@@ -1,4 +1,4 @@
-import { LocalizedError, UsageError } from './errors.js';
+import { UsageError } from './errors.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 
