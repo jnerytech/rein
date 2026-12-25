@@ -202,7 +202,7 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
   );
   // Where Claude Desktop keeps its settings, when rein knows it for this machine.
   const onMac = platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json' : undefined;
-  const desktopFile = inputs.isWsl ? '%APPDATA%\\Claude\\claude_desktop_config.json' : onMac;
+  const desktopFile = inputs.isWsl ? String.raw`%APPDATA%\Claude\claude_desktop_config.json` : onMac;
   const notes = (t: MenuTexts): string[] => {
     const say = t.mcpConfig;
     return [

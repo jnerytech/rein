@@ -20,11 +20,11 @@ export function sessionBase(cwd: string, persona: string): string {
 }
 
 function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
 function basePattern(base: string): RegExp {
-  return new RegExp(`^${escapeRegExp(base)}-(\\d+)$`);
+  return new RegExp(String.raw`^${escapeRegExp(base)}-(\d+)$`);
 }
 
 /** `<base>-NN` where NN is one past the highest number already used for that base. */

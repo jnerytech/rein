@@ -252,7 +252,7 @@ export function copyHardChars(line: string): string[] {
 }
 
 function escapeChar(char: string): string {
-  return `\\u{${char.codePointAt(0)!.toString(16)}}`;
+  return String.raw`\u{${char.codePointAt(0)!.toString(16)}}`;
 }
 
 /**
@@ -338,7 +338,9 @@ function hunks(ops: Op[]): string[] {
 }
 
 const WORDS = ['sudo', 'curl', 'rm', 'npm publish', 'ignore', 'execute', 'rode', 'apague', 'sempre', 'nunca', 'always', 'never', 'run', 'delete'];
-const WORD = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${WORDS.map((w) => w.replace(' ', '\\s+')).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+/** What stands between the words of an entry such as `npm publish`. */
+const SPACES = String.raw`\s+`;
+const WORD = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${WORDS.map((w) => w.replace(' ', SPACES)).join('|')})(?![\p{L}\p{N}_])`, 'giu');
 const OTHER = [/(?:https?|ftp):\/\/\S+|mailto:\S+|data:\S+/giu, /[<>]/gu, /`/gu, /[\p{L}]/gu];
 
 /** What a line the session added carries that the old text did not: only the new is worth a look. */

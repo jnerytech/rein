@@ -245,8 +245,8 @@ function isJson(text: string): boolean {
 function quoteSafeJson(arg: string): string {
   if (!isJson(arg)) return arg;
   return arg.replaceAll(/\\(.)(?=("?))/g, (escape, char: string, quote: string) => {
-    if (char === '"') return '\\u0022';
-    return char === '\\' && quote ? '\\u005c' : escape;
+    if (char === '"') return String.raw`\u0022`;
+    return char === '\\' && quote ? String.raw`\u005c` : escape;
   });
 }
 
