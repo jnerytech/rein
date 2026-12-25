@@ -37,7 +37,7 @@ export function parseKeyName(name: string): KeyName {
     if (rest === suffix) return { kind: 'key', profile: ENV_PROFILE, suffix };
     if (!rest.endsWith(`_${suffix}`)) continue;
     const prefix = rest.slice(0, -(suffix.length + 1));
-    const profile = prefix.toLowerCase().replace(/_/g, '-');
+    const profile = prefix.toLowerCase().replaceAll('_', '-');
     if (!/^[A-Z0-9]+(_[A-Z0-9]+)*$/.test(prefix) || RESERVED.has(profile)) return { kind: 'bad-profile-name' };
     return { kind: 'key', profile, suffix };
   }
@@ -52,7 +52,7 @@ export function isProfileName(name: string): boolean {
 /** The key's name for a profile, as `REIN_COMPANY_A_GATEWAY_URL`: for a writer to build the lines of a profile. */
 export function keyNameOf(profile: string, suffix: Suffix | 'PROFILE'): string {
   if (suffix === 'PROFILE') return 'REIN_PROFILE';
-  return profile === ENV_PROFILE ? `REIN_${suffix}` : `REIN_${profile.toUpperCase().replace(/-/g, '_')}_${suffix}`;
+  return profile === ENV_PROFILE ? `REIN_${suffix}` : `REIN_${profile.toUpperCase().replaceAll('-', '_')}_${suffix}`;
 }
 
 export interface Origin {
