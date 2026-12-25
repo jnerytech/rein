@@ -2,7 +2,7 @@
  * The installation of rein's memory files in a repository (ADR 0026, section 4): each rule for the files and each row of
  * the two tables, in repositories made for the test.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installMemory, memorySource, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
@@ -88,6 +88,31 @@ describe('with .rein/ hidden from git, the default', () => {
     expect(t.install()).toEqual({ hidden: true, written: [], left: [{ path: file, why: 'link' }] });
     expect(t.has('.claude')).toBe(false);
     expect(readFileSync(join(t.base, 'elsewhere'), 'utf8')).toBe('keep\n');
+  });
+
+  // A file where the folder goes is a write that fails on every system, as a read-only `.git` does.
+  it('writes nothing when the exclude file cannot be written, names it and does not try again by itself', () => {
+    const t = sandbox();
+    const info = join(t.root, '.git', 'info');
+    rmSync(info, { recursive: true, force: true });
+    writeFileSync(info, '');
+    expect(t.install()).toEqual({ hidden: true, written: [], left: [{ path: join(info, 'exclude'), why: 'failed' }] });
+    expect(t.has('.claude')).toBe(false);
+    expect(t.status()).toBe('');
+    expect(t.install()).toEqual({ skipped: 'installed-before' });
+  });
+
+  // git shares a repository among a group by the mode of its files.
+  it.skipIf(process.platform === 'win32')('keeps the mode of the exclude file and of a settings file', () => {
+    const t = sandbox();
+    const files = [join(t.root, '.git', 'info', 'exclude'), join(t.root, LOCAL)];
+    write(files[0]!, '# mine\n');
+    write(files[1]!, '{}\n');
+    for (const file of files) chmodSync(file, 0o664);
+    t.install();
+    for (const file of files) expect(statSync(file).mode & 0o777).toBe(0o664);
+    t.uninstall();
+    expect(statSync(files[0]!).mode & 0o777).toBe(0o664);
   });
 
   it('uses the exclude file and the folder of the main checkout from a linked worktree', () => {

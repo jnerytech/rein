@@ -5,7 +5,7 @@
  * file are named in git's own exclude file, and the script stays in rein's private folder.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
@@ -162,12 +162,18 @@ function isOwnEntry(entry: unknown, config: string): boolean {
   return script === SHOWN_ARGUMENT || (script.startsWith(join(config, 'projects', sep)) && basename(script) === SCRIPT_NAME);
 }
 
+/** Replaces a file whole and keeps the mode it had, whatever the umask: git shares a repository among a group by it. */
+function replaceText(file: string, text: string): void {
+  const mode = statSync(file, { throwIfNoEntry: false })?.mode;
+  writeFileAtomic(file, text);
+  if (mode !== undefined) chmodSync(file, mode & 0o777);
+}
+
 /** Writes `data` back with the indent and the file mode it had. */
 function writeSettings(root: string, path: string, data: Json, before?: string): void {
   const file = join(root, path);
   const indent = /^([ \t]+)"/m.exec(before ?? '')?.[1] ?? '  ';
-  const mode = before === undefined ? undefined : statSync(file).mode & 0o777;
-  writeFileAtomic(file, `${JSON.stringify(data, null, indent)}\n`, mode);
+  replaceText(file, `${JSON.stringify(data, null, indent)}\n`);
 }
 
 /** Takes rein's entry out of a settings file, and the file with it when nothing else is in it; false when it has none. */
@@ -209,7 +215,19 @@ function exclude(root: string, paths: readonly string[]): void {
   const block = paths.length ? [EXCLUDE_BEGIN, ...paths.map((path) => `/${prefix}${path}`), EXCLUDE_END].join('\n') : '';
   const after = [kept, block].filter(Boolean).join('\n');
   const text = after ? `${after}\n` : '';
-  if (text !== before) writeFileAtomic(file, text);
+  if (text !== before) replaceText(file, text);
+}
+
+/** `exclude`, unless git's file is not rein's to write or the write fails; then why. */
+function writeExclude(root: string, paths: readonly string[]): LeftWhy | undefined {
+  try {
+    const problem = excludeProblem(root);
+    if (problem) return problem;
+    exclude(root, paths);
+    return undefined;
+  } catch {
+    return 'failed';
+  }
 }
 
 const readRecord = (folder: string): { installed?: boolean; off?: boolean } => {
@@ -250,7 +268,8 @@ export function installMemory(
   // As rein decides it for `.rein/`: with no `.gitignore` of its own yet, the one it is about to write hides the folder.
   const hidden = ignoreState(root) !== 'tracked' || (!tracking && ignoreFileOf(root) === 'none');
   const report: Report = { written: [], left: [] };
-  const unhidden = hidden ? excludeProblem(root) : undefined;
+  // Named before any is written, so none ever shows; the call at the end takes out what was not.
+  const unhidden = hidden ? writeExclude(root, [...SKILL_FILES.map(([path]) => path), LOCAL]) : undefined;
   if (unhidden) {
     // What cannot be hidden is not written: it would show in the repository.
     report.left.push({ path: excludeFile(root), why: unhidden });
@@ -270,7 +289,8 @@ export function installMemory(
         else if (!isTracked(root, SCRIPT_PATH)) takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, [], []);
       }
     }
-    if (!excludeProblem(root)) exclude(root, hidden ? ours : []);
+    // Shown, rein has nothing to hide: only a write that failed is worth a word.
+    if (writeExclude(root, hidden ? ours : []) === 'failed') report.left.push({ path: excludeFile(root), why: 'failed' });
   }
   writeRecord(own, { installed: true });
   return { hidden, ...report };
@@ -366,9 +386,8 @@ export function uninstallMemory(cwd: string, { env = process.env, source = memor
     }
   }
   if (inWorkTree(root)) {
-    const why = excludeProblem(root);
+    const why = writeExclude(root, []);
     if (why) left.push({ path: excludeFile(root), why });
-    else exclude(root, []);
   }
   return { removed, left };
 }
