@@ -309,6 +309,123 @@ function hasProfilesFile(cwd: string): boolean {
   return read.choice.project !== undefined || [read.profiles, read.refused, read.errors].some((found) => found.length > 0);
 }
 
+type SettingsItem = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'profiles';
+
+/** What the settings screen shows, and what choosing an item switches from. */
+function settingsState(cwd: string, t: MenuTexts) {
+  const state = storageState(cwd, process.env, t.storage);
+  return { ...state, specs: specsTracked(state.root), board: readBoardMode(state.root).mode };
+}
+
+type SettingsState = ReturnType<typeof settingsState>;
+
+/** Changes this project's place for worktrees. Esc on either question changes nothing. */
+async function changeWorktrees(cwd: string, t: MenuTexts): Promise<void> {
+  const { choice, source, copyIgnored } = worktreesChoice(cwd);
+  const own = source === 'project' ? choice : undefined;
+  const kept = own === 'repo' ? 'repo' : 'folder';
+  const where = await askStep(
+    select<'default' | 'repo' | 'folder'>({
+      message: t.settings.worktreesAsk,
+      options: (['default', 'repo', 'folder'] as const).map((value) => ({ value, label: t.settings.worktreesOptions[value] })),
+      initialValue: own === undefined ? 'default' : kept,
+    }),
+    t,
+  );
+  if (where === BACK) return;
+  let value: string = where;
+  if (where === 'folder') {
+    const typed = await askStep(text({ message: t.settings.worktreesFolderAsk, initialValue: typeof own === 'object' ? own.dir : undefined }), t);
+    if (typed === BACK || !typed?.trim()) return;
+    value = typed.trim();
+    // The command takes these two words as choices, not as folders.
+    if (value === 'repo' || value === 'default') throw new RefusedError(`${t.storage.worktreesNotFull(value)} ${t.storage.nothingChanged}`);
+  }
+  // Confirming the place there is keeps what the user allowed for it.
+  const same = own !== undefined && (own === 'repo' ? value === 'repo' : value === own.dir);
+  note(setWorktrees(cwd, { value, copyIgnored: same && copyIgnored === true }, { texts: t.storage, place: t.place }).join('\n'), t.settings.done);
+}
+
+/** Writes or removes rein's `.gitignore` for this project's files, or says whose rule ignores them. */
+async function changeIgnore(state: SettingsState, t: MenuTexts): Promise<void> {
+  // A rule that is only on this machine does not reach other clones: offer rein's own file, which does.
+  if (state.otherLocal) {
+    note(t.storage.ignoredOnlyHere(state.otherRule ?? ''), t.settings.message);
+    const yes = await askStep(confirm({ message: t.settings.writeIgnore, initialValue: true, active: t.yes, inactive: t.no }), t);
+    if (yes !== BACK && yes) note(setGitignore(state.root, true, { texts: t.storage }).join('\n'), t.settings.done);
+    return;
+  }
+  // Not rein's rule: there is no file of rein's to write or delete, so say whose rule it is.
+  if (state.otherRule !== undefined) {
+    note(t.storage.ignoredByOther(state.otherRule), t.settings.message);
+    return;
+  }
+  // Only .rein/.gitignore: the mode the file asks for, accepted or not, stays as it is. A file the user edited counts
+  // as on: turning it off is refused, naming the file.
+  note(setGitignore(state.root, state.ignoreFile === 'none', { texts: t.storage }).join('\n'), t.settings.done);
+}
+
+/** Moves this project's files to the other place, after showing what moves. */
+async function changeFiles(state: SettingsState, t: MenuTexts): Promise<void> {
+  const other = state.mode === 'repo' ? 'external' : 'repo';
+  // Refuses here, before any question: a switch that cannot run is not offered.
+  const { lines } = planStorage(state.root, other, { activeRuns, texts: t.storage });
+  note(lines.length > 0 ? lines.join('\n') : t.settings.nothingToMove, t.settings.moves);
+  const yes = await askStep(
+    confirm({ message: t.settings.confirm(t.settings.modes[other]), initialValue: false, active: t.yes, inactive: t.no }),
+    t,
+  );
+  if (yes === BACK || !yes) return;
+  note(setStorage(state.root, other, { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+}
+
+/** Does what the chosen item of the settings is for. */
+async function changeSetting(item: SettingsItem, state: SettingsState, cwd: string, t: MenuTexts): Promise<void> {
+  switch (item) {
+    case 'profiles':
+      await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
+      break;
+    case 'worktrees':
+      await changeWorktrees(cwd, t);
+      break;
+    case 'specs':
+      note(setSpecsMode(state.root, state.specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+      break;
+    case 'board':
+      note(setBoardMode(state.root, state.board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+      break;
+    case 'ignore':
+      await changeIgnore(state, t);
+      break;
+    case 'files':
+      await changeFiles(state, t);
+      break;
+  }
+}
+
+/** The question of the settings screen, each item with its state. */
+function askSettings(cwd: string, state: SettingsState, profilesHere: boolean, at: SettingsItem, t: MenuTexts): Promise<SettingsItem | typeof BACK> {
+  wordKeyHints(t, true);
+  const ignoreLabels = state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther;
+  return askStep(
+    select<SettingsItem>({
+      message: t.settings.message,
+      options: [
+        { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
+        { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : ignoreLabels)[state.ignore] },
+        { value: 'specs', label: t.settings.specsState(state.specs) },
+        { value: 'board', label: t.settings.boardState[state.board] },
+        ...(process.platform === 'win32'
+          ? []
+          : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
+        ...(profilesHere ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
+      ],
+      initialValue: at,
+    }),
+    t,
+  );
+}
+
 /**
  * The "Project settings" screen (ADR 0007 §6b): where this project's files live, whether git
  * ignores `.rein/` and tracks the specs, which board teams get (ADR 0011), and where their worktrees
@@ -317,114 +434,20 @@ function hasProfilesFile(cwd: string): boolean {
  * its last item (ADR 0025, section 5). Esc returns to Start.
  */
 async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
-  const refuse = (err: unknown): void => {
-    if (!(err instanceof RefusedError)) throw err;
-    note(err.message, t.settings.refused);
-  };
-  /** Changes this project's place for worktrees. Esc on either question changes nothing. */
-  const changeWorktrees = async (): Promise<void> => {
-    const { choice, source, copyIgnored } = worktreesChoice(cwd);
-    const own = source === 'project' ? choice : undefined;
-    const kept = own === 'repo' ? 'repo' : 'folder';
-    const where = await askStep(
-      select<'default' | 'repo' | 'folder'>({
-        message: t.settings.worktreesAsk,
-        options: (['default', 'repo', 'folder'] as const).map((value) => ({ value, label: t.settings.worktreesOptions[value] })),
-        initialValue: own === undefined ? 'default' : kept,
-      }),
-      t,
-    );
-    if (where === BACK) return;
-    let value: string = where;
-    if (where === 'folder') {
-      const typed = await askStep(text({ message: t.settings.worktreesFolderAsk, initialValue: typeof own === 'object' ? own.dir : undefined }), t);
-      if (typed === BACK || !typed?.trim()) return;
-      value = typed.trim();
-      // The command takes these two words as choices, not as folders.
-      if (value === 'repo' || value === 'default') throw new RefusedError(`${t.storage.worktreesNotFull(value)} ${t.storage.nothingChanged}`);
-    }
-    // Confirming the place there is keeps what the user allowed for it.
-    const same = own !== undefined && (own === 'repo' ? value === 'repo' : value === own.dir);
-    note(setWorktrees(cwd, { value, copyIgnored: same && copyIgnored === true }, { texts: t.storage, place: t.place }).join('\n'), t.settings.done);
-  };
-  type Item = 'files' | 'ignore' | 'specs' | 'board' | 'worktrees' | 'profiles';
-  let at: Item = 'files';
+  let at: SettingsItem = 'files';
   // Asked once: the item stays on this screen after it made the first profile.
   const profilesHere = !hasProfilesFile(cwd);
   for (;;) {
-    const state = storageState(cwd, process.env, t.storage);
+    const state = settingsState(cwd, t);
     if (state.notes.length > 0) note(state.notes.join('\n'), t.settings.message);
-    // A file the user edited counts as on: turning it off is refused, naming the file.
-    const isIgnoring = state.ignoreFile !== 'none';
-    const specs = specsTracked(state.root);
-    const board = readBoardMode(state.root).mode;
-    wordKeyHints(t, true);
-    const ignoreLabels = state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther;
-    const picked: Item | typeof BACK = await askStep(
-      select<Item>({
-        message: t.settings.message,
-        options: [
-          { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
-          { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : ignoreLabels)[state.ignore] },
-          { value: 'specs', label: t.settings.specsState(specs) },
-          { value: 'board', label: t.settings.boardState[board] },
-          ...(process.platform === 'win32'
-            ? []
-            : [{ value: 'worktrees' as const, label: worktreesLine(cwd, process.env, t.storage, t.settings.worktreesState) }]),
-          ...(profilesHere ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
-        ],
-        initialValue: at,
-      }),
-      t,
-    );
+    const picked = await askSettings(cwd, state, profilesHere, at, t);
     if (picked === BACK) return;
     at = picked;
     try {
-      if (picked === 'profiles') {
-        await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
-        continue;
-      }
-      if (picked === 'worktrees') {
-        await changeWorktrees();
-        continue;
-      }
-      if (picked === 'specs') {
-        note(setSpecsMode(state.root, specs ? 'ignored' : 'tracked', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
-        continue;
-      }
-      if (picked === 'board') {
-        note(setBoardMode(state.root, board === 'run' ? 'project' : 'run', { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
-        continue;
-      }
-      if (picked === 'ignore') {
-        // A rule that is only on this machine does not reach other clones: offer rein's own file, which does.
-        if (state.otherLocal) {
-          note(t.storage.ignoredOnlyHere(state.otherRule ?? ''), t.settings.message);
-          const yes = await askStep(confirm({ message: t.settings.writeIgnore, initialValue: true, active: t.yes, inactive: t.no }), t);
-          if (yes !== BACK && yes) note(setGitignore(state.root, true, { texts: t.storage }).join('\n'), t.settings.done);
-          continue;
-        }
-        // Not rein's rule: there is no file of rein's to write or delete, so say whose rule it is.
-        if (state.otherRule !== undefined) {
-          note(t.storage.ignoredByOther(state.otherRule), t.settings.message);
-          continue;
-        }
-        // Only .rein/.gitignore: the mode the file asks for, accepted or not, stays as it is.
-        note(setGitignore(state.root, !isIgnoring, { texts: t.storage }).join('\n'), t.settings.done);
-        continue;
-      }
-      const other = state.mode === 'repo' ? 'external' : 'repo';
-      // Refuses here, before any question: a switch that cannot run is not offered.
-      const { lines } = planStorage(state.root, other, { activeRuns, texts: t.storage });
-      note(lines.length > 0 ? lines.join('\n') : t.settings.nothingToMove, t.settings.moves);
-      const yes = await askStep(
-        confirm({ message: t.settings.confirm(t.settings.modes[other]), initialValue: false, active: t.yes, inactive: t.no }),
-        t,
-      );
-      if (yes === BACK || !yes) continue;
-      note(setStorage(state.root, other, { activeRuns, texts: t.storage }).join('\n'), t.settings.done);
+      await changeSetting(picked, state, cwd, t);
     } catch (err) {
-      refuse(err);
+      if (!(err instanceof RefusedError)) throw err;
+      note(err.message, t.settings.refused);
     }
   }
 }
