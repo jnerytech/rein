@@ -348,7 +348,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     expect(denied).not.toContain(rule(target.path));
     expect(denied).toContain(rule(join(repo, '.rein', 'personas', 'en', 'all.md')));
     expect(denied).toContain(rule(join(repo, '.rein', 'personas', 'en', 'reviewer.md')));
-    expect(denied.filter((r) => r.endsWith('/developer.md)')).length).toBe(2);
+    expect(denied.filter((r) => r.endsWith('/developer.md)'))).toHaveLength(2);
     // The file of the list lives in the persona folder of its layer, so that folder is not denied whole (a deny rule wins over the hook, and would hold the file too); the other layers' folders are.
     expect(denied).not.toContain(rule(join(repo, '.rein', 'personas')).replace(/\)$/, '/**)'));
     expect(denied).toContain(rule(join(env.XDG_CONFIG_HOME, 'rein', 'personas')).replace(/\)$/, '/**)'));
