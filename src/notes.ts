@@ -39,6 +39,8 @@ export interface Note extends Fact {
   source?: string;
   /** The session that wrote it last, `<run>_<member>`; none in a file a person wrote. */
   author?: string;
+  /** The program of a member that is not Claude Code, when one wrote it (ADR 0026, section 7). */
+  program?: string;
 }
 
 /** What stands for the run in the name of a single session's note (ADR 0024); no run is called so, as a run's name ends in a number. */
@@ -103,11 +105,19 @@ function list(value: string): string[] {
   }
 }
 
-function parsed(name: string, text: string): Note {
+const TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
+
+/** What is under the frontmatter of a note's file, as `noteText` put it there. */
+export const noteBody = (text: string): string => text.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n\n?/, '').replace(/\n$/, '');
+
+/** A note as its file's text says it; what rein would not write is left out. */
+export function parsedNote(name: string, text: string): Note {
   const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
   const author = field(head, 'author');
   const modified = field(head, 'modified');
   const source = oneLine(field(head, 'source')).slice(0, MAX_SOURCE);
+  const verified = field(head, 'verified');
+  const program = field(head, 'program');
   const type = FACT_TYPES.find((one) => one === field(head, 'type'));
   // A note can be written by hand: what goes into a line of the index or to git is held to what rein writes.
   const written = (value: string) => repositoryPath(oneLine(value).slice(0, MAX_PATH));
@@ -117,7 +127,9 @@ function parsed(name: string, text: string): Note {
     name,
     description: oneLine(field(head, 'description')).slice(0, MAX_DESCRIPTION),
     ...(NOTE_NAME.test(author) && author.includes('_') ? { author } : {}),
-    modified: /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(modified) ? modified : '',
+    modified: TIME.test(modified) ? modified : '',
+    ...(TIME.test(verified) ? { verified } : {}),
+    ...(NOTE_NAME.test(program) ? { program } : {}),
     ...(source ? { source } : {}),
     ...(type ? { type } : {}),
     ...(paths.length ? { paths } : {}),
@@ -128,7 +140,7 @@ function parsed(name: string, text: string): Note {
 /** The note `name`, or undefined when there is no plain file of that name that rein can read. */
 export function readNote(folder: string, name: string): Note | undefined {
   const read = safeRead(noteFile(folder, name), MAX_FILE_BYTES);
-  return 'text' in read ? parsed(name, read.text) : undefined;
+  return 'text' in read ? parsedNote(name, read.text) : undefined;
 }
 
 /** Every note of the folder, in the index's order: handoffs first, then the newest. */
@@ -153,12 +165,14 @@ export function noteText(note: Note, text: string): string {
   const metadata = [
     optional('type', note.type ?? 'project'),
     optional('author', note.author),
+    optional('program', note.program),
     optional('source', quoted(note.source)),
     optional('paths', note.paths && JSON.stringify(note.paths)),
     optional('check_file', quoted(note.check?.file)),
     optional('check_text', quoted(note.check?.text)),
   ].join('');
-  return `---\nname: ${note.name}\ndescription: ${JSON.stringify(note.description)}\nmetadata:\n${metadata}  modified: ${note.modified}\n---\n\n${text}\n`;
+  const times = `${optional('verified', note.verified)}  modified: ${note.modified}\n`;
+  return `---\nname: ${note.name}\ndescription: ${JSON.stringify(note.description)}\nmetadata:\n${metadata}${times}---\n\n${text}\n`;
 }
 
 const indexLine = (name: string, description: string): string => `- [${name}](${name}.md) — ${description}`;
@@ -181,7 +195,7 @@ function stateOf(name: string): NotesReader | undefined {
 }
 
 /** A note's line of the index. A note with a subject says too what its writer claims of it (ADR 0026). */
-function summary(note: Note): string {
+export function summary(note: Note): string {
   if (stateOf(note.name)) return note.description;
   const by = note.author ? `, by ${note.author}` : '';
   const check = note.check ? '' : '; no check';
