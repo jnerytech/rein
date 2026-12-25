@@ -95,7 +95,7 @@ describe('rein profile test, profile of an OpenAI gateway', () => {
     expect(out()).not.toContain('still works in a session');
   });
 
-  it('says the same in Portuguese', async () => {
+  it('says it timed out in Portuguese too', async () => {
     const { w, out } = await setup('gw-MUTE');
     await testProfile(w.io({ texts: MENU_TEXTS['pt-BR'], timeoutMs: 300 }), 'acme');
     expect(out()).toContain('não funciona com este perfil');
