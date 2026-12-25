@@ -411,7 +411,7 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
     const note = source.note;
     throw new LocalizedError(`The file is not used: ${refused}.`, (x) => (note ? x.envProfile.notes[note.code](note) : x.profileCmd.sourceRefused(refused, path)));
   }
-  let chosen: SourceProfile[] = flags.name ? source.profiles.filter((profile) => profile.name === flags.name) : source.profiles;
+  const chosen: SourceProfile[] = flags.name ? source.profiles.filter((profile) => profile.name === flags.name) : source.profiles;
   if (flags.name && !chosen.length) throw new LocalizedError('No such profile in the file.', (x) => x.profileCmd.notInFile(flags.name!));
   if (!chosen.length) throw new LocalizedError('Nothing to copy.', (x) => x.profileCmd.nothingToCopy(path));
   if (flags.as && chosen.length > 1) throw new LocalizedError('--as names one profile.', (x) => x.profileCmd.asNeedsOne);
@@ -428,7 +428,6 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
     else ready.push(entry);
   }
   if (!ready.length) throw new LocalizedError('Nothing to copy.', (x) => x.profileCmd.nothingToCopy(path));
-  chosen = ready.map((entry) => entry.profile);
   const target = targetOf(io, 'user');
   const existing = readEnvProfiles({ root: target.root, userFile: target.file, onlyUserFile: true }).profiles;
   const origins = ready.map(({ profile }) => originText(profile.values.get('GATEWAY_URL')!) ?? '');
