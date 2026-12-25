@@ -832,16 +832,18 @@ export async function runInteractive(
     return profileChoice === NO_PROFILE ? { noEnv: true } : { name: profileChoice };
   };
 
+  /** A row the start screen's cursor can be on. */
+  type MenuRow = StartChoice | 'settings' | 'profiles';
   const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, profileStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
-  let at: StartChoice | 'settings' | 'profiles' = start;
+  let at: MenuRow = start;
   for (;;) {
     // Nothing to go back to here: Esc leaves the menu.
     wordKeyHints(t);
     const project = isProject(cwd) ? storageState(cwd) : undefined;
-    const picked: StartChoice | 'settings' | 'profiles' = await ask(
-      select<StartChoice | 'settings' | 'profiles'>({
+    const picked: MenuRow = await ask(
+      select<MenuRow>({
         message: t.start.message,
         options: [
           { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
