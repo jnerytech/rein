@@ -77,9 +77,11 @@ export function originOf(value: string): Origin | undefined {
     return undefined;
   }
   if (url.username || url.password || !url.hostname) return undefined;
-  const scheme = url.protocol === 'https:' ? 'https' : url.protocol === 'http:' ? 'http' : undefined;
-  if (!scheme || (scheme === 'http' && !LOOPBACK.has(url.hostname))) return undefined;
-  const port = url.port ? Number(url.port) : scheme === 'https' ? 443 : 80;
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
+  const scheme = url.protocol === 'https:' ? 'https' : 'http';
+  if (scheme === 'http' && !LOOPBACK.has(url.hostname)) return undefined;
+  const standard = scheme === 'https' ? 443 : 80;
+  const port = url.port ? Number(url.port) : standard;
   return { scheme, host: url.hostname, port, text: `${scheme}://${url.hostname}:${port}` };
 }
 
@@ -432,6 +434,15 @@ export type ProfileSource = 'flag' | 'saved' | 'project-file' | 'user-file' | 'e
 
 export type Chosen = { name: string; source: ProfileSource } | { name?: undefined } | { unknown: string; known: string[] };
 
+/** The profile that the first place to name one names, in the order `chooseProfile` gives. */
+function namedProfile(read: EnvProfiles, given: { flag?: string; saved?: string }, known: readonly string[]) {
+  if (given.flag) return { name: given.flag, source: 'flag' as const };
+  if (given.saved) return { name: given.saved, source: 'saved' as const };
+  if (read.choice.project) return { name: read.choice.project.name, source: 'project-file' as const };
+  if (read.choice.user) return { name: read.choice.user.name, source: 'user-file' as const };
+  return known.includes(ENV_PROFILE) ? { name: ENV_PROFILE, source: 'env' as const } : undefined;
+}
+
 /**
  * The profile a session uses: `--profile`, the project's saved profile (both come as parameters), `REIN_PROFILE` of
  * the project's files, `REIN_PROFILE` of the user's file, the profile `env`, none. A name that no file defines is
@@ -439,17 +450,7 @@ export type Chosen = { name: string; source: ProfileSource } | { name?: undefine
  */
 export function chooseProfile(read: EnvProfiles, given: { flag?: string; saved?: string } = {}): Chosen {
   const known = read.profiles.map((p) => p.name);
-  const pick = given.flag
-    ? { name: given.flag, source: 'flag' as const }
-    : given.saved
-      ? { name: given.saved, source: 'saved' as const }
-      : read.choice.project
-        ? { name: read.choice.project.name, source: 'project-file' as const }
-        : read.choice.user
-          ? { name: read.choice.user.name, source: 'user-file' as const }
-          : known.includes(ENV_PROFILE)
-            ? { name: ENV_PROFILE, source: 'env' as const }
-            : undefined;
+  const pick = namedProfile(read, given, known);
   if (!pick) return {};
   return known.includes(pick.name) ? pick : { unknown: pick.name, known };
 }

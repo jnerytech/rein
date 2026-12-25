@@ -120,6 +120,12 @@ export type ProjectVerdict =
 const sorted = (names: string[]): string[] => [...new Set(names)].sort();
 const join2 = (names: string[]): string => sorted(names).join(', ');
 
+/** What the project's files carry: an address, else a credential, else only network settings. */
+function sharedKind(variables: readonly string[]) {
+  if (variables.includes(ADDRESS_VAR)) return 'gateway' as const;
+  return variables.some((name) => !NETWORK_ENV.includes(name)) ? ('credential' as const) : ('network' as const);
+}
+
 export function inspectProject(cwd: string, connection: Connection, user: Json, flag: Json | undefined, env: NodeJS.ProcessEnv, team?: boolean, recorded?: Record<string, string>): ProjectVerdict {
   let found: ProjectFile[];
   try {
@@ -166,8 +172,9 @@ export function inspectProject(cwd: string, connection: Connection, user: Json, 
   if (kept) return { kind: 'ok' };
   const first = shared[0]!.path;
   // What the session uses, said as it is: a key of the user's is not "your claude.ai account".
-  const goes = (t: MenuTexts): string => t.connection.projectGoes(yours ? 'gateway' : keys.length ? 'key' : 'account', yours || keys.join(', '));
-  const what = variables.includes(ADDRESS_VAR) ? 'gateway' : variables.some((name) => !NETWORK_ENV.includes(name)) ? 'credential' : 'network';
+  const signIn = keys.length ? 'key' : 'account';
+  const goes = (t: MenuTexts): string => t.connection.projectGoes(yours ? 'gateway' : signIn, yours || keys.join(', '));
+  const what = sharedKind(variables);
   return {
     kind: 'ask',
     what,

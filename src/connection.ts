@@ -407,13 +407,19 @@ function ownHelper(command: string): boolean {
   return script !== undefined && ['./hooks/api-key.js', './hooks/env-key.js'].some((own) => script === fileURLToPath(new URL(own, import.meta.url)));
 }
 
+/** What a command line shows of one variable of a `--settings` value. */
+function shownEnvValue(name: string, text: unknown): unknown {
+  if (SECRET_NAME.test(name) && text !== '') return '<hidden>';
+  return PROXY_ENV.includes(name) ? hideProxyUser(text) : text;
+}
+
 /** What a command line shows of a `--settings` value: no credential, no password of a proxy, and no file's content. */
 export function shownSettings(value: string): string {
   if (value.startsWith(SETTINGS_FILE_PREFIX)) return "<your file + rein's fixed values>";
   try {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;
-    const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, SECRET_NAME.test(name) && text !== '' ? '<hidden>' : PROXY_ENV.includes(name) ? hideProxyUser(text) : text])) : data.env;
+    const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, shownEnvValue(name, text)])) : data.env;
     const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !ownHelper(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
     return JSON.stringify({ ...data, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
   } catch {

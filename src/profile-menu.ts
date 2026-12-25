@@ -348,11 +348,17 @@ export function teamPickOf(cwd: string, team: string, env: NodeJS.ProcessEnv): T
   return { ...(saved.default ? { team: saved.default } : {}), byMember: saved.byMember };
 }
 
+/** `--profile` or `--no-env` of the team's own pick. */
+function teamFlag(team: string | undefined) {
+  if (team === NO_PROFILE) return { noEnv: true };
+  return team === undefined ? {} : { name: team };
+}
+
 /** What a team start takes from a pick: `--profile`, `--no-env` and `--profiles`; nothing when the pick says nothing. */
 export function teamPickFlags(pick: TeamPick): TeamProfileFlags | undefined {
   const members = Object.keys(pick.byMember).length ? pick.byMember : undefined;
   if (pick.team === undefined && !members) return undefined;
-  return { ...(pick.team === NO_PROFILE ? { noEnv: true } : pick.team !== undefined ? { name: pick.team } : {}), ...(members ? { members } : {}) };
+  return { ...teamFlag(pick.team), ...(members ? { members } : {}) };
 }
 
 /** What a pick keeps in the private record (names only; never in the team's file). */

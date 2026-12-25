@@ -352,7 +352,9 @@ export function soloAccount(session: ProfileSession | undefined, passthrough: re
     const provider = PROVIDER_SWITCHES.some((name) => switchedOn({ env: switches }, name));
     const helper = typeof user.apiKeyHelper === 'string' && user.apiKeyHelper !== '';
     const keys = connection.credentials.some((name) => name === 'ANTHROPIC_API_KEY' || name === 'ANTHROPIC_AUTH_TOKEN');
-    const source: AccountKind = provider ? 'provider' : helper || keys ? 'apiKeyHelper' : connection.credentials.includes('CLAUDE_CODE_OAUTH_TOKEN') ? 'oauth-token' : 'claude.ai';
+    const login: AccountKind = connection.credentials.includes('CLAUDE_CODE_OAUTH_TOKEN') ? 'oauth-token' : 'claude.ai';
+    const own: AccountKind = helper || keys ? 'apiKeyHelper' : login;
+    const source: AccountKind = provider ? 'provider' : own;
     return accountLabel({ host: connection.address ? hostOf(connection.address) : '', source });
   } catch {
     return undefined;
