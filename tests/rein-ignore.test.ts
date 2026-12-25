@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { setStorage } from '../src/project.js';
+import { ignoreReinDir, setStorage } from '../src/project.js';
 import { contextTarget, prepareContextFile, runContext, type ContextTarget } from '../src/context-command.js';
 import { personaNewLaunch, personaTarget, preparePersonaDir } from '../src/persona-new.js';
 import { prepare } from '../src/launch.js';
@@ -113,7 +113,11 @@ describe.each(['repo', 'external', 'asked'] as const)('what rein makes in .rein/
     ...Object.fromEntries(
       SELF_IGNORED_FOLDERS.map((folder) => [
         `.rein/${folder}/ (its own .gitignore)`,
-        (root: string) => [put(join(prepareSelfIgnored(root, folder), 'file.md'))],
+        (root: string, env: NodeJS.ProcessEnv) => {
+          // The memory lets git see its reviewed facts, so `.rein/.gitignore` is what hides it, as a team's notes have it.
+          if (folder === 'memory') ignoreReinDir(root, env);
+          return [put(join(prepareSelfIgnored(root, folder), 'file.md'))];
+        },
       ]),
     ),
   };

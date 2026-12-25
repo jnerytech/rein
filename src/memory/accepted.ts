@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
-import { factRoot, keyLine, MAX_LOADED, noteBody, NOTE_NAME, notesProblem, oneLine, parsedNote, summary, type Note } from '../notes.js';
+import { FACT_INDEX, factRoot, keyLine, MAX_LOADED, noteBody, NOTE_NAME, notesProblem, oneLine, parsedNote, summary, type Note } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
 import { personalLine, thisMachine, toCheck, type Personal } from './checks.js';
 
@@ -65,9 +65,6 @@ export function recordAccepted(key: string, changed: ReadonlyMap<string, string 
   }
   writeJsonAtomic(acceptedFile(key, env), Object.fromEntries(all));
 }
-
-/** The name of the index git sees, beside `facts/`. */
-export const FACT_INDEX = 'INDEX.md';
 
 /**
  * Writes `INDEX.md` again from the facts' own files, or removes it when none is left to list. It is the file for who has no

@@ -12,6 +12,8 @@ import { clean } from './shared/clean-text.js';
 import { keepsOut, REIN_DIR, trackedNotes } from './storage.js';
 
 export const NOTES_INDEX = 'MEMORY.md';
+/** The index of the reviewed facts, the one git may see (ADR 0026). */
+export const FACT_INDEX = 'INDEX.md';
 /** The subject of the lead's note at a pause. */
 export const HANDOFF = 'handoff';
 export const MAX_DESCRIPTION = 150;
