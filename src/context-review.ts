@@ -17,7 +17,7 @@ import { type ContextLayer, CONTEXT_SEGMENTS, configPathProblem, contextDirs, MA
 import { isBelow, isUnder } from './file-place.js';
 import { replaceFile, safeRead, tempPathOf, writeFileAtomic } from './fs-util.js';
 import { quietStatus } from './git-status.js';
-import { checkoutRoot } from './locations.js';
+import { checkoutRoot, repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
 import { contextText } from './shared/context-digest.js';
@@ -586,15 +586,18 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
  * rein does not undo these: the user sees what else the session touched.
  */
 function showGitChanges(before: readonly string[] | undefined, dirs: readonly string[], cwd: string, io: ReviewIo, texts: Texts): void {
-  if (!before) return;
   const now = gitStatus(cwd);
-  if (!now) return;
+  // Outside git there is no list to give. In a repository a missing one is said, or it reads as "nothing else changed".
+  if (!before || !now) {
+    if (repositoryRoot(cwd) !== undefined) io.out(texts.gitUnlisted);
+    return;
+  }
   const root = checkoutRoot(cwd);
   const seen = new Set(before);
   const added = now.filter((line) => {
     if (seen.has(line)) return false;
     // `resolve`, not `join`: git ends a folder's name with a slash, which `join` keeps as `\` on Windows.
-    const path = resolve(root, line.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
+    const path = resolve(root, line.slice(3).replace(/^"|"$/g, ''));
     return !dirs.some((dir) => isUnder(dir, path) || isBelow(path, dir));
   });
   if (!added.length) return;

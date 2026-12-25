@@ -549,7 +549,12 @@ describe('what git says before and after a session', () => {
     const plain = realpathSync(tmpDir('rein-review-plain-'));
     const own = contextTarget(plain, 'developer', 'global', { XDG_CONFIG_HOME: join(plain, 'config') });
     mkdirSync(join(own.path, '..'), { recursive: true });
-    expect(takeSnapshot(plain, [own], { XDG_CONFIG_HOME: join(plain, 'config') }).git).toBeUndefined();
+    const outside = takeSnapshot(plain, [own], { XDG_CONFIG_HOME: join(plain, 'config') });
+    expect(outside.git).toBeUndefined();
+    // No repository, no list to miss.
+    const quiet = fakeIo([]);
+    await reviewSession(outside, quiet.io, texts);
+    expect(quiet.said).not.toContain(texts.gitUnlisted);
   });
 
   it('is told too by the review a closed terminal left', async () => {

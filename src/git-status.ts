@@ -34,7 +34,8 @@ function filtersOff(root: string, env: NodeJS.ProcessEnv): { env: NodeJS.Process
 }
 
 /**
- * `git status <args>` of `root`. With a filter off, a file that only looks touched and is stored through one (git-lfs)
+ * `git status <args>` of `root`. A rename shows as a deletion and a new file: finding it reads file contents, which a
+ * partial clone may not have, and `status` would fail. With a filter off, a file that only looks touched and is stored through one (git-lfs)
  * shows as changed. A change not committed inside a submodule is not listed: git would run the submodule's own filters
  * to find it.
  */
@@ -43,6 +44,6 @@ export function quietStatus(root: string, args: readonly string[]): GitResult {
   if ('failed' in quiet) return quiet.failed;
   // No hook either: `status` writes the index it refreshed, and git runs `post-index-change` for that. Without
   // `core.quotePath`, git writes a letter beyond ASCII as `\303\247`, which is no file on disk and unreadable to the person.
-  const options = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.quotePath=false', 'status', '--ignore-submodules=dirty'];
+  const options = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.quotePath=false', 'status', '--ignore-submodules=dirty', '--no-renames'];
   return runGit(root, [...options, ...args], { env: quiet.env });
 }
