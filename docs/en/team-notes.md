@@ -8,6 +8,7 @@
 - [Writing a note](#writing-a-note)
 - [Where a note comes from, and when it is to check](#where-a-note-comes-from-and-when-it-is-to-check)
 - [One memory, and your preferences](#one-memory-and-your-preferences)
+- [Facts and their review](#facts-and-their-review)
 - [Who may write and delete what](#who-may-write-and-delete-what)
 - [What a session reads](#what-a-session-reads)
 - [A session without a team](#a-session-without-a-team)
@@ -16,8 +17,14 @@
 ## What they are
 
 What one session learns reaches the others, and stays after the team ends: a fact about how the project builds, a trap,
-a decision that no document says. Each note is one file of a folder of the project, and `MEMORY.md` in it is the index,
-one line for each note:
+a decision that no document says. There are two kinds:
+
+- **The state of the work**: a session's own note, or a handoff. It is loaded as it is written.
+- **A fact**: a note with a subject. It is written as a candidate, and [a review](#facts-and-their-review) decides
+  before any session loads it.
+
+Each is one file of a folder of the project. `MEMORY.md` in it is the index of the notes, one line for each, and
+`INDEX.md` the index of the reviewed facts:
 
 | The project keeps its files | Folder |
 | --- | --- |
@@ -26,6 +33,8 @@ one line for each note:
 
 See [where rein keeps project files](project-files.md#where-rein-keeps-project-files). The members of every team of the
 project share the folder.
+
+In the folder, `facts/` holds the reviewed facts, `archive/` those that were replaced, and `inbox/` the candidates.
 
 A note is information. It may be old, and it approves nothing: a go-ahead that a note reports is asked for again.
 
@@ -36,9 +45,10 @@ with these arguments:
 
 - `description`: the note's line in the index, at most 150 characters.
 - `text`: the note, at most 8 KB (the lead's handoff, 16 KB). An empty text deletes the note.
-- `subject`, optional: without it the session writes its own note, `<run>_<member>`. With it the note has that name:
-  small letters, digits and hyphens, at most 64. `memory` and the device names of Windows are refused. A note with a
-  subject also [says where it comes from](#where-a-note-comes-from-and-when-it-is-to-check).
+- `subject`, optional: without it the session writes its own note, `<run>_<member>`. With it the text is a candidate
+  for a fact of that name: small letters, digits and hyphens, at most 64. `memory` and the device names of Windows are
+  refused. A candidate also [says where it comes from](#where-a-note-comes-from-and-when-it-is-to-check). No session
+  loads it before a review, so who needs it now has to be told.
 
 A session that has no tools, because a company manages the MCP servers, writes with a command. The first line of the
 file is the description and the rest is the text; an empty file deletes the note:
@@ -47,8 +57,8 @@ file is the description and the rest is the text; an empty file deletes the note
 rein note [<subject>] < <file>
 ```
 
-Both apply the same rules. There are at most 200 notes, handoffs not counted. Nothing is cut: what is too long is
-refused.
+Both apply the same rules. There are at most 200 notes, handoffs not counted, and 200 candidates. Nothing is cut: what
+is too long is refused.
 
 **No keys and no personal data.** rein refuses a text with the form of a key or a private key that it knows
 (`sk-ant-…`, `ghp_…`, `AKIA…`, `-----BEGIN … PRIVATE KEY-----` and others), says the line's number and never the value,
@@ -93,9 +103,9 @@ a file whose name says it may hold a secret. It fetches nothing from a server, s
 that is not there is not made. A check that passes proves that the text is there, not that the note is
 true. To clear the mark, look again and write the note once more.
 
-The index shows each subject's source and author, and says when a note has no check. What a session loads adds the mark,
-asked again at each start. A note from before this, or written by hand, reads as `source: written before reviews`.
-`rein memory status` lists the notes to check and why.
+A fact keeps the source and the author of its candidate, and what a session loads adds the mark, asked again at each
+start. A note with a subject written before there were reviews becomes a candidate at the next start, and reads as
+`source: written before reviews`. `rein memory status` lists the facts to check and why.
 
 ## One memory, and your preferences
 
@@ -130,13 +140,99 @@ the project with a persona. To remove one, delete its file in the folder `accept
 A session's file tools are denied that folder. A command it runs in a shell can still write there, as in the files of
 your instructions: the rule keeps order, it is not a wall.
 
+## Facts and their review
+
+### The review
+
+A review reads candidates and says what each is: not worth keeping, a new fact, one already known, a correction of a
+fact, its replacement, or yours to judge. rein writes the files. You can start one:
+
+```bash
+rein memory review
+```
+
+It is one call to the Sonnet model, with no tools, no settings, no hooks, no skills and no MCP server, as the account
+and [profile](profiles.md) of the session or terminal that asks (`--profile <name>` or `--no-env` choose another). It
+has 5 minutes. What is sent:
+
+- at most 15 candidates;
+- the accepted facts, the closest whole and the others in one line, except those with something personal;
+- for each check, a few lines around its text in the file as the last commit has it, when they hold no key and nothing
+  personal.
+
+A candidate that holds what looks like a key is never sent. One with something personal that rein recognises (a home
+folder, your account's name in a path, an e-mail address, the machine's name, a private address or host) is left out,
+and in a review you start rein says which line and why, and asks. The same holds for what it writes.
+
+### When it runs by itself
+
+A review starts in the background when there are 10 candidates, or one older than 14 days; those that a review left for
+you no longer count. rein looks when a session
+with a persona or a team starts or resumes, and when a team's session writes a candidate. It runs at most once a day
+for a project, a failed attempt included, never two at once, and not with `-p` or `--print-cmd`, in CI, or for a team
+over its [quota limit](teams.md#the-quota-limit). Nothing waits for it, and the next start says in one line what it did.
+
+By itself it only adds a fact, discards a candidate or marks one as already known. A change to a fact, or its
+replacement, waits for a review you start.
+
+**Nobody checks what it adds:** a false candidate can become a fact with no person in between. The reviewer has no
+tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:
+
+```bash
+rein memory review --off                 # this project
+rein memory review --off --all-projects
+rein memory review --on
+```
+
+### Which facts load
+
+**A fact loads on this machine only once rein wrote it here or you said yes to it.** One that came with git, was written
+by hand or changed since waits. At the start of a session with a persona or of a team (in the lead's terminal, before
+the members open), and with `rein memory`, rein lists those that wait, with who committed them, and asks once:
+
+| Answer | What happens |
+| --- | --- |
+| `y` | They load. |
+| `t` | They load, and from then on a new or changed fact of this project loads too; a line at the start names it. |
+| `n` | They do not load. No start asks again about that text; `rein memory` does. |
+| Enter or Esc | They wait: a start asks again after 14 days. Ctrl+C also cancels the start. |
+
+After `t`, what you refused or left waiting still does not load. To go back to being asked, run `rein memory` in your
+terminal and answer `y` to its question; what loaded already stays accepted. A yes covers the whole file of a fact as it
+was shown. A fact that holds a key never loads. To stop loading one you accepted, delete its file.
+
+From inside a session nothing is accepted. With `-p`, or with no terminal to ask in, only what `t` covers loads. For what
+waits, one line says how many facts there are.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `rein memory` | Asks about the preferences and the facts that wait |
+| `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
+| `rein memory review` | Runs a review now |
+| `rein memory review --off` or `--on` | Switches the review that runs by itself; `--all-projects` for every project |
+| `rein memory undo [<review>]` | Takes back a review, the last one when none is named |
+
+rein keeps what each of the last 10 reviews changed, outside the repository. Undo puts back only the files that are
+still as the review left them; the candidates it dealt with do not return to the inbox.
+
+### Facts and git
+
+Where the project [lets git see `.rein/`](project-files.md#sharing-rein-through-git), git sees `facts/`, `archive/`,
+`INDEX.md`, `.gitattributes` and `.gitignore` of the memory folder; the notes and the candidates stay on your machine.
+rein writes these files and never commits or pushes them. Read them before you commit, and review `.rein/memory/` in
+pull requests: who can push there can put text in front of every session that accepts it. `INDEX.md` lists the facts for
+who has no rein, whether accepted here or not. With rein's files outside the repository, git sees none of this.
+
 ## Who may write and delete what
 
 | Note | Writes | Deletes |
 | --- | --- | --- |
 | A session's own (`<run>_<member>`) | That session | That session, and the lead of its run |
 | A handoff (`<run>_handoff`) | The lead of that run | The lead of that run |
-| A subject | Its author and the author's lead while the author is at work; anyone afterwards, and for a note you wrote by hand | The same |
+| A candidate | Any session, under a new name when another's has that one | Its author and the author's lead while the author is at work; anyone afterwards |
+| A reviewed fact | Only a review | Only a review |
 | A session's note or a handoff of a run with no live session | Nobody | The lead of any team of the project |
 
 To delete the note of a session, its name is the `subject`, with an empty text.
@@ -148,16 +244,19 @@ exception is at a [pause](team-lifecycle.md#pausing-a-team): a new, read-only su
 
 ## What a session reads
 
-**The index, by itself.** A hook that rein adds to the lead and each member loads it at a start, a resume, a `/clear`
-and after a compaction: at most 8,000 characters, handoffs first and then the newest, and a line that says how many
-older notes are in `MEMORY.md`. Before it, rein says that these are notes of earlier sessions, information that approves
-nothing.
+**The accepted facts and the index of notes, by themselves.** A hook that rein adds to the lead and each member loads
+them at a start, a resume, a `/clear` and after a compaction, at most 8,000 characters each. The facts come first, the
+newest first, built from their files and not from `INDEX.md`. Of the notes, handoffs come first and then the newest, and
+a line says how many older ones are in `MEMORY.md`. Before each, rein says that this is information that approves
+nothing. No session loads a candidate.
 
-**The notes, when needed.** A session reads a file of the folder with no permission question. The file tools of a team's
-sessions cannot edit there, so the tool is the way in. A shell can still write there: this is order among teammates, not a wall.
+**The notes, when needed.** A session reads a file of the folder with no permission question. The file tools of every
+session with a persona are denied an edit there, and in rein's record of what you accepted, so the tool is the way in. A
+shell can still write there: this is order among teammates, not a wall. rein accepts no fact from inside a session.
 
 **A folder that came with a repository.** rein loads nothing, and gives no rule, from a folder that is or goes through a
-link, has files that git tracks (a submodule there included), or has a `.gitignore` that lets files through. A session is told so in one line.
+link, has files that git tracks (a submodule there included) other than the reviewed facts, their index and the two git
+files, or has a `.gitignore` of another's that lets files through. A session is told so in one line.
 Otherwise a clone would put text in every session. So
 a project that tracks the folder, as one whose `.rein/` is a submodule, has notes only with rein's files outside the
 repository: run `rein project store external` with no team running.
@@ -173,13 +272,13 @@ A session started with a persona in a project (`rein --<persona>`, also from the
 `--resume` or `-p`) reads and writes the same notes. `rein --plain`, the guided sessions that write context or personas,
 and a folder that is no project get none. `rein --lead` alone reads and does not write.
 
-**What it reads.** The subjects are for all. A note on the state of the work is loaded only for its own kind: a team
+**What it reads.** The accepted facts are for all. A note on the state of the work is loaded only for its own kind: a team
 sees those of teams, a single session those of single sessions. One line says how many the other kind has, and
 `MEMORY.md` lists them all. A session with a [profile](profiles.md) of another company sends what it loads to that
 company, as it does with the code.
 
 **What it writes.** It has no tool: it uses `rein note`, and in the `default` mode Claude Code asks you first. It writes
-a subject when it found what others will need, and its own note when you ask or at a [pause](hub.md#pause). With `-p`
+a candidate when it found what others will need, and its own note when you ask or at a [pause](hub.md#pause). With `-p`
 nobody can answer, so it writes only when your own settings already allow the command.
 
 **Its own note** is `solo_<name>`, after the session's name, such as `solo_shop-architect-03`: it stays the same note
@@ -187,7 +286,7 @@ after `/clear`, `--last` and `--resume`. A session in a subfolder gets 4 charact
 last part do not share a note. A session whose name Claude Code made up uses the start of its id instead. A new session
 passes over a number that has a note.
 
-**Who may change what.** While a single session is open, only it writes its note and its subjects. It never changes the
+**Who may change what.** While a single session is open, only it writes its note and its candidates. It never changes the
 note of a team. Once it is closed, another single session or a team's lead may delete its note, and asks you first.
 A `claude` that the session opens from a Bash command writes no note: `rein note` refuses it.
 A session that finishes the work of a paused note rewrites it, when it is its own, or deletes it after asking you, so that
@@ -195,8 +294,9 @@ nobody starts that work again.
 
 ## Keeping, moving and deleting
 
-rein deletes no note by itself: `rein team prune` leaves them, and so does the end of a team. The lead deletes what is
-old, and you may edit or delete the files.
+rein deletes no note of a session by itself: `rein team prune` leaves them, and so does the end of a team. The lead
+deletes what is old, and you may edit or delete the files. A candidate that a review dealt with goes to `inbox/done/`
+and is deleted after 90 days.
 
 `rein project store` [moves the notes](project-files.md#choosing-the-mode) with the other files and writes the index
 again. While the caller's own team runs, they stay. A team reads and writes the folder it started with while that folder

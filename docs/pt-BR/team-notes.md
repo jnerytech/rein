@@ -8,6 +8,7 @@
 - [Escrever uma nota](#escrever-uma-nota)
 - [De onde vem uma nota, e quando ela é para conferir](#de-onde-vem-uma-nota-e-quando-ela-é-para-conferir)
 - [Uma só memória, e as suas preferências](#uma-só-memória-e-as-suas-preferências)
+- [Os fatos e a revisão](#os-fatos-e-a-revisão)
 - [Quem pode escrever e apagar o quê](#quem-pode-escrever-e-apagar-o-quê)
 - [O que uma sessão lê](#o-que-uma-sessão-lê)
 - [Uma sessão sem equipe](#uma-sessão-sem-equipe)
@@ -16,8 +17,14 @@
 ## O que são
 
 O que uma sessão aprende chega às outras, e fica depois que a equipe termina: um fato sobre como o projeto compila, uma
-armadilha, uma decisão que nenhum documento diz. Cada nota é um arquivo de uma pasta do projeto, e o `MEMORY.md` dela é o
-índice, uma linha para cada nota:
+armadilha, uma decisão que nenhum documento diz. São de dois tipos:
+
+- **O andamento do trabalho**: a nota própria de uma sessão, ou um handoff. É carregado como foi escrito.
+- **Um fato**: uma nota com um assunto. Ela é escrita como candidata, e [uma revisão](#os-fatos-e-a-revisão) decide
+  antes de qualquer sessão carregá-la.
+
+Cada uma é um arquivo de uma pasta do projeto. O `MEMORY.md` dela é o índice das notas, uma linha para cada, e o
+`INDEX.md` o índice dos fatos revisados:
 
 | O projeto guarda os arquivos | Pasta |
 | --- | --- |
@@ -26,6 +33,8 @@ armadilha, uma decisão que nenhum documento diz. Cada nota é um arquivo de uma
 
 Veja [onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto). Os membros
 de todas as equipes do projeto compartilham a pasta.
+
+Na pasta, `facts/` tem os fatos revisados, `archive/` os que foram substituídos, e `inbox/` as candidatas.
 
 Uma nota é informação. Ela pode estar velha e não aprova nada: uma autorização que uma nota relata é pedida de novo.
 
@@ -36,9 +45,10 @@ com estes argumentos:
 
 - `description`: a linha da nota no índice, com no máximo 150 caracteres.
 - `text`: a nota, com no máximo 8 KB (o handoff da líder, 16 KB). Um texto vazio apaga a nota.
-- `subject`, opcional: sem ele a sessão escreve a própria nota, `<run>_<member>`. Com ele a nota tem esse nome:
-  letras minúsculas, dígitos e hífens, no máximo 64. `memory` e os nomes de dispositivo do Windows são recusados. Uma
-  nota de um assunto também [diz de onde vem](#de-onde-vem-uma-nota-e-quando-ela-é-para-conferir).
+- `subject`, opcional: sem ele a sessão escreve a própria nota, `<run>_<member>`. Com ele o texto é uma candidata a
+  fato com esse nome: letras minúsculas, dígitos e hífens, no máximo 64. `memory` e os nomes de dispositivo do Windows
+  são recusados. Uma candidata também [diz de onde vem](#de-onde-vem-uma-nota-e-quando-ela-é-para-conferir). Nenhuma
+  sessão a carrega antes de uma revisão, então quem precisa dela agora tem de ser avisado.
 
 Uma sessão sem ferramentas, porque uma empresa administra os servidores MCP, escreve com um comando. A primeira linha do
 arquivo é a descrição e o resto é o texto; um arquivo vazio apaga a nota:
@@ -47,8 +57,8 @@ arquivo é a descrição e o resto é o texto; um arquivo vazio apaga a nota:
 rein note [<subject>] < <file>
 ```
 
-Os dois aplicam as mesmas regras. Há no máximo 200 notas, sem contar os handoffs. Nada é cortado: o que é longo demais é
-recusado.
+Os dois aplicam as mesmas regras. Há no máximo 200 notas, sem contar os handoffs, e 200 candidatas. Nada é cortado: o
+que é longo demais é recusado.
 
 **Nada de chaves nem dados pessoais.** O rein recusa um texto com o formato de uma chave ou de uma chave privada que ele
 conhece (`sk-ant-…`, `ghp_…`, `AKIA…`, `-----BEGIN … PRIVATE KEY-----` e outros), diz o número da linha e nunca o valor,
@@ -93,9 +103,9 @@ cujo nome diz que ele pode guardar um segredo. Ele não busca nada num servidor:
 arquivo que não está ali não é feita. Uma conferência que passa prova que o texto está lá, não que a nota é
 verdadeira. Para tirar a marca, olhe de novo e escreva a nota outra vez.
 
-O índice mostra a origem e o autor de cada assunto, e diz quando uma nota não tem conferência. O que uma sessão carrega
-acrescenta a marca, perguntada de novo a cada início. Uma nota anterior a isto, ou escrita à mão, aparece como
-`source: written before reviews`. O `rein memory status` lista as notas para conferir e por quê.
+Um fato guarda a origem e o autor da sua candidata, e o que uma sessão carrega acrescenta a marca, perguntada de novo a
+cada início. Uma nota de um assunto escrita antes de existirem as revisões vira candidata no próximo início, e aparece
+como `source: written before reviews`. O `rein memory status` lista os fatos para conferir e por quê.
 
 ## Uma só memória, e as suas preferências
 
@@ -131,13 +141,103 @@ sessão com persona deste projeto a partir daí. Para tirar uma, apague o arquiv
 As ferramentas de arquivo de uma sessão são negadas nessa pasta. Um comando que ela roda num shell ainda consegue
 escrever lá, como nos arquivos das suas instruções: a regra mantém a ordem, não é um muro.
 
+## Os fatos e a revisão
+
+### A revisão
+
+Uma revisão lê as candidatas e diz o que cada uma é: não vale a pena guardar, um fato novo, um já conhecido, uma correção
+de um fato, a substituição dele, ou algo para você julgar. Quem escreve os arquivos é o rein. Você pode iniciar uma:
+
+```bash
+rein memory review
+```
+
+É uma única chamada ao modelo Sonnet, sem ferramentas, sem configurações, sem hooks, sem skills e sem servidor MCP, com
+a conta e o [perfil](profiles.md) da sessão ou do terminal que pede (`--profile <name>` ou `--no-env` escolhem outro).
+Ela tem 5 minutos. O que é enviado:
+
+- no máximo 15 candidatas;
+- os fatos aceitos, os mais próximos inteiros e os outros em uma linha, menos os que têm algo pessoal;
+- para cada conferência, algumas linhas em volta do texto dela no arquivo como o último commit o tem, quando não têm
+  chave nem nada pessoal.
+
+Uma candidata com o que parece uma chave nunca é enviada. Uma com algo pessoal que o rein reconhece (uma pasta de
+usuário, o nome da sua conta num caminho, um e-mail, o nome da máquina, um endereço ou host privado) fica de fora, e numa
+revisão que você inicia o rein diz qual linha e por quê, e pergunta. O mesmo vale para o que ela escreve.
+
+### Quando ela roda sozinha
+
+Uma revisão começa em segundo plano quando há 10 candidatas, ou uma com mais de 14 dias; as que uma revisão deixou para
+você não contam mais. O rein olha quando uma sessão
+com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
+uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
+`--print-cmd`, em CI, nem para uma equipe acima do [limite de cota](teams.md#o-limite-de-cota). Nada espera por ela, e o próximo início
+diz em uma linha o que ela fez.
+
+Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Mudar um fato, ou
+substituí-lo, espera uma revisão que você inicie.
+
+**Ninguém confere o que ela acrescenta:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
+tem ferramentas, um fato não aprova nada, e cada revisão pode ser desfeita. Para desligar ou religar:
+
+```bash
+rein memory review --off                 # this project
+rein memory review --off --all-projects
+rein memory review --on
+```
+
+### Quais fatos carregam
+
+**Um fato só carrega nesta máquina depois que o rein o escreveu aqui ou que você disse sim a ele.** Um que veio com o
+git, foi escrito à mão ou mudou desde então espera. No início de uma sessão com persona ou de uma equipe (no terminal da
+líder, antes de os membros abrirem), e com `rein memory`, o rein lista os que esperam, com quem fez o commit, e pergunta
+uma vez:
+
+| Resposta | O que acontece |
+| --- | --- |
+| `y` | Eles carregam. |
+| `t` | Eles carregam, e daí em diante um fato novo ou mudado deste projeto também; uma linha no início diz o nome. |
+| `n` | Eles não carregam. Nenhum início pergunta de novo sobre aquele texto; o `rein memory` pergunta. |
+| Enter ou Esc | Eles esperam: um início pergunta de novo depois de 14 dias. Ctrl+C também cancela o início. |
+
+Depois do `t`, o que você recusou ou deixou esperando continua sem carregar. Para voltar a ser perguntado, rode
+`rein memory` no seu terminal e responda `y` à pergunta dele; o que já carregou continua aceito. Um sim vale para o
+arquivo inteiro do fato como foi mostrado. Um fato com uma chave nunca carrega. Para deixar de carregar um que você
+aceitou, apague o arquivo dele.
+
+De dentro de uma sessão nada é aceito. Com `-p`, ou sem terminal para perguntar, só carrega o que o `t` cobre. Para o que
+espera, uma linha diz quantos fatos são.
+
+### Comandos
+
+| Comando | O que faz |
+| --- | --- |
+| `rein memory` | Pergunta sobre as preferências e os fatos que esperam |
+| `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
+| `rein memory review` | Roda uma revisão agora |
+| `rein memory review --off` ou `--on` | Liga ou desliga a revisão que roda sozinha; `--all-projects` para todos os projetos |
+| `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada |
+
+O rein guarda o que cada uma das 10 últimas revisões mudou, fora do repositório. O undo devolve só os arquivos que
+continuam como a revisão os deixou; as candidatas que ela tratou não voltam para a inbox.
+
+### Os fatos e o git
+
+Onde o projeto [deixa o git ver o `.rein/`](project-files.md#compartilhando-o-rein-pelo-git), o git vê `facts/`,
+`archive/`, `INDEX.md`, `.gitattributes` e `.gitignore` da pasta de memória; as notas e as candidatas ficam na sua
+máquina. O rein escreve esses arquivos e nunca faz commit nem push deles. Leia antes do commit, e revise o
+`.rein/memory/` nos pull requests: quem pode fazer push ali pode pôr texto na frente de toda sessão que o aceitar. O
+`INDEX.md` lista os fatos para quem não tem o rein, aceitos aqui ou não. Com os arquivos do rein fora do repositório, o
+git não vê nada disso.
+
 ## Quem pode escrever e apagar o quê
 
 | Nota | Escreve | Apaga |
 | --- | --- | --- |
 | A própria de uma sessão (`<run>_<member>`) | Essa sessão | Essa sessão, e a líder da run dela |
 | Um handoff (`<run>_handoff`) | A líder dessa run | A líder dessa run |
-| De um assunto | Quem a escreveu e a líder dessa sessão, enquanto ela está trabalhando; qualquer um depois, e numa nota que você escreveu à mão | Os mesmos |
+| Uma candidata | Qualquer sessão, com um nome novo quando a de outra já tem aquele | Quem a escreveu e a líder dessa sessão, enquanto ela está trabalhando; qualquer um depois |
+| Um fato revisado | Só uma revisão | Só uma revisão |
 | A nota de uma sessão ou um handoff de uma run sem sessão viva | Ninguém | A líder de qualquer equipe do projeto |
 
 Para apagar a nota de uma sessão, o nome dela é o `subject`, com o texto vazio.
@@ -149,18 +249,20 @@ numa [pausa](team-lifecycle.md#pausar-uma-equipe): um subagente novo, que só l�
 
 ## O que uma sessão lê
 
-**O índice, sozinho.** Um hook que o rein adiciona à líder e a cada membro o carrega num início, numa retomada, num
-`/clear` e depois de uma compactação: no máximo 8.000 caracteres, os handoffs primeiro e depois as mais novas, e uma
-linha que diz quantas notas mais antigas estão no `MEMORY.md`. Antes dele, o rein diz que são notas de sessões
-anteriores, informação que não aprova nada.
+**Os fatos aceitos e o índice das notas, sozinhos.** Um hook que o rein adiciona à líder e a cada membro os carrega num
+início, numa retomada, num `/clear` e depois de uma compactação, no máximo 8.000 caracteres cada. Os fatos vêm primeiro,
+os mais novos antes, montados a partir dos arquivos deles e não do `INDEX.md`. Das notas, os handoffs vêm primeiro e
+depois as mais novas, e uma linha diz quantas mais antigas estão no `MEMORY.md`. Antes de cada parte, o rein diz que é
+informação que não aprova nada. Nenhuma sessão carrega uma candidata.
 
-**As notas, quando preciso.** Uma sessão lê um arquivo da pasta sem pergunta de permissão. As ferramentas de arquivo das
-sessões de uma equipe não editam ali, então a ferramenta é o caminho. Um shell ainda consegue escrever ali: isto é ordem entre
-colegas, não um muro.
+**As notas, quando preciso.** Uma sessão lê um arquivo da pasta sem pergunta de permissão. As ferramentas de arquivo de
+toda sessão com persona têm a edição negada ali, e no registro do rein do que você aceitou, então a ferramenta é o
+caminho. Um shell ainda consegue escrever ali: isto é ordem entre colegas, não um muro. O rein não aceita fato nenhum de
+dentro de uma sessão.
 
 **Uma pasta que veio com um repositório.** O rein não carrega nada, e não dá regra nenhuma, de uma pasta que é ou passa
-por um link, tem arquivos que o git versiona (um submódulo ali incluído), ou tem um `.gitignore` que deixa arquivos
-passarem. A sessão é avisada em uma linha. Do contrário, um clone colocaria texto em todas as sessões. Por
+por um link, tem arquivos que o git versiona (um submódulo ali incluído) além dos fatos revisados, do índice deles e dos
+dois arquivos do git, ou tem um `.gitignore` de outra origem que deixa arquivos passarem. A sessão é avisada em uma linha. Do contrário, um clone colocaria texto em todas as sessões. Por
 isso, um projeto que versiona a pasta, como um em que o `.rein/` é um submódulo, só tem notas com os arquivos do rein
 fora do repositório: rode `rein project store external` sem equipe rodando.
 
@@ -175,13 +277,13 @@ Uma sessão iniciada com uma persona num projeto (`rein --<persona>`, também pe
 `--resume` ou `-p`) lê e escreve as mesmas notas. O `rein --plain`, as sessões guiadas que escrevem contexto ou
 personas, e uma pasta que não é projeto não recebem nada. O `rein --lead` sozinho lê e não escreve.
 
-**O que ela lê.** Os assuntos são de todos. Uma nota sobre o andamento do trabalho é carregada só pelo seu próprio tipo:
+**O que ela lê.** Os fatos aceitos são de todos. Uma nota sobre o andamento do trabalho é carregada só pelo seu próprio tipo:
 uma equipe vê as de equipes, uma sessão sozinha as de sessões sozinhas. Uma linha diz quantas o outro tipo tem, e o
 `MEMORY.md` lista todas. Uma sessão com um [perfil](profiles.md) de outra empresa envia a essa empresa o que carrega,
 como faz com o código.
 
 **O que ela escreve.** Ela não tem ferramenta: usa o `rein note`, e no modo `default` o Claude Code pergunta antes. Ela
-escreve um assunto quando achou algo que outros vão precisar, e a própria nota quando você pede ou numa
+escreve uma candidata quando achou algo que outros vão precisar, e a própria nota quando você pede ou numa
 [pausa](hub.md#pause). Com `-p` ninguém pode responder, então ela só escreve quando as suas configurações já permitem o
 comando.
 
@@ -190,7 +292,7 @@ de `/clear`, `--last` e `--resume`. Uma sessão numa subpasta ganha 4 caracteres
 mesmo final não dividam a nota. Uma sessão cujo nome o Claude Code inventou usa o começo do id. Uma sessão nova pula um
 número que já tem nota.
 
-**Quem pode mudar o quê.** Enquanto uma sessão sozinha está aberta, só ela escreve a sua nota e os seus assuntos. Ela
+**Quem pode mudar o quê.** Enquanto uma sessão sozinha está aberta, só ela escreve a sua nota e as suas candidatas. Ela
 nunca muda a nota de uma equipe. Depois de fechada, outra sessão sozinha ou a líder de uma equipe podem apagar a nota
 dela, e perguntam a você antes. Um `claude` que a sessão abre a partir de um comando Bash não escreve nota: o
 `rein note` recusa.
@@ -199,8 +301,9 @@ você, para que ninguém comece aquele trabalho de novo.
 
 ## Guardar, mover e apagar
 
-O rein não apaga nenhuma nota por conta própria: o `rein team prune` as deixa, e o fim de uma equipe também. A líder
-apaga o que está velho, e você pode editar ou apagar os arquivos.
+O rein não apaga nenhuma nota de sessão por conta própria: o `rein team prune` as deixa, e o fim de uma equipe também. A
+líder apaga o que está velho, e você pode editar ou apagar os arquivos. Uma candidata que uma revisão tratou vai para
+`inbox/done/` e é apagada depois de 90 dias.
 
 O `rein project store` [move as notas](project-files.md#escolhendo-o-modo) junto com os outros arquivos e escreve o
 índice de novo. Enquanto roda a equipe de quem chamou, elas ficam. Uma equipe lê e escreve a pasta com que começou
