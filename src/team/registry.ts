@@ -390,15 +390,10 @@ export function runFolderName(cwd: string): string {
 }
 
 /**
- * `<folder>-<team>-NN`, one past the highest run number used for that base (or in `taken`). Ids are
- * compared as their tmux names are made, so a run from before folder names were normalized
+ * `<folder>-<team>-NN`, one past the highest run number used for that base in `used`: the ids in the registry and those
+ * taken meanwhile. Ids are compared as their tmux names are made, so a run from before folder names were normalized
  * (`my.app-team-01`, tmux `rein-my-app-team-01-…`) still holds its number.
  */
-export function nextRunId(cwd: string, team: string, dir: string = stateDir(), taken: Iterable<string> = []): string {
-  return runIdAfter(cwd, team, [...listRuns(dir).map((r) => r.run), ...taken]);
-}
-
-/** `nextRunId` over ids already known (`used`): those in the registry and those taken meanwhile. */
 export function runIdAfter(cwd: string, team: string, used: Iterable<string>): string {
   const base = `${runFolderName(cwd)}-${team}`;
   return nextSessionName(base, [...used].map(tmuxSafe));

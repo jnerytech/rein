@@ -143,7 +143,7 @@ describe('fsClaudeStore', () => {
 
   it('reads folder trust; unreadable or missing config counts as trusted', () => {
     const { claudeDir, store } = setup();
-    // Folders that are not on disk are outside git: a parent's trust holds (the git rules are in team/trust.test.ts).
+    // Folders that are not on disk are outside git: a parent's trust holds (the git rules are in claude-store-trust.test.ts).
     const work = '/rein-test-nonexistent/home/dev/work';
     const config = join(claudeDir, '.claude.json');
     expect(store.isTrusted(work)).toBe(true); // missing

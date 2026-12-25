@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { claudeConfigDir, fsClaudeStore, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
+import { claudeConfigDir, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
 
 // Reading Claude Code's files lives in claude-store.ts; these re-exports keep the old entry points.
 export {
@@ -85,20 +85,6 @@ export function latestOrNewSession(
   return { latest, nextName: nextSessionName(base, [...names, ...taken]) };
 }
 
-/**
- * The saved session named exactly `name` in `cwd` that is not open right now, changed at or after
- * `since` (so a transcript of an older run with the same name is ignored); the newest one wins.
- */
-export function findSavedSession(
-  cwd: string,
-  name: string,
-  since?: Date,
-  claudeDir: string = claudeConfigDir(),
-  alive?: SessionAlive,
-): SavedSession | undefined {
-  return fsClaudeStore(process.env, { claudeDir, alive }).findSaved(cwd, name, since);
-}
-
 /** The words `timeAgo` is written with; the menu has them in its other languages. */
 export interface AgoWords {
   now: string;
@@ -122,13 +108,4 @@ export function timeAgo(date: Date, now: Date = new Date(), words: AgoWords = AG
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return words.hours(hours);
   return words.days(Math.floor(hours / 24));
-}
-
-/** State of the open Claude Code session with this name (`idle`, `busy`...); undefined when no live process carries it. */
-export function liveSessionState(
-  name: string,
-  claudeDir: string = claudeConfigDir(),
-  alive?: SessionAlive,
-): string | undefined {
-  return fsClaudeStore(process.env, { claudeDir, alive }).liveState(name);
 }

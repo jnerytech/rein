@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../../src/args.js';
+import { fsClaudeStore } from '../../src/claude-store.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { addMember } from '../../src/team/add.js';
 import { removeMember } from '../../src/team/commands.js';
@@ -17,7 +18,6 @@ import { planStart, startTeam } from '../../src/team/start.js';
 import { requireTrusted } from '../../src/team/start-checks.js';
 import { describePlan, runPlan } from '../../src/team/plan.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
-import { isFolderTrusted } from '../../src/team/trust.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { claudeKey } from '../fakes/claude-key.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -124,7 +124,7 @@ describe('trust of a member\'s folder (ADR 0005, S3)', () => {
     const trust = (...folders: string[]) => {
       const config = join(base, '.claude.json');
       writeFileSync(config, JSON.stringify({ projects: Object.fromEntries(folders.map((f) => [claudeKey(f), { hasTrustDialogAccepted: true }])) }));
-      ports.claude.isTrusted = (cwd) => isFolderTrusted(cwd, config);
+      ports.claude.isTrusted = (cwd) => fsClaudeStore(process.env, { configPath: config }).isTrusted(cwd);
     };
     trust(root);
     return { base, root, worktree, ports, trust };

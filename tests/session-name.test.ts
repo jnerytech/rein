@@ -3,10 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   encodeProjectDir,
-  findSavedSession,
   isSessionAlive,
   latestOrNewSession,
-  liveSessionState,
   parseProcStart,
   procStartTime,
   nextSessionName,
@@ -15,10 +13,12 @@ import {
   suggestSessionName,
   timeAgo,
 } from '../src/session-name.js';
+import { fsClaudeStore, type SessionAlive } from '../src/claude-store.js';
 import { tmpDir } from './fakes/tmp.js';
 
 const ALIVE = new Set([100, 101]);
 const alive = (pid: number) => ALIVE.has(pid);
+const store = (claudeDir: string, isAlive?: SessionAlive) => fsClaudeStore(process.env, { claudeDir, alive: isAlive });
 
 describe('nextSessionName', () => {
   it('numbers a persona whose name starts with a digit', () => {
@@ -131,7 +131,7 @@ describe('latestOrNewSession', () => {
   });
 });
 
-describe('findSavedSession', () => {
+describe('the saved session of a name', () => {
   const cwd = '/home/dev/repos/imgx';
   const name = 'imgx-team-01-lead-01';
 
@@ -154,28 +154,28 @@ describe('findSavedSession', () => {
     write('older', [name], '2026-03-01');
     write('newer', [name], '2026-03-02');
     write('prefix', [`${name}0`], '2026-03-03');
-    expect(findSavedSession(cwd, name, undefined, claudeDir, alive)?.id).toBe('newer');
+    expect(store(claudeDir, alive).findSaved(cwd, name)?.id).toBe('newer');
   });
 
   it('ignores transcripts older than since (an older run with the same id)', () => {
     const { claudeDir, write } = setup();
     write('old-run', [name], '2026-01-01');
-    expect(findSavedSession(cwd, name, new Date('2026-02-01'), claudeDir, alive)).toBeUndefined();
-    expect(findSavedSession(cwd, name, new Date('2025-12-01'), claudeDir, alive)?.id).toBe('old-run');
+    expect(store(claudeDir, alive).findSaved(cwd, name, new Date('2026-02-01'))).toBeUndefined();
+    expect(store(claudeDir, alive).findSaved(cwd, name, new Date('2025-12-01'))?.id).toBe('old-run');
   });
 
   it('skips a session that is open right now', () => {
     const { claudeDir, sessions, write } = setup();
     write('open', [name], '2026-03-01');
     writeFileSync(join(sessions, '100.json'), JSON.stringify({ pid: 100, sessionId: 'open', cwd, name }));
-    expect(findSavedSession(cwd, name, undefined, claudeDir, alive)).toBeUndefined();
+    expect(store(claudeDir, alive).findSaved(cwd, name)).toBeUndefined();
   });
 
   it('uses the last title of a transcript', () => {
     const { claudeDir, write } = setup();
     write('renamed', [name, 'my-notes'], '2026-03-01');
     write('back', ['my-notes', name], '2026-02-01');
-    expect(findSavedSession(cwd, name, undefined, claudeDir, alive)?.id).toBe('back');
+    expect(store(claudeDir, alive).findSaved(cwd, name)?.id).toBe('back');
   });
 });
 
@@ -209,12 +209,12 @@ describe('session liveness', () => {
     writeFileSync(join(project, 's1.jsonl'), JSON.stringify({ type: 'custom-title', customTitle: name, sessionId: 's1' }));
 
     session('1'); // Left by a crash; the pid was reused by this test process.
-    expect(liveSessionState(name, claudeDir)).toBeUndefined();
-    expect(findSavedSession(cwd, name, undefined, claudeDir)?.id).toBe('s1');
+    expect(store(claudeDir).liveState(name)).toBeUndefined();
+    expect(store(claudeDir).findSaved(cwd, name)?.id).toBe('s1');
 
     session(procStartTime(process.pid)!);
-    expect(liveSessionState(name, claudeDir)).toBe('idle');
-    expect(findSavedSession(cwd, name, undefined, claudeDir)).toBeUndefined();
+    expect(store(claudeDir).liveState(name)).toBe('idle');
+    expect(store(claudeDir).findSaved(cwd, name)).toBeUndefined();
   });
 });
 

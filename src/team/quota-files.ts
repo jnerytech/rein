@@ -53,8 +53,6 @@ export const FLAG = 'state.json';
 export const flagFile = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(quotaDir(run, env), FLAG);
 /** Where each member writes its checkpoint (`<member>.md`); the one place of the folder that a member may write. */
 export const checkpointsDir = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(quotaDir(run, env), 'checkpoints');
-/** Where the hook keeps what it told a member already (`<member>-<level>-<since>`, one file per stretch of a level). */
-export const seenDir = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(quotaDir(run, env), 'seen');
 
 /**
  * What the flag says: the level, when it began and when the window resets. No text and no number that a

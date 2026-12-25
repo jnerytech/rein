@@ -1,7 +1,7 @@
 /**
  * The Windows rules of claude-store.ts, run off Windows: the platform and what the disk answers are stood in, so the
  * run that measures coverage passes through them. What Claude Code and the real disk do on Windows is in the
- * Windows-only tests of claude-store.test.ts and team/trust.test.ts.
+ * Windows-only tests of claude-store.test.ts and claude-store-trust.test.ts.
  */
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
