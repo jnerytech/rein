@@ -3,13 +3,13 @@
  * entry runs it: with rein installed, without it, and in a session of rein.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { copyFileSync, mkdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { memorySource, SCRIPT_SOURCE } from '../../src/memory/install.js';
 import { loadedNotes, MAX_LOADED, writeIndex } from '../../src/notes.js';
 import { FILE_LINKS, WINDOWS } from '../fakes/machine.js';
-import { write } from '../fakes/repo.js';
+import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const INDEX = '# Project memory\n\n- [a](facts/a.md) — the first fact\n- [b](facts/b.md) — the second\n';
@@ -142,6 +142,28 @@ describe('with rein installed', () => {
     const sub = join(t.project, 'sub');
     write(join(sub, '.rein', 'memory', 'INDEX.md'), INDEX);
     expect(t.run({}, [own], sub)).toMatch(PRINTED);
+  });
+
+  it('never takes a rein from the main checkout of the worktree claude opened in', () => {
+    const t = sandbox(null);
+    rmSync(join(t.project, '.git'), { recursive: true });
+    sh(t.project, 'init', '-q');
+    sh(t.project, 'commit', '-q', '--allow-empty', '-m', 'start');
+    const linked = join(t.base, 'linked');
+    sh(t.project, 'worktree', 'add', '-q', '-b', 'side', linked);
+    write(join(linked, '.rein', 'memory', 'INDEX.md'), INDEX);
+    expect(t.run({}, [installRein(join(t.project, 'tools'))], linked)).toMatch(PRINTED);
+  });
+
+  // `npm run` puts the `node_modules/.bin` of every folder above in PATH, and a global install is in none.
+  it('never takes a rein from a node_modules/.bin', () => {
+    const t = sandbox();
+    const bin = join(t.base, 'above', 'node_modules', '.bin');
+    mkdirSync(bin, { recursive: true });
+    const global = installRein(join(t.base, 'global'));
+    if (WINDOWS) write(join(bin, 'rein.cmd'), '@echo off\r\n');
+    else symlinkSync(join(global, 'rein'), join(bin, 'rein'));
+    expect(t.run({}, [bin])).toMatch(PRINTED);
   });
 
   it('never takes a rein from a relative entry of PATH', () => {

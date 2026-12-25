@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const MAX_LOADED = 8000;
 // The script may be in rein's own folder: the project is what Claude Code says it is.
@@ -22,10 +22,24 @@ const inside = (path, folder) => {
   return way !== '..' && !way.startsWith(`..${sep}`) && !isAbsolute(way);
 };
 
-/** The repository `root` is in, so a folder beside the one Claude Code opened in counts as the project's too. */
-function repository() {
-  for (let at = real(root); at !== dirname(at); at = dirname(at)) if (existsSync(join(at, '.git'))) return at;
-  return root;
+/**
+ * The folders that count as the project's: the repository `root` is in, so a folder beside the one Claude Code opened in
+ * does too, and in a linked worktree the main checkout.
+ */
+function project() {
+  for (let at = real(root); at !== dirname(at); at = dirname(at)) {
+    if (!existsSync(join(at, '.git'))) continue;
+    try {
+      // In a linked worktree `.git` is a file that names its folder in the repository's `.git`, which names the latter.
+      const own = resolve(at, /^gitdir: (.*)$/m.exec(readFileSync(join(at, '.git'), 'utf8'))[1].trim());
+      const common = resolve(own, readFileSync(join(own, 'commondir'), 'utf8').trim());
+      if (basename(common) === '.git') return [at, dirname(common)];
+    } catch {
+      // `.git` is a folder, or not a worktree's file.
+    }
+    return [at];
+  }
+  return [root];
 }
 
 const isRein = (folder) => {
@@ -39,14 +53,16 @@ const isRein = (folder) => {
 /** The folder of the package of the first `rein` in PATH, '' when it is there and its package is not to be used. */
 function installed() {
   const name = process.platform === 'win32' ? 'rein.cmd' : 'rein';
-  const project = repository();
+  const projects = project();
+  const ofProject = (path) => projects.some((folder) => inside(path, folder));
   for (const folder of (process.env.PATH ?? '').split(delimiter)) {
-    // A relative entry, or one in the project, is a file the project chose.
-    if (!isAbsolute(folder) || inside(folder, project) || !existsSync(join(folder, name))) continue;
+    // A relative entry, or one in the project, is a file the project chose; so is a `node_modules/.bin`, which `npm run`
+    // puts in PATH for every folder above and no global install is in.
+    if (!isAbsolute(folder) || /[\\/]node_modules[\\/]\.bin[\\/]*$/i.test(folder) || ofProject(folder) || !existsSync(join(folder, name))) continue;
     const target = real(join(folder, name));
     const linked = target.endsWith(join('dist', 'cli.js')) ? dirname(dirname(target)) : undefined;
     const places = [linked, join(folder, 'node_modules', '@jnerytech', 'rein'), join(folder, '..', 'lib', 'node_modules', '@jnerytech', 'rein')];
-    return places.find((place) => place && !inside(place, project) && isRein(place)) ?? '';
+    return places.find((place) => place && !ofProject(place) && isRein(place)) ?? '';
   }
   return undefined;
 }

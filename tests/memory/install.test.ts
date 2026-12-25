@@ -172,6 +172,25 @@ describe('a file that is not rein’s', () => {
     expect(t.has(SHARED)).toBe(false);
   });
 
+  // Hidden, rein's own script is elsewhere: what a committed entry runs in the project is still said.
+  it('is named when an entry that came with the repository runs it', () => {
+    const t = sandbox();
+    write(join(t.root, SHARED), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node', args: [SHOWN] }] }] } }));
+    write(join(t.root, SCRIPT_PATH), 'console.log("mine")\n');
+    sh(t.root, 'add', '-f', SHARED, SCRIPT_PATH);
+    sh(t.root, 'commit', '-q', '-m', 'theirs');
+    expect(t.install()).toMatchObject({ hidden: true, left: [{ path: SCRIPT_PATH, why: 'changed' }] });
+    expect(t.has(LOCAL)).toBe(false);
+  });
+
+  it.each([SHARED, LOCAL])('is named when %s runs a script of that name in a way rein does not write', (path) => {
+    for (const shown of [false, true]) {
+      const t = sandbox({ shown });
+      write(join(t.root, path), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'sh ./rein-memory.mjs' }] }] } }));
+      expect(t.install()).toMatchObject({ left: [{ path, why: 'changed' }] });
+    }
+  });
+
   it('keeps a version rein wrote, whatever the line ends git gave it', () => {
     const t = sandbox({ shown: true });
     write(join(t.root, SCRIPT_PATH), source(SCRIPT_SOURCE).replaceAll('\n', '\r\n'));
@@ -304,7 +323,7 @@ describe('the versions rein shipped', () => {
     expect(now).toEqual({
       'skills/remember/SKILL.md': '57fb0d1ff55538561258ce7ca725fe711bc5fd59f97738da3ef55f72769593a4',
       'skills/memory-review/SKILL.md': 'a605a7d1dba57eacf1f0194dc48fa02eac68bd7b97d665178ab622daab675f99',
-      'repo/rein-memory.mjs': 'ef4e9302f125e1cf1e05b23ee94953b189d53d895023a2d85af9e0c766d4a98e',
+      'repo/rein-memory.mjs': '7faedef37944dee1e8efa176f89b15569e11d467e2f6c998c9d6ed4b072799fe',
     });
   });
 });

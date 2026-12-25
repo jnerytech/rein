@@ -262,6 +262,7 @@ export function installMemory(
     const placed = hidden ? place(own, SCRIPT_NAME, inPrivate, script, SCRIPT_SOURCE, report) : place(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, report);
     if (placed) {
       writeEntry(root, reinConfigDir(env), { hidden, move: asked, script: hidden ? inPrivate : SHOWN_ARGUMENT }, report, ours);
+      nameForeign(root, reinConfigDir(env), script, report.left);
       // The script of the other choice goes, unless git tracks it or a settings file rein did not change still runs it.
       const other = hidden ? SHOWN_ARGUMENT : inPrivate;
       if (!stillRuns(root, other)) {
@@ -281,6 +282,27 @@ const stillRuns = (root: string, script: string): boolean =>
     const settings = readSettings(root, path);
     return typeof settings !== 'string' && sessionStart(settings.data).some((entry) => JSON.stringify(entry).includes(JSON.stringify(script)));
   });
+
+/**
+ * Names what an entry that was already there runs and is not rein's, as rein then adds none of its own: an entry rein does
+ * not write, or a script of the project that is not a version of rein's.
+ */
+function nameForeign(root: string, config: string, script: string, left: Left[]): void {
+  const name = (path: string, why: LeftWhy): void => {
+    if (!left.some((each) => each.path === path)) left.push({ path, why });
+  };
+  for (const path of [SHARED, LOCAL]) {
+    const settings = readSettings(root, path);
+    if (typeof settings === 'string') continue;
+    for (const entry of sessionStart(settings.data).filter(runsScript)) {
+      if (!isOwnEntry(entry, config)) name(path, 'changed');
+      else if (JSON.stringify(entry).includes(JSON.stringify(SHOWN_ARGUMENT))) {
+        const state = fileState(root, SCRIPT_PATH, script, SCRIPT_SOURCE);
+        if (state !== 'missing' && state !== 'current' && state !== 'old') name(SCRIPT_PATH, state);
+      }
+    }
+  }
+}
 
 /** Puts the entry in the settings file that goes with `hidden`, unless one of the two already runs the script. */
 function writeEntry(root: string, config: string, { hidden, move, script }: { hidden: boolean; move: boolean; script: string }, { written, left }: Report, ours: string[]): void {
@@ -314,7 +336,7 @@ function writeEntry(root: string, config: string, { hidden, move, script }: { hi
       left.push({ path: target, why: 'failed' });
       return;
     }
-  } else if (!kept.some((entry) => isOwnEntry(entry, config))) left.push({ path: target, why: 'changed' });
+  }
   if (target === LOCAL && !isTracked(root, target)) ours.push(target);
 }
 
