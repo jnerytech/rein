@@ -770,7 +770,7 @@ export async function runInteractive(
           { value: 'project', label: t.newPersona.project, hint: t.newPersona.projectHint },
           { value: 'global', label: t.newPersona.user, hint: t.newPersona.userHint },
         ],
-        initialValue: guided ? newPersona.place : personaTarget(cwd, undefined).place,
+        initialValue: guided ? newPersona.place : personaTarget(cwd).place,
       }),
       t,
     );
