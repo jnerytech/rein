@@ -949,9 +949,9 @@ const en = {
       `Ways out: (1) put the key of the team in the folder: an apiKeyHelper in ${dir}/settings.json, and the address in its "env"; (2) if the variable is for something else, answer yes, or set ${names.join(', ')} to "" in the "env" of that settings.json; (3) only this time, run: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
     accountKept: (dir: string, account: string, names: string[]): string => `The team uses ${account} (folder ${dir}) and ignores ${names.join(', ')}.`,
     modelsRemoved: (names: string[]): string => `The team does not use ${names.join(', ')} (model names): they are removed from its sessions.`,
-    memberNoFolder: (run: string): string => `Team ${run} has no recorded Claude Code folder, so this member does not start. Run "rein team resume ${run}" in a terminal.`,
-    memberHome: (recorded: string, seen: string): string =>
-      `This team recorded the default folder (~/.claude) as ${recorded}, and the ~/.claude this process sees is ${seen}. rein does not start the member.`,
+    sessionNoFolder: (run: string): string => `Team ${run} has no recorded Claude Code folder, so this session does not start. Run "rein team resume ${run}" in a terminal.`,
+    sessionHome: (recorded: string, seen: string): string =>
+      `This team recorded the default folder (~/.claude) as ${recorded}, and the ~/.claude this process sees is ${seen}. rein does not start the session.`,
     willAskFolder: (run: string): string => `rein will ask, when it resumes team ${run}, whether the Claude Code folder of this terminal is the account of the team (it stops where there is no terminal).`,
     willAskExported: (names: string[]): string => `rein will ask, when it starts, whether to go on without ${names.join(', ')} (exported here; it stops where there is no terminal).`,
     willAsk: (what: 'gateway' | 'credential' | 'network'): string =>
@@ -2118,9 +2118,9 @@ const ptBR: MenuTexts = {
       `Saídas: (1) ponha a chave da equipe na pasta: um apiKeyHelper em ${dir}/settings.json, e o endereço no "env" dele; (2) se a variável é para outra coisa, responda sim, ou defina ${names.join(', ')} como "" no "env" desse settings.json; (3) só desta vez, rode: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
     accountKept: (dir, account, names) => `A equipe usa ${account} (pasta ${dir}) e ignora ${names.join(', ')}.`,
     modelsRemoved: (names) => `A equipe não usa ${names.join(', ')} (nomes de modelo): saem das sessões dela.`,
-    memberNoFolder: (run) => `A equipe ${run} não tem pasta do Claude Code gravada, então este membro não abre. Rode "rein team resume ${run}" num terminal.`,
-    memberHome: (recorded, seen) =>
-      `Esta equipe gravou a pasta padrão (~/.claude) como ${recorded}, e o ~/.claude que este processo vê é ${seen}. O rein não abre o membro.`,
+    sessionNoFolder: (run) => `A equipe ${run} não tem pasta do Claude Code gravada, então esta sessão não abre. Rode "rein team resume ${run}" num terminal.`,
+    sessionHome: (recorded, seen) =>
+      `Esta equipe gravou a pasta padrão (~/.claude) como ${recorded}, e o ~/.claude que este processo vê é ${seen}. O rein não abre a sessão.`,
     willAskFolder: (run) => `O rein vai perguntar, ao retomar a equipe ${run}, se a pasta do Claude Code deste terminal é a conta da equipe (e para quando não há terminal).`,
     willAskExported: (names) => `O rein vai perguntar, ao começar, se segue sem ${names.join(', ')} (exportadas aqui; e para quando não há terminal).`,
     willAsk: (what) =>

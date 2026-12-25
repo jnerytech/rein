@@ -49,7 +49,7 @@ export interface LaunchHooks {
   /** Extra environment for claude, merged over the current one; `undefined` values are removed. */
   env?: Record<string, string | undefined>;
   /** Runs after claude exits, before rein exits with its code. */
-  onExit?: () => void;
+  onExit?: (end: SessionEnd) => void;
   /** Runs when claude never ran: `before` failed or was cut short, a session file could not be written, or it could not be started. */
   onNotStarted?: () => void;
   /** Runs every `TICK_MS` while claude runs, on a timer that does not keep rein alive (the team's quota watcher). */
@@ -278,8 +278,9 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       // Without taking them off, the signal rein raises on itself would be passed on to nobody, and rein would not end as claude did.
       release();
       cleanUp();
-      hooks.onExit?.();
-      finish(signal ? { signal } : { code: code ?? 0 });
+      const end: SessionEnd = signal ? { signal } : { code: code ?? 0 };
+      hooks.onExit?.(end);
+      finish(end);
     });
   });
 }

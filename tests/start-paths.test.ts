@@ -20,8 +20,9 @@ const ALLOWED: Record<string, string[]> = {
   'team/plan.ts': ['checkConnection'],
   // A member restarted by `refresh` or `set`: the account of the run, and the folder, before a member is stopped.
   'team/refresh.ts': ['checkTeamAccount', 'checkConnection'],
-  // The process of a member: the recorded folder, read again at the start.
-  'team/launch.ts': ['checkFolder'],
+  // The process of a member, and of the lead in tmux: the recorded folder, read again at the start, then the project's files.
+  'team/launch.ts': ['sessionEnv', 'checkProjectUnasked'],
+  'team/lead-session.ts': ['sessionEnv', 'checkProjectUnasked'],
 };
 
 /** Files that only define the call: the callers above are the ones that check. */
@@ -43,6 +44,10 @@ describe('every path that starts a session checks the account first', () => {
   it.each(Object.entries(ALLOWED))('%s calls the check it names', (file, checks) => {
     const text = calling.find((c) => c.file === file)!.text;
     for (const check of checks) expect(text, `${file} no longer calls ${check}`).toMatch(new RegExp(`\\b${check}\\(`));
+  });
+
+  it('sessionEnv, which those two processes call, reads the folder again', () => {
+    expect(readFileSync(join(SRC, 'team/account.ts'), 'utf8')).toMatch(/function sessionEnv\(.*\{\n(?:  .*\n|\n)*?  checkFolder\(/);
   });
 
   it('the entry points of a team call the check that reads the folder, before they change or start anything', () => {

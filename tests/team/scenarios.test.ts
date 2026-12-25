@@ -232,7 +232,7 @@ describe('scenarios', () => {
     startTeam({ members: [], dynamic: { max: 3 }, lang }, 'dynamic', catalog, { cwd: CWD }, ports);
 
     ports.info.length = 0;
-    ports.execs[0]!.hooks!.onExit!();
+    ports.execs[0]!.hooks!.onExit!({ code: 0 });
     const rows = (notice: string) => notice.split('\n').slice(2).map((row) => row.trim().replace(/ {2,}/, ' | '));
     expect(ports.info).toHaveLength(1);
     expect(ports.info[0]!.split('\n')[1]).toBe(`rein: ${texts.teamTitle(run)}`);
@@ -241,13 +241,13 @@ describe('scenarios', () => {
     addMember(ports.runs.read(run), 'tester', {}, catalog, NOW, ports);
     addMember(ports.runs.read(run), 'reviewer', {}, catalog, NOW, ports);
     ports.info.length = 0;
-    ports.execs[0]!.hooks!.onExit!();
+    ports.execs[0]!.hooks!.onExit!({ code: 0 });
     expect(rows(ports.info[0]!)).toEqual([texts.stillRunning(2), `${texts.comeBack} | rein team resume ${run}`, `${texts.see} | rein team status ${run}`, `${texts.stop} | rein team stop ${run}`]);
 
     // One of them ended: the count is of those that run.
     ports.host.stop(ports.runs.read(run).members[0]!.host!.id);
     ports.info.length = 0;
-    ports.execs[0]!.hooks!.onExit!();
+    ports.execs[0]!.hooks!.onExit!({ code: 0 });
     expect(rows(ports.info[0]!)[0]).toBe(texts.stillRunning(1));
   });
 
@@ -264,7 +264,7 @@ describe('scenarios', () => {
     for (const persona of members) addMember(ports.runs.read(run), persona, {}, catalog, NOW, ports);
     ports.runs.update(run, (latest) => void (latest.stoppedAt = NOW.toISOString()));
     ports.info.length = 0;
-    ports.execs[0]!.hooks!.onExit!();
+    ports.execs[0]!.hooks!.onExit!({ code: 0 });
     expect(ports.info).toEqual([`\nrein: ${texts.teamTitle(run)}\n      ${texts.stopped}\n      ${texts.comeBack}  rein team resume ${run}`]);
   });
 
@@ -457,7 +457,7 @@ describe('scenarios', () => {
     expect(said).toContain('Iniciando a líder…');
     expect(said).not.toMatch(/started|Starting|Stop:/);
 
-    ports.execs[0]!.hooks!.onExit!();
+    ports.execs[0]!.hooks!.onExit!({ code: 0 });
     expect(ports.info.at(-1)).toMatch(/^\nrein: Equipe \S+\n +1 membro continua rodando em segundo plano\.\n +Voltar +rein team resume \S+\n +Ver +rein team status \S+\n +Parar +rein team stop \S+$/);
   });
 

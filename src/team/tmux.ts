@@ -290,6 +290,9 @@ export function isOwnPane(env: NodeJS.ProcessEnv, device: number | undefined): b
   }
 }
 
+/** Whether the terminal says it draws 24-bit colours. */
+export const hasTrueColour = (env: NodeJS.ProcessEnv): boolean => /^(truecolor|24bit)$/.test(env.COLORTERM ?? '');
+
 /** What tmux says when it cannot draw on a terminal whose `TERM` this machine does not know. */
 const TERM_REFUSED = /missing or unsuitable terminal|can't find terminfo|unknown terminal|terminal does not support/i;
 
@@ -306,7 +309,7 @@ export function attachSession(name: string, env: NodeJS.ProcessEnv = process.env
   const { TMUX: inherited, TMUX_PANE: _pane, ...outside } = env;
   // The same server still: `$TMUX` is the socket, then two numbers.
   const server = inherited ? ['-S', inherited.replace(/,[^,]*,[^,]*$/, '')] : [];
-  let colours = /^(truecolor|24bit)$/.test(env.COLORTERM ?? '') ? ['-T', 'RGB'] : [];
+  let colours = hasTrueColour(env) ? ['-T', 'RGB'] : [];
   let client: NodeJS.ProcessEnv = outside;
   for (;;) {
     const run = spawnSync(program, [...server, ...colours, 'attach-session', ...target], { env: client, stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' });

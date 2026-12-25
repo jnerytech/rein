@@ -6,8 +6,8 @@ import { claudeBin } from '../launch.js';
 import { gitCeiling } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import type { PersonaCatalog } from '../personas.js';
-import { checkSessionProject } from '../project-connection.js';
-import { checkFolder, folderEnv, folderHooks, teamFolder } from './account.js';
+import { folderHooks, sessionEnv } from './account.js';
+import { checkProjectUnasked } from './connection-check.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
@@ -43,24 +43,6 @@ export { catalogTuning, createRun, newMember, type CreateRunOptions, type Tuning
 export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam, type StartOptions } from './start.js';
 
-/**
- * The check of the project's files by a session's own process in tmux, which asks nothing: whoever can write in its pane, another member
- * among them, would answer. The command that started it has asked in the user's terminal; where the files changed since, it
- * stops, and `rein team resume` asks there.
- */
-export function checkProjectUnasked(run: TeamRun, cwd: string, ports: TeamPorts): void {
-  checkSessionProject({
-    cwd,
-    env: ports.env,
-    team: true,
-    network: run.options.network,
-    texts: textsFor(run.options.lang),
-    unasked: (file) =>
-      new LocalizedError(`${file} sets its own gateway, credential, proxy or certificate, and a session of a team asks nothing: run "rein team resume ${run.run}" in your own terminal.`, (t) => t.connection.projectSession(file, run.run)),
-    say: (line) => ports.out.warn(`rein: ${line}`),
-  });
-}
-
 /** Keeps a member on another program. No guards and no prompt are written yet (ADR 0021, steps 1c and 1d), so it refuses to start. */
 async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPorts): Promise<void> {
   // Before this process changes folder, as for a member on Claude Code.
@@ -72,20 +54,20 @@ async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPort
 }
 
 /**
- * A member session whose folder tmux cannot open starts elsewhere (`startFolder`): this process enters the
- * member's folder before anything reads the project from the folder it is in, its personas first.
+ * A session whose folder tmux cannot open starts elsewhere (`startFolder`): the process of a member or of the lead
+ * enters its folder before anything reads the project from the folder it is in, its personas first.
  */
 export function enterMemberFolder(argv: readonly string[], ports: Pick<TeamPorts, 'runs' | 'chdir'> = realPorts()): void {
   const [command, action, runId, name] = argv;
-  if (command !== 'team' || action !== 'member' || runId === undefined) return;
+  if (command !== 'team' || (action !== 'member' && action !== 'lead-session') || runId === undefined) return;
   try {
     const run = ports.runs.read(runId);
-    const member = run.members.find((m) => m.name === name);
-    if (!member) return;
-    const folder = memberCwd(run, member);
+    const session = action === 'member' ? run.members.find((m) => m.name === name) : run.lead;
+    if (!session) return;
+    const folder = memberCwd(run, session);
     if (startFolder(folder) !== folder) ports.chdir(folder);
   } catch {
-    // `runMemberSession` says what is wrong with the record or the folder.
+    // The session's own process says what is wrong with the record or the folder.
   }
 }
 
@@ -111,19 +93,8 @@ export function runMemberSession(
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
   // A member on another program is kept by rein's own process, and never starts `claude` (ADR 0021, section 1).
   if (member.program !== undefined) return runProgramMember(run, member, given ?? first);
-  const folder = run.options.profile;
-  if (folder === undefined) throw new LocalizedError(`Team ${runId} has no recorded Claude Code folder.`, (t) => t.connection.memberNoFolder(runId));
-  // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.
-  const seen = teamFolder(folderEnv(first.env, folder));
-  if (folder.name === 'default' && seen.dir !== folder.dir) {
-    throw new LocalizedError(`The ~/.claude of this process is not the recorded folder ${folder.dir}.`, (t) => t.connection.memberHome(folder.dir, seen.dir));
-  }
-  const env = folderEnv(first.env, folder);
+  const { folder, env } = sessionEnv(run, first.env);
   const ports = given ? { ...given, env } : realPorts(env);
-  // Read again here: the folder can change between the command and the start. `claude auth status` is not asked again.
-  checkFolder(folder, undefined);
-  // Nothing of this environment or of tmux's: the proxies and certificates are the folder's and the record's (ADR 0012, section 10).
-  if (run.options.network === undefined) throw new LocalizedError(`Team ${runId} has no recorded proxies and certificates.`, (t) => t.connection.needsNetwork(runId));
   // Before this process changes folder: a disk that is not mounted is said as that (ADR 0005, section 9.4).
   requirePlaces(run, [member], ports);
   requireOwnFolder(run, member, ports);

@@ -29,6 +29,7 @@ import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
 import { BACK } from '../interactive.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu, type MenuResult } from './menu.js';
+import { runLeadSession } from './lead-session.js';
 import { attachLine } from './member.js';
 import { realPorts } from './ports.js';
 import { teamView } from '../mcp/view.js';
@@ -392,6 +393,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       if (copies.some((copy) => copy.failed)) process.exitCode = 1;
       return;
     }
+    case 'lead-session':
+      runLeadSession(args.run, catalog, args);
+      return;
     case 'member': {
       const event = args.refreshed ? { refreshed: true as const } : args.revived ? { removedAt: args.removedAt } : undefined;
       await runMemberSession(args.run, args.member, catalog, event, undefined, args.files);

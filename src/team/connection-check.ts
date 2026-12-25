@@ -4,15 +4,35 @@
  * stops the start), and that the project's own settings do not change where the session goes (asked once, or
  * stopped). The command checked the rest first (`checkTeamAccount`).
  */
+import { LocalizedError } from '../errors.js';
 import { textsFor } from '../menu-texts.js';
 import { checkSessionProject, describeSessionProject } from '../project-connection.js';
 import { checkFolder, teamFolder } from './account.js';
 import type { TeamPorts } from './ports.js';
+import type { TeamRun } from './registry.js';
 
 /** Stops, or asks once, before a session starts in `cwd`; `lang` is the team's. */
 export function checkConnection(ports: TeamPorts, cwd: string, lang: string, network?: Record<string, string>): void {
   checkFolder(teamFolder(ports.env), undefined);
   checkSessionProject({ cwd, env: ports.env, team: true, network, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
+}
+
+/**
+ * The check of the project's files by a session's own process in tmux, which asks nothing: whoever can write in its
+ * pane, another member among them, would answer. The command that started it has asked in the user's terminal; where
+ * the files changed since, it stops, and `rein team resume` asks there.
+ */
+export function checkProjectUnasked(run: TeamRun, cwd: string, ports: TeamPorts): void {
+  checkSessionProject({
+    cwd,
+    env: ports.env,
+    team: true,
+    network: run.options.network,
+    texts: textsFor(run.options.lang),
+    unasked: (file) =>
+      new LocalizedError(`${file} sets its own gateway, credential, proxy or certificate, and a session of a team asks nothing: run "rein team resume ${run.run}" in your own terminal.`, (t) => t.connection.projectSession(file, run.run)),
+    say: (line) => ports.out.warn(`rein: ${line}`),
+  });
 }
 
 /** The line `--print-cmd` shows when the check would ask or stop for a session in `cwd`. */

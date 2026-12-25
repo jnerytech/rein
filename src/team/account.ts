@@ -57,6 +57,27 @@ export function folderEnv(env: NodeJS.ProcessEnv, folder: RunProfile): NodeJS.Pr
 }
 
 /**
+ * The environment of a session's own process in tmux: its account is the folder the run records, never what the tmux
+ * server holds (ADR 0012, section 10). Stops when the record has no folder or network, or the folder cannot be the
+ * team's.
+ */
+export function sessionEnv(run: TeamRun, env: NodeJS.ProcessEnv): { folder: RunProfile; env: NodeJS.ProcessEnv } {
+  const folder = run.options.profile;
+  if (folder === undefined) throw new LocalizedError(`Team ${run.run} has no recorded Claude Code folder.`, (t) => t.connection.sessionNoFolder(run.run));
+  const own = folderEnv(env, folder);
+  // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.
+  const seen = teamFolder(own);
+  if (folder.name === 'default' && seen.dir !== folder.dir) {
+    throw new LocalizedError(`The ~/.claude of this process is not the recorded folder ${folder.dir}.`, (t) => t.connection.sessionHome(folder.dir, seen.dir));
+  }
+  // Read again here: the folder can change between the command and the start. `claude auth status` is not asked again.
+  checkFolder(folder, undefined);
+  // Nothing of this environment or of tmux's: the proxies and certificates are the folder's and the record's.
+  if (run.options.network === undefined) throw new LocalizedError(`Team ${run.run} has no recorded proxies and certificates.`, (t) => t.connection.needsNetwork(run.run));
+  return { folder, env: own };
+}
+
+/**
  * What to take out of, and put in, the environment of a `claude` of the team: each account variable of `env`, and each proxy and certificate
  * (they come from the folder and the record, and rein fixes them in `--settings`), is removed, and `CLAUDE_CONFIG_DIR` points to the folder or is removed for `default`. For `launch` and the hosts.
  */

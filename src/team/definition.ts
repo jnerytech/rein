@@ -86,7 +86,7 @@ export const DYNAMIC_WARNING_THRESHOLD = 8;
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Words `rein team` reads as subcommands, so they cannot name a team. */
-export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'member', 'prune', 'sweep', 'edit', 'set', 'help', 'tell', 'copy']);
+export const RESERVED_TEAM_NAMES = new Set(['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'member', 'lead-session', 'prune', 'sweep', 'edit', 'set', 'help', 'tell', 'copy']);
 
 export function isValidName(name: string): boolean {
   return NAME.test(name);

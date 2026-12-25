@@ -14,6 +14,7 @@ import { folderHooks, runFolder } from './account.js';
 import { hubFolders } from './hub.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
+import { bothTicks } from './lead-session.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
@@ -412,10 +413,4 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
     }
   }
   return lines;
-}
-
-/** The ticks that exist, as one; undefined when none does. */
-function bothTicks(...ticks: (undefined | (() => void))[]): (() => void) | undefined {
-  const live = ticks.filter((t): t is () => void => t !== undefined);
-  return live.length === 0 ? undefined : () => live.forEach((tick) => tick());
 }

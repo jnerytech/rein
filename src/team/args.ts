@@ -6,6 +6,7 @@ import { MENU_TEXTS } from '../menu-texts.js';
 import { parseModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { applyQuotaChange, QuotaError, type QuotaChange, type QuotaOptions } from '../shared/quota.js';
 import { parseProfiles, type ProfileFiles, type ProfileFlags } from './profiles.js';
+import type { ResumeNote } from './member.js';
 import { quotaChange, type QuotaFlags } from './quota-flags.js';
 import { isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, type Tier } from '../options.js';
 
@@ -82,6 +83,8 @@ export type TeamArgs =
    * `refreshed`: restarted by `rein team refresh`.
    */
   | { kind: 'member'; run: string; member: string; revived: boolean; removedAt?: string; refreshed?: boolean; files?: ProfileFiles }
+  /** Internal: what the lead's tmux session runs (ADR 0027). */
+  | { kind: 'lead-session'; run: string; first: boolean; note?: ResumeNote; files?: ProfileFiles }
   /** The text is not an argument: it comes from standard input (ADR 0021). */
   | { kind: 'tell'; to: string }
   /** A copy of what is in no commit of the folder (ADR 0023, section 3a); with `delete`, its copies. */
@@ -130,6 +133,28 @@ function readSimple(
   return { positionals, run, name, on, values };
 }
 
+/** The arguments of `rein team lead-session`, which rein itself writes (`leadCommand`). */
+function parseLeadSession(argv: string[]): Extract<TeamArgs, { kind: 'lead-session' }> {
+  const usage = 'Usage: rein team lead-session <run> [--files <root> <user-file>] [--first] [--resumed <iso> [--restarted <names>] [--fresh <names>]] (internal)';
+  const [run, ...rest] = argv;
+  if (!run) throw new UsageError(usage);
+  let files: ProfileFiles | undefined;
+  if (rest[0] === '--files') {
+    const [, root, userFile] = rest.splice(0, 3);
+    if (!root || !userFile) throw new UsageError(usage);
+    files = { root, userFile };
+  }
+  const { on, values } = readSimple(rest, 0, usage, ['--first'], ['--resumed', '--restarted', '--fresh']);
+  let note: ResumeNote | undefined;
+  const resumed = values.get('--resumed');
+  if (resumed !== undefined) {
+    const at = new Date(resumed);
+    if (Number.isNaN(at.getTime())) throw new UsageError(usage);
+    note = { at, restarted: names(values.get('--restarted') ?? ''), fresh: names(values.get('--fresh') ?? '') };
+  }
+  return { kind: 'lead-session', run, first: on.has('--first'), ...(note ? { note } : {}), ...(files ? { files } : {}) };
+}
+
 /** `--max`: the member limit of a dynamic team, as a start, `edit` and `set` take it. */
 function parseMax(text: string): number {
   if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(Number(text))) throw new UsageError(`--max must be a whole number of at least 1, not "${text}".`);
@@ -161,6 +186,8 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
   if (first === '-h' || first === '--help' || first === 'help') return { kind: 'help' };
 
   switch (first) {
+    case 'lead-session':
+      return parseLeadSession(rest);
     case 'list':
       readSimple(rest, 0, 'rein team list');
       return { kind: 'list' };
