@@ -10,7 +10,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
-import { requireTrustedMembers } from './start-checks.js';
+import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
@@ -204,10 +204,10 @@ export function restartMembers(
   // Before any member is stopped (ADR 0012, section 10).
   const run = ports.runs.read(runId);
   // A member whose disk is not there is not stopped, and neither is any other (ADR 0005, section 9.4).
-  requirePlaces(run, members, ports);
+  // For this command the account check asks nothing and writes nothing; first, so that a wrong account is what is told.
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
-  ports.host.check?.();
-  requireTrustedMembers(run, members, ports);
+  // A member on another program is left to `refreshMember`, which says so and goes on with the others.
+  requireCanStart(run, members, ports, ['program']);
   // The profiles of these members are read again; an address that changed is asked about, and recorded before any member restarts (ADR 0018, item 8).
   recordHosts(run, checkTeamProfiles(run, profileNames(run, members), ports), ports);
   for (const [i, { name }] of members.entries()) {
