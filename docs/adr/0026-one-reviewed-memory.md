@@ -2,7 +2,7 @@
 id: "0026"
 title: "One memory for every rein session: candidates, a review with no tools, and an index of what was reviewed"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-25
 related: ["0004", "0007", "0009", "0011", "0013", "0015", "0018", "0021", "0022", "0023", "0024", "0025"]
 supersedes: []

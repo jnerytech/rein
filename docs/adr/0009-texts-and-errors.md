@@ -2,7 +2,7 @@
 id: "0009"
 title: "Code returns data; only the CLI and the menu write text"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-11
 related: ["0003", "0004", "0007", "0008"]
 supersedes: []
