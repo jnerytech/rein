@@ -12,7 +12,7 @@ import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
-import { requireTrustedMembers } from './start-checks.js';
+import { requireCanStart } from './start-checks.js';
 import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
@@ -259,8 +259,8 @@ export function addMember(
     if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog), profile);
     // Before the record is written: a member that could not start is not recorded.
-    requirePlaces(latest, [added.member], ports);
-    requireTrustedMembers(latest, [added.member], ports);
+    // The host was asked before the lock: nothing slow runs while it is held.
+    requireCanStart(latest, [added.member], ports, ['host']);
     return added;
   });
   const { member, revived, removedAt } = result;
