@@ -500,6 +500,47 @@ function unusableWhy(entry: Entry): string {
   return entry.kind === 'big' ? `it is over ${MAX_BYTES / 1024} KB` : 'it is not a regular file';
 }
 
+/** Shows the text a session left in an item. False when rein refuses what it holds. */
+function showText(item: Item, text: string, io: ReviewIo, texts: Texts): boolean {
+  const label = escaped(item.path);
+  if (/\0/.test(text)) {
+    io.out(texts.unusable(label, 'it holds a NUL'));
+    return false;
+  }
+  const before = item.before?.kind === 'file' ? item.before.text : undefined;
+  const { findings, ops } = checkText(before, text);
+  if (item.before === undefined) io.out(texts.newFile);
+  if (item.persona) showAskBefore(text, basename(item.path, '.md'), io, texts);
+  for (const line of hunks(ops)) io.out(line);
+  const lines = splitLines(text).length;
+  io.out(texts.total(lines, lines > MAX_CONTEXT_LINES ? MAX_CONTEXT_LINES : undefined));
+  if (item.persona) showFields(text, before, io, texts);
+  for (const w of findings.warned) io.out(texts.warnedLine(w.n, w.chars.join(' ')));
+  for (const f of findings.flags) io.out(f.word ? texts.flagWord(f.n, escaped(f.token)) : texts.flagOther(f.n, escaped(f.token)));
+  for (const r of findings.refused) io.out(texts.refusedLine(r.n, r.chars.join(' ')));
+  return findings.refused.length === 0;
+}
+
+/**
+ * Shows what a session did to one item, which is `now`. `gone`: a file that came and went, with nothing to decide.
+ * `refused`: what is there cannot be kept. Else the user is asked.
+ */
+function showItem(item: Item, now: Entry | undefined, io: ReviewIo, texts: Texts): 'ask' | 'refused' | 'gone' {
+  const label = escaped(item.path);
+  io.out(item.target || item.expected ? texts.title(label) : texts.outside(label));
+  if (now === undefined) {
+    if (item.before === undefined) return 'gone';
+    io.out(texts.removed);
+    if (item.before.kind === 'file') for (const line of hunks(diffLines(splitLines(item.before.text), []))) io.out(line);
+    return 'ask';
+  }
+  if (now.kind !== 'file') {
+    io.out(texts.unusable(label, unusableWhy(now)));
+    return 'refused';
+  }
+  return showText(item, now.text, io, texts) ? 'ask' : 'refused';
+}
+
 /**
  * Decides one item: checks it, shows it, asks, and keeps or restores. The hash of what was shown is checked again before
  * the file is marked as seen. True when the file was kept as it is.
@@ -516,38 +557,9 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
   };
   for (let round = 0; round < 3; round++) {
     const now = entryAt(item.path);
-    io.out(item.target || item.expected ? texts.title(label) : texts.outside(label));
-    if (now === undefined) {
-      if (item.before === undefined) return false;
-      io.out(texts.removed);
-      if (item.before.kind === 'file') for (const line of hunks(diffLines(splitLines(item.before.text), []))) io.out(line);
-    } else if (now.kind !== 'file') {
-      io.out(texts.unusable(label, unusableWhy(now)));
-      undo();
-      return false;
-    } else {
-      if (/\0/.test(now.text)) {
-        io.out(texts.unusable(label, 'it holds a NUL'));
-        undo();
-        return false;
-      }
-      const before = item.before?.kind === 'file' ? item.before.text : undefined;
-      const { findings, ops } = checkText(before, now.text);
-      if (item.before === undefined) io.out(texts.newFile);
-      if (item.persona) showAskBefore(now.text, basename(item.path, '.md'), io, texts);
-      for (const line of hunks(ops)) io.out(line);
-      const lines = splitLines(now.text).length;
-      io.out(texts.total(lines, lines > MAX_CONTEXT_LINES ? MAX_CONTEXT_LINES : undefined));
-      if (item.persona) showFields(now.text, before, io, texts);
-      for (const w of findings.warned) io.out(texts.warnedLine(w.n, w.chars.join(' ')));
-      for (const f of findings.flags) io.out(f.word ? texts.flagWord(f.n, escaped(f.token)) : texts.flagOther(f.n, escaped(f.token)));
-      if (findings.refused.length) {
-        for (const r of findings.refused) io.out(texts.refusedLine(r.n, r.chars.join(' ')));
-        undo();
-        return false;
-      }
-    }
-    if (!(await io.confirm(texts.keep))) {
+    const shown = showItem(item, now, io, texts);
+    if (shown === 'gone') return false;
+    if (shown === 'refused' || !(await io.confirm(texts.keep))) {
       undo();
       return false;
     }
