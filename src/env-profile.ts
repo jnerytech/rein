@@ -341,7 +341,10 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
         result.warnings.push({ code: 'config-dir-ignored', file, line: entry.line, name: entry.name });
       } else {
         let values = perProfile.get(key.profile);
-        if (!values) perProfile.set(key.profile, (values = { ...mine, suffixes: new Map(), names: new Map() }));
+        if (!values) {
+          values = { ...mine, suffixes: new Map(), names: new Map() };
+          perProfile.set(key.profile, values);
+        }
         values.suffixes.set(key.suffix, { value: entry.value, line: entry.line }); // A name set twice: the last counts.
         values.names.set(key.suffix, entry.name);
       }
