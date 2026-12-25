@@ -188,12 +188,14 @@ describe('the run lock', () => {
   };
   const ME = process.pid;
   const startOf = (pid: number): string | undefined => (pid === ME ? 'now' : undefined);
+  /** For the cases that get the lock: taking a stale one over takes several file calls, and a slow disk must not end the wait first. */
+  const AMPLE_MS = 5000;
 
   it('is taken over when its pid belongs to another process now (reused after a reboot)', () => {
     const folder = dir();
     // Alive, as every pid of a process is, but it started at another time than the one that took the lock.
     writeFileSync(join(folder, 'x-team-01.lock'), `${ME} before-the-reboot`);
-    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, timeoutMs: 100, startOf })).toBe('ran');
+    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, timeoutMs: AMPLE_MS, startOf })).toBe('ran');
   });
 
   it('is kept while the process that took it runs', () => {
@@ -220,7 +222,7 @@ describe('the run lock', () => {
     writeFileSync(guard, '');
     const old = new Date(Date.now() - 60_000);
     utimesSync(guard, old, old);
-    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, timeoutMs: 100, alive: () => false })).toBe('ran');
+    expect(withRunLock('x-team-01', () => 'ran', { dir: folder, timeoutMs: AMPLE_MS, alive: () => false })).toBe('ran');
     expect(existsSync(guard)).toBe(false);
   });
 });
