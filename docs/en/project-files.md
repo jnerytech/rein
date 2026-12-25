@@ -124,7 +124,7 @@ Only one running team uses the project's board at a time:
 
 ## Context in `repo` mode
 
-The lead writes no context, and its guard on the repository does not change. A guided session (`rein context new`)
+The lead writes no context: its settings refuse an edit of the persona folders. A guided session (`rein context new`)
 writes the files where `rein project store` says they go, and rein asks you to keep each one. When git tracks `.rein/`,
 review the files before you commit them.
 

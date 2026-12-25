@@ -196,40 +196,38 @@ em qualquer idioma. No board, o rein preenche `{{RUN}}` e `{{DATE}}`. Um arquivo
 fora de `.rein/`, não é usado: o rein diz qual e usa o próprio. Os templates do rein estão em
 [`templates/`](../../templates/pt-BR), em inglês e em português; uma equipe recebe os do seu idioma.
 
-Numa equipe, o rein faz valer isso quando abre a líder, com configurações do Claude Code passadas em
-`--settings` (`--print-cmd` as mostra como `<lead guard>`; veja **Veja os comandos antes** abaixo):
+Algumas coisas a líder escreve ela mesma: um plano, um handoff, um relatório, notas ou outro texto Markdown que não
+vale uma delegação. É o prompt dela, não uma trava, que manda deixar o código do produto (fonte, testes, configuração
+de build e de CI) para um membro, mesmo uma correção de uma linha, e não editar um arquivo em que um membro está
+trabalhando. O que ela escreve no repositório, o devops coloca em commit.
 
-- **Edições de arquivo são recusadas** fora de uma pasta deste projeto: a memória persistente do Claude Code,
-  `~/.claude/projects/<repository path>/memory/` (`$CLAUDE_CONFIG_DIR`). Não a de outro projeto, nem o seu contexto
-  (a líder [nunca o escreve](project-context.md#preparação-do-projeto-numa-equipe)), nem qualquer outra coisa em `~/.claude`. Um hook em Edit, Write e NotebookEdit as impede com `rein: the lead does not
-  edit files; only <folder> (Claude Code memory). Have a member with the
-  fitting persona write it, plans and handoffs included.`, e uma regra de negação sobre os arquivos do projeto reforça isso, caso as suas configurações desliguem os hooks. A regra
-  cobre o repositório inteiro: o checkout em que a líder roda e, quando ele é uma worktree ligada, o
-  checkout principal também. O rein define `REIN_LEAD_MEMORY` com essa pasta para o hook.
-  Ele não segue a configuração `autoMemoryDirectory` do Claude Code nem `CLAUDE_CODE_PROJECT_DIR_NAME`: com
-  qualquer uma delas, a memória fica em outro lugar e a líder não consegue escrevê-la.
+O rein ainda recusa algumas coisas quando abre a líder, com configurações do Claude Code passadas em `--settings`
+(`--print-cmd` as mostra como `<lead settings>`; veja **Veja os comandos antes** abaixo):
+
+- **Os arquivos de contexto e de persona são seus.** Regras de negação recusam as ferramentas de arquivo da líder no
+  `.rein/personas/` do projeto (no checkout em que ela roda e, quando ele é uma worktree ligada, no principal) e nas suas
+  pastas de persona na pasta de configuração do rein (a líder
+  [nunca os escreve](project-context.md#preparação-do-projeto-numa-equipe)).
+- **O que o rein guarda para a equipe** também é recusado, como a um membro: as
+  [notas da equipe](team-notes.md#quem-pode-escrever-e-apagar-o-quê), que a `write_note` escreve, e os arquivos dos
+  limites de cota e de chamadas ao modelo.
 - **Comandos de integração e destrutivos são negados:** `git commit`, `git push`, `git merge`,
-  `git rebase`, `git reset`, `git restore`, `git checkout`, `git tag`, `git stash`, `npm publish`,
+  `git rebase`, `git reset`, `git restore`, `git checkout`, `git stash`, `npm publish`,
   `npm version`, `gh pr merge` e `gh release`.
 
-A guarda transforma um hábito ou um acidente numa recusa visível; ela não é um sandbox. Comandos como
+Essas regras transformam um hábito ou um acidente numa recusa visível; elas não são um sandbox. Comandos como
 `bash -c '…'`, `git -c user.name=x commit` ou um redirecionamento do shell ainda passam, e a persona
-da líder manda não contornar a recusa. Tudo o que a líder quer escrito, um plano ou um `HANDOFF.md`
-incluídos, ela pede a um membro com a persona adequada, e informa a você o caminho do arquivo. A única exceção é a
-própria [nota da equipe](team-notes.md#quem-pode-escrever-e-apagar-o-quê), que a `write_note` escreve na pasta das notas. Um `lead.md` numa pasta `personas/en/` é um
-[complemento](project-context.md#contexto-do-projeto) da líder, não uma substituição: a líder continua sendo a do rein e recebe a mesma guarda.
+da líder manda não contornar a recusa. Um `lead.md` numa pasta `personas/en/` é um
+[complemento](project-context.md#contexto-do-projeto) da líder, não uma substituição: a líder continua sendo a do rein e
+recebe as mesmas regras.
 
-No Windows nativo:
-
-- A guarda precisa do Claude Code 2.1.295 ou mais novo. O rein não abre a líder com um mais antigo (rode `claude update`);
-  quando não consegue ler a versão, avisa e segue. Membros e sessões comuns não precisam disso.
-- Os hooks rodam o `node` sem shell, então funcionam com e sem o Git Bash.
+No Windows nativo os hooks da líder rodam o `node` sem shell, então funcionam com e sem o Git Bash.
 
 Em qualquer sistema, cada comando bloqueado acima, e `rein team quota` e `rein team calls` para um membro, é bloqueado
 também na ferramenta PowerShell.
 
 Fora de uma equipe, `rein --lead` é um guia do rein: ele explica o rein e oferece `rein team` para o trabalho de verdade,
-sem mudar o projeto. O rein não põe guarda ali, e a sessão mantém o modo de permissão que você
+sem mudar o projeto. O rein não põe regras ali, e a sessão mantém o modo de permissão que você
 escolheu.
 
 ## Como as sessões conversam e rodam
@@ -334,7 +332,7 @@ não registra nada. O único arquivo que ele pode escrever é `.rein/.gitignore`
 dão a ele um [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees); depois o comando `tmux new-session` com as variáveis que ele passa, rodado num
 subshell que antes faz `cd` para a pasta em que a sessão começa (a worktree, ou a sua pasta sem uma), o
 `tmux set-option` que mantém visível um painel encerrado, e uma linha `#   which runs:` com o comando
-`claude` do membro; depois o comando da líder, com a guarda. As linhas que começam com `#` descrevem o que o rein registraria.
+`claude` do membro; depois o comando da líder, com as configurações dela. As linhas que começam com `#` descrevem o que o rein registraria.
 As variáveis `-e` são as que o rein repassa, vazias quando não definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
 `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` e `PATH`. Nenhuma variável de conta
 está entre elas (veja "Padrões das sessões" acima e [A conta de uma equipe](usage.md#a-conta-de-uma-equipe)), então um
@@ -358,7 +356,7 @@ tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 # make ~/code/rein/.rein/specs
 # write ~/code/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rein/memory REIN_HUB_TEAMS_DIR=~/.local/state/rein/teams REIN_HUB_CLAUDE_DIR=~/.claude claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead guard> --plugin-dir …/mods/rein-hub
+REIN_TEAM_RUN=rein-team-01 REIN_HUB_TEAMS_DIR=~/.local/state/rein/teams REIN_HUB_CLAUDE_DIR=~/.claude claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead guard> --plugin-dir …/mods/rein-hub
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,

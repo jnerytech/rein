@@ -89,7 +89,7 @@ describe('the meter in the sessions', () => {
     expect(readMeters(quotaDir(RUN, t.env))).toEqual({ readings: [], problems: [] });
   });
 
-  it('puts the guard hook and its paths in every session, and the deny rules only in a member\'s', () => {
+  it('puts the guard hook, its paths and the rules on its files in every session, and denies the command only to a member', () => {
     const t = team(withLimit({ limits: { '5h': 80 } }));
     const flag = join(quotaDir(RUN, t.env), 'state.json');
     const lead = settingsOf(leadArgs(t.run(), catalog, undefined, undefined, t.ports)) as Record<string, any>;
@@ -100,13 +100,14 @@ describe('the meter in the sessions', () => {
       expect(`${hookLine(hooks[0])} `).toContain(` ${shWord(flag)} ${name} `);
       expect(settings.env).toMatchObject({ REIN_QUOTA_FLAG: flag, REIN_QUOTA_MEMBER: name });
     }
-    // The lead keeps its own guard next to ours, and its deny rules.
-    expect(lead.hooks.PreToolUse).toHaveLength(1);
+    // The lead has no hook on its edits (ADR 0004); its deny rules are joined with ours.
+    expect(lead.hooks.PreToolUse).toBeUndefined();
     expect(lead.permissions.deny).toContain('Bash(git push:*)');
     const dir = absoluteRulePath(quotaDir(RUN, t.env));
     // Without the rule that keeps its file tools off the team's notes, which every member has (ADR 0023).
     expect(member.permissions.deny.filter((rule: string) => !rule.endsWith('/memory/**)'))).toEqual([`Edit(${dir}/state.json)`, `Edit(${dir}/*.json)`, `Edit(${dir}/watch/**)`, `Edit(${dir}/seen/**)`, 'Bash(rein team quota*)', 'PowerShell(rein team quota*)', `Edit(${absoluteRulePath(turnsDir(RUN, t.env))}/**)`, 'Bash(rein team calls*)', 'PowerShell(rein team calls*)']);
     expect(member.permissions.deny.join()).not.toContain('checkpoints');
+    for (const name of ['state.json', '*.json', 'watch/**', 'seen/**']) expect(lead.permissions.deny).toContain(`Edit(${dir}/${name})`);
     expect(JSON.stringify(lead.permissions.deny)).not.toContain('rein team quota');
   });
 

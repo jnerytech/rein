@@ -196,40 +196,36 @@ in any language. In the board, rein fills in `{{RUN}}` and `{{DATE}}`. A file be
 outside `.rein/`, is not used: rein says which and takes its own. rein's templates are in
 [`templates/`](../../templates/en), in English and Portuguese; a team gets the ones in its language.
 
-In a team, rein enforces this when it opens the lead, with Claude Code settings passed as
-`--settings` (`--print-cmd` shows them as `<lead guard>`; see **See the commands first** below):
+The lead writes some things itself: a plan, a handoff, a report, notes or another Markdown text that is not worth a
+delegation. Its prompt, not a lock, tells it to leave product code (source, tests, build and CI configuration) to a
+member, a one-line fix included, and not to edit a file a member is working on. What it writes in the repository,
+devops commits.
 
-- **File edits are refused** outside one folder of this project: Claude Code's persistent memory,
-  `~/.claude/projects/<repository path>/memory/` (`$CLAUDE_CONFIG_DIR`). Not another project's, nor your context
-  (the lead [never writes it](project-context.md#setting-a-project-up-in-a-team)), nor anything else under `~/.claude`. A hook on Edit, Write and NotebookEdit stops them with `rein: the lead does not
-  edit files; only <folder> (Claude Code memory). Have a member with the
-  fitting persona write it, plans and handoffs included.`, and a deny rule on the project's files backs it up if your settings turn hooks off. The rule
-  covers the whole repository: the checkout the lead runs in and, when that is a linked worktree, the
-  main checkout too. rein sets `REIN_LEAD_MEMORY` to that folder for the hook.
-  It does not follow Claude Code's `autoMemoryDirectory` setting or `CLAUDE_CODE_PROJECT_DIR_NAME`: with
-  either, memory lives elsewhere and the lead cannot write it.
+rein still refuses some things when it opens the lead, with Claude Code settings passed as `--settings`
+(`--print-cmd` shows them as `<lead settings>`; see **See the commands first** below):
+
+- **The context and persona files are yours.** Deny rules refuse the lead's file tools in the project's
+  `.rein/personas/` (in the checkout it runs in and, when that is a linked worktree, in the main one) and in your persona
+  folders in rein's config folder (the lead [never writes them](project-context.md#setting-a-project-up-in-a-team)).
+- **What rein keeps for the team** is refused too, as to a member: the [team notes](team-notes.md#who-may-write-and-delete-what),
+  which `write_note` writes, and the files of the quota and model-call limits.
 - **Integration and destructive commands are denied:** `git commit`, `git push`, `git merge`,
-  `git rebase`, `git reset`, `git restore`, `git checkout`, `git tag`, `git stash`, `npm publish`,
+  `git rebase`, `git reset`, `git restore`, `git checkout`, `git stash`, `npm publish`,
   `npm version`, `gh pr merge` and `gh release`.
 
-The guard turns a habit or an accident into a visible refusal; it is not a sandbox. Commands such as
+These rules turn a habit or an accident into a visible refusal; they are not a sandbox. Commands such as
 `bash -c '…'`, `git -c user.name=x commit` or a shell redirection still get through, and the lead
-persona tells it not to work around the refusal. Whatever the lead wants written, a plan or a
-`HANDOFF.md` included, it asks of a member with the fitting persona, and gives you the file's path. The one exception is
-its own [team note](team-notes.md#who-may-write-and-delete-what), which `write_note` writes in the notes folder. A `lead.md` in a `personas/en/` folder is a
-[complement](project-context.md#project-context) of the lead, not a replacement: the lead stays rein's own and gets the same guard.
+persona tells it not to work around the refusal. A `lead.md` in a `personas/en/` folder is a
+[complement](project-context.md#project-context) of the lead, not a replacement: the lead stays rein's own and gets the
+same rules.
 
-On native Windows:
-
-- The guard needs Claude Code 2.1.295 or later. rein does not open the lead with an older one (run `claude update`); when
-  it cannot read the version, it says so and goes on. Members and ordinary sessions do not need it.
-- The hooks run `node` with no shell, so they work with and without Git Bash.
+On native Windows the lead's hooks run `node` with no shell, so they work with and without Git Bash.
 
 On every system, each command denied above, and `rein team quota` and `rein team calls` for a member, is denied in the
 PowerShell tool too.
 
 Outside a team, `rein --lead` is a guide to rein: it explains rein and offers `rein team` for real work,
-without changing the project. rein adds no guard there, and the session keeps the permission mode you
+without changing the project. rein adds no rules there, and the session keeps the permission mode you
 chose.
 
 ## How the sessions talk and run
@@ -333,7 +329,7 @@ records nothing. The one file it may write is `.rein/.gitignore`, so that the
 give it a [worktree](worktrees.md#where-members-work-git-worktrees); then the `tmux new-session` command with the variables it passes, run in a
 subshell that first `cd`s to the folder the session starts in (the worktree, or your folder without one), the
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
-`claude` command; then the lead's command, with the guard. Lines starting with `#` describe what rein would record.
+`claude` command; then the lead's command, with its settings. Lines starting with `#` describe what rein would record.
 The `-e` variables are the ones rein forwards, empty when not set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
 `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`. No account variable is
 among them (see "Session defaults" above and [A team's account](usage.md#a-teams-account)), so an address, an API key or a
@@ -356,7 +352,7 @@ tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 # make ~/code/rein/.rein/specs
 # write ~/code/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
 # lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_LEAD_MEMORY=~/.claude/projects/-home-me-code-rein/memory REIN_HUB_TEAMS_DIR=~/.local/state/rein/teams REIN_HUB_CLAUDE_DIR=~/.claude claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead guard> --plugin-dir …/mods/rein-hub
+REIN_TEAM_RUN=rein-team-01 REIN_HUB_TEAMS_DIR=~/.local/state/rein/teams REIN_HUB_CLAUDE_DIR=~/.claude claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead guard> --plugin-dir …/mods/rein-hub
 ```
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,

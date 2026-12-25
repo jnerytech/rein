@@ -33,7 +33,7 @@ usar siglas ou IDs de tarefa, e explique as que usar ([texto, em inglês](../../
 | `--3d-artist` | Modelos 3D, personagens, rigs, cenas, renders, peças CAD e arquivos de impressão, feitos com scripts e medidos depois de exportar; diz onde o resultado fica abaixo da qualidade pedida | sonnet · high | [en](../../personas/en/3d-artist.md) |
 | `--audio-designer` | Efeitos sonoros, música adaptativa, mixagem e integração; pede as gravações que não consegue fazer e que alguém escute | sonnet · high | [en](../../personas/en/audio-designer.md) |
 | `--persona-creator` | Lê o projeto, entrevista você com o diálogo de perguntas do Claude e escreve um novo arquivo de persona | opus · medium | [en](../../personas/en/persona-creator.md) |
-| `--lead` | Lidera uma equipe do rein: planeja, delega, acompanha e decide, sem nunca editar o projeto; sozinha, é um guia do rein | opus · medium | [en](../../personas/en/lead.md) |
+| `--lead` | Lidera uma equipe do rein: planeja, delega, acompanha e decide, deixa o código do produto aos membros; sozinha, é um guia do rein | opus · medium | [en](../../personas/en/lead.md) |
 
 As personas que pensam (architect, reviewer, debugger, pm, researcher, game-designer) planejam, investigam e julgam; as personas
 que executam (developer, gameplay-developer, tester, devops, tech-writer, security, technical-artist, 3d-artist, audio-designer) mudam o projeto e reportam o que mudaram e

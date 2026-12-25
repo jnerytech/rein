@@ -124,7 +124,7 @@ Só uma equipe em execução usa o board do projeto por vez:
 
 ## Contexto no modo `repo`
 
-A líder não escreve contexto, e a proteção dela sobre o repositório não muda. Uma sessão guiada (`rein context new`)
+A líder não escreve contexto: as configurações dela recusam uma edição nas pastas de persona. Uma sessão guiada (`rein context new`)
 grava os arquivos onde o `rein project store` manda, e o rein pergunta se você mantém cada um. Quando o git versiona o `.rein/`,
 revise os arquivos antes de fazer o commit deles.
 

@@ -47,7 +47,7 @@ export const GUARD_CLAUDE_VERSION = '2.1.295';
 const older = (version: string, than: string): boolean => version.localeCompare(than, 'en', { numeric: true }) < 0;
 
 /**
- * Stops the lead of a team or a guided session on Windows when the `claude` at `bin` is older than the one their
+ * Stops a guided session on Windows when the `claude` at `bin` is older than the one its
  * guard needs; elsewhere the hook's command blocks by itself. Returns the line to say when no version could be read.
  */
 export function checkGuardVersion(bin: string, texts: MenuTexts, platform: NodeJS.Platform = process.platform): string | undefined {

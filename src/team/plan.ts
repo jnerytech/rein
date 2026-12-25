@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
 import { FolderError, UsageError } from '../args.js';
-import { claudeMemoryDir } from '../claude-store.js';
 import { formatCommand, inFolder, shellQuote, terminalShell, withEnv } from '../command.js';
 import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
@@ -12,7 +11,6 @@ import { isDown, memberState } from './run-state.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';
-import { leadEnv } from './lead-settings.js';
 import { hubFolders } from './hub.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
@@ -159,7 +157,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     bin,
     args,
     rebuild,
-    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...leadEnv(claudeMemoryDir(run.cwd, env)), ...hubFolders(stateDir(env), runFolder(run, env).dir) },
+    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...hubFolders(stateDir(env), runFolder(run, env).dir) },
     dirs: [runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
     workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,
@@ -408,7 +406,7 @@ export function describePlan(plan: Plan, ports: TeamPorts): string[] {
         const removed = [...Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key), ...(step.profile ? Object.keys(profileEnv(undefined, ports.env)) : [])];
         if (removed.length) lines.push(`# without ${removed.join(', ')}`);
         const env = Object.entries(step.env).flatMap(([key, value]): [string, string][] => (value === undefined ? [] : [[key, value]]));
-        lines.push(withEnv(env, show(step.bin, step.args, step.label, 'lead guard'), shell));
+        lines.push(withEnv(env, show(step.bin, step.args, step.label, 'lead settings'), shell));
         break;
       }
     }

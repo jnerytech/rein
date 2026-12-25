@@ -1,6 +1,6 @@
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repositoryRoot, worktreeTop } from '../locations.js';
-import { MEMORY_ENV } from '../hooks/lead-guard.js';
 
 /** Commands a team's lead may not run: integration and destructive git (ADR 0004, section 2). */
 export const LEAD_DENIED_COMMANDS = [
@@ -11,7 +11,6 @@ export const LEAD_DENIED_COMMANDS = [
   'git reset',
   'git restore',
   'git checkout',
-  'git tag',
   'git stash',
   'npm publish',
   'npm version',
@@ -22,19 +21,14 @@ export const LEAD_DENIED_COMMANDS = [
 export const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
 /**
- * The folders the lead must not edit: the checkout `cwd` is in and the repository's main checkout,
- * so a team opened in `repo/pkg`, or in a linked worktree, keeps the lead out of the whole repository;
+ * The checkout `cwd` is in and the repository's main checkout, so a team opened in `repo/pkg`, or in a linked worktree,
+ * guards the persona files of both;
  * `cwd` itself outside git. Git runs as it does for the rest of rein, in `cwd` and not where `GIT_DIR`
  * would point it.
  */
 export function projectRoots(cwd: string): string[] {
   const roots = [worktreeTop(cwd), repositoryRoot(cwd) ?? ''].filter(Boolean);
   return roots.length ? [...new Set(roots)] : [cwd];
-}
-
-/** The environment the lead's session needs for its guard. */
-export function leadEnv(memory: string): Record<string, string> {
-  return { [MEMORY_ENV]: memory };
 }
 
 /** `path` as a permission rule writes an absolute one: `//` first, no trailing slash; a Windows path as Claude Code matches it. */
@@ -83,32 +77,16 @@ export function configDenies(dir: string, key?: string): string[] {
 }
 
 /**
- * The `--settings` JSON that keeps a team's lead from editing the project (ADR 0004, section 2):
- * a hook that allows file edits only in Claude Code's memory folder, deny rules on the project's files in
- * case hooks are off, and deny rules for integration commands. `root` is the project's absolute path (each of them, for
- * a repository with linked worktrees);
- * `worktrees` are the folders of the run's members' worktrees (ADR 0005, section 6), when it has some. `config` is rein's
- * config folder and the project's key: the persona folders there (and the old `context/` ones) are denied too, so a
- * Bash redirection cannot write them (ADR 0017, section 5).
+ * The `--settings` JSON of a team's lead (ADR 0004, section 2): deny rules on the context and persona files, which enter
+ * every session's prompt and are the user's, and on the commands that integrate, which are devops's. The lead writes any
+ * other file; its persona leaves product code to the members. `root` is the project's absolute path (each of them, for a
+ * repository with linked worktrees); `config` is rein's config folder and the project's key, whose persona folders (and the
+ * old `context/` ones) are denied too (ADR 0017, section 5).
  */
-export function leadSettings(
-  root: string | readonly string[],
-  node: string = process.execPath,
-  guard: string = fileURLToPath(new URL('../hooks/lead-guard.js', import.meta.url)),
-  worktrees: readonly string[] = [],
-  config?: { dir: string; key?: string },
-  platform: NodeJS.Platform = process.platform,
-): object {
+export function leadSettings(root: string | readonly string[], config?: { dir: string; key?: string }): object {
   const deny = (dir: string): string => `Edit(${absoluteRulePath(dir)}/**)`;
+  const inProject = [root].flat().map((dir) => join(dir, '.rein', 'personas'));
   const reinConfig = config ? configDenies(config.dir, config.key) : [];
-  return {
-    hooks: {
-      // A guard that cannot run (gone after an update, say) still refuses.
-      PreToolUse: [{ matcher: EDIT_TOOLS.join('|'), hooks: [scriptHook([guard], { node, guard: true, platform })] }],
-    },
-    permissions: {
-      // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-      deny: [...[root].flat().map(deny), ...worktrees.map(deny), ...reinConfig.map(deny), ...commandDenies(LEAD_DENIED_COMMANDS)],
-    },
-  };
+  // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
+  return { permissions: { deny: [...inProject.map(deny), ...reinConfig.map(deny), ...commandDenies(LEAD_DENIED_COMMANDS)] } };
 }

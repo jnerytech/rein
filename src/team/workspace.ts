@@ -56,14 +56,6 @@ export function runWorktreesDir(run: TeamRun, env: NodeJS.ProcessEnv = process.e
   throw new WorktreeError(textsFor(run.options.lang).place.badFolder(plain(String(dir))));
 }
 
-/** The folders the members' worktrees of `run` are in: the run's, and any the record names for a member outside it. */
-export function worktreeFolders(run: TeamRun, env: NodeJS.ProcessEnv = process.env): string[] {
-  const dir = run.options.worktrees ? runWorktreesDir(run, env) : undefined;
-  const roots: unknown[] = run.members.map((m) => m.worktree?.root);
-  const outside = roots.filter((root): root is string => typeof root === 'string' && isAbsolute(root) && (dir === undefined || dirname(root) !== dir));
-  return [...(dir === undefined ? [] : [dir]), ...outside];
-}
-
 /** The branch of a member, for its whole life in the run. */
 export function branchFor(run: string, member: string): string {
   return `rein/${run}/${member}`;

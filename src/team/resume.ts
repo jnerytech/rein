@@ -6,7 +6,6 @@ import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange 
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../args.js';
-import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
@@ -268,7 +267,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   }
   const words = textsFor(run.options.lang).change;
   refuseTakenBoard(run, ports);
-  // The lead's deny rules need the run's worktrees folder: a record that names a wrong one refuses here, before a member starts.
+  // A record that names a wrong worktrees folder refuses here, before a member starts.
   if (run.options.worktrees) runWorktreesDir(run, ports.env);
   const planned = planResume(run, undefined, ports);
   // A member that could not start in its worktree is left out and said, and the others resume.
@@ -281,13 +280,6 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     if (opts.printCmd) out.info(`# ${why}`);
     else out.warn(`rein: ${why}`);
   }
-  // The lead's guard on Windows needs a newer Claude Code (ADR 0004).
-  const checkGuard = (): void => {
-    const unread = checkGuardVersion(claudeBin(ports.env), textsFor(run.options.lang), ports.platform);
-    if (unread) out.warn(unread);
-  };
-  // Before any session starts or the record changes, when the lead is to be opened.
-  if (!opts.printCmd && decision.lead.action === 'open') checkGuard();
   const revive = decision.members.filter((p) => p.action !== 'keep');
   // Before the record changes or any session starts: no member is brought back when one of them cannot be.
   for (const { member } of revive) refuseProgram(member);
@@ -384,10 +376,9 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     out.info(t.openWith(`rein team resume ${run.run}`));
     return;
   }
-  // Open when the resume was planned and closed since: its guard and its conversation are not looked at yet.
+  // Open when the resume was planned and closed since: its conversation is not looked at yet.
   let conversation = leadId;
   if (decision.lead.action !== 'open') {
-    checkGuard();
     conversation = sessionResumeId(run, run.lead, ports);
     // Said already when a member resumed.
     if (conversation !== undefined && [...resumeIds.values()].every((id) => id === undefined)) warnIfStalePrompt(ports);

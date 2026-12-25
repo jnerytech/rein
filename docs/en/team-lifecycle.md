@@ -59,7 +59,7 @@ it again instead, use [`rein team resume`](#resuming-a-team).
 [changing a running team](teams.md#teams). Only you can raise it, from your own terminal.
 
 The limits control cost; they are not a security boundary. In yolo mode the lead can run most
-commands (the [guard](teams.md#the-lead-only-coordinates) blocks only file edits and integration commands), so it could get around them, for example by editing the team's record or starting another
+commands (the [deny rules](teams.md#the-lead-only-coordinates) block only integration commands and edits of the context files), so it could get around them, for example by editing the team's record or starting another
 team. Its policy forbids that, but only the prompt stops it. If you need a hard limit, run the team
 with `--safe` or `--mode <mode>` and review its commands.
 

@@ -2,7 +2,6 @@ import { LocalizedError } from '../args.js';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { findProjectRoot } from '../locations.js';
-import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import { plain } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
@@ -175,9 +174,6 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
   refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
-  // On Windows the lead's guard needs a newer Claude Code than the rest of rein (ADR 0004).
-  const unread = checkGuardVersion(claudeBin(ports.env), texts, ports.platform);
-  if (unread) out.warn(unread);
 
   const taken: string[] = [];
   let warned = false;

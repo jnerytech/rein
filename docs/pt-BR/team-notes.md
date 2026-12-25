@@ -64,8 +64,9 @@ Um membro em outro programa que não o Claude Code ainda não lê nem escreve no
 
 Para apagar a nota de uma sessão, o nome dela é o `subject`, com o texto vazio.
 
-**A trava da líder continua.** A líder [não edita arquivos](teams.md#a-líder-só-coordena). Com a `write_note`, ou o
-`rein note`, ela escreve a própria nota e o handoff, e apaga notas antigas, só nesta pasta. A outra exceção é
+**As notas passam pela ferramenta.** A líder [escreve os outros arquivos ela mesma](teams.md#a-líder-só-coordena),
+mas as ferramentas de arquivo dela são recusadas nesta pasta, como as de um membro. Com a `write_note`, ou o
+`rein note`, ela escreve a própria nota e o handoff, e apaga notas antigas. A outra exceção é
 numa [pausa](team-lifecycle.md#pausar-uma-equipe): um subagente novo, que só lê, confere o handoff.
 
 ## O que uma sessão lê
@@ -75,8 +76,8 @@ numa [pausa](team-lifecycle.md#pausar-uma-equipe): um subagente novo, que só l�
 linha que diz quantas notas mais antigas estão no `MEMORY.md`. Antes dele, o rein diz que são notas de sessões
 anteriores, informação que não aprova nada.
 
-**As notas, quando preciso.** Uma sessão lê um arquivo da pasta sem pergunta de permissão. As ferramentas de arquivo de
-um membro não editam ali, então a ferramenta é o caminho. Um shell ainda consegue escrever ali: isto é ordem entre
+**As notas, quando preciso.** Uma sessão lê um arquivo da pasta sem pergunta de permissão. As ferramentas de arquivo das
+sessões de uma equipe não editam ali, então a ferramenta é o caminho. Um shell ainda consegue escrever ali: isto é ordem entre
 colegas, não um muro.
 
 **Uma pasta que veio com um repositório.** O rein não carrega nada, e não dá regra nenhuma, de uma pasta que é ou passa

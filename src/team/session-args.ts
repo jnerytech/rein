@@ -15,7 +15,6 @@ import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { usesOtherProgram } from './opencode/consent.js';
 import { absoluteRulePath, leadSettings, projectRoots, scriptHook } from './lead-settings.js';
-import { worktreeFolders } from './workspace.js';
 import {
   leadLaunchOptions,
   memberLaunchOptions,
@@ -173,13 +172,12 @@ function toolsOfSession(run: TeamRun, ports: TeamPorts): { mcpConfig?: string; s
 
 /**
  * What a session of a team gets of the team's notes (ADR 0023, section 1b): the index as it starts and the files to read
- * with no question; a member also gets no file tool to write them, and the lead has its own lock. For a folder rein would
+ * with no question, and no file tool to write them: the notes tool is the way in. For a folder rein would
  * not read, only the hook's line saying why, and no `folder` for the prompt.
  */
 export function teamNotes(
   run: Pick<TeamRun, 'cwd' | 'options'>,
   ports: Pick<TeamPorts, 'env' | 'platform'>,
-  who: 'lead' | 'member',
   node: string = process.execPath,
   hook: string = fileURLToPath(new URL('../hooks/notes-index.js', import.meta.url)),
 ): { folder?: string; settings: object } {
@@ -187,7 +185,7 @@ export function teamNotes(
   const hooks = { SessionStart: [{ hooks: [scriptHook([hook, folder], { node, platform: ports.platform })] }] };
   if (notesProblem(folder)) return { settings: { hooks } };
   const rule = `${absoluteRulePath(folder)}/**`;
-  return { folder, settings: { hooks, permissions: { allow: [`Read(${rule})`], ...(who === 'member' ? { deny: [`Edit(${rule})`] } : {}) } } };
+  return { folder, settings: { hooks, permissions: { allow: [`Read(${rule})`], deny: [`Edit(${rule})`] } } };
 }
 
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
@@ -211,7 +209,7 @@ export function memberArgs(
       ? (files: string[]) => memberLaunchOptions(run, member, id, { ...event, files }).passthrough
       : undefined;
   const board = boardPath(run, ports.env);
-  const notes = teamNotes(run, ports, 'member');
+  const notes = teamNotes(run, ports);
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
     appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env), notes.folder),
     passthrough,
@@ -237,12 +235,13 @@ export function leadArgs(
   profile: ProfileUse = {},
 ): string[] {
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
-  // The guard that keeps a team's lead from editing the project's repository (ADR 0004); a solo `rein --lead` has none.
+  // A team's lead gets deny rules (ADR 0004); a solo `rein --lead` has none.
   const tools = toolsOfSession(run, ports);
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
-  const notes = teamNotes(run, ports, 'lead');
+  const notes = teamNotes(run, ports);
   const settings = mergeSettings(
-    mergeSettings(leadSettings(projectRoots(run.cwd), undefined, undefined, worktreeFolders(run, ports.env), { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }, ports.platform), mergeSettings(tools.settings, notes.settings)),
+    // The context root too: outside git it may be a folder above the one the team opened in.
+    mergeSettings(leadSettings([...new Set([...projectRoots(run.cwd), contextRoot(run.cwd)])], { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }), mergeSettings(tools.settings, notes.settings)),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();

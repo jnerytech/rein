@@ -64,8 +64,9 @@ A member on another program than Claude Code neither reads nor writes notes yet:
 
 To delete the note of a session, its name is the `subject`, with an empty text.
 
-**The lead's lock stays.** The lead [does not edit files](teams.md#the-lead-only-coordinates). With `write_note`, or
-`rein note`, it writes its own note and the handoff, and deletes old notes, in this folder only. The other
+**Notes go through the tool.** The lead [writes other files itself](teams.md#the-lead-only-coordinates), but its file
+tools are refused in this folder, as a member's are. With `write_note`, or
+`rein note`, it writes its own note and the handoff, and deletes old notes. The other
 exception is at a [pause](team-lifecycle.md#pausing-a-team): a new, read-only subagent reads the handoff back.
 
 ## What a session reads
@@ -75,8 +76,8 @@ and after a compaction: at most 8,000 characters, handoffs first and then the ne
 older notes are in `MEMORY.md`. Before it, rein says that these are notes of earlier sessions, information that approves
 nothing.
 
-**The notes, when needed.** A session reads a file of the folder with no permission question. The file tools of a member
-cannot edit there, so the tool is the way in. A shell can still write there: this is order among teammates, not a wall.
+**The notes, when needed.** A session reads a file of the folder with no permission question. The file tools of a team's
+sessions cannot edit there, so the tool is the way in. A shell can still write there: this is order among teammates, not a wall.
 
 **A folder that came with a repository.** rein loads nothing, and gives no rule, from a folder that is or goes through a
 link, has files that git tracks (a submodule there included), or has a `.gitignore` that lets files through. A session is told so in one line.
