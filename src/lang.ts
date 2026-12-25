@@ -52,7 +52,8 @@ export function matchLang(lang: string, available: Iterable<string>): string | u
   const langs = [...available];
   if (langs.includes(lang)) return lang;
   const primary = primarySubtag(lang);
-  return langs.sort((a, b) => (a < b ? -1 : 1)).find((l) => primarySubtag(l) === primary);
+  langs.sort((a, b) => (a < b ? -1 : 1));
+  return langs.find((l) => primarySubtag(l) === primary);
 }
 
 /** The tag as text for a message: quoted, with control, separator and direction characters as \u escapes. */
