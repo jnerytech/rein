@@ -1,5 +1,5 @@
 /** The user's yes to the facts that wait (ADR 0026, sections 5 and 6): one question, and no file of a fact is touched. */
-import { rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -51,6 +51,31 @@ describe('the question about the facts that wait', () => {
     expect(p.text('INDEX.md')).toContain('[build](facts/build.md)');
     await p.run('yes');
     expect([p.asked, p.said]).toEqual([[], []]);
+  });
+
+  it('tells a committed fact from one changed since, and runs no filter the repository configured', async () => {
+    const p = project();
+    rmSync(join(p.root, '.rein', '.gitignore'));
+    rmSync(join(p.folder, '.gitignore'));
+    p.put('facts', 'build', 'npm run build');
+    p.put('facts', 'tests', 'npm test');
+    p.put('facts', 'lines', 'one\ntwo');
+    sh(p.root, 'add', '.rein/memory/facts');
+    sh(p.root, 'commit', '-q', '--author=Ana Lima <ana@example.com>', '-m', 'facts');
+    const ran = join(p.root, 'filter-ran');
+    sh(p.root, 'config', 'filter.mark.clean', `touch '${ran.replaceAll('\\', '/')}'; cat`);
+    writeFileSync(join(p.root, '.gitattributes'), '*.md filter=mark\n');
+    // Only touched, so that telling whether it changed takes reading it.
+    utimesSync(join(p.folder, 'facts', 'build.md'), new Date(0), new Date(0));
+    // As a checkout with other line ends has it.
+    const lines = join(p.folder, 'facts', 'lines.md');
+    writeFileSync(lines, readFileSync(lines, 'utf8').replaceAll('\n', '\r\n'));
+    p.put('facts', 'tests', 'npm test -- --changed');
+    await p.run('later');
+    expect(existsSync(ran)).toBe(false);
+    expect(p.asked[0]).toMatch(/\n  build: .*\[committed by Ana Lima\]\n/);
+    expect(p.asked[0]).toMatch(/\n  lines: .*\[committed by Ana Lima\]\n/);
+    expect(p.asked[0]).toMatch(/\n  tests: .*\[changed on this machine since Ana Lima committed it\]\n/);
   });
 
   it('on a no loads nothing, leaves the files as they are, and asks again only of one that changed or when asked to', async () => {

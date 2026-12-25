@@ -6,7 +6,7 @@
 import { join } from 'node:path';
 import { insideSession } from '../connection.js';
 import { safeRead, writeJsonAtomic } from '../fs-util.js';
-import { git } from '../locations.js';
+import { git, runGit } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { keyLine, notesProblem, oneLine, summary } from '../notes.js';
 import { lookupProject, notesFolder } from '../project.js';
@@ -68,7 +68,11 @@ function origin(folder: string, fact: FactFile, texts: MenuTexts['memory']['fact
   const path = `${FACTS}/${fact.name}.md`;
   const committer = oneLine(git(folder, '-c', 'log.showSignature=false', 'log', '-1', '--format=%an', '--', path));
   if (!committer) return texts.local(oneLine(fact.note.author ?? '?'));
-  return git(folder, 'status', '--porcelain', '--', path) ? texts.edited(committer) : texts.committed(committer);
+  // Not `git status`, which runs the `clean` filter a repository's config names. By hash, with no filter: standard input
+  // with no `--path` gets none. As the file is, or with the line ends a checkout may have given it.
+  const committed = git(folder, 'rev-parse', `HEAD:./${path}`);
+  const same = (text: string): boolean => runGit(folder, ['hash-object', '--stdin'], { input: text }).out.trim() === committed;
+  return same(fact.text) || same(fact.text.replace(/\r\n/g, '\n')) ? texts.committed(committer) : texts.edited(committer);
 }
 
 /** Asks about the facts of the project of `cwd` that wait. True when the user cancelled, and what asked should stop. */
