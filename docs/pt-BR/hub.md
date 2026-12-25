@@ -15,7 +15,8 @@ não cabe na largura do terminal, ela continua abaixo: os limites de uso passam 
 
 Uma equipe com limite de cota (veja [o limite de cota](teams.md#o-limite-de-cota)) tem mais um grupo nessa linha: `team 5h 44/80% · 7d 37/60%`,
 a parte de cada janela usada pela equipe e o seu limite, em amarelo ou vermelho quando a equipe está no nível de aviso, de ponto de salvamento ou de parada. Uma equipe no nível de parada acrescenta
-`stop level · resets in 1h05m`. O hub só mostra o que o rein registrou; ele não decide nada.
+`stop level · resets in 1h05m`. Uma equipe que continua presa depois dessa renovação diz isso, com a condição que falhou: `window reset, not resumed: manual resume`,
+ou `window reset, not resumed yet` enquanto nenhuma foi registrada. O hub só mostra o que o rein registrou; ele não decide nada.
 
 Depois vêm as colunas:
 

@@ -93,9 +93,9 @@ chose. What the rein found and did is kept apart, in `quotaState` (decision 3).
 
 | Field | Meaning | Default |
 |---|---|---|
-| `limits` | The limit of each window, in % (1 to 99): `5h`, `7d` and `spend` (a gateway's, decision 8). A window with no limit is not watched. | none |
+| `limits` | The limit of each window, in % (1 to 99): `5h`, `7d` and `spend` (a gateway's; not built, decision 8). A window with no limit is not watched. | none |
 | `margins` | Points below a limit for the three steps: `[warn, checkpoint, stop]`. One list for every window, and a list for a window of its own. | `[10, 5, 2]` |
-| `usd` | A ceiling in dollars for the run, for accounts without a quota (decision 8). | none |
+| `usd` | A ceiling in dollars for the run, for accounts without a quota (not built, decision 8). | none |
 | `resume` | `auto` or `manual` (decision 6). | `auto` |
 | `maxResumes` | Automatic resumes in a row, until the user acts. | `2` |
 | `maxWaitHours` | The longest wait for a reset that `auto` accepts. | `6` |
@@ -117,7 +117,7 @@ command, 4 KB read from any file of the team's, 500 characters of a checkpoint s
   saved, decision 4) and `resuming` (decision 6); the hook allows both, as it allows `ok`. The margins must be
   strictly decreasing (5, 5, 2 is a usage error), the stop margin at least 0, and `limit − margins[0]` at
   least 1 for every window (limit 5 with 10, 5, 2 is a usage error, not a team that starts stopped). `usd` is
-  one more window of its own (decision 8), so the highest level still wins.
+  one more window of its own (not built, decision 8), so the highest level still wins.
 - The pure function `quotaLevel` is the only place that turns numbers into a level, in `src/shared/quota.ts`
   (copied into the hub, ADR 0001). Every time in it is milliseconds. The meter converts the status line's
   `resets_at`, in seconds, when it writes (the hub does the same in `register.tsx:111`).
@@ -184,6 +184,13 @@ later needs `refresh` to open its sessions again (decision 9). A tick:
      members. A change of a window's limit or margins that lowers the level counts as `--continue`. Never
      because a reading is old or missing, so a stopped team does not come back because a member stopped
      answering. The next reading after `resuming` sets the level, with the released windows read as new.
+     A window's reset time is the farthest one the fresh readings name for that window: one a whole window
+     past that of the highest share is the next window's, and one farther ahead than the window lasts is not
+     kept. A held window keeps the time it got, or takes the first that can be one when it has none, so its
+     resume waits for that reset even when the next window's first answer arrives before this clock reaches it
+     (2026-12-24). A member can write a meter file. The cost that remains: a false earlier time that is the
+     only fresh reading at the moment the level is reached frees the team early and spends one automatic
+     resume, and the next readings stop it again.
 3. Acts (decisions 4 to 6). A member's process acts on its own member only and never sends anything to
    another member's session. The lead's process is the only one that closes a member's session (the hard
    brake) and brings members back (decision 6).
@@ -240,7 +247,11 @@ members are being brought back.
   window (not known), then 2 points are about one minute. This is an assumption, not a measure. The first
   delivery records numbers (decision 9), and the stop delivery adds a rule against fast climbs: the level
   counts `pct + slope × 120 s`, the slope from the last five minutes of readings. The margins stay the
-  user's to change.
+  user's to change. The slope is that of one session's number, from a change the watcher saw: an idle session
+  writes an old number again with a new time, so a higher number from another session, or the first one
+  after a rest, is not a climb (2026-12-24: read as one, it stopped a team at 55% of a limit of 77). The
+  cost: a session whose number changed only once in the last five minutes shows no climb, so a fast climb
+  spread over sessions that answer rarely is seen late; the stop margin covers that case.
 
 ### 5. The flag and the hook
 
@@ -293,8 +304,10 @@ members are being brought back.
   `checkpoint` or `checkpointed` it wakes the members and the level stays `checkpointed`: the team works on,
   the hook allows, no new checkpoint note is given, and the level goes to `stopped` at the stop margin of
   the window, as always.
-- **By the rein, when the window resets** (`resume: auto`). The lead's process, or a member's when the lead's
-  is gone, resumes when all hold:
+- **By the rein, when the window resets** (`resume: auto`). The lead's process resumes the team when all of the
+  conditions below hold. A member's process does it when the lead's is not looking, that is, it left no mark
+  in the last minute: it is gone, or it was opened before the team had a limit and so never watched
+  (2026-12-24).
   1. every window that caused the stop has passed its `resetsAt`. A window "caused" it when its own level is
      `checkpoint` or higher; a window at `warn` or `ok` does not hold the team. So with 80% on `5h` and 60%
      on `7d`, a team stopped by `5h` comes back at the 5-hour reset if `7d` is below its checkpoint line,
@@ -304,14 +317,16 @@ members are being brought back.
   3. `resumes` is below `maxResumes`;
   4. the last automatic resume was more than 30 minutes ago (a team that spends a fresh window in minutes
      needs the user);
-  5. at least one rein process of the team is up.
+  5. a rein process of the team is up and looks: the lead's or, when the lead's does not look, a member's. A lead
+     that never watched counts as absent, as one whose last mark is old does (2026-12-24).
   If any fails, the team stays in its held level (`stopped`, `checkpointed` or `checkpoint`), the hook goes on
   as that level says, and the notice says which condition failed. What the user sees at a reset that does
   not resume the team: `rein team status` and the hub show the window as "reset at 14:10, team still
   stopped: manual resume" (or: two resumes done; under 30 minutes since the last; wait over 6 h), and the
-  pane message says the same once. Nothing frees the team in silence: only the user's `--continue` (or
-  `--off`, which acts as `--continue`) does. The first watcher to move `quotaState` from `checkpoint`,
-  `checkpointed` or `stopped` to `resuming` under the lock does it; the others see it. In `resuming` the
+  pane message says the same once. When every condition holds and still no process resumed it, `rein team
+  status` and `rein team quota` say so and give the `--continue` command. Nothing frees the team in silence:
+  only the user's `--continue` (or `--off`, which acts as `--continue`) does. The first watcher to move
+  `quotaState` from `checkpoint`, `checkpointed` or `stopped` to `resuming` under the lock does it; the others see it. In `resuming` the
   hook allows, and the next reading sets the level.
 - **Safeguards.** The user is told at the stop (what will happen and when), and again at the resume. `resumes`
   counts up on each automatic resume and goes back to 0 only by an action of the user (`--continue`, a new
@@ -323,14 +338,19 @@ members are being brought back.
   started by the lead's process with the same steps `rein team resume` runs for members that are down
   (`planResume`, `planResumeSteps`, `src/team/resume.ts`), in the record's values, without the questions of
   ADR 0012 (account, network). If resume would ask one, the automatic resume does not start that member and
-  tells the user to run `rein team resume`. Without the lead's process nobody starts closed members: the
-  user's `rein team resume` does.
+  tells the user to run `rein team resume`. The lead's process does this at its next look after an automatic
+  resume, its own or one a member's process made while it was not looking. Without it nobody starts closed
+  members: the member that resumed names them in its notice, and the user's `rein team resume` does it
+  (2026-12-24).
 - **Waking a member.** A stopped member is idle, and an idle session runs nothing. Each member's own process
   starts its turn with a new optional method, `SessionHost.send?(id, text): boolean`, like `stopIfExited?`:
   a host that does not have it answers "no" and the notice tells the user to run `--continue` where it
-  works. The tmux host sends with the exact target (`=name`, as `tmux.ts` does), the text and `Enter` in one
-  tmux call (`send-keys -l -- text ; send-keys Enter`), and only after these checks, the last one just
-  before the call:
+  works. The tmux host sends with the exact target (`=name`, as `tmux.ts` does), the text first
+  (`send-keys -l -- text`) and `Enter` in a second call, once `capture-pane` shows the text in the input box:
+  an Enter that arrives together with a text this long is taken for a line break of a paste, and nothing is
+  sent (Claude Code 2.1.358, 2026-12-25). A member counts as woken only when the box is empty again; else it is
+  named as not woken, and the next try presses only Enter. It types only after these checks, the last one just
+  before the text:
   1. the member's live state is `idle`;
   2. `capture-pane` shows an empty input box (a draft or a question on screen means do not send);
   3. the user's `editorMode` is not `vim` (letters would be commands);
@@ -347,8 +367,8 @@ members are being brought back.
 
 `rein team quota <run>` shows level, each window with its percentage, limit and reset time, resumes left and
 checkpoints. `--limit 5h=70` changes one window's limit and `--limit 70` all of them; `--margins a,b,c` (or
-`--margins 7d=a,b,c`), `--resume auto|manual`, `--max-resumes N`, `--max-wait-hours N`, `--usd N`, `--off`
-change the option (the watchers read the record at each tick, so the change counts within 15 s) and
+`--margins 7d=a,b,c`), `--resume auto|manual`, `--max-resumes N`, `--max-wait-hours N`, `--usd N` (not
+built, decision 8), `--off` change the option (the watchers read the record at each tick, so the change counts within 15 s) and
 `--continue` resumes now. Everything that loosens the options is refused inside a Claude Code session and with
 no terminal: `--continue`; a higher `--limit` for any window, and a limit taken away from a window (`--limit
 7d=`, or a `--quota` without it), which stops watching it; `--margins` that rise; a higher `--usd`,
@@ -367,6 +387,10 @@ layer. `env -u CLAUDECODE` goes around the first one, and `script -qc` gives a f
 this stops a confused agent, not a hostile one that has the user's account.
 
 ### 8. Accounts without a quota
+
+**Not built yet (2026-12-24).** The meter reads `cost.total_cost_usd` and writes the team's sum in the samples
+file (decision 9), but neither the `usd` ceiling nor the `spend` window exists: `limits` takes `5h` and `7d`
+only. This is what keeps the ADR `partial`; it is delivery 4 of the plan.
 
 The meter has no `rate_limits` for an API key, a gateway or a cloud provider. Two sources, none of which
 needs a key:
@@ -401,7 +425,8 @@ guessed.
 - The hub: `HubSnapshot.quota?` with level, windows (each with its percentage, limit and reset time) and the
   checkpoint list. The band and the table show the level, and the existing "5h 44% · 7d 37%" part gets each
   window's limit ("5h 44/80% · 7d 37/60%"); a stopped team shows a line with the
-  reset time. The hub reads the state; it decides nothing.
+  reset time, and one still held after it the recorded reason (2026-12-24). The hub reads the state; it decides
+  nothing.
 - **Calibration.** While a limit is set, the meter appends to `quota-samples.jsonl` in the rein's state
   folder, once per change: time, window, percentage, `resetsAt`, and the team's summed dollars. Numbers
   only, no names, paths or addresses, cut at 5 MB. After a few days of use, researcher-01 can fit points of
@@ -523,8 +548,8 @@ in the same commit (`teams.md`, `team-lifecycle.md`, `hub.md`). Tests are in `te
      and the notice names the reason; it resumes twice and then asks for the user; `--resume manual` and
      `--off` stop it while it waits; a missing reading does not lower a level; a resume that would ask a
      question starts no member and tells the user.
-4. **Dollars and the gateway's limit.** `shared/quota.ts` and the meter (`spend`, `usd`, the sum of the
-   highest `cost.total_cost_usd` per session id); tests with fake readings and a `/clear` that resets the
+4. **Dollars and the gateway's limit** (not built yet; deliveries 1 to 3 are). `shared/quota.ts` and the meter
+   (`spend`, `usd`, the sum of the highest `cost.total_cost_usd` per session id); tests with fake readings and a `/clear` that resets the
    cost.
 5. **The turns limit** (a separate ADR) uses the flag and the hook of delivery 2.
 

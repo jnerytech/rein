@@ -17,6 +17,10 @@ export const DEFAULT_MARGINS: Margins = [10, 5, 2];
 export const DEFAULT_RESUME = 'auto';
 export const DEFAULT_MAX_RESUMES = 2;
 export const DEFAULT_MAX_WAIT_HOURS = 6;
+/** How long each window lasts: its reset is never farther ahead than that. */
+const WINDOW_MS: Record<QuotaWindow, number> = { '5h': 5 * 3_600_000, '7d': 7 * 86_400_000 };
+/** What a reset time may be off by: the clocks differ, and the reset is a rounded time. */
+const RESET_SLACK_MS = 3_600_000;
 /** A reading older than this is missing. */
 export const MAX_READING_AGE_MS = 10 * 60_000;
 /** The longest wait for a reset that `auto` can be told to accept. */
@@ -109,8 +113,8 @@ export interface QuotaState {
 }
 
 /** Why a wake line was not typed into a member's session, as a short word. */
-export type NotWokenReason = 'draft' | 'editor-mode' | 'dead' | 'screen' | 'failed';
-const NOT_WOKEN_REASONS: readonly string[] = ['draft', 'editor-mode', 'dead', 'screen', 'failed'];
+export type NotWokenReason = 'draft' | 'editor-mode' | 'dead' | 'screen' | 'unsent' | 'failed';
+const NOT_WOKEN_REASONS: readonly string[] = ['draft', 'editor-mode', 'dead', 'screen', 'unsent', 'failed'];
 
 /** One member that was not woken: why, when it was first seen, for which wake, and whether the lead's pane said so. */
 export interface NotWoken {
@@ -407,29 +411,32 @@ export function quotaLevel(
     if (limit === undefined) continue;
     const margins = marginsFor(options, window);
     let best: WindowReading | undefined;
+    const resets: number[] = [];
     for (const reading of readings) {
       const seen = reading[READING_KEY[window]];
       if (!seen || now - reading.at > MAX_READING_AGE_MS || reading.at > now + MAX_READING_AGE_MS || seen.resetsAt <= now) continue;
       if (best === undefined || seen.pct > best.pct) best = seen;
+      // A time the window cannot have is not kept; the share of its reading still counts, as this clock may be the wrong one.
+      if (seen.resetsAt <= now + WINDOW_MS[window] + RESET_SLACK_MS) resets.push(seen.resetsAt);
     }
+    // The farthest reset the fresh readings name: a member can write a file, and an earlier time must not free a team
+    // sooner. One a whole window past that of the highest share is the next window's, whose first answer can arrive
+    // before this clock reaches the reset.
+    const ofThisWindow = resets.filter((at) => at < (best?.resetsAt ?? 0) + WINDOW_MS[window] - RESET_SLACK_MS);
+    const farthest = ofThisWindow.length > 0 ? Math.max(...ofThisWindow) : undefined;
     const was = previous?.windows[window];
     // A held level stays while the limit and the margins are the ones it was reached under: not at a reset
     // (only `--continue` or the automatic resume frees it) and not because a reading is old or missing.
     const kept = was !== undefined && isHeld(was.level) && was.limit === limit && was.margins.join() === margins.join() ? was : undefined;
     const ahead = Math.max(0, climb[window] ?? 0) * CLIMB_AHEAD_MS;
     const fresh = best ? levelFor(Math.min(100, best.pct + ahead), limit, margins) : 'ok';
+    // A held window keeps the time it got, and takes the first it can when it has none: its resume waits for that reset.
+    const resetsAt = kept?.resetsAt ?? farthest;
     const state: WindowState = {
       level: kept && rank(kept.level) > rank(fresh) ? kept.level : fresh,
       limit,
       margins,
-      // A held window that has reset keeps its own reset time: the resume waits for it, not for the next window's.
-      ...(best && kept?.resetsAt !== undefined && kept.resetsAt <= now
-        ? { pct: best.pct, resetsAt: kept.resetsAt }
-        : best
-          ? { pct: best.pct, resetsAt: best.resetsAt }
-          : kept?.resetsAt !== undefined
-            ? { pct: kept.pct, resetsAt: kept.resetsAt }
-            : {}),
+      ...(best ? { pct: best.pct, ...(resetsAt === undefined ? {} : { resetsAt }) } : kept?.resetsAt !== undefined ? { pct: kept.pct, resetsAt: kept.resetsAt } : {}),
     };
     windows[window] = state;
     level = higher(level, state.level);

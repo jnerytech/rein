@@ -7,11 +7,15 @@
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { claudeConfigDir } from '../claude-store.js';
-import { safeRead } from '../fs-util.js';
+import { safeRead, sleepSync } from '../fs-util.js';
 import { execTmux, literalArg, paneTarget } from './tmux.js';
 
-/** Why nothing was typed. */
-export type SendRefusal = 'text' | 'dead' | 'screen' | 'draft' | 'editor-mode' | 'failed';
+/** Why nothing was typed, or, with `unsent`, why what was typed may still be in the box. */
+export type SendRefusal = 'text' | 'dead' | 'screen' | 'draft' | 'editor-mode' | 'unsent' | 'failed';
+
+/** How long the screen may take to show what was typed, and to clear after Enter. */
+const SEEN_WITHIN_MS = 3000;
+const LOOK_EVERY_MS = 50;
 
 /** Longest text typed: a fixed sentence, never a member's words. */
 const MAX_TEXT = 300;
@@ -21,27 +25,55 @@ const MAX_SETTINGS_BYTES = 1024 * 1024;
 const MAX_GLOBAL_CONFIG_BYTES = 16 * 1024 * 1024;
 
 const RULE = /^─{10,}$/;
+/**
+ * The upper rule of a named session (`--name`, `/rename`): Claude Code writes the name near its right end. Not the
+ * rule of a long draft scrolled out of sight, which says how many lines are above (`↑ 31 more`).
+ */
+const NAMED_RULE = /^─{2,} [^\s↑][^↑]*? ─+$/;
 /** Claude Code's prompt mark, then a space or a no-break space, then what is typed. */
 const PROMPT = /^❯[\s\u00a0]*(.*)$/;
 /** The mode line Claude Code draws under the box while a vim editor mode is on. */
 const VIM_LINE = /--\s*(INSERT|NORMAL|VISUAL|VISUAL LINE|REPLACE)\s*--/;
 
 /**
- * Whether the screen shows Claude Code's input box with nothing in it: the last prompt line is empty, with a
- * rule right above it and one right below, and no vim mode line under the box. A draft, a second line of text,
- * a dialog or a question in the place of the box all fail it.
+ * The lines of Claude Code's input box, from the last prompt line: it has a rule right above it, which may carry
+ * the session's name, the other lines of the box are indented, a rule closes it, and no vim mode line is under the
+ * box. Undefined for a screen with no such box, as with a dialog or a question in its place.
  */
-export function inputBoxEmpty(screen: string): boolean {
+function inputBox(screen: string): string[] | undefined {
   const lines = screen.split('\n').map((line) => line.trimEnd());
   let at = -1;
   for (let i = lines.length - 1; i >= 0; i--) if (PROMPT.test(lines[i]!)) {
     at = i;
     break;
   }
-  if (at < 1 || at + 1 >= lines.length) return false;
-  if (PROMPT.exec(lines[at]!)![1] !== '') return false;
-  if (!RULE.test(lines[at - 1]!) || !RULE.test(lines[at + 1]!)) return false;
-  return !lines.slice(at + 2).some((line) => VIM_LINE.test(line));
+  if (at < 1 || !(RULE.test(lines[at - 1]!) || NAMED_RULE.test(lines[at - 1]!))) return undefined;
+  let end = at + 1;
+  while (end < lines.length && (lines[end] === '' || lines[end]!.startsWith(' '))) end++;
+  if (end >= lines.length || !RULE.test(lines[end]!) || lines.slice(end + 1).some((line) => VIM_LINE.test(line))) return undefined;
+  return [PROMPT.exec(lines[at]!)![1]!, ...lines.slice(at + 1, end)];
+}
+
+/** Whether the input box has nothing in it: a draft, and a second line even when empty, both fail it. */
+export function inputBoxEmpty(screen: string): boolean {
+  const box = inputBox(screen);
+  return box?.length === 1 && box[0] === '';
+}
+
+/** Whether the input box holds `text` and no more, however the box wraps it. */
+function inputBoxHolds(screen: string, text: string): boolean {
+  const bare = (s: string) => s.replace(/\s/g, '');
+  const box = inputBox(screen);
+  return box !== undefined && bare(box.join('')) === bare(text);
+}
+
+/** Whether the screen comes to show what `sees` asks within `SEEN_WITHIN_MS`. */
+function comesToShow(capture: () => string, sees: (screen: string) => boolean): boolean {
+  for (let waited = 0; ; waited += LOOK_EVERY_MS) {
+    if (sees(capture())) return true;
+    if (waited >= SEEN_WITHIN_MS) return false;
+    sleepSync(LOOK_EVERY_MS);
+  }
 }
 
 /** True when `settings.json` text sets `editorMode` to something but "normal"; unreadable text counts as vim. */
@@ -78,15 +110,17 @@ export function editorModeIsVim(projectDir: string | undefined, env: NodeJS.Proc
   return files.some(vimIn);
 }
 
-/** The tmux arguments that type `text` and press Enter, in one call (one command, `;`, the next). */
+/** The tmux arguments that type `text`, as it is. */
 export function sendKeysArgs(name: string, text: string): string[] {
-  const target = paneTarget(name);
-  return ['send-keys', '-t', target, '-l', '--', literalArg(text), ';', 'send-keys', '-t', target, 'Enter'];
+  return ['send-keys', '-t', paneTarget(name), '-l', '--', literalArg(text)];
 }
 
 /**
- * Types `text` and Enter into the session `name`, after the checks: a plain text, a live pane, an empty
- * input box on its screen, and an editor mode that is not vim. `projectDir` overrides the pane's folder in tests.
+ * Types `text` and Enter into the session `name`, after the checks: a plain text, a live pane, an editor mode that
+ * is not vim, and an input box on its screen that is empty, or holds this text from an earlier try. Enter goes on
+ * its own, once the box shows the text: Claude Code takes one that arrives with a text this long for a line break of
+ * a paste (seen in 2.1.358). `sent` only once the box is empty again. `projectDir` overrides the pane's folder in
+ * tests.
  */
 export function sendText(name: string, text: string, env: NodeJS.ProcessEnv = process.env, projectDir?: string): 'sent' | SendRefusal {
   if (text.length === 0 || text.length > MAX_TEXT || /[\u0000-\u001f\u007f-\u009f]/.test(text)) return 'text';
@@ -96,10 +130,16 @@ export function sendText(name: string, text: string, env: NodeJS.ProcessEnv = pr
     const [dead = '1', path = ''] = state.split('\t');
     if (dead !== '0') return 'dead';
     if (editorModeIsVim(projectDir ?? path, env)) return 'editor-mode';
-    const screen = execTmux(['capture-pane', '-p', '-t', target]);
-    if (!inputBoxEmpty(screen)) return /(^|\n)❯/.test(screen) ? 'draft' : 'screen';
-    execTmux(sendKeysArgs(name, text));
-    return 'sent';
+    const capture = () => execTmux(['capture-pane', '-p', '-t', target]);
+    const screen = capture();
+    if (!inputBoxHolds(screen, text)) {
+      if (!inputBoxEmpty(screen)) return /(^|\n)❯/.test(screen) ? 'draft' : 'screen';
+      execTmux(sendKeysArgs(name, text));
+      // Without the text in the box, Enter could answer whatever took its place.
+      if (!comesToShow(capture, (now) => inputBoxHolds(now, text))) return 'unsent';
+    }
+    execTmux(['send-keys', '-t', target, 'Enter']);
+    return comesToShow(capture, inputBoxEmpty) ? 'sent' : 'unsent';
   } catch {
     return 'failed';
   }

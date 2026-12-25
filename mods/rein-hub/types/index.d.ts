@@ -99,6 +99,10 @@ export type HubQuota = {
   level: 'ok' | 'resuming' | 'warn' | 'checkpoint' | 'checkpointed' | 'stopped'
   /** One per window with a limit: the share of the window the team used (absent without a fresh reading), and when it resets. */
   windows: { window: '5h' | '7d'; limit: number; pct?: number; resetsAt?: number }[]
+  /** The latest reset of the windows that hold the team; absent for a team that is free or that the user stopped. */
+  heldUntil?: number
+  /** Why that reset did not resume the team, as rein's watcher wrote it. */
+  blocked?: 'manual' | 'resumes' | 'recent' | 'wait'
 }
 
 /** A session that passed the model-call stop of a turn (ADR 0014), and whether it is paused after three in a row. */

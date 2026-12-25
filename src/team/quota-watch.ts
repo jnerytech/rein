@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
@@ -80,6 +80,18 @@ export function silentWatchers(run: string, env: NodeJS.ProcessEnv, now: number)
   return out;
 }
 
+/**
+ * Whether the lead's process is looking: it left a mark in the last `WATCH_STALE_MS`. One that left none never looked,
+ * as a lead opened before the team had a limit; one with an old mark is gone or stuck; and a mark from further ahead
+ * than that was left before the clock was set back.
+ */
+function leadWatches(run: string, env: NodeJS.ProcessEnv, now: number): boolean {
+  const dir = watchDir(run, env);
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const read = safeRead(join(dir, 'lead'), 64);
+  return 'text' in read && /^\d{10,16}$/.test(read.text.trim()) && Math.abs(now - Number(read.text.trim())) <= WATCH_STALE_MS;
+}
+
 /** The tmux socket and pane of `env`, when they are what tmux sets: `TMUX=<socket>,<pid>,<n>` and `TMUX_PANE=%<n>`. */
 export function paneOf(env: NodeJS.ProcessEnv): { socket: string; pane: string } | undefined {
   const socket = env.TMUX?.split(',')[0];
@@ -123,14 +135,19 @@ function worst(state: QuotaState): { window: (typeof QUOTA_WINDOWS)[number]; pct
 const shape = (state: QuotaState | undefined): string =>
   JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]) });
 
-/** What one process remembers between its ticks: the readings of the last minutes and the last wake it acted on. */
+/** What one process remembers between its ticks: the numbers that changed in the last minutes and the last wake it acted on. */
 export interface WatchMemory {
-  samples: { at: number; pct: Partial<Record<QuotaWindow, number>> }[];
+  /** Each change seen in what a session shows, oldest first, of the last `CLIMB_SPAN_MS`. */
+  samples: { at: number; key: string; pct: Partial<Record<QuotaWindow, number>> }[];
+  /** What each session showed at the last look, by session, window and reset (`key`). */
+  shown?: Map<string, number>;
   woken?: number;
+  /** The last automatic resume the lead's process brought the closed members back for, or left as it is. */
+  reopened?: number;
 }
 
-/** How fast each window climbs, in percentage points per millisecond, from the readings of the last `CLIMB_SPAN_MS`. */
-export function climbOf(samples: WatchMemory['samples']): Partial<Record<QuotaWindow, number>> {
+/** How fast each window climbs, in percentage points per millisecond, from the first to the last of `samples`. */
+export function climbOf(samples: Pick<WatchMemory['samples'][number], 'at' | 'pct'>[]): Partial<Record<QuotaWindow, number>> {
   const out: Partial<Record<QuotaWindow, number>> = {};
   for (const window of QUOTA_WINDOWS) {
     const seen = samples.filter((s) => s.pct[window] !== undefined);
@@ -138,6 +155,34 @@ export function climbOf(samples: WatchMemory['samples']): Partial<Record<QuotaWi
     const last = seen[seen.length - 1];
     if (!first || !last || last.at - first.at < CLIMB_MIN_MS) continue;
     out[window] = (last.pct[window]! - first.pct[window]!) / (last.at - first.at);
+  }
+  return out;
+}
+
+/**
+ * The fastest climb of one session's number, per window, counting from the changes this process saw. What a session
+ * shows when first seen is of no known age: an idle one writes the number of its last answer again, with the time of
+ * now. So a higher number from another session, or the first one after a rest, is not a climb.
+ */
+function climbNow(memory: WatchMemory, meters: readonly QuotaReading[], now: number): Partial<Record<QuotaWindow, number>> {
+  const current = new Map<string, { window: QuotaWindow; pct: number }>();
+  for (const reading of meters) {
+    for (const window of QUOTA_WINDOWS) {
+      const pct = freshPct([reading], window, now);
+      if (pct === undefined) continue;
+      const key = `${reading.session ?? ''} ${window} ${(window === '5h' ? reading.fiveHour : reading.sevenDay)!.resetsAt}`;
+      if (pct >= (current.get(key)?.pct ?? 0)) current.set(key, { window, pct });
+    }
+  }
+  memory.shown ??= new Map();
+  memory.samples = memory.samples.filter((s) => now - s.at <= CLIMB_SPAN_MS);
+  const out: Partial<Record<QuotaWindow, number>> = {};
+  for (const [key, { window, pct }] of current) {
+    const before = memory.shown.get(key);
+    if (before !== undefined && before !== pct) memory.samples.push({ at: now, key, pct: { [window]: pct } });
+    memory.shown.set(key, pct);
+    const rate = climbOf([...memory.samples.filter((s) => s.key === key), { at: now, pct: { [window]: pct } }])[window];
+    if (rate !== undefined) out[window] = Math.max(out[window] ?? 0, rate);
   }
   return out;
 }
@@ -187,17 +232,16 @@ export function quotaTick(
     const meters = readMeters(quotaDir(runId, ports.env)).readings;
     const fresh = meters.some((r) => (r.fiveHour || r.sevenDay) && now - r.at <= MAX_READING_AGE_MS && r.at <= now + MAX_READING_AGE_MS);
     const started = Date.parse(run.resumedAt ?? run.startedAt);
-    const sample: WatchMemory['samples'][number] = { at: now, pct: {} };
-    for (const window of QUOTA_WINDOWS) {
-      const pct = freshPct(meters, window, now);
-      if (pct !== undefined) sample.pct[window] = pct;
+    const climb = climbNow(memory, meters, now);
+    // At the first look, only a resume of the last two minutes is acted on.
+    if (memory.reopened === undefined) {
+      const at = cleanState(run.quotaState)?.lastResumeAt ?? 0;
+      memory.reopened = now - at > 2 * 60_000 ? at : 0;
     }
-    memory.samples = [...memory.samples.filter((s) => now - s.at <= CLIMB_SPAN_MS), sample];
-    const climb = climbOf(memory.samples);
     const live = (member: { session: string }): string | undefined => ports.claude.liveState(member.session);
     const pane = who === 'lead' ? paneOf(ports.env) : undefined;
-    // The lead's process resumes the team; a member's does it only when the lead's has gone silent (condition 5).
-    const mayResume = who === 'lead' || silentWatchers(runId, ports.env, now).some((w) => w.who === 'lead');
+    // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
+    const mayResume = who === 'lead' || !leadWatches(runId, ports.env, now);
     /** The state the record should hold, with what to tell; undefined when the record is right as it is. */
     const next = (current: TeamRun): { state: QuotaState; notices: Notice[] } | undefined => {
       const was = cleanState(current.quotaState);
@@ -289,6 +333,7 @@ export function quotaTick(
     if (!next(run) && flagOk) {
       brake(run, who, now, ports, live);
       wakeMember(run, who, recorded, memory, ports, live);
+      reopen(run, who, memory, ports, display);
       return 'on';
     }
     let notices: Notice[] = [];
@@ -312,7 +357,12 @@ export function quotaTick(
       let text: string | undefined;
       if (notice.kind === 'silent') text = t.silent;
       else if (notice.kind === 'level') text = textOf(notice.level, notice.state, t, run.options.lang);
-      else if (notice.kind === 'resumed') text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
+      else if (notice.kind === 'resumed') {
+        text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
+        // A member's process resumed: no lead's process is looking, and only that one reopens a closed member.
+        const closed = who === 'lead' ? [] : activeMembers(latest).filter((m) => memberHost(m, ports).probe(hostOf(m).id) !== 'running');
+        if (closed.length > 0) text = `${text} ${t.closedNoLead(closed.map((m) => m.name).join(', '))}`;
+      }
       else if (notice.kind === 'notWoken') text = t.notWoken(notice.member, words.notWokenWhy[notice.reason]);
       else if (notice.kind === 'blocked') text = t.blocked(when(notice.at), words.blockedWhy[notice.reason]);
       else {
@@ -322,8 +372,7 @@ export function quotaTick(
       }
       if (text && target) display(target, text);
     }
-    // The lead's process brings back the members whose session was closed; a member's cannot.
-    if (who === 'lead' && notices.some((n) => n.kind === 'resumed')) revive(runId, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));
+    reopen(latest, who, memory, ports, display);
     return 'on';
   } catch (err) {
     warn(`rein: quota watcher: ${plain((err as Error).message)}`);
@@ -390,6 +439,20 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
       current.quotaState = Object.keys(notWoken).length > 0 ? { ...others, notWoken } : others;
     });
   }
+}
+
+/**
+ * The lead's process brings back the members whose session was closed after an automatic resume, its own or one a
+ * member's process made while it was not looking; a member's cannot.
+ */
+function reopen(run: TeamRun, who: string, memory: WatchMemory, ports: TeamPorts, display: (pane: { socket: string; pane: string }, text: string) => void): void {
+  const state = cleanState(run.quotaState);
+  const at = state?.lastResumeAt;
+  // A time ahead of the clock is not a resume that happened: remembered, it would hide every one that does.
+  if (who !== 'lead' || !state || isHeld(state.level) || at === undefined || at <= memory.reopened! || at > ports.now().getTime()) return;
+  memory.reopened = at;
+  const target = state.pane;
+  revive(run.run, ports, (message) => (target ? display(target, message) : ports.out.warn(message)));
 }
 
 /**

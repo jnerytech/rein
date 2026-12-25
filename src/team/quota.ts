@@ -37,6 +37,7 @@ import {
 import { absoluteRulePath, scriptHook, shWord } from './lead-settings.js';
 import type { TeamPorts } from './ports.js';
 import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
+import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
 
@@ -278,6 +279,23 @@ function shownState(run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'e
   return recorded && levelRank(recorded.level) > levelRank(state.level) ? { ...state, level: recorded.level } : state;
 }
 
+/**
+ * Why a held team is still held: the condition a watcher recorded or, once its window has reset and none did, the
+ * condition that fails now, else that no process resumed it. Nothing for a team the user stopped.
+ */
+function stillHeld(run: TeamRun, quota: QuotaOptions, now: number): string | undefined {
+  const t = textsFor(run.options.lang).quota;
+  const recorded = cleanState(run.quotaState);
+  if (recorded?.blocked) return t.blockedWhy[recorded.blocked];
+  if (run.stoppedAt || !recorded || !isHeld(recorded.level)) return undefined;
+  const reset = latestReset(recorded);
+  if (reset === undefined || reset > now) return undefined;
+  const verdict = resumeVerdict(recorded, quota, now);
+  if (!verdict.go) return t.blockedWhy[verdict.reason];
+  // The watchers look every 15 s: in the first minute after the reset, none is late.
+  return now - reset < 60_000 ? undefined : t.notResumed(run.run, new Date(reset).toLocaleString(run.options.lang));
+}
+
 /** `5h 62/80 · 7d 31/60`, and the level: the line `rein team status` shows. Undefined without a limit. */
 export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>): string | undefined {
   const quota = quotaOf(run);
@@ -289,9 +307,9 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
     return `${w} ${window.pct === undefined ? '–' : Math.round(window.pct)}/${window.limit}`;
   });
   const recorded = cleanState(run.quotaState);
-  const why = recorded?.blocked;
+  const why = stillHeld(run, quota, ports.now().getTime());
   const asleep = notWokenNow(recorded).map(([name, entry]) => ` · ${t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(run.options.lang)).trim()}`);
-  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${why ? ` · ${t.blockedWhy[why]}` : ''}${asleep.join('')}`;
+  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${why ? ` · ${why}` : ''}${asleep.join('')}`;
 }
 
 /** `rein team quota <run>` without a change: each window's limit, share, level and steps, and the files it ignored. */
@@ -327,7 +345,8 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
   }
   out.info(t.options(quota.resume ?? DEFAULT_RESUME, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS));
   if (recorded && (recorded.resumes ?? 0) > 0) out.info(t.resumesLine(recorded.resumes!, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.resume ?? DEFAULT_RESUME));
-  if (recorded?.blocked) out.info(`  ${t.blockedWhy[recorded.blocked]}`);
+  const why = stillHeld(run, quota, ports.now().getTime());
+  if (why) out.info(`  ${why}`);
   for (const [name, entry] of notWokenNow(recorded)) out.info(t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleString(run.options.lang)));
   for (const { file, why } of meters.problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
   if (!meters.readings.some((r) => r.fiveHour || r.sevenDay)) out.info(t.noReadings);
