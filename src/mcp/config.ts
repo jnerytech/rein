@@ -200,6 +200,9 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
   const unsafeFiles = [...new Set([inputs.node, inputs.cli, git, claude, ...(tmux ? [tmux] : [])].map((file) => disk.realpath(file) ?? file))].filter(
     (file) => roots.some((root) => isUnder(root, file, posix)) || writableAt(file, inputs) !== undefined,
   );
+  // Where Claude Desktop keeps its settings, when rein knows it for this machine.
+  const onMac = platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json' : undefined;
+  const desktopFile = inputs.isWsl ? '%APPDATA%\\Claude\\claude_desktop_config.json' : onMac;
   const notes = (t: MenuTexts): string[] => {
     const say = t.mcpConfig;
     return [
@@ -210,7 +213,7 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
       ...unsafeFiles.map((file) => say.unsafeFile(plain(file))),
       // Last but the paste: the one a person has to see.
       ...(inputs.only.length ? [] : [say.seesAll]),
-      client === 'claude-code' ? say.pasteCode : say.pasteDesktop(inputs.isWsl ? '%APPDATA%\\Claude\\claude_desktop_config.json' : platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json' : undefined),
+      client === 'claude-code' ? say.pasteCode : say.pasteDesktop(desktopFile),
     ];
   };
   return { text, notes };

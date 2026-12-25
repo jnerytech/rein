@@ -494,7 +494,8 @@ interface Item {
 
 /** How to say a file could not be read as context. */
 function unusableWhy(entry: Entry): string {
-  return entry.kind === 'link' ? 'it is a link' : entry.kind === 'big' ? `it is over ${MAX_BYTES / 1024} KB` : 'it is not a regular file';
+  if (entry.kind === 'link') return 'it is a link';
+  return entry.kind === 'big' ? `it is over ${MAX_BYTES / 1024} KB` : 'it is not a regular file';
 }
 
 /**

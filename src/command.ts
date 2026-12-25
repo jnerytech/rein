@@ -244,7 +244,10 @@ function isJson(text: string): boolean {
 /** The same JSON with no backslash before a quote, which PowerShell 7 counts another way than Windows PowerShell. */
 function quoteSafeJson(arg: string): string {
   if (!isJson(arg)) return arg;
-  return arg.replaceAll(/\\(.)(?=("?))/g, (escape, char: string, quote: string) => (char === '"' ? '\\u0022' : char === '\\' && quote ? '\\u005c' : escape));
+  return arg.replaceAll(/\\(.)(?=("?))/g, (escape, char: string, quote: string) => {
+    if (char === '"') return '\\u0022';
+    return char === '\\' && quote ? '\\u005c' : escape;
+  });
 }
 
 /**
@@ -276,15 +279,13 @@ export function formatCommand(bin: string, args: string[], promptLabel?: string,
     ownQuotes ||= needsOwnQuotes(arg);
     return quote(arg);
   };
-  const shown = args.map((arg, i) =>
-    arg.startsWith(PROMPT_FILE_PREFIX) || (promptLabel && inline && args[i - 1] === '--append-system-prompt')
-      ? placeholder(promptLabel ?? 'system prompt')
-      : settingsLabel && args[i - 1] === '--settings'
-        ? placeholder(settingsLabel)
-        : args[i - 1] === '--settings'
-          ? literal(shownSettings(arg))
-          : literal(arg),
-  );
+  const shownArg = (arg: string, i: number) => {
+    const flag = args[i - 1];
+    if (arg.startsWith(PROMPT_FILE_PREFIX) || (promptLabel && inline && flag === '--append-system-prompt')) return placeholder(promptLabel ?? 'system prompt');
+    if (flag !== '--settings') return literal(arg);
+    return settingsLabel ? placeholder(settingsLabel) : literal(shownSettings(arg));
+  };
+  const shown = args.map(shownArg);
   const line = [quote(bin), ...shown].join(' ');
   if (shell === 'posix') return line;
   // A quoted name is only a string unless `&` calls it.

@@ -328,7 +328,10 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
   const claudeDir = options.claudeDir ?? claudeConfigDir(env);
   const configPath = options.configPath ?? claudeGlobalConfigPath(env);
   const alive = options.alive ?? isSessionAlive;
-  const stateOf = (data: SessionFile): string => (isProcessStopped(data.pid) ? 'stuck' : typeof data.status === 'string' ? data.status : 'running');
+  const stateOf = (data: SessionFile): string => {
+    if (isProcessStopped(data.pid)) return 'stuck';
+    return typeof data.status === 'string' ? data.status : 'running';
+  };
 
   return {
     liveSessions() {

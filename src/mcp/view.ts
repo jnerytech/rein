@@ -69,7 +69,10 @@ export interface TeamView extends TeamSummary {
 
 /** The statuses a session is shown with; `shell` is a session at its prompt, as the hub draws it. */
 const STATES = new Set(['busy', 'idle', 'waiting', 'error', 'stuck', 'running', 'starting', 'exited', 'stopped', 'removed']);
-const shownState = (state: unknown): string => (state === 'shell' ? 'idle' : typeof state === 'string' && STATES.has(state) ? state : 'unknown');
+function shownState(state: unknown): string {
+  if (state === 'shell') return 'idle';
+  return typeof state === 'string' && STATES.has(state) ? state : 'unknown';
+}
 
 /** Said with each answer, for the states in it: an agent does not know by the word that a `waiting` session is often the user's turn. */
 const STATE_MEANINGS: Readonly<Record<string, string>> = {
@@ -87,12 +90,18 @@ const STATE_MEANINGS: Readonly<Record<string, string>> = {
   unknown: 'rein cannot tell.',
 };
 
+/** The milliseconds of a time as a file holds it: a number, or a date as text. */
+function millis(value: unknown): number {
+  if (typeof value === 'string') return Date.parse(value);
+  return typeof value === 'number' ? value : Number.NaN;
+}
+
 /**
  * A time as ISO 8601 with the offset of this machine's zone, which is the user's: an agent repeats a time as it reads it,
  * and the user does not count in UTC.
  */
 function localTime(value: unknown): string | undefined {
-  const time = typeof value === 'string' ? Date.parse(value) : typeof value === 'number' ? value : Number.NaN;
+  const time = millis(value);
   const offset = -new Date(time).getTimezoneOffset();
   // The time on the local clock, written by the one formatter that keeps to it: the UTC one, of a moved time.
   const clock = new Date(time + offset * 60_000);
@@ -145,7 +154,8 @@ function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: u
   const pick = (seen: string | undefined, kept: string | undefined) => (isFresh ? (seen ?? kept) : (kept ?? seen));
   // A model in no known form is left out: it may be an address, a path or an account number. When that is what the hub saw
   // lately, the record's would name another model than the one that runs.
-  const model = isFresh && figures?.modelHidden ? undefined : pick(figures?.model, typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined);
+  const tunedModel = typeof tuning.model === 'string' && MODEL_NAME.test(tuning.model) ? tuning.model : undefined;
+  const model = isFresh && figures?.modelHidden ? undefined : pick(figures?.model, tunedModel);
   const effort = pick(figures?.effort, recorded(tuning.effort, EFFORT_NAME));
   const branch = pick(figures?.branch, recorded('worktree' in session ? session.worktree?.branch : undefined, BRANCH_NAME));
   // Since when the hub saw this state: not said of another one.
@@ -192,12 +202,19 @@ function programView(run: TeamRun, member: RunMember, ports: TeamPorts): Session
   };
 }
 
+/** Why the figures of an answer are missing or old, when they are. */
+function figuresNote(status: HubStatus | 'none' | 'bad', isFresh: boolean): string | undefined {
+  if (status === 'none') return NO_FIGURES;
+  if (status === 'bad') return BAD_FIGURES;
+  return isFresh ? undefined : OLD_FIGURES;
+}
+
 export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveStates = ports.claude.liveStates()): TeamView {
   const status = hubStatus(run, ports);
   const read = typeof status === 'object' ? status : undefined;
   const at = read ? localTime(read.at) : undefined;
   const isFresh = read !== undefined && ports.now().getTime() - read.at <= STALE_MS;
-  const note = status === 'none' ? NO_FIGURES : status === 'bad' ? BAD_FIGURES : isFresh ? undefined : OLD_FIGURES;
+  const note = figuresNote(status, isFresh);
   const figuresOf = (name: unknown) => read?.sessions.find((one) => one.name === name);
   const lead = run.lead;
   const memberStateOf = (member: RunMember): string => (member.removedAt ? 'removed' : shownState(attempt(() => memberState(member, ports, live), 'unknown')));
@@ -211,12 +228,15 @@ export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveSta
   ];
   const quota = quotaOf(run) ? (cleanState(run.quotaState)?.level ?? 'ok') : undefined;
   const { newer, older } = run as ReadRun;
+  // A record written by another version of rein says so.
+  const olderNote = older ? OLDER_NOTE : undefined;
+  const recordNote = newer ? NEWER_NOTE : olderNote;
   return {
     ...teamSummary(run, ports, live),
     ...(quota ? { quota } : {}),
     figures: { ...(at ? { at } : {}), ...(note ? { note } : {}) },
     sessions,
     stateMeanings: Object.fromEntries(sessions.map((session) => [session.state, STATE_MEANINGS[session.state]!])),
-    ...(newer ? { note: NEWER_NOTE } : older ? { note: OLDER_NOTE } : {}),
+    ...(recordNote ? { note: recordNote } : {}),
   };
 }

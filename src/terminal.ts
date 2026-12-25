@@ -80,7 +80,8 @@ function fitBlock(block: readonly string[], width: number): string[] {
       ...wrapWords(rest.map((line) => line.trim()).join(' '), width, column, column),
     ];
   }
-  const hanging = head.startsWith('rein: ') ? '      ' : lead + (lead.length < 6 ? '  ' : '');
+  const deeper = lead + (lead.length < 6 ? '  ' : '');
+  const hanging = head.startsWith('rein: ') ? '      ' : deeper;
   return wrapWords([head.trim(), ...rest.map((line) => line.trim())].join(' '), width, hanging, lead);
 }
 

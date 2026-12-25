@@ -55,7 +55,8 @@ function words(text: string): string[] {
 /** The file that `name` starts: a full path, or a name looked up in PATH. Never one of the current folder. */
 function findProgram(name: string, env: NodeJS.ProcessEnv, isFile: (path: string) => boolean): string | undefined {
   // '' stands for no folder: `name` is a full path already.
-  const folders = /[\\/:]/.test(name) ? (isFull(name) ? [''] : []) : pathFolders(env);
+  const asGiven = isFull(name) ? [''] : [];
+  const folders = /[\\/:]/.test(name) ? asGiven : pathFolders(env);
   const extensions = EXTENSIONS.includes(win32.extname(name).toLowerCase()) ? [''] : EXTENSIONS;
   for (const folder of folders) {
     for (const extension of extensions) {
