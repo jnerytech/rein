@@ -101,7 +101,7 @@ export function parseContextNew(args: string[], personas: ReadonlySet<string>): 
   }
   const flags = rest.filter((arg) => arg.startsWith('-'));
   const given = rest.filter((arg) => !arg.startsWith('-'));
-  const layers = flags.map((flag) => (flag === '--repo' ? 'repo' : flag === '--project' ? 'project' : flag === '--global' ? 'global' : undefined));
+  const layers = flags.map((flag) => LAYER_FLAGS.get(flag));
   if (flags.length > 1 || layers.includes(undefined)) {
     throw new UsageError(USAGE);
   }
@@ -111,6 +111,11 @@ export function parseContextNew(args: string[], personas: ReadonlySet<string>): 
   return { names, ...(layers[0] ? { layer: layers[0] } : {}), ...(permission ? { permission } : {}) };
 }
 
+const LAYER_FLAGS: ReadonlyMap<string, ContextLayer> = new Map([
+  ['--repo', 'repo'],
+  ['--project', 'project'],
+  ['--global', 'global'],
+]);
 const USAGE = 'Usage: rein context new [<all|persona>...] [--repo|--project|--global] [--mode <mode>|--safe]';
 
 
@@ -141,18 +146,21 @@ export function maintainerOffer(cwd: string, catalog: PersonaCatalog, permission
   if (stat && !stat.isFile()) return undefined;
   if (stat) return { path, mode: 'update' };
   const source = catalog.get('maintainer')?.variants.get(DEFAULT_LANG)?.source;
-  const elsewhere = source === 'user' ? 'user' : source === 'built-in' ? 'built-in' : undefined;
+  const elsewhere = source === 'user' || source === 'built-in' ? source : undefined;
   return { path, mode: 'create', ...(elsewhere ? { elsewhere } : {}) };
+}
+
+/** What the creator is told of the maintainer's file: what to do with one that is there, or what the new one would replace. */
+function offerState(offer: MaintainerOffer): string {
+  if (offer.mode === 'update') return 'it exists: read it first, show what would change, and write only after approval';
+  const replaced = offer.elsewhere ? `; a ${offer.elsewhere} persona named maintainer exists, and the project's would replace it here: say so in the question` : '';
+  return `it does not exist yet${replaced}`;
 }
 
 /** The lines of the first message about the maintainer suggestion. Nothing the user typed is in them. */
 export function maintainerLines(offer: MaintainerOffer): string[] {
-  const state =
-    offer.mode === 'update'
-      ? 'it exists: read it first, show what would change, and write only after approval'
-      : `it does not exist yet${offer.elsewhere ? `; a ${offer.elsewhere} persona named maintainer exists, and the project's would replace it here: say so in the question` : ''}`;
   return [
-    `Maintainer suggestion: at the end, once what you were asked to write is written, you may suggest a maintainer persona for this project. The only path you may write for it is ${offer.path} (${state}).`,
+    `Maintainer suggestion: at the end, once what you were asked to write is written, you may suggest a maintainer persona for this project. The only path you may write for it is ${offer.path} (${offerState(offer)}).`,
   ];
 }
 

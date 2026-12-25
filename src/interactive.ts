@@ -325,11 +325,12 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
   const changeWorktrees = async (): Promise<void> => {
     const { choice, source, copyIgnored } = worktreesChoice(cwd);
     const own = source === 'project' ? choice : undefined;
+    const kept = own === 'repo' ? 'repo' : 'folder';
     const where = await askStep(
       select<'default' | 'repo' | 'folder'>({
         message: t.settings.worktreesAsk,
         options: (['default', 'repo', 'folder'] as const).map((value) => ({ value, label: t.settings.worktreesOptions[value] })),
-        initialValue: own === undefined ? 'default' : own === 'repo' ? 'repo' : 'folder',
+        initialValue: own === undefined ? 'default' : kept,
       }),
       t,
     );
@@ -358,12 +359,13 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
     const specs = specsTracked(state.root);
     const board = readBoardMode(state.root).mode;
     wordKeyHints(t, true);
+    const ignoreLabels = state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther;
     const picked: Item | typeof BACK = await askStep(
       select<Item>({
         message: t.settings.message,
         options: [
           { value: 'files', label: t.settings.filesState(t.settings.modes[state.mode]) },
-          { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : state.otherRule === undefined ? t.settings.ignoreState : t.settings.ignoreOther)[state.ignore] },
+          { value: 'ignore', label: (state.otherLocal ? t.settings.ignoreLocal : ignoreLabels)[state.ignore] },
           { value: 'specs', label: t.settings.specsState(specs) },
           { value: 'board', label: t.settings.boardState[board] },
           ...(process.platform === 'win32'

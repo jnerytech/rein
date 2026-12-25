@@ -485,7 +485,8 @@ export function personaList(
   let columns = build(true);
   // The cost columns go when they leave the description too little room.
   if (width !== undefined && width - prefix(columns) < 40) columns = build(false);
-  const room = width === undefined ? Infinity : width < 70 ? 0 : width - prefix(columns);
+  const roomBeside = (terminal: number) => (terminal < 70 ? 0 : terminal - prefix(columns));
+  const room = width === undefined ? Infinity : roomBeside(width);
   const line = (name: string, langs: string, cells: readonly string[], warn: string, mark: string, description: string): string => {
     const table = columns.map((column, i) => `${cells[i]!.padEnd(column.width)}  `).join('');
     const cut = room >= 12 ? truncate(description, room) : '';
