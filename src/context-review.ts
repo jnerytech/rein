@@ -144,7 +144,7 @@ interface Pending {
 const MANIFEST = 'pending.json';
 /** The manifest names up to 300 files, so it may pass the size of a context file. */
 const MANIFEST_MAX = 512 * 1024;
-const ENTRY_KINDS: readonly string[] = ['file', 'link', 'big', 'other'];
+const ENTRY_KINDS: ReadonlySet<string> = new Set(['file', 'link', 'big', 'other']);
 
 /** What tells two states of a path apart, without keeping the text. */
 function signature(entry: Entry): string {
@@ -656,7 +656,7 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
     typeof file.path === 'string' &&
     file.path === normalize(file.path) &&
     dirs.some((d) => isBelow(d, file.path)) &&
-    ENTRY_KINDS.includes(file.type) &&
+    ENTRY_KINDS.has(file.type) &&
     typeof file.sig === 'string' &&
     (file.copy === undefined || (file.type === 'file' && typeof file.copy === 'string' && /^f\d+\.md$/.test(file.copy)));
   if (!Array.isArray(manifest.files) || !manifest.files.every(validFile) || (manifest.git !== undefined && !(Array.isArray(manifest.git) && manifest.git.every((line) => typeof line === 'string')))) throw new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);

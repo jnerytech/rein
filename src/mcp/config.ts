@@ -16,7 +16,7 @@ import { listRuns, stateDir } from '../team/registry.js';
 
 /** The only variables printed besides `PATH`: never any other, so no key can end up in the client's file. */
 export const PRINTED_VARIABLES = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR', 'REIN_CLAUDE_BIN', 'REIN_LANG', 'REIN_AUTOCOMPACT', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW'] as const;
-const FOLDER_VARIABLES: readonly string[] = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR'];
+const FOLDER_VARIABLES: ReadonlySet<string> = new Set(['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'TMUX_TMPDIR']);
 /** The group Homebrew gives its folders on macOS. */
 const MACOS_ADMIN_GID = 80;
 
@@ -139,7 +139,7 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
   if (inputs.cli.split('/').includes('_npx')) return { refusal: (t) => t.mcpConfig.npxCache };
 
   const variables = PRINTED_VARIABLES.flatMap((name) => (env[name] ? [[name, env[name]!] as const] : []));
-  const notFull = variables.find(([name, value]) => FOLDER_VARIABLES.includes(name) && !posix.isAbsolute(value));
+  const notFull = variables.find(([name, value]) => FOLDER_VARIABLES.has(name) && !posix.isAbsolute(value));
   if (notFull) return { refusal: (t) => t.mcpConfig.notFullPath(notFull[0]) };
 
   const roots = projectRoots(inputs);
