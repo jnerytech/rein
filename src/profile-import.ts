@@ -184,7 +184,7 @@ export function wholeProfile(values: ProfileValues): ProfileFields {
 export function sameOrigin(oldUrl: string | undefined, newUrl: string | undefined): boolean {
   const a = oldUrl ? originOf(oldUrl) : undefined;
   const b = newUrl ? originOf(newUrl) : undefined;
-  return a !== undefined && b !== undefined && a.text === b.text;
+  return a !== undefined && a.text === b?.text;
 }
 
 export type CleanupResult = 'deleted' | 'trimmed' | 'changed' | 'gone';
