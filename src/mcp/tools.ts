@@ -193,7 +193,8 @@ function readPersona(args: Record<string, unknown>, context: ToolContext): objec
   if (typeof found === 'string') throw new ToolError(found);
   const { ending, text: persona, ...about } = found;
   // Said in the text, which is all a prompt gives. Only a persona of the user's is long enough.
-  const file = `${about.language === INVALID_NAME ? '' : `${about.language}/`}${about.name}.md`;
+  const folder = about.language === INVALID_NAME ? '' : `${about.language}/`;
+  const file = `${folder}${about.name}.md`;
   const note = `[rein cut this persona here: it is longer than one answer holds. To read the rest, open \`${file}\` in your rein personas folder.]`;
   return fitText(persona, (text) => ({ ...about, text: [text, text === persona ? '' : note, ending].filter(Boolean).join('\n\n') }));
 }
@@ -267,7 +268,8 @@ function placeOf(err: unknown): string {
 export function callTool(name: string, args: Record<string, unknown>, context: ToolContext): ToolAnswer {
   const fail = (code: ErrorCode, place?: string): ToolAnswer => {
     const tool = TOOLS.some((one) => one.name === name) ? name : 'unknown tool';
-    process.stderr.write(`rein mcp: ${tool}: ${code}${place ? ` (${place})` : ''}\n`);
+    const at = place ? ` (${place})` : '';
+    process.stderr.write(`rein mcp: ${tool}: ${code}${at}\n`);
     return { error: { code, message: ERRORS[code] } };
   };
   const tool = TOOLS.find((one) => one.name === name);
