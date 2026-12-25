@@ -244,8 +244,8 @@ describe('the repository\'s context through symbolic links', () => {
     return { root, env, key, link };
   };
 
-  it.for(['file', 'en', 'personas', 'rein'] as const)('skips a file whose %s is a link, naming it', (via, test) => {
-    test.skip(via === 'file' && !FILE_LINKS, 'this machine cannot link a file');
+  it.for(['file', 'en', 'personas', 'rein'] as const)('skips a file whose %s is a link, naming it', (via, { skip }) => {
+    skip(via === 'file' && !FILE_LINKS, 'this machine cannot link a file');
     const { root, env, key, link } = linked(via);
     const context = loadContext(root, key, 'developer', env);
     expect(context.files).toEqual([]);
@@ -285,8 +285,8 @@ describe('the repository\'s context through symbolic links', () => {
       return { root, env, key };
     };
 
-    it.for(['file', 'en', 'personas'] as const)('refuses a file whose %s is a link, and never reads it', (via, test) => {
-      test.skip(via === 'file' && !FILE_LINKS, 'this machine cannot link a file');
+    it.for(['file', 'en', 'personas'] as const)('refuses a file whose %s is a link, and never reads it', (via, { skip }) => {
+      skip(via === 'file' && !FILE_LINKS, 'this machine cannot link a file');
       const { root, env, key } = wired(via);
       const context = loadContext(root, key, 'developer', env);
       expect(context.files).toEqual([]);
