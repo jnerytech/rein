@@ -8,7 +8,7 @@ import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot } from '../locations.js';
 import { notesProblem } from '../notes.js';
-import { notesFolder, specsTracked } from '../project.js';
+import { lookupProject, notesFolder, specsTracked } from '../project.js';
 import { contextInUse, pendingSetup } from '../context-command.js';
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
@@ -184,7 +184,8 @@ export function teamNotes(
   hook: string = fileURLToPath(new URL('../hooks/notes-index.js', import.meta.url)),
 ): { folder?: string; settings: object } {
   const folder = notesFolder(run, ports.env);
-  const hooks = { SessionStart: [{ hooks: [scriptHook([hook, folder], { node, platform: ports.platform })] }] };
+  const { key } = lookupProject(run.cwd, ports.env);
+  const hooks = { SessionStart: [{ hooks: [scriptHook([hook, folder, 'team', key], { node, platform: ports.platform })] }] };
   if (notesProblem(folder)) return { settings: { hooks } };
   const rule = `${absoluteRulePath(folder)}/**`;
   return { folder, settings: { hooks, permissions: { allow: [`Read(${rule})`], deny: [`Edit(${rule})`] } } };

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { prepare, runSession } from '../src/launch.js';
 import { noteText } from '../src/notes.js';
+import { lookupProject } from '../src/project.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { suggestSessionName } from '../src/session-name.js';
 import { folderMark, maySoloNoteBe, notedNames, soloNoteName, soloSession } from '../src/solo-notes.js';
@@ -45,7 +46,7 @@ describe('a single session with a persona', () => {
     });
     const settings = soloSession('architect', 'en', p.web, '/rein/notes-index.js')!.solo as { hooks: { SessionStart: { hooks: { command: string; args?: string[] }[] }[] } };
     const [hook] = settings.hooks.SessionStart[0]!.hooks;
-    expect([hook!.command, ...(hook!.args ?? [])].join(' ')).toContain(`${folder} solo`);
+    expect([hook!.command, ...(hook!.args ?? [])].join(' ')).toContain(`${folder} solo ${lookupProject(p.web).key}`);
     // A folder rein would not read: the hook says why, and nothing may be read with no question.
     const { appendix } = soloSession('architect', 'en', p.web)!;
     expect(appendix).toContain(`keep notes in ${folder}, with their index in ${join(folder, 'MEMORY.md')}`);

@@ -7,7 +7,9 @@ import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, onDiskName
 import { copyNewFile, readRegular, writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
-import { listNotes, NOTES_INDEX, notesProblem, writeIndex } from './notes.js';
+import { thisMachine } from './memory/checks.js';
+import { unfitFacts } from './memory/facts.js';
+import { FACT_INDEX, listNotes, NOTES_INDEX, notesProblem, writeIndex } from './notes.js';
 import { printErr, shortPath, terminalWidth } from './terminal.js';
 import {
   assertReinPath,
@@ -31,7 +33,7 @@ import {
   unignoreSpecs,
   specsIgnoreRule,
   trackedSpecs,
-  trackedNotes,
+  trackedMemory,
   trackedResearch,
   trackedReinFiles,
   REIN_DIR,
@@ -737,13 +739,15 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     const kept = join(projectKeyDir(key, env), folder);
     const [source, target] = mode === 'repo' ? [kept, inRepo] : [inRepo, kept];
     // Specs the repository committed, and this machine did not choose to track, are not rein's to take out; nor any note or report it committed.
-    const tracked = folder === 'memory' ? trackedNotes : folder === 'research' ? trackedResearch : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
+    const tracked = folder === 'memory' ? trackedMemory : folder === 'research' ? trackedResearch : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
     const theirs = tracked && source === inRepo ? new Set(tracked(root).map(comparable)) : undefined;
-    // The notes' index is written again where they go: both places may have one.
+    // The notes' index is written again where they go: both places may have one. So may both have the facts' index and
+    // git's attributes, and then those where the files go stay.
+    const notMoved = (file: string): boolean => folder === 'memory' && (file === NOTES_INDEX || ((file === FACT_INDEX || file === '.gitattributes') && existsSync(join(target, file))));
     const files = theirs?.has(comparable(`${REIN_DIR}/${folder}`))
       ? []
       : filesBelow(source, '', t).filter(
-          (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(comparable(`${REIN_DIR}/${folder}/${file}`)),
+          (file) => file !== '.gitignore' && !notMoved(file) && !theirs?.has(comparable(`${REIN_DIR}/${folder}/${file}`)),
         );
     // The caller's own team was told where its specs, board, notes and reports are; an archive is read by nobody.
     if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);
@@ -901,8 +905,12 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = fals
   const ours = ignoreFileOf(root) === 'rein';
   if (ours) unlinkSync(join(root, file));
   // Another rule (the user's own .gitignore, a global one) can ignore .rein/ still: say so, not "tracks".
-  if (ignoreState(root) === 'tracked') lines.push(ours ? t.deletedIgnore(file) : t.tracksNow);
-  else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
+  if (ignoreState(root) === 'tracked') {
+    lines.push(ours ? t.deletedIgnore(file) : t.tracksNow);
+    // A fact accepted while git saw none of it may hold what only this machine should.
+    const unfit = unfitFacts(join(reinDir, 'memory'), thisMachine(root));
+    if (unfit.length) lines.push(t.unfitFacts, ...unfit.map((name) => `  ${REIN_DIR}/memory/${name}`));
+  } else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
   return lines;
 }
 

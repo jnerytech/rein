@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { safeRead } from '../fs-util.js';
 import { keyLine, summary } from '../notes.js';
-import type { FactFile } from './accepted.js';
+import type { FactFile } from './facts.js';
 import { OUTCOMES, type Decision } from './apply.js';
 import { committedCheck, personalLine, type Checked, type Personal } from './checks.js';
 

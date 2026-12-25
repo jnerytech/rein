@@ -7,7 +7,8 @@ import { chmodSync, lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import { NOTE_NAME } from '../notes.js';
-import { ARCHIVE, factHash, FACTS, recordAccepted, reviewDir, writeFactIndex } from './accepted.js';
+import { factHash, recordAccepted, reviewDir } from './accepted.js';
+import { ARCHIVE, FACTS, writeFactIndex } from './facts.js';
 import { factFolder, type Change, type Plan } from './apply.js';
 import type { Personal } from './checks.js';
 

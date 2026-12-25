@@ -6,20 +6,21 @@ import { join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
 import { factRoot, listFacts, NOTES_PROBLEMS, notesProblem, UNSOURCED } from '../notes.js';
 import { lookupProject, notesFolder } from '../project.js';
-import { FACTS, factsOf, filesOfFacts } from './accepted.js';
+import { factsOf } from './accepted.js';
+import { FACTS, filesOfFacts } from './facts.js';
 import { countUndone, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
 import type { Reviewer } from './review.js';
 import { listReviews, undoReview } from './undo.js';
 
-const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] | undo [<review>]]';
+const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>]]';
 
 /** What a review needs from who runs the command: the lock, and the account and profile to ask as. */
 export interface ReviewPorts {
   lock: ReviewOptions['lock'];
   /** `close` stops what was started for the call, such as a profile's translator. */
-  reviewer: () => Promise<{ reviewer: Reviewer; close?: () => Promise<void> }>;
+  reviewer: (profile: { name?: string; noEnv?: boolean }) => Promise<{ reviewer: Reviewer; close?: () => Promise<void> }>;
   /** A yes to a line with something personal; undefined with nobody to ask. */
   ask?: (question: string) => boolean;
 }
@@ -76,7 +77,11 @@ function undo(named: string | undefined, { cwd, env }: Context): string {
 async function review(flags: readonly string[], context: Context, ports: ReviewPorts): Promise<string> {
   const { cwd, env, now } = context;
   const everywhere = flags.includes('--all-projects');
-  const rest = flags.filter((flag) => flag !== '--all-projects');
+  const noEnv = flags.includes('--no-env');
+  const at = flags.indexOf('--profile');
+  const name = at < 0 ? undefined : flags[at + 1];
+  if (at >= 0 && (!name || name.startsWith('-'))) throw new UsageError(USAGE);
+  const rest = flags.filter((flag, i) => flag !== '--all-projects' && flag !== '--no-env' && (at < 0 || (i !== at && i !== at + 1)));
   const [flag, ...extra] = rest;
   if (extra.length || (flag !== undefined && !['--auto', '--off', '--on'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw new UsageError(USAGE);
   if (flag === '--off' || flag === '--on') {
@@ -92,7 +97,7 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
       lock: ports.lock,
       // Started only when there is something to send, after the run has said that it is due.
       reviewer: async () => {
-        const started = await ports.reviewer();
+        const started = await ports.reviewer({ ...(name ? { name } : {}), ...(noEnv ? { noEnv } : {}) });
         close = started.close;
         return started.reviewer;
       },

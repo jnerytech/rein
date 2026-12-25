@@ -21,6 +21,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { withSoloHub } from './solo-hub.js';
+import type { ReviewAccount } from './memory/background.js';
 import { startMemory } from './memory/start.js';
 import { notedNames } from './solo-notes.js';
 import { writeFileAtomic } from './fs-util.js';
@@ -205,11 +206,12 @@ export async function openSessionProject(
   tty: boolean = Boolean(process.stdin.isTTY && process.stdout.isTTY),
   answer?: (message: string) => Promise<boolean>,
   passthrough: string[] = [],
+  account?: ReviewAccount,
 ): Promise<void> {
   const texts = textsFor(lang);
   const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
   await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
-  if (await startMemory(cwd, env, texts.memory, passthrough)) throw new MenuCancelled();
+  if (await startMemory(cwd, env, texts.memory, passthrough, undefined, account)) throw new MenuCancelled();
 }
 
 /** How many saved sessions of the persona the Session step offers to resume. */

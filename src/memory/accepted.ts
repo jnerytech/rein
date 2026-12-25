@@ -4,43 +4,18 @@
  * A fact that came with git, or was put in the folder by hand, waits for that yes.
  */
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { removeFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
-import { factRoot, keyLine, MAX_LOADED, noteBody, NOTE_NAME, notesProblem, oneLine, parsedNote, summary, type Note } from '../notes.js';
+import { safeRead, writeJsonAtomic } from '../fs-util.js';
+import { factRoot, keyLine, MAX_LOADED, notesProblem, oneLine, summary } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
-import { personalLine, thisMachine, toCheck, type Personal } from './checks.js';
-
-export const FACTS = 'facts';
-export const ARCHIVE = 'archive';
-/** A note that is edited by hand may be longer than rein writes one. */
-const MAX_FILE_BYTES = 64 * 1024;
+import { thisMachine, toCheck } from './checks.js';
+import { FACTS, filesOfFacts, writeFactIndex, type FactFile } from './facts.js';
 
 /** rein's private folder of a project's memory: what was accepted, the copies of each review and when one ran. */
 export const reviewDir = (key: string, env: NodeJS.ProcessEnv = process.env): string => join(projectKeyDir(key, env), 'review');
 
 /** The hash of a fact's whole file, front matter included, the same however git wrote its line ends here. */
 export const factHash = (text: string): string => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
-
-export interface FactFile {
-  name: string;
-  text: string;
-  body: string;
-  note: Note;
-}
-
-/** The plain files of `dir` whose name is a fact's; none when it is not a plain folder. A link is never read. */
-export function filesOfFacts(dir: string): FactFile[] {
-  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return [];
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((entry) => {
-      const name = entry.name.slice(0, -3);
-      if (!entry.isFile() || !entry.name.endsWith('.md') || !NOTE_NAME.test(name) || name.includes('_')) return [];
-      const read = safeRead(join(dir, entry.name), MAX_FILE_BYTES);
-      return 'text' in read ? [{ name, text: read.text, body: noteBody(read.text), note: parsedNote(name, read.text) }] : [];
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
 
 const acceptedFile = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'accepted.json');
 
@@ -64,22 +39,6 @@ export function recordAccepted(key: string, changed: ReadonlyMap<string, string 
     else all.set(name, hash);
   }
   writeJsonAtomic(acceptedFile(key, env), Object.fromEntries(all));
-}
-
-/** The name of the index git sees, beside `facts/`. */
-export const FACT_INDEX = 'INDEX.md';
-
-/**
- * Writes `INDEX.md` again from the facts' own files, or removes it when none is left to list. It is the file for who has no
- * rein, so it lists every fact that holds no key and nothing personal rein knows of, accepted here or not.
- */
-export function writeFactIndex(folder: string, who: Personal): void {
-  const index = join(folder, FACT_INDEX);
-  const lines = filesOfFacts(join(folder, FACTS))
-    .filter((fact) => keyLine(fact.text) === undefined && !personalLine(fact.text, who))
-    .map((fact) => `- [${fact.name}](${FACTS}/${fact.name}.md) — ${summary(fact.note)}`);
-  if (lines.length) writeFileAtomic(index, `# Facts\n\n${lines.join('\n')}\n`);
-  else if (lstatSync(index, { throwIfNoEntry: false })) removeFile(index);
 }
 
 /** Why a fact does not load: it waits for a yes, or it holds a key, which no yes changes. */

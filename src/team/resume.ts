@@ -18,6 +18,7 @@ import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, type RunM
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
+import { teamReview } from './review.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
@@ -330,6 +331,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   }
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
   if (run.options.worktrees) sweepRun(run.run, ports);
+  // Before the lead takes this terminal.
+  teamReview(run, ports);
   const result = runPlan(plan, ports);
   for (const { name, why } of result.unentered) out.warn(`rein: ${name}: ${why}`);
   if (result.stopped) {

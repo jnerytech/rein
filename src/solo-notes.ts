@@ -67,7 +67,7 @@ export function soloSession(
 ): { solo: object; appendix?: string } | undefined {
   if (!persona || !isProject(cwd)) return undefined;
   const folder = projectPaths(cwd, process.env, () => {}).memory;
-  const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd, [SOLO_LANG_ENV]: lang }, hooks: { SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO])] }] } };
+  const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd, [SOLO_LANG_ENV]: lang }, hooks: { SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO, lookupProject(cwd).key])] }] } };
   if (notesProblem(folder)) return { solo: settings };
   const texts = persona === LEAD_PERSONA ? ['solo-notes'] : ['solo-notes', 'solo-notes-write'];
   const places: Record<string, string> = { FOLDER: folder, INDEX: join(folder, NOTES_INDEX) };

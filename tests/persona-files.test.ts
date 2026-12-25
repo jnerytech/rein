@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prepare } from '../src/launch.js';
 import type { LaunchOptions } from '../src/options.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
-import { lookupProject } from '../src/project.js';
+import { lookupProject, notesFolder } from '../src/project.js';
 import { teamFromPersonas } from '../src/team/definition.js';
 import { absoluteRulePath, personaSettings } from '../src/claude-settings.js';
 import { realPorts, type TeamPorts } from '../src/team/ports.js';
@@ -28,7 +28,7 @@ function sandbox() {
 }
 
 const denies = (args: string[]): string[] => (JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions?: { deny?: string[] } }).permissions?.deny ?? [];
-const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context|preferences)\/\*\*\)$/.test(rule));
+const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context|preferences|review|memory)\/\*\*\)$/.test(rule));
 
 /** What a session is refused of rein's config folder, for the project at `cwd`: the folders of `names`. */
 function inConfig(cwd: string, env: NodeJS.ProcessEnv, names: string[]): string[] {
@@ -37,9 +37,12 @@ function inConfig(cwd: string, env: NodeJS.ProcessEnv, names: string[]): string[
   return names.flatMap((name) => [join(config, name), join(config, 'projects', '*', name), join(config, 'projects', key, name)]);
 }
 
+/** The memory's folder rein reads for `cwd`, and the one of the checkout itself. */
+const memoryOf = (cwd: string, env: NodeJS.ProcessEnv): string[] => [...new Set([notesFolder({ cwd, options: {} }, env), join(cwd, '.rein', 'memory')])];
+
 /** What every session but the creator's is refused. The creator's is refused `preferencesOnly`. */
 function refused(cwd: string, env: NodeJS.ProcessEnv): string[] {
-  const folders = [join(cwd, '.rein', 'personas'), ...inConfig(cwd, env, ['personas', 'context', 'preferences'])];
+  const folders = [join(cwd, '.rein', 'personas'), ...inConfig(cwd, env, ['personas', 'context', 'preferences', 'review']), ...memoryOf(cwd, env)];
   return folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 }
 
@@ -91,15 +94,17 @@ describe('the persona and context files in a team', () => {
     startTeam(teamFromPersonas(['developer', 'persona-creator']), 'team', catalog, { cwd: t.cwd }, ports);
     const run = ports.runs.read('shop-team-01');
     const member = (persona: string) => memberArgs(run, run.members.find((m) => m.persona === persona)!, catalog, undefined, undefined, ports);
-    expect(personaRules(leadArgs(run, catalog, undefined, undefined, ports))).toEqual(refused(t.cwd, t.env));
-    expect(personaRules(member('developer'))).toEqual(refused(t.cwd, t.env));
-    expect(personaRules(member('persona-creator'))).toEqual(preferencesOnly(t.cwd, t.env));
+    // A team also has the deny rule of its own notes' folder (memory/deny.test.ts covers the memory).
+    const butMemory = (rules: string[]) => rules.filter((rule) => !rule.endsWith('/memory/**)'));
+    expect(butMemory(personaRules(leadArgs(run, catalog, undefined, undefined, ports)))).toEqual(butMemory(refused(t.cwd, t.env)));
+    expect(butMemory(personaRules(member('developer')))).toEqual(butMemory(refused(t.cwd, t.env)));
+    expect(butMemory(personaRules(member('persona-creator')))).toEqual(butMemory(preferencesOnly(t.cwd, t.env)));
   });
 });
 
 /** No session can give the user's yes, the creator's included (ADR 0026). */
 const preferencesOnly = (cwd: string, env: NodeJS.ProcessEnv): string[] =>
-  inConfig(cwd, env, ['preferences']).map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
+  [...inConfig(cwd, env, ['preferences', 'review']), ...memoryOf(cwd, env)].map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 
 describe('personaSettings', () => {
   it('writes a folder of Windows as Claude Code matches it, which it does whatever the letter case', () => {

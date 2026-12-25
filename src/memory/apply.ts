@@ -7,7 +7,8 @@ import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeFile, writeFileAtomic } from '../fs-util.js';
 import { keyLine, MAX_NOTE_BYTES, NOTE_NAME, noteText, oneLine, type Note } from '../notes.js';
-import { ARCHIVE, factHash, FACTS, recordAccepted, writeFactIndex, type FactFile } from './accepted.js';
+import { factHash, recordAccepted } from './accepted.js';
+import { ARCHIVE, FACTS, writeFactIndex, type FactFile } from './facts.js';
 import { personalLine, type Personal } from './checks.js';
 import { closeCandidate, freeName } from './inbox.js';
 

@@ -331,6 +331,7 @@ describe("an opencode member's settings and rules", () => {
       'shell gh',
       'shell gh *',
       'edit .rein/personas/*',
+      'edit .rein/memory/*',
       'external_directory *',
       'question *',
       'automation_* *',

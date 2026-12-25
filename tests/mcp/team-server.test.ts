@@ -219,9 +219,10 @@ describe('the server of the tools of a team', () => {
     expect([1, 2].map((id) => run.answer(id)!.result!.isError)).toEqual([undefined, undefined]);
     expect([3, 4, 5].map((id) => run.text(id))).toEqual(Array(3).fill('This tool does not take these arguments. (bad_argument)'));
     expect(run.said.join('\n')).not.toContain(w.base);
-    const folder = run.text(2).replace(/^Saved (.*)[\\/]tests\.md\..*$/s, '$1');
+    const folder = run.text(2).replace(/^Saved (.*)[\\/]inbox[\\/]tests\.md as a candidate.*$/s, '$1');
     expect(readFileSync(join(folder, `${RUN}_lead-01.md`), 'utf8')).toContain('</team-message-000000000000>');
-    expect(readFileSync(join(folder, 'MEMORY.md'), 'utf8')).toContain(`- [tests](tests.md) — the tests (source: the package file, by ${RUN}_lead-01; no check)\n`);
+    expect(readFileSync(join(folder, 'inbox', 'tests.md'), 'utf8')).toContain(`  author: ${RUN}_lead-01\n`);
+    expect(readFileSync(join(folder, 'MEMORY.md'), 'utf8')).not.toContain('tests.md');
   });
 
   it('knows the session that started it after `/clear` gave that one a new id', async () => {

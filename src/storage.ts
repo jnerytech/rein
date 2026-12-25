@@ -219,8 +219,17 @@ const RUNS_GITIGNORE = `${REIN_MARK}\n# Boards change all the time, so git never
 /** `.rein/specs/.gitignore`: ignored whatever the rest of `.rein/` does (ADR 0011, section 1). */
 const SPECS_GITIGNORE = `${REIN_MARK}\n# git does not see the specs.\n*\n`;
 
-/** `.rein/memory/.gitignore`: the team's notes stay on this machine (ADR 0023). */
-const MEMORY_GITIGNORE = `${REIN_MARK}\n# git does not see the team's notes.\n*\n`;
+/**
+ * `.rein/memory/.gitignore`: the notes of sessions and the candidates stay on this machine; git sees the reviewed facts
+ * where it sees `.rein/` at all (ADR 0026, section 1). `keepsOut` accepts this text alone of those that let a file in.
+ */
+const MEMORY_GITIGNORE =
+  `${REIN_MARK}\n# git sees the reviewed facts of this folder, where it sees .rein/ at all, and nothing else.\n` +
+  '*\n!.gitignore\n!.gitattributes\n!INDEX.md\n!facts/\n!facts/*.md\n!archive/\n!archive/*.md\n';
+/** Two reviews on two branches add lines to the index, and both are kept. */
+const MEMORY_GITATTRIBUTES = 'INDEX.md merge=union\n';
+/** What of `.rein/memory/` a repository may have committed: what the reviews keep, and the two files that say so. */
+const REVIEWED = /^\.rein\/memory\/(?:\.gitignore|\.gitattributes|INDEX\.md|(?:facts|archive)\/[a-z0-9][a-z0-9-]*\.md)$/;
 
 /** `.rein/research/.gitignore`: the researcher's reports stay on this machine (ADR 0011, section 2). */
 const RESEARCH_GITIGNORE = `${REIN_MARK}\n# git does not see the research reports.\n*\n`;
@@ -334,7 +343,10 @@ function trackedIn(root: string, name: 'memory' | 'research'): string[] {
   });
 }
 
-export const trackedNotes = (root: string): string[] => trackedIn(root, 'memory');
+/** All git tracks in the memory: what a move of the project's files leaves where it is. */
+export const trackedMemory = (root: string): string[] => trackedIn(root, 'memory');
+/** What git tracks there that is not a reviewed fact's: with any of it, rein neither reads nor writes notes (ADR 0026, section 5). */
+export const trackedNotes = (root: string): string[] => trackedMemory(root).filter((file) => !REVIEWED.test(file));
 export const trackedResearch = (root: string): string[] => trackedIn(root, 'research');
 
 /**
@@ -419,6 +431,7 @@ export function keepsOut(folder: string): boolean {
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT';
   }
+  if (basename(folder) === 'memory' && text.replace(/\r\n/g, '\n') === MEMORY_GITIGNORE) return true;
   const rules = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
   return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
 }
@@ -459,6 +472,21 @@ export function prepareSelfIgnored(root: string, folder: SelfIgnored): string {
   assertReinPath(root, folder, '.gitignore');
   const dir = join(root, REIN_DIR, folder);
   mkdirSync(dir, { recursive: true });
-  writeNew(join(dir, '.gitignore'), SELF_IGNORED[folder]);
+  const file = join(dir, '.gitignore');
+  // The one rein wrote before the reviews hid the facts: rein's own file is replaced, and no other.
+  if (!writeNew(file, SELF_IGNORED[folder]) && folder === 'memory' && isOlderOwn(file)) writeFileAtomic(file, MEMORY_GITIGNORE);
+  if (folder === 'memory') {
+    assertReinPath(root, folder, '.gitattributes');
+    writeNew(join(dir, '.gitattributes'), MEMORY_GITATTRIBUTES);
+  }
   return dir;
+}
+
+function isOlderOwn(file: string): boolean {
+  try {
+    const text = readRegular(file).toString('utf8');
+    return text.startsWith(`${REIN_MARK}\n`) && text.replace(/\r\n/g, '\n') !== MEMORY_GITIGNORE;
+  } catch {
+    return false;
+  }
 }

@@ -136,6 +136,24 @@ const en = {
     later: 'Not now: it waits. rein asks again in 14 days, or at once with `rein memory`.',
     full: (name: string, folder: string) => `The preference ${name} waits: the accepted ones are at their limit. Delete a file in ${folder} to make room.`,
     none: (accepted: number, folder: string) => `No preference waits. ${accepted} accepted, in ${folder}.`,
+    facts: {
+      waiting: (count: number) => `${count} ${count === 1 ? 'fact of this project waits' : 'facts of this project wait'} for your yes: run \`rein memory\` in a terminal.`,
+      line: ({ name, about, from, changed }: { name: string; about: string; from: string; changed: boolean }) => `  ${name}${changed ? ' (changed)' : ''}: ${about} [${from}]`,
+      committed: (who: string) => `committed by ${who}`,
+      edited: (who: string) => `changed on this machine since ${who} committed it`,
+      local: (who: string) => `not from git; the file says by ${who}`,
+      question: (lines: readonly string[], folder: string) =>
+        [
+          `rein: no session loads these facts of this project before your yes on this machine. Each is a file in ${folder}:`,
+          ...lines,
+          'Load them? y loads them; t loads them, and from now on what is new or changes too, only telling you; n does not. Enter or Esc leaves them waiting.',
+        ].join('\n'),
+      accepted: 'Accepted. Later sessions of this project load them.',
+      telling: 'Accepted. From now on a fact that is new or changes loads, and rein names it at the start.',
+      declined: 'Not accepted: no session loads them, and their files are as they were. rein asks again about one that changes, or with `rein memory`.',
+      later: 'Not now: they wait. rein asks again in 14 days, or at once with `rein memory`.',
+      loaded: (names: string) => `facts new or changed since your yes, loaded now: ${names}.`,
+    },
   },
   /** What `rein project store` and the settings screen say; one line each, `rein: ` first where the CLI shows it. */
   storage: {
@@ -215,6 +233,7 @@ const en = {
       `rein: git ignores .rein/ by a rule that is not rein's${rule ? ` (${rule})` : ''}; rein does not edit it, so there is nothing to turn on or off here.`,
     ignoredOnlyHere: (rule: string): string =>
       `rein: git ignores .rein/ by a rule that is only on this machine${rule ? ` (${rule})` : ''}, so another clone of this repository would track it.`,
+    unfitFacts: 'rein: these facts hold a key or something personal, so look at them before you commit:',
     stillTracked: 'rein: these files in .rein/ are tracked still, so git shows their changes:',
     untrack: 'rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.',
     teamsPersonasLeave: 'rein: .rein/teams and .rein/personas leave git too, since git ignores the whole .rein/.',
@@ -1304,6 +1323,24 @@ const ptBR: MenuTexts = {
     later: 'Agora não: ela espera. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
     full: (name: string, folder: string) => `A preferência ${name} continua esperando: as aceitas chegaram ao limite. Apague um arquivo em ${folder} para abrir espaço.`,
     none: (accepted: number, folder: string) => `Nenhuma preferência espera. ${accepted} aceita(s), em ${folder}.`,
+    facts: {
+      waiting: (count: number) => `${count} ${count === 1 ? 'fato deste projeto espera' : 'fatos deste projeto esperam'} o seu sim: rode \`rein memory\` num terminal.`,
+      line: ({ name, about, from, changed }: { name: string; about: string; from: string; changed: boolean }) => `  ${name}${changed ? ' (mudou)' : ''}: ${about} [${from}]`,
+      committed: (who: string) => `commit de ${who}`,
+      edited: (who: string) => `mudado nesta máquina depois do commit de ${who}`,
+      local: (who: string) => `não veio do git; o arquivo diz que é de ${who}`,
+      question: (lines: readonly string[], folder: string) =>
+        [
+          `rein: nenhuma sessão carrega estes fatos do projeto antes do seu sim nesta máquina. Cada um é um arquivo em ${folder}:`,
+          ...lines,
+          'Carregar? y carrega; t carrega, e daqui em diante também o que for novo ou mudar, só avisando; n não carrega. Enter ou Esc os deixa esperando.',
+        ].join('\n'),
+      accepted: 'Aceitos. As próximas sessões deste projeto os carregam.',
+      telling: 'Aceitos. Daqui em diante um fato novo ou que mudar carrega, e o rein diz o nome no início.',
+      declined: 'Não aceitos: nenhuma sessão os carrega, e os arquivos ficam como estavam. O rein pergunta de novo sobre o que mudar, ou com `rein memory`.',
+      later: 'Agora não: eles esperam. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
+      loaded: (names: string) => `fatos novos ou mudados desde o seu sim, carregados agora: ${names}.`,
+    },
   },
   storage: {
     where: { external: 'fora do repositório', repo: 'no repositório (.rein/)' },
@@ -1377,6 +1414,7 @@ const ptBR: MenuTexts = {
       `rein: o git ignora o .rein/ por uma regra que não é do rein${rule ? ` (${rule})` : ''}; o rein não mexe nela, então não há o que ligar ou desligar aqui.`,
     ignoredOnlyHere: (rule: string): string =>
       `rein: o git ignora o .rein/ por uma regra que existe só nesta máquina${rule ? ` (${rule})` : ''}, então outro clone deste repositório o rastrearia.`,
+    unfitFacts: 'rein: estes fatos têm uma chave ou um dado pessoal; olhe cada um antes de fazer commit:',
     stillTracked: 'rein: estes arquivos do .rein/ ainda são rastreados, então o git mostra as mudanças deles:',
     untrack: 'rein: rode `git rm -r --cached .rein` e faça commit para parar de rastreá-los. O rein não roda isso por você.',
     teamsPersonasLeave: 'rein: .rein/teams e .rein/personas também saem do git, pois o git ignora todo o .rein/.',
