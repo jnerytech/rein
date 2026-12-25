@@ -84,10 +84,12 @@ Sem nenhum modelo, o rein marca uma nota como **to check** (para conferir) quand
 
 - o texto da conferência não está no arquivo como o último commit o tem;
 - um commit feito depois que a nota foi escrita mudou um dos `paths` dela;
-- ela tem mais de 90 dias (um aprendizado) ou 180 dias (uma referência). Uma decisão não tem limite de idade.
+- ela tem mais de 90 dias (um aprendizado) ou 180 dias (uma referência). Uma decisão não tem limite de idade;
+- o git não conseguiu responder: `rein could not check it` (o rein não conseguiu conferir).
 
 O rein lê o arquivo como o git o tem no commit, nunca do disco: nem um link, nem uma mudança sem commit, nem um arquivo
-cujo nome diz que ele pode guardar um segredo. Uma conferência que passa prova que o texto está lá, não que a nota é
+cujo nome diz que ele pode guardar um segredo. Ele não busca nada num servidor: num clone parcial, a conferência de um
+arquivo que não está ali não é feita. Uma conferência que passa prova que o texto está lá, não que a nota é
 verdadeira. Para tirar a marca, olhe de novo e escreva a nota outra vez.
 
 O índice mostra a origem e o autor de cada assunto, e diz quando uma nota não tem conferência. O que uma sessão carrega

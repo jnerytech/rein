@@ -84,10 +84,12 @@ With no model, rein marks a note **to check** when:
 
 - the text of its check is not in the file as the last commit has it;
 - a commit made after the note was written changed one of its `paths`;
-- it is older than 90 days (a learning) or 180 days (a reference). A decision has no age limit.
+- it is older than 90 days (a learning) or 180 days (a reference). A decision has no age limit;
+- git could not answer: `rein could not check it`.
 
 rein reads the file as git has it committed, never from the disk: not a link, not a change that is not committed, and not
-a file whose name says it may hold a secret. A check that passes proves that the text is there, not that the note is
+a file whose name says it may hold a secret. It fetches nothing from a server, so in a partial clone the check of a file
+that is not there is not made. A check that passes proves that the text is there, not that the note is
 true. To clear the mark, look again and write the note once more.
 
 The index shows each subject's source and author, and says when a note has no check. What a session loads adds the mark,
