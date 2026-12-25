@@ -142,7 +142,7 @@ function hubStatus(run: TeamRun, ports: TeamPorts): HubStatus | 'none' | 'bad' {
   const read = safeRead(join(runDir(run.run, ports.env), 'hub', 'status.json'), MAX_HUB_STATUS_BYTES);
   if ('unreadable' in read) return read.unreadable === 'missing' ? 'none' : 'bad';
   const status = attempt(() => parseHubStatus(JSON.parse(read.text)), undefined);
-  return status && status.run === run.run && status.at <= ports.now().getTime() + STALE_MS ? status : 'bad';
+  return status?.run === run.run && status.at <= ports.now().getTime() + STALE_MS ? status : 'bad';
 }
 
 /** A field of the record that a name pattern covers: absent stays absent. */
