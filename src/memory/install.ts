@@ -164,9 +164,11 @@ function isOwnEntry(entry: unknown, config: string): boolean {
 
 /** Replaces a file whole and keeps the mode it had, whatever the umask: git shares a repository among a group by it. */
 function replaceText(file: string, text: string): void {
-  const mode = statSync(file, { throwIfNoEntry: false })?.mode;
-  writeFileAtomic(file, text);
-  if (mode !== undefined) chmodSync(file, mode & 0o777);
+  const stat = statSync(file, { throwIfNoEntry: false });
+  const mode = stat && stat.mode & 0o777;
+  // Given at creation too: a private file is never open to others, and the chmod only gives back what the umask took.
+  writeFileAtomic(file, text, mode);
+  if (mode !== undefined) chmodSync(file, mode);
 }
 
 /** Writes `data` back with the indent and the file mode it had. */

@@ -12,6 +12,16 @@ import { FILE_LINKS } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
+const fsMock = vi.hoisted(() => ({ beforeChmod: undefined as ((file: string) => void) | undefined }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  const chmodSync = (...args: Parameters<typeof fs.chmodSync>): void => {
+    fsMock.beforeChmod?.(String(args[0]));
+    fs.chmodSync(...args);
+  };
+  return { ...fs, chmodSync };
+});
+
 const LOCAL = '.claude/settings.local.json';
 const SHARED = '.claude/settings.json';
 const SKILLS = SKILL_FILES.map(([path]) => path);
@@ -113,6 +123,25 @@ describe('with .rein/ hidden from git, the default', () => {
     for (const file of files) expect(statSync(file).mode & 0o777).toBe(0o664);
     t.uninstall();
     expect(statSync(files[0]!).mode & 0o777).toBe(0o664);
+  });
+
+  it.skipIf(process.platform === 'win32')('never has a private settings file open to others while it writes it', () => {
+    const t = sandbox();
+    write(join(t.root, LOCAL), '{"env":{"TOKEN":"x"}}\n');
+    chmodSync(join(t.root, LOCAL), 0o600);
+    const before = process.umask(0o022);
+    const seen: number[] = [];
+    fsMock.beforeChmod = (file) => {
+      if (file.endsWith('settings.local.json')) seen.push(statSync(file).mode & 0o777);
+    };
+    try {
+      t.install();
+    } finally {
+      process.umask(before);
+      fsMock.beforeChmod = undefined;
+    }
+    expect(seen).toEqual([0o600]);
+    expect(statSync(join(t.root, LOCAL)).mode & 0o777).toBe(0o600);
   });
 
   it('uses the exclude file and the folder of the main checkout from a linked worktree', () => {
