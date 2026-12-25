@@ -6,6 +6,7 @@
  */
 import { statSync } from 'node:fs';
 import { win32 } from 'node:path';
+import { byCode } from './by-code.js';
 import { RefusedError } from './errors.js';
 import { shown } from './claude-bin.js';
 import { lookUpOnPathOnly } from './program-lookup.js';
@@ -35,7 +36,7 @@ const onDisk = (path: string): boolean => {
 function variable(env: NodeJS.ProcessEnv, name: string): string | undefined {
   const key = Object.keys(env)
     .filter((k) => k.toUpperCase() === name)
-    .sort()[0];
+    .toSorted(byCode)[0];
   return key === undefined ? undefined : env[key];
 }
 

@@ -5,6 +5,7 @@
  */
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { byCode } from '../by-code.js';
 import { plain, replaceFile, safeRead, writeNewFile, type Unreadable } from '../fs-util.js';
 import { parseReading, type QuotaReading, type QuotaState } from '../shared/quota.js';
 import { runDir } from './registry.js';
@@ -33,7 +34,7 @@ export function readMeters(dir: string): Meters {
     out.problems.push({ file: plain(dir), why: 'not-a-file' });
     return out;
   }
-  for (const name of readdirSync(dir).sort()) {
+  for (const name of readdirSync(dir).toSorted(byCode)) {
     if (!name.endsWith('.json') || name === FLAG) continue;
     const read = safeRead(join(dir, name));
     if ('unreadable' in read) {

@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { byCode } from '../by-code.js';
 import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
@@ -71,7 +72,7 @@ export function silentWatchers(run: string, env: NodeJS.ProcessEnv, now: number)
   const stat = lstatSync(dir, { throwIfNoEntry: false });
   if (!stat?.isDirectory()) return [];
   const out: { who: string; seconds: number }[] = [];
-  for (const name of readdirSync(dir).sort()) {
+  for (const name of readdirSync(dir).toSorted(byCode)) {
     if (!WATCH_NAME.test(name)) continue;
     const read = safeRead(join(dir, name), 64);
     const at = 'text' in read && /^\d{10,16}$/.test(read.text.trim()) ? Number(read.text.trim()) : undefined;

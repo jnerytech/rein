@@ -7,6 +7,7 @@
  */
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { byCode } from '../by-code.js';
 import { LocalizedError } from '../errors.js';
 import { claudeConfigDir } from '../claude-store.js';
 import {
@@ -128,7 +129,7 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
   // A switch rein does not know (`CLAUDE_CODE_USE_GATEWAY` among them) may change the account: the team does not guess it is claude.ai.
   const unknown = Object.keys(env)
     .filter((name) => name.startsWith('CLAUDE_CODE_USE_') && !PROVIDER_SWITCHES.includes(name) && !HARMLESS_SWITCHES.includes(name) && switchedOn(settings, name))
-    .sort();
+    .toSorted(byCode);
   if (unknown.length) {
     const names = unknown.join(', ');
     throw new LocalizedError(`${file} switches on ${names}, which rein does not know.`, (t) => t.connection.folderUnknownSwitch(file, names));
@@ -169,7 +170,7 @@ export function exportedAccount(env: NodeJS.ProcessEnv, folder: RunProfile): { n
     if (own[name] !== undefined && !(inside && own[name] !== value)) continue;
     (isModelVar(name) ? models : names).push(name);
   }
-  return { names: names.sort(), models: models.sort() };
+  return { names: names.toSorted(byCode), models: models.toSorted(byCode) };
 }
 
 /**
@@ -180,7 +181,7 @@ export function insideNetwork(env: NodeJS.ProcessEnv, folder: RunProfile): strin
   const own = settingsEnv(readSettingsFile(join(folder.dir, 'settings.json')));
   // The folder's value counts in the other spelling too: rein fixes both.
   const same = (name: string): boolean => own[name] === env[name] || (PROXY_ENV.includes(name) && own[otherCase(name)] === env[name]);
-  return NETWORK_ENV.filter((name) => env[name] && !isNone(name, env[name]) && !same(name)).sort();
+  return NETWORK_ENV.filter((name) => env[name] && !isNone(name, env[name]) && !same(name)).toSorted(byCode);
 }
 
 /**
@@ -205,7 +206,7 @@ export function terminalNetwork(env: NodeJS.ProcessEnv, folder: RunProfile): { n
 function networkSummary(network: Record<string, string>, proxies: boolean, t: MenuTexts["connection"]): string {
   const names = Object.keys(network).filter((name) => PROXY_ENV.includes(name) === proxies);
   const shown = proxies ? [...new Set(names.map((name) => hostOf(network[name]!) || t.networkSomeProxy))] : names;
-  return shown.length ? shown.sort().join(', ') : t.networkNone;
+  return shown.length ? shown.toSorted(byCode).join(', ') : t.networkNone;
 }
 
 /** The answer a "yes" is kept as: the folder, its host and source, and the names, never a value. */

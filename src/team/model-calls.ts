@@ -7,6 +7,7 @@
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { byCode } from '../by-code.js';
 import { RefusedError, UsageError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { replaceFile, safeRead, writeNewFile } from '../fs-util.js';
@@ -110,7 +111,7 @@ export function overNow(run: TeamRun, env: NodeJS.ProcessEnv): ModelCallsOver {
   } catch {
     return out;
   }
-  for (const file of names.sort()) {
+  for (const file of names.toSorted(byCode)) {
     if (!file.startsWith(COUNTER_PREFIX) || !file.endsWith('.json')) continue;
     const name = file.slice(COUNTER_PREFIX.length, -'.json'.length);
     const counter = readCounter(dir, name);

@@ -7,6 +7,7 @@
  * project's proxy is never used, so only the variable names matter).
  */
 import { join } from 'node:path';
+import { byCode } from './by-code.js';
 import { LocalizedError } from './errors.js';
 import { claudeConfigDir } from './claude-store.js';
 import {
@@ -117,7 +118,7 @@ export type ProjectVerdict =
   | { kind: 'stop'; error: LocalizedError }
   | { kind: 'ask'; what: 'gateway' | 'credential' | 'network'; lines: (t: MenuTexts) => string[]; question: (t: MenuTexts) => string; entry: AcceptedConnection; file: string };
 
-const sorted = (names: string[]): string[] => [...new Set(names)].sort();
+const sorted = (names: string[]): string[] => [...new Set(names)].toSorted(byCode);
 const join2 = (names: string[]): string => sorted(names).join(', ');
 
 /** What the project's files carry: an address, else a credential, else only network settings. */

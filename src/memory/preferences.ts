@@ -5,6 +5,7 @@
  */
 import { mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { byCode } from '../by-code.js';
 import { readBlock } from '../blocks.js';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import type { MenuTexts } from '../menu-texts.js';
@@ -69,7 +70,7 @@ export function listPreferences(dir: string, state: PreferenceState): Preference
   } catch {
     return [];
   }
-  return names.sort().flatMap((file) => {
+  return names.toSorted(byCode).flatMap((file) => {
     const name = FILE_NAME.exec(file)?.[1];
     return (name && readOne(dir, state, name)) || [];
   });
