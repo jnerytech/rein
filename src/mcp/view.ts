@@ -11,7 +11,7 @@ import type { WaitingReason } from '../shared/agent-state.js';
 import { programName } from '../shared/program-row.js';
 import { cleanState, type QuotaLevel } from '../shared/quota.js';
 import { programMemberRow } from '../team/member-row.js';
-import { isRunActive, memberState, type LiveStates } from '../team/run-state.js';
+import { isLeadInTmux, isRunActive, memberState, type LiveStates } from '../team/run-state.js';
 import type { TeamPorts } from '../team/ports.js';
 import { quotaOf } from '../team/quota.js';
 import { activeMembers, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
@@ -220,8 +220,10 @@ export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveSta
   const memberStateOf = (member: RunMember): string => (member.removedAt ? 'removed' : shownState(attempt(() => memberState(member, ports, live), 'unknown')));
   // A team with more than Claude Code says which each session runs on.
   const claude = run.members.some((member) => member.program !== undefined) ? { program: 'claude' as const } : {};
+  // A lead in tmux is up whatever account folder this process reads (ADR 0027).
+  const leadState = live.has(lead.session) ? shownState(live.get(lead.session)) : attempt(() => (isLeadInTmux(run, ports) ? 'running' : 'not running'), 'unknown');
   const sessions = [
-    { ...sessionView(run, lead, 'lead', live.has(lead.session) ? shownState(live.get(lead.session)) : 'not running', figuresOf('lead'), isFresh), ...claude },
+    { ...sessionView(run, lead, 'lead', leadState, figuresOf('lead'), isFresh), ...claude },
     ...run.members.map((member) =>
       member.program !== undefined ? programView(run, member, ports) : { ...sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name), isFresh), ...claude },
     ),

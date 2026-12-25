@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { UsageError } from '../../src/errors.js';
+import { teamView } from '../../src/mcp/view.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { attachMember, printList, printStatus, resumeHint, stopRun } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { startTeam } from '../../src/team/launch.js';
+import { leadSessionId } from '../../src/team/lead-place.js';
+import { leadSpec } from '../../src/team/lead-session.js';
+import { pruneEntry } from '../../src/team/prune.js';
+import { sessionNameFor, tmuxNameFor } from '../../src/team/registry.js';
+import { createRun } from '../../src/team/run-factory.js';
+import { isResumable, isRunActive } from '../../src/team/run-state.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+// ADR 0027, section 4: the commands on a lead that runs in tmux. The caller reads another account folder, so Claude
+// Code says nothing of the lead: only the host does.
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const NOW = new Date('2026-12-25T12:00:00Z');
+
+/** A started team whose lead runs in the fake host, as `rein team lead-session` would have it, and nothing live in Claude. */
+function fixture({ hosted = true } = {}) {
+  const cwd = tmpDir('rein-lead-cmds-');
+  const ports: FakePorts = fakePorts(NOW, { REIN_LANG: 'en' });
+  ports.ask = () => true;
+  startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd }, ports);
+  const run = () => ports.runs.read(ports.runs.list()[0]!.run);
+  const { run: id, members } = run();
+  const lead = leadSessionId(id);
+  const member = members[0]!.tmux!;
+  if (hosted) ports.host.start(lead, leadSpec(run(), ports.env));
+  ports.info.length = 0;
+  return { cwd, ports, run, id, lead, member };
+}
+
+const said = (ports: FakePorts): string => [...ports.info, ...ports.warnings].join('\n');
+
+describe('attach lead', () => {
+  it('opens the lead, by either name', () => {
+    const f = fixture();
+    expect(attachMember(f.run(), 'lead', f.ports)).toBe(0);
+    expect(attachMember(f.run(), sessionNameFor(f.id, 'lead-01'), f.ports)).toBe(0);
+    expect(f.ports.host.attached).toEqual([f.lead, f.lead]);
+  });
+
+  it('says where a lead without a tmux session is, or how to start it again', () => {
+    const f = fixture({ hosted: false });
+    expect(() => attachMember(f.run(), 'lead', f.ports)).toThrow(`rein team resume ${f.id}`);
+    f.ports.claude.live.set(f.run().lead.session, 'idle');
+    expect(() => attachMember(f.run(), 'lead', f.ports)).toThrow('open in a terminal, not in tmux');
+    expect(f.ports.host.attached).toEqual([]);
+  });
+
+  it('attaches to no session of the name that runs something else, nor to one that ended', () => {
+    const other = fixture({ hosted: false });
+    other.ports.host.start(other.lead, { cwd: other.cwd, argv: ['bash'], env: {} });
+    expect(() => attachMember(other.run(), 'lead', other.ports)).toThrow('does not run the lead of this team');
+    const ended = fixture();
+    ended.ports.host.exit(ended.lead);
+    expect(() => attachMember(ended.run(), 'lead', ended.ports)).toThrow(UsageError);
+    expect([...other.ports.host.attached, ...ended.ports.host.attached]).toEqual([]);
+  });
+});
+
+describe('stop', () => {
+  it('ends the members, then the lead, from outside the team', () => {
+    const f = fixture();
+    const order: string[] = [];
+    const stop = f.ports.host.stop.bind(f.ports.host);
+    f.ports.host.stop = (id) => (order.push(id), stop(id));
+    expect(stopRun(f.run(), f.ports)).toBe(1);
+    expect(order).toEqual([f.member, f.lead]);
+    expect(said(f.ports)).toContain('Stopped the lead.');
+  });
+
+  it('leaves the lead up from inside the team, and says how to end it', () => {
+    const f = fixture();
+    f.ports.env.REIN_TEAM_RUN = f.id;
+    expect(stopRun(f.run(), f.ports)).toBe(1);
+    expect(f.ports.host.probe(f.lead)).toBe('running');
+    expect(said(f.ports)).toContain(`rein team stop ${f.id}" in your own terminal`);
+  });
+
+  it('says nothing of a lead that is in a terminal', () => {
+    const f = fixture({ hosted: false });
+    stopRun(f.run(), f.ports);
+    expect(said(f.ports)).not.toContain('lead');
+  });
+});
+
+describe('a lead whose tmux session runs counts as up', () => {
+  it('in status, with how to open it, and in list, the menu and the agent tools', () => {
+    const f = fixture();
+    printStatus(f.run(), f.ports);
+    expect(said(f.ports)).toMatch(new RegExp(`lead .* running +rein team attach lead --run ${f.id}`));
+    expect(said(f.ports)).not.toContain('Resume with');
+    expect(isResumable(f.run(), f.ports)).toBe(false);
+    expect(resumeHint(f.run(), NOW, f.ports)).not.toContain('lead not running');
+    f.ports.info.length = 0;
+    printList(undefined, f.cwd, f.ports);
+    expect(said(f.ports)).not.toContain('(lead not running)');
+    expect(teamView(f.run(), f.ports).sessions[0]!.state).toBe('running');
+  });
+
+  it('keeps a team with no member up active', () => {
+    const f = fixture();
+    f.ports.host.stop(f.member);
+    expect(isRunActive(f.run(), f.ports)).toBe(true);
+    f.ports.host.exit(f.lead);
+    expect(isRunActive(f.run(), f.ports)).toBe(false);
+    expect(isResumable(f.run(), f.ports)).toBe(true);
+  });
+
+  it('so prune refuses the run, and closes the session once it ended', () => {
+    const f = fixture();
+    f.ports.host.stop(f.member);
+    expect(pruneEntry(f.run(), f.ports).state).toBe('running');
+    f.ports.host.exit(f.lead);
+    const entry = pruneEntry(f.run(), f.ports);
+    expect(entry.state).not.toBe('running');
+    expect(entry.dead).toEqual([f.lead]);
+  });
+
+  it('and a new team does not take a run id whose lead session is left', () => {
+    const cwd = tmpDir('rein-lead-id-');
+    const ports = fakePorts(NOW, { REIN_LANG: 'en' });
+    const id = createRun(teamFromPersonas(['tester']), 'team', cwd, {}, ports).run;
+    ports.host.start(leadSessionId(id), { cwd, argv: ['bash'], env: {} });
+    const next = createRun(teamFromPersonas(['tester']), 'team', cwd, {}, ports);
+    expect(next.run).not.toBe(id);
+    expect(next.members[0]!.tmux).toBe(tmuxNameFor(next.run, 'tester-01'));
+  });
+});

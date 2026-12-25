@@ -23,8 +23,9 @@ Usage:
   rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--run <run>] [--print-cmd]
                                          Start one more member, or bring back a removed one
                                          (--autocompact: that member's own window)
-  rein team attach <member> [--run <run>]
-                                         Open a member in this terminal (tmux; detach with Ctrl+B then D)
+  rein team attach <member>|lead [--run <run>]
+                                         Open a member, or a lead that runs in tmux, in this terminal (detach with
+                                         Ctrl+B then D)
   rein team status [<run>]               Members, session names, state and attach commands
   rein team status [<run>] --json        The same team as data, for scripts: no path, session name or account
   rein team remove <member> [--discard] [--run <run>]
@@ -52,7 +53,8 @@ Usage:
   rein team calls [<run>] [--max-model-calls <warn=100,stop=200|off>]
                                          Show the model-call limit of a turn, or change it; a session
                                          cannot loosen it (a higher number, off)
-  rein team stop [<run>]                 Stop the background members, and remove their merged worktrees
+  rein team stop [<run>]                 Stop the background members, then a lead in tmux (not from inside the
+                                         team), and remove the merged worktrees
   rein team resume [<run>] [--run <run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]
                                          Bring back a team: restart missing members, reopen the lead here
                                          (--tier, --worktrees: change them first, as rein team set does;

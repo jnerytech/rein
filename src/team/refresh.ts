@@ -4,7 +4,7 @@ import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { checkTeamAccount } from './account.js';
-import { findMember } from './commands.js';
+import { findMember, namesLead } from './commands.js';
 import { checkConnection } from './connection-check.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
@@ -40,7 +40,7 @@ function removedMessage(run: TeamRun, member: RunMember): string {
 /** The members `names` mean, checked before any session is touched. */
 function namedMembers(run: TeamRun, names: string[]): RunMember[] {
   const members = names.map((name) => {
-    const isLead = name === run.lead.session || (/^lead(-\d+)?$/.test(name) && !run.members.some((m) => m.name === name));
+    const isLead = namesLead(run, name);
     if (isLead) {
       throw new RefusedError('refresh does not restart the lead, the terminal you are in: its new context applies at the next rein team resume.');
     }

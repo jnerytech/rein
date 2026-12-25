@@ -14,6 +14,7 @@ import { LEAD_NAME, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembe
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
 import { ALL_WORKTREES, choosePlace, hasLeftovers, memberWorktree, runWorktreesDir, worktreeBase, type WorkspaceOf } from './workspace.js';
+import { leadSessionId } from './lead-place.js';
 import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
 import { NO_PROFILES, type TeamProfiles } from './profiles.js';
 import { normalizeModelCalls } from '../shared/model-calls.js';
@@ -134,7 +135,8 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
   // What an older run of the same id left, a host session, a branch, a worktree folder or work: move on to the next number.
   const kept = leftWork(cwd, ports.env);
-  while (kept(id) || members.some((m) => ports.host.probe(tmuxNameFor(id, m.name)) !== 'absent') || ('base' in base && hasLeftovers(id, base.repo, ports, cwd))) {
+  const sessionLeft = (name: string): boolean => ports.host.probe(name) !== 'absent';
+  while (kept(id) || sessionLeft(leadSessionId(id)) || members.some((m) => sessionLeft(tmuxNameFor(id, m.name))) || ('base' in base && hasLeftovers(id, base.repo, ports, cwd))) {
     const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
     id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
   }

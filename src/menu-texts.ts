@@ -409,6 +409,12 @@ const en = {
   leadTmux: {
     /** A tmux format: tmux fills in the session's name and the user's own prefix key. */
     status: ' #{session_name} · #{prefix} d leaves it running ',
+    stillUp: (run: string): string => `The lead is still running in tmux: end it with "rein team stop ${run}" in your own terminal.`,
+    stopped: 'Stopped the lead.',
+    inTerminal: (run: string): string => `The lead of ${run} is open in a terminal, not in tmux: go to that terminal.`,
+    noSession: (run: string): string => `The lead of ${run} has no tmux session: it has ended, or it is open in a terminal. If it has ended, "rein team resume ${run}" starts it again.`,
+    ended: (run: string): string => `The lead of ${run} has ended. "rein team resume ${run}" starts it again.`,
+    notOurs: (session: string): string => `The tmux session ${session} does not run the lead of this team, so rein does not attach to it.`,
   },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
@@ -1614,6 +1620,12 @@ const ptBR: MenuTexts = {
     `  ${name} está travado: o processo está parado e não faz nada. kill -CONT ${pid} deixa ele continuar.`,
   leadTmux: {
     status: ' #{session_name} · #{prefix} d sai e deixa rodando ',
+    stillUp: (run) => `O lead continua rodando no tmux: encerre com "rein team stop ${run}" no seu terminal.`,
+    stopped: 'Lead encerrado.',
+    inTerminal: (run) => `O lead de ${run} está aberto num terminal, não no tmux: vá até esse terminal.`,
+    noSession: (run) => `O lead de ${run} não tem sessão no tmux: ele terminou, ou está aberto num terminal. Se terminou, "rein team resume ${run}" abre de novo.`,
+    ended: (run) => `O lead de ${run} terminou. "rein team resume ${run}" abre de novo.`,
+    notOurs: (session) => `A sessão ${session} do tmux não roda o lead desta equipe, então o rein não se conecta a ela.`,
   },
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,

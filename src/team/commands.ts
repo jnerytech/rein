@@ -11,7 +11,9 @@ import { findTeam, listTeams } from './definition.js';
 import { hostMissing } from './host.js';
 import { attachLine } from './member.js';
 import { availableHost, programMemberRow } from './member-row.js';
-import { isDown, isOlder, isResumable, isRunActive, memberState, type LiveStates } from './run-state.js';
+import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memberState, type LiveStates } from './run-state.js';
+import { isLeadSession, leadSessionId } from './lead-place.js';
+import { RUN_ENV } from './session-args.js';
 import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { quotaStatus } from './quota.js';
 import { modelCallsLines } from './model-calls.js';
@@ -91,7 +93,7 @@ export function resumeHint(
   texts: MenuTexts = MENU_TEXTS.en,
 ): string {
   const parts: string[] = [];
-  if (ports.claude.liveState(run.lead.session) === undefined) parts.push(texts.resume.leadDown);
+  if (!isLeadUp(run, ports)) parts.push(texts.resume.leadDown);
   const active = activeMembers(run);
   const down = active.filter((m) => isDown(memberState(m, ports))).length;
   if (down) parts.push(texts.resume.membersDown(down, active.length));
@@ -145,7 +147,8 @@ function folderShown(run: TeamRun, ports: TeamPorts): string {
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
-  const lead = states.get(run.lead.session) ?? 'not running';
+  const hosted = isLeadInTmux(run, ports);
+  const lead = states.get(run.lead.session) ?? (hosted ? 'running' : 'not running');
   ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
   const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
@@ -185,9 +188,10 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: string, isUp: boolean) =>
     isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
-  ports.out.info(`${cells('lead', run.lead)}  ${lead}${outOfDate(run.lead.session, lead !== 'not running')}`);
   // Another program's state can say why it waits: the column grows to the longest, so what follows stays in line.
   const stateWidth = Math.max(8, ...[...others].filter(([m]) => !(m as RunMember).removedAt).map(([, row]) => programState(row, ports.now().getTime()).length));
+  const leadState = hosted ? `${lead.padEnd(stateWidth)}  rein team attach lead --run ${run.run}` : lead;
+  ports.out.info(`${cells('lead', run.lead)}  ${leadState}${outOfDate(run.lead.session, lead !== 'not running')}`);
   for (const m of run.members) {
     const other = others.get(m);
     const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : other ? programState(other, ports.now().getTime()) : memberState(m, ports, states);
@@ -214,7 +218,20 @@ function stuckLines(run: TeamRun, ports: TeamPorts, states: LiveStates, others: 
 }
 
 /**
- * Marks the run stopped and stops its members' host sessions. A record written by a newer rein is
+ * Ends the lead's tmux session, after the members: a lead nobody sees must not stay behind (ADR 0027, section 4).
+ * Run from inside the team it stays, as what runs the command could end before it reports.
+ */
+function stopLead(run: TeamRun, ports: TeamPorts): void {
+  const id = leadSessionId(run.run);
+  const texts = textsFor(run.options.lang).leadTmux;
+  const probe = ports.host.probe(id);
+  if (probe === 'absent') return;
+  if (probe === 'running' && ports.env[RUN_ENV] === run.run) ports.out.info(texts.stillUp(run.run));
+  else if (ports.host.stop(id)) ports.out.info(texts.stopped);
+}
+
+/**
+ * Marks the run stopped and stops its members' host sessions, then its lead's (`stopLead`); the count is the members'. A record written by a newer rein is
  * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work.
  */
 export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?: true }, ports: TeamPorts = realPorts()): number {
@@ -242,6 +259,7 @@ export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?:
     }
     if (host.stop(hostOf(m).id)) stopped++;
   }
+  stopLead(latest, ports);
   // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
   if (!run.newer && !run.older) sweepRun(run.run, ports, { leaving: true });
   return stopped;
@@ -271,8 +289,29 @@ export function findMember(run: TeamRun, memberName: string): RunMember {
   throw new UsageError(`Team ${run.run} has no member "${memberName}". Members: ${names.join(', ') || '(none)'}.`);
 }
 
+/** Whether a name given to a command means the lead: its session name, or `lead` when no member has that name. */
+export function namesLead(run: TeamRun, name: string): boolean {
+  return (name === run.lead.session || /^lead(-\d+)?$/.test(name)) && !run.members.some((m) => m.name === name);
+}
+
+/** `rein team attach lead`: only a lead in tmux can be opened from here (ADR 0027, sections 4 and 5). */
+function attachLead(run: TeamRun, ports: TeamPorts): number {
+  const id = leadSessionId(run.run);
+  const texts = textsFor(run.options.lang).leadTmux;
+  const probe = ports.host.probe(id);
+  if (probe === 'absent') {
+    const isOpen = ports.claude.liveState(run.lead.session) !== undefined;
+    throw new UsageError(isOpen ? texts.inTerminal(run.run) : texts.noSession(run.run));
+  }
+  // A member can make a session of this name before rein does: attached to only when it runs the lead of this run.
+  if (!isLeadSession(run.run, ports.host.startCommands?.(id) ?? [])) throw new UsageError(texts.notOurs(id));
+  if (probe === 'exited') throw new UsageError(texts.ended(run.run));
+  return ports.host.attach(id);
+}
+
 export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts = realPorts()): number {
   refuseOlder(run);
+  if (namesLead(run, memberName)) return attachLead(run, ports);
   const member = findMember(run, memberName);
   if (member.removedAt) throw new UsageError(`${member.name} was removed from team ${run.run}.`);
   const host = memberHost(member, ports);
@@ -401,7 +440,7 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
   ports.out.info('\nRunning teams:');
   if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
-    const lead = isOlder(run) ? `  ${OLDER_NOTE}` : states.get(run.lead.session) ? '' : '  (lead not running)';
+    const lead = isOlder(run) ? `  ${OLDER_NOTE}` : isLeadUp(run, ports, states) ? '' : '  (lead not running)';
     ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${profileOf(run)}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.

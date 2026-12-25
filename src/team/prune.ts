@@ -14,6 +14,8 @@ import { assertReinPath, isRepoRunDir, REIN_DIR, prepareSelfIgnored, writeNew } 
 import { renderBoard } from '../templates.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { findTeam } from './definition.js';
+import type { SessionHost } from './host.js';
+import { leadSessionId } from './lead-place.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
@@ -78,21 +80,24 @@ function probeOnce(ports: TeamPorts): Probe {
   };
 }
 
+const probeLead = (run: TeamRun, ports: TeamPorts): HostProbe => ports.host.probe(leadSessionId(run.run));
+
 /**
  * The host sessions of members whose program has exited. Removed members count on purpose, here
  * and in `stateOf`: `remove` stops a member's session, but one left behind is still rein's.
  */
-function deadSessions(run: TeamRun, probe: Probe): string[] {
-  return run.members.filter((m) => probe(m) === 'exited').map((m) => hostOf(m).id);
+function deadSessions(run: TeamRun, probe: Probe, lead: HostProbe): string[] {
+  const members = run.members.filter((m) => probe(m) === 'exited').map((m) => hostOf(m).id);
+  return lead === 'exited' ? [...members, leadSessionId(run.run)] : members;
 }
 
 /**
- * Running while its lead is open or a member's program runs, even after `stop` marked it
+ * Running while its lead is open, in tmux or for Claude Code, or a member's program runs, even after `stop` marked it
  * stopped. A session whose program exited does not count: it closes with the run.
  */
-function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), live?: ReadonlyMap<string, string>): PruneState {
-  const leadUp = live ? live.has(run.lead.session) : ports.claude.liveState(run.lead.session) !== undefined;
-  const up = leadUp || run.members.some((m) => probe(m) === 'running');
+function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), lead: HostProbe = probeLead(run, ports), live?: ReadonlyMap<string, string>): PruneState {
+  const leadOpen = lead === 'running' || (live ? live.has(run.lead.session) : ports.claude.liveState(run.lead.session) !== undefined);
+  const up = leadOpen || run.members.some((m) => probe(m) === 'running');
   if (up) return 'running';
   return run.stoppedAt ? 'stopped' : 'resumable';
 }
@@ -112,8 +117,9 @@ const RUN_ID = /^[^/\\\0-][^/\\\0]*-\d+$/;
 /** `live` is the open sessions by name, when the caller already read them for several runs. */
 export function pruneEntry(run: TeamRun, ports: TeamPorts, live?: ReadonlyMap<string, string>): PruneEntry {
   const probe = probeOnce(ports);
-  const state = stateOf(run, ports, probe, live);
-  return { run, state, lastActivity: lastActivity(run), dead: state === 'running' ? [] : deadSessions(run, probe) };
+  const lead = probeLead(run, ports);
+  const state = stateOf(run, ports, probe, lead, live);
+  return { run, state, lastActivity: lastActivity(run), dead: state === 'running' ? [] : deadSessions(run, probe, lead) };
 }
 
 /** This folder's runs (see `sameProject`), or every run without `cwd`; least recently active first. */
@@ -204,20 +210,22 @@ export function namedRuns(ids: string[], ports: TeamPorts = realPorts(), cwd: st
 
 /**
  * Under the run's lock, right before its files go: keeps a run that came up since it was listed,
- * else closes its members' sessions whose program exited, each only if still exited when closed
+ * else closes its members' and its lead's sessions whose program exited, each only if still exited when closed
  * (`stopIfExited`): a live program is never killed. A host without it closes nothing; what was not
  * closed goes to `notClosed`, with how to close it.
  */
 function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notClosed: string[]): boolean {
   const probe = probeOnce(ports);
-  if (stateOf(run, ports, probe) === 'running') return true;
-  for (const m of run.members) {
-    if (probe(m) !== 'exited') continue;
-    const host = memberHost(m, ports);
-    const id = hostOf(m).id;
+  const lead = probeLead(run, ports);
+  if (stateOf(run, ports, probe, lead) === 'running') return true;
+  const close = (host: SessionHost, id: string): void => {
     if (host.stopIfExited?.(id)) closed.push(id);
     else notClosed.push(`could not close ${id} (close it with ${host.describeStop(id).map(([bin, ...args]) => formatCommand(bin!, args)).join(' && ')})`);
+  };
+  for (const m of run.members) {
+    if (probe(m) === 'exited') close(memberHost(m, ports), hostOf(m).id);
   }
+  if (lead === 'exited') close(ports.host, leadSessionId(run.run));
   return false;
 }
 

@@ -3,6 +3,7 @@
  * the commands, the plans of a start and a resume, and the agent tools.
  */
 import { deriveMemberState } from '../shared/member-state.js';
+import { leadSessionId } from './lead-place.js';
 import { availableHost } from './member-row.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, type ReadRun, type RunMember, type TeamRun } from './registry.js';
@@ -29,6 +30,19 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts(), s
   return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
 }
 
+/** Whether the run's lead has its tmux session and runs in it. */
+export function isLeadInTmux(run: TeamRun, ports: TeamPorts): boolean {
+  return ports.host.probe(leadSessionId(run.run)) === 'running';
+}
+
+/**
+ * Whether the run's lead is up: Claude Code says so of its session, or its session in tmux runs, which holds whatever
+ * account folder the caller has (ADR 0027, section 4).
+ */
+export function isLeadUp(run: TeamRun, ports: TeamPorts, states?: LiveStates): boolean {
+  return liveOf(ports, run.lead.session, states) !== undefined || isLeadInTmux(run, ports);
+}
+
 /** A run from before record version 2 (ADR 0004): listed and stopped, never resumed. */
 export function isOlder(run: TeamRun): boolean {
   return (run as ReadRun).older === true;
@@ -43,7 +57,7 @@ export function isDown(state: string): boolean {
 export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
   if (isOlder(run)) return false;
   return (
-    liveOf(ports, run.lead.session, states) === undefined ||
+    !isLeadUp(run, ports, states) ||
     activeMembers(run).some((m) => isDown(memberState(m, ports, states)))
   );
 }
@@ -52,7 +66,7 @@ export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states
 export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
   if (run.stoppedAt) return false;
   return (
-    liveOf(ports, run.lead.session, states) !== undefined ||
+    isLeadUp(run, ports, states) ||
     // A member in a host this rein cannot ask counts as up: it may well be.
     activeMembers(run).some((m) => availableHost(m, ports)?.probe(hostOf(m).id) !== 'absent')
   );
