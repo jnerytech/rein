@@ -454,8 +454,9 @@ to find; a conversation still resumes. Speed and disk use do not change.
 - `<project>` is the name of the main checkout's folder, written as run ids write it (`runFolderName`:
   lowercase letters, digits and hyphens).
 - **No suffix when two projects share a name.** They share `~/rein/app/worktrees/`, and nothing collides:
-  a run id is unique across all projects of the user (`claimNewRun`), and an id whose folder exists is
-  skipped (`hasLeftovers`). A suffix would need a registry of names, and a folder's name would depend on
+  a run id is unique across all projects of the user (a start reserves it, `claimRun` in
+  `src/team/registry.ts`), and an id whose folder exists is skipped (`hasLeftovers`). A suffix would need
+  a registry of names, and a folder's name would depend on
   which project came first. `rein team status` says which run is whose.
 
 #### 9.2 Setting it
