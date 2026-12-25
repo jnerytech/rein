@@ -12,6 +12,7 @@ import { LocalizedError, RefusedError } from './errors.js';
 import { chooseProfile, isProfileName, readEnvProfiles, type EnvProfiles, type Profile } from './env-profile.js';
 import { askStep, BACK, walk, type Step } from './interactive.js';
 import { checkoutRoot } from './locations.js';
+import type { Send } from './gateway-call.js';
 import type { MenuTexts } from './menu-texts.js';
 import { fileNotes, importProfiles, addProfile, editProfile, removeProfile, testProfile, useProfile, type ProfileFlags, type ProfileIo } from './profile-command.js';
 import { readSource } from './profile-import.js';
@@ -110,7 +111,7 @@ export interface MenuIo {
   env: NodeJS.ProcessEnv;
   texts: MenuTexts;
   screen: Screen;
-  send?: ProfileIo['send'];
+  send?: Send;
   timeoutMs?: number;
 }
 
