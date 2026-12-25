@@ -409,7 +409,8 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
     out.push(`${layer.padEnd(9)}${shownPath(dir, root)}`);
     const rows: string[] = [];
     for (const name of contextNames(dir, wanted)) {
-      const row = (text: string) => rows.push(`         ${`${name}.md`.padEnd(14)} ${text}`);
+      const file = `${name}.md`.padEnd(14);
+      const row = (text: string) => rows.push(`         ${file} ${text}`);
       try {
         const text = readContextFile(join(dir, `${name}.md`));
         if (text === undefined) continue;
@@ -652,7 +653,8 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
   };
   if (moved) {
     if (!confirm) {
-      warn(`rein: ${texts.launch.movedNotice(moved.path, `rein context link ${moved.key}`)}`);
+      const link = `rein context link ${moved.key}`;
+      warn(`rein: ${texts.launch.movedNotice(moved.path, link)}`);
       announce(undefined);
       return;
     }

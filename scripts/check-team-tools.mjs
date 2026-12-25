@@ -30,7 +30,8 @@ let failed = 0;
 let notRun = 0;
 const report = (ok, what, more = '') => {
   if (!ok) failed++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok || !more ? '' : ` ${more}`}`);
+  const detail = ok || !more ? '' : ` ${more}`;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail}`);
 };
 const skip = (what) => {
   notRun++;
@@ -210,10 +211,11 @@ async function checkOpencode(bin) {
   server.stdout.on('data', (data) => (said += data));
   server.stderr.on('data', (data) => (said += data));
   server.on('error', (err) => (said += err.message));
+  const credential = Buffer.from(`opencode:${password}`).toString('base64');
   const api = (path, body) =>
     fetch(`http://127.0.0.1:${port}${path}`, {
       method: body ? 'POST' : 'GET',
-      headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`, 'content-type': 'application/json' },
+      headers: { authorization: `Basic ${credential}`, 'content-type': 'application/json' },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });
