@@ -252,4 +252,5 @@ if (process.env.CI) {
   await checkOpencode(at < 0 ? 'opencode' : args[at + 1]);
 }
 console.log(`\n${failed} failed, ${notRun} not run`);
-process.exit(failed ? 1 : notRun ? 2 : 0);
+const unrun = notRun ? 2 : 0;
+process.exit(failed ? 1 : unrun);

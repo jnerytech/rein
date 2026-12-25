@@ -465,7 +465,8 @@ export function runContext(
   done?: EditorDone,
 ): void {
   const [command = 'status', ...args] = argv;
-  const known = command === 'edit' ? ['--repo', '--global', '--project'] : command === 'decline' ? ['--undo'] : command === 'promote' ? ['--replace'] : [];
+  // A Map: what was typed may be the name of a property every object has.
+  const known = new Map([['edit', ['--repo', '--global', '--project']], ['decline', ['--undo']], ['promote', ['--replace']]]).get(command) ?? [];
   const flags = args.filter((arg) => known.includes(arg));
   const [argument, ...rest] = args.filter((arg) => !flags.includes(arg));
   // The name of a context file: `all` or a persona's.
@@ -483,7 +484,7 @@ export function runContext(
     return;
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {
-    const layer = flags[0] === '--repo' ? 'repo' : flags[0] === '--global' ? 'global' : flags[0] === '--project' ? 'project' : undefined;
+    const layer = (['repo', 'global', 'project'] as const).find((name) => flags[0] === `--${name}`);
     editContext(cwd, fileName(argument), layer, env, out, done);
     return;
   }
