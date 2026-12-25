@@ -57,6 +57,23 @@ describe('the persona and context files in a single session', () => {
   it("are the persona creator's to write", () => {
     expect(personaRules(session('persona-creator').args)).toEqual([]);
   });
+
+  // `solo` is what a session with a persona in a project gets of rein's; `--plain`, and a persona outside one, get nothing.
+  const notes = { permissions: { allow: ['Read(//notes/**)'] } };
+  it.each([
+    ['--plain', undefined, undefined],
+    ['a persona outside a project', 'developer', undefined],
+    ['a persona in a project', 'developer', notes],
+    ['the persona creator', 'persona-creator', undefined],
+  ])("keep the permissions of the user's own --settings: %s", (_, persona, solo) => {
+    const own = { allow: ['Bash(ls:*)'], ask: ['Bash(git log:*)'], deny: ['Bash(rm:*)', 'Read(//secret/**)'], defaultMode: 'plan' };
+    const t = sandbox();
+    const options: LaunchOptions = { ...(persona === undefined ? {} : { persona }), lang: 'en', permission: 'yolo', session: 'new', passthrough: ['--settings', JSON.stringify({ permissions: own })] };
+    const args = prepare(catalog, options, { cwd: t.cwd, env: t.env, ...(solo ? { solo } : {}) });
+    const { permissions } = JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions: typeof own };
+    const allow = [...own.allow, ...(solo?.permissions.allow ?? [])];
+    expect(permissions).toEqual({ ...own, allow, deny: [...own.deny, ...(persona === 'persona-creator' ? [] : refused(t.cwd, t.env))] });
+  });
 });
 
 describe('the persona and context files in a team', () => {

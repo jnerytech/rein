@@ -457,8 +457,9 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   // A profile session has none of the user's own credentials (they are pinned to `""`), and the profile's address and key win (ADR 0018, section 5).
   const profile = options.profile;
   const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
-  // Every session but the persona creator's is kept off the persona and context files (ADR 0017).
-  const extra = mergeSettings(extras.solo ? mergeSettings(flag, extras.solo) : extras.settings, personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
+  // Every session but the persona creator's is kept off the persona and context files (ADR 0017). The rules are added to the
+  // user's own `permissions`, which `joinSettings` would replace with them.
+  const extra = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
   const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
   // `token` mode: the token goes in the environment of `claude` only, so a typed `env.ANTHROPIC_AUTH_TOKEN` must not take its place.
   if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
