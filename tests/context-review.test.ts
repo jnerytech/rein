@@ -331,6 +331,32 @@ describe('a review the terminal never finished', () => {
     expect(await reviewPending(repo, personas, io, texts, env)).toBe(false);
   });
 
+  it('refuses a manifest that is not JSON', async () => {
+    const { repo, env, target } = sandbox();
+    takeSnapshot(repo, [target('developer')], env);
+    writeFileSync(join(contextPrevDir(repo, env), 'pending.json'), 'not json');
+    await expect(reviewPending(repo, personas, fakeIo([false]).io, texts, env)).rejects.toThrow('is not a review rein wrote');
+    expect(hasPendingReview(repo, env)).toBe(true);
+  });
+
+  it('leaves alone a file whose copy is gone: there is nothing to restore it from', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const other = join(t.path, '..', 'qa.md');
+    writeFileSync(t.path, 'old\n');
+    writeFileSync(other, 'the qa persona\n');
+    takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'changed\n');
+    writeFileSync(other, 'tampered\n');
+    const dir = contextPrevDir(repo, env);
+    for (const name of readdirSync(dir).filter((file) => file.endsWith('.md'))) rmSync(join(dir, name));
+    const { io, asked } = fakeIo([false, false]);
+    expect(await reviewPending(repo, personas, io, texts, env)).toBe(true);
+    expect(asked).toEqual([]);
+    expect(readFileSync(t.path, 'utf8')).toBe('changed\n');
+    expect(readFileSync(other, 'utf8')).toBe('tampered\n');
+  });
+
   it('trusts nothing in the manifest: a path or a copy name rein would not have written changes nothing', async () => {
     const { base, repo, env, target } = sandbox();
     const t = target('developer');

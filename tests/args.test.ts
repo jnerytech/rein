@@ -152,6 +152,13 @@ describe('a language before a subcommand', () => {
     expect(parseArgs(['project', 'store', '--pt'], personas, env)).toMatchObject({ action: 'project', lang: 'pt-BR' });
   });
 
+  it('takes the language out of the arguments of rein profile, and leaves it its own -h', () => {
+    expect(parseArgs(['profile', 'list', '--pt'], personas, env)).toEqual({ action: 'profile', argv: ['list'], lang: 'pt-BR' });
+    expect(parseArgs(['--pt', 'profile', '--lang', 'en', 'list'], personas, env)).toEqual({ action: 'profile', argv: ['list'], lang: 'en' });
+    expect(parseArgs(['profile', '--lang=es', '-h'], personas, env)).toEqual({ action: 'profile', argv: ['-h'], lang: 'es' });
+    expect(parseArgs(['profile'], personas, env)).toEqual({ action: 'profile', argv: [] });
+  });
+
   it('is still a launch when no subcommand follows', () => {
     expect(launch(['--pt', '--architect']).options).toMatchObject({ lang: 'pt-BR', persona: 'architect' });
   });
