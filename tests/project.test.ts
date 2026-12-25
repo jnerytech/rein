@@ -33,19 +33,17 @@ import {
   linkProject,
   lookupProject,
   normalizeRemote,
-  openProject,
   planStorage,
   projectKeyDir,
   projectStorage,
-  runContext,
-  runProject,
   setGitignore,
   setStorage,
   storageState,
-  storageStatus,
   type StorageOptions,
   ignoreReinDir,
 } from '../src/project.js';
+import { openProject, runContext } from '../src/context-command.js';
+import { runProject, storageStatus } from '../src/project-command.js';
 import { tmpDir } from './fakes/tmp.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';

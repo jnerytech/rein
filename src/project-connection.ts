@@ -28,7 +28,8 @@ import {
 } from './connection.js';
 import { checkoutRoot, realRoot, repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
-import { acceptConnection, acceptedConnections, type AcceptedConnection } from './project.js';
+import type { AcceptedConnection } from './project.js';
+import { acceptConnection, acceptedConnections } from './project-answers.js';
 
 type Json = Record<string, unknown>;
 

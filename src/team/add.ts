@@ -5,7 +5,7 @@ import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState } from './commands.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { teamProfileChoice } from '../project.js';
+import { teamProfileChoice } from '../project-answers.js';
 import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp } from './resume.js';

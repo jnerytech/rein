@@ -14,7 +14,7 @@ import { FAMILIES, readEnvProfiles, type Family, type Profile } from './env-prof
 import { ownAgent, postText, sendToGateway, type Send } from './gateway-call.js';
 import { readProfileKey } from './hooks/env-key.js';
 import type { MenuTexts } from './menu-texts.js';
-import { acceptedProfiles } from './project.js';
+import { acceptedProfiles } from './project-answers.js';
 import { failureOf, LOCAL } from './translator/errors.js';
 import { startTranslator, TranslatorRefused } from './translator/index.js';
 

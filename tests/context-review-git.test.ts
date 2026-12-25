@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { reviewSession, takeSnapshot, type ReviewIo } from '../src/context-review.js';
 import { textsFor } from '../src/menu-texts.js';
-import { contextTarget } from '../src/project.js';
+import { contextTarget } from '../src/context-command.js';
 import { tmpDir } from './fakes/tmp.js';
 
 // The review says what `git status` shows outside the folders it reviews. git names an untracked folder whole, with a

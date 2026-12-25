@@ -10,7 +10,7 @@ import { FILES_ENV, filesRefusal, realish } from '../src/hooks/lead-guard.js';
 import { textsFor } from '../src/menu-texts.js';
 import { prepare } from '../src/launch.js';
 import { guidePath, loadPersonas, parsePersonaFile, personaList, renderPersona, builtinPersonaDir } from '../src/personas.js';
-import { contextTarget, personaContextLines, prepareContextFile } from '../src/project.js';
+import { contextTarget, personaContextLines, prepareContextFile } from '../src/context-command.js';
 import { tmpDir } from './fakes/tmp.js';
 import { CONTROL_CHARACTER_NAMES, FILE_LINKS, MANY_PROCESSES } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';

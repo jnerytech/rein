@@ -18,7 +18,8 @@ import { watchedDirs } from './context-review.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
-import { contextFiles, contextTarget, isProject, privatePersonasOf, type ContextTarget } from './project.js';
+import { contextFiles, isProject, privatePersonasOf } from './project.js';
+import { contextTarget, type ContextTarget } from './context-command.js';
 import { broadAllow, hooksBlock } from './team/hooks-check.js';
 import { absoluteRulePath, commandDenies, EDIT_TOOLS, scriptHook } from './team/lead-settings.js';
 

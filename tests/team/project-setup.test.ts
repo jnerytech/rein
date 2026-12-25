@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { projectKey } from '../../src/context.js';
 import { prepare } from '../../src/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { openProject, pendingSetup, runContext } from '../../src/project.js';
+import { openProject, pendingSetup, runContext } from '../../src/context-command.js';
 import { claimNewRun } from '../../src/team/run-factory.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { teamFromPersonas } from '../../src/team/definition.js';

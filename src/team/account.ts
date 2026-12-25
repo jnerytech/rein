@@ -30,7 +30,7 @@ import {
 } from '../connection.js';
 import { home, realRoot } from '../locations.js';
 import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
-import { acceptAccount, acceptedAccounts } from '../project.js';
+import { acceptAccount, acceptedAccounts } from '../project-answers.js';
 import type { RunProfile } from '../shared/run-record.js';
 import type { TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';
