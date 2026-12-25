@@ -206,6 +206,21 @@ describe('a review that runs by itself', () => {
     expect(prompt).not.toContain('sk-ant-');
   });
 
+  it('discards no candidate whose check it could not make, and never says its text was not found', async () => {
+    const r = review();
+    // A repository with no file of that name committed, and a secret's file, which is never read.
+    r.candidates(8);
+    r.put('inbox', 'gone', 'x', { check: { file: 'nowhere.txt', text: 'x' } });
+    r.put('inbox', 'secret', 'x', { check: { file: '.env', text: 'x' } });
+    r.decide([...['gone', 'secret'].map((id) => ({ id, outcome: 'discard' }) as const), ...discards(3).slice(0, 8)]);
+    const done = await r.run();
+    expect(r.sent().prompt).toContain('check: rein could not check .env, which says nothing about the text');
+    expect(r.sent().prompt).not.toContain('NOT found in .env');
+    expect(done).toMatchObject({ plan: { discarded: expect.not.arrayContaining(['secret']), left: expect.arrayContaining([{ id: 'secret', why: 'rein could not check .env' }]) } });
+    expect(done).toMatchObject({ plan: { discarded: expect.arrayContaining(['gone']) } });
+    expect(r.has('inbox/secret.md')).toBe(true);
+  });
+
   it('turns the subjects from before reviews into candidates, and the index no longer names them', async () => {
     const r = review();
     r.put('.', 'build', 'npm run build');

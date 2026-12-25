@@ -14,7 +14,7 @@ import { FACTS, factsOf, filesOfFacts, reviewDir, type FactFile } from './accept
 import { planReview, writePlan, type Decision, type Plan, type PlanInput } from './apply.js';
 import { personalLine, thisMachine, toCheck } from './checks.js';
 import { listCandidates, moveSubjects, purgeDone } from './inbox.js';
-import { askReviewer, reviewPrompt, type Reviewer } from './review.js';
+import { askReviewer, checksOf, reviewPrompt, type Reviewer } from './review.js';
 import { keepCopies } from './undo.js';
 
 export const TRIGGER_COUNT = 10;
@@ -181,9 +181,10 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     writeJsonAtomic(file, { ...state, day: now.toISOString().slice(0, 10) });
     const facts = factsOf(folder, key, env).accepted.filter((fact) => !personalLine(fact.text, who));
     const repository = factRoot(folder, cwd);
+    const checks = checksOf(candidates, repository);
     let decisions;
     try {
-      decisions = candidates.length ? await (options.ask ?? askReviewer)(await options.reviewer(), reviewPrompt(candidates, facts, repository, who)) : [];
+      decisions = candidates.length ? await (options.ask ?? askReviewer)(await options.reviewer(), reviewPrompt(candidates, facts, checks, who)) : [];
     } catch (err) {
       const failed = `memory review failed: ${(err as Error).message}`;
       writeJsonAtomic(file, { ...readState(file), say: failed });
@@ -193,6 +194,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const plan = planReview({
       folder, candidates, facts, decisions: still.decisions, now, auto, who,
       passes: (note) => !toCheck([note], repository, now).has(note.name),
+      unchecked: new Set([...checks].filter(([, result]) => !result).map(([name]) => name)),
       ...(options.allowPersonal ? { allowPersonal: options.allowPersonal } : {}),
     });
     plan.left.push(...left);

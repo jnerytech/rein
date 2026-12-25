@@ -4,7 +4,7 @@ import { realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { repositoryPath, toCheck, type Fact } from '../../src/memory/checks.js';
+import { committedCheck, repositoryPath, toCheck, type Fact } from '../../src/memory/checks.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -84,6 +84,19 @@ describe('the check of a note', () => {
     // No repository, and one with no commit to read.
     expect([...toCheck(facts, undefined, NOW)]).toEqual(unchecked);
     expect([...toCheck(facts, repo().root, NOW)]).toEqual(unchecked);
+    // A review is told the same, and never that the text is not there.
+    expect(committedCheck(undefined, { file: 'a', text: 'b' })).toBeUndefined();
+    expect(committedCheck(repo().root, { file: 'a', text: 'b' })).toBeUndefined();
+  });
+
+  it('tells a review that the text is not there only where it looked for it', () => {
+    const r = repo();
+    r.commit({ 'a.txt': 'one\nthe text\nthree\n', 'big.txt': `${'x'.repeat(1024 * 1024)}the text\n`, '.env': 'the text\n' });
+    const check = (file: string, text = 'the text') => committedCheck(r.root, { file, text });
+    expect(check('a.txt')).toEqual({ found: true, lines: expect.stringContaining('one\nthe text\nthree') });
+    expect(check('a.txt', 'another')).toEqual({ found: false });
+    expect(check('none.txt')).toEqual({ found: false });
+    expect([check('big.txt'), check('.env')]).toEqual([undefined, undefined]);
   });
 
   it('fetches nothing that a partial clone does not have', () => {

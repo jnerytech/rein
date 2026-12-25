@@ -60,6 +60,8 @@ export interface PlanInput {
   who: Personal;
   /** Whether rein's own check of the note passes now. */
   passes: (note: Note) => boolean;
+  /** The candidates whose check rein could not make: none of them is discarded, as its text was not looked for. */
+  unchecked?: ReadonlySet<string>;
   /** Of a review the user started: their yes to a line with something personal. */
   allowPersonal?: (id: string, line: number, what: string) => boolean;
 }
@@ -111,6 +113,7 @@ export function planReview(input: PlanInput): Plan {
     if (auto && candidate.note.program) refuse(`a member on ${candidate.note.program} wrote it`);
     switch (decision.outcome) {
       case 'discard':
+        if (input.unchecked?.has(id)) refuse(`rein could not check ${candidate.note.check!.file}`);
         plan.discarded.push(id);
         break;
       case 'known':
