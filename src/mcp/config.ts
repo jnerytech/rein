@@ -129,6 +129,80 @@ function report(dropped: readonly Dropped[], t: MenuTexts): string[] {
 /** `value` as one word of a POSIX shell. */
 const quoted = (value: string): string => (/^[\w./:=@,+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`);
 
+/** The folders of `PATH` the server gets, and those left out of it. */
+function pathFolders(inputs: ConfigInputs, roots: readonly string[]): { folders: string[]; dropped: Dropped[] } {
+  const folders: string[] = [];
+  const dropped: Dropped[] = [];
+  const seen = new Set<string>();
+  for (const entry of (inputs.env.PATH ?? '').split(':')) {
+    const folder = entry.replace(/(?<=.)\/+$/, '') || '.';
+    if (seen.has(folder)) continue;
+    seen.add(folder);
+    const problem = folderProblem(folder, inputs, roots);
+    if (problem) dropped.push({ folder, ...problem });
+    else folders.push(folder);
+  }
+  return { folders, dropped };
+}
+
+function isProgram(file: string, disk: Disk): boolean {
+  const facts = disk.facts(file);
+  return facts?.isFile === true && facts.isExecutable;
+}
+
+const findProgram = (name: string, folders: readonly string[], disk: Disk): string | undefined =>
+  folders.map((folder) => posix.join(folder, name)).find((file) => isProgram(file, disk));
+
+/** The refusal for a program `PATH` does not give. It says nothing else, so it names the program that a folder left out holds. */
+function absent(name: string, dropped: readonly Dropped[], disk: Disk): ConfigResult {
+  const held = dropped.find(({ folder }) => isProgram(posix.join(folder, name), disk));
+  return { refusal: (t) => (held ? t.mcpConfig.leftOut(plain(name), plain(posix.join(held.folder, name)), t.mcpConfig.why[held.why]) : t.mcpConfig.notInPath(plain(name))) };
+}
+
+/** The claude that `REIN_CLAUDE_BIN` names, else the one in the folders of `PATH`; a refusal when neither can be used. */
+function chosenClaude(inputs: ConfigInputs, roots: readonly string[], path: { folders: string[]; dropped: Dropped[] }): string | ConfigResult {
+  const { env, disk } = inputs;
+  const asked = env.REIN_CLAUDE_BIN || 'claude';
+  if (!asked.includes('/')) return findProgram(asked, path.folders, disk) ?? absent(asked, path.dropped, disk);
+  const why = posix.isAbsolute(asked) ? folderProblem(posix.dirname(asked), inputs, roots)?.why : 'relative';
+  if (why) return { refusal: (t) => t.mcpConfig.unsafeClaude(plain(asked), t.mcpConfig.why[why]) };
+  if (!isProgram(asked, disk)) return { refusal: (t) => t.mcpConfig.notAProgram(plain(asked)) };
+  return asked;
+}
+
+/** What is said beside the text: what was left out, what the server will run, and where to paste. */
+function configNotes(
+  inputs: ConfigInputs,
+  roots: readonly string[],
+  dropped: readonly Dropped[],
+  programs: { git: string; claude: string; tmux: string | undefined },
+): (t: MenuTexts) => string[] {
+  const { disk, platform, client } = inputs;
+  const { git, claude, tmux } = programs;
+  // rein's own files, and the programs found in the kept folders, are used as they are, and said when another could
+  // change what they are: a link leads anywhere, and a clone with `npm link` is a documented way to work. `node_modules` is
+  // where npm installs rein and claude, so it is not a problem here.
+  const unsafeFiles = [...new Set([inputs.node, inputs.cli, git, claude, ...(tmux ? [tmux] : [])].map((file) => disk.realpath(file) ?? file))].filter(
+    (file) => roots.some((root) => isUnder(root, file, posix)) || writableAt(file, inputs) !== undefined,
+  );
+  // Where Claude Desktop keeps its settings, when rein knows it for this machine.
+  const onMac = platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json' : undefined;
+  const desktopFile = inputs.isWsl ? String.raw`%APPDATA%\Claude\claude_desktop_config.json` : onMac;
+  return (t) => {
+    const say = t.mcpConfig;
+    return [
+      ...report(dropped, t),
+      say.uses('git', plain(git)),
+      say.uses('claude', plain(claude)),
+      tmux ? say.uses('tmux', plain(tmux)) : say.noTmux,
+      ...unsafeFiles.map((file) => say.unsafeFile(plain(file))),
+      // Last but the paste: the one a person has to see.
+      ...(inputs.only.length ? [] : [say.seesAll]),
+      client === 'claude-code' ? say.pasteCode : say.pasteDesktop(desktopFile),
+    ];
+  };
+}
+
 export function buildConfig(inputs: ConfigInputs): ConfigResult {
   const { env, disk, platform, client } = inputs;
   // The folder checks read Unix owners and permissions.
@@ -143,40 +217,13 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
   if (notFull) return { refusal: (t) => t.mcpConfig.notFullPath(notFull[0]) };
 
   const roots = projectRoots(inputs);
-  const folders: string[] = [];
-  const dropped: Dropped[] = [];
-  const seen = new Set<string>();
-  for (const entry of (env.PATH ?? '').split(':')) {
-    const folder = entry.replace(/(?<=.)\/+$/, '') || '.';
-    if (seen.has(folder)) continue;
-    seen.add(folder);
-    const problem = folderProblem(folder, inputs, roots);
-    if (problem) dropped.push({ folder, ...problem });
-    else folders.push(folder);
-  }
-
-  const isProgram = (file: string) => {
-    const facts = disk.facts(file);
-    return facts?.isFile === true && facts.isExecutable;
-  };
-  const find = (name: string) => folders.map((folder) => posix.join(folder, name)).find(isProgram);
-  // A refusal says nothing else, so it names the program that a folder left out holds.
-  const absent = (name: string): ConfigResult => {
-    const held = dropped.find(({ folder }) => isProgram(posix.join(folder, name)));
-    return { refusal: (t) => (held ? t.mcpConfig.leftOut(plain(name), plain(posix.join(held.folder, name)), t.mcpConfig.why[held.why]) : t.mcpConfig.notInPath(plain(name))) };
-  };
-  const git = find('git');
-  if (!git) return absent('git');
-  const asked = env.REIN_CLAUDE_BIN || 'claude';
-  let claude: string | undefined;
-  if (asked.includes('/')) {
-    const why = posix.isAbsolute(asked) ? folderProblem(posix.dirname(asked), inputs, roots)?.why : 'relative';
-    if (why) return { refusal: (t) => t.mcpConfig.unsafeClaude(plain(asked), t.mcpConfig.why[why]) };
-    if (!isProgram(asked)) return { refusal: (t) => t.mcpConfig.notAProgram(plain(asked)) };
-    claude = asked;
-  } else claude = find(asked);
-  if (!claude) return absent(asked);
-  const tmux = find('tmux');
+  const path = pathFolders(inputs, roots);
+  const { folders, dropped } = path;
+  const git = findProgram('git', folders, disk);
+  if (!git) return absent('git', dropped, disk);
+  const claude = chosenClaude(inputs, roots, path);
+  if (typeof claude !== 'string') return claude;
+  const tmux = findProgram('tmux', folders, disk);
 
   const assignments = [`PATH=${folders.join(':')}`, ...variables.map(([name, value]) => `${name}=${value}`)];
   const only = inputs.only.flatMap((folder) => ['--only', folder]);
@@ -194,29 +241,7 @@ export function buildConfig(inputs: ConfigInputs): ConfigResult {
     text = JSON.stringify({ mcpServers: { rein: { command: program, args } } }, null, 2);
   }
 
-  // rein's own files, and the programs found in the kept folders, are used as they are, and said when another could
-  // change what they are: a link leads anywhere, and a clone with `npm link` is a documented way to work. `node_modules` is
-  // where npm installs rein and claude, so it is not a problem here.
-  const unsafeFiles = [...new Set([inputs.node, inputs.cli, git, claude, ...(tmux ? [tmux] : [])].map((file) => disk.realpath(file) ?? file))].filter(
-    (file) => roots.some((root) => isUnder(root, file, posix)) || writableAt(file, inputs) !== undefined,
-  );
-  // Where Claude Desktop keeps its settings, when rein knows it for this machine.
-  const onMac = platform === 'darwin' ? '~/Library/Application Support/Claude/claude_desktop_config.json' : undefined;
-  const desktopFile = inputs.isWsl ? String.raw`%APPDATA%\Claude\claude_desktop_config.json` : onMac;
-  const notes = (t: MenuTexts): string[] => {
-    const say = t.mcpConfig;
-    return [
-      ...report(dropped, t),
-      say.uses('git', plain(git)),
-      say.uses('claude', plain(claude)),
-      tmux ? say.uses('tmux', plain(tmux)) : say.noTmux,
-      ...unsafeFiles.map((file) => say.unsafeFile(plain(file))),
-      // Last but the paste: the one a person has to see.
-      ...(inputs.only.length ? [] : [say.seesAll]),
-      client === 'claude-code' ? say.pasteCode : say.pasteDesktop(desktopFile),
-    ];
-  };
-  return { text, notes };
+  return { text, notes: configNotes(inputs, roots, dropped, { git, claude, tmux }) };
 }
 
 const machine: Disk = {
