@@ -4,7 +4,7 @@
  * tells the caller how the session ended and what the user kept. `openGuided` here is how every guided session opens,
  * from the command line and the menu too.
  */
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { withPromptRefresh } from './claude-cli.js';
 import { contextNewLaunch, contextNewSession, maintainerOffer, withNotices, type MaintainerOffer } from './context-new.js';
 import type { ContextLayer } from './context.js';
@@ -15,7 +15,6 @@ import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, type LaunchOptions } from './options.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
 import { RefusedError } from './errors.js';
-import { join } from 'node:path';
 import type { PersonaTarget } from './persona-new.js';
 import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglishPath, type PersonaCopyRequest } from './persona-copy.js';
 import { declineSetup, prepareContextFile, type ContextTarget } from './context-command.js';
