@@ -1,8 +1,8 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configPathProblem, describeProblem, type FileProblem, layerPathProblem, repoFileProblem } from './context.js';
-import { builtinBlockDir, readBlock } from './blocks.js';
+import { configPathProblem, describeProblem, type FileProblem, layerPathProblem } from './context.js';
+import { readBlock } from './blocks.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 import { readPlain } from './fs-util.js';
