@@ -333,7 +333,7 @@ function helperCommand(words: readonly string[], platform: NodeJS.Platform, addr
       // A backslash at the end would take the closing quote with it.
       if (!/["%!&|<>^\p{Cc}]|\\$/u.test(word)) return `"${word}"`;
       // It may be refused for a control character, and some terminals obey those.
-      const shown = word.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+      const shown = word.replace(/\p{Cc}/gu, (char) => String.raw`\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
       const what = index === address.at ? address.what : () => shown;
       throw new LocalizedError('rein cannot run the key helper on Windows: a word of its command cannot be quoted.', (t) => t.connection.unquotable(what(t)));
     })
