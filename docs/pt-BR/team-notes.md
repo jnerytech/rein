@@ -175,7 +175,8 @@ uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao me
 diz em uma linha o que ela fez.
 
 Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Mudar um fato, ou
-substituí-lo, espera uma revisão que você inicie.
+substituí-lo, espera uma revisão que você inicie. Uma revisão rodada no shell de uma sessão conta como uma: ela
+acrescenta e muda fatos.
 
 **Ninguém confere o que ela acrescenta:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
 tem ferramentas, um fato não aprova nada, e cada revisão pode ser desfeita. Para desligar ou religar:
@@ -202,10 +203,11 @@ uma vez:
 
 Depois do `t`, o que você recusou ou deixou esperando continua sem carregar. Para voltar a ser perguntado, rode
 `rein memory` no seu terminal e responda `y` à pergunta dele; o que já carregou continua aceito. Um sim vale para o
-arquivo inteiro do fato como foi mostrado. Um fato com uma chave nunca carrega. Para deixar de carregar um que você
+arquivo inteiro do fato como foi mostrado. Um fato com o que parece uma chave nunca carrega. Para deixar de carregar um que você
 aceitou, apague o arquivo dele.
 
-De dentro de uma sessão nada é aceito. Com `-p`, ou sem terminal para perguntar, só carrega o que o `t` cobre. Para o que
+De dentro de uma sessão o rein não recebe sim para um fato que espera; uma [revisão](#a-revisão) rodada ali ainda
+acrescenta e muda fatos, como uma que você inicia. Com `-p`, ou sem terminal para perguntar, só carrega o que o `t` cobre. Para o que
 espera, uma linha diz quantos fatos são.
 
 ### Comandos
@@ -257,8 +259,8 @@ informação que não aprova nada. Nenhuma sessão carrega uma candidata.
 
 **As notas, quando preciso.** Uma sessão lê um arquivo da pasta sem pergunta de permissão. As ferramentas de arquivo de
 toda sessão com persona têm a edição negada ali, e no registro do rein do que você aceitou, então a ferramenta é o
-caminho. Um shell ainda consegue escrever ali: isto é ordem entre colegas, não um muro. O rein não aceita fato nenhum de
-dentro de uma sessão.
+caminho. Um shell ainda consegue escrever ali: isto é ordem entre colegas, não um muro. De dentro de uma sessão o rein
+não recebe sim para um fato que espera.
 
 **Uma pasta que veio com um repositório.** O rein não carrega nada, e não dá regra nenhuma, de uma pasta que é ou passa
 por um link, tem arquivos que o git versiona (um submódulo ali incluído) além dos fatos revisados, do índice deles e dos

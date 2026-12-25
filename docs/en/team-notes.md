@@ -173,7 +173,7 @@ for a project, a failed attempt included, never two at once, and not with `-p` o
 over its [quota limit](teams.md#the-quota-limit). Nothing waits for it, and the next start says in one line what it did.
 
 By itself it only adds a fact, discards a candidate or marks one as already known. A change to a fact, or its
-replacement, waits for a review you start.
+replacement, waits for a review you start. A review run from a session's shell counts as one: it adds and changes facts.
 
 **Nobody checks what it adds:** a false candidate can become a fact with no person in between. The reviewer has no
 tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:
@@ -199,9 +199,10 @@ the members open), and with `rein memory`, rein lists those that wait, with who 
 
 After `t`, what you refused or left waiting still does not load. To go back to being asked, run `rein memory` in your
 terminal and answer `y` to its question; what loaded already stays accepted. A yes covers the whole file of a fact as it
-was shown. A fact that holds a key never loads. To stop loading one you accepted, delete its file.
+was shown. A fact that holds what looks like a key never loads. To stop loading one you accepted, delete its file.
 
-From inside a session nothing is accepted. With `-p`, or with no terminal to ask in, only what `t` covers loads. For what
+From inside a session rein takes no yes to a fact that waits; a [review](#the-review) run there still adds and changes
+facts, as one you start. With `-p`, or with no terminal to ask in, only what `t` covers loads. For what
 waits, one line says how many facts there are.
 
 ### Commands
@@ -252,7 +253,8 @@ nothing. No session loads a candidate.
 
 **The notes, when needed.** A session reads a file of the folder with no permission question. The file tools of every
 session with a persona are denied an edit there, and in rein's record of what you accepted, so the tool is the way in. A
-shell can still write there: this is order among teammates, not a wall. rein accepts no fact from inside a session.
+shell can still write there: this is order among teammates, not a wall. From inside a session rein takes no yes to a fact
+that waits.
 
 **A folder that came with a repository.** rein loads nothing, and gives no rule, from a folder that is or goes through a
 link, has files that git tracks (a submodule there included) other than the reviewed facts, their index and the two git
