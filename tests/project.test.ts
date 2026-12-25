@@ -1876,6 +1876,14 @@ describe('private context where git sees .rein/', () => {
     for (const file of [['en', 'all.md'], ['en', 'mine.md'], ['pt-BR', 'lead.md']]) expect(out).toContain(`  ${join('.rein', 'personas', ...file)}`);
   });
 
+  // Windows has no such names.
+  it.skipIf(process.platform === 'win32')('shows no control character of a name in the folder it lists', () => {
+    const p = privateSandbox();
+    p.run(['repo']);
+    write(join(p.repoDir, 'personas', 'en', '\u001b[2Jx.md'), 'x\n');
+    expect(p.run(['--no-gitignore'])).toContain(`  ${join('.rein', 'personas', 'en', '?[2Jx.md')}`);
+  });
+
   it('asks nothing while another rule still hides .rein/', () => {
     const p = privateSandbox();
     write(join(p.root, '.gitignore'), '.rein/\n');
@@ -1947,6 +1955,8 @@ describe('private context where git sees .rein/', () => {
     const status = () => runMemory(['status'], p.root, p.env);
     p.run(['repo'], false);
     expect(status()).toContain(`3 facts left outside the repository, in ${join(p.memory, 'facts')}, do not load here`);
+    p.run(['repo'], true);
+    expect(status()).toContain(`1 fact left outside the repository, in ${join(p.memory, 'facts')}, does not load here`);
     write(join(p.memory, 'facts', 'token.md'), 'No token now.\n');
     p.run(['repo'], true);
     expect(status()).not.toContain('outside the repository');

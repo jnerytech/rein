@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Ask } from './project-connection.js';
 import { insideSession } from './connection.js';
 import { LocalizedError, RefusedError } from './errors.js';
+import { plain } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
 import { reinConfigDir } from './locations.js';
 import { printOut, terminalWidth } from './terminal.js';
@@ -131,7 +132,7 @@ export function runProject(
     // Private context that git would see moves only on a person's yes to its names, never one from inside a session.
     const terminal = insideSession(env) ? undefined : opts.terminal;
     const exposed = terminal ? planStorage(root, mode, switching).exposed : [];
-    const files = exposed.map((move) => `  ${shown(root, move.from)} -> ${shown(root, move.to)}${personalNote(move, t)}`).join('\n');
+    const files = exposed.map((move) => `  ${plain(shown(root, move.from))} -> ${plain(shown(root, move.to))}${personalNote(move, t)}`).join('\n');
     const yes = exposed.length > 0 && terminal?.ask(t.shareContext(files), terminal.words.answerHint, terminal.words.yesAnswers);
     const share = yes ? exposed.map((move) => move.from) : [];
     for (const line of setStorage(root, mode, { ...switching, share })) out(line);

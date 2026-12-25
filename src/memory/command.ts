@@ -46,8 +46,9 @@ function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv): strin
   const kept = join(projectKeyDir(key, env), 'memory');
   const count = folder === kept ? 0 : filesOfFacts(join(kept, FACTS)).length;
   if (!count) return [];
+  const [load, them] = count === 1 ? ['does not load', 'it where it is'] : ['do not load', 'them where they are'];
   return [
-    `${counted(count, 'fact')} left outside the repository, in ${join(kept, FACTS)}, do not load here. rein project store repo, in a terminal, moves what can go: a fact with a key never does. rein project store external reads them where they are.`,
+    `${counted(count, 'fact')} left outside the repository, in ${join(kept, FACTS)}, ${load} here. rein project store repo, in a terminal, moves what can go: a fact with a key never does. rein project store external reads ${them}.`,
   ];
 }
 
