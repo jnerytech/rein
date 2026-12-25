@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { broadAllow } from '../../src/team/hooks-check.js';
+import { broadAllow } from '../../src/claude-settings.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // ADR 0017, section 9: an allow rule of the user's over a persona folder is told. A rule writes a path with forward

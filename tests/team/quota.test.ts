@@ -19,7 +19,7 @@ import { turnsDir } from '../../src/team/model-calls.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, SH, hookLine } from '../fakes/machine.js';
-import { absoluteRulePath, shWord } from '../../src/team/lead-settings.js';
+import { absoluteRulePath, shWord } from '../../src/claude-settings.js';
 
 // ADR 0013, delivery 1a: measuring and showing the quota limit, and the one place that writes it.
 // The host and Claude Code are fakes; the run files and the meter folder are real.

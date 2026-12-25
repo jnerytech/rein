@@ -182,6 +182,9 @@ export function parsePersonaFile(text: string): ParsedPersona {
   return parsed;
 }
 
+/** The persona that leads every team. */
+export const LEAD_PERSONA = 'lead';
+
 /** The one name that is a complement of every persona (ADR 0017, section 3); no persona can have it. */
 export const ALL_COMPLEMENT = 'all';
 

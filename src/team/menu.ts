@@ -28,6 +28,7 @@ import {
   resolveVariant,
   tuningCell,
   type PersonaCatalog,
+  LEAD_PERSONA,
   type Tuning,
 } from '../personas.js';
 import { cleanState, isHeld, normalizeQuota, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
@@ -36,7 +37,6 @@ import { parseAutocompact } from '../shared/session-record.js';
 import { isIgnored } from '../storage.js';
 import {
   defaultTeamSource,
-  LEAD_PERSONA,
   isValidName,
   listTeams,
   numberMembers,

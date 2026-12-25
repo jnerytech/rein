@@ -10,7 +10,7 @@ import { sweepRun } from '../../src/team/sweep.js';
 import { leadArgs } from '../../src/team/session-args.js';
 import { teamDescription } from '../../src/team/member.js';
 import { createRun } from '../../src/team/run-factory.js';
-import { absoluteRulePath } from '../../src/team/lead-settings.js';
+import { absoluteRulePath } from '../../src/claude-settings.js';
 import { stateDir, withRunLock } from '../../src/team/registry.js';
 import { realPorts } from '../../src/team/ports.js';
 import { worktreesDir } from '../../src/team/workspace.js';

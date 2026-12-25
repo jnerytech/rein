@@ -10,7 +10,7 @@ import { loadPersonas } from '../src/personas.js';
 import { acceptedProfiles, projectRecordPath } from '../src/project-answers.js';
 import { namedProfileSession, profileEnv, profileLines, profileSettings, soloEnv, startProfileSession, type ProfileFlags, type ProfileSession } from '../src/profile-session.js';
 import { MODEL_IDS } from '../src/shared/model-ids.js';
-import { absoluteRulePath } from '../src/team/lead-settings.js';
+import { absoluteRulePath } from '../src/claude-settings.js';
 import { hasTmux } from '../src/team/tmux.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';

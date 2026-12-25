@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vi } from 'vitest';
-import { shWord } from '../../src/team/lead-settings.js';
+import { shWord } from '../../src/claude-settings.js';
 
 export const WINDOWS = process.platform === 'win32';
 

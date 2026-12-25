@@ -5,7 +5,7 @@ import { checksModes, unprotectedPlace } from './file-place.js';
 import { parseDotenv, type DotenvEntry } from './shared/dotenv.js';
 import { runGit } from './locations.js';
 import type { EnvProfileTexts } from './menu-texts.js';
-import { shWord } from './team/lead-settings.js';
+import { shWord } from './claude-settings.js';
 
 // Profiles from `.env` files (ADR 0018, steps 1): which files are read, which names count, what a profile is
 // and what is checked before a project's file is believed. Nothing here starts a session, asks a question or

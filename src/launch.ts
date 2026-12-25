@@ -37,8 +37,7 @@ import { printErr, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
-import { personaSettings } from './claude-settings.js';
-import { mergeSettings } from './team/quota.js';
+import { mergeSettings, personaSettings } from './claude-settings.js';
 import { REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 

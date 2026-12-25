@@ -21,8 +21,7 @@ import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
 import { contextFiles, isProject, privatePersonasOf } from './project.js';
 import { contextTarget, type ContextTarget } from './context-command.js';
-import { broadAllow, hooksBlock } from './team/hooks-check.js';
-import { absoluteRulePath, commandDenies, EDIT_TOOLS, scriptHook } from './team/lead-settings.js';
+import { absoluteRulePath, broadAllow, commandDenies, EDIT_TOOLS, hooksBlock, scriptHook } from './claude-settings.js';
 
 export const CREATOR = 'persona-creator';
 

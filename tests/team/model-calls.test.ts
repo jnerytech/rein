@@ -215,7 +215,7 @@ describe('the options', () => {
 });
 
 import { writeFileSync } from 'node:fs';
-import { absoluteRulePath, shWord } from '../../src/team/lead-settings.js';
+import { absoluteRulePath, shWord } from '../../src/claude-settings.js';
 function writeFileSyncIn(dir: string, name: string, text: string): void {
   writeFileSync(join(dir, name), text);
 }

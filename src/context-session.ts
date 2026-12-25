@@ -1,17 +1,18 @@
 /**
  * A guided context session that does not end rein: the session of `rein context new`, run from the offers of a
  * team's start and resume (ADR 0015, sections 3 and 5). It takes the copies, runs the persona-creator, reviews, and
- * tells the caller how the session ended and what the user kept.
+ * tells the caller how the session ended and what the user kept. `openGuided` here is how every guided session opens,
+ * from the command line and the menu too.
  */
 import { basename } from 'node:path';
 import { withPromptRefresh } from './claude-cli.js';
 import { contextNewLaunch, contextNewSession, maintainerOffer, withNotices, type MaintainerOffer } from './context-new.js';
 import type { ContextLayer } from './context.js';
 import { reviewPending, reviewSession, takeSnapshot, terminalReviewIo } from './context-review.js';
-import { claudeBin, prepare, runSession, type LaunchHooks, type SessionEnd } from './launch.js';
+import { claudeBin, prepare, runSession, type LaunchHooks, type PrepareExtras, type SessionEnd } from './launch.js';
 import { menuLanguage } from './interactive.js';
 import type { MenuTexts } from './menu-texts.js';
-import { DEFAULT_LANG } from './options.js';
+import { DEFAULT_LANG, type LaunchOptions } from './options.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
 import { RefusedError } from './args.js';
 import { join } from 'node:path';
@@ -75,6 +76,36 @@ export async function runPersonaReviewed(bin: string, args: string[], hooks: Lau
   return end;
 }
 
+/** What a guided session opens with. What its openers do differently, each says in its call. */
+export interface GuidedOpening {
+  bin: string;
+  catalog: PersonaCatalog;
+  /** With the profile the session runs with. */
+  options: LaunchOptions;
+  /** The creator's guard; the menu's ordinary session has none. */
+  guard: ReturnType<typeof contextNewSession> | undefined;
+  /** What a session with no guard gets beside its options. */
+  unguarded?: PrepareExtras;
+  /** `false` for the menu, whose options already went through `withPromptRefresh`. */
+  refreshPrompt: boolean;
+  /** The user's own `claude` flags, which the profile's environment is read against; the offer of a team's start has none. */
+  userFlags: readonly string[] | undefined;
+}
+
+/**
+ * Opens a guided session (ADR 0015): tells what its guard has to say, composes what `claude` gets and hands it, with the
+ * hooks of the profile and the guard, to `run`, which runs it as its opener needs. A pending review is finished by the
+ * opener before anything is written, and the opener closes the profile when the start fails.
+ */
+export function openGuided<T>(opening: GuidedOpening, run: (args: string[], hooks: LaunchHooks) => T): T {
+  const { bin, catalog, options, guard, unguarded, refreshPrompt, userFlags } = opening;
+  for (const line of guard?.notes ?? []) printErr(line);
+  const session = withSoloHub(withNotices(options, guard));
+  const args = prepare(catalog, refreshPrompt ? withPromptRefresh(session, bin) : session, guard ? { settings: guard.settings } : unguarded);
+  exportEffort(args);
+  return run(args, soloHooks(options.profile, guard?.env, userFlags));
+}
+
 /** A session that ended well and kept something takes the "no" back: the user now wants a context here (ADR 0015, decision 2). */
 export function clearDeclineAfter(end: SessionEnd, kept: ContextSessionResult['kept'], cwd: string, env: NodeJS.ProcessEnv): void {
   if (!('code' in end) || end.code !== 0 || kept.length === 0) return;
@@ -101,11 +132,10 @@ export async function runPersonaCopy(request: PersonaCopyRequest, catalog: Perso
   let before: ReturnType<typeof watchCopies>;
   try {
     const guard = personaCopySession(paths, complementNames(), bin, texts, options.permission);
-    for (const line of guard.notes) printErr(line);
-    const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
-    exportEffort(args);
-    before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
-    end = await runSession(bin, args, soloHooks(profile, guard.env, options.passthrough));
+    end = await openGuided({ bin, catalog, options: { ...options, profile }, guard, refreshPrompt: true, userFlags: options.passthrough }, (args, hooks) => {
+      before = watchCopies(request.names.map((name, i) => [personaEnglishPath(name), paths[i]!] as const));
+      return runSession(bin, args, hooks);
+    });
   } finally {
     // Stopped by `runSession` once claude ends; this covers a start that failed before it.
     await profile?.close?.();
@@ -140,11 +170,10 @@ export async function guidedContextSession(names: string[], catalog: PersonaCata
     const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
     for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
     const guard = contextNewSession(targets, personas, bin, texts, options.permission, process.cwd(), process.env, copies, maintainer);
-    for (const line of guard.notes) printErr(line);
-    const args = prepare(catalog, withPromptRefresh(withSoloHub(withNotices({ ...options, profile }, guard)), bin), { settings: guard.settings });
-    exportEffort(args);
     // `runSession` stops the translator as soon as claude ends, before the review; this covers a start that failed before it.
-    return await runReviewed(bin, args, soloHooks(profile, guard.env), targets, texts, copies, maintainer);
+    return await openGuided({ bin, catalog, options: { ...options, profile }, guard, refreshPrompt: true, userFlags: undefined }, (args, hooks) =>
+      runReviewed(bin, args, hooks, targets, texts, copies, maintainer),
+    );
   } finally {
     await profile?.close?.();
   }

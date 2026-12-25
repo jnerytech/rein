@@ -17,7 +17,7 @@ import { userProfileFile } from './profile-session.js';
 import { type Send } from './gateway-call.js';
 import { runProfileTest } from './profile-test.js';
 import { addToExclude, fieldProblems, ProfileWriteRefused, writeProfile, type ProfileFields, type ProfileTarget } from './profile-write.js';
-import { shWord } from './team/lead-settings.js';
+import { shWord } from './claude-settings.js';
 
 export interface ProfileIo {
   cwd: string;

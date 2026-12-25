@@ -14,7 +14,8 @@ import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { usesOtherProgram } from './opencode/consent.js';
-import { absoluteRulePath, leadSettings, scriptHook } from './lead-settings.js';
+import { leadSettings } from './lead-settings.js';
+import { absoluteRulePath, mergeSettings, scriptHook } from '../claude-settings.js';
 import {
   leadLaunchOptions,
   memberLaunchOptions,
@@ -26,7 +27,7 @@ import {
   type ResumeNote,
 } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { meterSettings, mergeSettings } from './quota.js';
+import { meterSettings } from './quota.js';
 import { modelCallsSettings } from './model-calls.js';
 import type { ProfileSession } from '../profile-session.js';
 import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profiles.js';

@@ -14,7 +14,7 @@ import { contextTarget, personaContextLines, prepareContextFile } from '../src/c
 import { tmpDir } from './fakes/tmp.js';
 import { CONTROL_CHARACTER_NAMES, FILE_LINKS, MANY_PROCESSES } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';
-import { absoluteRulePath } from '../src/team/lead-settings.js';
+import { absoluteRulePath } from '../src/claude-settings.js';
 
 /** A path as it is inside a permission rule, after the `//`. */
 const inRule = (path: string) => absoluteRulePath(path).slice(2);
