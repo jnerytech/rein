@@ -88,6 +88,8 @@ In this order:
 
 - **`.rein/` hidden (the default):** facts, archive and index stay on this machine. Everything else works the same.
 - **`.rein/` seen by git:** `.rein/memory/.gitignore` lets in only the four entries marked above. The inbox, the notes of sessions and `MEMORY.md` stay out in both cases; preferences are not in the project at all.
+- **rein writes `.rein/memory/.gitignore` again before each write in the folder,** as today, also with the installation off. Without it, a shown `.rein/` would let the inbox into git. The file of today hides everything, so rein replaces it, when it is its own.
+- **When the user shows `.rein/`,** rein runs both checks over `facts/` and `archive/` and names the files that match: a personal line may have been accepted because the folder was hidden.
 - `trackedReinFiles` needs no exception, as committed facts are then part of a `.rein/` that the project tracks.
 - When the choice changes, nothing moves. The checks for keys and personal data run in both cases, since a hidden folder may be shown later.
 
@@ -95,8 +97,8 @@ In this order:
 
 **Who commits: the user.** rein writes the files in the main checkout and never adds, commits or pushes.
 
-- **The checks run before a file is written,** for keys and for personal data (section 3): where git sees it, it is then one `git add` away from being published. A file edited by hand is checked when it would load, and does not load with a key in it.
-- **`rein memory undo [<review>]`** takes back a review, the last one when none is named. Before each review rein keeps, in its private state folder, the files it is about to change and the report, for the last 10 reviews. It puts back only files that are still as the review left them, and names the others. It works the same when the user has committed them, and in a project with no git.
+- **The checks run before a file is written,** for keys and for personal data (section 3): where git sees it, it is then one `git add` away from being published. A file edited by hand is checked when it would load. One that fails does not load, and the line at the start and `rein memory status` name it, since nothing of rein's stands before the user's commit.
+- **`rein memory undo [<review>]`** takes back a review, the last one when none is named. Before each review rein keeps, in its private state folder, the files it is about to change and the report, for the last 10 reviews. It puts back only files that are still as the review left them, and names the others. It works the same when the user has committed them, and in a project with no git. The folder has mode 700, names are checked as those of notes are, and links are refused on the way back. The docs say that a deleted fact stays in these copies for up to 10 reviews.
 - **rein's own checks for uncommitted changes leave these files out:** the warning at the start of a team, and what devops looks at before a merge. The facts would otherwise raise them each time.
 
 **A project where the installation is off, that keeps rein's files outside, or that has no git,** has the same memory, all local.
@@ -143,7 +145,7 @@ In this order:
 **In the repository, by itself, with no question,** for `claude` opened without rein and for colleagues:
 
 - `.claude/skills/remember/` and `.claude/skills/memory-review/`: text;
-- `.claude/hooks/rein-memory.mjs`, a script, and its `SessionStart` entry in a settings file;
+- a script, `rein-memory.mjs`, and its `SessionStart` entry in a settings file;
 - the memory folder of section 1.
 
 **Whether git sees them follows `.rein/`, too:**
@@ -151,12 +153,17 @@ In this order:
 | | `.rein/` hidden (the default) | `.rein/` seen by git |
 |---|---|---|
 | Where the entry goes | `.claude/settings.local.json`, the user's own | `.claude/settings.json` |
+| Where the script is | rein's private folder; the entry has its full path | `.claude/hooks/rein-memory.mjs` |
 | What `git status` shows | Nothing: rein names its own files, and `settings.local.json`, in `.git/info/exclude` | The files, for the user to commit |
 | What it is good for | `claude` opened without rein on this machine: it loads the facts, and has the two skills | The same, and whoever clones |
 
-So nothing of rein's enters a client's repository unless the user chose to show `.rein/`. `.git/info/exclude` is git's own list for one machine: rein adds its lines under its mark, once, and takes only those out. If git already tracks `settings.local.json`, rein leaves it alone, and names the entry it did not add. After a change of the choice, `rein memory install` puts the files where they then belong; `rein project store` says so.
+So nothing of rein's enters a client's repository unless the user chose to show `.rein/`. `.git/info/exclude` is git's own list for one machine: rein asks git where it is (a linked worktree uses the main one's), refuses a link, adds exact paths under its mark, never a folder, and takes only those out.
 
-**How it installs.** At the first start of a session with a persona, or of a team, **once for each project on a machine**. It only writes the files. One line (it ends in "not committed" where git sees them): "rein installed its memory in this repository: 6 files, hidden from git. Undo: `rein memory uninstall`".
+**Why the script is not in the project when hidden:** a merge replaces a file listed there with no word (probed by security-01), and the user's own entry would then run other text. Nobody clones a hidden script anyway.
+
+If git already tracks `settings.local.json`, rein leaves it alone, and names the entry it did not add. After a change of the choice, `rein memory install` puts the files where they then belong; `rein project store` says so.
+
+**How it installs.** At the first start of a session with a persona, or of a team, **once for each project on a machine**. It only writes the files. One line (it ends in "not committed" where git sees them): "rein installed its memory in this repository, and its files are hidden from git. Undo: `rein memory uninstall`".
 
 | Case | What rein does |
 |---|---|
@@ -184,7 +191,7 @@ So nothing of rein's enters a client's repository unless the user chose to show 
 | rein is updated | the copies grow old | nothing to do | nothing to do, nearly always |
 | A change that comes in a pull | much code to read | none | about 40 lines |
 
-- With rein installed, the script hands over to it. It finds `rein` in the `PATH`, never in the project's folder, and from it the installed package, and runs its `dist/hooks/memory-start.js` with `node`. **It never calls `rein memory …`:** a rein without that command passes the words on to `claude`, and would open one inside the other. When it finds `rein` but not that file (an older rein, or an installer that keeps it elsewhere), it prints nothing.
+- With rein installed, the script hands over to it. It finds `rein` in the `PATH`, skipping entries that are not absolute, follows its links to the installed package, refuses one inside the project or whose `package.json` has another name, and runs its `dist/hooks/memory-start.js` with `node`. **It never calls `rein memory …`:** a rein without that command passes the words on to `claude`, and would open one inside the other. When it finds `rein` but not that file (an older rein, or an installer that keeps it elsewhere), it prints nothing.
 - It is written by hand as `.mjs` in `mods/rein-memory`, not compiled, so its bytes change only when somebody changes it.
 - For the same reason the skill `memory-review` first looks at `rein --version`.
 - Without rein it prints `INDEX.md` as information, with the frame and the limit of rein's hook, and does nothing else. In a session that rein opened with a persona or in a team it prints nothing (`REIN_SOLO_PERSONA`, `REIN_TEAM_RUN`), so nothing loads twice. `rein --plain` is like `claude`: there it prints.
@@ -262,10 +269,10 @@ Security-01 and a reviewer verify every step. Steps 3 and 4 are one release.
    *Tests:* the line is said once, only where there are native notes; their files do not change; `--plain` keeps the native memory; a preference does not load before the yes, and `-p` cannot give it.
 3. **Inbox, review by itself, and reviewed facts.** From here only reviewed facts are in the index.
    *Files:* new `src/hooks/memory-start.ts` (what the script runs), new `src/memory/{inbox,review,apply,undo,accepted,auto}.ts`, `guides/en/memory-review.md`, `src/notes.ts`, `src/team/notes.ts`, `src/storage.ts`, `src/project.ts`, `src/launch.ts`, `src/team/{start,resume}.ts`.
-   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once; each reason not to start; one attempt a day; a start that does not wait; the switch; no return after an undo; no merge, replacement or archive by itself; each kind of personal data; an undo of a review that is not the last, and of a file changed since. With real git: hidden, nothing is seen; shown, only the four entries; the index and the commits do not change; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits, also when only its front matter changed; a line added to `INDEX.md` alone does not load. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
+   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once; each reason not to start; one attempt a day; a start that does not wait; the switch; no return after an undo; no merge, replacement or archive by itself; each kind of personal data; an undo of a review that is not the last, and of a file changed since. With real git: hidden, nothing is seen; shown, only the four entries, also after the `.gitignore` was deleted; the names of facts that fail a check when `.rein/` is shown; the index and the commits do not change; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits, also when only its front matter changed; a line added to `INDEX.md` alone does not load. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
 4. **Skills, and the installation in the repository.**
    *Files:* new `mods/rein-memory/` (the skills and the script), new `src/memory/install.ts`, `src/interactive.ts`, `src/menu-texts.ts`, `src/launch.ts`, `src/team/start.ts`, `package.json` (`files`).
-   *Tests:* each rule for the files, and each row of the two tables of section 4; a hidden project whose `git status` stays empty; no new installation after `uninstall`, a deletion or a colleague's removal; nothing is staged or committed; the script with and without rein, in a session of rein, and on native Windows; the questions of section 6, counted.
+   *Tests:* each rule for the files, and each row of the two tables of section 4; a hidden project whose `git status` stays empty; an excluded path that is a link; a package of another name, or inside the project; no new installation after `uninstall`, a deletion or a colleague's removal; nothing is staged or committed; the script with and without rein, in a session of rein, and on native Windows; the questions of section 6, counted.
 
 **Two developers.** Step 1 first, by one; the installer and the script of step 4 need nothing of it and can be made beside it, all but their call at a start. Then step 2, which is short, and step 3 after it: both change `src/launch.ts` and the prompts. The call of step 4 at a start comes last. Documentation in both languages goes with each step.
 
