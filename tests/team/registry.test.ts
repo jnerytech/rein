@@ -13,6 +13,7 @@ import {
   resolveRun,
   runFolderName,
   runsHere,
+  sameProject,
   sessionNameFor,
   tmuxNameFor,
   writeRun,
@@ -151,6 +152,14 @@ describe('team registry', () => {
       'Nothing to resume here. Stopped teams: imgx-team-01 — resume one with rein team resume <run>.',
     );
     expect(() => resolveResumableRun(undefined, '/repos/none', () => true, dir)).toThrow(/^Nothing to resume here\.$/);
+  });
+
+  it('takes a team started at the root of the disk as one of that folder alone', () => {
+    expect(sameProject('/', '/')).toBe(true);
+    expect(sameProject('/', '/repos/imgx')).toBe(false);
+    expect(sameProject('/repos/imgx', '/')).toBe(false);
+    // A name that begins with two dots is a folder inside, not the way up.
+    expect(sameProject('/repos', '/repos/..imgx')).toBe(true);
   });
 
   it('resumes the session own team from $REIN_TEAM_RUN, unless it was stopped', () => {

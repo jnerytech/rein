@@ -1271,6 +1271,21 @@ describe('rein project store: specs, board archives and the project board', () =
     expect(existsSync(join(repoDir, 'specs', '.gitignore'))).toBe(true);
   });
 
+  it('removes the folders a move leaves empty, up to the folder it moved and never that one or one above', () => {
+    const { keyDir, repoDir, set } = storeSandbox();
+    set('external');
+    write(join(keyDir, 'specs', 'old', 'deep', 'SP-02.md'), 'Old.\n');
+    write(join(keyDir, 'adr', 'sub', '0002.md'), 'Nested.\n');
+    set('repo');
+    set('external');
+    // Emptied: what was between each file and the folder of its kind.
+    expect(existsSync(join(repoDir, 'specs', 'old'))).toBe(false);
+    expect(existsSync(join(repoDir, 'adr', 'sub'))).toBe(false);
+    expect(readdirSync(join(repoDir, 'adr'))).toEqual([]);
+    expect(existsSync(join(repoDir, 'specs'))).toBe(true);
+    expect(existsSync(repoDir)).toBe(true);
+  });
+
   // ADR 0023, section 1d: the notes go with the other files; each place may have an index of its own.
   it('moves the team notes, writing the index again from what is in each place', () => {
     const { keyDir, repoDir, set } = storeSandbox();

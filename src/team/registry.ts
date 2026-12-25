@@ -1,6 +1,7 @@
 import { closeSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
+import { isUnder } from '../file-place.js';
 import { reinStateDir, comparable } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { isSessionAlive, nextSessionName, procStartTime } from '../session-name.js';
@@ -447,7 +448,11 @@ export class AmbiguousRunError extends UsageError {
 /** Whether a run of `runCwd` belongs to `cwd`: the same folder, or one above or below it. */
 export function sameProject(runCwd: string, cwd: string): boolean {
   const [run, here] = [comparable(runCwd), comparable(cwd)];
-  return here === run || here.startsWith(`${run}/`) || run.startsWith(`${here}/`);
+  // The rules of the platform `comparable` wrote the paths for, which a test can stand in.
+  const paths = process.platform === 'win32' ? win32 : posix;
+  // Not the root of a disk as the folder above: a team started there is found there only, not from every folder.
+  const above = (dir: string, path: string): boolean => paths.dirname(dir) !== dir && isUnder(dir, path, paths);
+  return here === run || above(run, here) || above(here, run);
 }
 
 /** Runs of this folder (or a folder above or below it), newest first. */

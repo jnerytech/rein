@@ -4,10 +4,11 @@
  * from the catalog and the path from rein, never from text Claude or the project supplied.
  */
 import { lstatSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { takeValue, UsageError, unknownPersona } from './args.js';
 import { layerPathProblem, type ContextLayer } from './context.js';
+import { isBelow } from './file-place.js';
 import { DIRS_ENV, FILES_ENV, KEEP_ENV, realish } from './hooks/lead-guard.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { checkGuardVersion, claudeVersion } from './claude-cli.js';
@@ -222,7 +223,7 @@ export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: 
   const files = ['all', ...personas].flatMap((name) => Object.values(contextFiles(cwd, name, env).paths));
   const rules = files.flatMap(forms).filter((file) => !listed.includes(file)).map((file) => `Edit(${absoluteRulePath(file)})`);
   // A folder with a listed file in it (the maintainer's) is not denied as a whole: the guard's list still holds every other file out.
-  const open = (dir: string): boolean => listed.some((file) => file.startsWith(`${dir}${sep}`));
+  const open = (dir: string): boolean => listed.some((file) => isBelow(dir, file));
   const folders = (personaFolders ? [projectPersonaDir(cwd), privatePersonasOf(cwd, env), userPersonaDir(env)].filter((dir): dir is string => dir !== undefined) : []).filter((dir) => !open(dir)).flatMap(forms).map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
   return [...new Set([...rules, ...folders])];
 }

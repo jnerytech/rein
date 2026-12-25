@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { isBelow } from './file-place.js';
 import { RefusedError, UsageError } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, projectKey, projectName, reinPathProblem } from './context.js';
 import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, onDiskName, realRoot, reinConfigDir, reinStateDir, repositoryRoot } from './locations.js';
@@ -447,7 +448,7 @@ export function problemText(t: StorageTexts, problem: ConfigProblem): string {
 /** A path as the user reads it: under the project, from its root; under home, with ~; elsewhere, whole. */
 export function shown(root: string, path: string): string {
   if (terminalWidth(process.stdout) !== undefined) return shortPath(path, root);
-  return path.startsWith(`${root}${sep}`) ? relative(root, path) : path;
+  return isBelow(root, path) ? relative(root, path) : path;
 }
 
 /** `assertReinPath`, with the refusal in the user's language. */
@@ -761,7 +762,7 @@ function moveLine(root: string, move: StorageMove): string {
 
 /** Removes `dir` and its parents up to `stop`, while they are empty. */
 function removeEmptyDirs(dir: string, stop: string): void {
-  for (let at = dir; at !== stop && at.startsWith(`${stop}${sep}`); at = dirname(at)) {
+  for (let at = dir; isBelow(stop, at); at = dirname(at)) {
     try {
       rmdirSync(at);
     } catch {
@@ -775,8 +776,8 @@ export function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): 
   const made: string[] = [];
   try {
     for (const { from, to } of moves) {
-      const inRepo = relative(join(root, REIN_DIR), to);
-      if (!inRepo.startsWith('..')) inRein(t, root, ...inRepo.split(sep));
+      const rein = join(root, REIN_DIR);
+      if (isBelow(rein, to)) inRein(t, root, ...relative(rein, to).split(sep));
       mkdirSync(dirname(to), { recursive: true });
       try {
         copyNewFile(from, to);
@@ -964,8 +965,8 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   const tracked = mode === 'repo' && readSpecsMode(root).mode === 'tracked' && inWorkTree(root) && choseToTrack(env, project.key, 'specs');
   // Before a spec or a board gets there, git must already leave the folder out.
   for (const folder of SELF_IGNORED_FOLDERS) {
-    const dir = `${join(root, REIN_DIR, folder)}${sep}`;
-    if (moves.some((move) => move.to.startsWith(dir)) && !(folder === 'specs' && tracked)) prepareSelfIgnored(root, folder);
+    const dir = join(root, REIN_DIR, folder);
+    if (moves.some((move) => isBelow(dir, move.to)) && !(folder === 'specs' && tracked)) prepareSelfIgnored(root, folder);
   }
   const made = copyMoves(root, moves, t);
 
@@ -996,7 +997,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   ];
   for (const { from: file } of moves) for (const stop of stops) removeEmptyDirs(dirname(file), stop);
 
-  if (mode === 'external' && moves.some((move) => move.from.startsWith(`${join(root, REIN_DIR, 'specs')}${sep}`)) && trackedSpecs(root).length) {
+  if (mode === 'external' && moves.some((move) => isBelow(join(root, REIN_DIR, 'specs'), move.from)) && trackedSpecs(root).length) {
     lines.push(t.specsStillTracked);
   }
   if (mode === 'repo' && place.to === 'external') lines.push(t.keptOutside);

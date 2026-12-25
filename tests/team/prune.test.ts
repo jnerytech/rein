@@ -10,7 +10,7 @@ import { projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { claimNewRun } from '../../src/team/launch.js';
 import { realPorts } from '../../src/team/ports.js';
-import { prune, pruneCandidates, pruneRuns, shortPath, STAYS_NOTE } from '../../src/team/prune.js';
+import { prune, pruneCandidates, pruneRuns, STAYS_NOTE } from '../../src/team/prune.js';
 import { boardPath, deleteRun, fsRunStore, listRuns, readRun, RUN_SCHEMA_VERSION, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { renderBoard } from '../../src/templates.js';
 import { sh, write } from '../fakes/repo.js';
@@ -266,31 +266,25 @@ describe('rein team prune', () => {
     answers = [[]];
     await prune({ runs: [], all: true, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports, home: '/repos' });
     expect(asked[0]!.options!.map((o) => [o.label, o.hint])).toEqual([
-      ['other-elsewhere-01 · ~/other · stopped · 7 d ago', '2 members'],
-      ['imgx-old-01 · ~/imgx · stopped · 3 d ago', '2 members'],
-      ['imgx-crashed-01 · ~/imgx · resumable · 5 h ago', '2 members'],
-      ['imgx-live-01 · ~/imgx · running · 1 h ago', 'rein team stop imgx-live-01 first'],
+      [`other-elsewhere-01 · ${join('~', 'other')} · stopped · 7 d ago`, '2 members'],
+      [`imgx-old-01 · ${join('~', 'imgx')} · stopped · 3 d ago`, '2 members'],
+      [`imgx-crashed-01 · ${join('~', 'imgx')} · resumable · 5 h ago`, '2 members'],
+      [`imgx-live-01 · ${join('~', 'imgx')} · running · 1 h ago`, 'rein team stop imgx-live-01 first'],
     ]);
     expect(ports.info).toEqual(['Nothing deleted.']);
     expect(asked).toHaveLength(1);
   });
 
-  it('shortPath abbreviates the home directory only', () => {
-    expect(shortPath('/home/u', '/home/u')).toBe('~');
-    expect(shortPath('/home/u/repos/x', '/home/u')).toBe('~/repos/x');
-    expect(shortPath('/home/user2/x', '/home/u')).toBe('/home/user2/x');
-  });
-
   it('--dry-run only says what it would delete, named or not, in a terminal or not', async () => {
     const ports = machine();
     await prune({ runs: ['imgx-old-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports, home: '/repos' });
-    expect(ports.info).toEqual(['Would delete imgx-old-01 · ~/imgx · stopped · 3 d ago']);
+    expect(ports.info).toEqual([`Would delete imgx-old-01 · ${join('~', 'imgx')} · stopped · 3 d ago`]);
     ports.info.length = 0;
     await prune({ runs: [], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports });
     expect(ports.info).toEqual(['Would delete imgx-old-01 · stopped · 3 d ago', 'Would delete imgx-crashed-01 · resumable · 5 h ago', 'imgx-live-01 is running: skipped']);
     ports.info.length = 0;
     await prune({ runs: [], all: true, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports, home: '/repos' });
-    expect(ports.info[0]).toBe('Would delete other-elsewhere-01 · ~/other · stopped · 7 d ago');
+    expect(ports.info[0]).toBe(`Would delete other-elsewhere-01 · ${join('~', 'other')} · stopped · 7 d ago`);
     expect(ports.info).toHaveLength(4);
     expect(ports.runs.removed).toEqual([]);
     expect(asked).toEqual([]);
@@ -366,7 +360,7 @@ describe('rein team prune: sessions whose program exited', () => {
   it('--dry-run names the sessions it would close, and closes none', async () => {
     const { ports, ids } = crashedWithDeadPanes();
     await prune({ runs: ['imgx-crashed-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports, home: '/repos' });
-    expect(ports.info).toEqual([`Would delete imgx-crashed-01 · ~/imgx · resumable · 5 h ago · 2 dead sessions, closing ${ids.join(', ')}`]);
+    expect(ports.info).toEqual([`Would delete imgx-crashed-01 · ${join('~', 'imgx')} · resumable · 5 h ago · 2 dead sessions, closing ${ids.join(', ')}`]);
     expect(ports.host.sessions.size).toBe(3);
   });
 

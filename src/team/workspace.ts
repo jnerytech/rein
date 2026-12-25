@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { RefusedError } from '../args.js';
-import { isUnder } from '../file-place.js';
+import { isBelow, isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
@@ -403,7 +403,7 @@ function makingRefusal(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
   const texts = textsFor(run.options.lang).place;
   const folder = dirname(spec.path);
   // In the project's `.rein/worktrees`: asked of the path as it is, which a link there would change.
-  const inRepo = folder.startsWith(`${repoPlace(physical(spec.repo))}${sep}`) ? repoPlaceRefusal(spec.repo, texts) : undefined;
+  const inRepo = isBelow(repoPlace(physical(spec.repo)), folder) ? repoPlaceRefusal(spec.repo, texts) : undefined;
   if (inRepo) return { refusal: inRepo, warnings: [] };
   // git would record another path than the one the run has, and rein refuses that one afterwards.
   if (throughLink(folder)) return { refusal: texts.linked(plain(folder)), warnings: [] };
@@ -425,7 +425,7 @@ function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
   const windowsDrive = isWindowsDrive(folder, machine.mounts());
   let notOwn: string | undefined;
   try {
-    if (folder.startsWith(`${repoPlace(repo)}${sep}`)) {
+    if (isBelow(repoPlace(repo), folder)) {
       // `.rein` as the project has it; what is below it is rein's. git leaves it out before anything is in it.
       mkdirSync(dirname(repoPlace(repo)), { recursive: true });
       notOwn = makeOwnFolder(repoPlace(repo), machine.uid, windowsDrive);

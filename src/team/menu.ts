@@ -15,7 +15,9 @@ import {
   type MenuLanguage,
   type Step,
 } from '../interactive.js';
+import { tildePath } from '../file-place.js';
 import { claudeBin } from '../launch.js';
+import { home } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER, TIERS, type Tier } from '../options.js';
 import {
@@ -57,7 +59,6 @@ import { realPorts } from './ports.js';
 import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf, teamPickState, teamProfileSteps, type TeamPick } from '../profile-menu.js';
 import { saveTeamProfileChoice } from '../project-answers.js';
 import { ideasProfile, type ProfileFlags } from './profiles.js';
-import { shortPath } from './prune.js';
 import { activeMembers, runFolderName, sessionNameFor, type TeamRun } from './registry.js';
 
 export type MenuResult =
@@ -93,7 +94,7 @@ const WINDOW_CHOICES = ['200k', '256k', '400k', '500k', '1M', 'auto', 'off'];
 const OTHER_WINDOW = '\u0000other';
 
 /** Where a saved team lives, shown in its hint; the user's folder follows XDG_CONFIG_HOME. */
-const sourceDir = (source: TeamSource): string => (source === 'project' ? '.rein/teams' : shortPath(userTeamDir()));
+const sourceDir = (source: TeamSource): string => (source === 'project' ? '.rein/teams' : tildePath(userTeamDir(), home()));
 
 /** Where a team was saved, saying so when `shared` and git leaves the file out: a team saved where it goes by default was not asked to be shared. */
 function savedNote(t: MenuTexts, path: string, shared: boolean): string {
@@ -327,7 +328,7 @@ export async function runTeamMenu(
           if ((await walk(savedProfileSteps)) === 'back') Object.assign(savedPick, before);
         } else {
           if (decision === BACK || !edits()) break;
-          const answer = await askSave(t, shortPath(team.path), decision === 'launch');
+          const answer = await askSave(t, tildePath(team.path, home()), decision === 'launch');
           // Back from the question: the team again, changes and all.
           if (answer === BACK) continue;
           after = answer;
