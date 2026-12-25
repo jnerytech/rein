@@ -208,16 +208,18 @@ export interface ProjectCheck {
   texts: MenuTexts;
   /** Absent when there is no terminal to ask in. */
   ask?: Ask;
+  /** What a session that asks nothing stops with, instead of the question about `file` (default: there is no terminal). */
+  unasked?: (file: string) => LocalizedError;
   /** Where the lines before the question go. */
   say: (line: string) => void;
 }
 
 /** Stops with the reason, or asks once and keeps a yes. Throws when the session must not start. */
-export function checkProject({ cwd, connection, user, flag, env, network, texts, ask, say, team }: ProjectCheck): void {
+export function checkProject({ cwd, connection, user, flag, env, network, texts, ask, unasked, say, team }: ProjectCheck): void {
   const verdict = inspectProject(cwd, connection, user, flag, env, team, network);
   if (verdict.kind === 'stop') throw verdict.error;
   if (verdict.kind === 'ok') return;
-  if (!ask) throw new LocalizedError(`${verdict.file} sets its own gateway, credential, proxy or certificate and there is no terminal to ask in.`, (t) => t.connection.projectNoTerminal(verdict.file));
+  if (!ask) throw unasked?.(verdict.file) ?? new LocalizedError(`${verdict.file} sets its own gateway, credential, proxy or certificate and there is no terminal to ask in.`, (t) => t.connection.projectNoTerminal(verdict.file));
   for (const line of verdict.lines(texts)) say(line);
   if (!ask(verdict.question(texts), texts.connection.answerHint, texts.connection.yesAnswers)) {
     throw new LocalizedError('Stopped: the project sets its own gateway, credential, proxy or certificate.', (t) => t.connection.projectDeclined);
@@ -248,15 +250,16 @@ export interface SessionProject {
   network?: Record<string, string>;
   texts: MenuTexts;
   ask?: Ask;
+  unasked?: ProjectCheck['unasked'];
   say: (line: string) => void;
 }
 
 function sessionCheck(session: SessionProject): ProjectCheck {
-  const { cwd, env, passthrough, team, network, texts, ask, say } = session;
+  const { cwd, env, passthrough, team, network, texts, ask, unasked, say } = session;
   const user = readUserSettings(env);
   const flag = takeSettingsFlag(passthrough ?? [], cwd).object;
   const connection = resolveConnection(env, user, flag, { team, network });
-  return { cwd, team, connection, user, flag, env, network, texts, ask, say };
+  return { cwd, team, connection, user, flag, env, network, texts, ask, unasked, say };
 }
 
 /** Checks the project's files before a session starts in `cwd`: stops, or asks once. */

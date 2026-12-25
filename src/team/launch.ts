@@ -43,6 +43,24 @@ export { catalogTuning, createRun, newMember, type CreateRunOptions, type Tuning
 export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam, type StartOptions } from './start.js';
 
+/**
+ * The check of the project's files by a session's own process in tmux, which asks nothing: whoever can write in its pane, another member
+ * among them, would answer. The command that started it has asked in the user's terminal; where the files changed since, it
+ * stops, and `rein team resume` asks there.
+ */
+export function checkProjectUnasked(run: TeamRun, cwd: string, ports: TeamPorts): void {
+  checkSessionProject({
+    cwd,
+    env: ports.env,
+    team: true,
+    network: run.options.network,
+    texts: textsFor(run.options.lang),
+    unasked: (file) =>
+      new LocalizedError(`${file} sets its own gateway, credential, proxy or certificate, and a session of a team asks nothing: run "rein team resume ${run.run}" in your own terminal.`, (t) => t.connection.projectSession(file, run.run)),
+    say: (line) => ports.out.warn(`rein: ${line}`),
+  });
+}
+
 /** Keeps a member on another program. No guards and no prompt are written yet (ADR 0021, steps 1c and 1d), so it refuses to start. */
 async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPorts): Promise<void> {
   // Before this process changes folder, as for a member on Claude Code.
@@ -109,7 +127,7 @@ export function runMemberSession(
   // Before this process changes folder: a disk that is not mounted is said as that (ADR 0005, section 9.4).
   requirePlaces(run, [member], ports);
   requireOwnFolder(run, member, ports);
-  checkSessionProject({ cwd: memberCwd(run, member), env: ports.env, team: true, network: run.options.network, texts: textsFor(run.options.lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
+  checkProjectUnasked(run, memberCwd(run, member), ports);
   // The member's profile, read from the files now and compared with the address the record has: at every start of this process, restarts included (ADR 0018, item 8).
   if (member.gateway !== undefined && files === undefined) throw new UsageError(`${memberName} has a profile, and its command line names no profile files: start it again with rein team resume.`);
   const profile = files === undefined ? undefined : sessionOf(run, member, files, ports.env);

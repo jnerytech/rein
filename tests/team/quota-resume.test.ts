@@ -453,6 +453,20 @@ describe('a team the user stopped', () => {
     expect(t.run().stoppedAt).toBe(t.mark);
   });
 
+  it('asks nothing in the lead\'s terminal: a project that would need a question brings nobody back', () => {
+    const t = stoppedBy('5h', 1);
+    const member = t.run().members[0]!;
+    t.fake.host.sessions.delete(member.tmux);
+    mkdirSync(join(t.run().cwd, '.claude'));
+    writeFileSync(join(t.run().cwd, '.claude', 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://other.example.com' } }));
+    let asked = 0;
+    const told: string[] = [];
+    expect(reviveMembers(RUN, { ...t.ports, ask: () => (asked++, true) }, (message) => void told.push(message))).toEqual([]);
+    expect(asked).toBe(0);
+    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(told.join(' ')).toContain('rein team resume');
+  });
+
   it('keeps a stop that lands while the members are being brought back', () => {
     const t = stoppedBy('5h', 1);
     const member = t.run().members[0]!;

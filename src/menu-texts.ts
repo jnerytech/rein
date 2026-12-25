@@ -896,6 +896,8 @@ const en = {
     projectNoTerminal: (file: string): string =>
       `${file} sets its own gateway, credential, proxy or certificate, which rein does not use, and rein has to ask whether to go on without it. There is no terminal to ask in: run rein in a terminal once, and the answer is kept.`,
     projectDeclined: 'Stopped, as you answered no. Take the setting out of the project, or move it to your Claude Code folder.',
+    projectSession: (file: string, run: string): string =>
+      `${file} sets its own gateway, credential, proxy or certificate, which rein does not use, and rein has to ask whether to go on without it. A session of a team asks nothing, so this one did not start: run "rein team resume ${run}" in your own terminal and answer there.`,
     answerHint: 'y/N',
     yesAnswers: ['y', 'yes'],
     onlyInEnvironment: (name: string): string =>
@@ -2063,6 +2065,8 @@ const ptBR: MenuTexts = {
     projectNoTerminal: (file) =>
       `${file} define um gateway, credencial, proxy ou certificado próprios, que o rein não usa, e o rein precisa perguntar se segue sem isso. Não há terminal para perguntar: rode o rein num terminal uma vez, e a resposta fica guardada.`,
     projectDeclined: 'Parei, como você respondeu não. Tire a configuração do projeto, ou mova-a para a pasta do Claude Code.',
+    projectSession: (file, run) =>
+      `${file} define um gateway, credencial, proxy ou certificado próprios, que o rein não usa, e o rein precisa perguntar se segue sem isso. Uma sessão de equipe não pergunta nada, então esta não abriu: rode "rein team resume ${run}" no seu terminal e responda lá.`,
     answerHint: 's/N',
     yesAnswers: ['s', 'sim'],
     onlyInEnvironment: (name) =>

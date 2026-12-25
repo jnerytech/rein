@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../../src/args.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { acceptedAccounts } from '../../src/project-answers.js';
+import { acceptedAccounts, acceptedConnections } from '../../src/project-answers.js';
 import { isAccountVar, NETWORK_ENV } from '../../src/connection.js';
 import { checkFolder, folderHooks, teamFolder } from '../../src/team/account.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
@@ -737,6 +737,27 @@ describe("a member's own process", () => {
     runMemberSession(RUN, 'reviewer-01', catalog, undefined, { ...f.ports, env: held });
     expect(f.ports.execs).toHaveLength(1);
     expect(f.ports.execs[0]!.hooks!.env).toMatchObject({ ANTHROPIC_API_KEY: undefined, CLAUDE_CODE_USE_VERTEX: undefined, CLAUDE_CONFIG_DIR: f.folder });
+  });
+
+  it("asks nothing in its pane when the project's settings changed since the command: it stops and says where to answer", () => {
+    const f = fixture();
+    start(f);
+    f.ports.execs.length = 0;
+    mkdirSync(join(f.cwd, '.claude'));
+    settings(join(f.cwd, '.claude'), { env: { ANTHROPIC_BASE_URL: OTHER } });
+    const member = () => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports);
+    expect(stopped(member)).toContain(`run "rein team resume ${RUN}" in your own terminal`);
+    expect(stopped(member, 'pt-BR')).toContain(`rode "rein team resume ${RUN}" no seu terminal`);
+    expect(f.asked).toEqual([]);
+    expect(f.ports.execs).toEqual([]);
+    expect(acceptedConnections(f.cwd, f.env)).toEqual([]);
+    // The command in the user's terminal asks, and the member then starts.
+    f.ports.host.sessions.clear();
+    resume(f);
+    expect(f.asked).toHaveLength(1);
+    f.ports.execs.length = 0;
+    member();
+    expect(f.ports.execs).toHaveLength(1);
   });
 
   it('stops when `default` is not the same folder it was recorded as', () => {

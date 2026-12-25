@@ -46,7 +46,8 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     ports.host.check?.();
     requireTrustedMembers(run, down.map((p) => p.member), ports);
     const ids = new Map(down.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
-    const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports, { automatic: true }), ports);
+    // Nor at each start: `ports` here are the lead's, whose terminal Claude Code holds.
+    const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports, { automatic: true }), { ...ports, ask: undefined });
     // Stopped meanwhile: what the user did last is not answered with a report of a resume.
     if (result.stopped) return [];
     say(
