@@ -119,6 +119,24 @@ const en = {
     done: 'Done',
     refused: 'Nothing changed',
   },
+  /** What a person is told and asked about the memory (ADR 0026, section 2), `rein: ` first. */
+  memory: {
+    native: (count: number, folder: string) =>
+      `Claude Code's memory is off in rein's sessions. Its ${count} ${count === 1 ? 'note' : 'notes'} in ${folder} ${count === 1 ? 'is' : 'are'} no longer read, and the rules and permissions in them no longer apply here.`,
+    waiting: (count: number) => `${count} ${count === 1 ? 'preference waits' : 'preferences wait'} for your yes: run \`rein memory\` in a terminal.`,
+    question: ({ name, rule, author, source }: { name: string; rule: string; author: string; source: string }, replaced?: string) =>
+      [
+        `rein: a session proposes a preference of yours for every later session of this project (${name}, from ${author}; source: ${source}):`,
+        `  ${rule}`,
+        ...(replaced === undefined ? [] : ['It replaces:', `  ${replaced}`]),
+        'Keep it? y keeps it, n discards it; Enter or Esc leaves it waiting.',
+      ].join('\n'),
+    accepted: 'Kept. Later sessions of this project load it.',
+    discarded: 'Discarded.',
+    later: 'Not now: it waits. rein asks again in 14 days, or at once with `rein memory`.',
+    full: (name: string, folder: string) => `The preference ${name} waits: the accepted ones are at their limit. Delete a file in ${folder} to make room.`,
+    none: (accepted: number, folder: string) => `No preference waits. ${accepted} accepted, in ${folder}.`,
+  },
   /** What `rein project store` and the settings screen say; one line each, `rein: ` first where the CLI shows it. */
   storage: {
     /** Where the files are, after "kept" or "moved". */
@@ -1266,6 +1284,23 @@ const ptBR: MenuTexts = {
     confirm: (mode: string): string => `Guardar os arquivos deste projeto ${mode}?`,
     done: 'Pronto',
     refused: 'Nada mudou',
+  },
+  memory: {
+    native: (count: number, folder: string) =>
+      `A memória do Claude Code fica desligada nas sessões do rein. ${count === 1 ? 'A nota' : `As ${count} notas`} em ${folder} não ${count === 1 ? 'é mais lida' : 'são mais lidas'}, e as regras e permissões ${count === 1 ? 'dela' : 'delas'} não valem mais aqui.`,
+    waiting: (count: number) => `${count} ${count === 1 ? 'preferência espera' : 'preferências esperam'} o seu sim: rode \`rein memory\` num terminal.`,
+    question: ({ name, rule, author, source }: { name: string; rule: string; author: string; source: string }, replaced?: string) =>
+      [
+        `rein: uma sessão propõe uma preferência sua para todas as próximas sessões deste projeto (${name}, de ${author}; origem: ${source}):`,
+        `  ${rule}`,
+        ...(replaced === undefined ? [] : ['Ela substitui:', `  ${replaced}`]),
+        'Guardar? y guarda, n descarta; Enter ou Esc a deixa esperando.',
+      ].join('\n'),
+    accepted: 'Guardada. As próximas sessões deste projeto a carregam.',
+    discarded: 'Descartada.',
+    later: 'Agora não: ela espera. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
+    full: (name: string, folder: string) => `A preferência ${name} continua esperando: as aceitas chegaram ao limite. Apague um arquivo em ${folder} para abrir espaço.`,
+    none: (accepted: number, folder: string) => `Nenhuma preferência espera. ${accepted} aceita(s), em ${folder}.`,
   },
   storage: {
     where: { external: 'fora do repositório', repo: 'no repositório (.rein/)' },

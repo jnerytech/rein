@@ -14,6 +14,7 @@ function project() {
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
   sh(cwd, 'init', '--quiet');
+  sh(cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--allow-empty', '-m', 'c');
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state') };
   const folder = join(cwd, '.rein', 'memory');
   write(join(folder, '.gitignore'), '*\n');
@@ -39,6 +40,6 @@ describe('rein memory status', () => {
   });
 
   it('takes nothing but status', () => {
-    for (const argv of [[], ['review'], ['status', 'x']]) expect(() => runMemory(argv)).toThrow('Usage: rein memory status');
+    for (const argv of [[], ['review'], ['status', 'x']]) expect(() => runMemory(argv)).toThrow('Usage: rein memory [status]');
   });
 });

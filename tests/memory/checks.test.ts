@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { repositoryPath, toCheck, type Fact } from '../../src/memory/checks.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
@@ -73,9 +74,28 @@ describe('the check of a note', () => {
     expect(r.why({ check: { file: 'keys/id_fake', text: 'fake' } })).toBe(gone('keys/id_fake'));
   });
 
-  it('finds nothing where there is no repository', () => {
-    const facts = [{ name: 'n', modified: WRITTEN, check: { file: 'a', text: 'b' }, paths: ['a'] }];
-    expect(toCheck(facts, undefined, NOW).get('n')).toBe(gone('a'));
+  it('says it could not check where git cannot answer', () => {
+    const facts = [
+      { name: 'check', modified: WRITTEN, check: { file: 'a', text: 'b' } },
+      { name: 'paths', modified: WRITTEN, paths: ['a'] },
+      { name: 'plain', modified: WRITTEN },
+    ];
+    const unchecked = [['check', 'rein could not check it'], ['paths', 'rein could not check it']];
+    // No repository, and one with no commit to read.
+    expect([...toCheck(facts, undefined, NOW)]).toEqual(unchecked);
+    expect([...toCheck(facts, repo().root, NOW)]).toEqual(unchecked);
+  });
+
+  it('fetches nothing that a partial clone does not have', () => {
+    const r = repo();
+    r.commit({ 'a.txt': 'the text\n' });
+    sh(r.root, 'config', 'uploadpack.allowFilter', 'true');
+    const clone = join(realpathSync(tmpDir('rein-partial-')), 'clone');
+    sh(r.root, 'clone', '--quiet', '--no-checkout', '--filter=blob:none', pathToFileURL(r.root).href, clone);
+    const missing = () => sh(clone, 'rev-list', '--objects', '--missing=print', 'HEAD').split('\n').filter((line) => line.startsWith('?'));
+    expect(missing()).toHaveLength(1);
+    expect(toCheck([{ name: 'n', modified: WRITTEN, check: { file: 'a.txt', text: 'the text' } }], clone, NOW).get('n')).toBe('rein could not check it');
+    expect(missing()).toHaveLength(1);
   });
 });
 

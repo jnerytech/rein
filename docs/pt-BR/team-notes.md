@@ -7,6 +7,7 @@
 - [O que são](#o-que-são)
 - [Escrever uma nota](#escrever-uma-nota)
 - [De onde vem uma nota, e quando ela é para conferir](#de-onde-vem-uma-nota-e-quando-ela-é-para-conferir)
+- [Uma só memória, e as suas preferências](#uma-só-memória-e-as-suas-preferências)
 - [Quem pode escrever e apagar o quê](#quem-pode-escrever-e-apagar-o-quê)
 - [O que uma sessão lê](#o-que-uma-sessão-lê)
 - [Uma sessão sem equipe](#uma-sessão-sem-equipe)
@@ -84,15 +85,51 @@ Sem nenhum modelo, o rein marca uma nota como **to check** (para conferir) quand
 
 - o texto da conferência não está no arquivo como o último commit o tem;
 - um commit feito depois que a nota foi escrita mudou um dos `paths` dela;
-- ela tem mais de 90 dias (um aprendizado) ou 180 dias (uma referência). Uma decisão não tem limite de idade.
+- ela tem mais de 90 dias (um aprendizado) ou 180 dias (uma referência). Uma decisão não tem limite de idade;
+- o git não conseguiu responder: `rein could not check it` (o rein não conseguiu conferir).
 
 O rein lê o arquivo como o git o tem no commit, nunca do disco: nem um link, nem uma mudança sem commit, nem um arquivo
-cujo nome diz que ele pode guardar um segredo. Uma conferência que passa prova que o texto está lá, não que a nota é
+cujo nome diz que ele pode guardar um segredo. Ele não busca nada num servidor: num clone parcial, a conferência de um
+arquivo que não está ali não é feita. Uma conferência que passa prova que o texto está lá, não que a nota é
 verdadeira. Para tirar a marca, olhe de novo e escreva a nota outra vez.
 
 O índice mostra a origem e o autor de cada assunto, e diz quando uma nota não tem conferência. O que uma sessão carrega
 acrescenta a marca, perguntada de novo a cada início. Uma nota anterior a isto, ou escrita à mão, aparece como
 `source: written before reviews`. O `rein memory status` lista as notas para conferir e por quê.
+
+## Uma só memória, e as suas preferências
+
+Uma sessão com persona, e toda sessão de uma equipe, começa com a memória do próprio Claude Code desligada
+(`autoMemoryEnabled: false` no `--settings` que o rein passa). O `rein --plain`, o `claude` aberto sem o rein, as suas
+configurações globais e os seus colegas não mudam.
+
+**O que o Claude Code guardou não é migrado.** Num projeto em que ele tem notas, o rein diz uma vez, numa linha, que
+elas não são mais lidas nas sessões dele, e onde estão. O rein nunca muda nem apaga esses arquivos. Uma regra ou uma
+permissão escrita ali deixa de valer nas sessões do rein: para mantê-la, ponha-a em instruções suas.
+
+```bash
+rein context edit all --project   # this project, for every session and member
+```
+
+O `~/.claude/CLAUDE.md` vale para todos os projetos. Uma permissão, como "publique o trabalho verificado sem perguntar",
+só cabe num desses dois: a memória do rein não aprova nada.
+
+**As suas preferências** têm um lugar próprio, `~/.config/rein/projects/<key>/preferences/`, nunca no git. A líder ou
+uma sessão sem equipe propõe uma, uma regra de uma linha com no máximo 150 caracteres. **Nenhuma sessão a carrega antes
+de você dizer sim ao texto exato**, numa pergunta que o rein faz num terminal: no próximo início de uma sessão, ou
+quando você roda:
+
+```bash
+rein memory
+```
+
+Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam. `y`
+guarda a preferência e `n` a descarta. Qualquer outra coisa, como Enter ou Esc, a deixa esperando: um início pergunta de
+novo depois de 14 dias, e `rein memory` pergunta na hora. Ctrl+C também a deixa esperando, e cancela o início. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
+sessão com persona deste projeto a partir daí. Para tirar uma, apague o arquivo dela na pasta `accepted`.
+
+As ferramentas de arquivo de uma sessão são negadas nessa pasta. Um comando que ela roda num shell ainda consegue
+escrever lá, como nos arquivos das suas instruções: a regra mantém a ordem, não é um muro.
 
 ## Quem pode escrever e apagar o quê
 

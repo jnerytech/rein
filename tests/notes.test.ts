@@ -22,6 +22,7 @@ import { tmpDir } from './fakes/tmp.js';
 function project() {
   const root = realpathSync(tmpDir('rein-notes-'));
   sh(root, 'init', '--quiet');
+  sh(root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '--quiet', '--allow-empty', '-m', 'c');
   const folder = join(root, '.rein', 'memory');
   write(join(folder, '.gitignore'), '*\n');
   const add = (name: string, over: Partial<Note> = {}) =>

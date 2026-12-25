@@ -28,13 +28,18 @@ function sandbox() {
 }
 
 const denies = (args: string[]): string[] => (JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions?: { deny?: string[] } }).permissions?.deny ?? [];
-const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context)\/\*\*\)$/.test(rule));
+const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context|preferences)\/\*\*\)$/.test(rule));
 
-/** What every session but the creator's is refused, for the project at `cwd`. */
-function refused(cwd: string, env: NodeJS.ProcessEnv): string[] {
+/** What a session is refused of rein's config folder, for the project at `cwd`: the folders of `names`. */
+function inConfig(cwd: string, env: NodeJS.ProcessEnv, names: string[]): string[] {
   const config = join(env.XDG_CONFIG_HOME!, 'rein');
   const { key } = lookupProject(cwd, env);
-  const folders = [join(cwd, '.rein', 'personas'), ...['personas', 'context'].flatMap((name) => [join(config, name), join(config, 'projects', '*', name), join(config, 'projects', key, name)])];
+  return names.flatMap((name) => [join(config, name), join(config, 'projects', '*', name), join(config, 'projects', key, name)]);
+}
+
+/** What every session but the creator's is refused. The creator's is refused `preferencesOnly`. */
+function refused(cwd: string, env: NodeJS.ProcessEnv): string[] {
+  const folders = [join(cwd, '.rein', 'personas'), ...inConfig(cwd, env, ['personas', 'context', 'preferences'])];
   return folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 }
 
@@ -54,8 +59,9 @@ describe('the persona and context files in a single session', () => {
     expect(denies(args)).not.toContain(`Edit(${absoluteRulePath(join(cwd, 'personas'))}/**)`);
   });
 
-  it("are the persona creator's to write", () => {
-    expect(personaRules(session('persona-creator').args)).toEqual([]);
+  it("are the persona creator's to write, but for the preferences", () => {
+    const { args, cwd, env } = session('persona-creator');
+    expect(personaRules(args)).toEqual(preferencesOnly(cwd, env));
   });
 
   // `solo` is what a session with a persona in a project gets of rein's; `--plain`, and a persona outside one, get nothing.
@@ -72,7 +78,7 @@ describe('the persona and context files in a single session', () => {
     const args = prepare(catalog, options, { cwd: t.cwd, env: t.env, ...(solo ? { solo } : {}) });
     const { permissions } = JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions: typeof own };
     const allow = [...own.allow, ...(solo?.permissions.allow ?? [])];
-    expect(permissions).toEqual({ ...own, allow, deny: [...own.deny, ...(persona === 'persona-creator' ? [] : refused(t.cwd, t.env))] });
+    expect(permissions).toEqual({ ...own, allow, deny: [...own.deny, ...(persona === 'persona-creator' ? preferencesOnly(t.cwd, t.env) : refused(t.cwd, t.env))] });
   });
 });
 
@@ -87,9 +93,13 @@ describe('the persona and context files in a team', () => {
     const member = (persona: string) => memberArgs(run, run.members.find((m) => m.persona === persona)!, catalog, undefined, undefined, ports);
     expect(personaRules(leadArgs(run, catalog, undefined, undefined, ports))).toEqual(refused(t.cwd, t.env));
     expect(personaRules(member('developer'))).toEqual(refused(t.cwd, t.env));
-    expect(personaRules(member('persona-creator'))).toEqual([]);
+    expect(personaRules(member('persona-creator'))).toEqual(preferencesOnly(t.cwd, t.env));
   });
 });
+
+/** No session can give the user's yes, the creator's included (ADR 0026). */
+const preferencesOnly = (cwd: string, env: NodeJS.ProcessEnv): string[] =>
+  inConfig(cwd, env, ['preferences']).map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 
 describe('personaSettings', () => {
   it('writes a folder of Windows as Claude Code matches it, which it does whatever the letter case', () => {
