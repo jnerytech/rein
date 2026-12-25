@@ -4,13 +4,14 @@ import { existsSync } from 'node:fs';
 import { findProjectRoot } from '../locations.js';
 import { claudeBin } from '../launch.js';
 import { plain } from '../fs-util.js';
-import { textsFor } from '../menu-texts.js';
+import { textsFor, type AccountSource } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { ProfileSession } from '../profile-session.js';
 import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
-import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { checkFolder, checkTeamAccount, describeTeamAccount, runFolder } from './account.js';
+import { leadPlace, leadSessionId } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -21,7 +22,7 @@ import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type TeamRun } from './registry.js';
 import { requireCanStart } from './start-checks.js';
-import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
+import { ClaimTakenError, leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
 import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand } from './session-args.js';
@@ -33,6 +34,26 @@ export interface StartOptions {
   projectFile?: string;
   /** `--profile`, `--no-env` and `--profiles` (ADR 0018, item 8). */
   profile?: ProfileFlags;
+  /** Whether this command's input and output are a terminal; asked of them when not given. */
+  interactive?: boolean;
+}
+
+/**
+ * Whether the lead this command opens goes to tmux (`leadPlace`), saying why when the account keeps it in the terminal.
+ */
+export function opensInTmux(lang: string, source: AccountSource, interactive: boolean, ports: TeamPorts): boolean {
+  const found = leadPlace({ env: ports.env, platform: ports.platform ?? process.platform, interactive, source, host: ports.host });
+  if (found.place === 'terminal' && found.why === 'provider') ports.out.warn(`rein: ${textsFor(lang).leadTmux.providerInTerminal}`);
+  return found.place === 'tmux';
+}
+
+/** Where the account of the folder comes from, for a command that only prints: a folder that cannot be read is told by the account's own line. */
+export function printedSource(run: TeamRun, env: NodeJS.ProcessEnv): AccountSource {
+  try {
+    return checkFolder(runFolder(run, env), undefined).source;
+  } catch {
+    return 'claude.ai';
+  }
 }
 
 /**
@@ -71,9 +92,9 @@ export function printMembers(run: TeamRun, ports: TeamPorts = realPorts()): void
 
 /**
  * What `rein team` does for `run` once its id is chosen: claim it, start each member, tell the
- * person, then turn this terminal into the lead.
+ * person, then turn this terminal into the lead, or open in it the lead that runs in tmux.
  */
-export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts = realPorts(), printCmd = false): Plan {
+export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts = realPorts(), printCmd = false, inTmux = false): Plan {
   const bin = claudeBin(ports.env);
   const worktrees: Step[] = run.members.filter((m) => m.worktree).map((m) => ({ kind: 'create-worktree', run, member: m, mode: 'new' }));
   const sessions: Step[] = run.members.map((m) => ({
@@ -93,7 +114,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
       ...worktrees,
       ...sessions,
       { kind: 'say', lines: startSummary(run, ports) },
-      leadStep(run, catalog, bin, undefined, undefined, ports, printCmd, `${run.lead.persona} persona + team`),
+      leadStep(run, catalog, bin, undefined, undefined, ports, printCmd, `${run.lead.persona} persona + team`, inTmux ? { first: true } : undefined),
     ],
   };
 }
@@ -136,7 +157,7 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
 }
 
 /**
- * Starts members in the background, then turns this terminal into the lead. When another
+ * Starts members in the background, then the lead (`leadStep`). When another
  * `rein team` claims the chosen run id meanwhile, plans again with the next one, and when one takes
  * the project board, with a board of its own. A member session
  * taken meanwhile undoes the whole start (see `runPlan`).
@@ -162,7 +183,9 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
     for (const line of profiles.lines) out.info(`# ${line}`);
     // Or the commands would leave the worktrees out with no word of why.
     warnNoWorktrees(run, def, catalog, ports);
-    for (const line of describePlan(planStart(run, catalog, ports, true), ports)) out.info(line);
+    // As the command would do it from a terminal, which is where the printed lines are meant to be run.
+    const inTmux = opensInTmux(lang, printedSource(run, ports.env), opts.interactive ?? true, ports);
+    for (const line of describePlan(planStart(run, catalog, ports, true, inTmux), ports)) out.info(line);
     return;
   }
 
@@ -175,6 +198,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
   refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
+  const inTmux = opensInTmux(lang, account.source, opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY), ports);
 
   const taken: string[] = [];
   let warned = false;
@@ -197,7 +221,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
     // Before the lead takes this terminal.
     teamReview(run, ports);
     try {
-      runPlan(planStart(run, catalog, ports), ports);
+      runPlan(planStart(run, catalog, ports, false, inTmux), ports);
       return;
     } catch (err) {
       // Another team took the project board since `createRun` looked: the next one gets its own.
@@ -209,18 +233,26 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 }
 
 /**
- * The step that runs the lead. With an `openai` profile the arguments are not built here: the translator starts just before `claude`,
- * inside this process, and `leadArgs` runs once with its session (ADR 0019, section 2). `--print-cmd` builds them as always, with no translator.
+ * The step that runs the lead: in this terminal, or, with `inTmux`, in tmux (ADR 0027). There its own process makes
+ * the arguments, and here they are made only for --print-cmd to show.
+ *
+ * With an `openai` profile the arguments are not built here: the translator starts just before `claude`, inside the
+ * process that runs it, and `leadArgs` runs once with its session (ADR 0019, section 2). `--print-cmd` builds them as
+ * always, with no translator.
  */
-export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts, printCmd = false, label?: string): Step {
+export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts, printCmd = false, label?: string, inTmux?: { first?: boolean }): Step {
   const files = profileFilesOf(run, ports.env);
+  // Read here also for a lead in tmux: what is wrong with its profile is said in the user's terminal.
   const session = sessionOf(run, run.lead, files, ports.env, printCmd);
   const build = (live?: ProfileSession): string[] => leadArgs(run, catalog, resumeId, note, ports, { printCmd, files, session: live });
+  if (inTmux) return leadOpen(run, ports.env, { ...inTmux, note }, printCmd ? () => ({ bin, args: build(), label }) : undefined);
   if (session?.translator && !printCmd) return leadExec(run, bin, [], ports.env, label, session, build);
   return leadExec(run, bin, build(), ports.env, label, session);
 }
 
-/** Runs the lead in this terminal, with the team's run id in its environment. */
-export function launchLead(run: TeamRun, catalog: PersonaCatalog, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts = realPorts()): void {
-  runPlan({ steps: [leadStep(run, catalog, claudeBin(ports.env), resumeId, note, ports)] }, ports);
+/** Runs the lead, with the team's run id in its environment: in this terminal, or in tmux and opened here. */
+export function launchLead(run: TeamRun, catalog: PersonaCatalog, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts = realPorts(), inTmux = false): void {
+  // What is left in tmux of a lead that ended goes, also when the next one runs in the terminal.
+  if (!inTmux) ports.host.stopIfExited?.(leadSessionId(run.run));
+  runPlan({ steps: [leadStep(run, catalog, claudeBin(ports.env), resumeId, note, ports, false, undefined, inTmux ? {} : undefined)] }, ports);
 }

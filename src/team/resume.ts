@@ -4,13 +4,13 @@ import { checkConnection } from './connection-check.js';
 import { catalogTuning } from './run-factory.js';
 import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
 import { existsSync, readdirSync } from 'node:fs';
-import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
 import { boardHolder, isProjectBoard, refuseTakenBoard } from './project-board.js';
-import { isDown, memberState } from './run-state.js';
+import { isDown, isLeadInTmux, memberState } from './run-state.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
@@ -19,10 +19,11 @@ import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { teamReview } from './review.js';
-import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
+import { leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
+import { leadSessionId } from './lead-place.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
-import { launchLead, printMembers, warnNoHost } from './start.js';
+import { launchLead, leadStep as runLeadStep, opensInTmux, printedSource, printMembers, warnNoHost } from './start.js';
 import { requireCanStart } from './start-checks.js';
 import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
@@ -41,10 +42,11 @@ export interface SessionStates {
   lead: (session: string) => string | undefined;
 }
 
-function liveStates(ports: TeamPorts): SessionStates {
+function liveStates(run: TeamRun, ports: TeamPorts): SessionStates {
   return {
     member: (m) => memberState(m, ports),
-    lead: (session) => ports.claude.liveState(session),
+    // A lead in tmux is up whatever account folder this command reads (ADR 0027, section 4).
+    lead: (session) => ports.claude.liveState(session) ?? (isLeadInTmux(run, ports) ? 'running' : undefined),
   };
 }
 
@@ -53,7 +55,7 @@ function liveStates(ports: TeamPorts): SessionStates {
  * that two processes never share a session; a stopped one is started; an exited one is restarted.
  */
 export function planResume(run: TeamRun, states?: SessionStates, ports: TeamPorts = realPorts()): ResumePlan {
-  const { member: stateOf, lead } = states ?? liveStates(ports);
+  const { member: stateOf, lead } = states ?? liveStates(run, ports);
   const leadState = lead(run.lead.session);
   return {
     lead: leadState ? { action: 'alive', state: leadState } : { action: 'open' },
@@ -211,7 +213,7 @@ function followMoves(run: TeamRun, ports: TeamPorts): TeamRun {
   return { ...run, options };
 }
 
-/** `rein team resume`: brings back the members that are down, then reopens the lead here. */
+/** `rein team resume`: brings back the members that are down, then reopens the lead here, or opens the one in tmux. */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   const { out } = ports;
   // The terminal's proxies and certificates when they changed: in `run`, and written to the record after the last question.
@@ -219,13 +221,16 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   refuseOlder(run);
   checkPersonas(run, catalog);
   // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
+  let source: AccountSource;
   if (opts.printCmd) {
     const account = describeTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
     if (account) out.info(`# ${account}`);
+    source = printedSource(run, ports.env);
   } else {
     const account = checkTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
     run = account.run!;
     newNetwork = account.network;
+    source = account.account.source;
   }
   run = followMoves(run, ports);
   // The profiles of the team are read again: an address that changed is asked about, and written with the other changes after the last question (ADR 0018, item 8).
@@ -295,11 +300,20 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     if (change?.worktrees !== undefined) out.info(`# worktrees for new members: ${change.worktrees ? 'on' : 'off'}`);
     for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${state})`);
     for (const line of describePlan(plan, ports)) out.info(line);
-    if (decision.lead.action === 'alive') {
+    const label = `${run.lead.persona} persona + team`;
+    if (isLeadInTmux(run, ports)) {
+      out.info('# lead: runs in tmux; then, in this terminal:');
+      out.info(ports.host.attachHint(leadSessionId(run.run)));
+    } else if (decision.lead.action === 'alive') {
       out.info(`# lead: already open (${decision.lead.state}); not opened again`);
     } else {
-      const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
-      const step = { ...leadExec(run, claudeBin(ports.env), args, ports.env, `${run.lead.persona} persona + team`, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), note: `lead, in this terminal (cd ${run.cwd}):` };
+      let step: Step;
+      if (opensInTmux(run.options.lang, source, opts.interactive ?? true, ports)) {
+        step = runLeadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, true, label, {});
+      } else {
+        const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
+        step = Object.assign(leadExec(run, claudeBin(ports.env), args, ports.env, label, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), { note: `lead, in this terminal (cd ${run.cwd}):` });
+      }
       for (const line of describePlan({ steps: [step] }, ports)) out.info(line);
     }
     return;
@@ -365,18 +379,29 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const restartFailed = retuned ? restartRetuned(run.run, retuned.members.filter((m) => stayedUp.has(m.name)), words, catalog, ports).failed : [];
   for (const line of restartFailed) out.warn(`rein: ${line}`);
 
-  // Checked again right before opening: another terminal may have reopened it meanwhile.
+  // Checked again right before opening: another terminal may have reopened it meanwhile. The host is asked too: Claude
+  // Code's list of sessions is per account folder, and says nothing of a lead that runs in tmux with another one. A lead
+  // in tmux is attached to; one that is open in a terminal is left alone.
+  const inTmux = isLeadInTmux(run, ports);
   const leadState = ports.claude.liveState(run.lead.session);
   const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  const step = leadStep(leadState !== undefined, interactive);
+  const step = leadStep(!inTmux && leadState !== undefined, interactive);
   if (step === 'alive') {
     if (retuned?.lead) out.info(words.leadTier);
     out.info(`\n${t.leadAlreadyOpen(run.lead.session, leadState!, revivedList(resumed, fresh, t))}`);
     return;
   }
+  const tmuxTexts = textsFor(run.options.lang).leadTmux;
   if (step === 'tell') {
-    out.info(`\n${t.leadNotOpen(run.lead.session, revivedList(resumed, fresh, t))}`);
-    out.info(t.openWith(`rein team resume ${run.run}`));
+    const revived = revivedList(resumed, fresh, t);
+    out.info(`\n${inTmux ? tmuxTexts.runsInTmux(run.lead.session, revived) : t.leadNotOpen(run.lead.session, revived)}`);
+    out.info(t.openWith(inTmux ? `rein team attach lead --run ${run.run}` : `rein team resume ${run.run}`));
+    return;
+  }
+  if (inTmux) {
+    if (retuned?.lead) out.info(words.leadTier);
+    out.info(`\n└  ${tmuxTexts.opening}\n`);
+    runPlan({ steps: [leadOpen(run, ports.env)] }, ports);
     return;
   }
   // Open when the resume was planned and closed since: its conversation is not looked at yet.
@@ -386,8 +411,9 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     // Said already when a member resumed.
     if (conversation !== undefined && [...resumeIds.values()].every((id) => id === undefined)) warnIfStalePrompt(ports);
   }
+  const toTmux = opensInTmux(run.options.lang, source, interactive, ports);
   out.info(`\n└  ${conversation ? t.resumingLead : t.startingLead}\n`);
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
-  launchLead(run, catalog, conversation, note, ports);
+  launchLead(run, catalog, conversation, note, ports, toTmux);
 }

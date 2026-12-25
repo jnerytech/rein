@@ -577,6 +577,7 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
 
 describe('where the lead runs (ADR 0027, section 1)', () => {
   const host = new FakeHost();
+  host.inThisPane = false;
   const asked = { env: {}, platform: 'linux' as const, interactive: true, source: 'claude.ai' as const, host };
 
   it('goes to tmux from a terminal outside it', () => {
@@ -593,6 +594,7 @@ describe('where the lead runs (ADR 0027, section 1)', () => {
     inPane.inThisPane = true;
     expect(leadPlace({ ...asked, host: inPane })).toEqual(here);
     const none = new FakeHost();
+    none.inThisPane = false;
     none.checkError = new UsageError('no tmux');
     expect(leadPlace({ ...asked, host: none, source: 'provider' })).toEqual(here);
   });

@@ -16,8 +16,11 @@ export class FakeHost implements SessionHost {
   readonly sent: { id: string; text: string; sent: boolean }[] = [];
   /** Ids whose `send` is refused, as a screen with a draft on it would. */
   readonly refuseSend = new Map<string, SendRefusal>();
-  /** Whether the terminal that asks is one of this host's panes. */
-  inThisPane = false;
+  /**
+   * Whether the terminal that asks is one of this host's panes. By default it is, so a lead runs in place, where the
+   * tests of everything else look for it; a test of a lead in tmux sets it false.
+   */
+  inThisPane = true;
   /** Every `release` call. */
   readonly released: string[] = [];
   /** What `lastLines` answers, per id. */
