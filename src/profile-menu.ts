@@ -173,8 +173,7 @@ type Action = 'edit' | 'use' | 'test' | 'remove';
 /** What can be done with one profile: one action, then the list is shown again (with the profile marked when this project uses it). */
 async function profileScreen(menu: MenuIo, name: string): Promise<void> {
   const t = menu.texts.profileMenu;
-  const profile = readProfiles(menu).profiles.find((p) => p.name === name);
-  if (!profile) return;
+  if (!readProfiles(menu).profiles.some((p) => p.name === name)) return;
   const picked = await menu.screen.select<Action>(
     t.what(name),
     [
