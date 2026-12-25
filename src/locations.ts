@@ -83,12 +83,12 @@ export interface GitResult {
 /**
  * The config that stops git running a program a repository names, prepended to every call: the open repository is
  * untrusted (a team member's worktree, or a folder the user chose), and rein never wants its file-system monitor to run,
- * nor to step into a submodule on its own. It leaves `core.hooksPath` alone: `git worktree add` keeps the user's
+ * nor to step into a submodule on its own, nor `git log` to hand a signature to the `gpg.program` it names. It leaves `core.hooksPath` alone: `git worktree add` keeps the user's
  * post-checkout hook (ADR 0005), and where rein reads a member's own content it turns hooks off itself (`SWITCHED_OFF`
  * in `team/worktree.ts` and `team/copy.ts`). It does not touch content filters (`filter.*`), which git-lfs and the user's
  * own filters need. The last `-c` wins, so a caller that already passes these (ADR 0021/0023) is unchanged.
  */
-export const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false'] as const;
+export const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'log.showSignature=false'] as const;
 
 /**
  * `path`, a `PATH` list, with only the folders named in full kept, in order: an empty entry and a relative one such as

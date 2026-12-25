@@ -1,11 +1,13 @@
 /** The installation a start makes by itself (ADR 0026, section 4), as a session with a persona opens from a terminal. */
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openSessionProject } from '../../src/interactive.js';
 import { SCRIPT_PATH, SKILL_FILES } from '../../src/memory/install.js';
 import { installAtStart } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { POSIX_MODES } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -85,6 +87,28 @@ describe('a start', () => {
     t.start();
     expect(t.said).toEqual([`rein: ${TEXTS.install.done(true)}`, `rein: ${TEXTS.install.left(`${SKILL} (${TEXTS.install.why.changed})`)}`]);
     expect(readFileSync(join(t.root, SKILL), 'utf8')).toBe('mine\n');
+  });
+
+  // A folder can arrive with its `.git`, as in an archive, and its config is then its author's.
+  it.skipIf(!POSIX_MODES)("runs no program the repository's config names while it looks at the history", () => {
+    const t = sandbox();
+    const mark = join(t.base, 'ran');
+    const program = join(t.base, 'gpg');
+    writeFileSync(program, `#!/bin/sh\ntouch ${mark}\n`);
+    chmodSync(program, 0o755);
+    write(join(t.root, SCRIPT_PATH), 'x\n');
+    sh(t.root, 'add', SCRIPT_PATH);
+    sh(t.root, 'commit', '-q', '-m', 'add');
+    rmSync(join(t.root, SCRIPT_PATH));
+    sh(t.root, 'commit', '-q', '-a', '-m', 'remove');
+    // The same commit with a signature, which git would hand to the program to verify.
+    const signed = sh(t.root, 'cat-file', 'commit', 'HEAD').replace('\n\n', '\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n');
+    const commit = execFileSync('git', ['-C', t.root, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: `${signed}\n`, encoding: 'utf8' }).trim();
+    sh(t.root, 'update-ref', 'HEAD', commit);
+    sh(t.root, 'config', 'log.showSignature', 'true');
+    sh(t.root, 'config', 'gpg.program', program);
+    t.start();
+    expect(existsSync(mark)).toBe(false);
   });
 
   it('goes on after a failure, with one line', () => {

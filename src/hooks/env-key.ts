@@ -139,8 +139,8 @@ function open(file: string): Opened {
   }
 }
 
-/** The same flags as `GIT_NO_PROGRAMS` in src/locations.ts (this file imports only `node:`): no file-system monitor, no submodule stepped into on its own. */
-const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false'];
+/** The same flags as `GIT_NO_PROGRAMS` in src/locations.ts (this file imports only `node:`): no file-system monitor, no submodule stepped into on its own, no signature handed to a program. */
+const GIT_NO_PROGRAMS = ['-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'log.showSignature=false'];
 
 /** The platform this process really runs on, read from `node:path` as `OS_PLATFORM` in src/locations.ts is: a test may fake `process.platform`, but PATH is split and resolved by the real OS. */
 const OS_PLATFORM: NodeJS.Platform = delimiter === ';' ? 'win32' : 'linux';
