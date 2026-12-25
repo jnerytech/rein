@@ -14,6 +14,7 @@ import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
+import { teamReview } from './review.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
@@ -193,6 +194,8 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
       if (run.members.length === 0) warnNoHost(run, ports);
     }
     warned = true;
+    // Before the lead takes this terminal.
+    teamReview(run, ports);
     try {
       runPlan(planStart(run, catalog, ports), ports);
       return;

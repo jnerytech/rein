@@ -80,8 +80,8 @@ async function reviewMemory(argv: string[]): Promise<void> {
     await runMemoryReview(argv, {
       // Two at once never: a lock of a process that died is taken over.
       lock: (file) => takeLock(file, () => new RefusedError('another review is running'), { timeoutMs: 0, staleMs: 10_000 }),
-      reviewer: async () => {
-        const profile = await soloProfile(undefined, [], menuLanguage(process.env.REIN_LANG || undefined).texts);
+      reviewer: async (flags) => {
+        const profile = await soloProfile(flags, [], menuLanguage(process.env.REIN_LANG || undefined).texts);
         return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
@@ -309,7 +309,7 @@ async function main(): Promise<void> {
       const profile = await soloProfile(parsed.profile ?? result.profile, result.options.passthrough, language.texts);
       const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
-      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough);
+      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough, { profile: options.profile?.name });
       const target = { context: contextNew, persona: personaNew };
       // No reading copies from the menu: offering them is the user's decision.
       const guard = creatorGuard(target, catalog, bin, language.texts, options.permission);
@@ -328,7 +328,7 @@ async function main(): Promise<void> {
       const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd);
       if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
-      if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, process.env, undefined, undefined, parsed.options.passthrough);
+      if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, process.env, undefined, undefined, parsed.options.passthrough, { profile: parsed.options.profile?.name });
       const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), soloSession(parsed.options.persona, parsed.options.lang));
       if (parsed.printCmd) printCommand(bin, args);
       else {

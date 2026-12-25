@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { lookupProject } from '../../src/project.js';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -176,6 +177,8 @@ describe("the team's notes in a session", () => {
     for (const session of [lead, member]) {
       expect(session.hooks).toHaveLength(1);
       expect(JSON.stringify(session.hooks)).toContain(JSON.stringify(folder).slice(1, -1));
+      // The project's key, by which the hook tells the accepted facts apart.
+      expect(JSON.stringify(session.hooks)).toContain(lookupProject(join(folder, '..', '..')).key);
       expect(session.allow).toEqual([`Read(${rule})`]);
       expect(session.prompt).toContain('## Team notes');
       expect(session.prompt).toContain(join(folder, 'MEMORY.md'));

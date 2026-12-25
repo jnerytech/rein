@@ -2,13 +2,19 @@
  * What the user is told and asked about the memory in a terminal (ADR 0026, section 2): at the start of a session with a
  * persona, or of a team, and by `rein memory`.
  */
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
 import { dropTypedInput, terminalReviewIo, type ReviewIo } from '../context-review.js';
 import type { MenuTexts } from '../menu-texts.js';
-import { lookupProject } from '../project.js';
+import { listFacts, notesProblem } from '../notes.js';
+import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../project.js';
+import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
+import { takeMessage } from './auto.js';
+import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { askFacts, type FactsAnswer } from './fact-question.js';
+import { moveSubjects } from './inbox.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, listPreferences, preferencesDir } from './preferences.js';
 
@@ -71,20 +77,61 @@ function asking(env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo, passthrough:
   const person = io.interactive && !insideSession(env) && !forwardsFlag(passthrough, '-p', '--print');
   const say = (line: string): void => io.out(`rein: ${line}`);
   return {
+    person,
     preferences: { texts, say, ask: person ? (question: string) => io.ask(question) : undefined },
     facts: { texts, say, ask: person ? (question: string) => io.askFacts(question) : undefined },
   };
 }
 
 /**
- * Before a session of `cwd` that reads rein's memory alone, started with `passthrough` for claude. True when the user
- * cancelled the start.
+ * The notes with a subject from before there were reviews become candidates, as a session starts: from then on only
+ * reviewed facts load. Whatever fails here, the start goes on and the next one tries again.
  */
-export async function startMemory(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], io: MemoryIo = terminalMemoryIo()): Promise<boolean> {
+function moveOldSubjects(cwd: string, env: NodeJS.ProcessEnv): void {
+  try {
+    const folder = notesFolder({ cwd, options: {} }, env);
+    if (notesProblem(folder) || !listFacts(folder).length) return;
+    const { root, key } = lookupProject(cwd, env);
+    withProjectLock(key, env, () => {
+      // git must leave the inbox out before anything is in it.
+      if (folder === join(root, REIN_DIR, 'memory')) {
+        ignoreReinDir(root, env);
+        prepareSelfIgnored(root, 'memory');
+      }
+      moveSubjects(folder);
+    });
+  } catch {
+    // The notes stay where they are.
+  }
+}
+
+/**
+ * Before a session of `cwd` that reads rein's memory alone, started with `passthrough` for claude. With `account`, a
+ * review that is due starts by itself; a team asks for its own once its profiles are known. True when the user cancelled
+ * the start.
+ */
+export async function startMemory(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  texts: Texts,
+  passthrough: string[] = [],
+  io: MemoryIo = terminalMemoryIo(),
+  account?: ReviewAccount,
+  start?: StartReview,
+): Promise<boolean> {
   const ask = asking(env, texts, io, passthrough);
+  const { say } = ask.preferences;
   // Said once, so not where only a session would read it.
-  if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => ask.preferences.say(texts.native(count, folder)));
-  return (await askPreferences(cwd, env, ask.preferences)) || askFacts(cwd, env, ask.facts);
+  if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
+  // What the last review did, once, to a person.
+  const message = ask.person ? takeMessage(cwd, env) : undefined;
+  if (message) say(message);
+  if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
+  // Not for a run that only prints, nor from inside a session.
+  if (insideSession(env) || forwardsFlag(passthrough, '-p', '--print') || env.CI) return false;
+  moveOldSubjects(cwd, env);
+  if (account) reviewWhenDue(cwd, env, account, undefined, start);
+  return false;
 }
 
 /**

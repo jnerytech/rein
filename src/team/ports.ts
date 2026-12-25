@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { LocalizedError } from '../errors.js';
 import { terminalAsk } from '../ask-sync.js';
+import type { StartReview } from '../memory/background.js';
 import { autocompactWindow } from '../command.js';
 import { sleepSync } from '../fs-util.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
@@ -80,6 +81,8 @@ export interface TeamPorts {
   platform?: NodeJS.Platform;
   /** Where to look for a company's file of MCP servers; absent: where Claude Code has it on this system. */
   managedMcp?: string;
+  /** Starts the memory review that runs by itself (ADR 0026, section 3); absent: a process of its own. Tests give one. */
+  startReview?: StartReview;
 }
 
 /** The host a member's session runs in (see `hostForMember`); a host this rein lacks is a UsageError. */

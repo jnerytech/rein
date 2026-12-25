@@ -46,6 +46,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
 import { senderOf, TellRefusal } from './tell.js';
+import { teamReview } from './review.js';
 
 /** Longer than a project's lock is usually waited for: every member of a team may write at once. */
 const LOCK_MS = 20_000;
@@ -116,6 +117,8 @@ interface Writer {
   /** `<run>_<member>`, the name of its own note. */
   id: string;
   lead: boolean;
+  /** A team's writer: its run and the profile its session uses. */
+  team?: { run: TeamRun; gateway?: string };
 }
 
 /** A single session (ADR 0024): the live one `CLAUDE_CODE_SESSION_ID` names, which rein started with a persona. */
@@ -144,7 +147,8 @@ function writerOf(ports: TeamPorts): Writer {
     throw err;
   }
   if (sender.member?.program) throw new NoteRefusal('another_program', 'A member on another program cannot write notes yet: tell the lead what it would say.');
-  return { project: run, run: run.run, id: `${run.run}_${sender.member?.name ?? LEAD_NAME}`, lead: !sender.member };
+  const team = { run, gateway: (sender.member ?? run.lead).gateway };
+  return { project: run, run: run.run, id: `${run.run}_${sender.member?.name ?? LEAD_NAME}`, lead: !sender.member, team };
 }
 
 /** The note a request is about. The name is checked before it becomes a path. */
@@ -434,5 +438,8 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
     return `Saved ${file}. The index has its line.${over ? replaced(existing) : ''}`;
   };
 
-  return locked(key, ports, change);
+  const said = locked(key, ports, change);
+  // A team may stay open for days: a candidate it writes can make a review due.
+  if (note && !target.includes('_') && writer.team) teamReview(writer.team.run, ports, writer.team);
+  return said;
 }

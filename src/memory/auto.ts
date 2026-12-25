@@ -124,7 +124,7 @@ function stillSent(folder: string, candidates: readonly FactFile[], facts: reado
 }
 
 /** Why a review by itself does not run now; undefined when it does. */
-function notDue(state: State, everywhere: State, candidates: readonly FactFile[], options: ReviewOptions, now: Date): string | undefined {
+function notDue(state: State, everywhere: State, candidates: readonly FactFile[], options: Pick<ReviewOptions, 'env' | 'overQuota'>, now: Date): string | undefined {
   if (state.off || everywhere.off) return 'the review by itself is off';
   if ((options.env ?? process.env).CI) return 'this is CI';
   if (options.overQuota) return 'the team is over its quota limit';
@@ -134,6 +134,14 @@ function notDue(state: State, everywhere: State, candidates: readonly FactFile[]
   const counts = candidates.filter((candidate) => !waiting.has(candidate.name) && !candidate.note.program);
   const old = counts.some((candidate) => now.getTime() - Date.parse(candidate.note.modified) > TRIGGER_DAYS * DAY_MS);
   return counts.length >= TRIGGER_COUNT || old ? undefined : `fewer than ${TRIGGER_COUNT} candidates, and none older than ${TRIGGER_DAYS} days`;
+}
+
+/** Whether a review by itself would run now: asked before a process is started for one. */
+export function reviewDue(cwd: string, env: NodeJS.ProcessEnv, now: Date, overQuota?: boolean): boolean {
+  const { key } = lookupProject(cwd, env);
+  const folder = notesFolder({ cwd, options: {} }, env);
+  if (notesProblem(folder)) return false;
+  return notDue(readState(stateFile(key, env)), readState(everywhereFile(env)), listCandidates(folder), { env, overQuota }, now) === undefined;
 }
 
 /** Runs one review of the project of `cwd`, or says why not. */

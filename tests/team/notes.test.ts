@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { MAX_HANDOFF_BYTES, MAX_NOTE_BYTES, MAX_NOTES, noteText } from '../../src/notes.js';
+import { TRIGGER_COUNT } from '../../src/memory/auto.js';
 import { listPreferences, preferencesDir } from '../../src/memory/preferences.js';
 import { lookupProject, notesFolder, withProjectLock } from '../../src/project.js';
 import { projectKey } from '../../src/context.js';
@@ -517,5 +518,44 @@ describe('where a note with a subject came from (ADR 0026)', () => {
     expect(w.code('lead', { text: 'x', subject: 'handoff', source: undefined })).toMatch(/^Saved/);
     w.as('lead', { text: 'x', subject: 'build' });
     expect(w.code('lead', { text: '', subject: 'build', source: undefined })).toBe('Took back the candidate build.');
+  });
+});
+
+describe('the review a team asks for by itself', () => {
+  const due = () => {
+    const w = world();
+    const started: (readonly string[])[] = [];
+    const ports = (name: string): TeamPorts => ({ ...w.inside(name), startReview: (_cwd, _env, args) => void started.push(args) });
+    const propose = (name: string, i: number) => writeNote({ subject: `s${i}`, description: 'd', text: 't', source: 'x' }, ports(name));
+    return { ...w, started, propose };
+  };
+
+  it('starts when a candidate a session writes makes one due, as that session', () => {
+    const w = due();
+    w.ports.runs.update(RUN, (latest) => {
+      latest.members[1]!.gateway = 'work';
+    });
+    for (let i = 1; i < TRIGGER_COUNT; i++) w.propose('lead', i);
+    writeNote({ description: 'd', text: 't', source: 'x' }, { ...w.inside('lead'), startReview: (_cwd, _env, args) => void w.started.push(args) });
+    expect(w.started).toEqual([]);
+    w.propose('developer-01', TRIGGER_COUNT);
+    expect(w.started).toEqual([['memory', 'review', '--auto', '--profile', 'work']]);
+  });
+
+  it('starts none while the team is stopped over its quota limit', () => {
+    const w = due();
+    w.ports.runs.update(RUN, (latest) => {
+      latest.quotaState = { level: 'stopped', since: NOW.getTime(), windows: {} };
+    });
+    for (let i = 1; i <= TRIGGER_COUNT; i++) w.propose('lead', i);
+    expect(w.started).toEqual([]);
+  });
+
+  it('is asked for at a team start', () => {
+    const w = due();
+    for (let i = 1; i <= TRIGGER_COUNT; i++) w.propose('lead', i);
+    w.started.length = 0;
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd: w.cwd }, { ...w.ports, startReview: (_cwd, _env, args) => void w.started.push(args) });
+    expect(w.started).toEqual([['memory', 'review', '--auto', '--no-env']]);
   });
 });

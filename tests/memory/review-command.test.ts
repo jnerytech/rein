@@ -18,9 +18,11 @@ function project(decisions: object[]) {
   let started = 0;
   let closed = 0;
   const questions: string[] = [];
+  const profiles: { name?: string; noEnv?: boolean }[] = [];
   const ports = (yes?: boolean): ReviewPorts => ({
     lock: () => () => {},
-    reviewer: async () => {
+    reviewer: async (profile) => {
+      profiles.push(profile);
       started++;
       return { reviewer: { program, env: process.env }, close: async () => void closed++ };
     },
@@ -28,7 +30,7 @@ function project(decisions: object[]) {
   });
   const review = (argv: string[] = [], yes?: boolean) => runMemoryReview(argv, ports(yes), p.root, p.env, NOW);
   const run = (...argv: string[]) => runMemory(argv, p.root, p.env, NOW);
-  return { ...p, review, run, questions, calls: () => [started, closed] };
+  return { ...p, review, run, questions, profiles, calls: () => [started, closed] };
 }
 
 describe('rein memory review', () => {
@@ -75,7 +77,17 @@ describe('rein memory review', () => {
     expect(await r.review(['--on', '--all-projects'])).toContain('on in every project');
   });
 
-  it.each([[['--what']], [['--all-projects']], [['--off', '--on']]])('refuses %j', async (argv) => {
+  // What a review that runs by itself is started with: the account of the session that asked.
+  it('asks as the profile named, or as the user with --no-env', async () => {
+    const r = project([]);
+    r.put('inbox', 'x', 'y', { modified: '2026-12-01T12:00:00.000Z' });
+    await r.review(['--auto', '--profile', 'work']);
+    r.put('inbox', 'z', 'y', { modified: '2026-12-01T12:00:00.000Z' });
+    await r.review(['--no-env']);
+    expect(r.profiles).toEqual([{ name: 'work' }, { noEnv: true }]);
+  });
+
+  it.each([[['--what']], [['--all-projects']], [['--off', '--on']], [['--profile']], [['--profile', '--auto']]])('refuses %j', async (argv) => {
     await expect(project([]).review(argv)).rejects.toThrow('Usage: rein memory');
   });
 
