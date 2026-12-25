@@ -82,7 +82,7 @@ const MAX_COUNT = 1_000_000_000;
 const MAX_COST_USD = 1_000_000;
 const MAX_PID = 2 ** 31 - 1;
 
-const TOOL_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}$/;
+const TOOL_NAME = /^\w[\w.:-]{0,63}$/;
 const PROCESS_START = /^[A-Za-z0-9 :.-]{1,64}$/;
 
 type Fields = Record<string, unknown>;

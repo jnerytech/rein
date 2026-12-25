@@ -25,7 +25,7 @@ export interface Dotenv {
   errors: DotenvError[];
 }
 
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const NAME = /^[A-Za-z_]\w*$/;
 
 /**
  * Reads `NAME=value` lines. An optional `export `, whole-line `#` comments, values bare or in single or double

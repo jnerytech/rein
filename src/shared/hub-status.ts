@@ -37,7 +37,7 @@ export const MODEL_NAME = new RegExp(
   'i',
 );
 export const EFFORT_NAME = /^[a-z]{1,16}$/;
-export const BRANCH_NAME = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/;
+export const BRANCH_NAME = /^\w[\w./-]{0,199}$/;
 
 const STATES = ['busy', 'idle', 'waiting', 'error', 'stuck', 'starting', 'exited', 'stopped', 'removed', 'unknown'] as const;
 
