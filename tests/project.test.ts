@@ -1300,7 +1300,7 @@ describe('rein project store: specs, board archives and the project board', () =
     write(join(repoDir, 'memory', '.gitignore'), '*\n');
     note(repoDir, 'left');
     set('repo');
-    expect(index(repoDir)).toBe('# Team notes\n\n- [left](left.md) — about left\n- [private](private.md) — about private\n');
+    expect(index(repoDir)).toBe('# Team notes\n\n- [left](left.md) — about left (source: written before reviews; no check)\n- [private](private.md) — about private (source: written before reviews; no check)\n');
     expect(existsSync(join(keyDir, 'memory', 'private.md'))).toBe(false);
     expect(existsSync(join(keyDir, 'memory', 'MEMORY.md'))).toBe(false);
     set('external');
