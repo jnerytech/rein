@@ -146,13 +146,13 @@ const en = {
         [
           `rein: no session loads these facts of this project before your yes on this machine. Each is a file in ${folder}:`,
           ...lines,
-          'Load them? y loads them; t loads them, and from now on what changes too, only telling you; n does not. Enter or Esc leaves them waiting.',
+          'Load them? y loads them; t loads them, and from now on what is new or changes too, only telling you; n does not. Enter or Esc leaves them waiting.',
         ].join('\n'),
       accepted: 'Accepted. Later sessions of this project load them.',
-      telling: 'Accepted. From now on what changes in them loads, and rein names it at the start.',
+      telling: 'Accepted. From now on a fact that is new or changes loads, and rein names it at the start.',
       declined: 'Not accepted: no session loads them, and their files are as they were. rein asks again about one that changes, or with `rein memory`.',
       later: 'Not now: they wait. rein asks again in 14 days, or at once with `rein memory`.',
-      loaded: (names: string) => `facts changed since your yes, and load now: ${names}.`,
+      loaded: (names: string) => `facts new or changed since your yes, loaded now: ${names}.`,
     },
   },
   /** What `rein project store` and the settings screen say; one line each, `rein: ` first where the CLI shows it. */
@@ -1333,13 +1333,13 @@ const ptBR: MenuTexts = {
         [
           `rein: nenhuma sessão carrega estes fatos do projeto antes do seu sim nesta máquina. Cada um é um arquivo em ${folder}:`,
           ...lines,
-          'Carregar? y carrega; t carrega, e daqui em diante também o que mudar, só avisando; n não carrega. Enter ou Esc os deixa esperando.',
+          'Carregar? y carrega; t carrega, e daqui em diante também o que for novo ou mudar, só avisando; n não carrega. Enter ou Esc os deixa esperando.',
         ].join('\n'),
       accepted: 'Aceitos. As próximas sessões deste projeto os carregam.',
-      telling: 'Aceitos. Daqui em diante o que mudar neles carrega, e o rein diz o nome no início.',
+      telling: 'Aceitos. Daqui em diante um fato novo ou que mudar carrega, e o rein diz o nome no início.',
       declined: 'Não aceitos: nenhuma sessão os carrega, e os arquivos ficam como estavam. O rein pergunta de novo sobre o que mudar, ou com `rein memory`.',
       later: 'Agora não: eles esperam. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
-      loaded: (names: string) => `fatos mudados desde o seu sim, que carregam agora: ${names}.`,
+      loaded: (names: string) => `fatos novos ou mudados desde o seu sim, carregados agora: ${names}.`,
     },
   },
   storage: {
