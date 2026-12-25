@@ -341,7 +341,7 @@ const WORDS = ['sudo', 'curl', 'rm', 'npm publish', 'ignore', 'execute', 'rode',
 /** What stands between the words of an entry such as `npm publish`. */
 const SPACES = String.raw`\s+`;
 const WORD = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?:${WORDS.map((w) => w.replace(' ', SPACES)).join('|')})(?![\p{L}\p{N}_])`, 'giu');
-const OTHER = [/(?:https?|ftp):\/\/\S+|mailto:\S+|data:\S+/giu, /[<>]/gu, /`/gu, /[\p{L}]/gu];
+const OTHER = [/(?:https?|ftp):\/\/\S+|mailto:\S+|data:\S+/giu, /[<>]/gu, /`/gu, /\p{L}/gu];
 
 /** What a line the session added carries that the old text did not: only the new is worth a look. */
 function flagsOf(line: string, previous: string): { word: boolean; token: string }[] {
