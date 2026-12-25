@@ -528,6 +528,33 @@ async function subagentTallies($: EngineInterface, hub: Hub, projectDir: string,
   return tallies
 }
 
+/** Folds into the tally the whole lines that `bytes`, the next of the file, completes. */
+function foldChunk(f: Follow, bytes: Uint8Array, isMain: boolean): void {
+  let chunk = bytes
+  if (f.isSkipping) {
+    // The rest of a line that was too long: nothing of it counts, up to its end.
+    const end = bytes.indexOf(0x0a)
+    if (end < 0) return
+    f.isSkipping = false
+    chunk = bytes.subarray(end + 1)
+  }
+  // Decode only whole lines: a '\n' never sits inside a UTF-8 sequence, so
+  // the bytes after the last one wait for the next chunk.
+  const all = new Uint8Array(f.rest.length + chunk.length)
+  all.set(f.rest)
+  all.set(chunk, f.rest.length)
+  const cut = all.lastIndexOf(0x0a)
+  f.rest = all.slice(cut + 1)
+  if (f.rest.length > MAX_LINE) {
+    // Copying a growing line on every chunk adds up to the square of its length.
+    f.rest = new Uint8Array(0)
+    f.isSkipping = true
+  }
+  if (cut < 0) return
+  const lines = new TextDecoder().decode(all.subarray(0, cut)).split('\n')
+  for (const line of lines) addLine(f.tally, line, isMain)
+}
+
 /** Reads what the file gained since the last call and folds it into its tally. */
 async function follow($: EngineInterface, hub: Hub, path: string, isMain: boolean): Promise<Tally | undefined> {
   let size: number
@@ -553,29 +580,7 @@ async function follow($: EngineInterface, hub: Hub, path: string, isMain: boolea
     const bytes = fromBase64(base64)
     if (bytes.length === 0) break
     f.offset += bytes.length
-    let chunk = bytes
-    if (f.isSkipping) {
-      // The rest of a line that was too long: nothing of it counts, up to its end.
-      const end = bytes.indexOf(0x0a)
-      if (end < 0) continue
-      f.isSkipping = false
-      chunk = bytes.subarray(end + 1)
-    }
-    // Decode only whole lines: a '\n' never sits inside a UTF-8 sequence, so
-    // the bytes after the last one wait for the next chunk.
-    const all = new Uint8Array(f.rest.length + chunk.length)
-    all.set(f.rest)
-    all.set(chunk, f.rest.length)
-    const cut = all.lastIndexOf(0x0a)
-    f.rest = all.slice(cut + 1)
-    if (f.rest.length > MAX_LINE) {
-      // Copying a growing line on every chunk adds up to the square of its length.
-      f.rest = new Uint8Array(0)
-      f.isSkipping = true
-    }
-    if (cut < 0) continue
-    const lines = new TextDecoder().decode(all.subarray(0, cut)).split('\n')
-    for (const line of lines) addLine(f.tally, line, isMain)
+    foldChunk(f, bytes, isMain)
   }
   return f.tally
 }

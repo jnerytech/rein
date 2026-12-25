@@ -56,15 +56,19 @@ export interface ProgramRowInput {
   isStopped(process: AgentProcess): boolean;
 }
 
-/** The state of a member, not removed, whose file says nothing current: the host decides, and a file once written means it ended. */
-function stateWithoutFile(probe: HostProbe, wasTold: boolean): ProgramRow['state'] {
+/** What the row says: what the file still says of a member, and what the host says where it says nothing. */
+function stateOf(removed: boolean, frozen: boolean, current: AgentState | undefined, probe: HostProbe, wasTold: boolean): ProgramRow['state'] {
+  if (removed) return 'removed';
+  if (frozen) return 'stuck';
+  if (current) return current.state;
   if (probe === 'absent') return 'stopped';
-  return wasTold ? 'exited' : (deriveMemberState({ removed: false, probe }) as 'starting' | 'exited');
+  // A file once written means the member ran, so it ended.
+  return wasTold ? 'exited' : (deriveMemberState({ removed, probe }) as 'starting' | 'exited');
 }
 
-export function programRow(input: ProgramRowInput): ProgramRow {
+/** The member's state, the file it can still be believed about, and the process found stopped by a signal. */
+function lifeOf(input: ProgramRowInput, file: AgentState | undefined): { state: ProgramRow['state']; live: AgentState | undefined; frozen: AgentProcess | undefined } {
   const { member, probe, startedAt, now } = input;
-  const file = input.file?.run === input.run && input.file.member === member.name ? input.file : undefined;
   const alive = file !== undefined && input.isAlive(file.supervisor);
   // A file left by an earlier life of the member says nothing of how this one is.
   const told = file !== undefined && (alive || !(file.at < startedAt)) ? file : undefined;
@@ -73,12 +77,15 @@ export function programRow(input: ProgramRowInput): ProgramRow {
   const removed = member.removedAt !== undefined;
   // A stopped supervisor goes on looking alive, and the file keeps what it last said; a stopped server answers nothing.
   const frozen = removed || current === undefined ? undefined : [current.supervisor, ...(current.server ? [current.server] : [])].find((one) => input.isStopped(one));
-  let state: ProgramRow['state'];
-  if (removed) state = 'removed';
-  else if (frozen) state = 'stuck';
-  else state = current?.state ?? stateWithoutFile(probe, told !== undefined);
+  const state = stateOf(removed, frozen !== undefined, current, probe, told !== undefined);
   // What the file says of a frozen member is from before: since when, and why it waits, no longer hold.
-  const live = removed || frozen ? undefined : current;
+  return { state, live: removed || frozen ? undefined : current, frozen };
+}
+
+export function programRow(input: ProgramRowInput): ProgramRow {
+  const { member } = input;
+  const file = input.file?.run === input.run && input.file.member === member.name ? input.file : undefined;
+  const { state, live, frozen } = lifeOf(input, file);
 
   const model = file?.model ?? (isShownProgramModel(member.model) ? member.model : undefined);
   // A file that names its model and no effort runs without one.

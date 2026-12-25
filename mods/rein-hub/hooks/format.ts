@@ -178,6 +178,19 @@ export function tallyCost(t: Tally): number {
   return sum
 }
 
+/** Adds one response to its model's sum; the money only of a session whose cost is measured. */
+function addUse(sum: HubModelUse, u: Use, isCostUnknown: boolean | undefined): void {
+  sum.input += u.input
+  sum.output += u.output
+  sum.cacheWrite += u.cacheWrite
+  sum.cacheRead += u.cacheRead
+  if (isCostUnknown) sum.costUnknown = true
+  else {
+    sum.usd += u.usd
+    if (!u.isKnown) sum.hasUnknownPrice = true
+  }
+}
+
 /**
  * What the tallies used, per model, each response once: the team's totals when given every session's
  * tally and its subagents'. Models are named as the table names them, so `[1m]` and a date do not split
@@ -191,16 +204,8 @@ export function tallyModels(tallies: readonly Tally[]): HubModelUse[] {
       const u = t.uses[id]!
       const key = u.model === '' ? W.unknown : shortModel(u.model)
       const sum = byModel.get(key) ?? { model: key, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0 }
-      sum.input += u.input
-      sum.output += u.output
-      sum.cacheWrite += u.cacheWrite
-      sum.cacheRead += u.cacheRead
-      if (t.costUnknown) sum.costUnknown = true
-      else {
-        sum.usd += u.usd
-        measured.add(key)
-        if (!u.isKnown) sum.hasUnknownPrice = true
-      }
+      addUse(sum, u, t.costUnknown)
+      if (!t.costUnknown) measured.add(key)
       byModel.set(key, sum)
     }
   }
@@ -225,67 +230,86 @@ type Entry = {
   }
 }
 
-/**
- * Folds one transcript line into the tally. `isMain` is false for a subagent's
- * transcript: it adds cost but not context, model or activity.
- */
-export function addLine(t: Tally, line: string, isMain = true): void {
-  // Cheap filter before JSON.parse: most lines are none of these.
+/** The entry of a transcript line that says something of a session; undefined for the rest, most lines. */
+function entryOf(line: string, isMain: boolean): Entry | undefined {
+  // Cheap filter before JSON.parse.
   const isAssistant = line.includes('"type":"assistant"')
   const isTurn = isMain && line.includes('"turn_duration"')
   const isBoundary = isMain && line.includes('"compact_boundary"')
-  if (!isAssistant && !isTurn && !isBoundary) return
-  let e: Entry
+  if (!isAssistant && !isTurn && !isBoundary) return undefined
   try {
-    e = JSON.parse(line) as Entry
+    return JSON.parse(line) as Entry
   } catch {
-    return
+    return undefined
   }
-  const at = e.timestamp ? Date.parse(e.timestamp) : Number.NaN
-  if (isMain && !Number.isNaN(at) && (t.firstAt === undefined || at < t.firstAt)) t.firstAt = at
-  if (isTurn && e.type === 'system' && e.subtype === 'turn_duration') {
+}
+
+/** Counts a finished turn, or an automatic compaction. */
+function addSystem(t: Tally, e: Entry, at: number): void {
+  if (e.type !== 'system') return
+  if (e.subtype === 'turn_duration') {
     t.turns += 1
     if (typeof e.durationMs === 'number') t.lastTurnMs = e.durationMs
     if (!Number.isNaN(at)) t.lastActivityAt = at
-    return
   }
-  if (isBoundary && e.type === 'system' && e.subtype === 'compact_boundary') {
-    if (!e.isSidechain && e.compactMetadata?.trigger === 'auto') t.compactions += 1
-    return
+  if (e.subtype === 'compact_boundary' && !e.isSidechain && e.compactMetadata?.trigger === 'auto') t.compactions += 1
+}
+
+/** What a response cost, kept by its id: its several lines say the same usage. */
+function addUsage(t: Tally, e: Entry, model: string, u: Usage): void {
+  const { usd, isKnown } = costOf(model, u)
+  t.uses[e.message?.id ?? e.uuid ?? String(Object.keys(t.uses).length)] = {
+    model,
+    input: u.input_tokens ?? 0,
+    output: u.output_tokens ?? 0,
+    cacheWrite: u.cache_creation_input_tokens ?? 0,
+    cacheRead: u.cache_read_input_tokens ?? 0,
+    usd,
+    isKnown,
   }
-  if (e.type !== 'assistant' || !e.message) return
-  const m = e.message
-  const model = m.model ?? ''
-  if (m.usage && model !== '<synthetic>') {
-    const { usd, isKnown } = costOf(model, m.usage)
-    const u = m.usage
-    t.uses[m.id ?? e.uuid ?? String(Object.keys(t.uses).length)] = {
-      model,
-      input: u.input_tokens ?? 0,
-      output: u.output_tokens ?? 0,
-      cacheWrite: u.cache_creation_input_tokens ?? 0,
-      cacheRead: u.cache_read_input_tokens ?? 0,
-      usd,
-      isKnown,
-    }
-    if (!isKnown) t.hasUnknownPrice = true
-  }
-  if (!isMain || e.isSidechain) return
-  if (m.usage && model !== '<synthetic>') {
-    const u = m.usage
-    t.contextTokens =
-      (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
-    t.model = model
-    t.outs[m.id ?? e.uuid ?? String(Object.keys(t.outs).length)] = u.output_tokens ?? 0
-  }
-  for (const block of m.content ?? []) {
+  if (!isKnown) t.hasUnknownPrice = true
+}
+
+/** The tools a response called. */
+function addTools(t: Tally, content: NonNullable<Entry['message']>['content'], at: number): void {
+  for (const block of content ?? []) {
     if (block.type === 'tool_use' && block.name) {
       t.tools += 1
       t.lastTool = block.name
       if (!Number.isNaN(at)) t.lastToolAt = at
     }
   }
+}
+
+/** A response: its cost, and in the session's own transcript its context, model and tools too. */
+function addResponse(t: Tally, e: Entry, isMain: boolean, at: number): void {
+  const m = e.message
+  if (!m) return
+  const model = m.model ?? ''
+  const u = model === '<synthetic>' ? undefined : m.usage
+  if (u) addUsage(t, e, model, u)
+  if (!isMain || e.isSidechain) return
+  if (u) {
+    t.contextTokens =
+      (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
+    t.model = model
+    t.outs[m.id ?? e.uuid ?? String(Object.keys(t.outs).length)] = u.output_tokens ?? 0
+  }
+  addTools(t, m.content, at)
   if (!Number.isNaN(at)) t.lastActivityAt = at
+}
+
+/**
+ * Folds one transcript line into the tally. `isMain` is false for a subagent's
+ * transcript: it adds cost but not context, model or activity.
+ */
+export function addLine(t: Tally, line: string, isMain = true): void {
+  const e = entryOf(line, isMain)
+  if (!e) return
+  const at = e.timestamp ? Date.parse(e.timestamp) : Number.NaN
+  if (isMain && !Number.isNaN(at) && (t.firstAt === undefined || at < t.firstAt)) t.firstAt = at
+  if (e.type === 'assistant') addResponse(t, e, isMain, at)
+  else if (isMain) addSystem(t, e, at)
 }
 
 // ---------------------------------------------------------------- liveness
