@@ -13,5 +13,5 @@ export function shownName(value: unknown, pattern: RegExp): string {
 
 /** The name of the folder of a project, never its path: one short line. */
 export function projectName(cwd: unknown): string {
-  return typeof cwd === 'string' ? clean(basename(cwd)).replace(/\n/g, ' ').slice(0, 100) : '';
+  return typeof cwd === 'string' ? clean(basename(cwd)).replaceAll('\n', ' ').slice(0, 100) : '';
 }
