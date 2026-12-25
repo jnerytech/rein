@@ -4,7 +4,7 @@
  */
 import { AUTOCOMPACT_FORMATS } from './command.js';
 import type { PermissionMode } from './options.js';
-import { matchLang } from './personas.js';
+import { matchLang } from './lang.js';
 import { AGO_EN, type AgoWords } from './session-name.js';
 import type { Note, NoteCode } from './env-profile.js';
 

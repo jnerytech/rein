@@ -6,6 +6,7 @@ import { builtinBlockDir, readBlock } from './blocks.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 import { readPlain } from './fs-util.js';
+import { matchLang } from './lang.js';
 import { MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 import { builtinTemplate } from './templates.js';
 import { truncate } from './terminal.js';
@@ -363,24 +364,6 @@ export interface ResolvedPersona {
   variant: PersonaVariant;
   /** True when the requested language was missing and another one was used. */
   fellBack: boolean;
-}
-
-/** Language subtags: `pt-BR` and `pt_BR` (as in `REIN_LANG=pt_BR`) share the primary `pt`. */
-function primarySubtag(lang: string): string {
-  return lang.toLowerCase().split(/[-_]/)[0] ?? '';
-}
-
-/**
- * Which of `available` serves `lang`: the exact tag, else the first one (in name order) with the
- * same primary subtag, case ignored, so `pt`, `pt-PT`, `pt-br` and `pt_BR` get `pt-BR`. Undefined
- * when none does; the caller then falls back to English. Personas and team texts both use it, so a
- * team never mixes languages.
- */
-export function matchLang(lang: string, available: Iterable<string>): string | undefined {
-  const langs = [...available];
-  if (langs.includes(lang)) return lang;
-  const primary = primarySubtag(lang);
-  return langs.sort().find((l) => primarySubtag(l) === primary);
 }
 
 /** Picks the requested language (see matchLang), then English, then whatever exists. */

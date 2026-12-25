@@ -22,7 +22,6 @@ import type { MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, DEFAULT_TIER, TIERS, type Tier } from '../options.js';
 import {
   interfaceDescription,
-  matchLang,
   personaTuning,
   pickTuning,
   resolveVariant,
@@ -31,6 +30,7 @@ import {
   LEAD_PERSONA,
   type Tuning,
 } from '../personas.js';
+import { matchLang } from '../lang.js';
 import { cleanState, isHeld, normalizeQuota, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
 import { setQuota } from './quota.js';
 import { parseAutocompact } from '../shared/session-record.js';

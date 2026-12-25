@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LocalizedError } from '../src/args.js';
 import { replyLanguage } from '../src/blocks.js';
 import { prepare } from '../src/launch.js';
-import { isEnglish, languageName, normalizeLang } from '../src/lang.js';
+import { isEnglish, languageName, matchLang, normalizeLang } from '../src/lang.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { teamFromPersonas } from '../src/team/definition.js';
@@ -106,5 +106,16 @@ describe('the reply language in a prompt', () => {
     const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
     expect(promptOf(memberArgs(run, run.members[0]!, catalog, undefined))).not.toContain('Reply to the user in');
     expect(prepare(catalog, { ...BASE, lang: 'pt-BR' })).not.toContain('--append-system-prompt-file');
+  });
+});
+
+describe('matchLang', () => {
+  it('takes the exact tag, then the first with the same primary subtag, else none', () => {
+    const langs = ['pt-PT', 'en', 'pt-BR'];
+    expect(matchLang('pt-PT', langs)).toBe('pt-PT');
+    expect(matchLang('pt', langs)).toBe('pt-BR');
+    expect(matchLang('PT_pt', langs)).toBe('pt-BR');
+    expect(matchLang('fr', langs)).toBeUndefined();
+    expect(matchLang('pt', [])).toBeUndefined();
   });
 });

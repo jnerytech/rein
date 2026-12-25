@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builtinPersonaDir, builtinPersonaNames, loadPersonas, matchLang, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, RESERVED_PERSONA_NAMES, resolveVariant } from '../src/personas.js';
+import { builtinPersonaDir, builtinPersonaNames, loadPersonas, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, RESERVED_PERSONA_NAMES, resolveVariant } from '../src/personas.js';
 import { findProjectRoot } from '../src/locations.js';
 import { readBlock } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
@@ -488,17 +488,6 @@ describe('resolveVariant', () => {
     }
     expect(resolveVariant(persona, 'fr')).toMatchObject({ fellBack: true, variant: { lang: 'en' } });
     expect(resolveVariant(persona, 'en-US')).toMatchObject({ fellBack: false, variant: { lang: 'en' } });
-  });
-});
-
-describe('matchLang', () => {
-  it('takes the exact tag, then the first with the same primary subtag, else none', () => {
-    const langs = ['pt-PT', 'en', 'pt-BR'];
-    expect(matchLang('pt-PT', langs)).toBe('pt-PT');
-    expect(matchLang('pt', langs)).toBe('pt-BR');
-    expect(matchLang('PT_pt', langs)).toBe('pt-BR');
-    expect(matchLang('fr', langs)).toBeUndefined();
-    expect(matchLang('pt', [])).toBeUndefined();
   });
 });
 

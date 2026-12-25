@@ -77,7 +77,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'hooks/notes-index.ts -> notes.ts',
   'menu-texts.ts -> command.ts',
   'menu-texts.ts -> env-profile.ts',
-  'menu-texts.ts -> personas.ts',
   'menu-texts.ts -> session-name.ts',
   'options.ts -> profile-session.ts',
   'profile-menu.ts -> interactive.ts',
@@ -117,12 +116,11 @@ const KNOWN_IN_A_CIRCLE: Record<string, string[]> = {
   'context-review.ts': ['context-command.ts'],
   'context.ts': ['personas.ts'],
   'interactive.ts': ['profile-menu.ts'],
-  'menu-texts.ts': ['personas.ts'],
   'personas.ts': ['context.ts', 'templates.ts'],
   'profile-menu.ts': ['interactive.ts'],
   'prompt-copy.ts': ['context-review.ts'],
   'storage.ts': ['context.ts'],
-  'templates.ts': ['context.ts', 'menu-texts.ts', 'storage.ts'],
+  'templates.ts': ['context.ts', 'storage.ts'],
 };
 
 interface Import {

@@ -37,6 +37,24 @@ export function isEnglish(tag: string): boolean {
   return normalizeLang(tag).toLowerCase().split('-')[0] === 'en';
 }
 
+/** Language subtags: `pt-BR` and `pt_BR` (as in `REIN_LANG=pt_BR`) share the primary `pt`. */
+function primarySubtag(lang: string): string {
+  return lang.toLowerCase().split(/[-_]/)[0] ?? '';
+}
+
+/**
+ * Which of `available` serves `lang`: the exact tag, else the first one (in name order) with the
+ * same primary subtag, case ignored, so `pt`, `pt-PT`, `pt-br` and `pt_BR` get `pt-BR`. Undefined
+ * when none does; the caller then falls back to English. Personas and team texts both use it, so a
+ * team never mixes languages.
+ */
+export function matchLang(lang: string, available: Iterable<string>): string | undefined {
+  const langs = [...available];
+  if (langs.includes(lang)) return lang;
+  const primary = primarySubtag(lang);
+  return langs.sort().find((l) => primarySubtag(l) === primary);
+}
+
 /** The tag as text for a message: quoted, with control, separator and direction characters as \u escapes. */
 function quoted(tag: string): string {
   return JSON.stringify(tag).replace(/[\p{C}\p{Z}]/gu, (c) => (c === ' ' ? c : `\\u{${c.codePointAt(0)!.toString(16)}}`));
