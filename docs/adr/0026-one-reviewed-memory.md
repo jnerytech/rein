@@ -109,7 +109,7 @@ In this order:
 - **The user's preferences get a place of their own,** rein's private folder `~/.config/rein/projects/<key>/preferences/`, never git. The lead or a single session may *propose* one, by `write_note` with `type: preference`. **It does not load until the user says yes to its exact text, in a question that rein draws in a terminal** (the next start, or `rein memory`), as ADR 0015 does for context. No session and no `-p` run can give that yes; until then one line says how many wait. The accepted ones load first, as short rules of at most 150 characters each, 3,000 in all.
 - **Nothing is migrated.** In a project with native notes rein says once, in one line: "Claude Code's memory is off in rein's sessions. Its N notes in <folder> are no longer read, and the rules and permissions in them no longer apply here." **The files are never changed or deleted.**
 - **To keep a rule or a permission,** the user puts it in instructions of their own: the private context of the project (`rein context edit all --project`; without `--project` the file would go in `.rein/`), which reaches the members too, or `~/.claude/CLAUDE.md` for all projects. A permission such as "publish verified work without asking" belongs only there, because this memory approves nothing. The docs say so.
-- The lead's guard then has no folder to let through: the lead writes by `write_note` only.
+- A team's lead has no guard for its edits (ADR 0004). For the memory folder it has the same deny rule as the members, and writes by `write_note`.
 
 ### 3. The review
 
@@ -266,8 +266,8 @@ Security-01 and a reviewer verify every step. Steps 3 and 4 are one release.
 1. **Origin and checks. Useful alone:** facts say where they come from, and old ones are marked "to check". Subjects are still local and loaded as today. `rein memory status`.
    *Files:* `src/notes.ts`, `src/team/notes.ts`, `src/mcp/team-tools.ts`, `src/cli.ts` (`rein note`), new `src/memory/{checks,command}.ts`, `src/help.ts`, `blocks/en/{team-notes,solo-notes-write}.md`.
    *Tests:* each reason for "to check"; a `check` on a link, an uncommitted file or a secret's file; a pattern in `paths` taken literally.
-2. **One memory instead of two.** Native memory off, with its one line; preferences with their yes; the lead's guard. Smaller than before, as nothing is migrated.
-   *Files:* new `src/memory/{native,preferences}.ts`, `src/launch.ts`, `src/solo-notes.ts`, `src/team/{session-args,lead-settings}.ts`, `src/hooks/{notes-index,lead-guard}.ts`, `src/menu-texts.ts`, `personas/en/lead.md`, the same blocks.
+2. **One memory instead of two.** Native memory off, with its one line; preferences with their yes. Smaller than before, as nothing is migrated.
+   *Files:* new `src/memory/{native,preferences}.ts`, `src/launch.ts`, `src/solo-notes.ts`, `src/team/{session-args,lead-settings}.ts`, `src/hooks/notes-index.ts`, `src/menu-texts.ts`, `personas/en/lead.md`, the same blocks.
    *Tests:* the line is said once, only where there are native notes; their files do not change; `--plain` keeps the native memory; a preference does not load before the yes, and `-p` cannot give it.
 3. **Inbox, review by itself, and reviewed facts.** From here only reviewed facts are in the index.
    *Files:* new `src/hooks/memory-start.ts` (what the script runs), new `src/memory/{inbox,review,apply,undo,accepted,auto}.ts`, `guides/en/memory-review.md`, `src/notes.ts`, `src/team/notes.ts`, `src/storage.ts`, `src/project.ts`, `src/launch.ts`, `src/team/{start,resume}.ts`.
