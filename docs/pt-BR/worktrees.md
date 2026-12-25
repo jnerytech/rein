@@ -9,12 +9,13 @@ e um build numa sessão nunca pegue as mudanças de outra.
 - **Quem.** A líder, o devops, o reviewer e o pm trabalham no seu checkout (`workspace: main` na
   persona deles). Toda outra persona, as personalizadas incluídas, ganha uma worktree. Uma persona sua escolhe
   com `workspace: main` ou `workspace: worktree` no frontmatter.
-- **Onde.** Em `~/rein/<project>/worktrees/<run>/<member>`, a menos que você
-  [escolha outro lugar](#escolhendo-onde-as-worktrees-ficam), na branch `rein/<run>/<member>`. `<project>` é o nome da
-  pasta do repositório, em letras minúsculas, dígitos e hífens. Dois projetos com o mesmo nome dividem essa pasta, e
-  as runs deles nunca colidem. A base é a branch em uso no seu checkout quando a equipe começa; um membro adicionado
-  depois sai dessa branch como ela estiver então. `rein team status` mostra `worktrees: N (base <branch>)` e a pasta,
-  e o hub mostra a branch de cada membro.
+- **Onde.** Na `.rein/worktrees/<run>/<member>` do projeto, a menos que você
+  [escolha outro lugar](#escolhendo-onde-as-worktrees-ficam), na branch `rein/<run>/<member>`. O git não vê essa pasta.
+  Quando ela [não pode ser usada](#o-lugar-padrão), as worktrees vão para `~/rein/<project>/worktrees/<run>/<member>`,
+  e o rein diz o motivo numa linha. `<project>` é o nome da pasta do repositório, em letras minúsculas, dígitos e
+  hífens; dois projetos com o mesmo nome dividem essa pasta, e as runs deles nunca colidem. A base é a branch em uso
+  no seu checkout quando a equipe começa; um membro adicionado depois sai dessa branch como ela estiver então.
+  `rein team status` mostra `worktrees: N (base <branch>)` e a pasta, e o hub mostra a branch de cada membro.
 - **O que há nela.** Os arquivos versionados, mais os arquivos ignorados que o `.worktreeinclude` do projeto lista
   (convenção do Claude Code: padrões como os do `.gitignore`, e só arquivos ignorados são copiados). Nada mais é
   copiado: um `.claude/settings.local.json` só vem junto se o `.worktreeinclude` o lista. Não há
@@ -42,7 +43,8 @@ rein project store --worktrees default                       # remove a escolha 
 ```
 
 A escolha do projeto vale mais que a de todos os projetos, que vale mais que o padrão. `default` com `--all-projects`
-remove a escolha de todos os projetos. Uma pasta é um caminho completo ou começa com `~/`. O `rein project store`
+remove a escolha de todos os projetos. `repo` põe as worktrees dentro do projeto ou recusa; é o jeito de manter um
+projeto por dentro quando você escolheu uma pasta para todos. Uma pasta é um caminho completo ou começa com `~/`. O `rein project store`
 sozinho, e **Configurações do projeto** no menu, mostram o lugar e de quem é a escolha; o menu muda a deste projeto.
 
 A escolha é só sua. O rein a guarda na sua configuração (`~/.config/rein/`), então um repositório ou uma variável de
@@ -52,7 +54,33 @@ nativo, então ali ele também é recusado.
 Uma escolha nova vale a partir da próxima equipe. Uma equipe mantém o lugar com que começou por toda a vida, também
 para os membros adicionados depois, então as conversas deles continuam.
 
-**Equipes que já existem.** Uma equipe iniciada antes de o rein ter essa escolha mantém as worktrees na pasta de estado
+### O lugar padrão
+
+Sem escolha, uma equipe que começa ganha a `.rein/worktrees` do projeto. Ela ganha a `~/rein/<project>/worktrees` quando:
+
+- o projeto guarda os arquivos do rein fora do repositório (`rein project store external`);
+- há um link simbólico no caminho, ou um `.gitignore` em `.rein/worktrees` deixa o git ver arquivos;
+- [a pasta é uma que o rein não aceita](#pastas-que-o-rein-aceita);
+- o projeto está num disco do Windows visto do WSL, onde os arquivos ignorados não seriam copiados.
+
+Uma escolha sua nunca é trocada assim: o rein a recusa e diz o motivo. Quando a `~/rein/<project>/worktrees` também não
+pode ser usada, a equipe não começa. Para manter as worktrees de todos os projetos em `~/rein`, como o rein fazia antes:
+`rein project store --worktrees ~/rein --all-projects`.
+
+**Dentro do projeto, tenha em mente:**
+
+- as suas ferramentas podem ler as cópias dos membros. O vitest roda os testes delas, a menos que você as exclua:
+  `exclude: [...configDefaults.exclude, '.rein/**']`. O ESLint precisa de `globalIgnores(['.rein/'])`. O `include`
+  padrão do `tsc` pula pastas que começam com ponto; um `include` que cite `.rein` precisa de um `exclude`. O Unity lê
+  `Assets/`, então não precisa de nada;
+- um membro também lê o `CLAUDE.md` do seu checkout, e o Node encontra no `node_modules` do seu checkout pacotes que
+  faltam na worktree, então um build pode passar por engano: instale as dependências na worktree;
+- `git clean -fdx` mantém as worktrees, mas apaga o `.gitignore` que as esconde; o rein o escreve de novo no próximo
+  `resume` ou na próxima varredura. `git clean -ffdx` apaga as worktrees, com o trabalho não commitado;
+- o git de um membro não procura acima da pasta da run, então numa worktree que perdeu o arquivo `.git` ele não acha
+  repositório algum, em vez do seu checkout.
+
+**Equipes que já existem** mantêm o lugar com que começaram. Uma equipe iniciada antes de o rein ter essa escolha mantém as worktrees na pasta de estado
 do rein, `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, por padrão `~/.local/state/rein`). Nada é
 movido: você a retoma, adiciona membros, varre e apaga como antes, e ela continua recebendo as cópias dos arquivos
 ignorados. Isso vale também quando você liga as worktrees dela depois. Para uma equipe dessas, o rein só avisa sobre onde a
@@ -63,26 +91,18 @@ não consiga escrever, ou cujo disco não está montado.
 
 O rein confere o lugar quando você o escolhe, e de novo antes de criar uma worktree. Ele recusa uma pasta:
 
-- dentro deste repositório ou de uma das worktrees dele, exceto com `repo`. Por isso, se a sua pasta home está no git
-  e você inicia a equipe nela, o padrão também é recusado: use `repo`, ou escolha uma pasta fora da sua home;
+- dentro deste repositório ou de uma das worktrees dele, exceto a `.rein/worktrees` dele. Por isso, um projeto que é a
+  sua pasta home não consegue usar a `~/rein`;
 - dentro de outro repositório git. Quando esse repositório é a sua pasta home, o rein aceita e avisa;
 - na pasta de configuração ou de estado do rein, ou numa pasta do Claude Code;
 - abaixo de uma pasta que é de outro usuário, ou em que outros podem escrever (o rein mostra o `chmod` a rodar);
-- com um caractere de controle ou um de `*?[]{}()!\` no caminho;
+- com um caractere de controle, um de `*?[]{}()!\` ou um `:` no caminho (o git lê o limite de onde o git de um membro
+  procura como uma lista separada por `:`);
 - tão longa que a pasta de um membro passaria de 200 caracteres;
 - em que o rein não consegue escrever, ou num disco que não está montado.
 
 O rein cria as pastas que faltam, só para você (modo 700). A partir do WSL, uma pasta num disco do Windows é aceita com
-um aviso: é mais lenta, outros programas do Windows conseguem lê-la, e ela pode ser copiada para uma nuvem. Um projeto
-num disco do Windows continua ganhando o lugar padrão, na sua home do Linux.
-
-Com `repo`, tenha em mente:
-
-- testes, compiladores e buscas do seu checkout podem ler as cópias;
-- um membro também lê o `CLAUDE.md` do seu checkout, e o Node encontra no `node_modules` do seu checkout pacotes que
-  faltam na worktree, então um build pode passar por engano;
-- `git clean -ffdx` apaga as worktrees, com o trabalho que há nelas;
-- numa worktree que perde o arquivo `.git`, os comandos git agem no seu checkout.
+um aviso: é mais lenta, outros programas do Windows conseguem lê-la, e ela pode ser copiada para uma nuvem.
 
 ### Arquivos ignorados e pastas que não os protegem
 

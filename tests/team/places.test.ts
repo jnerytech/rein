@@ -11,6 +11,7 @@ import { prune, pruneRuns } from '../../src/team/prune.js';
 import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';
 import { realGit } from '../../src/team/worktree.js';
+import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
@@ -47,6 +48,8 @@ function fixture(): Fixture {
   ports.git = realGit(env);
   stubHome(base);
   mkdirSync(join(base, '.claude'));
+  // These cases are about a place outside the project, which the user chose here; inside it is the default (ADR 0005, section 10).
+  saveAllProjectsChoice(env, { dir: join(base, 'rein'), mount: '/' });
   const disk = join(base, 'rein', 'repo', 'worktrees');
   mkdirSync(disk, { recursive: true });
   const away = `${disk}.away`;
@@ -155,6 +158,8 @@ describe('the mount point of a run', () => {
 
   it('a start refuses a folder rein cannot look at, before the run is claimed', () => {
     const f = fixture();
+    // A chosen folder is asked for its disk first: this one is about the default place.
+    saveAllProjectsChoice(f.env, undefined);
     f.ports.deviceOf = () => {
       throw Object.assign(new Error('denied'), { code: 'EACCES' });
     };

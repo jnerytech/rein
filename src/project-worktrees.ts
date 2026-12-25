@@ -4,14 +4,14 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { insideSession } from './connection.js';
 import { RefusedError } from './errors.js';
 import { projectName } from './context.js';
-import { contextRoot, home, physical, realRoot, repositoryRoot } from './locations.js';
+import { contextRoot, home, onDiskName, physical, realRoot, repositoryRoot } from './locations.js';
 import { plain } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
-import { diskOf, judgePlace, machineOf, repoPlace, repoPlaceRefusal, type Machine } from './team/place-rules.js';
+import { diskOf, isWindowsDrive, judgePlace, machineOf, repoPlace, repoPlaceRefusal, type Machine } from './team/place-rules.js';
 import { runFolderName } from './team/registry.js';
-import { realGit } from './team/worktree.js';
+import { realGit, type Git } from './team/worktree.js';
 import { allProjectsChoice, chosenRunFolder, isChosenFolder, saveAllProjectsChoice, type ChoiceSource, type WorktreesChoice } from './worktrees-choice.js';
-import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN_STORAGE_TEXTS, isProject, withProjectLock } from './project.js';
+import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN_STORAGE_TEXTS, isProject, withProjectLock, projectStorage } from './project.js';
 
 /**
  * The user's choice of where the worktrees of the project of `cwd` go, and whose it is (ADR 0005, section 9.1):
@@ -30,16 +30,58 @@ export function worktreesChoice(cwd: string, env: NodeJS.ProcessEnv = process.en
   return all ? { choice: all, source: 'all', ...(all.copyIgnored ? { copyIgnored: true } : {}) } : { source: 'default' };
 }
 
+/** What the folder of a run with no choice made is asked about. */
+export interface DefaultPlaceQuestion {
+  run: string;
+  cwd: string;
+  /** The project's main checkout. */
+  repo: string;
+  /** The members that would work there. */
+  members: readonly string[];
+  env: NodeJS.ProcessEnv;
+  git: Git;
+  texts: MenuTexts['place'];
+  machine?: Partial<Machine>;
+  claude?: string;
+}
+
+/** Why a run with no choice made cannot have its worktrees in the project's `.rein/worktrees`; undefined when it can. */
+function insideRefusal({ run, cwd, repo, members, env, git, texts, machine, claude }: DefaultPlaceQuestion): string | undefined {
+  // The user asked for no rein files in the project.
+  if (projectStorage(cwd, env).mode === 'external') return texts.storedOutside;
+  const blocked = repoPlaceRefusal(repo, texts);
+  if (blocked) return blocked;
+  const folder = physical(join(repoPlace(repo), run));
+  const uses = machineOf(machine);
+  // There an ignored file such as `.env` would not be copied, and git is slow.
+  if (isWindowsDrive(folder, uses.mounts())) return texts.defaultOnDrive(plain(folder));
+  const below = relative(onDiskName(repo), onDiskName(cwd));
+  const judged = judgePlace({ folder, cwds: members.map((member) => join(folder, member, below)), repo, env, git, claudeFolders: [claude], texts, machine: uses });
+  return [...judged.unsafe, ...judged.unfit][0];
+}
+
+/**
+ * The folder of a run with no choice made (ADR 0005, section 10): in the project's `.rein/worktrees`, or in
+ * `~/rein/<project>/worktrees` with `why`. One answer for a start, for `rein team set` and for what rein says of it.
+ */
+export function defaultRunFolder(question: DefaultPlaceQuestion): { folder: string; why?: string } {
+  const why = insideRefusal(question);
+  const { run, repo } = question;
+  return why === undefined ? { folder: join(repoPlace(repo), run) } : { folder: chosenRunFolder(undefined, 'default', run, repo), why };
+}
+
 /** Whose choice it is, and that ignored files are copied to it when the user allowed that. */
 const sourceShown = (t: StorageTexts, source: ChoiceSource, copyIgnored?: boolean): string =>
   copyIgnored ? t.worktreesCopies(t.worktreesSources[source]) : t.worktreesSources[source];
 
 /** Where the worktrees of new teams go, as `rein project store` and, with its own `line`, the menu say it. */
-export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN_STORAGE_TEXTS, line = t.worktreesLine): string {
+export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env, t: StorageTexts = EN_STORAGE_TEXTS, line = t.worktreesLine, machine?: Partial<Machine>): string {
   try {
     const { choice, source, copyIgnored } = worktreesChoice(cwd, env);
     const root = realRoot(contextRoot(cwd));
-    const place = choice === 'repo' ? repoPlace(root) : dirname(chosenRunFolder(choice, source, 'run', root));
+    // With no choice, the place a team would really get.
+    const unchosen = (): string => defaultRunFolder({ run: 'run', cwd, repo: root, members: ['developer-01'], env, git: realGit(env), texts: MENU_TEXTS.en.place, machine }).folder;
+    const place = choice === 'repo' ? repoPlace(root) : dirname(choice === undefined ? unchosen() : chosenRunFolder(choice, source, 'run', root));
     return line(plain(place), sourceShown(t, source, copyIgnored));
   } catch (err) {
     if (!(err instanceof RefusedError)) throw err;
@@ -103,7 +145,7 @@ export function setWorktrees(cwd: string, request: WorktreesRequest, opts: Workt
   ];
   if (value === 'default') {
     save(undefined);
-    return [...(isProject(cwd) ? [worktreesLine(cwd, env, t)] : []), ...after()];
+    return [...(isProject(cwd) ? [worktreesLine(cwd, env, t, t.worktreesLine, opts.machine)] : []), ...after()];
   }
 
   const found = repositoryRoot(cwd);

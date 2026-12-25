@@ -9,12 +9,13 @@ and a build in one session never picks up another's changes.
 - **Who.** The lead, devops, the reviewer and the pm work in your checkout (`workspace: main` in their
   persona). Every other persona, custom ones included, gets a worktree. A persona of your own chooses with
   `workspace: main` or `workspace: worktree` in its frontmatter.
-- **Where.** In `~/rein/<project>/worktrees/<run>/<member>`, unless you
-  [choose another place](#choosing-where-worktrees-go), on the branch `rein/<run>/<member>`. `<project>` is the name of
-  the repository's folder, in lowercase letters, digits and hyphens. Two projects with the same name share that
-  folder, and their runs never collide. The base is the branch checked out in your checkout when the team starts; a
-  member added later branches from that branch as it is then. `rein team status` shows `worktrees: N (base <branch>)`
-  and the folder, and the hub shows each member's branch.
+- **Where.** In the project's `.rein/worktrees/<run>/<member>`, unless you
+  [choose another place](#choosing-where-worktrees-go), on the branch `rein/<run>/<member>`. git does not see that folder.
+  When it [cannot be used](#the-default-place), the worktrees go in `~/rein/<project>/worktrees/<run>/<member>`, and
+  rein says why in one line. `<project>` is the name of the repository's folder, in lowercase letters, digits and
+  hyphens; two projects with the same name share that folder, and their runs never collide. The base is the branch
+  checked out in your checkout when the team starts; a member added later branches from that branch as it is then.
+  `rein team status` shows `worktrees: N (base <branch>)` and the folder, and the hub shows each member's branch.
 - **What is in it.** The tracked files, plus the ignored files that the project's `.worktreeinclude` lists
   (Claude Code's convention: patterns like `.gitignore`, and only ignored files are copied). Nothing else is
   copied: a `.claude/settings.local.json` comes along only if `.worktreeinclude` lists it. There are no
@@ -42,7 +43,8 @@ rein project store --worktrees default                       # remove this proje
 ```
 
 The project's choice wins over the one for all projects, which wins over the default. `default` with
-`--all-projects` removes the choice for all projects. A folder is a full path or starts with `~/`. `rein project store`
+`--all-projects` removes the choice for all projects. `repo` puts the worktrees inside the project or refuses; it is
+the way to keep one project inside when you chose a folder for all. A folder is a full path or starts with `~/`. `rein project store`
 alone, and **Project settings** in the menu, show the place and whose choice it is; the menu changes this project's.
 
 The choice is yours alone. rein keeps it in your configuration (`~/.config/rein/`), so a repository or an environment
@@ -52,7 +54,34 @@ so it is refused there too.
 A new choice counts from the next team. A team keeps the place it started with for its whole life, also for members
 added later, so their conversations resume.
 
-**Teams that already exist.** A team started before rein had this choice keeps its worktrees in rein's state folder,
+### The default place
+
+With no choice, a team that starts gets the project's `.rein/worktrees`. It gets `~/rein/<project>/worktrees` instead
+when:
+
+- the project keeps rein's files outside the repository (`rein project store external`);
+- a symbolic link is in the way, or a `.gitignore` in `.rein/worktrees` lets git see files;
+- [the folder is one rein does not accept](#folders-rein-accepts);
+- the project is on a Windows drive seen from WSL, where ignored files would not be copied.
+
+A choice you made is never changed this way: rein refuses it and says why. When `~/rein/<project>/worktrees` cannot be
+used either, the team does not start. To keep every project's worktrees in `~/rein`, as rein did before:
+`rein project store --worktrees ~/rein --all-projects`.
+
+**Inside the project, keep in mind:**
+
+- your tools may read the members' copies. vitest runs their tests unless you exclude them:
+  `exclude: [...configDefaults.exclude, '.rein/**']`. ESLint needs `globalIgnores(['.rein/'])`. The default `include`
+  of `tsc` skips folders that start with a dot; an `include` that names `.rein` needs an `exclude`. Unity reads
+  `Assets/`, so it needs nothing;
+- a member also reads your checkout's `CLAUDE.md`, and Node finds packages that the worktree is missing in your
+  checkout's `node_modules`, so a build can pass by mistake: install the dependencies in the worktree;
+- `git clean -fdx` keeps the worktrees but deletes the `.gitignore` that hides them; rein writes it again on the next
+  `resume` or sweep. `git clean -ffdx` deletes the worktrees, with the work that is not committed;
+- a member's git looks no higher than its run's folder, so in a worktree that lost its `.git` file it finds no
+  repository instead of your checkout.
+
+**Teams that already exist** keep the place they started with. A team started before rein had this choice keeps its worktrees in rein's state folder,
 `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, by default `~/.local/state/rein`). Nothing is moved:
 you resume it, add members to it, sweep and prune it as before, and it keeps getting its copies of ignored files.
 This counts too when you turn worktrees on for it later. For such a team, rein only warns about where the folder is
@@ -63,26 +92,18 @@ disk is not mounted.
 
 rein checks the place when you choose it, and again before it makes a worktree. It refuses a folder:
 
-- inside this repository or one of its worktrees, except with `repo`. So if your home folder is kept in git and you
-  start the team in it, the default is refused too: use `repo`, or choose a folder outside your home;
+- inside this repository or one of its worktrees, except its own `.rein/worktrees`. So a project that is your home
+  folder cannot use `~/rein`;
 - inside another git repository. When that repository is your home folder, rein accepts it and warns;
 - in rein's configuration or state folder, or in a Claude Code folder;
 - below a folder that another user owns, or that others can write to (rein shows the `chmod` to run);
-- with a control character or one of `*?[]{}()!\` in its path;
+- with a control character, one of `*?[]{}()!\` or a `:` in its path (git reads the limit on where a member's git looks
+  as a list separated by `:`);
 - so long that a member's folder would pass 200 characters;
 - that rein cannot write to, or on a disk that is not mounted.
 
 rein makes the folders that are missing, for you alone (mode 700). From WSL, a folder on a Windows drive is accepted
-with a warning: it is slower, other Windows programs can read it, and it may be copied to a cloud. A project on a
-Windows drive still gets the default place, in your Linux home.
-
-With `repo`, keep in mind:
-
-- tests, compilers and searches of your checkout may read the copies;
-- a member also reads your checkout's `CLAUDE.md`, and Node finds packages that the worktree is missing in your
-  checkout's `node_modules`, so a build can pass by mistake;
-- `git clean -ffdx` deletes the worktrees, with the work in them;
-- in a worktree that loses its `.git` file, git commands act on your checkout.
+with a warning: it is slower, other Windows programs can read it, and it may be copied to a cloud.
 
 ### Ignored files and folders that cannot protect them
 

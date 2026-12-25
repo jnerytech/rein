@@ -343,10 +343,10 @@ Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `clau
 $ rein team --members developer --print-cmd
 # record team run rein-team-01 in the team registry
 # developer-01: its own git worktree on branch rein/rein-team-01/developer-01 from main
-git -C ~/code/rein worktree add -b rein/rein-team-01/developer-01 ~/rein/rein/worktrees/rein-team-01/developer-01 main
-git -C ~/code/rein worktree lock --reason 'rein team rein-team-01' ~/rein/rein/worktrees/rein-team-01/developer-01
+git -C ~/code/rein worktree add -b rein/rein-team-01/developer-01 ~/code/rein/.rein/worktrees/rein-team-01/developer-01 main
+git -C ~/code/rein worktree lock --reason 'rein team rein-team-01' ~/code/rein/.rein/worktrees/rein-team-01/developer-01
 # developer-01: tmux session rein-rein-team-01-developer-01
-(cd ~/rein/rein/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
+(cd ~/code/rein/.rein/worktrees/rein-team-01/developer-01 && tmux new-session -d -s rein-rein-team-01-developer-01 -x 200 -y 50 -e 'PATH=…' -- node …/dist/cli.js team member rein-team-01 developer-01)
 tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 #   which runs: claude --dangerously-skip-permissions --append-system-prompt-file <developer persona + team preamble> --model sonnet --effort high --autocompact 400000 --name rein-team-01-developer-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings '{…}' 'Introduce yourself to the lead (rein-team-01-lead-01) in one line with SendMessage, then wait for work.'
 # make ~/.config/rein/projects/rein-3fa9c1e2
@@ -542,7 +542,7 @@ acompanhadas na sua pasta de estado:
 | As specs curtas de um projeto | `.rein/specs/` ([no git, se você escolher](project-files.md#specs-no-git)), ou `~/.config/rein/projects/<key>/specs/` quando ele guarda os arquivos fora |
 | Os [relatórios de pesquisa](project-files.md#relatórios-de-pesquisa) de um projeto | `.rein/research/`, ou `~/.config/rein/projects/<key>/research/` quando ele guarda os arquivos fora |
 | As [notas da equipe](team-notes.md) de um projeto | `.rein/memory/`, ou `~/.config/rein/projects/<key>/memory/` quando ele guarda os arquivos fora |
-| As worktrees dos membros | `~/rein/<project>/worktrees/<run>/`, ou [o lugar que você escolher](worktrees.md#escolhendo-onde-as-worktrees-ficam) |
+| As worktrees dos membros | `.rein/worktrees/<run>/` no projeto, `~/rein/<project>/worktrees/<run>/` quando [ela não pode ser usada](worktrees.md#o-lugar-padrão), ou [o lugar que você escolher](worktrees.md#escolhendo-onde-as-worktrees-ficam) |
 | A janela de compactação e o [contexto](project-context.md#contexto-do-projeto) de cada sessão, para o `status` e o hub | `~/.local/state/rein/teams/<run>/sessions/<session>.json` |
 
 Esses registros ficam depois que uma equipe para, para que o `resume` possa trazê-la de volta. Para apagar os antigos, veja

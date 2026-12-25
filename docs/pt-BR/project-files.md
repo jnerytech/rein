@@ -167,7 +167,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
 | O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |
 | Modelos de board e de spec | você | `.rein/templates/` nos dois modos | Não |
-| As worktrees dos membros, [se você escolher este lugar](worktrees.md#escolhendo-onde-as-worktrees-ficam) | `rein team` | `.rein/worktrees/`, com o seu próprio `.gitignore` | Não |
+| As worktrees dos membros, [a menos que fiquem em outro lugar](worktrees.md#o-lugar-padrão) | `rein team` | `.rein/worktrees/`, com o seu próprio `.gitignore` | Não |
 | A escolha de armazenamento | `rein project store` | `.rein/config.json` | Não, a menos que o seu repositório o versione |
 
 No modo `external`, os modelos e as equipes do projeto continuam em `.rein/`, então o rein ainda escreve o
