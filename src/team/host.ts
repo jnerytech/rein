@@ -1,6 +1,5 @@
 import type { SendRefusal } from './tmux-send.js';
 import { UsageError } from '../args.js';
-import { DEFAULT_LANG } from '../options.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import type { RunMember } from '../shared/run-record.js';
 import { teamText } from './texts.js';

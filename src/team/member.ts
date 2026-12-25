@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { NOTES_INDEX } from '../notes.js';
 import { UsageError } from '../args.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
-import { isRepoSpecsDir, type StorageMode } from '../storage.js';
+import { isRepoSpecsDir } from '../storage.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
