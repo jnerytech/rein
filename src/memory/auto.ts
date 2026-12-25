@@ -3,6 +3,7 @@
  * one at a time, the switch, and the line the next start says. What needs the team or the account (the lock, the quota
  * limit, the connection) comes from who calls.
  */
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeRead, writeJsonAtomic } from '../fs-util.js';
 import { reinConfigDir } from '../locations.js';
@@ -29,6 +30,10 @@ interface State {
   waiting?: string[];
   /** What the next start says, once. */
   say?: string;
+  /** What `rein memory status` counts over all reviews; `known` is the main measure: facts learned again. */
+  reviews?: number;
+  known?: number;
+  undone?: number;
 }
 
 const stateFile = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'state.json');
@@ -42,6 +47,18 @@ function readState(file: string): State {
   } catch {
     return {};
   }
+}
+
+/** The reviews of the project that ran, the facts they found already known, and those the user took back. */
+export function reviewCounts(key: string, env: NodeJS.ProcessEnv = process.env): { reviews: number; known: number; undone: number; waiting: number } {
+  const state = readState(stateFile(key, env));
+  return { reviews: state.reviews ?? 0, known: state.known ?? 0, undone: state.undone ?? 0, waiting: state.waiting?.length ?? 0 };
+}
+
+export function countUndone(key: string, env: NodeJS.ProcessEnv = process.env): void {
+  const file = stateFile(key, env);
+  const state = readState(file);
+  writeJsonAtomic(file, { ...state, undone: (state.undone ?? 0) + 1 });
 }
 
 /** `rein memory review --on` and `--off`, for the project of `cwd` or, `everywhere`, for all. */
@@ -65,7 +82,8 @@ export interface ReviewOptions {
   now?: Date;
   /** It runs by itself: the triggers, the day and the switch hold, and it only adds, discards or marks as known. */
   auto: boolean;
-  reviewer: () => Reviewer;
+  /** Asked only when there is something to send. */
+  reviewer: () => Reviewer | Promise<Reviewer>;
   /** Takes the lock file, for as long as the returned function is not called; it throws when another holds it. */
   lock: (file: string) => () => void;
   /** A team whose quota limit says stop. */
@@ -112,6 +130,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
   if (early) return { ran: false, why: early };
   let release: () => void;
   try {
+    mkdirSync(reviewDir(key, env), { recursive: true });
     release = options.lock(join(reviewDir(key, env), 'review.lock'));
   } catch {
     return { ran: false, why: 'another review of this project is running' };
@@ -146,7 +165,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const repository = factRoot(folder, cwd);
     let decisions;
     try {
-      decisions = candidates.length ? await (options.ask ?? askReviewer)(options.reviewer(), reviewPrompt(candidates, facts, repository, who)) : [];
+      decisions = candidates.length ? await (options.ask ?? askReviewer)(await options.reviewer(), reviewPrompt(candidates, facts, repository, who)) : [];
     } catch (err) {
       const failed = `memory review failed: ${(err as Error).message}`;
       writeJsonAtomic(file, { ...readState(file), say: failed });
@@ -161,11 +180,13 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const id = plan.changes.length ? keepCopies(key, plan, now, env) : undefined;
     writePlan(folder, plan, key, who, env);
     purgeDone(folder, now);
-    const said = line(plan, id, ignoreState(root) === 'tracked');
+    // After two reviews taken back, the line names the switch too.
+    const said = `${line(plan, id, ignoreState(root) === 'tracked')}${(state.undone ?? 0) >= 2 ? '. Turn it off: `rein memory review --off`' : ''}`;
     const inbox = new Set(listCandidates(folder).map((candidate) => candidate.name));
     const waiting = [...new Set([...(state.waiting ?? []), ...plan.left.map((one) => one.id)])].filter((name) => inbox.has(name));
     // The user's own review says it as it ends.
-    writeJsonAtomic(file, { ...readState(file), waiting, ...(auto ? { say: said } : {}) });
+    const after = readState(file);
+    writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto ? { say: said } : {}) });
     return { ran: true, line: said, plan };
   } finally {
     release();

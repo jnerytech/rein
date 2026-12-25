@@ -34,8 +34,10 @@ import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { carryOutChoice, runNote, runTeam } from './team/index.js';
-import { runMemory } from './memory/command.js';
+import { runMemory, runMemoryReview } from './memory/command.js';
+import { reviewerFor } from './memory/reviewer.js';
 import { reviewPreferences } from './memory/start.js';
+import { takeLock } from './team/registry.js';
 import { enterMemberFolder } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
 
@@ -74,6 +76,22 @@ function printCommand(bin: string, args: string[]): void {
  * The profile of `.env` files a solo or guided session uses (ADR 0018): stops, or asks once, and says where the session goes.
  * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
  */
+/** `rein memory review`: the account and the profile are those of this terminal or session. */
+async function reviewMemory(argv: string[]): Promise<void> {
+  const ask = terminalAsk();
+  printOut(
+    await runMemoryReview(argv, {
+      // Two at once never: a lock of a process that died is taken over.
+      lock: (file) => takeLock(file, () => new RefusedError('another review is running'), { timeoutMs: 0, staleMs: 10_000 }),
+      reviewer: async () => {
+        const profile = await soloProfile(undefined, [], menuLanguage(process.env.REIN_LANG || undefined).texts);
+        return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
+      },
+      ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
+    }),
+  );
+}
+
 async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], texts: MenuTexts, printCmd = false): Promise<ProfileSession | undefined> {
   const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd, saved: savedProfile(process.cwd()) });
   if (!session) return undefined;
@@ -209,8 +227,10 @@ async function main(): Promise<void> {
       await runNote(parsed.argv);
       return;
     case 'memory':
-      if (parsed.argv.length) printOut(runMemory(parsed.argv));
-      else if (await reviewPreferences(process.cwd(), process.env, menuLanguage(languageFlag(process.argv.slice(2))).texts.memory)) throw new MenuCancelled();
+      if (!parsed.argv.length) {
+        if (await reviewPreferences(process.cwd(), process.env, menuLanguage(languageFlag(process.argv.slice(2))).texts.memory)) throw new MenuCancelled();
+      } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1));
+      else printOut(runMemory(parsed.argv));
       return;
     case 'context':
       if (parsed.argv[0] === 'review') {
