@@ -8,7 +8,7 @@ import { lstatSync, unlinkSync } from 'node:fs';
 import { basename, dirname, relative } from 'node:path';
 import { readDotenvFile, type DotenvFile } from './dotenv-file.js';
 import { unprotectedPlace } from './file-place.js';
-import { FAMILIES, ENV_PROFILE, gitChecks, isProfileName, originOf, parseKeyName, statProblem, valueProblem, type Family, type Note, type Suffix } from './env-profile.js';
+import { FAMILIES, ENV_PROFILE, gitChecks, originOf, parseKeyName, statProblem, valueProblem, type Family, type Note, type Suffix } from './env-profile.js';
 import { writeFileAtomic } from './fs-util.js';
 import { runGit } from './locations.js';
 import { MODEL_IDS, PREVIOUS_MODEL_IDS } from './shared/model-ids.js';
@@ -218,4 +218,4 @@ export function shownName(file: string): string {
   return basename(file);
 }
 
-export { isProfileName };
+export { isProfileName } from './env-profile.js';
