@@ -88,7 +88,10 @@ const answers = new Map<string, Found>();
 function findOnce(env: NodeJS.ProcessEnv): Found {
   const key = JSON.stringify([env.REIN_CLAUDE_BIN, pathFolders(env)]);
   let found = answers.get(key);
-  if (!found) answers.set(key, (found = findClaude(env)));
+  if (!found) {
+    found = findClaude(env);
+    answers.set(key, found);
+  }
   return found;
 }
 
