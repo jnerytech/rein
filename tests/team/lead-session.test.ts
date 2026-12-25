@@ -100,6 +100,15 @@ describe("the lead's own process", () => {
     expect(f.ports.host.released).toEqual([LEAD]);
   });
 
+  it("keeps a team with no member whose first start the project's question stops", () => {
+    const f = fixture([]);
+    mkdirSync(join(f.cwd, '.claude'));
+    writeFileSync(join(f.cwd, '.claude', 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: OTHER } }));
+    leadProcess(f, { first: true });
+    expect(f.ports.warnings.join('\n')).toContain(`rein team resume ${RUN}`);
+    expect(f.run().run).toBe(RUN);
+  });
+
   it('forgets a team with no member whose first claude never ran, and no other', () => {
     const alone = fixture([]);
     leadProcess(alone);

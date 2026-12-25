@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, fstatSync, mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -99,10 +100,10 @@ export function literalArg(text: string): string {
  * is set, so the session opens on a placeholder, and `command` gets a window of its own in its place. The server
  * runs them together, and stops at the first that fails, a session that is already there included.
  */
-export function newSessionArgs(name: string, command: string[], env: Record<string, string> = {}, view?: SessionView): string[] {
+export function newSessionArgs(name: string, command: string[], env: Record<string, string> = {}, view?: SessionView, mark?: string): string[] {
   // tmux expands a new session's name as a format too. rein makes no such name; a record can hold one.
   if (/[#;]/.test(name)) throw new UsageError(`rein does not start a tmux session named ${plain(name)}: tmux reads "#" and ";" in a name as commands.`);
-  const envArgs = Object.entries(env).flatMap(([key, value]) => ['-e', literalArg(`${key}=${value}`)]);
+  const envArgs = Object.entries(mark === undefined ? env : { ...env, [START_MARK]: mark }).flatMap(([key, value]) => ['-e', literalArg(`${key}=${value}`)]);
   const session = ['new-session', '-d', '-s', name, '-x', '200', '-y', '50', ...envArgs, '--'];
   if (!view) return [...session, ...command.map(literalArg)];
   const target = paneTarget(name);
@@ -195,6 +196,23 @@ function createSession(args: string[], cwd: string): void {
   }
 }
 
+/** The variable, of the session's own environment, that says which start made it. */
+const START_MARK = 'REIN_SESSION_START';
+
+/** The `tmux` arguments that end the session of `name` only when the start marked `mark` made it. */
+function killIfMarkedArgs(name: string, mark: string): string[] {
+  return ['if-shell', '-F', '-t', paneTarget(name), `#{==:#{${START_MARK}},${mark}}`, `kill-session -t ${tmuxCommandArg(`=${name}`)}`];
+}
+
+/** Ends what a failed start made, and nothing else: a session of that name may be a lead that is running. */
+function killMarkedSession(name: string, mark: string): void {
+  try {
+    execTmux(killIfMarkedArgs(name, mark));
+  } catch {
+    // The failure of the start is the one to report.
+  }
+}
+
 /**
  * Starts `command` in a new detached tmux session. The pane stays open after the command exits
  * (remain-on-exit), so a crash leaves its output visible. Returns false when a session with that
@@ -206,8 +224,10 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
   const from = startFolder(cwd);
   // tmux would not say it: the session does not open there.
   if (from !== cwd) requireEnterable(cwd);
+  // What this call writes in the session it makes, with the command that makes it.
+  const mark = view === undefined ? undefined : randomUUID();
   try {
-    const args = newSessionArgs(name, command, env, view);
+    const args = newSessionArgs(name, command, env, view, mark);
     if (from !== cwd) mkdirSync(from, { recursive: true });
     withServer(() => createSession(args, from));
   } catch (err) {
@@ -217,7 +237,7 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
     // Both the folder and the name come from the record, which a member can write.
     if (code && !canEnter(cwd)) throw new FolderError(`No session was started: the folder ${plain(cwd)} cannot be opened (${code}).`);
     // A later command of the several may have failed: the session with the placeholder is not left behind.
-    if (view) killSession(name);
+    if (mark !== undefined) killMarkedSession(name, mark);
     throw err;
   }
   // With a view it is among the commands that started the session.

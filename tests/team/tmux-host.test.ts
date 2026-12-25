@@ -490,13 +490,26 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
     expect(host.probe(id)).toBe('absent');
   });
 
-  it('describeStart is the one command start runs', () => {
+  it('ends no session of its name that it did not make, when a start fails', () => {
+    const host = new TmuxHost();
+    host.start(id, sleeps());
+    const pane = show('#{pane_pid}');
+    // tmux refuses a command this long before it runs any of it.
+    expect(() => host.start(id, { ...sleeps(), env: { LONG: 'x'.repeat(20_000) } })).toThrow();
+    expect(show('#{pane_pid} #{pane_dead}')).toBe(`${pane} 0`);
+  });
+
+  it('describeStart is the one command start runs, apart from the mark of the start', () => {
     const host = new TmuxHost();
     const [shown, ...more] = host.describeStart(id, sleeps());
     expect(more).toEqual([]);
     exec.mockClear();
     host.start(id, sleeps());
-    expect(exec.mock.calls.map(([, args]) => ['tmux', ...(args as string[])])).toContainEqual(shown!.argv);
+    const unmarked = (args: string[]): string[] => {
+      const at = args.findIndex((arg) => arg.startsWith('REIN_SESSION_START='));
+      return at < 0 ? args : [...args.slice(0, at - 1), ...args.slice(at + 1)];
+    };
+    expect(exec.mock.calls.map(([, args]) => ['tmux', ...unmarked(args as string[])])).toContainEqual(shown!.argv);
   });
 
   it('release detaches a client that attached and sends back one that switched', () => {

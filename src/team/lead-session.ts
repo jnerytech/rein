@@ -77,8 +77,10 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     writeLeadEnd(runId, end, ports.now(), ports.env);
     ports.host.release?.(leadSessionId(runId));
   };
+  // A team is forgotten only once `claude` was about to run: what stops it before is answered with `rein team resume`.
+  let forgets = false;
   const notStarted = (code: number): void => {
-    if (start.first) {
+    if (forgets) {
       try {
         ports.runs.remove(runId, { keepIf: (run) => run.members.length > 0 });
       } catch {
@@ -94,6 +96,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     const { folder, env } = sessionEnv(run, first.env);
     ports = given ? { ...given, env } : realPorts(env);
     checkProjectUnasked(run, run.cwd, ports);
+    forgets = start.first === true;
     const { files } = start;
     if (run.lead.gateway !== undefined && files === undefined) throw new UsageError(`The lead of ${run.run} has a profile, and its command line names no profile files: start it again with rein team resume.`);
     const profile = files === undefined ? undefined : sessionOf(run, run.lead, files, ports.env);
