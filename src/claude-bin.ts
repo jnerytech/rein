@@ -45,7 +45,7 @@ const NPM_PROGRAM = ['node_modules', '@anthropic-ai', 'claude-code', 'bin', 'cla
 
 type Found = { path: string } | { problem: LocalizedError };
 
-export const shown = (text: string): string => text.replace(/\p{Cc}/gu, (char) => String.raw`\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+export const shown = (text: string): string => text.replace(/\p{Cc}/gu, (char) => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`);
 
 function problem(say: (texts: MenuTexts) => string): Found {
   return { problem: new LocalizedError(say(textsFor('en')), say) };

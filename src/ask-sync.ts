@@ -23,7 +23,7 @@ function readLine(fd: number): string {
       throw err;
     }
     if (n === 0 || byte[0] === 0x0a) break;
-    line += String.fromCharCode(byte[0]!);
+    line += String.fromCodePoint(byte[0]!);
   }
   return line.trim();
 }
