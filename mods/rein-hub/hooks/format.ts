@@ -241,7 +241,7 @@ export function addLine(t: Tally, line: string, isMain = true): void {
   } catch {
     return
   }
-  const at = e.timestamp ? Date.parse(e.timestamp) : NaN
+  const at = e.timestamp ? Date.parse(e.timestamp) : Number.NaN
   if (isMain && !Number.isNaN(at) && (t.firstAt === undefined || at < t.firstAt)) t.firstAt = at
   if (isTurn && e.type === 'system' && e.subtype === 'turn_duration') {
     t.turns += 1
