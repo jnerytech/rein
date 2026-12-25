@@ -19,7 +19,7 @@ import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
-import { requireTrustedMembers } from './start-checks.js';
+import { requireCanStart } from './start-checks.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
 import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
@@ -179,14 +179,12 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const unread = checkGuardVersion(claudeBin(ports.env), texts, ports.platform);
   if (unread) out.warn(unread);
 
-  // A dynamic team may start with the lead alone; `rein team add` checks the host and trust later.
-  if (def.members.length > 0) ports.host.check?.();
-
   const taken: string[] = [];
   let warned = false;
   for (;;) {
     const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account) }, ports);
-    if (run.members.length > 0) requireTrustedMembers(run, run.members, ports);
+    // A dynamic team may start with the lead alone; `rein team add` checks then. A new team's worktrees are made later.
+    requireCanStart(run, run.members, ports, ['places']);
     if (!warned) {
       // Stops here, before any session, when the meter's status line cannot be written (Windows).
       meterSettings(run, 'lead', ports);
