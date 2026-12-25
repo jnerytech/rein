@@ -88,7 +88,10 @@ function chatUrl(upstream: string): URL {
   const scheme = url.protocol === 'https:' || (url.protocol === 'http:' && loopback);
   // `new URL` resolves dot segments, so the spelling that was given is the one that is looked at.
   if (!scheme || url.username || url.password || url.search || url.hash || /\\|%2e|%2f|%5c|\/\.\.?(\/|$)/i.test(upstream)) throw new TranslatorRefused('address');
-  return new URL(`${url.origin}${url.pathname.replace(/\/+$/, '')}/chat/completions`);
+  // Not a pattern with `\/+$`: it takes a time that grows with the square of a long row of slashes.
+  let path = url.pathname;
+  while (path.endsWith('/')) path = path.slice(0, -1);
+  return new URL(`${url.origin}${path}/chat/completions`);
 }
 
 const sha256 = (text: string): Buffer => createHash('sha256').update(text).digest();
@@ -306,7 +309,8 @@ export async function startTranslator(options: StartOptions): Promise<Translator
       if (!wantsStream) {
         const collected = await collectMessage(events);
         res.writeHead(collected.status, { 'content-type': 'application/json' });
-        return void res.end(JSON.stringify(collected.body));
+        res.end(JSON.stringify(collected.body));
+        return;
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       // Every write starts the wait again, so `claude` never goes more than `pingMs` without a byte.
