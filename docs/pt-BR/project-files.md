@@ -92,7 +92,8 @@ arquivo que o git já versiona continua versionado: `--gitignore` os lista e man
 `git rm -r --cached .rein`; o rein não mexe no seu índice. Os boards das equipes em `.rein/runs/` e
 `.rein/boards/`, o board do projeto em `.rein/board/`, as notas da equipe em `.rein/memory/`, os relatórios de pesquisa em `.rein/research/` e as specs em `.rein/specs/`
 ([a menos que você as versione](#specs-no-git)) têm o próprio `.gitignore`: o git os deixa de fora, com o
-`.rein/` versionado ou não. Se um repositório traz ali um `.gitignore` que deixa arquivos passarem, o rein mantém esses arquivos nas suas
+`.rein/` versionado ou não. A única exceção são os [fatos revisados da memória](team-notes.md#os-fatos-e-o-git), que o
+git vê onde vê o `.rein/`; o `--no-gitignore` então diz quais deles têm uma chave ou um dado pessoal. Se um repositório traz ali um `.gitignore` que deixa arquivos passarem, o rein mantém esses arquivos nas suas
 pastas privadas e avisa.
 
 ## Relatórios de pesquisa
@@ -163,6 +164,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Equipes salvas do projeto | `rein team ... --save --project` | `.rein/teams/` | Não |
 | ADRs do arquiteto | a persona architect | `.rein/adr/` (modo `repo`) | Não |
 | [Notas da equipe](team-notes.md) e o índice delas | `write_note`, `rein note` | `.rein/memory/`, com o próprio `.gitignore` (modo `repo`) | Não |
+| [Fatos revisados](team-notes.md#os-fatos-e-a-revisão) e o índice deles | uma revisão da memória | `.rein/memory/facts/`, `archive/` e `INDEX.md` (modo `repo`) | Só quando você versiona o `.rein/` |
 | [Relatórios de pesquisa](#relatórios-de-pesquisa) | uma sessão do pesquisador | `.rein/research/`, com o próprio `.gitignore` (modo `repo`) | Não |
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
 | O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |

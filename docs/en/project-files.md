@@ -92,7 +92,8 @@ file that git already tracks stays tracked: `--gitignore` lists them and tells y
 `git rm -r --cached .rein`; rein does not change your index. The team boards in `.rein/runs/` and
 `.rein/boards/`, the project's board in `.rein/board/`, the team notes in `.rein/memory/`, the research reports in `.rein/research/` and the specs in `.rein/specs/`
 ([unless you track them](#specs-in-git)) have their own `.gitignore`: git leaves them out, tracked
-`.rein/` or not. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
+`.rein/` or not. The one exception is the [reviewed facts of the memory](team-notes.md#facts-and-git), which git sees
+where it sees `.rein/`; `--no-gitignore` then names those that hold a key or something personal. If a repository ships a `.gitignore` there that lets files through, rein keeps those files in your private
 folders and says so.
 
 ## Research reports
@@ -161,6 +162,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Saved teams of the project | `rein team ... --save --project` | `.rein/teams/` | No |
 | ADRs of the architect | the architect persona | `.rein/adr/` (`repo` mode) | No |
 | [Team notes](team-notes.md) and their index | `write_note`, `rein note` | `.rein/memory/`, with its own `.gitignore` (`repo` mode) | No |
+| [Reviewed facts](team-notes.md#facts-and-their-review) and their index | a memory review | `.rein/memory/facts/`, `archive/` and `INDEX.md` (`repo` mode) | Only when you track `.rein/` |
 | [Research reports](#research-reports) | a researcher session | `.rein/research/`, with its own `.gitignore` (`repo` mode) | No |
 | Specs, project board, archived boards | a team's lead, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: each also has a `.gitignore` of its own | No |
 | A run's task board | `rein team` | `.rein/runs/<run>/` (`repo` mode), with its own `.gitignore` | No |

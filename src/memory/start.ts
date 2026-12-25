@@ -13,7 +13,7 @@ import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../p
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
 import { takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
-import { askFacts, type FactsAnswer } from './fact-question.js';
+import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, listPreferences, preferencesDir } from './preferences.js';
@@ -136,7 +136,7 @@ export async function startMemory(
 
 /**
  * `rein memory`: asks about the preferences and the facts that wait, or says that no preference does and where the
- * accepted ones are. True when the user cancelled.
+ * accepted ones are. It is also where "only tell me" about facts is turned off. True when the user cancelled.
  */
 export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo = terminalMemoryIo()): Promise<boolean> {
   const dir = preferencesDir(lookupProject(cwd, env).key, env);
@@ -144,5 +144,5 @@ export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, tex
   let cancelled = false;
   if (listPreferences(dir, 'waiting').length) cancelled = await askPreferences(cwd, env, { ...ask.preferences, all: true });
   else ask.preferences.say(texts.none(listPreferences(dir, 'accepted').length, dir));
-  return cancelled || askFacts(cwd, env, { ...ask.facts, all: true });
+  return cancelled || (await offerAsking(cwd, env, ask.preferences)) || askFacts(cwd, env, { ...ask.facts, all: true });
 }
