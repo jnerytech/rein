@@ -105,6 +105,7 @@ export function programMemberPrompt(
     manual: reinManual(cwd),
     board,
     specs: specsPath(run, board),
+    research: paths.research,
     specTemplate: spec?.path,
     adrDir: paths.adr,
     tier: run.options.tier,
@@ -112,7 +113,7 @@ export function programMemberPrompt(
     program: member.program?.name,
   });
   const own = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
-  const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env));
+  const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env), undefined, paths.research);
 
   const loaded = loadContext(checkoutRoot(cwd), paths.key, persona.name, env, textsFor(lang).problems.repoFile);
   for (const warning of loaded.warnings) warn(`rein: ${warning}`);

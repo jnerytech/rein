@@ -38,7 +38,7 @@ import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { mergeSettings, personaSettings } from './claude-settings.js';
-import { REIN_DIR } from './storage.js';
+import { prepareSelfIgnored, REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
 export { claudeBin };
@@ -414,6 +414,8 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     // So is a session that can write the project's personas or templates there, whatever the storage mode: they live in .rein/ in both.
     const keepsInRein = paths.context === contextFolder(join(paths.root, REIN_DIR)) || variant.body.includes('{{PROJECT_PERSONA_DIR}}') || existsSync(join(paths.root, REIN_DIR));
     if (keepsInRein) ignoreReinDir(paths.root, extras.env);
+    // And nothing is written in .rein/research before git leaves it out (ADR 0011, section 2).
+    if (variant.body.includes('{{RESEARCH_DIR}}') && paths.research === join(paths.root, REIN_DIR, 'research')) prepareSelfIgnored(paths.root, 'research');
     // Only a persona that names the spec template hears that the project's own is not used.
     const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
     const refused = spec && templateWarning(spec, options.lang);
@@ -428,6 +430,7 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
       board: extras.board,
       specs: extras.specs,
       specTemplate: spec?.path,
+      research: paths.research,
       adrDir: paths.adr,
       tier: extras.tier,
       lang: options.lang,

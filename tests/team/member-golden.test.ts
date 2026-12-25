@@ -7,7 +7,8 @@ import type { RunMember, TeamRun } from '../../src/team/registry.js';
 const BOARD = '/state/rein/teams/golden-01/board.md';
 /** rein joins the specs folder with the system's separator; the snapshots have one form. */
 const SPECS = '/state/rein/teams/golden-01/specs';
-const posix = (text: string) => text.replaceAll(join(SPECS), SPECS);
+/** The research folder is worked out from the machine's configuration (`member.test.ts` checks it): one form too. */
+const posix = (text: string) => text.replaceAll(join(SPECS), SPECS).replace(/Research reports: .+research\//g, 'Research reports: /research/');
 
 /**
  * Golden texts (invariant I3): what rein sends to Claude must stay byte for byte the same while the

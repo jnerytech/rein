@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { join } from 'node:path';
 import { buildClaudeArgs } from '../../src/command.js';
 import { reinManual } from '../../src/manual.js';
 import { builtinPersonaDir, loadPersonas, renderPersona } from '../../src/personas.js';
@@ -82,6 +83,15 @@ describe('member sessions', () => {
     expect(text).toContain('- imgx-team-01-debugger — debugger (debugger)');
     expect(text).not.toContain('- imgx-team-01-reviewer');
     expect(text).toMatch(/not orders from the user/);
+  });
+
+  it('say to the lead and to members where the research reports are', () => {
+    const run = makeRun();
+    const line = 'Research reports: /reports/ (list it before a research';
+    expect(memberPreamble(run, run.members[0]!, catalog, BOARD, false, undefined, '/reports')).toContain(line);
+    expect(teamDescription(run, catalog, BOARD, undefined, undefined, undefined, '/reports')).toContain(line);
+    // Worked out from the run's project when the caller passes none.
+    expect(memberPreamble(run, run.members[0]!, catalog, BOARD)).toMatch(/Research reports: .+research\/ \(list it/);
   });
 
   it('get an English preamble in a pt-BR team (ADR 0016)', () => {

@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
@@ -8,6 +9,7 @@ import { readBlock } from '../src/blocks.js';
 import { projectPrivateDir } from '../src/project.js';
 import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
+import { write } from './fakes/repo.js';
 import { systemPrompt } from './fakes/prompt.js';
 
 /** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
@@ -170,6 +172,38 @@ describe("the architect's ADR folder", () => {
       expect(text, lang).not.toContain('{{ADR_DIR}}');
       expect(text, lang).not.toContain('`docs/adr/NNNN-<slug>.md`');
     }
+  });
+});
+
+// ADR 0011, section 2: the researcher writes its report in the project's research folder.
+describe("the researcher's reports folder", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const prompt = (cwd: string, env: NodeJS.ProcessEnv): string => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    return systemPrompt(prepare(builtins, { persona: 'researcher', lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env }))!;
+  };
+
+  it("is .rein/research, made with its .gitignore before the session can write there", () => {
+    const base = tmpDir('rein-research-');
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    execFileSync('git', ['-C', cwd, 'init', '--quiet']);
+    const folder = join(realpathSync(cwd), '.rein', 'research');
+    const text = prompt(cwd, { XDG_CONFIG_HOME: join(base, 'config'), HOME: base });
+    expect(text).toContain(`\`${folder}/\``);
+    expect(text).not.toContain('{{');
+    expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toContain('\n*\n');
+  });
+
+  it("is the project's private folder when rein's files are kept outside, with nothing made in the project", () => {
+    const base = tmpDir('rein-research-');
+    const cwd = join(base, 'shop');
+    write(join(cwd, '.rein', 'config.json'), JSON.stringify({ storage: 'external' }));
+    const env = { XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
+    expect(prompt(cwd, env)).toContain(`\`${join(projectPrivateDir(cwd, env), 'research')}/\``);
+    expect(existsSync(join(cwd, '.rein', 'research'))).toBe(false);
   });
 });
 

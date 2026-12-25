@@ -26,6 +26,7 @@ const NOT_HERE = '(not available here)';
 const IN_WORDS: Readonly<Record<string, string>> = {
   CLAUDE_CODE: '',
   EARS_GUIDE: 'the end of this text',
+  RESEARCH_DIR: `the folder where rein keeps a project's research reports ${NOT_HERE}`,
   MAINTAINER_GUIDE: `rein's installation ${NOT_HERE}`,
   SPEC_TEMPLATE: `rein's installation ${NOT_HERE}`,
   USER_PERSONA_DIR: `the folder where rein keeps your personas ${NOT_HERE}`,

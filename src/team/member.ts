@@ -3,6 +3,7 @@ import { NOTES_INDEX } from '../notes.js';
 import { UsageError } from '../errors.js';
 import { DEFAULT_LANG, type LaunchOptions } from '../options.js';
 import { isRepoSpecsDir } from '../storage.js';
+import { projectPaths } from '../project.js';
 import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
@@ -84,8 +85,11 @@ export const messageFile = (name: string, to: string): string => `.rein-message-
 /** `path` as one word of the member's shell, whatever the folders are named. */
 const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
 
+/** Where the researcher's reports are (ADR 0011, section 2): worked out each time, never recorded in the run. */
+export const researchFolder = (run: TeamRun, env: NodeJS.ProcessEnv = process.env): string => projectPaths(run.cwd, env, () => {}).research;
+
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
-export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false, notes?: string): string {
+export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false, notes?: string, research = researchFolder(run)): string {
   const others = teammateLines(run, catalog, member);
   const onAnother = member.program !== undefined;
   // Only a member on another program writes through a file: the block for Claude Code has no such names.
@@ -99,6 +103,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     LEAD: run.lead.session,
     BOARD: board,
     SPECS: specsPath(run, board),
+    RESEARCH: research,
     WORKSPACE: workspaceLine(run, member, catalog),
     TEAMMATES: others.length
       ? teamText(onAnother ? 'team-preamble-teammates-opencode' : 'team-preamble-teammates', { LIST: others.join('\n') })
@@ -187,7 +192,7 @@ function worktreesLine(run: TeamRun, shared: boolean): string {
  * The lead's `{{TEAM}}`: the run and, for each member, its session name and how to open it
  * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
  */
-export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost, notes?: string): string {
+export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost, notes?: string, research = researchFolder(run)): string {
   const lang = run.options.lang;
   const active = activeMembers(run);
   const shared = sharesFolder(run, catalog);
@@ -213,6 +218,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       LEAD: run.lead.session,
       BOARD: board,
       SPECS: specsPath(run, board),
+      RESEARCH: research,
       MEMBERS: [header, ...members].join('\n'),
     }),
     worktreesLine(run, shared),

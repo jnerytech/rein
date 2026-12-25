@@ -537,6 +537,8 @@ export interface PersonaContext {
   board?: string;
   /** The project's short specs folder, for `{{SPECS_DIR}}`; outside a team it reads in general too. */
   specs?: string;
+  /** The researcher's reports folder, for `{{RESEARCH_DIR}}`; without one it reads in general. */
+  research?: string;
   /** The short spec template, for `{{SPEC_TEMPLATE}}`: the project's own or rein's, which is the default. */
   specTemplate?: string;
   /** Text for `{{REIN_MANUAL}}`: how rein works. */
@@ -557,13 +559,14 @@ const NO_TEAM = 'This session is not part of a rein team. Start one with `rein t
 const NO_ADR_DIR = '~/.config/rein/projects/<key>/adr';
 /** What `{{BOARD}}` and `{{SPECS_DIR}}` say outside a team. */
 const NO_BOARD: [board: string, specs: string] = ["the team's `board.md` file", "the project's `specs/` folder"];
+const NO_RESEARCH = "the project's `.rein/research/` folder";
 
 /**
  * Fills the placeholders a persona can use: `{{USER_PERSONA_DIR}}`, `{{PROJECT_PERSONA_DIR}}`,
  * `{{PERSONAS}}` (one line per existing persona with its languages, source, model and effort, and description), `{{TEAM}}`,
  * `{{REIN_MANUAL}}`, `{{CLAUDE_CODE}}` (the shared guidance on using Claude Code's subagents), `{{EARS_GUIDE}}` (the path of the spec-writing guide), `{{MAINTAINER_GUIDE}}` (the path of the maintainer outline) and
  * `{{ADR_DIR}}` (where the architect writes ADRs: `docs/adr`, `.rein/adr`, or a private folder in external mode), `{{BOARD}}` and `{{SPECS_DIR}}` (where the
- * team's board and short specs are, as the run recorded them; plain words outside a team, as they are not in one). Blocks go in first, as is, so a placeholder quoted by the text the
+ * team's board and short specs are, as the run recorded them; plain words outside a team, as they are not in one), `{{RESEARCH_DIR}}` (where the researcher writes its reports). Blocks go in first, as is, so a placeholder quoted by the text the
  * other placeholders insert is left alone.
  */
 export function renderPersona(body: string, context: PersonaContext): string {
@@ -582,6 +585,7 @@ export function renderPersona(body: string, context: PersonaContext): string {
     .replaceAll('{{ADR_DIR}}', () => context.adrDir ?? NO_ADR_DIR)
     .replaceAll('{{BOARD}}', () => (context.board === undefined ? NO_BOARD[0] : `\`${context.board}\``))
     .replaceAll('{{SPECS_DIR}}', () => (context.specs === undefined ? NO_BOARD[1] : `\`${context.specs}/\``))
+    .replaceAll('{{RESEARCH_DIR}}', () => (context.research === undefined ? NO_RESEARCH : `\`${context.research}/\``))
     .replaceAll('{{SPEC_TEMPLATE}}', () => `\`${context.specTemplate ?? builtinTemplate('spec', context.lang ?? DEFAULT_LANG)}\``)
     .replaceAll('{{USER_PERSONA_DIR}}', () => context.userDir)
     .replaceAll('{{PRIVATE_PERSONA_DIR}}', () => context.privateDir ?? '~/.config/rein/projects/<project>/personas')

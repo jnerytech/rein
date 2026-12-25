@@ -20,6 +20,7 @@ import {
   leadLaunchOptions,
   memberLaunchOptions,
   memberPreamble,
+  researchFolder,
   projectContext,
   projectSetup,
   teamDescription,
@@ -212,7 +213,7 @@ export function memberArgs(
   const board = boardPath(run, ports.env);
   const notes = teamNotes(run, ports);
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
-    appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env), notes.folder),
+    appendix: memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), ports.env), notes.folder, researchFolder(run, ports.env)),
     passthrough,
     board,
     specs: specsPath(run, board),
@@ -248,7 +249,7 @@ export function leadArgs(
   const setup = pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
   const board = boardPath(run, ports.env);
-  const team = [teamDescription(run, catalog, board, note, ports.host, notes.folder)];
+  const team = [teamDescription(run, catalog, board, note, ports.host, notes.folder, researchFolder(run, ports.env))];
   if (setup) team.push(projectSetup());
   if (inUse !== undefined) team.push(projectContext());
   return prepare(catalog, { ...options, refreshPrompt: id !== undefined && canRefreshPrompt(ports) }, {
