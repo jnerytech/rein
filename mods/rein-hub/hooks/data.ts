@@ -171,14 +171,20 @@ export async function takeSnapshot(
   const texts = new Map<string, Promise<string | undefined>>()
   const textOf = (path: string) => {
     let text = texts.get(path)
-    if (!text) texts.set(path, (text = readContextText($, path)))
+    if (!text) {
+      text = readContextText($, path)
+      texts.set(path, text)
+    }
     return text
   }
   // A folder's transcripts, listed once per snapshot however many sessions share it.
   const listed = new Map<string, Promise<{ name: string; mtimeMs?: number }[]>>()
   const listOf = (dir: string) => {
     let entries = listed.get(dir)
-    if (!entries) listed.set(dir, (entries = $.fs.list(dir).catch(() => [])))
+    if (!entries) {
+      entries = $.fs.list(dir).catch(() => [])
+      listed.set(dir, entries)
+    }
     return entries
   }
   const startedAt = Date.parse(run.startedAt)
@@ -281,7 +287,7 @@ export async function takeSnapshot(
       state: stateOf({
         removed: w.removed,
         stopped: run.stoppedAt !== null,
-        liveStatus: live ? (live.isStopped ? 'stuck' : (live.status ?? 'unknown')) : undefined,
+        liveStatus: live && (live.isStopped ? 'stuck' : (live.status ?? 'unknown')),
         startedAt: w.startedAt,
         now,
       }),
@@ -368,7 +374,10 @@ function programModels(rows: readonly HubRow[]): HubModelUse[] {
   for (const row of rows) {
     if (!row.program || (row.costUsd === undefined && !row.outTokens && !row.costUnknown)) continue
     let line = lines.get(row.program)
-    if (!line) lines.set(row.program, (line = { model: row.program, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0, isProgram: true }))
+    if (!line) {
+      line = { model: row.program, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0, isProgram: true }
+      lines.set(row.program, line)
+    }
     line.output += row.outTokens ?? 0
     line.usd += row.costUsd ?? 0
     if (row.costUnknown) line.costUnknown = true
@@ -415,7 +424,7 @@ async function isOutOfDate(context: SessionContext, textOf: (path: string) => Pr
 async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
   const dir = `${hub.paths.claudeDir}/sessions`
   const entries = await $.fs.list(dir).catch(() => [])
-  if (hub.hasProc === undefined) hub.hasProc = await $.fs.exists('/proc/self/stat').catch(() => false)
+  hub.hasProc ??= await $.fs.exists('/proc/self/stat').catch(() => false)
   const names = new Set(entries.map(entry => entry.name))
   for (const name of hub.dead.keys()) if (!names.has(name)) hub.dead.delete(name)
   for (const name of hub.readings.keys()) if (!names.has(name)) hub.readings.delete(name)
@@ -519,6 +528,33 @@ async function subagentTallies($: EngineInterface, hub: Hub, projectDir: string,
   return tallies
 }
 
+/** Folds into the tally the whole lines that `bytes`, the next of the file, completes. */
+function foldChunk(f: Follow, bytes: Uint8Array, isMain: boolean): void {
+  let chunk = bytes
+  if (f.isSkipping) {
+    // The rest of a line that was too long: nothing of it counts, up to its end.
+    const end = bytes.indexOf(0x0a)
+    if (end < 0) return
+    f.isSkipping = false
+    chunk = bytes.subarray(end + 1)
+  }
+  // Decode only whole lines: a '\n' never sits inside a UTF-8 sequence, so
+  // the bytes after the last one wait for the next chunk.
+  const all = new Uint8Array(f.rest.length + chunk.length)
+  all.set(f.rest)
+  all.set(chunk, f.rest.length)
+  const cut = all.lastIndexOf(0x0a)
+  f.rest = all.slice(cut + 1)
+  if (f.rest.length > MAX_LINE) {
+    // Copying a growing line on every chunk adds up to the square of its length.
+    f.rest = new Uint8Array(0)
+    f.isSkipping = true
+  }
+  if (cut < 0) return
+  const lines = new TextDecoder().decode(all.subarray(0, cut)).split('\n')
+  for (const line of lines) addLine(f.tally, line, isMain)
+}
+
 /** Reads what the file gained since the last call and folds it into its tally. */
 async function follow($: EngineInterface, hub: Hub, path: string, isMain: boolean): Promise<Tally | undefined> {
   let size: number
@@ -544,29 +580,7 @@ async function follow($: EngineInterface, hub: Hub, path: string, isMain: boolea
     const bytes = fromBase64(base64)
     if (bytes.length === 0) break
     f.offset += bytes.length
-    let chunk = bytes
-    if (f.isSkipping) {
-      // The rest of a line that was too long: nothing of it counts, up to its end.
-      const end = bytes.indexOf(0x0a)
-      if (end < 0) continue
-      f.isSkipping = false
-      chunk = bytes.subarray(end + 1)
-    }
-    // Decode only whole lines: a '\n' never sits inside a UTF-8 sequence, so
-    // the bytes after the last one wait for the next chunk.
-    const all = new Uint8Array(f.rest.length + chunk.length)
-    all.set(f.rest)
-    all.set(chunk, f.rest.length)
-    const cut = all.lastIndexOf(0x0a)
-    f.rest = all.slice(cut + 1)
-    if (f.rest.length > MAX_LINE) {
-      // Copying a growing line on every chunk adds up to the square of its length.
-      f.rest = new Uint8Array(0)
-      f.isSkipping = true
-    }
-    if (cut < 0) continue
-    const lines = new TextDecoder().decode(all.subarray(0, cut)).split('\n')
-    for (const line of lines) addLine(f.tally, line, isMain)
+    foldChunk(f, bytes, isMain)
   }
   return f.tally
 }

@@ -37,6 +37,12 @@ function costUnknownOf(text: string | undefined): true | undefined {
   return text === 'unknown' ? true : undefined
 }
 
+/** Whether the session compacts by itself, as the row says it; `unknown` when the engine does not tell. */
+function compactMode(isOn: boolean | undefined): 'on' | 'off' | 'unknown' {
+  if (isOn === undefined) return 'unknown'
+  return isOn ? 'on' : 'off'
+}
+
 /** This session's figures, read from the engine. */
 async function reading($: EngineInterface): Promise<SoloSnapshot> {
   const usage = await $.session.usage({ breakdown: 'summary' })
@@ -50,7 +56,7 @@ async function reading($: EngineInterface): Promise<SoloSnapshot> {
     contextTokens: usage.context.tokens,
     window: usage.context.window || modelWindow(model),
     compactAt: isOn ? b?.autoCompactThreshold : undefined,
-    compact: isOn === undefined ? 'unknown' : isOn ? 'on' : 'off',
+    compact: compactMode(isOn),
     ...(costUnknownOf(await $.env.get('REIN_COST')) ? { costUnknown: true as const } : {}),
     costUsd: usage.cost?.usd,
     turns: await $.session.turns(),

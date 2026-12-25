@@ -359,7 +359,16 @@ export type AccountKind = 'claude.ai' | 'provider' | 'apiKeyHelper' | 'oauth-tok
 export function accountLabel(account: { host: string; source: AccountKind }): string {
   const host = account.host.replace(/[^A-Za-z0-9._:\[\]-]/g, '');
   if (host) return `gateway ${host}`;
-  return account.source === 'claude.ai' ? 'claude.ai' : account.source === 'provider' ? 'cloud provider' : account.source === 'oauth-token' ? 'Anthropic token' : 'Anthropic API key';
+  switch (account.source) {
+    case 'claude.ai':
+      return 'claude.ai';
+    case 'provider':
+      return 'cloud provider';
+    case 'oauth-token':
+      return 'Anthropic token';
+    default:
+      return 'Anthropic API key';
+  }
 }
 
 /**

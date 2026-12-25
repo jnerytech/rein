@@ -114,7 +114,7 @@ export interface QuotaState {
 
 /** Why a wake line was not typed into a member's session, as a short word. */
 export type NotWokenReason = 'draft' | 'editor-mode' | 'dead' | 'screen' | 'unsent' | 'failed';
-const NOT_WOKEN_REASONS: readonly string[] = ['draft', 'editor-mode', 'dead', 'screen', 'unsent', 'failed'];
+const NOT_WOKEN_REASONS: ReadonlySet<string> = new Set(['draft', 'editor-mode', 'dead', 'screen', 'unsent', 'failed']);
 
 /** One member that was not woken: why, when it was first seen, for which wake, and whether the lead's pane said so. */
 export interface NotWoken {
@@ -130,7 +130,7 @@ export const notWokenNow = (state: QuotaState | undefined): [string, NotWoken][]
 
 /** What keeps the automatic resume from freeing a held team at a reset (ADR 0013, decision 6). */
 export type ResumeBlock = 'manual' | 'resumes' | 'recent' | 'wait';
-const BLOCKS: readonly string[] = ['manual', 'resumes', 'recent', 'wait'];
+const BLOCKS: ReadonlySet<string> = new Set(['manual', 'resumes', 'recent', 'wait']);
 
 /** The least time between two automatic resumes. */
 export const RESUME_GAP_MS = 30 * 60_000;
@@ -157,7 +157,9 @@ export function thresholds(limit: number, margins: Margins): Margins {
 /** The level a share of a window has under a limit. */
 export function levelFor(pct: number, limit: number, margins: Margins): QuotaLevel {
   const [warn, checkpoint, stop] = thresholds(limit, margins);
-  return pct >= stop ? 'stopped' : pct >= checkpoint ? 'checkpoint' : pct >= warn ? 'warn' : 'ok';
+  if (pct >= stop) return 'stopped';
+  if (pct >= checkpoint) return 'checkpoint';
+  return pct >= warn ? 'warn' : 'ok';
 }
 
 /** 0 for `ok` up to 4 for `stopped`. */
@@ -212,39 +214,42 @@ function checkMargins(margins: Margins, where: string): void {
   if (!(a > b && b > c) || c < 0) throw new QuotaError(`The margins ${where} must fall: warning, then checkpoint, then stop, such as 10,5,2 (not ${margins.join(',')}).`);
 }
 
-/**
- * Checks `options` and returns them cleaned, whatever they came from (a command line, a saved team's file,
- * a record): only the fields this version knows, only the right types. Throws `QuotaError` for what
- * cannot be a limit. The margins must fall and `limit - margins[0]` must be at least 1, so a team never
- * starts stopped.
- */
-export function normalizeQuota(input: unknown): QuotaOptions {
-  if (!isObject(input)) throw new QuotaError('The quota is an object with "limits".');
+/** Three margins that fall, as `where` names them in the error. */
+function marginsTriple(value: unknown, where: string): Margins {
+  if (!Array.isArray(value) || value.length !== 3 || !value.every((n) => Number.isInteger(n) && n >= 0 && n <= 99)) {
+    throw new QuotaError(`The margins ${where} are three whole numbers, such as 10,5,2.`);
+  }
+  checkMargins(value as unknown as Margins, where);
+  return [...value] as unknown as Margins;
+}
+
+/** The `limits` of a quota: a whole percentage for at least one window. */
+function limitsOf(input: unknown): QuotaOptions['limits'] {
   const limits: QuotaOptions['limits'] = {};
-  if (!isObject(input.limits)) throw new QuotaError('The quota has no "limits".');
-  for (const [name, value] of Object.entries(input.limits)) {
+  if (!isObject(input)) throw new QuotaError('The quota has no "limits".');
+  for (const [name, value] of Object.entries(input)) {
     if (!isWindow(name)) throw new QuotaError(`"${name}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
     if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 99) throw new QuotaError(`The limit of ${name} must be a whole number from 1 to 99.`);
     limits[name] = value as number;
   }
   if (!QUOTA_WINDOWS.some((window) => limits[window] !== undefined)) throw new QuotaError('The quota has no limit for any window.');
-  const triple = (value: unknown, where: string): Margins => {
-    if (!Array.isArray(value) || value.length !== 3 || !value.every((n) => Number.isInteger(n) && n >= 0 && n <= 99)) {
-      throw new QuotaError(`The margins ${where} are three whole numbers, such as 10,5,2.`);
-    }
-    checkMargins(value as unknown as Margins, where);
-    return [...value] as unknown as Margins;
-  };
-  const out: QuotaOptions = { limits };
-  if (input.margins !== undefined) out.margins = triple(input.margins, 'of the team');
-  if (input.windowMargins !== undefined) {
-    if (!isObject(input.windowMargins)) throw new QuotaError('"windowMargins" is an object with a list per window.');
-    out.windowMargins = {};
-    for (const [name, value] of Object.entries(input.windowMargins)) {
-      if (!isWindow(name)) throw new QuotaError(`"${name}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
-      out.windowMargins[name] = triple(value, `of ${name}`);
-    }
+  return limits;
+}
+
+/** The `windowMargins` of a quota. */
+function windowMarginsOf(input: unknown): NonNullable<QuotaOptions['windowMargins']> {
+  if (!isObject(input)) throw new QuotaError('"windowMargins" is an object with a list per window.');
+  const out: NonNullable<QuotaOptions['windowMargins']> = {};
+  for (const [name, value] of Object.entries(input)) {
+    if (!isWindow(name)) throw new QuotaError(`"${name}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
+    out[name] = marginsTriple(value, `of ${name}`);
   }
+  return out;
+}
+
+/** The fields of a quota that say how a held team resumes: those given, checked. */
+function resumeOptions(input: Record<string, unknown>): Pick<QuotaOptions, 'resume' | 'maxResumes' | 'maxWaitHours'> {
+  const out: Pick<QuotaOptions, 'resume' | 'maxResumes' | 'maxWaitHours'> = {};
   if (input.resume !== undefined) {
     if (input.resume !== 'auto' && input.resume !== 'manual') throw new QuotaError('"resume" is auto or manual.');
     out.resume = input.resume;
@@ -262,6 +267,22 @@ export function normalizeQuota(input: unknown): QuotaOptions {
     }
     out.maxWaitHours = hours;
   }
+  return out;
+}
+
+/**
+ * Checks `options` and returns them cleaned, whatever they came from (a command line, a saved team's file,
+ * a record): only the fields this version knows, only the right types. Throws `QuotaError` for what
+ * cannot be a limit. The margins must fall and `limit - margins[0]` must be at least 1, so a team never
+ * starts stopped.
+ */
+export function normalizeQuota(input: unknown): QuotaOptions {
+  if (!isObject(input)) throw new QuotaError('The quota is an object with "limits".');
+  const limits = limitsOf(input.limits);
+  const out: QuotaOptions = { limits };
+  if (input.margins !== undefined) out.margins = marginsTriple(input.margins, 'of the team');
+  if (input.windowMargins !== undefined) out.windowMargins = windowMarginsOf(input.windowMargins);
+  Object.assign(out, resumeOptions(input));
   for (const window of QUOTA_WINDOWS) {
     const limit = limits[window];
     if (limit !== undefined && limit - marginsFor(out, window)[0] < 1) {
@@ -389,6 +410,39 @@ export function parseReading(text: string): QuotaReading | undefined {
   };
 }
 
+/** The highest share of a window among the fresh readings, and the farthest reset they name for it. */
+function freshReading(window: QuotaWindow, readings: readonly QuotaReading[], now: number): { best: WindowReading | undefined; farthest: number | undefined } {
+  let best: WindowReading | undefined;
+  const resets: number[] = [];
+  for (const reading of readings) {
+    const seen = reading[READING_KEY[window]];
+    if (!seen || now - reading.at > MAX_READING_AGE_MS || reading.at > now + MAX_READING_AGE_MS || seen.resetsAt <= now) continue;
+    if (best === undefined || seen.pct > best.pct) best = seen;
+    // A time the window cannot have is not kept; the share of its reading still counts, as this clock may be the wrong one.
+    if (seen.resetsAt <= now + WINDOW_MS[window] + RESET_SLACK_MS) resets.push(seen.resetsAt);
+  }
+  // The farthest reset the fresh readings name: a member can write a file, and an earlier time must not free a team
+  // sooner. One a whole window past that of the highest share is the next window's, whose first answer can arrive
+  // before this clock reaches the reset.
+  const ofThisWindow = resets.filter((at) => at < (best?.resetsAt ?? 0) + WINDOW_MS[window] - RESET_SLACK_MS);
+  return { best, farthest: ofThisWindow.length > 0 ? Math.max(...ofThisWindow) : undefined };
+}
+
+/** A window's state from its fresh readings and what was known of it; `ahead` is what a climbing share is counted ahead. */
+function windowState(limit: number, margins: Margins, fresh: ReturnType<typeof freshReading>, was: WindowState | undefined, ahead: number): WindowState {
+  const { best, farthest } = fresh;
+  // A held level stays while the limit and the margins are the ones it was reached under: not at a reset
+  // (only `--continue` or the automatic resume frees it) and not because a reading is old or missing.
+  const kept = was !== undefined && isHeld(was.level) && was.limit === limit && was.margins.join() === margins.join() ? was : undefined;
+  const level = best ? levelFor(Math.min(100, best.pct + ahead), limit, margins) : 'ok';
+  // A held window keeps the time it got, and takes the first it can when it has none: its resume waits for that reset.
+  const resetsAt = kept?.resetsAt ?? farthest;
+  // With no fresh reading, a held window that has its time keeps what it had.
+  const carried = kept?.resetsAt === undefined ? {} : { pct: kept.pct, resetsAt: kept.resetsAt };
+  const figures = best ? { pct: best.pct, ...(resetsAt === undefined ? {} : { resetsAt }) } : carried;
+  return { level: kept && rank(kept.level) > rank(level) ? kept.level : level, limit, margins, ...figures };
+}
+
 /**
  * The team's quota: for each window with a limit, the highest share among the readings of the last
  * `MAX_READING_AGE_MS` whose reset is still ahead (the highest is the safe one: a file rewritten to show
@@ -409,35 +463,8 @@ export function quotaLevel(
   for (const window of QUOTA_WINDOWS) {
     const limit = options.limits[window];
     if (limit === undefined) continue;
-    const margins = marginsFor(options, window);
-    let best: WindowReading | undefined;
-    const resets: number[] = [];
-    for (const reading of readings) {
-      const seen = reading[READING_KEY[window]];
-      if (!seen || now - reading.at > MAX_READING_AGE_MS || reading.at > now + MAX_READING_AGE_MS || seen.resetsAt <= now) continue;
-      if (best === undefined || seen.pct > best.pct) best = seen;
-      // A time the window cannot have is not kept; the share of its reading still counts, as this clock may be the wrong one.
-      if (seen.resetsAt <= now + WINDOW_MS[window] + RESET_SLACK_MS) resets.push(seen.resetsAt);
-    }
-    // The farthest reset the fresh readings name: a member can write a file, and an earlier time must not free a team
-    // sooner. One a whole window past that of the highest share is the next window's, whose first answer can arrive
-    // before this clock reaches the reset.
-    const ofThisWindow = resets.filter((at) => at < (best?.resetsAt ?? 0) + WINDOW_MS[window] - RESET_SLACK_MS);
-    const farthest = ofThisWindow.length > 0 ? Math.max(...ofThisWindow) : undefined;
-    const was = previous?.windows[window];
-    // A held level stays while the limit and the margins are the ones it was reached under: not at a reset
-    // (only `--continue` or the automatic resume frees it) and not because a reading is old or missing.
-    const kept = was !== undefined && isHeld(was.level) && was.limit === limit && was.margins.join() === margins.join() ? was : undefined;
     const ahead = Math.max(0, climb[window] ?? 0) * CLIMB_AHEAD_MS;
-    const fresh = best ? levelFor(Math.min(100, best.pct + ahead), limit, margins) : 'ok';
-    // A held window keeps the time it got, and takes the first it can when it has none: its resume waits for that reset.
-    const resetsAt = kept?.resetsAt ?? farthest;
-    const state: WindowState = {
-      level: kept && rank(kept.level) > rank(fresh) ? kept.level : fresh,
-      limit,
-      margins,
-      ...(best ? { pct: best.pct, ...(resetsAt === undefined ? {} : { resetsAt }) } : kept?.resetsAt !== undefined ? { pct: kept.pct, resetsAt: kept.resetsAt } : {}),
-    };
+    const state = windowState(limit, marginsFor(options, window), freshReading(window, readings, now), previous?.windows[window], ahead);
     windows[window] = state;
     level = higher(level, state.level);
   }
@@ -446,15 +473,11 @@ export function quotaLevel(
 
 const isLevel = (value: unknown): value is QuotaLevel => typeof value === 'string' && (LEVELS as readonly string[]).includes(value);
 
-/**
- * A `quotaState` read from a run record, which a member can write: only what has the right shape, else
- * undefined. The tick and the notices act on the result, never on the raw record.
- */
-export function cleanState(input: unknown): QuotaState | undefined {
-  if (!isObject(input) || !isLevel(input.level) || !isObject(input.windows)) return undefined;
+/** The `windows` of a record; undefined when one of them has not the right shape. */
+function cleanWindows(input: Record<string, unknown>): QuotaState['windows'] | undefined {
   const windows: QuotaState['windows'] = {};
   for (const window of QUOTA_WINDOWS) {
-    const w = input.windows[window];
+    const w = input[window];
     if (w === undefined) continue;
     if (!isObject(w) || !isLevel(w.level) || !finite(w.limit) || !Array.isArray(w.margins) || w.margins.length !== 3 || !w.margins.every(finite)) return undefined;
     windows[window] = {
@@ -465,10 +488,13 @@ export function cleanState(input: unknown): QuotaState | undefined {
       ...(finite(w.resetsAt) ? { resetsAt: w.resetsAt } : {}),
     };
   }
+  return windows;
+}
+
+/** What a record says beside its level and windows: each mark only when it has the right shape. */
+function cleanMarks(input: Record<string, unknown>): Omit<QuotaState, 'level' | 'windows'> {
   const pane = isObject(input.pane) && typeof input.pane.socket === 'string' && typeof input.pane.pane === 'string' ? { socket: input.pane.socket, pane: input.pane.pane } : undefined;
   return {
-    level: input.level,
-    windows,
     ...(finite(input.since) ? { since: input.since } : {}),
     ...(isLevel(input.notified) ? { notified: input.notified } : {}),
     ...(input.silent === true ? { silent: true } : {}),
@@ -479,8 +505,18 @@ export function cleanState(input: unknown): QuotaState | undefined {
     ...(finite(input.resumes) && input.resumes >= 0 ? { resumes: Math.floor(input.resumes) } : {}),
     ...(finite(input.lastResumeAt) ? { lastResumeAt: input.lastResumeAt } : {}),
     ...notWokenOf(input.notWoken),
-    ...(typeof input.blocked === 'string' && BLOCKS.includes(input.blocked) ? { blocked: input.blocked as ResumeBlock } : {}),
+    ...(typeof input.blocked === 'string' && BLOCKS.has(input.blocked) ? { blocked: input.blocked as ResumeBlock } : {}),
   };
+}
+
+/**
+ * A `quotaState` read from a run record, which a member can write: only what has the right shape, else
+ * undefined. The tick and the notices act on the result, never on the raw record.
+ */
+export function cleanState(input: unknown): QuotaState | undefined {
+  if (!isObject(input) || !isLevel(input.level) || !isObject(input.windows)) return undefined;
+  const windows = cleanWindows(input.windows);
+  return windows && { level: input.level, windows, ...cleanMarks(input) };
 }
 
 const MEMBER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -491,7 +527,7 @@ function notWokenOf(input: unknown): { notWoken: Record<string, NotWoken> } | Re
   const out: Record<string, NotWoken> = {};
   for (const [name, entry] of Object.entries(input)) {
     if (!MEMBER_NAME.test(name) || !isObject(entry)) continue;
-    if (typeof entry.reason !== 'string' || !NOT_WOKEN_REASONS.includes(entry.reason) || !finite(entry.at) || !finite(entry.wakeAt)) continue;
+    if (typeof entry.reason !== 'string' || !NOT_WOKEN_REASONS.has(entry.reason) || !finite(entry.at) || !finite(entry.wakeAt)) continue;
     out[name] = { reason: entry.reason as NotWokenReason, at: entry.at, wakeAt: entry.wakeAt, ...(entry.told === true ? { told: true as const } : {}) };
   }
   return Object.keys(out).length > 0 ? { notWoken: out } : {};

@@ -258,32 +258,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const w = W
 
-    if (!isOpen) {
-      const busy = s.rows.filter(r => r.state === 'busy').length
-      const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
-      const stuck = s.rows.filter(r => !r.isLead && r.state === 'stuck').length
-      const max = s.max !== undefined ? `/${s.max}` : ''
-      const limits = limitParts(s.rateLimits, await $.clock.now(), false)
-      return (
-        <Text wrap="truncate-end">
-          <Text bold color="claude">{`${w.team} ${s.team}`}</Text>
-          <Text dimColor> │ </Text>
-          <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
-          <Text dimColor>{` · ${busy} ${w.busy}`}</Text>
-          {stuck > 0 && <Text color="error">{` · ${stuck} ${w.stuck}`}</Text>}
-          {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
-          <Text dimColor> │ </Text>
-          <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
-          {limits.length > 0 && <Text dimColor> │ </Text>}
-          {limits.map(seg => (
-            <Text color={seg.color} dimColor={seg.dim}>
-              {seg.text}
-            </Text>
-          ))}
-          <Text dimColor> │ /team</Text>
-        </Text>
-      )
-    }
+    if (!isOpen) return teamLine(Text, s, await $.clock.now())
 
     if (s.error) {
       return (
@@ -360,6 +335,35 @@ export const register: Register = on => {
       </Box>
     )
   })
+}
+
+/** The team in one line: what shows while the table is closed. */
+function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s: HubSnapshot, now: number) {
+  const w = W
+  const busy = s.rows.filter(r => r.state === 'busy').length
+  const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
+  const stuck = s.rows.filter(r => !r.isLead && r.state === 'stuck').length
+  const max = s.max !== undefined ? `/${s.max}` : ''
+  const limits = limitParts(s.rateLimits, now, false)
+  return (
+    <Text wrap="truncate-end">
+      <Text bold color="claude">{`${w.team} ${s.team}`}</Text>
+      <Text dimColor> │ </Text>
+      <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
+      <Text dimColor>{` · ${busy} ${w.busy}`}</Text>
+      {stuck > 0 && <Text color="error">{` · ${stuck} ${w.stuck}`}</Text>}
+      {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
+      <Text dimColor> │ </Text>
+      <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
+      {limits.length > 0 && <Text dimColor> │ </Text>}
+      {limits.map(seg => (
+        <Text color={seg.color} dimColor={seg.dim}>
+          {seg.text}
+        </Text>
+      ))}
+      <Text dimColor> │ /team</Text>
+    </Text>
+  )
 }
 
 /** One line of the table: its segments as nested Text, cut at the edge. */

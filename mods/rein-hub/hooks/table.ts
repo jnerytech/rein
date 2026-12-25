@@ -148,10 +148,11 @@ function columns(now: number, w: Words): Column[] {
       cell: row => {
         const name = row.isLead ? w.lead : row.name
         const isBusy = row.state === 'busy'
+        const busyColor = isBusy ? 'claude' : undefined
         const style = {
           bold: isBusy,
           dim: row.state === 'removed' || row.state === 'stopped',
-          color: row.isContextOutOfDate ? 'warning' : isBusy ? 'claude' : undefined,
+          color: row.isContextOutOfDate ? 'warning' : busyColor,
         }
         return partsCell(row.isContextOutOfDate ? [name, CONTEXT_MARK] : [name], style, ' ')
       },
@@ -195,12 +196,12 @@ function columns(now: number, w: Words): Column[] {
       cap: 13,
       // Used, right-aligned, then the window: the slashes line up whatever the windows are.
       parts: { align: ['right', 'left'], sep: '/' },
-      cell: row =>
-        row.contextTokens === undefined
-          ? { text: '—', dim: true }
-          : row.program && row.contextLimit === undefined
-            ? { text: fmtTokens(row.contextTokens), dim: true }
-            : partsCell([fmtTokens(row.contextTokens), fmtTokens(row.contextLimit ?? modelWindow(row.model))], { dim: true }, '/'),
+      cell: row => {
+        if (row.contextTokens === undefined) return { text: '—', dim: true }
+        // Another program may not say how large its window is.
+        if (row.program && row.contextLimit === undefined) return { text: fmtTokens(row.contextTokens), dim: true }
+        return partsCell([fmtTokens(row.contextTokens), fmtTokens(row.contextLimit ?? modelWindow(row.model))], { dim: true }, '/')
+      },
     },
     {
       id: 'compact',
@@ -217,7 +218,8 @@ function columns(now: number, w: Words): Column[] {
         const at = `on · @${fmtK(row.compactAt)}`
         if (row.contextTokens === undefined) return { text: at, dim: true }
         const left = row.compactAt - row.contextTokens
-        const color = left <= 0 ? 'error' : left / row.compactAt < COMPACT_WARN ? 'warning' : undefined
+        const nearColor = left / row.compactAt < COMPACT_WARN ? 'warning' : undefined
+        const color = left <= 0 ? 'error' : nearColor
         // The registry's setting is approximate: Claude Code compacts a little below it.
         const approx = row.isCompactExact ? '' : '~'
         return partsCell([at, `${approx}${fmtK(Math.max(0, left))} ${w.left}`], { color, dim: color === undefined }, ' · ')
@@ -232,14 +234,26 @@ function columns(now: number, w: Words): Column[] {
       cell: row => ({ text: row.compactions ? `${row.compactions}×` : '' }),
     },
     // Of another program's `provider/model` the model alone: the account column has the provider.
-    { id: 'model', header: w.hModel, align: 'left', cap: 12, cell: row => ({ text: row.model ? shortModel(row.program ? row.model.slice(row.model.indexOf('/') + 1) : row.model) : '—' }) },
+    {
+      id: 'model',
+      header: w.hModel,
+      align: 'left',
+      cap: 12,
+      cell: row => {
+        if (!row.model) return { text: '—' }
+        return { text: shortModel(row.program ? row.model.slice(row.model.indexOf('/') + 1) : row.model) }
+      },
+    },
     { id: 'effort', header: w.hEffort, align: 'left', cap: 6, cell: row => ({ text: row.effort ?? '—', dim: true }) },
     {
       id: 'cost',
       header: w.hCost,
       align: 'right',
       cap: 8,
-      cell: row => ({ text: row.costUsd === undefined ? '—' : fmtUsd(row.costUsd) + (row.hasUnknownPrice ? '*' : '') }),
+      cell: row => {
+        if (row.costUsd === undefined) return { text: '—' }
+        return { text: fmtUsd(row.costUsd) + (row.hasUnknownPrice ? '*' : '') }
+      },
     },
     { id: 'turns', header: w.hTurns, align: 'right', cap: 6, cell: row => count(row.turns, row) },
     { id: 'tools', header: w.hTools, align: 'right', cap: 6, cell: row => count(row.tools, row) },
@@ -301,7 +315,8 @@ export function limitParts(limits: readonly HubRateLimit[] | undefined, now: num
     const l = limits?.find(r => r.kind === kind)
     if (!l) continue
     const pct = Math.round(l.percentUsed)
-    const color = pct >= LIMIT_CRIT ? 'error' : pct >= LIMIT_WARN ? 'warning' : undefined
+    const warnColor = pct >= LIMIT_WARN ? 'warning' : undefined
+    const color = pct >= LIMIT_CRIT ? 'error' : warnColor
     if (out.length > 0) out.push({ text: ' · ', dim: true })
     out.push({ text: kind === 'five_hour' ? '5h ' : '7d ', dim: true }, { text: `${pct}%`, color })
     if (withResets && l.resetsAt !== undefined && l.resetsAt > now) {
@@ -311,10 +326,16 @@ export function limitParts(limits: readonly HubRateLimit[] | undefined, now: num
   return out
 }
 
-function fit(text: string, width: number, align: Align, isCutAtStart = false): string {
+/** `text` in at most `width` characters, with `…` on the side that was cut. */
+function cutTo(text: string, width: number, isCutAtStart: boolean): string {
   const chars = [...text]
+  if (chars.length <= width) return text
   const room = Math.max(0, width - 1)
-  const cut = chars.length <= width ? text : isCutAtStart ? '…' + chars.slice(chars.length - room).join('') : chars.slice(0, room).join('') + '…'
+  return isCutAtStart ? '…' + chars.slice(chars.length - room).join('') : chars.slice(0, room).join('') + '…'
+}
+
+function fit(text: string, width: number, align: Align, isCutAtStart = false): string {
+  const cut = cutTo(text, width, isCutAtStart)
   const pad = ' '.repeat(Math.max(0, width - [...cut].length))
   return align === 'right' ? pad + cut : cut + pad
 }
@@ -501,7 +522,8 @@ export function fitBand(rows: readonly HubRow[], room: number, models = 0): Band
 
 /** The lines the totals per model take: a header, a line per model, and a sum once there are two or more. */
 export function modelLines(models: readonly HubModelUse[]): number {
-  return models.length === 0 ? 0 : models.length + 1 + (models.length > 1 ? 1 : 0)
+  if (models.length === 0) return 0
+  return models.length + 1 + (models.length > 1 ? 1 : 0)
 }
 
 /**
@@ -527,7 +549,8 @@ export function modelTable(models: readonly HubModelUse[], width: number, w: Wor
   const measured = (m: HubModelUse) => !m.costUnknown || (m.isProgram === true && m.usd > 0)
   const costOfLine = (m: HubModelUse, isSum: boolean): string => {
     if (!m.costUnknown) return fmtUsd(m.usd) + (m.hasUnknownPrice ? '*' : '')
-    return (isSum ? models.some(measured) : measured(m)) ? `${fmtUsd(m.usd)}+` : '—'
+    const hasMeasured = isSum ? models.some(measured) : measured(m)
+    return hasMeasured ? `${fmtUsd(m.usd)}+` : '—'
   }
   const shown = models.length > 1 ? [...models, sum] : [...models]
   const heads = [w.hModel, w.hIn, w.hOut, w.hCacheWrite, w.hCacheRead, w.hCost]

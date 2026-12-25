@@ -12,7 +12,7 @@ import { W } from './format'
 const SUBMIT_AFTER_MS = 100
 
 /** Where a command typed by a person comes from: the terminal, a phone or web client, or the program that drives `claude -p`. */
-const BY_A_PERSON = ['composer', 'bridge', 'sdk']
+const BY_A_PERSON = new Set(['composer', 'bridge', 'sdk'])
 const NOT_TYPED = 'rein: /pause is for the person to type. Nothing was done.'
 
 const TEXTS = {
@@ -21,7 +21,7 @@ const TEXTS = {
 
 1. Send every member one short message at once: finish or undo the step at hand and start nothing new; end the processes you started, yours only; write your note with \`write_note\`; answer in one line.
    - With a worktree: commit on your own branch (\`WIP:\` when it is not finished; no push), and answer with the commit and what still runs.
-   - Without one: commit nothing, as the branch and what is staged belong to others. Answer with the files you changed and what still runs.${otherProgram ? '\n   - On another program: it may have no \`write_note\`. Its answer says what a note would, and you put that in the handoff.' : ''}
+   - Without one: commit nothing, as the branch and what is staged belong to others. Answer with the files you changed and what still runs.${otherProgram ? '\n   - On another program: it may have no `write_note`. Its answer says what a note would, and you put that in the handoff.' : ''}
 2. Check it: for each worktree, read \`git status\` and \`git log\` yourself.
 3. Copy what is in no commit: have devops, or any member when there is none, run \`rein team copy\` in the main folder, and in each other folder that members share (a worktree has its commit). Keep what it lists as in no copy.
 4. Write your own note and the handoff with \`write_note\` (subject \`handoff\`), described as "Paused on <date>: read this to go on", at most 80 lines: the goal; what the user decided; what is done; for each member the branch, the commit, the next step and a link to its note; the copies, and what is in none; who did not confirm; what waits for the user; the first concrete step; and how to go on, as below.
@@ -43,7 +43,7 @@ To go on ("continue", or after a resume): read the handoff, check that branches 
 
 1. Mande a todos os membros, de uma vez, uma mensagem curta: termine ou desfaça o passo atual e não comece nada novo; encerre os processos que você iniciou, só os seus; escreva sua nota com \`write_note\`; responda em uma linha.
    - Com worktree: faça commit no seu próprio branch (\`WIP:\` quando não estiver pronto; sem push) e responda com o commit e o que ainda está rodando.
-   - Sem worktree: não faça commit, porque o branch e o que está no stage são de outros. Responda com os arquivos que você mudou e o que ainda está rodando.${otherProgram ? '\n   - Em outro programa: ele pode não ter \`write_note\`. A resposta dele diz o que uma nota diria, e você põe isso no handoff.' : ''}
+   - Sem worktree: não faça commit, porque o branch e o que está no stage são de outros. Responda com os arquivos que você mudou e o que ainda está rodando.${otherProgram ? '\n   - Em outro programa: ele pode não ter `write_note`. A resposta dele diz o que uma nota diria, e você põe isso no handoff.' : ''}
 2. Confira: em cada worktree, leia você mesmo \`git status\` e \`git log\`.
 3. Copie o que não está em commit: peça ao devops, ou a qualquer membro se não houver devops, que rode \`rein team copy\` na pasta principal e em cada outra pasta que os membros dividem (um worktree já tem o commit). Guarde o que o comando listar como fora da cópia.
 4. Escreva sua própria nota e o handoff com \`write_note\` (assunto \`handoff\`), com a descrição "Pausado em <data>: leia para continuar", em no máximo 80 linhas: o objetivo; o que o usuário decidiu; o que está feito; para cada membro o branch, o commit, o próximo passo e um link para a nota dele; as cópias, e o que não está em nenhuma; quem não confirmou; o que espera o usuário; o primeiro passo concreto; e como continuar, como abaixo.
@@ -138,7 +138,7 @@ async function pauseSolo($: EngineInterface, typedByAPerson: boolean, option: st
 export function registerPause(on: On): void {
   on('command.run', { command: 'pause' }, async ($, e) => {
     const run = (await $.env.get('REIN_TEAM_RUN')) || undefined
-    const typedByAPerson = BY_A_PERSON.includes(e.origin.kind)
+    const typedByAPerson = BY_A_PERSON.has(e.origin.kind)
     const option = e.args.trim()
     if (!run) return pauseSolo($, typedByAPerson, option)
     if (!typedByAPerson) return { text: NOT_TYPED }

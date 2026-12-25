@@ -82,7 +82,7 @@ const MAX_COUNT = 1_000_000_000;
 const MAX_COST_USD = 1_000_000;
 const MAX_PID = 2 ** 31 - 1;
 
-const TOOL_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,63}$/;
+const TOOL_NAME = /^\w[\w.:-]{0,63}$/;
 const PROCESS_START = /^[A-Za-z0-9 :.-]{1,64}$/;
 
 type Fields = Record<string, unknown>;
@@ -126,6 +126,21 @@ function parseServer(input: unknown): AgentState['server'] {
   return { ...process, port: input.port };
 }
 
+/** What the file counts of the member's session: each figure only when it is one. */
+function sessionFigures(input: Record<string, unknown>): Partial<AgentState> {
+  return {
+    ...(within(input.sessionStartedAt, MAX_TIME) ? { sessionStartedAt: input.sessionStartedAt } : {}),
+    ...(count(input.contextTokens, MAX_TOKENS) ? { contextTokens: input.contextTokens } : {}),
+    ...(count(input.contextLimit, MAX_TOKENS) ? { contextLimit: input.contextLimit } : {}),
+    ...(count(input.outTokens, MAX_TOKENS) ? { outTokens: input.outTokens } : {}),
+    ...(within(input.costUsd, MAX_COST_USD) ? { costUsd: input.costUsd } : {}),
+    ...(count(input.turns, MAX_COUNT) ? { turns: input.turns } : {}),
+    ...(count(input.tools, MAX_COUNT) ? { tools: input.tools } : {}),
+    ...(named(input.lastTool, TOOL_NAME) ? { lastTool: input.lastTool } : {}),
+    ...(within(input.lastToolAt, MAX_TIME) ? { lastToolAt: input.lastToolAt } : {}),
+  };
+}
+
 /** What a state file holds that can be shown; undefined when it is not a state file of this version. */
 export function parseAgentState(input: unknown): AgentState | undefined {
   if (!isObject(input) || input.version !== AGENT_STATE_VERSION) return undefined;
@@ -148,15 +163,7 @@ export function parseAgentState(input: unknown): AgentState | undefined {
     ...(waitingFor !== undefined && waitingFor !== 'person' && within(input.retryAt, MAX_TIME) ? { retryAt: input.retryAt } : {}),
     ...(isShownProgramModel(input.model) ? { model: input.model } : {}),
     ...(named(input.effort, EFFORT_NAME) ? { effort: input.effort } : {}),
-    ...(within(input.sessionStartedAt, MAX_TIME) ? { sessionStartedAt: input.sessionStartedAt } : {}),
-    ...(count(input.contextTokens, MAX_TOKENS) ? { contextTokens: input.contextTokens } : {}),
-    ...(count(input.contextLimit, MAX_TOKENS) ? { contextLimit: input.contextLimit } : {}),
-    ...(count(input.outTokens, MAX_TOKENS) ? { outTokens: input.outTokens } : {}),
-    ...(within(input.costUsd, MAX_COST_USD) ? { costUsd: input.costUsd } : {}),
-    ...(count(input.turns, MAX_COUNT) ? { turns: input.turns } : {}),
-    ...(count(input.tools, MAX_COUNT) ? { tools: input.tools } : {}),
-    ...(named(input.lastTool, TOOL_NAME) ? { lastTool: input.lastTool } : {}),
-    ...(within(input.lastToolAt, MAX_TIME) ? { lastToolAt: input.lastToolAt } : {}),
+    ...sessionFigures(input),
   };
 }
 

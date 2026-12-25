@@ -77,9 +77,15 @@ function object(text: string): Record<string, unknown> | undefined {
 const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => list.includes(value as T);
 
 /** The message a file named `<id>.json` holds, known fields only and its text cleaned; undefined when it is not one. */
+/** Who a message is from: a member by name, else the one who sent it from outside the team. */
+function senderOf(from: { member?: unknown; outside?: unknown }): { member: string } | { outside: string } | undefined {
+  if (isMailName(from.member)) return { member: from.member };
+  return isMailName(from.outside) ? { outside: from.outside } : undefined;
+}
+
 export function parseMail(json: string, id: string): Mail | undefined {
   const raw = object(json);
-  if (!raw || raw.version !== 1 || raw.id !== id || !isMailId(id) || typeof raw.at !== 'number') return undefined;
+  if (raw?.version !== 1 || raw.id !== id || !isMailId(id) || typeof raw.at !== 'number') return undefined;
   const head = { id, at: raw.at };
   if (raw.notice === 'not-delivered') {
     const { sender, member, sentAt, reason } = raw;
@@ -97,7 +103,7 @@ export function parseMail(json: string, id: string): Mail | undefined {
   }
   const from = raw.from as { member?: unknown; outside?: unknown } | null | undefined;
   if (typeof raw.text !== 'string' || raw.text.length > MAX_MAIL_TEXT || typeof from !== 'object' || from === null) return undefined;
-  const sender = isMailName(from.member) ? { member: from.member } : isMailName(from.outside) ? { outside: from.outside } : undefined;
+  const sender = senderOf(from);
   return sender && { ...head, from: sender, text: clean(raw.text) };
 }
 
@@ -145,7 +151,7 @@ export function parseResult(json: string): MailResult | undefined {
   const raw = object(json);
   if (raw?.status === 'delivered') return { status: 'delivered' };
   if (raw?.status !== 'not-delivered') return undefined;
-  return { status: 'not-delivered', reason: clean(String(raw.reason ?? '')).replace(/\n/g, ' ').slice(0, 200) };
+  return { status: 'not-delivered', reason: clean(String(raw.reason ?? '')).replaceAll('\n', ' ').slice(0, 200) };
 }
 
 function tagged(head: string, text: string, tag: string): string {
