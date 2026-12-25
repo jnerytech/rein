@@ -1,14 +1,16 @@
 /**
  * Writing the team's notes (ADR 0023, section 1a): who calls, what that session may change, the limits and the index.
  * `write_note` of the team's tools and `rein note` are both this one function, and `rein note` is also a single session's
- * (ADR 0024). The sender is a claim, as for `tell`. A note with a subject says where it came from and how to check it
- * (ADR 0026, section 1).
+ * (ADR 0024). The sender is a claim, as for `tell`. A note with a subject is a candidate for a fact: it says where it
+ * came from and how to check it, and waits in the inbox for a review (ADR 0026, section 1).
  */
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
 import { removeFile, SECRET_NAME, writeFileAtomic } from '../fs-util.js';
 import { FACT_TYPES, MAX_PATH, MAX_PATHS, repositoryPath, toCheck } from '../memory/checks.js';
+import { FACTS } from '../memory/facts.js';
+import { addCandidate, closeCandidate, inboxDir, listCandidates } from '../memory/inbox.js';
 import { isAccepted, listPreferences, MAX_RULE, MAX_WAITING, preferencesDir, ruleLine, savePreference } from '../memory/preferences.js';
 import {
   factRoot,
@@ -316,7 +318,7 @@ function locked<T>(key: string, ports: TeamPorts, change: () => T): T {
 }
 
 /** Puts the preference a lead or a single session proposes with those that wait for the user. */
-function propose(writer: Writer, request: NoteRequest, ports: TeamPorts): string {
+function proposePreference(writer: Writer, request: NoteRequest, ports: TeamPorts): string {
   if (writer.run !== SOLO && !writer.lead) {
     throw new NoteRefusal('lead_only', "A preference of the user is proposed by the team's lead: tell the lead what the user said.");
   }
@@ -341,10 +343,60 @@ function propose(writer: Writer, request: NoteRequest, ports: TeamPorts): string
   });
 }
 
+/** The inbox of `folder`, or why nothing is read from it or written in it. */
+function inboxOf(folder: string): string {
+  const dir = inboxDir(folder);
+  const stat = lstatSync(dir, { throwIfNoEntry: false });
+  if (stat && !stat.isDirectory()) throw new NoteRefusal('unsafe_folder', `rein writes no note in ${dir}: it is not a plain folder.`);
+  return dir;
+}
+
+/** Said at once of a check that does not hold: its text may be one that is not committed yet, or not in the file at all. */
+function staleness(stored: Note, folder: string, cwd: string, ports: TeamPorts): string {
+  const why = stored.check && toCheck([stored], factRoot(folder, cwd), ports.now()).get(stored.name);
+  return why ? ` It reads as to check already: ${why}.` : '';
+}
+
+/**
+ * Keeps a note with a subject as a candidate. A writer replaces its own; another's stays beside the new one, for the
+ * review to judge.
+ */
+function propose(writer: Writer, folder: string, subject: string, note: Origin & { description: string; text: string }, ports: TeamPorts): string {
+  const inbox = inboxOf(folder);
+  const own = readNote(inbox, subject)?.author === writer.id;
+  if (!own && listCandidates(folder).length >= MAX_NOTES) {
+    throw new NoteRefusal('too_many', `${MAX_NOTES} candidates wait for a review already. Nothing was written: tell the user, who can run \`rein memory review\`.`);
+  }
+  const { text, ...rest } = note;
+  const stored: Note = { ...rest, name: subject, author: writer.id, modified: ports.now().toISOString() };
+  const name = addCandidate(folder, stored, text);
+  const renamed = name === subject ? '' : ` The name ${subject} is taken, so this one is ${name}.`;
+  const over = own && name === subject ? ' It replaced your candidate of that name.' : '';
+  return `Saved ${noteFile(inbox, name)} as a candidate: a review decides whether it becomes a fact, and no session loads it before. Who needs it now has to be told.${over}${renamed}${staleness({ ...stored, name }, folder, writer.project.cwd, ports)}`;
+}
+
+/**
+ * An empty text with a subject takes a candidate back. Undefined when there is none, and a note from before reviews of
+ * that subject is deleted as any other.
+ */
+function takeBack(writer: Writer, folder: string, subject: string, ports: TeamPorts): string | undefined {
+  const candidate = readNote(inboxOf(folder), subject);
+  if (candidate) {
+    refuseRights(writer, subject, candidate, true, ports);
+    closeCandidate(folder, subject);
+    return `Took back the candidate ${subject}.`;
+  }
+  const kept = lstatSync(noteFile(folder, subject), { throwIfNoEntry: false });
+  if (!kept && lstatSync(noteFile(join(folder, FACTS), subject), { throwIfNoEntry: false })) {
+    throw new NoteRefusal('reads_only', `${subject} is a reviewed fact: only a review changes it. Write what is wrong with it as a candidate, with the same subject.`);
+  }
+  return undefined;
+}
+
 /** Writes or deletes a note as the session that calls, rewrites the index, and says what was done. */
 export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()): string {
   const writer = writerOf(ports);
-  if (oneLine(request.type ?? '') === PREFERENCE) return propose(writer, request, ports);
+  if (oneLine(request.type ?? '') === PREFERENCE) return proposePreference(writer, request, ports);
   const deleting = request.text.trim() === '';
   const target = targetOf(writer, request.subject, deleting);
   const folder = notesFolder(writer.project, ports.env);
@@ -353,6 +405,12 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
 
   const change = (): string => {
     prepare(folder, root, ports.env);
+    // A session's note and the handoff have a `_` in their name; a subject has none.
+    if (!target.includes('_')) {
+      if (note) return propose(writer, folder, target, note, ports);
+      const taken = takeBack(writer, folder, target, ports);
+      if (taken) return taken;
+    }
     const file = noteFile(folder, target);
     const stat = lstatSync(file, { throwIfNoEntry: false });
     if (stat && !stat.isFile()) throw new NoteRefusal('unsafe_folder', `rein writes no note over ${file}: it is not a plain file.`);
@@ -373,10 +431,7 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
     writeIndex(folder);
     // A single session's name can be typed again, or given again: its own note may be another session's work.
     const over = stat && (existing?.author !== writer.id || (writer.run === SOLO && target === writer.id));
-    // Said at once: the text may be one that is not committed yet, or not in the file at all.
-    const stale = stored.check && toCheck([stored], factRoot(folder, writer.project.cwd), ports.now()).get(target);
-    const marked = stale ? ` It reads as to check already: ${stale}.` : '';
-    return `Saved ${file}. The index has its line.${over ? replaced(existing) : ''}${marked}`;
+    return `Saved ${file}. The index has its line.${over ? replaced(existing) : ''}`;
   };
 
   return locked(key, ports, change);

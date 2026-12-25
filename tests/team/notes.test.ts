@@ -115,31 +115,48 @@ describe('writing a note', () => {
     expect(w.code('lead', { text: '', subject: 'handoff' })).toBe(`Deleted ${RUN}_handoff.md.`);
   });
 
-  it('keeps a subject note to its author and that lead while the author is at work', () => {
+  it('writes a note with a subject as a candidate: in the inbox, in no index, and never over another\'s', () => {
+    const w = world();
+    const file = join(w.folder, 'inbox', 'build.md');
+    expect(w.as('developer-01', { text: 'x', subject: 'build' })).toBe(`Saved ${file} as a candidate: a review decides whether it becomes a fact, and no session loads it before. Who needs it now has to be told.`);
+    expect(w.files()).toEqual([]);
+    expect(() => w.index()).toThrow();
+    expect(w.note(join('inbox', 'build'))).toContain(`  author: ${RUN}_developer-01\n  source: "a test"\n  modified: ${NOW.toISOString()}\n`);
+    expect(w.as('developer-01', { text: 'y', subject: 'build' })).toContain(' It replaced your candidate of that name.');
+    expect(w.as('devops-01', { text: 'z', subject: 'build' })).toContain(`${join(w.folder, 'inbox', 'build-2.md')} as a candidate`);
+    expect(w.as('devops-01', { text: 'z', subject: 'build' })).toContain('The name build is taken, so this one is build-2.');
+    expect(w.note(join('inbox', 'build'))).toMatch(/\ny\n$/);
+    expect(sh(w.cwd, 'status', '--porcelain', '--untracked-files=all')).not.toContain('memory');
+  });
+
+  it('keeps a candidate to its author and that lead while the author is at work', () => {
     const w = world();
     w.as('developer-01', { text: 'x', subject: 'build' });
-    expect(w.code('devops-01', { text: 'y', subject: 'build' })).toBe('not_yours');
     expect(w.code('devops-01', { text: '', subject: 'build' })).toBe('not_yours');
-    expect(w.code('lead', { text: 'y', subject: 'build' }, OTHER)).toBe('not_yours');
-    expect(w.code('developer-01', { text: 'z', subject: 'build' })).toMatch(/^Saved/);
-    expect(w.code('lead', { text: 'z', subject: 'build' })).toMatch(/^Saved/);
-    expect(w.note('build')).toContain(`author: ${RUN}_lead-01\n`);
-    // The lead is a session like another for the other team.
-    expect(w.code('devops-01', { text: 'y', subject: 'build' })).toBe('not_yours');
+    expect(w.code('lead', { text: '', subject: 'build' }, OTHER)).toBe('not_yours');
+    expect(w.code('developer-01', { text: '', subject: 'build' })).toBe('Took back the candidate build.');
+    expect(existsSync(join(w.folder, 'inbox', 'build.md'))).toBe(false);
+    expect(existsSync(join(w.folder, 'inbox', 'done', 'build.md'))).toBe(true);
+    // A name that was dealt with is not taken again.
+    expect(w.as('developer-01', { text: 'x', subject: 'build' })).toContain('build-2.md');
+    expect(w.code('lead', { text: '', subject: 'build-2' })).toBe('Took back the candidate build-2.');
 
     w.as('developer-01', { text: 'x', subject: 'mail' });
     removeMember(w.runs.read(RUN), 'developer-01', () => {}, {}, NOW, w.ports);
-    expect(w.code('devops-01', { text: 'y', subject: 'mail' })).toMatch(/^Saved/);
+    expect(w.code('devops-01', { text: '', subject: 'mail' })).toBe('Took back the candidate mail.');
   });
 
-  it('gives a note a person wrote, and one of a team that is over, to anyone', () => {
+  it('deletes a note with a subject from before reviews, and leaves a reviewed fact to a review', () => {
     const w = world();
     write(join(w.folder, '.gitignore'), '*\n');
     write(join(w.folder, 'by-hand.md'), 'no head');
-    expect(w.code('developer-01', { text: 'y', subject: 'by-hand' })).toMatch(/^Saved/);
+    write(join(w.folder, 'facts', 'kept.md'), 'a fact');
+    expect(w.code('developer-01', { text: '', subject: 'by-hand' })).toBe('Deleted by-hand.md.');
+    expect(() => w.as('lead', { text: '', subject: 'kept' })).toThrow('kept is a reviewed fact: only a review changes it.');
+    expect(w.code('lead', { text: '', subject: 'none' })).toBe('no_note');
     w.as('lead', { text: 'x', subject: 'theirs' }, OTHER);
     w.live(OTHER, false);
-    expect(w.code('developer-01', { text: 'y', subject: 'theirs' })).toMatch(/^Saved/);
+    expect(w.code('developer-01', { text: '', subject: 'theirs' })).toBe('Took back the candidate theirs.');
   });
 
   it('lets a lead delete the notes of a team with no live session, and none of a live one', () => {
@@ -164,16 +181,15 @@ describe('writing a note', () => {
     w.live(OTHER, false);
     writeFileSync(join(w.env.XDG_STATE_HOME!, 'rein', 'teams', `${OTHER}.json`), '{');
     expect(w.code('lead', { text: '', subject: `${OTHER}_developer-01` })).toBe('not_yours');
-    expect(w.code('lead', { text: 'y', subject: 'build' })).toBe('not_yours');
+    expect(w.code('lead', { text: '', subject: 'build' })).toBe('not_yours');
   });
 
   it('says whose note it replaced', () => {
     const w = world();
     write(join(w.folder, '.gitignore'), '*\n');
-    write(join(w.folder, 'by-hand.md'), 'no head');
-    expect(w.as('developer-01', { text: 'x', subject: 'by-hand' })).toContain('It replaced a note that no session wrote.');
-    expect(w.as('developer-01', { text: 'y', subject: 'by-hand' })).not.toContain('replaced');
-    expect(w.as('lead', { text: 'z', subject: 'by-hand' })).toContain(`It replaced a note that ${RUN}_developer-01 wrote on 2026-12-23.`);
+    write(join(w.folder, `${RUN}_developer-01.md`), 'no head');
+    expect(w.as('developer-01', { text: 'x' })).toContain('It replaced a note that no session wrote.');
+    expect(w.as('developer-01', { text: 'y' })).not.toContain('replaced');
   });
 
   it.each([
@@ -211,6 +227,14 @@ describe('writing a note', () => {
     expect(w.code('developer-01', { text: 'x' })).toBe('too_many');
     expect(w.code('lead', { text: 'x', subject: 'handoff' })).toMatch(/^Saved/);
     expect(w.code('developer-01', { text: 'x', subject: 'n0' })).toMatch(/^Saved/);
+  });
+
+  it('takes no more candidates than there may be notes, and lets each writer replace its own', () => {
+    const w = world();
+    w.as('developer-01', { text: 'x', subject: 'mine' });
+    for (let i = 1; i < MAX_NOTES; i++) write(join(w.folder, 'inbox', `n${i}.md`), noteText({ name: `n${i}`, description: 'd', modified: '' }, 't'));
+    expect(() => w.as('developer-01', { text: 'x', subject: 'one-more' })).toThrow('`rein memory review`');
+    expect(w.code('developer-01', { text: 'y', subject: 'mine' })).toMatch(/^Saved/);
   });
 
   it('refuses a key, naming its line and never showing it, and leaves none behind', () => {
@@ -253,9 +277,18 @@ describe('writing a note', () => {
     expect(tracked.code('developer-01', { text: 'x' })).toBe('unsafe_folder');
 
     const over = world();
-    mkdirSync(join(over.folder, 'build.md'), { recursive: true });
+    mkdirSync(join(over.folder, `${RUN}_developer-01.md`), { recursive: true });
     write(join(over.folder, '.gitignore'), '*\n');
+    expect(over.code('developer-01', { text: 'x' })).toBe('unsafe_folder');
+    write(join(over.folder, 'inbox'), 'a file');
     expect(over.code('developer-01', { text: 'x', subject: 'build' })).toBe('unsafe_folder');
+
+    const linked = world();
+    const away = tmpDir('rein-team-notes-inbox-');
+    write(join(linked.folder, '.gitignore'), '*\n');
+    symlinkSync(away, join(linked.folder, 'inbox'), 'junction');
+    expect(linked.code('developer-01', { text: 'x', subject: 'build' })).toBe('unsafe_folder');
+    expect(readdirSync(away)).toEqual([]);
   });
 
   it('writes in the private folder of a project that keeps its files outside', () => {
@@ -343,8 +376,8 @@ describe('writing a note as a single session (ADR 0024)', () => {
     w.session(A, 'Shop Architect-01');
     expect(w.by(A, { text: 'mine' })).toBe(`Saved ${join(w.folder, 'solo_shop-architect-01.md')}. The index has its line.`);
     w.by(A, { text: 'for all', subject: 'how-to-build' });
-    expect(w.files()).toEqual(['how-to-build.md', 'solo_shop-architect-01.md']);
-    expect(w.note('how-to-build')).toContain('author: solo_shop-architect-01');
+    expect(w.files()).toEqual(['solo_shop-architect-01.md']);
+    expect(w.note(join('inbox', 'how-to-build'))).toContain('author: solo_shop-architect-01');
     // Its own note may be another session's work under the same name: it is told.
     expect(w.by(A, { text: 'again' })).toContain('It replaced a note that solo_shop-architect-01 wrote on 2026-12-23.');
   });
@@ -407,15 +440,15 @@ describe('writing a note as a single session (ADR 0024)', () => {
     w.session(B, 'shop-developer-01');
     w.by(A, { text: 'a', subject: 'how-to-build' });
     w.by(A, { text: 'a' });
-    expect(w.by(B, { text: 'b', subject: 'how-to-build' })).toBe('not_yours');
+    expect(w.by(B, { text: '', subject: 'how-to-build' })).toBe('not_yours');
     expect(w.by(B, { text: '', subject: 'solo_shop-architect-01' })).toBe('not_yours');
     expect(w.by(B, { text: 'b', subject: 'solo_shop-architect-01' })).toBe('bad_subject');
     // A team's lead, too, and a member: until now it took `solo` for a team that was over.
     expect(w.code('lead', { text: '', subject: 'solo_shop-architect-01' })).toBe('not_yours');
-    expect(w.code('lead', { text: 'l', subject: 'how-to-build' })).toBe('not_yours');
+    expect(w.code('lead', { text: '', subject: 'how-to-build' })).toBe('not_yours');
     w.open.delete(A);
     expect(w.code('developer-01', { text: '', subject: 'solo_shop-architect-01' })).toBe('not_yours');
-    w.by(B, { text: 'b', subject: 'how-to-build' });
+    expect(w.by(B, { text: '', subject: 'how-to-build' })).toBe('Took back the candidate how-to-build.');
     expect(w.by(B, { text: '', subject: 'solo_shop-architect-01' })).toBe('Deleted solo_shop-architect-01.md.');
     w.session(A, 'shop-architect-02');
     w.by(A, { text: 'a' });
@@ -456,9 +489,8 @@ describe('where a note with a subject came from (ADR 0026)', () => {
     const request = { text: 'x', subject: 'build', source: 'the CI file', type: 'reference', paths: 'src, ci.yml\n', check_file: './ci.yml', check_text: 'node: 26' };
     expect(w.as('developer-01', { ...request, paths: undefined })).not.toContain('to check');
     w.as('developer-01', request);
-    expect(w.note('build')).toContain('  type: reference\n');
-    expect(w.note('build')).toContain('  source: "the CI file"\n  paths: ["src","ci.yml"]\n  check_file: "ci.yml"\n  check_text: "node: 26"\n');
-    expect(w.index()).toContain(`— what was learned (source: the CI file, by ${RUN}_developer-01)\n`);
+    expect(w.note(join('inbox', 'build'))).toContain('  type: reference\n');
+    expect(w.note(join('inbox', 'build'))).toContain('  source: "the CI file"\n  paths: ["src","ci.yml"]\n  check_file: "ci.yml"\n  check_text: "node: 26"\n');
     expect(w.as('developer-01', { ...request, check_text: 'node: 28' })).toContain(' It reads as to check already: its check does not find the text in ci.yml as committed.');
   });
 
@@ -484,6 +516,6 @@ describe('where a note with a subject came from (ADR 0026)', () => {
     expect(w.code('developer-01', { text: 'x', source: undefined, type: 'rumour' })).toMatch(/^Saved/);
     expect(w.code('lead', { text: 'x', subject: 'handoff', source: undefined })).toMatch(/^Saved/);
     w.as('lead', { text: 'x', subject: 'build' });
-    expect(w.code('lead', { text: '', subject: 'build', source: undefined })).toBe('Deleted build.md.');
+    expect(w.code('lead', { text: '', subject: 'build', source: undefined })).toBe('Took back the candidate build.');
   });
 });

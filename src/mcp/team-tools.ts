@@ -75,7 +75,7 @@ export const TEAM_TOOLS: readonly TeamTool[] = [
   {
     name: 'write_note',
     description:
-      "Write a note that later sessions of this project find, or delete one with an empty text. Without `subject` it is your own session's note, replaced whole: your task, what is done, what is missing, what you found, the next step. With `subject` it is a note on something others will need, and `source` says where you know it from; give `check_file` and `check_text` when a committed file shows it. `handoff` is the lead's. Never write a key or personal data.",
+      "Write a note that later sessions of this project find, or delete one with an empty text. Without `subject` it is your own session's note, replaced whole: your task, what is done, what is missing, what you found, the next step. With `subject` it is a candidate for a fact others will need: a review decides before any session loads it, so send a message to who needs it now. `source` says where you know it from; give `check_file` and `check_text` when a committed file shows it. `handoff` is the lead's. Never write a key or personal data.",
     input: taking(
       { description: written("The note's line in the index, at most 150 characters."), text: written('The note, in Markdown.') },
       {
