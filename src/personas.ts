@@ -490,7 +490,9 @@ export function personaList(
   const line = (name: string, langs: string, cells: readonly string[], warn: string, mark: string, description: string): string => {
     const table = columns.map((column, i) => `${cells[i]!.padEnd(column.width)}  `).join('');
     const cut = room >= 12 ? truncate(description, room) : '';
-    const text = `  ${name.padEnd(nameWidth)}  ${langs.padEnd(langsWidth)}  ${table}${warned ? `${warn.padEnd(1)}  ` : ''}${markWidth ? `${mark.padEnd(markWidth)}  ` : ''}${cut}`.trimEnd();
+    const warnCell = warned ? `${warn.padEnd(1)}  ` : '';
+    const markCell = markWidth ? `${mark.padEnd(markWidth)}  ` : '';
+    const text = `  ${name.padEnd(nameWidth)}  ${langs.padEnd(langsWidth)}  ${table}${warnCell}${markCell}${cut}`.trimEnd();
     return width === undefined ? text : truncate(text, width);
   };
   return [
@@ -559,7 +561,9 @@ export function renderPersona(body: string, context: PersonaContext): string {
       const langs = [...p.variants.values()].map((v) => `${v.lang}${sourceTag(v.source)}`).join(', ');
       const description = (p.variants.get('en') ?? [...p.variants.values()][0])?.description;
       const tuning = tuningLabel(personaTuning(p, context.lang ?? DEFAULT_LANG, context.tier));
-      return `- ${p.name}: ${langs}${tuning ? ` (${tuning})` : ''}${description ? ` — ${description}` : ''}`;
+      const runsOn = tuning ? ` (${tuning})` : '';
+      const about = description ? ` — ${description}` : '';
+      return `- ${p.name}: ${langs}${runsOn}${about}`;
     })
     .join('\n');
   return body
