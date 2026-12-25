@@ -13,6 +13,11 @@ refs: ["src/team/commands.ts", "src/team/resume.ts", "src/team/hub.ts", "src/per
 
 ## Context
 
+> **Amended (2026-12-25), by the user's decision of 2026-12-23:** `rein mcp` is for the user's agents to talk with rein
+> inside the team, members on opencode included. Outside the team it is for Claude Code only. Claude Desktop is no longer
+> the first client, and nothing waits for a test with it. A message from a session outside the team needs no
+> confirmation; starting, stopping and recruiting do. Where the text below speaks of Claude Desktop, it is the older plan.
+
 The user wants to consult and steer rein from another AI program. MCP (Model Context Protocol) is the
 standard for that: a *client* (Claude Desktop, Claude Code) calls *tools* of a *server*. This ADR adds the
 server, `rein mcp`.
