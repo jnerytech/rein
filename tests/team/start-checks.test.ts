@@ -1,0 +1,149 @@
+/** What stops a member from starting, the same for every command that starts one (ADR 0005, section 9.4). */
+import { mkdirSync, realpathSync, renameSync, statSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UsageError } from '../../src/args.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { removeMember } from '../../src/team/commands.js';
+import { teamFromPersonas } from '../../src/team/definition.js';
+import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { realGit } from '../../src/team/worktree.js';
+import { stubHome } from '../fakes/machine.js';
+import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { GIT_ENV, sh, write } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const NOW = new Date('2026-12-22T12:00:00Z');
+
+interface Fixture {
+  repo: string;
+  ports: FakePorts;
+  /** Takes away the disk that holds the runs' worktrees. */
+  unmount(): void;
+}
+
+/** A repository with real git, whose worktrees are on a disk of their own, as far as the ports say. */
+function fixture(): Fixture {
+  const base = realpathSync(tmpDir('rein-checks-'));
+  const repo = join(base, 'repo');
+  mkdirSync(repo);
+  sh(repo, 'init', '-q', '-b', 'main');
+  write(join(repo, 'a.txt'), 'a');
+  sh(repo, 'add', '.');
+  sh(repo, 'commit', '-q', '-m', 'a');
+  const env: NodeJS.ProcessEnv = { ...GIT_ENV, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), HOME: base };
+  const ports = fakePorts(NOW, env);
+  ports.git = realGit(env);
+  stubHome(base);
+  mkdirSync(join(base, '.claude'));
+  const disk = join(base, 'rein', 'repo', 'worktrees');
+  mkdirSync(disk, { recursive: true });
+  let mounted = true;
+  ports.deviceOf = (path) => statSync(path).dev + (mounted && (path === disk || path.startsWith(disk + sep)) ? 1 : 0);
+  return {
+    repo,
+    ports,
+    unmount() {
+      renameSync(disk, `${disk}.away`);
+      mkdirSync(disk);
+      mounted = false;
+    },
+  };
+}
+
+const theRun = (f: Fixture) => f.ports.runs.list()[0]!;
+
+/** A team with one developer, in a worktree of its own. */
+function started(): Fixture {
+  const f = fixture();
+  startTeam(teamFromPersonas(['developer']), 'team', catalog, { cwd: f.repo }, f.ports);
+  f.ports.host.starts.length = 0;
+  return f;
+}
+
+/** Each command that starts a member of a team that is there, with what it needs first. */
+const COMMANDS = {
+  add: (f: Fixture) => {
+    f.ports.host.sessions.clear();
+    removeMember(theRun(f), 'developer-01', () => undefined, {}, NOW, f.ports);
+    return () => void addMember(theRun(f), 'developer-01', {}, catalog, NOW, f.ports);
+  },
+  resume: (f: Fixture) => {
+    f.ports.host.sessions.clear();
+    return () => resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports);
+  },
+  refresh: (f: Fixture) => {
+    const member = theRun(f).members[0]!;
+    f.ports.claude.live.set(member.session, 'idle');
+    f.ports.claude.save(member.worktree!.cwd, member.session, 'conversation', NOW);
+    return () => refreshMembers(theRun(f), ['developer-01'], {}, catalog, f.ports);
+  },
+};
+
+const PROBLEMS: Record<string, { make: (f: Fixture) => void; says: RegExp }> = {
+  'no host': { make: (f) => void (f.ports.host.checkError = new UsageError('no host here')), says: /no host here/ },
+  'a folder Claude Code has not trusted': { make: (f) => void f.ports.claude.untrusted.add(f.repo), says: /has not trusted/ },
+  'a worktree whose disk is not there': { make: (f) => f.unmount(), says: /nothing is mounted at/ },
+  'a member on another program': {
+    make: (f) => void f.ports.runs.update(theRun(f).run, (run) => void (run.members[0]!.program = { name: 'opencode', session: 'ses_1' })),
+    says: /runs on another program than Claude Code/,
+  },
+};
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe.each(Object.keys(COMMANDS) as (keyof typeof COMMANDS)[])('%s', (command) => {
+  it.each(Object.keys(PROBLEMS))('refuses %s, and changes nothing', (problem) => {
+    const f = started();
+    const run = COMMANDS[command](f);
+    PROBLEMS[problem]!.make(f);
+    const before = theRun(f);
+    const sessions = [...f.ports.host.sessions.keys()];
+    expect(run).toThrow(PROBLEMS[problem]!.says);
+    expect(theRun(f)).toEqual(before);
+    expect(f.ports.host.starts).toEqual([]);
+    expect([...f.ports.host.sessions.keys()]).toEqual(sessions);
+  });
+});
+
+describe('a new team', () => {
+  // Its worktrees are new and no member of it runs on another program.
+  it.each(['no host', 'a folder Claude Code has not trusted'])('is refused for %s, and nothing is recorded', (problem) => {
+    const f = fixture();
+    PROBLEMS[problem]!.make(f);
+    expect(() => startTeam(teamFromPersonas(['developer']), 'team', catalog, { cwd: f.repo }, f.ports)).toThrow(PROBLEMS[problem]!.says);
+    expect(f.ports.runs.list()).toEqual([]);
+    expect(f.ports.host.starts).toEqual([]);
+  });
+
+  it('is not refused for worktrees whose disk is not there yet', () => {
+    const f = fixture();
+    f.unmount();
+    startTeam(teamFromPersonas(['developer']), 'team', catalog, { cwd: f.repo }, f.ports);
+    expect(f.ports.host.starts).toHaveLength(1);
+  });
+});
+
+describe('refresh', () => {
+  it('restarts the others when one member is on another program', () => {
+    const f = fixture();
+    startTeam(teamFromPersonas(['developer', 'debugger']), 'team', catalog, { cwd: f.repo }, f.ports);
+    const [first, second] = theRun(f).members;
+    f.ports.claude.live.set(second!.session, 'idle');
+    f.ports.claude.save(second!.worktree!.cwd, second!.session, 'conversation', NOW);
+    const stop = f.ports.host.stop.bind(f.ports.host);
+    f.ports.host.stop = (id) => {
+      f.ports.claude.live.delete(second!.session);
+      return stop(id);
+    };
+    f.ports.runs.update(theRun(f).run, (run) => void (run.members[0]!.program = { name: 'opencode', session: 'ses_1' }));
+    f.ports.host.starts.length = 0;
+    expect(() => refreshMembers(theRun(f), [first!.name, second!.name], {}, catalog, f.ports)).toThrow(/runs on another program/);
+    expect(f.ports.host.starts).toHaveLength(1);
+  });
+});
