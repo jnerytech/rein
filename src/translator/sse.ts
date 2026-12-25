@@ -27,6 +27,59 @@ export function writeEvent(event: { type: string }): string {
   return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
+/** What a `data:` line carries, without the one space after the colon; undefined for any other line, a comment too. */
+function dataOf(text: string): string | undefined {
+  const colon = text.indexOf(':');
+  if ((colon === -1 ? text : text.slice(0, colon)) !== 'data') return undefined;
+  const value = colon === -1 ? '' : text.slice(colon + 1);
+  return value.startsWith(' ') ? value.slice(1) : value;
+}
+
+/** The lines of a stream put together into events, within the limits of a line and of an event. */
+class Events {
+  private data: string[] = [];
+  private bytes = 0;
+  private readonly maxLine: number;
+  private readonly maxEvent: number;
+
+  constructor(options: SseOptions) {
+    this.maxLine = options.maxLineBytes;
+    this.maxEvent = options.maxEventBytes ?? options.maxLineBytes;
+  }
+
+  /** Throws when `text`, a line or the start of one, is over the limit of a line. */
+  check(text: string): void {
+    if (text.length > this.maxLine || (text.length * 3 > this.maxLine && encoder.encode(text).length > this.maxLine)) throw new TranslatorLimit('line');
+  }
+
+  /** The data of the events that these complete lines end. */
+  *read(lines: string[]): Generator<string> {
+    for (const text of lines) {
+      this.check(text);
+      if (text === '') yield* this.end();
+      else this.add(text);
+    }
+  }
+
+  /** The event being read, if it has data, as the next one starts. */
+  *end(): Generator<string> {
+    if (this.data.length === 0) return;
+    const joined = this.data.join('\n');
+    this.data = [];
+    this.bytes = 0;
+    yield joined;
+  }
+
+  private add(text: string): void {
+    const piece = dataOf(text);
+    if (piece === undefined) return;
+    // An empty line still takes a place in the list and a newline in the join: it counts one.
+    this.bytes += encoder.encode(piece).length + 1;
+    if (this.bytes > this.maxEvent) throw new TranslatorLimit('line');
+    this.data.push(piece);
+  }
+}
+
 /**
  * The `data` of each event of `source`, joined with a newline when an event has more than one `data:` line.
  * `event:`, `id:`, `retry:` and comment lines are not read. A line over `maxLineBytes` throws `TranslatorLimit`;
@@ -36,50 +89,18 @@ export function writeEvent(event: { type: string }): string {
  */
 export async function* readSse(source: AsyncIterable<Uint8Array | string>, options: SseOptions): AsyncGenerator<string> {
   const decoder = new TextDecoder();
+  const events = new Events(options);
   let pending = '';
-  let data: string[] = [];
-  let dataBytes = 0;
-  const maxEvent = options.maxEventBytes ?? options.maxLineBytes;
-  const overLimit = (text: string): boolean => text.length > options.maxLineBytes || (text.length * 3 > options.maxLineBytes && encoder.encode(text).length > options.maxLineBytes);
-  /** Reads one complete line; returns the event's data when the line ends it. */
-  const line = (text: string): string | undefined => {
-    if (text === '') {
-      if (data.length === 0) return undefined;
-      const joined = data.join('\n');
-      data = [];
-      dataBytes = 0;
-      return joined;
-    }
-    if (text.startsWith(':')) return undefined;
-    const colon = text.indexOf(':');
-    const field = colon === -1 ? text : text.slice(0, colon);
-    if (field !== 'data') return undefined;
-    const value = colon === -1 ? '' : text.slice(colon + 1);
-    const piece = value.startsWith(' ') ? value.slice(1) : value;
-    // An empty line still takes a place in the list and a newline in the join: it counts one.
-    dataBytes += encoder.encode(piece).length + 1;
-    if (dataBytes > maxEvent) throw new TranslatorLimit('line');
-    data.push(piece);
-    return undefined;
-  };
   for await (const chunk of source) {
     pending += typeof chunk === 'string' ? chunk : decoder.decode(chunk, { stream: true });
     // A lone carriage return at the end may be the first half of a CRLF: it waits for the next chunk.
     const held = pending.endsWith('\r') ? '\r' : '';
     const lines = pending.slice(0, pending.length - held.length).split(/\r\n|\n|\r/);
     pending = (lines.pop() ?? '') + held;
-    for (const text of lines) {
-      if (overLimit(text)) throw new TranslatorLimit('line');
-      const event = line(text);
-      if (event !== undefined) yield event;
-    }
-    if (overLimit(pending)) throw new TranslatorLimit('line');
+    yield* events.read(lines);
+    events.check(pending);
   }
   pending += decoder.decode();
-  for (const text of pending.split(/\r\n|\n|\r/)) {
-    if (overLimit(text)) throw new TranslatorLimit('line');
-    const event = line(text);
-    if (event !== undefined) yield event;
-  }
-  if (data.length > 0) yield data.join('\n');
+  yield* events.read(pending.split(/\r\n|\n|\r/));
+  yield* events.end();
 }
