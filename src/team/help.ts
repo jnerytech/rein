@@ -8,7 +8,9 @@ const ADVANCED = `Advanced:
                          with add: of a new member, else the team's. A brought-back member keeps its own,
                          and --profile with it is refused
   --profiles a=p,b=q     A profile for a persona (a=p) or for one member (b=q); a member's wins over its persona's
-  --no-env               Ignore the REIN_* profile files: every session uses your own account`;
+  --no-env               Ignore the REIN_* profile files: every session uses your own account
+
+  REIN_LEAD_TMUX=off     Environment variable: the lead runs in the terminal itself, not in tmux`;
 
 /** Help for `rein team`, also embedded in the lead's manual, which only says where to read the advanced part. */
 export function teamHelpText(advanced = true): string {
@@ -102,7 +104,9 @@ Options for a dynamic team (only with --dynamic):
                          Auto-compact window for recruits (default: the team's --autocompact)
 
 The current terminal becomes the lead; members run in detached tmux sessions named
-rein-<run>-<member>. A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
+rein-<run>-<member>. Started outside tmux, the lead runs in the session rein-<run>-lead-01: Ctrl+B then D, or closing
+the terminal, leaves it running, and rein team attach lead comes back to it.
+A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
 like imgx-review-01-architect-01 and imgx-review-01-lead-01; they talk through Claude
 Code's SendMessage tool using these names.
 Without --run, add/attach/remove/status/stop act on the team of the session they run in
@@ -131,7 +135,7 @@ rein team add within the limits above, after you approve the first team, and ann
 resume brings a team back after its terminal closed or the machine restarted: members that are
 down start again in tmux resuming their own conversation (or as new sessions if they never saved
 one), members still up are left alone, and the lead reopens here with its conversation, the
-team prompt and REIN_TEAM_RUN (outside a terminal it only revives members and says how to open the
+team prompt and REIN_TEAM_RUN, or, one that still runs in tmux, as it is (outside a terminal it only revives members and says how to open the
 lead). Without <run> it acts on the session's own team ($REIN_TEAM_RUN), else this folder's
 team that has something down; a stopped team is resumed only when named with <run> or --run.
 A team that starts in a project with no context asks once, in a terminal, to set the context up first.

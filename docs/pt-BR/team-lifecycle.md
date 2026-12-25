@@ -260,8 +260,8 @@ Conversas, notas, board, configurações e o que não estava em commit ficam na 
 
 ## Retomar uma equipe
 
-Se o terminal da líder fecha ou a máquina reinicia, traga a equipe de volta a partir da pasta do
-projeto:
+Se a máquina reinicia, ou fecha o terminal de uma líder que não [roda no tmux](teams.md#onde-a-líder-roda), traga a
+equipe de volta a partir da pasta do projeto:
 
 ```sh
 rein team resume                  # a equipe desta pasta que tem algo parado
@@ -277,7 +277,7 @@ O que volta:
 
 | Sessão | O que o `resume` faz |
 | --- | --- |
-| Líder | Reabre neste terminal, na pasta da equipe, retomando a conversa dela. O prompt de equipe dela é gerado de novo a partir dos membros atuais (inclusive os adicionados com `rein team add`), com uma nota dizendo quando ela foi retomada (UTC) e quais membros foram reiniciados, para que ela confira o trabalho deles. O `REIN_TEAM_RUN` é definido de novo. |
+| Líder | Uma que ainda roda no tmux é aberta neste terminal como está. Senão, ela inicia de novo na pasta da equipe, retomando a conversa dela, [no tmux ou neste terminal](teams.md#onde-a-líder-roda). O prompt de equipe dela é gerado de novo a partir dos membros atuais (inclusive os adicionados com `rein team add`), com uma nota dizendo quando ela foi retomada (UTC) e quais membros foram reiniciados, para que ela confira o trabalho deles. O `REIN_TEAM_RUN` é definido de novo. |
 | Membro parado | Inicia de novo no tmux, retomando a conversa dele, sem primeira mensagem: ele espera a líder. Um membro cujo painel saiu é reiniciado do mesmo jeito. |
 | Membro ainda ativo (ou iniciando) | Fica como está, para que dois processos nunca dividam uma sessão. |
 | Sessão que nunca salvou uma conversa | Inicia como uma sessão nova com o mesmo nome; um membro se apresenta à líder, como no início. |
@@ -329,6 +329,7 @@ Do contrário, ele traz de volta os membros parados, nomeia-os (`resumed: x, y �
 fresh: z`, ou `no member needed reviving`) e deixa a líder em paz:
 
 - Se a líder está aberta em outro terminal, o `resume` avisa.
+- Uma líder que roda no tmux nunca é iniciada duas vezes. Fora de um terminal, o `resume` imprime `rein team attach lead --run <run>`.
 - Fora de um terminal (por exemplo, no Bash de um membro), ele imprime `Open it in a terminal with: rein
   team resume <run>`.
 

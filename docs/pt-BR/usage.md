@@ -390,6 +390,12 @@ como `.` ou `bin` não é consultada. `REIN_CLAUDE_BIN` aceita um nome, procurad
 
 Você não precisa desta parte para usar uma equipe.
 
+### A líder no seu terminal
+
+Uma equipe iniciada fora do tmux tem a líder [numa sessão tmux](teams.md#onde-a-líder-roda). `REIN_LEAD_TMUX=off` a
+inicia e retoma no próprio terminal, onde fechar o terminal a encerra. O rein ainda se conecta a uma líder que já roda
+no tmux.
+
 ### O rein em outro programa de IA
 
 O [`rein mcp`](mcp.md) dá a outro programa de IA as suas equipes e personas. É o outro programa que o inicia:

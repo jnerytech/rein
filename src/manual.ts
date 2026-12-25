@@ -32,6 +32,7 @@ export function reinManual(cwd: string = process.cwd()): string {
     "- rein team prune deletes a run's record, folder and lock there, and closes its tmux sessions whose program has exited; Claude Code's conversations are never deleted. Without a terminal (your Bash tool has none) it needs the runs named and `--yes`, and a running run is refused.",
     '- Session names: <folder>-<persona>-NN for single sessions; <run>-<member> and <run>-lead-01 in a team. These names are the addresses for SendMessage and appear in /resume.',
     '- Members run in the session host (tmux), in detached sessions named rein-<run>-<member>; `tmux attach -t <that name>` opens one, Ctrl+B then D detaches.',
+    '- The lead of a team started outside tmux runs in the tmux session rein-<run>-lead-01, which the user opens with `rein team attach lead`; Ctrl+B then D, or closing the terminal, leaves it running.',
     '- New personas: `rein --persona-creator` interviews the user and writes the file.',
   ].join('\n');
 }

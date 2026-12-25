@@ -54,7 +54,8 @@ O pacote tem escopo, mas o comando é só `rein`.
 2. Ou pule o menu: `rein --developer` inicia uma sessão de developer, e `rein --list` lista todas as personas.
 3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
    `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
-   plano. `rein team status` mostra todos eles.
+   plano. `rein team status` mostra todos eles. Um terminal fechado deixa a líder rodando: `rein team attach lead`
+   volta para ela.
 4. Qualquer outra coisa que você digitar vai para o `claude` sem mudança: `rein --debugger --model opus "why does the build fail?"`.
 
 ## Personas

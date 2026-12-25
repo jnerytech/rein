@@ -5,6 +5,7 @@
 **Nesta página**
 
 - [O menu da equipe](#o-menu-da-equipe)
+- [Onde a líder roda](#onde-a-líder-roda)
 - [Nomes, várias equipes e a trava](#nomes-várias-equipes-e-a-trava)
 - [A líder só coordena](#a-líder-só-coordena)
 - [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)
@@ -28,6 +29,7 @@ rein team --dynamic                        # a líder recruta membros conforme o
 rein team feature                          # inicia a equipe salva "feature"
 rein team add debugger                     # mais um membro em segundo plano
 rein team attach reviewer                  # abre um membro aqui (para sair: Ctrl+B e depois D)
+rein team attach lead                      # volta para a líder
 rein team status                           # membros, nomes de sessão, modelo·effort, ocioso/ocupado, comandos de attach
 rein team remove debugger                  # para um membro e o tira da equipe (--discard descarta também o trabalho não integrado)
 rein team add debugger                     # ...e depois o traz de volta com a conversa dele
@@ -103,6 +105,49 @@ uma vez se deve salvá-las no arquivo da equipe.
 
 [Esc](usage.md#modo-interativo) volta ao passo anterior; no primeiro passo do `rein team` aberto pelo
 `rein`, volta a **Começar**.
+
+## Onde a líder roda
+
+Iniciada de um terminal fora do tmux, a líder roda numa sessão tmux própria, `rein-<run>-lead-01`, e o seu terminal
+fica conectado a ela. Parece um comando só: a líder na tela, e `/exit` de volta ao shell. Um terminal fechado ou uma
+conexão SSH que caiu não a encerra.
+
+- **Deixar rodando:** pressione `Ctrl+B` e depois `D` (o seu prefixo do tmux, se você o mudou), ou feche o terminal. O
+  rein diz que a líder continua, e como voltar e como parar.
+- **Voltar:** `rein team attach lead`, ou `rein team resume`, que também reinicia os membros parados. Não é preciso
+  definir `CLAUDE_CONFIG_DIR` de novo: o rein usa a pasta que a run gravou.
+- **Dois terminais** na mesma líder mostram a mesma tela, e os dois podem digitar.
+- **Encerrar:** `/exit` na líder, ou `rein team stop <run>`, que encerra a equipe inteira. Rodado de uma sessão da
+  equipe, o `stop` deixa a líder ativa, para que ela possa relatar, e diz como encerrá-la. Uma líder que falha deixa as
+  últimas linhas no seu terminal.
+
+A líder roda no próprio terminal, e não no tmux, nestes casos:
+
+| Caso | Por quê |
+| --- | --- |
+| Você inicia a equipe num painel do tmux | Esse painel já sobrevive, e nada é aninhado |
+| Sem terminal (um script), ou sem um tmux que funcione | Não há o que conectar. Só uma equipe dinâmica sem membro inicial começa sem tmux |
+| Windows nativo | Não há tmux |
+| A conta é de um provedor de nuvem (Bedrock e parecidos) | As credenciais são do seu terminal, e no tmux a líder pegaria as de quem abriu o servidor do tmux. O rein avisa |
+| [`REIN_LEAD_TMUX=off`](usage.md#a-líder-no-seu-terminal) | Você pediu |
+
+**Na sessão tmux da líder:**
+
+- **Rolar e copiar.** A roda do mouse rola o histórico da sessão. Arrastar seleciona e copia pelo tmux; para a seleção
+  do próprio terminal, segure `Shift` enquanto arrasta (`Option` em alguns Macs).
+- **`Ctrl+B` duas vezes.** O Claude Code usa `Ctrl+B` para mandar um comando para o segundo plano: no tmux, pressione
+  duas vezes.
+- **Variáveis que você exportou.** A líder não as vê, só as que o rein repassa (veja
+  [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)), como acontece com os membros. Ponha o que
+  ela precisa no `env` do `settings.json` da sua pasta do Claude Code. O que ela vê é o ambiente do servidor do tmux,
+  então um comando como `aws` pode rodar com o login de quem abriu esse servidor.
+- **A sua configuração do tmux** fica como está. Para o mesmo comportamento, acrescente `set -g mouse on` e
+  `set -s extended-keys on` (a segunda faz `Shift+Enter` pular de linha).
+
+**Quem pode digitar nela.** Qualquer programa do seu usuário, o shell de um membro inclusive, pode ler a tela da líder
+e digitar nela, e o que ele digita parece seu. É mais fraco que um terminal comum, e o tmux não muda isso. Os membros
+recebem uma regra que recusa comandos do tmux que citam a sessão da líder: ela evita um engano, não um agente disposto
+a contorná-la. Onde isso importa, use `REIN_LEAD_TMUX=off`.
 
 ## Nomes, várias equipes e a trava
 
@@ -249,8 +294,9 @@ outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa co
 [Remote Control](usage.md#remote-control): acompanhe a equipe por ele, pelo claude.ai ou pelo app do Claude, e
 chegue ao terminal de um membro com `rein team attach`. O rein passa `REIN_AUTOCOMPACT` e
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (com `REIN_LANG`, `REIN_CLAUDE_BIN`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` e
-`PATH`) às sessões tmux dos membros, para que eles vejam as mesmas configurações do terminal de onde você inicia a
-equipe. Uma variável que não está definida ali chega ao membro sem definição, não com o valor que o servidor tmux
+`PATH`) às sessões tmux dos membros e da líder, para que vejam as mesmas configurações do terminal de onde você inicia
+a equipe. A sessão da líder recebe também a conexão do editor (`CLAUDE_CODE_SSE_PORT` e `ENABLE_IDE_INTEGRATION`) e,
+num terminal que diz `COLORTERM=truecolor`, as cores completas dele. Uma variável que não está definida ali chega ao membro sem definição, não com o valor que o servidor tmux
 guarda. A conta é a exceção: nenhum endereço, chave ou pasta do Claude Code viaja no comando do tmux. Cada membro lê a
 pasta que a run gravou e tira toda variável de conta do próprio processo: veja [A conta de uma equipe](usage.md#a-conta-de-uma-equipe).
 O rein não passa nenhuma outra variável; qualquer outra coisa que um membro veja vem do próprio ambiente do servidor tmux.
@@ -354,13 +400,16 @@ tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 # make ~/code/rein/.rein/runs/rein-team-01
 # make ~/code/rein/.rein/specs
 # write ~/code/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
-# lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_HUB_TEAMS_DIR=~/.local/state/rein/teams REIN_HUB_CLAUDE_DIR=~/.claude claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead settings> --plugin-dir …/mods/rein-hub
+# lead: tmux session rein-rein-team-01-lead-01
+(cd ~/code/rein && tmux new-session -d -s rein-rein-team-01-lead-01 -x 200 -y 50 -e 'PATH=…' … node …/dist/cli.js team lead-session rein-team-01 --first …)
+#   which runs: claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead settings> --plugin-dir …/mods/rein-hub
+# then, in this terminal:
+tmux attach -t rein-rein-team-01-lead-01
 ```
 
 Fora de um repositório git (ou com `--no-worktrees`), as linhas `git` não aparecem,
-e o `cd` vai para a sua pasta. Coladas num shell, as linhas deixam você na pasta em que estava, e o comando
-da líder, o último, roda ali; um membro cuja pasta não existe não ganha sessão. No Windows nativo as linhas são para o
+e o `cd` vai para a sua pasta. Coladas num shell, as linhas deixam você na pasta em que estava, e uma líder que
+roda no terminal roda ali; um membro cuja pasta não existe não ganha sessão. No Windows nativo as linhas são para o
 PowerShell: veja [os comandos impressos](usage.md#opções).
 
 **Idioma.** Os prompts de uma equipe (as personas, o preâmbulo dos membros, o prompt de equipe da líder e a primeira mensagem
@@ -380,7 +429,7 @@ então editar o frontmatter de uma persona não muda uma equipe em execução:
 ```text
 Team imgx-review-01 in /home/me/imgx
   tier medium
-  lead          imgx-review-01-lead-01         opus·medium  idle
+  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead --run imgx-review-01
   developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
   reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
 ```
@@ -617,8 +666,9 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
   Num repositório git, o que conta é a raiz do repositório (as worktrees e as subpastas a seguem; uma
   pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode
   `claude` nessa raiz uma vez e aceite o pedido.
-- Sair da líder não para os membros (o trabalho deles pode estar pela metade); o rein mostra o
+- Encerrar a líder não para os membros (o trabalho deles pode estar pela metade); o rein mostra o
   comando `rein team stop`. Para reabrir a líder depois, use [`rein team resume`](team-lifecycle.md#retomar-uma-equipe).
+  Deixar uma líder que roda no tmux não encerra nada: veja [Onde a líder roda](#onde-a-líder-roda).
 - Com as [worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees) desligadas (`--no-worktrees`, ou fora do git), os membros dividem uma
   só árvore de trabalho, então a líder mantém dois membros longe dos mesmos arquivos.
 - `rein team add` se recusa a adicionar um membro cujo nome de sessão tmux (`rein-<run>-<member>`) já está ocupado por

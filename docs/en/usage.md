@@ -390,6 +390,12 @@ written as `.` or `bin` is not looked in. `REIN_CLAUDE_BIN` takes a name to look
 
 You do not need this part to use a team.
 
+### The lead in your terminal
+
+A team started outside tmux has its lead [in a tmux session](teams.md#where-the-lead-runs). `REIN_LEAD_TMUX=off` starts
+and resumes it in the terminal itself, where closing the terminal ends it. A lead that already runs in tmux is still
+attached to.
+
 ### rein from another AI program
 
 [`rein mcp`](mcp.md) gives another AI program your teams and personas. The other program starts it:

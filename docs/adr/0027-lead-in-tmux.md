@@ -2,7 +2,7 @@
 id: "0027"
 title: "The lead of a team opens in tmux, so a closed terminal does not end it"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-25
 related: ["0002", "0005", "0012", "0013", "0018", "0019", "0021", "0025", "0026"]
 supersedes: []

@@ -261,8 +261,8 @@ Conversations, notes, board, settings and what was in no commit stay on the firs
 
 ## Resuming a team
 
-If the lead's terminal closes or the machine restarts, bring the team back from the project
-folder:
+If the machine restarts, or the terminal of a lead that does not [run in tmux](teams.md#where-the-lead-runs) closes,
+bring the team back from the project folder:
 
 ```sh
 rein team resume                  # this folder's team that has something down
@@ -278,7 +278,7 @@ What comes back:
 
 | Session | What `resume` does |
 | --- | --- |
-| Lead | Reopens in this terminal, in the team's folder, resuming its own conversation. Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
+| Lead | One that still runs in tmux is opened in this terminal as it is. Else it starts again in the team's folder, resuming its own conversation, [in tmux or in this terminal](teams.md#where-the-lead-runs). Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
 | Member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the lead. A member whose pane exited is restarted the same way. |
 | Member still up (or starting) | Left alone, so two processes never share one session. |
 | Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
@@ -329,6 +329,7 @@ already. Otherwise it brings back the members that are down, names them (`resume
 fresh: z`, or `no member needed reviving`) and leaves the lead alone:
 
 - If the lead is open in another terminal, `resume` says so.
+- A lead that runs in tmux is never started twice. Outside a terminal, `resume` prints `rein team attach lead --run <run>`.
 - Outside a terminal (for example, from a member's Bash), it prints `Open it in a terminal with: rein
   team resume <run>`.
 

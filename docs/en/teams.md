@@ -5,6 +5,7 @@
 **On this page**
 
 - [The team menu](#the-team-menu)
+- [Where the lead runs](#where-the-lead-runs)
 - [Names, several teams and the lock](#names-several-teams-and-the-lock)
 - [The lead only coordinates](#the-lead-only-coordinates)
 - [How the sessions talk and run](#how-the-sessions-talk-and-run)
@@ -28,6 +29,7 @@ rein team --dynamic                        # the lead recruits members as the wo
 rein team feature                          # start the saved team "feature"
 rein team add debugger                     # one more member in the background
 rein team attach reviewer                  # open a member here (detach: Ctrl+B then D)
+rein team attach lead                      # come back to the lead
 rein team status                           # members, session names, model·effort, idle/busy, attach commands
 rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
 rein team add debugger                     # ...and later bring it back with its conversation
@@ -103,6 +105,48 @@ once whether to save them in the team's file.
 
 [Esc](usage.md#interactive-mode) returns to the previous step; from the first step of `rein team` opened through
 `rein`, it returns to **Start**.
+
+## Where the lead runs
+
+Started from a terminal outside tmux, the lead runs in a tmux session of its own, `rein-<run>-lead-01`, and your
+terminal is attached to it. It looks as one command: the lead on the screen, and `/exit` back to your shell. A closed
+terminal or a dropped SSH connection does not end it.
+
+- **Leave it running:** press `Ctrl+B` then `D` (your tmux prefix, if you changed it), or close the terminal. rein says
+  that the lead goes on, and how to come back and how to stop.
+- **Come back:** `rein team attach lead`, or `rein team resume`, which also restarts the members that are down. You do
+  not need to set `CLAUDE_CONFIG_DIR` again: rein uses the folder the run recorded.
+- **Two terminals** on the same lead show the same screen, and both can type.
+- **End it:** `/exit` in the lead, or `rein team stop <run>`, which ends the whole team. Run from a session of the
+  team, `stop` leaves the lead up, so that it can report, and says how to end it. A lead that fails leaves its last
+  lines in your terminal.
+
+The lead runs in your terminal itself, not in tmux, in these cases:
+
+| Case | Why |
+| --- | --- |
+| You start the team in a tmux pane | That pane survives already, and nothing is nested |
+| No terminal (a script), or no working tmux | There is nothing to attach. Only a dynamic team with no starting member starts without tmux |
+| Native Windows | There is no tmux |
+| The account is a cloud provider's (Bedrock and the like) | Its credentials are your terminal's, and in tmux the lead would get those of whoever started the tmux server. rein says so |
+| [`REIN_LEAD_TMUX=off`](usage.md#the-lead-in-your-terminal) | You asked for it |
+
+**In the lead's tmux session:**
+
+- **Scrolling and copying.** The mouse wheel scrolls the session's history. Dragging selects and copies through tmux;
+  for your terminal's own selection, hold `Shift` while you drag (`Option` on some Macs).
+- **`Ctrl+B` twice.** Claude Code uses `Ctrl+B` to send a command to the background: in tmux, press it twice.
+- **Variables you exported.** The lead does not see them, only the ones rein forwards (see
+  [How the sessions talk and run](#how-the-sessions-talk-and-run)), as with members. Put what it needs in the `env` of
+  the `settings.json` of your Claude Code folder. What it does see is the tmux server's environment, so a command such
+  as `aws` can run with the login of whoever started that server.
+- **Your own tmux configuration** stays as it is. For the same behaviour, add `set -g mouse on` and
+  `set -s extended-keys on` (the second lets `Shift+Enter` make a new line).
+
+**Who can type in it.** Any program of your user, a member's shell included, can read the lead's screen and type in it,
+and what it types looks like yours. That is weaker than a plain terminal, and tmux cannot change it. Members get a rule
+that refuses tmux commands naming the lead's session: it stops a mistake, not an agent that sets out to get around it.
+Where that matters, set `REIN_LEAD_TMUX=off`.
 
 ## Names, several teams and the lock
 
@@ -248,7 +292,9 @@ other [windows](#compaction-window-per-session)). Only the lead starts with
 [Remote Control](usage.md#remote-control): follow the team from claude.ai or the Claude app through it, and
 reach a member's terminal with `rein team attach`. rein passes `REIN_AUTOCOMPACT` and
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (with `REIN_LANG`, `REIN_CLAUDE_BIN`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and
-`PATH`) to the members' tmux sessions, so they see the same settings as the terminal you start the team from. A
+`PATH`) to the tmux sessions of the members and of the lead, so they see the same settings as the terminal you start
+the team from. The lead's session also gets the editor's connection (`CLAUDE_CODE_SSE_PORT` and
+`ENABLE_IDE_INTEGRATION`) and, on a terminal that says `COLORTERM=truecolor`, its full colours. A
 variable that is not set there reaches the member unset, not with the value the tmux server holds. The account is the
 exception: no address, key or Claude Code folder travels in the tmux command. Every member reads the folder the run
 recorded, and takes every account variable out of its own process: see [A team's account](usage.md#a-teams-account).
@@ -329,7 +375,8 @@ records nothing. The one file it may write is `.rein/.gitignore`, so that the
 give it a [worktree](worktrees.md#where-members-work-git-worktrees); then the `tmux new-session` command with the variables it passes, run in a
 subshell that first `cd`s to the folder the session starts in (the worktree, or your folder without one), the
 `tmux set-option` that keeps an exited pane visible, and a `#   which runs:` line with the member's
-`claude` command; then the lead's command, with its settings. Lines starting with `#` describe what rein would record.
+`claude` command; then the lead's: the tmux command of its session, what runs in it, and the attach (a lead that
+runs in the terminal shows its `claude` command). Lines starting with `#` describe what rein would record.
 The `-e` variables are the ones rein forwards, empty when not set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
 `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`. No account variable is
 among them (see "Session defaults" above and [A team's account](usage.md#a-teams-account)), so an address, an API key or a
@@ -351,13 +398,16 @@ tmux set-option -t =rein-rein-team-01-developer-01: remain-on-exit on
 # make ~/code/rein/.rein/runs/rein-team-01
 # make ~/code/rein/.rein/specs
 # write ~/code/rein/.rein/runs/rein-team-01/board.md, the task board, from …/templates/en/board.md
-# lead, in this terminal:
-REIN_TEAM_RUN=rein-team-01 REIN_HUB_TEAMS_DIR=~/.local/state/rein/teams REIN_HUB_CLAUDE_DIR=~/.claude claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead settings> --plugin-dir …/mods/rein-hub
+# lead: tmux session rein-rein-team-01-lead-01
+(cd ~/code/rein && tmux new-session -d -s rein-rein-team-01-lead-01 -x 200 -y 50 -e 'PATH=…' … node …/dist/cli.js team lead-session rein-team-01 --first …)
+#   which runs: claude --remote-control --dangerously-skip-permissions --append-system-prompt-file <lead persona + team> --model opus --effort medium --autocompact 400000 --name rein-team-01-lead-01 --mcp-config '{"mcpServers":{"rein-team-…":…}}' --settings <lead settings> --plugin-dir …/mods/rein-hub
+# then, in this terminal:
+tmux attach -t rein-rein-team-01-lead-01
 ```
 
 Outside a git repository (or with `--no-worktrees`) the `git` lines are not there,
-and the `cd` goes to your folder. Pasted in a shell, the lines leave you in the folder you were in, so the lead's
-command, last, runs there; a member whose folder is missing gets no session. On native Windows the lines are for
+and the `cd` goes to your folder. Pasted in a shell, the lines leave you in the folder you were in, so a lead that
+runs in the terminal runs there; a member whose folder is missing gets no session. On native Windows the lines are for
 PowerShell instead: see [the printed commands](usage.md#options).
 
 **Language.** The prompts of a team (the personas, the members' preamble, the lead's team prompt and the first message
@@ -377,7 +427,7 @@ so editing a persona's frontmatter does not change a running team:
 ```text
 Team imgx-review-01 in /home/me/imgx
   tier medium
-  lead          imgx-review-01-lead-01         opus·medium  idle
+  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead --run imgx-review-01
   developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
   reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
 ```
@@ -611,8 +661,9 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
   In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
   trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run
   `claude` at that root once and accept the prompt.
-- Leaving the lead does not stop the members (their work may be half done); rein prints the
+- Ending the lead does not stop the members (their work may be half done); rein prints the
   `rein team stop` command. To reopen the lead later, use [`rein team resume`](team-lifecycle.md#resuming-a-team).
+  Leaving a lead that runs in tmux ends nothing: see [Where the lead runs](#where-the-lead-runs).
 - With [worktrees](worktrees.md#where-members-work-git-worktrees) off (`--no-worktrees`, or outside git), members share one
   working tree, so the lead keeps two members off the same files.
 - `rein team add` refuses a member whose tmux session name (`rein-<run>-<member>`) is already taken by
