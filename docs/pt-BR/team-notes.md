@@ -261,6 +261,13 @@ numa máquina sem Node aparece um erro de hook e a sessão segue.
 **Numa subpasta** do projeto, um `claude` aberto sem o rein não carrega o índice: ali o Claude Code não lê as
 configurações da raiz do projeto. Abra-o na raiz do projeto.
 
+**O script é conferido a cada início.** Quando `.claude/hooks/rein-memory.mjs` não é uma versão que o rein escreveu,
+como depois de um pull que o mudou, o rein diz o nome dele antes de abrir uma sessão com persona ou uma equipe, e
+pergunta no seu terminal se deve continuar. `y` continua, e o rein não pergunta de novo sobre aquele texto nesta máquina;
+qualquer outra resposta não inicia nada. Onde ninguém pode responder, uma linha avisa e a sessão abre. Uma versão nova
+do próprio rein não pergunta nada. Quem pode fazer push no repositório pode mudar o script, como qualquer hook de um
+projeto, então revise `.claude/` e `.rein/memory/` nos pull requests, com `CODEOWNERS`, por exemplo.
+
 **O que é seu fica.** O rein só escreve um arquivo que não existe, ou que é uma versão que o próprio rein escreveu. Um
 arquivo seu com o mesmo nome, um link, um `settings.local.json` rastreado pelo git ou um arquivo de configurações que
 não é um JSON válido fica como está, e uma linha diz qual é. Num arquivo de configurações o rein acrescenta a entrada

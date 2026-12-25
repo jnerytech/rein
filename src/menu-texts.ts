@@ -163,6 +163,12 @@ const en = {
       why: { changed: 'not a version rein wrote', link: 'a link', unreadable: 'rein cannot read it', tracked: 'git tracks it', failed: 'rein could not write it' },
       failed: (problem: string) => `could not install its memory in this repository: ${problem}. The start goes on.`,
     },
+    /** A script of the repository that this machine does not know (ADR 0026, section 5). */
+    script: {
+      unknown: (path: string) => `${path} is not a script rein wrote, and it runs at each start of a session here.`,
+      question: (path: string) => `rein: ${path} is not a script rein wrote, and it runs at each start of a session here. Read it first. Go on? y goes on, and rein does not ask about this text again; n or Enter starts nothing.`,
+      stopped: 'Nothing was started. Read the script and see who changed it, then start again.',
+    },
   },
   /** What `rein project store` and the settings screen say; one line each, `rein: ` first where the CLI shows it. */
   storage: {
@@ -1357,6 +1363,11 @@ const ptBR: MenuTexts = {
       left: (files: string) => `deixou estes como estavam, então a memória dele neste repositório não está completa: ${files}. Quando estiverem certos, rode \`rein memory install\`.`,
       why: { changed: 'não é uma versão que o rein escreveu', link: 'é um link', unreadable: 'o rein não consegue ler', tracked: 'o git o rastreia', failed: 'o rein não conseguiu escrever' },
       failed: (problem: string) => `não conseguiu instalar a memória dele neste repositório: ${problem}. O início continua.`,
+    },
+    script: {
+      unknown: (path: string) => `${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui.`,
+      question: (path: string) => `rein: ${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui. Leia antes. Continuar? y continua, e o rein não pergunta de novo sobre este texto; n ou Enter não inicia nada.`,
+      stopped: 'Nada foi iniciado. Leia o script e veja quem o mudou, e então inicie de novo.',
     },
   },
   storage: {

@@ -15,7 +15,7 @@ import { takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
-import { installMemory } from './install.js';
+import { installMemory, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, listPreferences, preferencesDir } from './preferences.js';
 
@@ -107,6 +107,22 @@ function moveOldSubjects(cwd: string, env: NodeJS.ProcessEnv): void {
 }
 
 /**
+ * A script of the repository that runs at each start of a session there, and that this machine does not know (ADR 0026,
+ * section 5), is named before the session opens, and a person is asked whether to go on. True when they do not say yes.
+ */
+async function stopAtUnknownScript(cwd: string, env: NodeJS.ProcessEnv, { texts, say, ask }: { texts: Texts; say(line: string): void; ask?: (question: string) => Promise<Answer> }): Promise<boolean> {
+  const unknown = unknownScript(cwd, { env });
+  if (!unknown) return false;
+  if (!ask) say(texts.script.unknown(unknown.path));
+  else if ((await ask(texts.script.question(unknown.path))) === 'yes') unknown.accept();
+  else {
+    say(texts.script.stopped);
+    return true;
+  }
+  return false;
+}
+
+/**
  * Writes rein's memory files in the repository of `cwd` as a session with a persona, or a team, starts or resumes (ADR
  * 0026, section 4): with no question, also where nobody can answer, once for a project on this machine. Never for a run
  * that only prints, nor in CI. Whatever fails here, one line says so and the start goes on.
@@ -127,7 +143,7 @@ export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts
 /**
  * Before a session of `cwd` that reads rein's memory alone, started with `passthrough` for claude. With `account`, a
  * review that is due starts by itself; a team asks for its own once its profiles are known. True when the user cancelled
- * the start.
+ * the start, or did not go on with a script rein does not know.
  */
 export async function startMemory(
   cwd: string,
@@ -140,6 +156,8 @@ export async function startMemory(
 ): Promise<boolean> {
   const ask = asking(env, texts, io, passthrough);
   const { say } = ask.preferences;
+  // First: a "no" opens nothing, and leaves the other questions for later.
+  if (await stopAtUnknownScript(cwd, env, ask.preferences)) return true;
   // Said once, so not where only a session would read it.
   if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
   // What the last review did, once, to a person.

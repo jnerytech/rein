@@ -253,6 +253,13 @@ without it shows a hook error and goes on.
 **In a sub-folder** of the project, a `claude` opened without rein does not load the index: Claude Code does not read the
 settings of the project's root there. Open it at the root of the project.
 
+**The script is checked at each start.** When `.claude/hooks/rein-memory.mjs` is not a version rein wrote, as after a
+pull that changed it, rein names it before a session with a persona or a team opens, and asks in your terminal whether to
+go on. `y` goes on, and rein does not ask about that text again on this machine; anything else starts nothing. Where
+nobody can answer, one line says so and the session opens. A new version of rein's own asks nothing. Whoever can push to
+the repository can change the script, as any hook of a project, so review `.claude/` and `.rein/memory/` in pull requests,
+with `CODEOWNERS` for example.
+
 **What is yours stays.** rein writes only a file that is not there, or that is a version rein wrote. A file of yours with
 the same name, a link, a tracked `settings.local.json` or a settings file that is not valid JSON stays as it is, and one
 line names it. In a settings file rein adds its one entry and keeps your settings and hooks. If the installation fails,

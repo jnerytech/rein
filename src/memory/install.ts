@@ -10,9 +10,9 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from
 import { basename, dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeConfigDir } from '../claude-store.js';
-import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
-import { git, home, reinConfigDir, sameFolder } from '../locations.js';
-import { projectKeyDir, projectStorage, withProjectLock } from '../project.js';
+import { removeFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
+import { checkoutRoot, git, home, realRoot, reinConfigDir, sameFolder } from '../locations.js';
+import { lookupProject, projectKeyDir, projectStorage, withProjectLock } from '../project.js';
 import { ignoreFileOf, ignoreState, inWorkTree, writeNew } from '../storage.js';
 
 export const SCRIPT_PATH = '.claude/hooks/rein-memory.mjs';
@@ -25,7 +25,9 @@ export const SKILL_FILES: readonly (readonly [path: string, source: string])[] =
 /** The script's name in the project's private folder, where it stays while `.rein/` is hidden: a merge replaces a file git's exclude file names, with no word. */
 const SCRIPT_NAME = 'rein-memory.mjs';
 /** The SHA-256 of every earlier version rein shipped of a file, so it still knows it as its own. Add one when a file changes. */
-const PAST: Record<string, readonly string[]> = {};
+export const PAST: Record<string, readonly string[]> = {};
+/** In the project's private folder: the SHA-256 of each script the user went on with here. */
+const ACCEPTED_SCRIPTS = 'memory-scripts.json';
 
 const SHARED = '.claude/settings.json';
 const LOCAL = '.claude/settings.local.json';
@@ -248,6 +250,38 @@ const writeRecord = (folder: string, record: { installed?: boolean; off?: boolea
 /** `rein memory install` and `uninstall` with `--all-projects`: whether rein installs in a repository by itself at all. */
 export function setMemoryEverywhere(on: boolean, env: NodeJS.ProcessEnv = process.env): void {
   writeRecord(reinConfigDir(env), on ? {} : { off: true });
+}
+
+const readList = (file: string): string[] => {
+  try {
+    const data: unknown = JSON.parse(read(file) ?? '[]');
+    return Array.isArray(data) ? data.filter((each): each is string => typeof each === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * The script in the checkout of `cwd`, which a session there runs at each start, when this machine does not know its
+ * text (ADR 0026, section 5): no version rein shipped, nor one the user went on with here. `accept` records that yes.
+ */
+export function unknownScript(cwd: string, { env = process.env, source = memorySource() }: Options = {}): { path: string; accept(): void } | undefined {
+  const path = join(checkoutRoot(cwd), SCRIPT_PATH);
+  // Nothing runs where there is no file, a link that leads nowhere included.
+  if (!existsSync(path)) return undefined;
+  // What runs is what the path leads to, a link or not. A text rein cannot read is never known.
+  const text = read(realRoot(path));
+  const version = text === undefined ? undefined : versionOf(text);
+  if (version !== undefined && (version === versionOf(ownText(source, SCRIPT_SOURCE)) || PAST[SCRIPT_SOURCE]?.includes(version))) return undefined;
+  const record = join(projectKeyDir(lookupProject(cwd, env).key, env), ACCEPTED_SCRIPTS);
+  const accepted = readList(record);
+  if (version !== undefined && accepted.includes(version)) return undefined;
+  return {
+    path,
+    accept: () => {
+      if (version !== undefined) writeJsonAtomic(record, [...accepted, version]);
+    },
+  };
 }
 
 /** Whether `.claude/` under `root` is the user's own, for every project: a home folder under git, or Claude Code's folder. */
