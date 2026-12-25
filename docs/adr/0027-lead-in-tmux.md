@@ -1,7 +1,7 @@
 ---
 id: "0027"
 title: "The lead of a team opens in tmux, so a closed terminal does not end it"
-status: proposed
+status: accepted
 implementation: not-started
 date: 2026-12-25
 related: ["0002", "0005", "0012", "0013", "0018", "0019", "0021", "0025", "0026"]
@@ -15,7 +15,7 @@ refs: ["src/team/start.ts", "src/team/resume.ts", "src/team/plan.ts", "src/team/
 
 Members run in detached tmux sessions. The lead is a child of `rein team` in the user's terminal (`exec-lead` in `src/team/plan.ts`, then `runClaude` in `src/launch.ts`), so a closed terminal or a dropped SSH connection ends it. The members then have nobody to answer to, and the automatic resume of ADR 0013, which only the lead's process does, stops too.
 
-**Decided by the user on 2026-12-25, relayed by the lead:** the lead opens in tmux by default, on start and on resume. This ADR decides how.
+**Decided by the user on 2026-12-25, relayed by the lead:** the lead opens in tmux by default, on start and on resume. This ADR decides how. On the same day the user accepted what section 5 says: the weaker protection of the lead's pane as the default, with the deny rule on the members and `REIN_LEAD_TMUX=off` as the way out.
 
 ### Probed on 2026-12-25 (Linux, tmux 3.4, Claude Code 2.1.358, own sockets, no login)
 
@@ -162,7 +162,7 @@ Each step ships alone. **Steps 1 to 4 can start now on 62dc1e8:** they do not to
    *Verify:* `tests/team/plan.test.ts`: detached, ended with 0, ended with an error, stopped meanwhile, attach refused; `--print-cmd` equals what runs.
 5. **Turn it on. After developer-02's memory step 4 is in.** `src/team/start.ts`, `src/team/resume.ts`, and the docs of step 7 in the same integration.
    *Verify:* a real team with a fake model and an empty HOME: start, kill the client, attach; `resume` with the variable against a server without it, then `attach lead` without it; `resume` twice at once; from inside a tmux made by hand; no tmux; `REIN_LEAD_TMUX=off`.
-6. **The guard.** `src/team/session-args.ts`, `lead-settings.ts`, `blocks/en/team-preamble.md`. After step 4 of the memory; before a release that has step 5.
+6. **The guard.** `src/team/session-args.ts`, `lead-settings.ts`, `blocks/en/team-preamble.md`. After step 4 of the memory. **No release has step 5 without this one.**
    *Verify:* with the real Claude Code, that a rule with the lead's session name in the middle stops `tmux send-keys` and `tmux capture-pane` on it, and lets `tmux -L other` through. If such a rule does not match, deny `tmux send-keys`, `paste-buffer` and `capture-pane` instead.
 7. **Docs,** in both languages: `teams.md`, `team-lifecycle.md`, `README.md`, and the lead's manual where it says "this terminal". Leaving, coming back, copying text, Ctrl+B twice, the environment, and the two lines for a user with a tmux configuration (`mouse`, `extended-keys`).
 
@@ -170,4 +170,4 @@ Each step ships alone. **Steps 1 to 4 can start now on 62dc1e8:** they do not to
 
 ## Open questions
 
-- **Is the weaker protection of section 5 accepted?** Proposed answer: yes, with the guard. The user's own lead is in this position today, and a team that must not have it uses `REIN_LEAD_TMUX=off` outside tmux.
+- None. The user answered the one on section 5 on 2026-12-25 (see Context).
