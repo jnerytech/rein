@@ -282,7 +282,8 @@ async function check(opencode) {
 
     // What rein's prompt has a member do to send a text: write it to a file in its folder, send it, remove it.
     const note = join(base, 'project', '.rein-message-one');
-    send('one', `T:tools ${JSON.stringify([['write', { path: note, content: 'FROM-A-FILE' }], ['shell', { command: `rein team tell lead < '${note}' && rm '${note}'` }]])}`);
+    const tellFromFile = `rein team tell lead < '${note}' && rm '${note}'`;
+    send('one', `T:tools ${JSON.stringify([['write', { path: note, content: 'FROM-A-FILE' }], ['shell', { command: tellFromFile }]])}`);
     await until('one', () => forLead().some((mail) => mail.text?.trim() === 'FROM-A-FILE') && !existsSync(note));
     report(forLead().some((mail) => mail.text?.trim() === 'FROM-A-FILE') && !existsSync(note), 'it sends a text it wrote to a file in its folder', `${JSON.stringify(forLead())}\n${pane('one')}`);
 
@@ -292,7 +293,8 @@ async function check(opencode) {
     const api = async (method, path, body) => {
       const { port, pid } = stateOf('one').server;
       const password = readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').find((line) => line.startsWith('OPENCODE_PASSWORD=')).slice('OPENCODE_PASSWORD='.length);
-      const headers = { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`, 'content-type': 'application/json' };
+      const credential = Buffer.from(`opencode:${password}`).toString('base64');
+      const headers = { authorization: `Basic ${credential}`, 'content-type': 'application/json' };
       const reply = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers, body: body && JSON.stringify(body) });
       const text = await reply.text();
       return text ? JSON.parse(text).data : undefined;
