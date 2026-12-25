@@ -145,7 +145,9 @@ This replaces, for `facts/`, `archive/` and `INDEX.md`, the rule of ADR 0023, se
 
 - **First time in a clone: nothing loads before a yes on this machine.** One line says how many facts there are. The answer is kept in rein's private folder, never in the repository.
 - **Later changes:** rein keeps the hash of each fact it wrote here or that the user accepted, and loads only those. New and changed ones wait, listed with their author in git, for **one yes to all**.
-- **The question has three answers:** *yes*; *yes, and for this repository only tell me what changed*; *no*. The second suits a repository of one person: later changes load, and one line at the start names them.
+- **What a session loads is built from the accepted facts, never from the committed `INDEX.md`:** a line added to that file alone, by a pull or a merge, changes no fact's hash. Only a clone without rein reads the file.
+- **The hash covers the whole file,** its front matter included, as the index line, the author and the source come from there. In a fact that came with git, `author` is only what the file says, so the question shows the author in git.
+- **The question has three answers:** *yes*; *yes, and for this repository only tell me what changed*; *no*. The second suits a repository of one person: later changes load, and one line at the start names them. The key check, the cleaning, the 8,000 characters and the frame hold for them too.
 - **The script:** rein knows every version it ever shipped. For any other content it says so in one line, with the path, before it opens a session, and in a terminal asks whether to go on.
 - **With nobody to ask,** the session opens without the facts that wait, and one line says so. For a changed script it opens with that line. rein cannot turn off one hook of a project, and turning off all would take out its own guards. Refusing would add little: who can change this script in the repository can add another hook beside it, which runs today in the same way.
 
@@ -204,7 +206,7 @@ Security-01 and a reviewer verify every step. Steps 3 and 4 are one release, as 
    *Tests:* unanswered keeps the native memory on; a preference does not load before the yes; nothing is selected at first; what does not fit keeps the native memory on; the originals do not change.
 3. **Inbox, review and facts in git.** From here only reviewed facts are in the index.
    *Files:* new `src/memory/{inbox,review,apply,commit,accepted}.ts`, `guides/en/memory-review.md`, `src/notes.ts`, `src/storage.ts`, `src/project.ts`.
-   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once. With real git: only the four entries are seen; changed and staged files stay; a merge under way; a hook that refuses; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
+   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once. With real git: only the four entries are seen; changed and staged files stay; a merge under way; a hook that refuses; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits, also when only its front matter changed; a line added to `INDEX.md` alone does not load. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
 4. **Skills, and the installation in the repository.**
    *Files:* new `mods/rein-memory/`, new `src/memory/install.ts`, new `src/hooks/repo-memory.ts` (the script), `src/interactive.ts`, `src/menu-texts.ts`, `package.json` (`files`).
    *Tests:* each rule for the files; uninstall leaves the repository as it was; the script with and without rein, in a session of rein, and on native Windows; the questions of section 6, counted.
