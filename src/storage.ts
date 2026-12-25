@@ -222,8 +222,11 @@ const SPECS_GITIGNORE = `${REIN_MARK}\n# git does not see the specs.\n*\n`;
 /** `.rein/memory/.gitignore`: the team's notes stay on this machine (ADR 0023). */
 const MEMORY_GITIGNORE = `${REIN_MARK}\n# git does not see the team's notes.\n*\n`;
 
+/** `.rein/research/.gitignore`: the researcher's reports stay on this machine (ADR 0011, section 2). */
+const RESEARCH_GITIGNORE = `${REIN_MARK}\n# git does not see the research reports.\n*\n`;
+
 /** The folders of `.rein/` that git never sees, whatever it does with the rest (ADR 0011, section 1). */
-const SELF_IGNORED = { specs: SPECS_GITIGNORE, boards: RUNS_GITIGNORE, board: RUNS_GITIGNORE, memory: MEMORY_GITIGNORE } as const;
+const SELF_IGNORED = { specs: SPECS_GITIGNORE, boards: RUNS_GITIGNORE, board: RUNS_GITIGNORE, memory: MEMORY_GITIGNORE, research: RESEARCH_GITIGNORE } as const;
 
 export type SelfIgnored = keyof typeof SELF_IGNORED;
 
@@ -304,14 +307,14 @@ function identity(path: string): string | undefined {
 }
 
 /**
- * What git tracks in `.rein/memory`, as `.rein/memory/<file>`; as `.rein/memory` when it tracks the folder as a whole,
+ * What git tracks in `.rein/<name>`, as `.rein/<name>/<file>`; as `.rein/<name>` when it tracks the folder as a whole,
  * which a submodule at it or at `.rein` does. The disk says what is in the folder, not the spelling git has: some disks
  * open `.rein/Memory` as `.rein/memory`.
  */
-export function trackedNotes(root: string): string[] {
+function trackedIn(root: string, name: 'memory' | 'research'): string[] {
   const rein = identity(join(root, REIN_DIR));
   if (rein === undefined) return [];
-  const folder = identity(join(root, REIN_DIR, 'memory'));
+  const folder = identity(join(root, REIN_DIR, name));
   const seen = new Map<string, boolean>();
   const isRein = (name: string): boolean => {
     let is = seen.get(name);
@@ -321,7 +324,7 @@ export function trackedNotes(root: string): string[] {
     }
     return is;
   };
-  const whole = `${REIN_DIR}/memory`;
+  const whole = `${REIN_DIR}/${name}`;
   return listTracked(root).flatMap((path) => {
     const [first = '', second, ...rest] = path.split('/');
     if (!isRein(first)) return [];
@@ -330,6 +333,9 @@ export function trackedNotes(root: string): string[] {
     return [[whole, ...rest].join('/')];
   });
 }
+
+export const trackedNotes = (root: string): string[] => trackedIn(root, 'memory');
+export const trackedResearch = (root: string): string[] => trackedIn(root, 'research');
 
 /**
  * Writes `text` in `file` unless something is there: the user may have written it differently. False then.

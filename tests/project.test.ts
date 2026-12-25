@@ -35,6 +35,7 @@ import {
   normalizeRemote,
   planStorage,
   projectKeyDir,
+  projectPaths,
   projectStorage,
   setGitignore,
   setStorage,
@@ -1319,6 +1320,33 @@ describe('rein project store: specs, board archives and the project board', () =
     expect(existsSync(join(repoDir, 'memory', 'MEMORY.md'))).toBe(false);
   });
 
+  // ADR 0011, section 2: the research reports follow the rules of the specs.
+  it('moves the research reports both ways, and leaves a committed one in the repository', () => {
+    const { root, keyDir, repoDir, set, env } = storeSandbox();
+    set('external');
+    expect(projectPaths(root, env).research).toBe(join(keyDir, 'research'));
+    write(join(keyDir, 'research', '2026-01-02-mine.md'), 'mine');
+    set('repo');
+    expect(projectPaths(root, env).research).toBe(join(repoDir, 'research'));
+    expect(readFileSync(join(repoDir, 'research', '2026-01-02-mine.md'), 'utf8')).toBe('mine');
+    expect(execFileSync('git', ['-C', root, 'status', '--porcelain', '--untracked-files=all', '.rein/research'], { encoding: 'utf8' })).toBe('');
+    write(join(repoDir, 'research', '2026-01-01-theirs.md'), 'theirs');
+    execFileSync('git', ['-C', root, 'add', '-f', '.rein/research/2026-01-01-theirs.md']);
+    set('external');
+    expect(readdirSync(join(keyDir, 'research'))).toEqual(['2026-01-02-mine.md']);
+    expect(readdirSync(join(repoDir, 'research')).sort()).toEqual(['.gitignore', '2026-01-01-theirs.md']);
+  });
+
+  it('keeps the research outside a folder that lets git see it, and says where it is and how much there is', () => {
+    const { root, keyDir, repoDir, env } = storeSandbox();
+    write(join(repoDir, 'research', '.gitignore'), '*\n');
+    write(join(repoDir, 'research', '2026-01-02-mine.md'), 'mine');
+    expect(storageStatus(root, env)).toContain(`Research reports: 1 in ${join('.rein', 'research')}.`);
+    write(join(repoDir, 'research', '.gitignore'), '!*\n');
+    expect(projectPaths(root, env, () => {}).research).toBe(join(keyDir, 'research'));
+    expect(storageStatus(root, env).join('\n')).toContain('rein: .rein/research/.gitignore does not ignore everything there');
+  });
+
   it('takes nothing out of a notes folder that is a submodule', () => {
     const { root, keyDir, repoDir, set } = storeSandbox();
     const other = tmpDir('rein-notes-sub-');
@@ -1913,6 +1941,7 @@ describe('rein project store', () => {
       '.rein/ is ignored by git.',
       `Specs: ignored in git, in ${SPECS}.`,
       'Board: one per team',
+      `Research reports: 0 in ${join('.rein', 'research')}.`,
       `Saved teams in the project (${join('.rein', 'teams')}): build, review.`,
       `Saved teams of yours (${join(reinConfigDir(env), 'teams')}): mine.`,
       `  external: context and ADRs: 2 in ${join(keyDir, 'personas', 'en')}, 2 in ${join(keyDir, 'adr')}`,

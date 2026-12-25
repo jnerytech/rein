@@ -32,6 +32,7 @@ import {
   specsIgnoreRule,
   trackedSpecs,
   trackedNotes,
+  trackedResearch,
   trackedReinFiles,
   REIN_DIR,
   SELF_IGNORED_FOLDERS,
@@ -475,7 +476,7 @@ export function projectStorage(cwd: string, env: NodeJS.ProcessEnv = process.env
   const filesIn = filesPlace(root, mode, tracking);
   if (mode === 'repo' && filesIn === 'external') notes.push(t.keptOutside);
   if (mode === 'repo') {
-    for (const folder of ['specs', 'boards', 'board', 'memory', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
+    for (const folder of ['specs', 'boards', 'board', 'memory', 'research', 'runs']) if (!keepsOut(join(root, REIN_DIR, folder))) notes.push(t.notKeptOut(`${REIN_DIR}/${folder}`));
   }
   return { root, key, mode, filesIn, tracking, notes };
 }
@@ -498,6 +499,8 @@ export interface ProjectPaths {
   boards: string;
   /** The folder of the team's notes (ADR 0023): `<root>/.rein/memory`, or private in external mode. */
   memory: string;
+  /** The folder of the researcher's reports: `<root>/.rein/research`, or private in external mode (ADR 0011, section 2). */
+  research: string;
   /** The board the project's teams share, when `boardMode` says so: `<root>/.rein/board/board.md`, or private. */
   projectBoard: string;
   boardMode: BoardMode;
@@ -523,15 +526,15 @@ export function projectPaths(
   const boardMode = readBoardMode(root).mode;
   if (mode === 'external') {
     const [context, adr, specs, boards] = [contextFolder(keyDir), join(keyDir, 'adr'), join(keyDir, 'specs'), join(keyDir, 'boards')];
-    const memory = join(keyDir, 'memory');
-    return { root, key, mode, context, adr, specs, boards, memory, boardMode, projectBoard: join(keyDir, 'board', 'board.md') };
+    const [memory, research] = [join(keyDir, 'memory'), join(keyDir, 'research')];
+    return { root, key, mode, context, adr, specs, boards, memory, research, boardMode, projectBoard: join(keyDir, 'board', 'board.md') };
   }
   // Specs and boards ignore themselves, so they go into `.rein/` whatever git does with the rest of it,
   // unless the repository put a `.gitignore` there that lets them through.
   const runs = keepsOut(runsDir(root)) ? runsDir(root) : undefined;
   const kept = (folder: SelfIgnored) => (keepsOut(join(root, REIN_DIR, folder)) ? join(root, REIN_DIR, folder) : join(keyDir, folder));
   const specs = kept('specs');
-  const shared = { boards: kept('boards'), memory: kept('memory'), boardMode, projectBoard: join(kept('board'), 'board.md') };
+  const shared = { boards: kept('boards'), memory: kept('memory'), research: kept('research'), boardMode, projectBoard: join(kept('board'), 'board.md') };
   // The repository's own folder wins; else a tracked `.rein/` carries the ADRs to each worktree, and an
   // ignored one would lose them at the next sweep, so they go to the main checkout.
   const own = join('docs', 'adr');
@@ -733,8 +736,8 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     if (!keepsOut(inRepo)) continue;
     const kept = join(projectKeyDir(key, env), folder);
     const [source, target] = mode === 'repo' ? [kept, inRepo] : [inRepo, kept];
-    // Specs the repository committed, and this machine did not choose to track, are not rein's to take out; nor any note it committed.
-    const tracked = folder === 'memory' ? trackedNotes : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
+    // Specs the repository committed, and this machine did not choose to track, are not rein's to take out; nor any note or report it committed.
+    const tracked = folder === 'memory' ? trackedNotes : folder === 'research' ? trackedResearch : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
     const theirs = tracked && source === inRepo ? new Set(tracked(root).map(comparable)) : undefined;
     // The notes' index is written again where they go: both places may have one.
     const files = theirs?.has(comparable(`${REIN_DIR}/${folder}`))
@@ -742,7 +745,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
       : filesBelow(source, '', t).filter(
           (file) => file !== '.gitignore' && !(folder === 'memory' && file === NOTES_INDEX) && !theirs?.has(comparable(`${REIN_DIR}/${folder}/${file}`)),
         );
-    // The record of the caller's own team names its specs, board and notes; an archive is read by nobody.
+    // The caller's own team was told where its specs, board, notes and reports are; an archive is read by nobody.
     if (ownRuns && folder !== 'boards' && files.length) stays.push(folder);
     else moves.push(...files.map((file) => ({ from: join(source, file), to: join(target, file) })));
   }

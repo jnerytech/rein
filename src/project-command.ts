@@ -18,6 +18,7 @@ import {
   storageState,
   storageDirs,
   storedFiles,
+  filesBelow,
   type StorageOptions,
   setStorage,
   setBoardMode,
@@ -39,8 +40,10 @@ export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env,
   if (!isProject(cwd)) throw new RefusedError(t.notProject(cwd));
   const state = storageState(cwd, env, t);
   const tracked = specsTracked(state.root, env);
-  const specs = shown(state.root, projectPaths(cwd, env, () => {}).specs);
-  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore], t.specsLine(tracked, specs), t.boardLine(readBoardMode(state.root).mode)];
+  const paths = projectPaths(cwd, env, () => {});
+  const reports = filesBelow(paths.research, '', t).filter((file) => file !== '.gitignore');
+  const lines = [...state.notes, t.kept(t.where[state.filesIn]), t.git[state.ignore], t.specsLine(tracked, shown(state.root, paths.specs)), t.boardLine(readBoardMode(state.root).mode)];
+  lines.push(t.researchLine(t.inDir(reports.length, shown(state.root, paths.research))));
   const asked = readSpecsMode(state.root);
   if (asked.problem) lines.push(problemText(t, asked.problem));
   // Asked for, and not so: say why.
