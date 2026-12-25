@@ -14,10 +14,10 @@ export interface Prompter {
 
 export function clackPrompter(texts: MenuTexts): Prompter {
   return {
-    text: (message, options = {}) => ask(text({ message, ...(options.initial !== undefined ? { initialValue: options.initial } : {}), ...(options.validate ? { validate: (value) => options.validate!(value ?? '') } : {}) }), texts).then((value) => String(value)),
+    text: (message, options = {}) => ask(text({ message, ...(options.initial !== undefined ? { initialValue: options.initial } : {}), ...(options.validate ? { validate: (value) => options.validate!(value ?? '') } : {}) }), texts).then(String),
     select: async <T extends string>(message: string, options: Array<{ value: T; label: string }>, initial?: T) =>
       (await ask(select<string>({ message, options: options.map((option) => ({ value: option.value as string, label: option.label })), ...(initial !== undefined ? { initialValue: initial } : {}) }), texts)) as T,
     confirm: (message, initial) => ask(confirm({ message, initialValue: initial }), texts),
-    password: (message, options = {}) => ask(password({ message, mask: '*', ...(options.validate ? { validate: (value) => options.validate!(value ?? '') } : {}) }), texts).then((value) => String(value)),
+    password: (message, options = {}) => ask(password({ message, mask: '*', ...(options.validate ? { validate: (value) => options.validate!(value ?? '') } : {}) }), texts).then(String),
   };
 }
