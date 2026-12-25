@@ -424,7 +424,7 @@ async function isOutOfDate(context: SessionContext, textOf: (path: string) => Pr
 async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
   const dir = `${hub.paths.claudeDir}/sessions`
   const entries = await $.fs.list(dir).catch(() => [])
-  if (hub.hasProc === undefined) hub.hasProc = await $.fs.exists('/proc/self/stat').catch(() => false)
+  hub.hasProc ??= await $.fs.exists('/proc/self/stat').catch(() => false)
   const names = new Set(entries.map(entry => entry.name))
   for (const name of hub.dead.keys()) if (!names.has(name)) hub.dead.delete(name)
   for (const name of hub.readings.keys()) if (!names.has(name)) hub.readings.delete(name)
