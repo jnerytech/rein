@@ -298,9 +298,10 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
       [
         ...read.profiles.map((profile) => {
           const problem = problemOf(menu.texts, profile);
+          const mark = profile.name === inUse ? ` · ${t.inUse}` : '';
           return {
             value: profile.name,
-            label: `${profile.name} · ${profile.origin?.text ?? ''} · ${whereOf(menu.texts, profile)}${profile.name === inUse ? ` · ${t.inUse}` : ''}`,
+            label: `${profile.name} · ${profile.origin?.text ?? ''} · ${whereOf(menu.texts, profile)}${mark}`,
             ...(problem ? { hint: `${menu.texts.profileCmd.hasProblem} ${problem}` } : {}),
           };
         }),
