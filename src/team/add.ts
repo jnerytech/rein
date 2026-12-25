@@ -12,7 +12,7 @@ import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
 import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
-import { requireTrustedMembers } from './start.js';
+import { requireTrustedMembers } from './start-checks.js';
 import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */

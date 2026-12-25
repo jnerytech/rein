@@ -22,7 +22,8 @@ import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
-import { launchLead, printMembers, requireTrustedMembers, warnNoHost } from './start.js';
+import { launchLead, printMembers, warnNoHost } from './start.js';
+import { requireTrustedMembers } from './start-checks.js';
 import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 

@@ -10,7 +10,7 @@ import type { TeamPorts } from './ports.js';
 import { checkPersonas, planResume, planResumeSteps } from './resume.js';
 import { runPlan } from './plan.js';
 import { sessionResumeId } from './session-args.js';
-import { requireTrustedMembers } from './start.js';
+import { requireTrustedMembers } from './start-checks.js';
 
 /**
  * Brings back the members whose session is closed (the hard brake, a reboot of one session), with the steps of

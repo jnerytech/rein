@@ -10,7 +10,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, hostOf, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
-import { requireTrustedMembers } from './start.js';
+import { requireTrustedMembers } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */

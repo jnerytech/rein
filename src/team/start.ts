@@ -1,7 +1,7 @@
-import { LocalizedError, UsageError } from '../args.js';
+import { LocalizedError } from '../args.js';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { repositoryRoot, findProjectRoot } from '../locations.js';
+import { findProjectRoot } from '../locations.js';
 import { checkGuardVersion } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import { plain } from '../fs-util.js';
@@ -19,6 +19,7 @@ import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
+import { requireTrustedMembers } from './start-checks.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
 import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
@@ -31,25 +32,6 @@ export interface StartOptions {
   projectFile?: string;
   /** `--profile`, `--no-env` and `--profiles` (ADR 0018, item 8). */
   profile?: ProfileFlags;
-}
-
-/**
- * Background members can not answer Claude Code's trust prompt, so their folder must not raise it:
- * in a git repository the repository's root must be trusted (a worktree needs no trust of its own,
- * ADR 0005, section 6), outside git the folder or a parent.
- */
-export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): void {
-  if (ports.claude.isTrusted(cwd)) return;
-  const root = repositoryRoot(cwd);
-  throw new UsageError(
-    `Claude Code has not trusted ${root ? `the repository ${root}` : cwd} yet, and background members cannot answer its trust prompt. ` +
-      `Run "claude" in ${root ?? cwd} once, accept the prompt, exit, and run the command again.`,
-  );
-}
-
-/** The trust `members` need before their sessions start: members in a worktree need it as much as the others. */
-export function requireTrustedMembers(run: TeamRun, members: readonly RunMember[], ports: TeamPorts = realPorts()): void {
-  if (members.length > 0) requireTrusted(run.cwd, ports);
 }
 
 /**
