@@ -156,6 +156,13 @@ const en = {
       later: 'Not now: they wait. rein asks again in 14 days, or at once with `rein memory`.',
       loaded: (names: string) => `facts new or changed since your yes, loaded now: ${names}.`,
     },
+    /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
+    install: {
+      done: (hidden: boolean) => `installed its memory in this repository, ${hidden ? 'and its files are hidden from git' : 'not committed'}. Undo: \`rein memory uninstall\`.`,
+      left: (files: string) => `left these as they are, so its memory in this repository is not complete: ${files}. Once they are right, run \`rein memory install\`.`,
+      why: { changed: 'not a version rein wrote', link: 'a link', unreadable: 'rein cannot read it', tracked: 'git tracks it', failed: 'rein could not write it' },
+      failed: (problem: string) => `could not install its memory in this repository: ${problem}. The start goes on.`,
+    },
   },
   /** What `rein project store` and the settings screen say; one line each, `rein: ` first where the CLI shows it. */
   storage: {
@@ -1344,6 +1351,12 @@ const ptBR: MenuTexts = {
       declined: 'Não aceitos: nenhuma sessão os carrega, e os arquivos ficam como estavam. O rein pergunta de novo sobre o que mudar, ou com `rein memory`.',
       later: 'Agora não: eles esperam. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
       loaded: (names: string) => `fatos novos ou mudados desde o seu sim, carregados agora: ${names}.`,
+    },
+    install: {
+      done: (hidden: boolean) => `instalou a memória dele neste repositório, ${hidden ? 'e os arquivos ficam escondidos do git' : 'sem commit'}. Para desfazer: \`rein memory uninstall\`.`,
+      left: (files: string) => `deixou estes como estavam, então a memória dele neste repositório não está completa: ${files}. Quando estiverem certos, rode \`rein memory install\`.`,
+      why: { changed: 'não é uma versão que o rein escreveu', link: 'é um link', unreadable: 'o rein não consegue ler', tracked: 'o git o rastreia', failed: 'o rein não conseguiu escrever' },
+      failed: (problem: string) => `não conseguiu instalar a memória dele neste repositório: ${problem}. O início continua.`,
     },
   },
   storage: {

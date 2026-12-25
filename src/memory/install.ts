@@ -2,15 +2,17 @@
  * rein's memory files in a repository (ADR 0026, section 4): the two skills, the script a `claude` opened without rein runs
  * at its start, and its `SessionStart` entry. rein only writes files, never adds or commits them, and writes over nothing
  * that is not a version it wrote. Where `.rein/` is hidden from git nothing shows there either: the skills and the settings
- * file are named in git's own exclude file, and the script stays in rein's private folder.
+ * file are named in git's own exclude file, and the script stays in rein's private folder. Nor does it write where `.claude/`
+ * is the user's own.
  */
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claudeConfigDir } from '../claude-store.js';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
-import { git, reinConfigDir } from '../locations.js';
-import { projectKeyDir, projectStorage } from '../project.js';
+import { git, home, reinConfigDir, sameFolder } from '../locations.js';
+import { projectKeyDir, projectStorage, withProjectLock } from '../project.js';
 import { ignoreFileOf, ignoreState, inWorkTree, writeNew } from '../storage.js';
 
 export const SCRIPT_PATH = '.claude/hooks/rein-memory.mjs';
@@ -35,7 +37,7 @@ const EXCLUDE_END = '# <<< rein';
 const RECORD = 'memory-install.json';
 
 /** Why rein writes nothing at all. */
-export type MemorySkip = 'off' | 'installed-before' | 'not-git' | 'external' | 'removed-in-git';
+export type MemorySkip = 'off' | 'installed-before' | 'not-git' | 'user-folder' | 'external' | 'removed-in-git';
 /** Why one file stays as it is. */
 export type LeftWhy = 'changed' | 'link' | 'unreadable' | 'tracked' | 'failed';
 export interface Left {
@@ -159,7 +161,8 @@ const runsScript = (hook: unknown): boolean => JSON.stringify(hook ?? null).incl
 function isOwnEntry(entry: unknown, config: string): boolean {
   const script = (entry as { hooks?: { args?: unknown[] }[] } | null)?.hooks?.[0]?.args?.[0];
   if (typeof script !== 'string' || JSON.stringify(entry) !== JSON.stringify(entryFor(script))) return false;
-  return script === SHOWN_ARGUMENT || (script.startsWith(join(config, 'projects', sep)) && basename(script) === SCRIPT_NAME);
+  // Exactly one project's folder under `config`: a path with `..` in it could end anywhere.
+  return script === SHOWN_ARGUMENT || (script === normalize(script) && dirname(dirname(script)) === join(config, 'projects') && basename(script) === SCRIPT_NAME);
 }
 
 /** Replaces a file whole and keeps the mode it had, whatever the umask: git shares a repository among a group by it. */
@@ -247,6 +250,10 @@ export function setMemoryEverywhere(on: boolean, env: NodeJS.ProcessEnv = proces
   writeRecord(reinConfigDir(env), on ? {} : { off: true });
 }
 
+/** Whether `.claude/` under `root` is the user's own, for every project: a home folder under git, or Claude Code's folder. */
+const holdsUserSettings = (root: string, env: NodeJS.ProcessEnv): boolean =>
+  sameFolder(root, home()) || [claudeConfigDir(env), join(home(), '.claude')].some((folder) => sameFolder(join(root, '.claude'), folder));
+
 /**
  * Writes rein's memory files in the repository of `cwd`. By itself, at a start, once for a project on this machine: what
  * is gone afterwards stays gone. `asked` is `rein memory install`: it writes whatever the records say, and moves the files
@@ -258,6 +265,7 @@ export function installMemory(
 ): { skipped: MemorySkip } | { hidden: boolean; written: string[]; left: Left[] } {
   const { root, key, mode, tracking } = projectStorage(cwd, env);
   if (!inWorkTree(root)) return { skipped: 'not-git' };
+  if (holdsUserSettings(root, env)) return { skipped: 'user-folder' };
   if (mode === 'external') return { skipped: 'external' };
   const own = projectKeyDir(key, env);
   if (!asked) {
@@ -267,6 +275,12 @@ export function installMemory(
     // A new clone: a colleague may have taken it out.
     if (!existsSync(join(root, SCRIPT_PATH)) && git(root, 'log', '-1', '--format=%H', '--diff-filter=D', '--', SCRIPT_PATH)) return { skipped: 'removed-in-git' };
   }
+  // Two sessions may start at once.
+  return withProjectLock(key, env, () => write(root, own, tracking, { env, source, asked }));
+}
+
+/** The writing itself, under the project's lock. */
+function write(root: string, own: string, tracking: boolean, { env, source, asked }: Required<Options> & { asked: boolean }): { hidden: boolean; written: string[]; left: Left[] } {
   // As rein decides it for `.rein/`: with no `.gitignore` of its own yet, the one it is about to write hides the folder.
   const hidden = ignoreState(root) !== 'tracked' || (!tracking && ignoreFileOf(root) === 'none');
   const report: Report = { written: [], left: [] };

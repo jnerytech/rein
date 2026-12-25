@@ -381,3 +381,28 @@ describe('the versions rein shipped', () => {
     });
   });
 });
+
+describe("the user's own .claude folder", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['a home folder under git', (root: string, env: NodeJS.ProcessEnv) => (vi.stubEnv('HOME', root), vi.stubEnv('USERPROFILE', root), env)],
+    ["a project whose .claude is Claude Code's folder", (root: string, env: NodeJS.ProcessEnv) => ({ ...env, CLAUDE_CONFIG_DIR: join(root, '.claude') })],
+  ])('gets nothing: %s', (_, make) => {
+    const t = sandbox();
+    const env = make(t.root, t.env);
+    for (const asked of [false, true]) expect(installMemory(t.root, { env, asked })).toEqual({ skipped: 'user-folder' });
+    expect(t.has('.claude')).toBe(false);
+  });
+});
+
+describe('an entry whose path leaves the private folders', () => {
+  it.each(['..', '../../elsewhere'])("is not taken for rein's: projects/%s", (way) => {
+    const t = sandbox();
+    const script = `${join(t.env.XDG_CONFIG_HOME!, 'rein', 'projects')}/${way}/rein-memory.mjs`;
+    write(join(t.root, LOCAL), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node', args: [script] }] }] } }));
+    expect(t.install()).toMatchObject({ left: [{ path: LOCAL, why: 'changed' }] });
+    t.uninstall();
+    expect(scripts(t.json(LOCAL))).toEqual([`node ${script}`]);
+  });
+});

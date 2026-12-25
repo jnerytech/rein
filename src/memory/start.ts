@@ -1,6 +1,6 @@
 /**
  * What the user is told and asked about the memory in a terminal (ADR 0026, section 2): at the start of a session with a
- * persona, or of a team, and by `rein memory`.
+ * persona, or of a team, and by `rein memory`. That start also installs rein's memory files in the repository (section 4).
  */
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -15,6 +15,7 @@ import { takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
+import { installMemory } from './install.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, listPreferences, preferencesDir } from './preferences.js';
 
@@ -102,6 +103,24 @@ function moveOldSubjects(cwd: string, env: NodeJS.ProcessEnv): void {
     });
   } catch {
     // The notes stay where they are.
+  }
+}
+
+/**
+ * Writes rein's memory files in the repository of `cwd` as a session with a persona, or a team, starts or resumes (ADR
+ * 0026, section 4): with no question, also where nobody can answer, once for a project on this machine. Never for a run
+ * that only prints, nor in CI. Whatever fails here, one line says so and the start goes on.
+ */
+export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], out: MemoryIo['out'] = terminalReviewIo().out): void {
+  if (env.CI || forwardsFlag(passthrough, '-p', '--print')) return;
+  const say = (line: string): void => out(`rein: ${line}`);
+  try {
+    const done = installMemory(cwd, { env });
+    if ('skipped' in done) return;
+    if (done.written.length) say(texts.install.done(done.hidden));
+    if (done.left.length) say(texts.install.left(done.left.map(({ path, why }) => `${path} (${texts.install.why[why]})`).join(', ')));
+  } catch (err) {
+    say(texts.install.failed(err instanceof Error ? err.message : String(err)));
   }
 }
 

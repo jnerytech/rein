@@ -17,6 +17,8 @@ const seen = vi.hoisted(() => ({
   userFlags: [] as (readonly string[] | undefined)[],
   refreshes: 0,
   opened: 0,
+  /** The `guided` argument of each of those openings. */
+  guided: [] as unknown[],
   menu: undefined as (() => Promise<object>) | undefined,
 }));
 vi.mock('../src/launch.js', async (original) => ({
@@ -27,7 +29,7 @@ vi.mock('../src/launch.js', async (original) => ({
 }));
 vi.mock('../src/interactive.js', async (original) => ({
   ...(await original<object>()),
-  openSessionProject: async () => void seen.opened++,
+  openSessionProject: async (...args: unknown[]) => void (seen.opened++, seen.guided.push(args[8])),
   runInteractive: async () => seen.menu!(),
 }));
 vi.mock('../src/profile-session.js', async (original) => {
@@ -47,7 +49,7 @@ afterEach(() => {
   [process.stdin.isTTY, process.stdout.isTTY] = before.tty;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  Object.assign(seen, { sessions: [], userFlags: [], refreshes: 0, opened: 0, menu: undefined });
+  Object.assign(seen, { sessions: [], userFlags: [], refreshes: 0, opened: 0, guided: [], menu: undefined });
 });
 
 /** A repository in a home of its own, entered, on a terminal, with a claude that is never started. */
@@ -105,12 +107,15 @@ describe('the openers of a guided session', () => {
     const w = world();
     await cli('context', 'new', 'all');
     expect(opened(w.root)).toEqual({ ...SESSION, writes: ['.rein/personas/en/all.md', '.rein/personas/en/maintainer.md'], userFlags: [true], refreshes: 1, projectOpened: 1 });
+    // A guided session installs no memory in the repository (ADR 0026, section 4).
+    expect(seen.guided).toEqual([true]);
   });
 
   it('rein persona new', async () => {
     const w = world();
     await cli('persona', 'new', 'helper');
     expect(opened(w.root)).toEqual({ ...SESSION, writes: ['.rein/personas/en/helper.md'], userFlags: [true], refreshes: 1, projectOpened: 1 });
+    expect(seen.guided).toEqual([true]);
   });
 
   it('the menu', async () => {
@@ -122,6 +127,7 @@ describe('the openers of a guided session', () => {
     };
     await cli();
     expect(opened(w.root)).toEqual({ ...SESSION, writes: ['.rein/personas/en/helper.md'], userFlags: [true], refreshes: 0, projectOpened: 1 });
+    expect(seen.guided).toEqual([true]);
   });
 
   it('the reading copy of a persona', async () => {
