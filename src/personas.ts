@@ -175,7 +175,10 @@ export function parsePersonaFile(text: string): ParsedPersona {
     // The line is one choice: with a bad half, none of it is used.
     const problems = parsed.invalid.length;
     const tuning = checked(words[0], words[1], `tier-${tier} `);
-    if (parsed.invalid.length === problems) (parsed.tiers ??= {})[tier] = tuning;
+    if (parsed.invalid.length === problems) {
+      parsed.tiers ??= {};
+      parsed.tiers[tier] = tuning;
+    }
   }
   if (field(`tier-${DEFAULT_TIER}`) !== undefined) {
     parsed.invalid.push(`invalid tier-${DEFAULT_TIER} (${DEFAULT_TIER} is the model: and effort: lines)`);
