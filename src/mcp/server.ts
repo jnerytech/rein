@@ -51,5 +51,5 @@ export function serveMcp(version: string, only?: readonly string[]): void {
   };
   // Neither rein nor the SDK may write to standard output, and a message of theirs may hold what a file holds.
   for (const method of ['log', 'info', 'debug', 'warn', 'error'] as const) console[method] = () => {};
-  serveStdio(() => buildServer(context, version), { onerror: () => void process.stderr.write('rein mcp: protocol error\n') });
+  serveStdio(() => buildServer(context, version), { onerror: () => { process.stderr.write('rein mcp: protocol error\n'); } });
 }

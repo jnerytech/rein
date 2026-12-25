@@ -51,7 +51,9 @@ export interface PersonaText {
 }
 
 /** A fixed code on standard error: what rein refused holds paths and what a file says. */
-export const report = (code: 'refused' | 'unreadable' | 'no_prompt'): void => void process.stderr.write(`rein mcp: personas: ${code}\n`);
+export const report = (code: 'refused' | 'unreadable' | 'no_prompt'): void => {
+  process.stderr.write(`rein mcp: personas: ${code}\n`);
+};
 
 function catalogOf(env: NodeJS.ProcessEnv): PersonaCatalog {
   const folder = userPersonaDir(env);
