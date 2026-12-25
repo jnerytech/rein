@@ -18,7 +18,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
-import { activeMembers, hostOf, memberCwd, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, hostOf, memberCwd, type TeamRun } from './registry.js';
 import { requireCanStart } from './start-checks.js';
 import { ClaimTakenError, leadExec, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';

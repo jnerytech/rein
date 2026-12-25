@@ -13,8 +13,9 @@ import { requirePlaces } from './workspace.js';
 export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): void {
   if (ports.claude.isTrusted(cwd)) return;
   const root = repositoryRoot(cwd);
+  const untrusted = root ? `the repository ${root}` : cwd;
   throw new UsageError(
-    `Claude Code has not trusted ${root ? `the repository ${root}` : cwd} yet, and background members cannot answer its trust prompt. ` +
+    `Claude Code has not trusted ${untrusted} yet, and background members cannot answer its trust prompt. ` +
       `Run "claude" in ${root ?? cwd} once, accept the prompt, exit, and run the command again.`,
   );
 }
@@ -25,8 +26,9 @@ export type StartCheck = 'program' | 'places' | 'host';
 /**
  * Whether `members` can start, asked before a session is stopped or started and before the record changes, so a
  * refusal changes nothing: a program this rein cannot start, their worktrees, the host and the folder's trust, in
- * that order. A new check goes here, and every command that starts members has it. The account and the profiles stay
- * with each command: they ask questions and differ by command.
+ * that order. A new check goes here, and `add`, `resume`, `refresh` and the start of a team have it. The automatic
+ * resume after a quota stop (`reviveMembers`) does not call this: it asks the host and the trust by itself. The account
+ * and the profiles stay with each command: they ask questions and differ by command.
  */
 export function requireCanStart(run: TeamRun, members: readonly RunMember[], ports: TeamPorts, skip: readonly StartCheck[] = []): void {
   if (members.length === 0) return;
