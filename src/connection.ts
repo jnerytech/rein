@@ -318,7 +318,7 @@ export function resolveConnection(env: NodeJS.ProcessEnv, user: Json, flag: Json
 
 /** A word for `sh`, quoted only when it needs to be: the helpers' commands pass through tmux and `sh`. */
 function shellWord(text: string): string {
-  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`;
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
 }
 
 /**

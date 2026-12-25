@@ -49,7 +49,7 @@ function system32(env: NodeJS.ProcessEnv): string {
 /** The words of `text`: split at spaces, except between double quotes, which go. A backslash is only a backslash. */
 function words(text: string): string[] {
   if (text.split('"').length % 2 === 0) throw new RefusedError(`the editor "${text}" has a quote that is not closed; check VISUAL and EDITOR`);
-  return (text.match(/(?:"[^"]*"|[^\s"])+/g) ?? []).map((word) => word.replace(/"/g, ''));
+  return (text.match(/(?:"[^"]*"|[^\s"])+/g) ?? []).map((word) => word.replaceAll('"', ''));
 }
 
 /** The file that `name` starts: a full path, or a name looked up in PATH. Never one of the current folder. */

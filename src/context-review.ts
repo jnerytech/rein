@@ -223,7 +223,7 @@ function clearPending(cwd: string, env: NodeJS.ProcessEnv): void {
 
 /** The lines of a text: `\r\n` is a line feed, and the line feed that ends the last line does not start another. */
 export function splitLines(text: string): string[] {
-  const body = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+  const body = text.replaceAll('\r\n', '\n').replace(/\n$/, '');
   return body === '' && text === '' ? [] : body.split('\n');
 }
 

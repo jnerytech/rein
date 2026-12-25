@@ -208,7 +208,7 @@ export function buildClaudeArgs(
 
 export function shellQuote(arg: string): string {
   if (/^[\w@%+=:,./-]+$/.test(arg)) return arg;
-  return `'${arg.replace(/'/g, `'\\''`)}'`;
+  return `'${arg.replaceAll("'", "'\\''")}'`;
 }
 
 /** The shell a printed command is pasted in. Git Bash sets MSYSTEM on Windows, and its lines are those of a Unix shell. */
