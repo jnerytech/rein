@@ -9,13 +9,13 @@ import type { PersonaCatalog } from '../personas.js';
 import { checkSessionProject } from '../project-connection.js';
 import { checkFolder, folderEnv, folderHooks, teamFolder } from './account.js';
 import { MEMBER_ENV, type MemberEvent } from './member.js';
-import { fsSessionRecords, realPorts, type TeamPorts } from './ports.js';
+import { realPorts, type TeamPorts } from './ports.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
 import { reviveMembers } from './quota-resume.js';
 import { quotaWatcher, reviveWith } from './quota-watch.js';
-import { memberCwd, readRun, refuseOlder, stateDir, type LockOptions, type RunMember, type TeamRun } from './registry.js';
+import { memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { opencodeProgram } from './opencode/supervisor.js';
 import { resumeSuspended } from './pane-resume.js';
 import { emptyForwarded, memberArgs, RUN_ENV } from './session-args.js';
@@ -39,27 +39,9 @@ export {
   type SessionStates,
 } from './resume.js';
 export { refreshMembers, type RefreshOptions } from './refresh.js';
-export { catalogTuning, claimNewRun, createRun, newMember, type CreateRunOptions, type TuningOf } from './run-factory.js';
+export { catalogTuning, createRun, newMember, type CreateRunOptions, type TuningOf } from './run-factory.js';
 export { leadArgs, forwardedEnv, memberArgs, RUN_ENV, sessionResumeId } from './session-args.js';
 export { startTeam, type StartOptions } from './start.js';
-
-/**
- * Records the auto-compact window a session starts with, for the rein hub, in the session's own
- * file (`<run>/sessions/<session>.json`): each process records its own when it starts, so members a
- * resume left running keep theirs, and no session takes the run's lock to start. Informative only:
- * a record that cannot be read or written must not keep the session from starting.
- */
-export function recordSessionAutocompact(runId: string, member: string | null, opts: LockOptions = {}, env = process.env): void {
-  const dir = opts.dir ?? stateDir();
-  let session: string | undefined;
-  try {
-    const run = readRun(runId, dir);
-    session = (member === null ? run.lead : run.members.find((m) => m.name === member))?.session;
-  } catch {
-    return; // The hub falls back to the run record's fields.
-  }
-  if (session) fsSessionRecords(dir, env).record(runId, session);
-}
 
 /** Keeps a member on another program. No guards and no prompt are written yet (ADR 0021, steps 1c and 1d), so it refuses to start. */
 async function runProgramMember(run: TeamRun, member: RunMember, ports: TeamPorts): Promise<void> {

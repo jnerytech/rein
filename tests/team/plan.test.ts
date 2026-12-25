@@ -12,12 +12,12 @@ import { describePlan, runPlan, type Plan } from '../../src/team/plan.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { resumeTeam } from '../../src/team/resume.js';
-import { claimNewRun } from '../../src/team/run-factory.js';
 import { planStart, startTeam } from '../../src/team/start.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { TMUX } from '../fakes/machine.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 
 const CWD = '/repos/imgx';
 const NOW = new Date('2026-12-10T12:00:00Z');

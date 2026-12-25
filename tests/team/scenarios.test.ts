@@ -7,7 +7,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { migrateRun } from '../../src/shared/run-record.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { addMember, claimNewRun, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { addMember, resumeTeam, startTeam } from '../../src/team/launch.js';
 import { teamFolder } from '../../src/team/account.js';
 import { boardPath, runDir, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { reinConfigDir } from '../../src/locations.js';
@@ -17,6 +17,7 @@ import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { systemPrompt } from '../fakes/prompt.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 
 /** The config folder and project key the lead's settings deny the persona folders of (ADR 0017, section 5). */
 const configOf = (cwd: string, env: NodeJS.ProcessEnv) => ({ dir: reinConfigDir(env), key: lookupProject(cwd, env).key });

@@ -955,7 +955,6 @@ const en = {
     keyRefused: (reason: string): string => `The key of the profile cannot be read: ${reason}`,
     teamConfigDir: (name: string): string =>
       `Profile ${name} has a Claude Code folder of its own (REIN_CONFIG_DIR), and a team has one folder for all its sessions. Use a profile without it for the team, or start a solo session.`,
-    teamGone: (name: string): string => `Profile ${name} is not in the profile files (.env.local, .env, your user file) any more, so the team's sessions cannot start with it.`,
     teamNoProfile: 'This team started without a profile, so it does not use the one the .env files have now: a .env never moves a team to another account.',
     teamFileProfile: (file: string): string => `${file} names a profile, and it is ignored: profile names never go in a team file that is committed. Use --profile, or your private choice for the team.`,
     badProfiles: (entry: string): string => `--profiles takes persona=profile or member=profile, separated by commas; "${entry}" is not.`,
@@ -2087,7 +2086,6 @@ const ptBR: MenuTexts = {
     keyRefused: (reason) => `Não consigo ler a chave do perfil: ${reason}`,
     teamConfigDir: (name) =>
       `O perfil ${name} tem uma pasta do Claude Code própria (REIN_CONFIG_DIR), e uma equipe tem uma só pasta para todas as sessões. Use para a equipe um perfil sem ela, ou abra uma sessão solo.`,
-    teamGone: (name) => `O perfil ${name} não está mais nos arquivos de perfil (.env.local, .env, seu arquivo de usuário), então as sessões da equipe não podem começar com ele.`,
     teamNoProfile: 'Esta equipe começou sem perfil, então não usa o que os arquivos .env têm agora: um .env nunca muda uma equipe para outra conta.',
     teamFileProfile: (file) => `${file} nomeia um perfil, e ele é ignorado: nome de perfil nunca vai num arquivo de equipe que vai para o git. Use --profile, ou a sua escolha privada para a equipe.`,
     badProfiles: (entry) => `--profiles recebe persona=perfil ou membro=perfil, separados por vírgula; "${entry}" não é.`,

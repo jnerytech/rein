@@ -5,9 +5,10 @@ import { fsClaudeStore } from '../../src/claude-store.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { encodeProjectDir } from '../../src/shared/claude-paths.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { claimNewRun, memberArgs, resumeTeam } from '../../src/team/launch.js';
+import { memberArgs, resumeTeam } from '../../src/team/launch.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 
 // A resumed team session opens its saved conversation however large it grew. The real reader of Claude Code's files, on a
 // folder of its own: the fake store reads no file, so it would not see a limit of the reader.

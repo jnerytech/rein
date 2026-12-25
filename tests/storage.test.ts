@@ -11,7 +11,6 @@ import { projectPaths, projectStorage, setStorage } from '../src/project.js';
 import { assertReinPath, ignoreState, isLocalRule, prepareRunDir, readStorage, writeStorage } from '../src/storage.js';
 import { builtinTemplateDir } from '../src/templates.js';
 import { projectTeamDir, saveTeam, teamFromPersonas } from '../src/team/definition.js';
-import { claimNewRun } from '../src/team/launch.js';
 import { resumeTeam } from '../src/team/resume.js';
 import { describePlan, leadExec, runPlan } from '../src/team/plan.js';
 import { realPorts } from '../src/team/ports.js';
@@ -23,6 +22,7 @@ import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { FILE_LINKS } from './fakes/machine.js';
+import { claimNewRun } from './fakes/claim-run.js';
 
 // ADR 0007, step 1: the storage mode in `.rein/config.json`, and the paths each mode gives.
 

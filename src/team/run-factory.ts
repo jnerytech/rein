@@ -206,26 +206,6 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
 /** The record's field for a session's profile; nothing for a session with none. */
 const gatewayField = (name: string | undefined): { gateway?: string } => (name === undefined ? {} : { gateway: name });
 
-/**
- * Creates the run and reserves its id in the registry. When another `rein team` took that id
- * meanwhile, moves on to the next number; the id that counts is the one reserved.
- */
-export function claimNewRun(
-  def: TeamDef,
-  team: string,
-  cwd: string,
-  opts: Omit<CreateRunOptions, 'taken'> = {},
-  ports: TeamPorts = realPorts(),
-): TeamRun {
-  const runs = runsFor(opts.dir, ports);
-  const taken: string[] = [];
-  for (;;) {
-    const run = createRun(def, team, cwd, { ...opts, taken }, { ...ports, runs });
-    if (runs.claim(run)) return run;
-    taken.push(run.run);
-  }
-}
-
 export function limitError(run: TeamRun, max: number): UsageError {
   // The limit can be set under the members a team already has (`rein team set --max`).
   const active = activeMembers(run).length;

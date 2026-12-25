@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { hubDir, hubPluginArgs } from '../../src/team/hub.js';
-import { leadArgs, createRun, memberArgs, recordSessionAutocompact } from '../../src/team/launch.js';
-import { readRun, writeRun } from '../../src/team/registry.js';
+import { leadArgs, createRun, memberArgs } from '../../src/team/launch.js';
+import { fsSessionRecords } from '../../src/team/ports.js';
+import { readRun, stateDir, writeRun } from '../../src/team/registry.js';
 import { readSessionRecord } from '../../src/team/session-record.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -59,16 +60,23 @@ describe('rein hub', () => {
     expect(windows()).toEqual(['off', 'off']);
   });
 
+  /** What the process of a session records as it starts, with the environment it has. */
+  const record = (id: string, member: string | null, env: NodeJS.ProcessEnv): void => {
+    const run = readRun(id);
+    const session = member === null ? run.lead : run.members.find((m) => m.name === member)!;
+    fsSessionRecords(stateDir(), env).record(id, session.session);
+  };
+
   it('records each session its own window when it starts, leaving the others as they were', () => {
     const run = createRun(teamFromPersonas(['tester', 'reviewer']), 'team', '/repos/imgx');
     writeRun(run);
-    recordSessionAutocompact(run.run, null, {}, {});
-    recordSessionAutocompact(run.run, 'tester-01', {}, {});
-    recordSessionAutocompact(run.run, 'reviewer-01', {}, {});
+    record(run.run, null, {});
+    record(run.run, 'tester-01', {});
+    record(run.run, 'reviewer-01', {});
     // A later resume from a shell with auto-compact off restarts only the lead and the reviewer:
     // each keeps the window it was created with.
-    recordSessionAutocompact(run.run, null, {}, { REIN_AUTOCOMPACT: 'off' });
-    recordSessionAutocompact(run.run, 'reviewer-01', {}, { REIN_AUTOCOMPACT: 'off' });
+    record(run.run, null, { REIN_AUTOCOMPACT: 'off' });
+    record(run.run, 'reviewer-01', { REIN_AUTOCOMPACT: 'off' });
     // In each session's own file (rein 0.15+), not in the run record.
     const saved = readRun(run.run);
     const own = (session: string): string | undefined => readSessionRecord(run.run, session)?.autocompact;
@@ -78,6 +86,6 @@ describe('rein hub', () => {
       ['reviewer-01', '400000'],
     ]);
     // A run that cannot be read or locked does not keep the session from starting.
-    expect(() => recordSessionAutocompact('missing-run-01', null, {}, {})).not.toThrow();
+    expect(() => fsSessionRecords(stateDir(), {}).record('missing-run-01', 'missing')).not.toThrow();
   });
 });

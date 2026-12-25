@@ -7,12 +7,13 @@ import { activeMembers, hostOf, migrateRun } from '../../src/shared/run-record.j
 import { attachMember, printList, printStatus, removeMember, stopRun } from '../../src/team/commands.js';
 import { isRunActive, memberState } from '../../src/team/run-state.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { addMember, claimNewRun, resumeTeam, runMemberSession } from '../../src/team/launch.js';
+import { addMember, resumeTeam, runMemberSession } from '../../src/team/launch.js';
 import { teamDescription } from '../../src/team/member.js';
 import { stateDir, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { FakeHost } from '../fakes/fake-host.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { findMember, printStatus, removeCommand, removeMember } from '../../src/team/commands.js';
 import { memberState } from '../../src/team/run-state.js';
-import { alreadyUp, claimNewRun, createRun, newMember, planResume, recordAdd, resolveAddTarget } from '../../src/team/launch.js';
+import { alreadyUp, createRun, newMember, planResume, recordAdd, resolveAddTarget } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import {
   activeMembers,
@@ -21,6 +21,7 @@ import { teamFromPersonas } from '../../src/team/definition.js';
 import { waitingMail, writeMail } from '../../src/team/mail.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
 

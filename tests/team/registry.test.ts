@@ -7,11 +7,11 @@ import {
   claimRun,
   deleteRun,
   listRuns,
-  nextRunId,
   readRun,
   resolveResumableRun,
   resolveRun,
   runFolderName,
+  runIdAfter,
   runsHere,
   sameProject,
   sessionNameFor,
@@ -34,6 +34,9 @@ function run(id: string, cwd: string, startedAt: string, stoppedAt: string | nul
   };
 }
 
+/** The next id as `createRun` asks for it: past the runs of the registry and those taken meanwhile. */
+const nextId = (cwd: string, team: string, dir: string, taken: string[] = []): string => runIdAfter(cwd, team, [...listRuns(dir).map((r) => r.run), ...taken]);
+
 describe('team registry', () => {
   it('names sessions and tmux sessions', () => {
     expect(sessionNameFor('imgx-team-01', 'tester')).toBe('imgx-team-01-tester');
@@ -51,11 +54,11 @@ describe('team registry', () => {
 
   it('numbers runs per folder and team', () => {
     const dir = tmpDir('rein-state-');
-    expect(nextRunId('/repos/imgx', 'team', dir)).toBe('imgx-team-01');
+    expect(nextId('/repos/imgx', 'team', dir)).toBe('imgx-team-01');
     writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z'), dir);
-    expect(nextRunId('/repos/imgx', 'team', dir)).toBe('imgx-team-02');
-    expect(nextRunId('/repos/imgx', 'feature', dir)).toBe('imgx-feature-01');
-    expect(nextRunId('/repos/imgx', 'team', dir, ['imgx-team-02'])).toBe('imgx-team-03');
+    expect(nextId('/repos/imgx', 'team', dir)).toBe('imgx-team-02');
+    expect(nextId('/repos/imgx', 'feature', dir)).toBe('imgx-feature-01');
+    expect(nextId('/repos/imgx', 'team', dir, ['imgx-team-02'])).toBe('imgx-team-03');
   });
 
   it('keeps run ids to lowercase letters, digits and hyphens', () => {
@@ -68,7 +71,7 @@ describe('team registry', () => {
     expect(runFolderName('/repos/日本')).toBe('root');
     expect(runFolderName('/')).toBe('root');
     const dir = tmpDir('rein-state-');
-    expect(nextRunId('/repos/My App', 'team', dir)).toBe('my-app-team-01');
+    expect(nextId('/repos/My App', 'team', dir)).toBe('my-app-team-01');
   });
 
   it('still finds runs whose id kept the raw folder name, by their folder', () => {
@@ -77,14 +80,14 @@ describe('team registry', () => {
     expect(runsHere('/repos/My App', dir).map((r) => r.run)).toEqual(['My App-team-01']);
     expect(resolveRun(undefined, '/repos/My App', () => true, dir).run).toBe('My App-team-01');
     expect(resolveResumableRun(undefined, '/repos/My App/src', () => true, dir).run).toBe('My App-team-01');
-    expect(nextRunId('/repos/My App', 'team', dir)).toBe('my-app-team-01');
+    expect(nextId('/repos/My App', 'team', dir)).toBe('my-app-team-01');
   });
 
   it('numbers past a run from before normalization whose tmux names would collide', () => {
     const dir = tmpDir('rein-state-');
     writeRun(run('my.app-team-01', '/repos/my.app', '2026-01-01T00:00:00Z'), dir);
-    expect(nextRunId('/repos/my.app', 'team', dir)).toBe('my-app-team-02');
-    expect(nextRunId('/repos/my.app', 'team', dir, ['my.app-team-02'])).toBe('my-app-team-03');
+    expect(nextId('/repos/my.app', 'team', dir)).toBe('my-app-team-02');
+    expect(nextId('/repos/my.app', 'team', dir, ['my.app-team-02'])).toBe('my-app-team-03');
   });
 
   it('claims a run id once, writing the record whole', () => {

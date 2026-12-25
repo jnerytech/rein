@@ -2,20 +2,22 @@ import { execFileSync, execSync } from 'node:child_process';
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isFolderTrusted } from '../../src/team/trust.js';
-import { claudeKey } from '../fakes/claude-key.js';
-import { tmpDir } from '../fakes/tmp.js';
+import { fsClaudeStore } from '../src/claude-store.js';
+import { claudeKey } from './fakes/claude-key.js';
+import { tmpDir } from './fakes/tmp.js';
+
+const isTrusted = (cwd: string, configPath: string): boolean => fsClaudeStore(process.env, { configPath }).isTrusted(cwd);
 
 describe('folder trust', () => {
   it('accepts a trusted folder or parent, refuses the rest', () => {
     const dir = tmpDir('rein-trust-');
     const config = join(dir, '.claude.json');
     writeFileSync(config, JSON.stringify({ projects: { '/repos/imgx': { hasTrustDialogAccepted: true }, '/repos/no': {} } }));
-    expect(isFolderTrusted('/repos/imgx', config)).toBe(true);
-    expect(isFolderTrusted('/repos/imgx/src', config)).toBe(true);
-    expect(isFolderTrusted('/repos/no', config)).toBe(false);
-    expect(isFolderTrusted('/elsewhere', config)).toBe(false);
-    expect(isFolderTrusted('/elsewhere', join(dir, 'missing.json'))).toBe(true);
+    expect(isTrusted('/repos/imgx', config)).toBe(true);
+    expect(isTrusted('/repos/imgx/src', config)).toBe(true);
+    expect(isTrusted('/repos/no', config)).toBe(false);
+    expect(isTrusted('/elsewhere', config)).toBe(false);
+    expect(isTrusted('/elsewhere', join(dir, 'missing.json'))).toBe(true);
   });
 });
 
@@ -40,7 +42,7 @@ describe('folder trust in git', () => {
     const trust = (...folders: string[]) => {
       const config = join(base, '.claude.json');
       writeFileSync(config, JSON.stringify({ projects: Object.fromEntries(folders.map((f) => [claudeKey(f), { hasTrustDialogAccepted: true }])) }));
-      return (cwd: string) => isFolderTrusted(cwd, config);
+      return (cwd: string) => isTrusted(cwd, config);
     };
     return { base, root, inside, outside, plain, trust };
   }
@@ -98,7 +100,7 @@ describe.skipIf(process.platform !== 'win32')('folder trust as Claude Code write
     const config = join(base, '.claude.json');
     const answers = (projects: Record<string, boolean>) => {
       writeFileSync(config, JSON.stringify({ projects: Object.fromEntries(Object.entries(projects).map(([key, yes]) => [key, { hasTrustDialogAccepted: yes }])) }));
-      return (cwd: string) => isFolderTrusted(cwd, config);
+      return (cwd: string) => isTrusted(cwd, config);
     };
     return { base, root, plain, worktree, answers };
   }
@@ -169,8 +171,8 @@ describe.skipIf(process.platform === 'win32')('a backslash outside Windows', () 
     mkdirSync(join(base, 'a', 'b'), { recursive: true });
     const config = join(base, '.claude.json');
     writeFileSync(config, JSON.stringify({ projects: { [join(base, 'a\\b')]: { hasTrustDialogAccepted: true } } }));
-    expect(isFolderTrusted(join(base, 'a\\b'), config)).toBe(true);
-    expect(isFolderTrusted(join(base, 'a', 'b'), config)).toBe(false);
+    expect(isTrusted(join(base, 'a\\b'), config)).toBe(true);
+    expect(isTrusted(join(base, 'a', 'b'), config)).toBe(false);
   });
 });
 

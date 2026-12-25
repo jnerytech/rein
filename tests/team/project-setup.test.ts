@@ -6,13 +6,13 @@ import { projectKey } from '../../src/context.js';
 import { prepare } from '../../src/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { openProject, pendingSetup, runContext } from '../../src/context-command.js';
-import { claimNewRun } from '../../src/team/run-factory.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { write } from '../fakes/repo.js';
 import { systemPrompt } from '../fakes/prompt.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 import { absoluteRulePath } from '../../src/claude-settings.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { activeMemberCount, activeRuns } from '../../src/team/active-runs.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { claimNewRun } from '../../src/team/launch.js';
 import { fakePorts } from '../fakes/ports.js';
+import { claimNewRun } from '../fakes/claim-run.js';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
 
