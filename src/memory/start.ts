@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
 import { dropTypedInput, terminalReviewIo, type ReviewIo } from '../context-review.js';
+import { plain } from '../fs-util.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../project.js';
@@ -113,8 +114,10 @@ function moveOldSubjects(cwd: string, env: NodeJS.ProcessEnv): void {
 async function stopAtUnknownScript(cwd: string, env: NodeJS.ProcessEnv, { texts, say, ask }: { texts: Texts; say(line: string): void; ask?: (question: string) => Promise<Answer> }): Promise<boolean> {
   const unknown = unknownScript(cwd, { env });
   if (!unknown) return false;
-  if (!ask) say(texts.script.unknown(unknown.path));
-  else if ((await ask(texts.script.question(unknown.path))) === 'yes') unknown.accept();
+  // A folder's name may hold what a terminal would obey.
+  const path = plain(unknown.path);
+  if (!ask) say(texts.script.unknown(path));
+  else if ((await ask(texts.script.question(path))) === 'yes') unknown.accept();
   else {
     say(texts.script.stopped);
     return true;
@@ -134,9 +137,9 @@ export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts
     const done = installMemory(cwd, { env });
     if ('skipped' in done) return;
     if (done.written.length) say(texts.install.done(done.hidden));
-    if (done.left.length) say(texts.install.left(done.left.map(({ path, why }) => `${path} (${texts.install.why[why]})`).join(', ')));
+    if (done.left.length) say(texts.install.left(done.left.map(({ path, why }) => `${plain(path)} (${texts.install.why[why]})`).join(', ')));
   } catch (err) {
-    say(texts.install.failed(err instanceof Error ? err.message : String(err)));
+    say(texts.install.failed(plain(err instanceof Error ? err.message : String(err))));
   }
 }
 

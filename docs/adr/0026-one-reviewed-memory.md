@@ -171,6 +171,7 @@ If git already tracks `settings.local.json`, rein leaves it alone, and names the
 | The settings file cannot be read, as with the marks of a conflict in it | Leaves it alone, installs the rest and names it. `rein memory install` adds the entry later |
 | A rule of the project ignores `.claude/` or `.rein/` | Writes the files, which work on this machine |
 | Not a git repository, or rein's files kept outside (`external`) | Installs nothing. The memory is local, and rein's own sessions have all of it |
+| The root is the user's home folder, or its `.claude/` is Claude Code's own folder | Installs nothing: what it wrote would be the user's settings, in every project |
 | `rein --plain`, `-p`, `--print-cmd`, CI, a guided session | Installs nothing |
 
 **Members do not depend on it.** Their worktrees do not have files that nobody committed, and their sessions get everything from rein.

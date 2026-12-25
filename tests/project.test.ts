@@ -44,6 +44,7 @@ import {
 } from '../src/project.js';
 import { openProject, runContext } from '../src/context-command.js';
 import { runProject, storageStatus } from '../src/project-command.js';
+import { installMemory } from '../src/memory/install.js';
 import { tmpDir } from './fakes/tmp.js';
 import { systemPrompt } from './fakes/prompt.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
@@ -1205,6 +1206,27 @@ function storeSandbox() {
   const mode = () => projectStorage(root, box.env).mode;
   return { ...box, root, key, keyDir, repoDir, opts, set, seed, mode };
 }
+
+describe('rein project store, where rein installed the memory', () => {
+  it('says to install again when git starts or stops seeing .rein/, and only then', () => {
+    const { root, env, repoDir } = storeSandbox();
+    const out: string[] = [];
+    const run = (...argv: string[]) => runProject(['store', ...argv], NO_RUNS, root, env, (line) => out.push(line));
+    const said = () => out.splice(0).filter((line) => line.includes('rein memory install'));
+    run('repo', '--no-gitignore');
+    expect(said()).toEqual([]);
+    run('--gitignore');
+    expect(said()).toEqual([]);
+    installMemory(root, { env });
+    expect(existsSync(join(repoDir, '.gitignore'))).toBe(true);
+    run('--gitignore');
+    expect(said()).toEqual([]);
+    run('--no-gitignore');
+    expect(said()).toEqual([textsFor('en').storage.memoryMoves]);
+    run('external');
+    expect(said()).toEqual([]);
+  });
+});
 
 describe('rein project store --board', () => {
   const config = (repoDir: string) => JSON.parse(readFileSync(join(repoDir, 'config.json'), 'utf8')) as object;

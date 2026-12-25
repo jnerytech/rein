@@ -13,9 +13,9 @@ const TEXTS = MENU_TEXTS.en.memory;
 const OWN = readFileSync(join(memorySource(), SCRIPT_SOURCE), 'utf8');
 
 /** A repository whose script holds `text`, and a terminal that gives every question `answer`. */
-function sandbox(text: string) {
+function sandbox(text: string, folder = 'shop') {
   const base = realpathSync(tmpDir('rein-script-'));
-  const root = join(base, 'shop');
+  const root = join(base, folder);
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), CLAUDE_CONFIG_DIR: join(base, 'claude') };
   write(join(root, SCRIPT_PATH), text);
   sh(root, 'init', '-q');
@@ -33,6 +33,13 @@ function sandbox(text: string) {
 afterEach(() => delete PAST[SCRIPT_SOURCE]);
 
 describe("the repository's script", () => {
+  // Windows takes no such name.
+  it.skipIf(process.platform === 'win32')('is named with nothing a terminal would obey', async () => {
+    const t = sandbox('// not rein\n', 'shop\u001b[2J');
+    await t.start('no');
+    expect(t.asked).toEqual([TEXTS.script.question(t.path.replace('\u001b', '?'))]);
+  });
+
   it.each([
     ['as rein wrote it', OWN],
     ['with the line ends of Windows', OWN.replaceAll('\n', '\r\n')],

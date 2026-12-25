@@ -24,11 +24,11 @@ export const SKILL_FILES: readonly (readonly [path: string, source: string])[] =
   ['.claude/skills/memory-review/SKILL.md', 'skills/memory-review/SKILL.md'],
 ];
 /** The script's name in the project's private folder, where it stays while `.rein/` is hidden: a merge replaces a file git's exclude file names, with no word. */
-const SCRIPT_NAME = 'rein-memory.mjs';
+export const SCRIPT_NAME = 'rein-memory.mjs';
 /** The SHA-256 of every earlier version rein shipped of a file, so it still knows it as its own. Add one when a file changes. */
 export const PAST: Record<string, readonly string[]> = {};
 /** In the project's private folder: the SHA-256 of each script the user went on with here. */
-const ACCEPTED_SCRIPTS = 'memory-scripts.json';
+export const ACCEPTED_SCRIPTS = 'memory-scripts.json';
 
 const SHARED = '.claude/settings.json';
 const LOCAL = '.claude/settings.local.json';
@@ -421,36 +421,49 @@ function writeEntry(root: string, config: string, { hidden, move, script }: { hi
   if (target === LOCAL && !isTracked(root, target)) ours.push(target);
 }
 
+/**
+ * Whether rein installed the memory's files in this project on this machine and may move them: after a change of the
+ * choice about `.rein/`, they are where the earlier one put them.
+ */
+export function installedHere(cwd: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const { key, mode } = projectStorage(cwd, env);
+  const record = readRecord(projectKeyDir(key, env));
+  return mode !== 'external' && record.installed === true && !record.off;
+}
+
 /** `rein memory uninstall`: takes out what is rein's in `.claude/`, in git's exclude file and in the private folder, and notes that the project says no. */
 export function uninstallMemory(cwd: string, { env = process.env, source = memorySource() }: Options = {}): { removed: string[]; left: Left[] } {
   const { root, key } = projectStorage(cwd, env);
   const own = projectKeyDir(key, env);
-  writeRecord(own, { off: true });
-  const removed: string[] = [];
-  const left: Left[] = [];
-  for (const path of [SHARED, LOCAL]) {
-    const settings = readSettings(root, path);
-    if (typeof settings === 'string') left.push({ path, why: settings });
-    else if (path === LOCAL && sessionStart(settings.data).some(runsScript) && isTracked(root, path)) left.push({ path, why: 'tracked' });
-    else if (removeEntry(root, path, settings, reinConfigDir(env))) removed.push(path);
-  }
-  for (const [path, from] of SKILL_FILES) takeOut(root, path, path, ownText(source, from), from, removed, left);
-  const script = ownText(source, SCRIPT_SOURCE);
-  takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, removed, left);
-  takeOut(own, SCRIPT_NAME, join(own, SCRIPT_NAME), script, SCRIPT_SOURCE, removed, left);
-  for (const folder of ['.claude/skills/remember', '.claude/skills/memory-review', '.claude/skills', '.claude/hooks', '.claude']) {
-    try {
-      // A name inside it: the check is then of the folder and of those above it, none a link.
-      if (!inTheWay(root, `${folder}/any`)) rmdirSync(join(root, folder));
-    } catch {
-      // Not empty, or not there.
+  // As the installation: two sessions may be at it.
+  return withProjectLock(key, env, () => {
+    writeRecord(own, { off: true });
+    const removed: string[] = [];
+    const left: Left[] = [];
+    for (const path of [SHARED, LOCAL]) {
+      const settings = readSettings(root, path);
+      if (typeof settings === 'string') left.push({ path, why: settings });
+      else if (path === LOCAL && sessionStart(settings.data).some(runsScript) && isTracked(root, path)) left.push({ path, why: 'tracked' });
+      else if (removeEntry(root, path, settings, reinConfigDir(env))) removed.push(path);
     }
-  }
-  if (inWorkTree(root)) {
-    const why = writeExclude(root, []);
-    if (why) left.push({ path: excludeFile(root), why });
-  }
-  return { removed, left };
+    for (const [path, from] of SKILL_FILES) takeOut(root, path, path, ownText(source, from), from, removed, left);
+    const script = ownText(source, SCRIPT_SOURCE);
+    takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, removed, left);
+    takeOut(own, SCRIPT_NAME, join(own, SCRIPT_NAME), script, SCRIPT_SOURCE, removed, left);
+    for (const folder of ['.claude/skills/remember', '.claude/skills/memory-review', '.claude/skills', '.claude/hooks', '.claude']) {
+      try {
+        // A name inside it: the check is then of the folder and of those above it, none a link.
+        if (!inTheWay(root, `${folder}/any`)) rmdirSync(join(root, folder));
+      } catch {
+        // Not empty, or not there.
+      }
+    }
+    if (inWorkTree(root)) {
+      const why = writeExclude(root, []);
+      if (why) left.push({ path: excludeFile(root), why });
+    }
+    return { removed, left };
+  });
 }
 
 type Git = (cwd: string, args: readonly string[]) => GitResult;

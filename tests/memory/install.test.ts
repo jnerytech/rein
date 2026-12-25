@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, s
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installMemory, memorySource, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
-import { lookupProject, projectKeyDir } from '../../src/project.js';
+import { lookupProject, projectKeyDir, withProjectLock } from '../../src/project.js';
 import { writeStorage } from '../../src/storage.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';
@@ -406,3 +406,14 @@ describe('an entry whose path leaves the private folders', () => {
     expect(scripts(t.json(LOCAL))).toEqual([`node ${script}`]);
   });
 });
+
+describe('two at once', () => {
+  it("takes nothing out while another session holds the project's lock", () => {
+    const t = sandbox();
+    t.install();
+    const { key } = lookupProject(t.root, t.env);
+    expect(() => withProjectLock(key, t.env, () => t.uninstall())).toThrow(/store\.lock/);
+    expect(t.has(LOCAL)).toBe(true);
+  });
+});
+

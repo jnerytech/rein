@@ -4,6 +4,7 @@
  */
 import { join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
+import { plain } from '../fs-util.js';
 import { git } from '../locations.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { factRoot, listFacts, NOTES_PROBLEMS, notesProblem, UNSOURCED } from '../notes.js';
@@ -85,7 +86,7 @@ const NOT_INSTALLED: Partial<Record<MemorySkip, string>> = {
   external: "this project keeps rein's files outside the repository",
 };
 
-const leftLines = (left: readonly Left[]): string[] => left.map(({ path, why }) => `- ${path}: ${MENU_TEXTS.en.memory.install.why[why]}.`);
+const leftLines = (left: readonly Left[]): string[] => left.map(({ path, why }) => `- ${plain(path)}: ${MENU_TEXTS.en.memory.install.why[why]}.`);
 
 function install({ cwd, env }: Context): string {
   const done = installMemory(cwd, { env, asked: true });
