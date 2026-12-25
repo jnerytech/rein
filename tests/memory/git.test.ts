@@ -6,7 +6,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { notesProblem } from '../../src/notes.js';
-import { keepsOut, prepareSelfIgnored } from '../../src/storage.js';
+import { setGitignore } from '../../src/project.js';
+import { keepsOut, prepareSelfIgnored, writeReinIgnore } from '../../src/storage.js';
 import { memoryProject } from '../fakes/memory.js';
 import { sh, write } from '../fakes/repo.js';
 
@@ -86,5 +87,21 @@ describe('what git sees of the memory', () => {
     write(join(p.folder, 'MEMORY.md'), 'x\n');
     sh(p.root, 'add', '-f', '.rein/memory/MEMORY.md');
     expect(notesProblem(p.folder)).toBe('tracked');
+  });
+});
+
+describe('when .rein/ is shown to git', () => {
+  it('names the facts, archived ones too, that hold a key or something personal, and no line of them', () => {
+    const p = memoryProject();
+    rmSync(join(p.root, '.rein', '.gitignore'));
+    writeReinIgnore(p.root);
+    write(join(p.folder, 'facts', 'fine.md'), 'npm test\n');
+    write(join(p.folder, 'facts', 'mail.md'), 'one\nask someone@example.org\n');
+    write(join(p.folder, 'archive', 'old.md'), `${'sk-' + 'a'.repeat(40)}\n`);
+    const said = setGitignore(p.root, false, { env: p.env }).join('\n');
+    expect(said).toContain('.rein/memory/facts/mail.md:2');
+    expect(said).toContain('.rein/memory/archive/old.md:1');
+    expect(said).not.toContain('fine.md');
+    expect(said).not.toContain('example.org');
   });
 });

@@ -215,6 +215,7 @@ const en = {
       `rein: git ignores .rein/ by a rule that is not rein's${rule ? ` (${rule})` : ''}; rein does not edit it, so there is nothing to turn on or off here.`,
     ignoredOnlyHere: (rule: string): string =>
       `rein: git ignores .rein/ by a rule that is only on this machine${rule ? ` (${rule})` : ''}, so another clone of this repository would track it.`,
+    unfitFacts: 'rein: these facts hold a key or something personal, so look at them before you commit:',
     stillTracked: 'rein: these files in .rein/ are tracked still, so git shows their changes:',
     untrack: 'rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.',
     teamsPersonasLeave: 'rein: .rein/teams and .rein/personas leave git too, since git ignores the whole .rein/.',
@@ -1377,6 +1378,7 @@ const ptBR: MenuTexts = {
       `rein: o git ignora o .rein/ por uma regra que não é do rein${rule ? ` (${rule})` : ''}; o rein não mexe nela, então não há o que ligar ou desligar aqui.`,
     ignoredOnlyHere: (rule: string): string =>
       `rein: o git ignora o .rein/ por uma regra que existe só nesta máquina${rule ? ` (${rule})` : ''}, então outro clone deste repositório o rastrearia.`,
+    unfitFacts: 'rein: estes fatos têm uma chave ou um dado pessoal; olhe cada um antes de fazer commit:',
     stillTracked: 'rein: estes arquivos do .rein/ ainda são rastreados, então o git mostra as mudanças deles:',
     untrack: 'rein: rode `git rm -r --cached .rein` e faça commit para parar de rastreá-los. O rein não roda isso por você.',
     teamsPersonasLeave: 'rein: .rein/teams e .rein/personas também saem do git, pois o git ignora todo o .rein/.',

@@ -7,6 +7,8 @@ import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, onDiskName
 import { copyNewFile, readRegular, writeFileAtomic, writeJsonAtomic } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { thisMachine } from './memory/checks.js';
+import { unfitFacts } from './memory/facts.js';
 import { FACT_INDEX, listNotes, NOTES_INDEX, notesProblem, writeIndex } from './notes.js';
 import { printErr, shortPath, terminalWidth } from './terminal.js';
 import {
@@ -903,8 +905,12 @@ function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = fals
   const ours = ignoreFileOf(root) === 'rein';
   if (ours) unlinkSync(join(root, file));
   // Another rule (the user's own .gitignore, a global one) can ignore .rein/ still: say so, not "tracks".
-  if (ignoreState(root) === 'tracked') lines.push(ours ? t.deletedIgnore(file) : t.tracksNow);
-  else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
+  if (ignoreState(root) === 'tracked') {
+    lines.push(ours ? t.deletedIgnore(file) : t.tracksNow);
+    // A fact accepted while git saw none of it may hold what only this machine should.
+    const unfit = unfitFacts(join(reinDir, 'memory'), thisMachine(root));
+    if (unfit.length) lines.push(t.unfitFacts, ...unfit.map((name) => `  ${REIN_DIR}/memory/${name}`));
+  } else lines.push(ours ? t.deletedStillIgnored(file, ignoreRule(root)) : t.ignoredByOther(ignoreRule(root)));
   return lines;
 }
 

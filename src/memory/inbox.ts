@@ -6,7 +6,7 @@ import { lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import { listFacts, noteBody, noteFile, noteText, readNote, UNSOURCED, writeIndex, type Note } from '../notes.js';
-import { filesOfFacts, type FactFile } from './accepted.js';
+import { filesOfFacts, type FactFile } from './facts.js';
 
 export const INBOX = 'inbox';
 const DONE = 'done';
