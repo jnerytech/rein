@@ -1962,6 +1962,30 @@ describe('private context where git sees .rein/', () => {
     expect(status()).not.toContain('outside the repository');
   });
 
+  it('takes the memory back and forth, with git\'s attributes written anew where it needs them', () => {
+    const p = privateSandbox();
+    const fact = (base: string) => join(base, 'memory', 'facts', 'build.md');
+    write(fact(p.keyDir), 'npm run build\n');
+    const attributes = join(p.repoDir, 'memory', '.gitattributes');
+    for (const [mode, there] of [['repo', p.repoDir], ['external', p.keyDir], ['repo', p.repoDir]] as const) {
+      p.run([mode]);
+      expect([p.mode(), readFileSync(fact(there), 'utf8')]).toEqual([mode, 'npm run build\n']);
+    }
+    expect(readFileSync(attributes, 'utf8')).toBe('INDEX.md merge=union\n');
+  });
+
+  it('leaves attributes changed by hand where they are, and says so', () => {
+    const p = privateSandbox();
+    write(join(p.keyDir, 'memory', 'facts', 'build.md'), 'npm run build\n');
+    p.run(['repo']);
+    const attributes = join(p.repoDir, 'memory', '.gitattributes');
+    write(attributes, 'INDEX.md merge=union\n*.md eol=lf\n');
+    const said = EN.attributesStay(join('.rein', 'memory', '.gitattributes'));
+    expect(p.run(['external'])).toContain(said);
+    expect(p.run(['repo'])).not.toContain(said);
+    expect(readFileSync(attributes, 'utf8')).toBe('INDEX.md merge=union\n*.md eol=lf\n');
+  });
+
   it('moves the facts with no question while git sees none of them', () => {
     const p = privateSandbox();
     write(join(p.keyDir, 'memory', 'facts', 'contact.md'), 'Ask ana@example.com\n');

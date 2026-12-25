@@ -35,6 +35,7 @@ import {
   trackedSpecs,
   trackedMemory,
   gitWouldSee,
+  editedAttributes,
   trackedResearch,
   trackedReinFiles,
   REIN_DIR,
@@ -667,6 +668,8 @@ export interface StoragePlan {
   stays: string[];
   /** The moves of private context and facts that git would see in `.rein/`: each is made only when `share` names its file. */
   exposed: StorageMove[];
+  /** A `.gitattributes` of the memory that was changed by hand, on the side the memory leaves: it stays there. */
+  attributes?: string;
   /** The facts that stay outside whatever the answer: each holds a key at `line`, or rein cannot read it (`line` 0). */
   held: { from: string; line: number }[];
   /** What `setStorage` is about to do, for a question before it does. */
@@ -758,6 +761,7 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   const own = env.REIN_TEAM_RUN;
   const ownRuns = own !== undefined && opts.activeRuns(root).includes(own);
   const stays: string[] = [];
+  let attributes: string | undefined;
   // The facts of the memory are the one part of it git may see (ADR 0026, section 1). Asked of the folder itself, so that
   // the `.gitignore` in it, which rein writes again before a move, does not answer.
   const factsShow = mode === 'repo' && gitWouldSee(root, join(root, REIN_DIR, 'memory'), opts.gitignore, tracking);
@@ -769,12 +773,13 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
     // Specs the repository committed, and this machine did not choose to track, are not rein's to take out; nor any note or report it committed.
     const tracked = folder === 'memory' ? trackedMemory : folder === 'research' ? trackedResearch : folder === 'specs' && !choseToTrack(env, key, 'specs') ? trackedSpecs : undefined;
     const theirs = tracked && source === inRepo ? new Set(tracked(root).map(comparable)) : undefined;
-    // The notes' index is written again where they go: both places may have one. So may both have the facts' index and
-    // git's attributes, and then those where the files go stay.
+    // The notes' index is written again where they go: both places may have one. So may both have the facts' index, and
+    // then the one where the files go stays. git's attributes never move: rein writes them again before a move into
+    // `.rein/`, and nowhere else does git read them.
     const gated = folder === 'memory' && factsShow;
     // Where git sees the facts, their index is written again in both places from the facts that are there.
     const notMoved = (file: string): boolean =>
-      folder === 'memory' && (file === NOTES_INDEX || (file === FACT_INDEX && gated) || ((file === FACT_INDEX || file === '.gitattributes') && existsSync(join(target, file))));
+      folder === 'memory' && (file === NOTES_INDEX || file === '.gitattributes' || (file === FACT_INDEX && (gated || existsSync(join(target, file)))));
     const files = theirs?.has(comparable(`${REIN_DIR}/${folder}`))
       ? []
       : filesBelow(source, '', t).filter(
@@ -785,6 +790,8 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
       stays.push(folder);
       continue;
     }
+    // Said when the memory leaves it behind, so that what was added by hand is not lost from sight.
+    if (folder === 'memory' && files.length && editedAttributes(source)) attributes = join(source, '.gitattributes');
     const who = gated && files.some(isFactFile) ? thisMachine(root) : undefined;
     for (const file of files) {
       const move = { from: join(source, file), to: join(target, file) };
@@ -804,7 +811,8 @@ export function planStorage(root: string, mode: StorageMode, opts: StorageOption
   const lines = moves.length ? [t.toMove(moves.length, t.where[placed ? place.to : mode]), ...moves.map((move) => moveLine(root, move))] : [];
   if (stays.length) lines.push(t.staysWhileRunning(stays.join(', '), mode));
   lines.push(...privateLines(root, exposed, held, moves, t));
-  return { from, mode, place, moves, placed, stays, exposed, held, lines };
+  if (attributes) lines.push(t.attributesStay(shown(root, attributes)));
+  return { from, mode, place, moves, placed, stays, exposed, held, attributes, lines };
 }
 
 /** Names what stays outside because git would see it where it was to go. */
@@ -1032,7 +1040,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
   const env = opts.env ?? process.env;
   const t = opts.texts ?? EN_STORAGE_TEXTS;
   // Checked again under the lock: what it saw may have changed while the lock was waited for.
-  const { from, place, moves, placed, stays, exposed, held } = planStorage(root, mode, opts);
+  const { from, place, moves, placed, stays, exposed, held, attributes } = planStorage(root, mode, opts);
   const ignoreBefore = ignoreState(root);
   const changed = place.from !== place.to || moves.length > 0;
   // Asked before anything moves: only the note below depends on it, and it must not fail a switch that worked.
@@ -1103,6 +1111,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     lines.unshift(t.keptNow(t.where[mode]));
   }
   lines.push(...privateLines(root, exposed, held, moves, t));
+  if (attributes) lines.push(t.attributesStay(shown(root, attributes)));
   if (members > 0 && own) lines.push(t.refresh(own));
   return lines;
 }

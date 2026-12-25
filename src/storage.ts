@@ -498,6 +498,15 @@ export function prepareSelfIgnored(root: string, folder: SelfIgnored): string {
   return dir;
 }
 
+/** Whether the `.gitattributes` of a memory folder says something else than what rein writes there. */
+export function editedAttributes(folder: string): boolean {
+  try {
+    return readRegular(join(folder, '.gitattributes')).toString('utf8').replace(/\r\n/g, '\n') !== MEMORY_GITATTRIBUTES;
+  } catch {
+    return false;
+  }
+}
+
 function isOlderOwn(file: string): boolean {
   try {
     const text = readRegular(file).toString('utf8');

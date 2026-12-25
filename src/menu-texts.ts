@@ -245,6 +245,7 @@ const en = {
     contextNowSeen: 'rein: git sees these context and persona files now, and the next commit takes them (rein project store --gitignore hides them again before it; a private context belongs outside the repository: rein context edit <all|persona> --project):',
     privateStays: 'rein: these private files stay outside the repository, since git would see them in .rein/ (to share a context file on purpose: rein context promote <all|persona>):',
     unfitStays: 'rein: these facts stay outside the repository: each holds a key at the line named, or rein cannot read it:',
+    attributesStay: (path: string): string => `rein: ${path} was changed by hand, so it stays there and does not follow the memory.`,
     factsDoNotLoad: 'rein: a fact does not load while it is outside: rein memory status says how many there are, and how to bring them.',
     personalAt: (line: number): string => `(something personal at line ${line})`,
     shareContext: (files: string): string =>
@@ -1457,6 +1458,7 @@ const ptBR: MenuTexts = {
     contextNowSeen: 'rein: o git vê estes arquivos de contexto e de persona agora, e o próximo commit os leva (rein project store --gitignore os esconde de novo antes dele; um contexto privado fica fora do repositório: rein context edit <all|persona> --project):',
     privateStays: 'rein: estes arquivos privados ficam fora do repositório, porque o git os veria em .rein/ (para compartilhar um arquivo de contexto de propósito: rein context promote <all|persona>):',
     unfitStays: 'rein: estes fatos ficam fora do repositório: cada um tem uma chave na linha citada, ou o rein não consegue lê-lo:',
+    attributesStay: (path: string): string => `rein: ${path} foi alterado à mão, então fica onde está e não acompanha a memória.`,
     factsDoNotLoad: 'rein: um fato não carrega enquanto está fora: rein memory status diz quantos são e como trazê-los.',
     personalAt: (line: number): string => `(algo pessoal na linha ${line})`,
     shareContext: (files: string): string =>
