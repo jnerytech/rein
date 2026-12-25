@@ -99,7 +99,7 @@ describe('scenarios', () => {
     // The lead's settings (ADR 0004).
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'imgx-team-01', ...hubFoldersOf(ports.env) });
     // Joined with the address and credential rein fixes for every session (ADR 0012, section 10).
-    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject({ permissions: { deny: expect.arrayContaining((leadSettings(CWD, configOf(CWD, ports.env)) as { permissions: { deny: string[] } }).permissions.deny) } });
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject({ permissions: { deny: expect.arrayContaining((leadSettings() as { permissions: { deny: string[] } }).permissions.deny) } });
     // And the run's folder, where the pm keeps the board both the lead and the members are told of.
     expect(ports.mkdirs).toEqual([runDir('imgx-team-01', ports.env), run.options.specs]);
     expect(systemPrompt(lead!.args)).toContain(`Task board: ${boardPath(run, ports.env)} (kept by the pm).`);
@@ -485,7 +485,7 @@ describe('scenarios', () => {
     const [lead] = ports.execs;
     expect(argAfter(lead!.args, '--resume')).toBe('conv-lead');
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01', ...hubFoldersOf(ports.env) });
-    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject({ permissions: { deny: expect.arrayContaining((leadSettings(cwd, configOf(cwd, ports.env)) as { permissions: { deny: string[] } }).permissions.deny) } });
+    expect(JSON.parse(argAfter(lead!.args, '--settings')!)).toMatchObject({ permissions: { deny: expect.arrayContaining((leadSettings() as { permissions: { deny: string[] } }).permissions.deny) } });
     expect(ports.mkdirs).toEqual([runDir('app-dynamic-01', ports.env)]);
     expect(ports.chdirs).toEqual([cwd]);
     // The record keeps its members as they were; only the resume is recorded.

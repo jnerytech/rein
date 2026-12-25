@@ -4,6 +4,7 @@
 
 **Nesta página**
 
+- [Quem escreve estes arquivos](#quem-escreve-estes-arquivos)
 - [Editar e gerenciar os arquivos](#editar-e-gerenciar-os-arquivos)
 - [A chave do projeto](#a-chave-do-projeto)
 - [Contexto vindo do repositório](#contexto-vindo-do-repositório)
@@ -45,6 +46,24 @@ imprime uma linha por arquivo carregado, com a camada dele (`global`, `project` 
 número de linhas; numa equipe, cada membro imprime a sua no próprio painel. Acima de 80 linhas de contexto o rein avisa; nada
 nunca é cortado. O rein monta um system prompt de no máximo 131071 bytes: um arquivo que
 passaria desse limite fica de fora por inteiro, junto com os seguintes, e cada um é citado num erro.
+
+## Quem escreve estes arquivos
+
+Os arquivos de persona e de contexto entram no system prompt de toda sessão seguinte, por isso só as sessões feitas para
+eles os escrevem: a [persona-creator](personas.md#suas-próprias-personas) (`rein --persona-creator`, ou uma numa equipe)
+e as sessões guiadas (`rein context new`, a atualização ao retomar uma equipe, `rein persona new`, `rein persona copy`),
+cada uma dentro dos seus limites. Você os edita à mão como antes, e os comandos do próprio rein os escrevem como antes.
+
+Toda outra sessão que o rein abre (a líder, um membro, uma sessão individual com persona ou `--plain`) recebe regras de
+negação sobre eles: o `.rein/personas/` do projeto (no checkout em que ela roda e, a partir de uma worktree ligada, no
+principal) e as suas pastas de persona na pasta de configuração do rein, também as antigas `context/`. Um membro
+opencode tem a regra no `.rein/personas/` do projeto, e de todo modo não escreve nada fora do projeto dele. Uma pasta
+`personas/` do seu próprio projeto não é uma destas. A sessão continua lendo os arquivos (`cat`, `grep`, `head`,
+`sed -n '1,5p'`), mas o Claude Code recusa alguns comandos que ele não distingue de uma escrita, como `sed -n '/texto/p'`.
+
+É uma regra sobre as ferramentas, não um sandbox. O Claude Code recusa as escritas de shell que ele reconhece, como um
+redirecionamento e o `sed -i`; um script que abre o arquivo por conta própria ainda escreve ali. No Windows nativo a
+regra vale seja qual for a caixa das letras do caminho. O macOS não foi testado.
 
 ## Editar e gerenciar os arquivos
 

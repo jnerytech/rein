@@ -198,9 +198,10 @@ describe('the lead alone', () => {
     if (parsed.action !== 'launch') throw new Error(`expected launch, got ${parsed.action}`);
     const args = prepare(builtins, parsed.options);
     expect(flag(args, '--append-system-prompt-file')).toHaveLength(1);
-    // Only the address and the credential rein fixes (ADR 0012, section 10): no guard, no deny rules.
-    const settings = JSON.parse(flag(args, '--settings')[0]!) as Record<string, unknown>;
-    expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'env']);
+    // Only the address and the credential rein fixes (ADR 0012, section 10) and every session's rules on the persona files: no guard.
+    const settings = JSON.parse(flag(args, '--settings')[0]!) as { permissions: { deny: string[] } };
+    expect(Object.keys(settings).sort()).toEqual(['apiKeyHelper', 'env', 'permissions']);
+    expect(settings.permissions.deny.filter((rule) => !/\/(personas|context)\/\*\*\)$/.test(rule))).toEqual([]);
     expect(args.join(' ')).not.toContain('lead-guard');
   });
 });

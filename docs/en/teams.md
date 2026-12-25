@@ -204,9 +204,8 @@ devops commits.
 rein still refuses some things when it opens the lead, with Claude Code settings passed as `--settings`
 (`--print-cmd` shows them as `<lead settings>`; see **See the commands first** below):
 
-- **The context and persona files are yours.** Deny rules refuse the lead's file tools in the project's
-  `.rein/personas/` (in the checkout it runs in and, when that is a linked worktree, in the main one) and in your persona
-  folders in rein's config folder (the lead [never writes them](project-context.md#setting-a-project-up-in-a-team)).
+- **The context and persona files are refused**, as to every session but the persona-creator's
+  (see [who writes them](project-context.md#who-writes-these-files)).
 - **What rein keeps for the team** is refused too, as to a member: the [team notes](team-notes.md#who-may-write-and-delete-what),
   which `write_note` writes, and the files of the quota and model-call limits.
 - **Integration and destructive commands are denied:** `git commit`, `git push`, `git merge`,

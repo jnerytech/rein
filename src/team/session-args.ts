@@ -6,15 +6,15 @@ import { prepare } from '../launch.js';
 import { SEND_ARGUMENT, TEAM_SERVER, teamToolsOf } from '../mcp/team-tools.js';
 import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
-import { contextRoot, reinConfigDir } from '../locations.js';
+import { contextRoot } from '../locations.js';
 import { notesProblem } from '../notes.js';
-import { lookupProject, notesFolder, specsTracked } from '../project.js';
+import { notesFolder, specsTracked } from '../project.js';
 import { contextInUse, pendingSetup } from '../context-command.js';
 import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { usesOtherProgram } from './opencode/consent.js';
-import { absoluteRulePath, leadSettings, projectRoots, scriptHook } from './lead-settings.js';
+import { absoluteRulePath, leadSettings, scriptHook } from './lead-settings.js';
 import {
   leadLaunchOptions,
   memberLaunchOptions,
@@ -240,8 +240,7 @@ export function leadArgs(
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const notes = teamNotes(run, ports);
   const settings = mergeSettings(
-    // The context root too: outside git it may be a folder above the one the team opened in.
-    mergeSettings(leadSettings([...new Set([...projectRoots(run.cwd), contextRoot(run.cwd)])], { dir: reinConfigDir(ports.env), key: lookupProject(run.cwd, ports.env).key }), mergeSettings(tools.settings, notes.settings)),
+    mergeSettings(leadSettings(), mergeSettings(tools.settings, notes.settings)),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();

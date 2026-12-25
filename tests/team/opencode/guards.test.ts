@@ -330,6 +330,7 @@ describe("an opencode member's settings and rules", () => {
       'shell npm publish *',
       'shell gh',
       'shell gh *',
+      'edit .rein/personas/*',
       'external_directory *',
       'question *',
       'automation_* *',

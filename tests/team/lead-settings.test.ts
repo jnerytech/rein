@@ -2,38 +2,18 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { absoluteRulePath, leadSettings, projectRoots } from '../../src/team/lead-settings.js';
+import { absoluteRulePath, personaSettings, projectRoots } from '../../src/claude-settings.js';
+import { leadSettings } from '../../src/team/lead-settings.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 describe('leadSettings', () => {
   const COMMANDS = ['git commit', 'git push', 'git merge', 'git rebase', 'git reset', 'git restore', 'git checkout', 'git stash', 'npm publish', 'npm version', 'gh pr merge', 'gh release'];
-  const settings = leadSettings('/repos/my app') as { hooks?: unknown; permissions: { deny: string[] } };
+  const settings = leadSettings() as { hooks?: unknown; permissions: { deny: string[] } };
 
-  // The lead writes plans, handoffs and notes itself: no hook looks at its edits, and no rule covers the project.
-  it('refuses the persona files of the project and no other file, with no guard hook', () => {
+  // The lead writes plans, handoffs and notes itself: no hook looks at its edits. The persona files are refused to it as to every session (tests/persona-files.test.ts).
+  it('denies integration and destructive git commands, with no guard hook, and not git tag, whose rule would refuse listing the tags', () => {
     expect(settings.hooks).toBeUndefined();
-    // Edit(path) rules cover Write and NotebookEdit too.
-    expect(settings.permissions.deny.filter((rule) => rule.startsWith('Edit('))).toEqual(['Edit(//repos/my app/.rein/personas/**)']);
-  });
-
-  it('denies integration and destructive git commands, and not git tag, whose rule would refuse listing the tags', () => {
-    expect(settings.permissions.deny.slice(1)).toEqual([...COMMANDS.map((cmd) => `Bash(${cmd}:*)`), ...COMMANDS.map((cmd) => `PowerShell(${cmd} *)`)]);
-  });
-
-  it('denies edits to the persona folders of the user and of every project, and the old context folders (ADR 0017, section 5)', () => {
-    const withConfig = leadSettings('/repos/shop', { dir: '/cfg/rein', key: 'shop-4d36aa06' }) as typeof settings;
-    const rules = withConfig.permissions.deny.filter((rule) => rule.startsWith('Edit(//cfg/rein'));
-    expect(rules).toEqual([
-      'Edit(//cfg/rein/personas/**)',
-      'Edit(//cfg/rein/projects/*/personas/**)',
-      'Edit(//cfg/rein/projects/shop-4d36aa06/personas/**)',
-      'Edit(//cfg/rein/context/**)',
-      'Edit(//cfg/rein/projects/*/context/**)',
-      'Edit(//cfg/rein/projects/shop-4d36aa06/context/**)',
-    ]);
-    expect(withConfig.permissions.deny).toContain('Edit(//repos/shop/.rein/personas/**)');
-    expect(withConfig.permissions.deny).toContain('Bash(git commit:*)');
-    expect(settings.permissions.deny.some((rule) => rule.includes('/cfg/'))).toBe(false);
+    expect(settings.permissions.deny).toEqual([...COMMANDS.map((cmd) => `Bash(${cmd}:*)`), ...COMMANDS.map((cmd) => `PowerShell(${cmd} *)`)]);
   });
 });
 
@@ -63,7 +43,7 @@ describe('projectRoots', () => {
     gitIn(repo, 'worktree', 'add', '-q', '-b', 'side', linked);
     mkdirSync(join(linked, 'pkg'));
     expect(projectRoots(join(linked, 'pkg'))).toEqual([linked, repo]);
-    const deny = (leadSettings(projectRoots(linked)) as { permissions: { deny: string[] } }).permissions.deny;
+    const deny = personaSettings('lead', linked, { XDG_CONFIG_HOME: join(base, 'config') })!.permissions.deny;
     expect(deny).toContain(`Edit(${absoluteRulePath(repo)}/.rein/personas/**)`);
     expect(deny).toContain(`Edit(${absoluteRulePath(linked)}/.rein/personas/**)`);
   });

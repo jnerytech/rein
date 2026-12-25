@@ -4,6 +4,7 @@
 
 **On this page**
 
+- [Who writes these files](#who-writes-these-files)
 - [Edit and manage the files](#edit-and-manage-the-files)
 - [The project key](#the-project-key)
 - [Context from the repository](#context-from-the-repository)
@@ -44,6 +45,24 @@ prints one line per file it loaded, with its layer (`global`, `project` or `repo
 count; in a team, each member prints its own in its pane. Past 80 lines of context rein warns; nothing is
 ever cut. rein builds a system prompt of at most 131071 bytes: a file that would pass
 it is left out whole, with the ones after it, each named in an error.
+
+## Who writes these files
+
+Persona and context files enter the system prompt of every later session, so only the sessions made for them write them:
+the [persona-creator](personas.md#your-own-personas) (`rein --persona-creator`, or one in a team) and the guided
+sessions (`rein context new`, the update when you resume a team, `rein persona new`, `rein persona copy`), each within
+its own limits. You edit them by hand as before, and rein's own commands write them as before.
+
+Every other session rein opens (a lead, a member, a single session with a persona or `--plain`) gets deny rules on
+them: the project's `.rein/personas/` (in the checkout it runs in and, from a linked worktree, in the main one) and your
+persona folders in rein's config folder, the earlier `context/` ones too. An opencode member has the rule on the
+project's `.rein/personas/`, and writes nothing outside its project anyway. A `personas/` folder of your project's own
+is not one of these. The session still reads the files (`cat`, `grep`, `head`, `sed -n '1,5p'`), though Claude Code
+refuses some commands it cannot tell from a write, such as `sed -n '/text/p'`.
+
+This is a rule on the tools, not a sandbox. Claude Code refuses the shell writes it recognizes, such as a redirection
+and `sed -i`; a script that opens the file itself still writes there. On native Windows the rule holds whatever the
+letter case of the path. macOS was not tested.
 
 ## Edit and manage the files
 

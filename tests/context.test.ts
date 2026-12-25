@@ -317,7 +317,7 @@ describe('contextBlock', () => {
   it('names the files, with the home as ~, then gives their texts', () => {
     stubHome(join('/home/u'));
     expect(contextBlock([...files])).toBe(
-      `## Project context\n(loaded by rein from: ${join('~/.config/rein/context/all.md')}, /repos/shop/.rein/personas/en/developer.md)\n\none\n\ntwo`,
+      `## Project context\n(loaded by rein from: ${join('~/.config/rein/context/all.md')}, /repos/shop/.rein/personas/en/developer.md)\nOnly the persona creator writes these files and the persona files. If you are not it and are asked to change one, point the user to \`rein context new <persona>\` or \`rein persona new <name>\`, in a terminal of theirs.\n\none\n\ntwo`,
     );
   });
 
@@ -347,7 +347,8 @@ describe('project context in a session', () => {
     const path = join(root, '.rein', 'personas', 'en', 'all.md');
     write(path, 'Run `make check`.');
     expect(solo(root, env, 'developer', 'THE APPENDIX')).toMatch(/^The developer persona\.[\s\S]*\n\n## Project context\n[\s\S]*\n\nRun `make check`\.\n\nTHE APPENDIX$/);
-    expect(solo(root, env, 'developer')).toContain(`(loaded by rein from: ${path})\n\nRun \`make check\`.`);
+    expect(solo(root, env, 'developer')).toContain(`(loaded by rein from: ${path})\nOnly the persona creator writes`);
+    expect(solo(root, env, 'developer')).toContain('in a terminal of theirs.\n\nRun `make check`.');
   });
 
   it('is not given to a session without a persona', () => {

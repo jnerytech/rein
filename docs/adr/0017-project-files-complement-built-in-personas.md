@@ -334,3 +334,9 @@ files.
   place, and the copy of a complement of ADR 0016 stays at `projects/<key>/copies/<lang>/context/<name>.md`.
 - **Should the name `rein context` change?** Proposed answer: no. The word still says what the text is for, and
   renaming a command is a break for no gain here.
+
+## Note (2026-12-25): who writes the persona files
+
+Persona and complement files enter the prompt of every later session, so every session rein opens has deny rules on them
+except the persona-creator's, guided or not. It is a rule on the tools, not a sandbox: a shell command that Claude Code
+does not recognize as a write, such as a script, still writes there, and macOS was not tested.

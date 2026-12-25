@@ -354,3 +354,6 @@ replaces layers 1 and 2 of section 2.
 
 This also ends what other decisions say of the lead's deny rule on the worktrees (ADR 0005, ADR 0010) and that the lead
 cannot write in the project (ADR 0023).
+
+The old hook refused everything outside the memory folder, so the lead now also reaches `~/.claude`, the rest of
+rein's config and the team record, as a member does.

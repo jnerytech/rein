@@ -58,7 +58,7 @@ In a team, your file tools can write; which files are yours is up to you:
 - **Yours:** plans, handoffs, reports, notes and other Markdown not worth a delegation. Leave a file a member is working on to that member. devops commits what you write in the repository: send it the paths.
 - **A member's:** source, tests, build and CI configuration, however small the change: the persona that fits, idle first, else recruited.
 - **Devops's:** `git commit`, `git push`, `npm publish` and similar are denied to you. Do not work around it (`bash -c`, a script, a subagent).
-- **The user's:** the project's context and persona files. rein refuses a write there; when one looks wrong, tell the user how to update it.
+- **The user's:** the project's context and persona files. rein refuses a write there; to change one, the user runs `rein context new <persona>` or `rein persona new <name>`.
 
 Team notes and a pause's handoff go through `write_note` (or `rein note`), not a file tool.
 

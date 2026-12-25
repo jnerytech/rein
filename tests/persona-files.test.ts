@@ -1,0 +1,83 @@
+/**
+ * The persona and context files enter the prompt of every later session, so only the persona creator's sessions write them
+ * (ADR 0017): every other session rein opens has deny rules on them.
+ */
+import { mkdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prepare } from '../src/launch.js';
+import type { LaunchOptions } from '../src/options.js';
+import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
+import { lookupProject } from '../src/project.js';
+import { teamFromPersonas } from '../src/team/definition.js';
+import { absoluteRulePath, personaSettings } from '../src/claude-settings.js';
+import { realPorts, type TeamPorts } from '../src/team/ports.js';
+import { leadArgs, memberArgs } from '../src/team/session-args.js';
+import { startTeam } from '../src/team/start.js';
+import { fakePorts } from './fakes/ports.js';
+import { tmpDir } from './fakes/tmp.js';
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+
+function sandbox() {
+  const base = realpathSync(tmpDir('rein-personas-lock-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  return { base, cwd, env };
+}
+
+const denies = (args: string[]): string[] => (JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions?: { deny?: string[] } }).permissions?.deny ?? [];
+const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context)\/\*\*\)$/.test(rule));
+
+/** What every session but the creator's is refused, for the project at `cwd`. */
+function refused(cwd: string, env: NodeJS.ProcessEnv): string[] {
+  const config = join(env.XDG_CONFIG_HOME!, 'rein');
+  const { key } = lookupProject(cwd, env);
+  const folders = [join(cwd, '.rein', 'personas'), ...['personas', 'context'].flatMap((name) => [join(config, name), join(config, 'projects', '*', name), join(config, 'projects', key, name)])];
+  return folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
+}
+
+beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe('the persona and context files in a single session', () => {
+  const session = (persona: string | undefined, t = sandbox()) => {
+    const options: LaunchOptions = { ...(persona === undefined ? {} : { persona }), lang: 'en', permission: 'yolo', session: 'new', passthrough: [] };
+    return { args: prepare(catalog, options, { cwd: t.cwd, env: t.env }), ...t };
+  };
+
+  it.each(['developer', 'lead', undefined])('are refused to %s', (persona) => {
+    const { args, cwd, env } = session(persona);
+    expect(personaRules(args)).toEqual(refused(cwd, env));
+    // A `personas/` folder of the project's own is product source, as in rein's own repository.
+    expect(denies(args)).not.toContain(`Edit(${absoluteRulePath(join(cwd, 'personas'))}/**)`);
+  });
+
+  it("are the persona creator's to write", () => {
+    expect(personaRules(session('persona-creator').args)).toEqual([]);
+  });
+});
+
+describe('the persona and context files in a team', () => {
+  it("are refused to the lead and to a member, and are the recruited persona creator's to write", () => {
+    const t = sandbox();
+    const fake = fakePorts(new Date('2026-12-25T12:00:00Z'), t.env);
+    const { runs, sessions } = realPorts(t.env);
+    const ports: TeamPorts = { ...fake, runs, sessions, platform: 'linux', ask: (() => undefined) as unknown as TeamPorts['ask'] };
+    startTeam(teamFromPersonas(['developer', 'persona-creator']), 'team', catalog, { cwd: t.cwd }, ports);
+    const run = ports.runs.read('shop-team-01');
+    const member = (persona: string) => memberArgs(run, run.members.find((m) => m.persona === persona)!, catalog, undefined, undefined, ports);
+    expect(personaRules(leadArgs(run, catalog, undefined, undefined, ports))).toEqual(refused(t.cwd, t.env));
+    expect(personaRules(member('developer'))).toEqual(refused(t.cwd, t.env));
+    expect(personaRules(member('persona-creator'))).toEqual([]);
+  });
+});
+
+describe('personaSettings', () => {
+  it('writes a folder of Windows as Claude Code matches it, which it does whatever the letter case', () => {
+    const { cwd } = sandbox();
+    const rules = personaSettings('developer', cwd, { XDG_CONFIG_HOME: 'C:\\Users\\Me\\cfg' })!.permissions.deny;
+    expect(rules).toContain('Edit(//c/Users/Me/cfg/rein/personas/**)');
+  });
+});

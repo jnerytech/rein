@@ -144,7 +144,7 @@ describe('the deny rules', () => {
 
   // Linux and macOS have the PowerShell tool too (`CLAUDE_CODE_USE_POWERSHELL_TOOL` with pwsh): a `Bash` rule alone would not hold there.
   it.each(['win32', 'linux', 'darwin'] as const)('have the PowerShell twin of every command on %s', (platform) => {
-    const lead = (leadSettings('/p') as Settings).permissions!.deny;
+    const lead = (leadSettings() as Settings).permissions!.deny;
     const guided = (contextNewGuard([], [], [], NODE, GUARD, [], platform).settings as Settings).permissions!.deny;
     for (const rules of [lead, guided]) {
       for (const bash of rules.filter((r) => r.startsWith('Bash('))) expect(rules).toContain(`PowerShell(${bash.slice('Bash('.length, -':*)'.length)} *)`);

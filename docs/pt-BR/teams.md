@@ -204,10 +204,8 @@ trabalhando. O que ela escreve no repositório, o devops coloca em commit.
 O rein ainda recusa algumas coisas quando abre a líder, com configurações do Claude Code passadas em `--settings`
 (`--print-cmd` as mostra como `<lead settings>`; veja **Veja os comandos antes** abaixo):
 
-- **Os arquivos de contexto e de persona são seus.** Regras de negação recusam as ferramentas de arquivo da líder no
-  `.rein/personas/` do projeto (no checkout em que ela roda e, quando ele é uma worktree ligada, no principal) e nas suas
-  pastas de persona na pasta de configuração do rein (a líder
-  [nunca os escreve](project-context.md#preparação-do-projeto-numa-equipe)).
+- **Os arquivos de contexto e de persona são recusados**, como a toda sessão que não é a da persona-creator
+  (veja [quem os escreve](project-context.md#quem-escreve-estes-arquivos)).
 - **O que o rein guarda para a equipe** também é recusado, como a um membro: as
   [notas da equipe](team-notes.md#quem-pode-escrever-e-apagar-o-quê), que a `write_note` escreve, e os arquivos dos
   limites de cota e de chamadas ao modelo.

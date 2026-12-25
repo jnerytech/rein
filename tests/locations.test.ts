@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutRoot, contextRoot, findProjectRoot, git, home, projectReinDir, realRoot, reinConfigDir, reinStateDir, repositoryRoot, runGit } from '../src/locations.js';
-import { projectRoots } from '../src/team/lead-settings.js';
+import { projectRoots } from '../src/claude-settings.js';
 import { GIT_ENV, sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 import { stubHome } from './fakes/machine.js';
