@@ -14,6 +14,7 @@ import { removeFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-ut
 import { checkoutRoot, git, home, realRoot, reinConfigDir, sameFolder } from '../locations.js';
 import { lookupProject, projectKeyDir, projectStorage, withProjectLock } from '../project.js';
 import { ignoreFileOf, ignoreState, inWorkTree, writeNew } from '../storage.js';
+import { askGit } from './checks.js';
 
 export const SCRIPT_PATH = '.claude/hooks/rein-memory.mjs';
 export const SCRIPT_SOURCE = 'repo/rein-memory.mjs';
@@ -307,7 +308,7 @@ export function installMemory(
     if (record.off || readRecord(reinConfigDir(env)).off) return { skipped: 'off' };
     if (record.installed) return { skipped: 'installed-before' };
     // A new clone: a colleague may have taken it out.
-    if (!existsSync(join(root, SCRIPT_PATH)) && git(root, 'log', '-1', '--format=%H', '--diff-filter=D', '--', SCRIPT_PATH)) return { skipped: 'removed-in-git' };
+    if (!existsSync(join(root, SCRIPT_PATH)) && askGit(root, ['log', '-1', '--format=%H', '--no-renames', '--diff-filter=D', '--', SCRIPT_PATH]).out.trim()) return { skipped: 'removed-in-git' };
   }
   // Two sessions may start at once.
   return withProjectLock(key, env, () => write(root, own, tracking, { env, source, asked }));

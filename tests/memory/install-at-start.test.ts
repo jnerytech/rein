@@ -1,5 +1,4 @@
 /** The installation a start makes by itself (ADR 0026, section 4), as a session with a persona opens from a terminal. */
-import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +7,7 @@ import { SCRIPT_PATH, SKILL_FILES } from '../../src/memory/install.js';
 import { installAtStart } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { POSIX_MODES } from '../fakes/machine.js';
-import { sh, write } from '../fakes/repo.js';
+import { sh, signHead, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const TEXTS = MENU_TEXTS.en.memory;
@@ -101,12 +100,30 @@ describe('a start', () => {
     sh(t.root, 'commit', '-q', '-m', 'add');
     rmSync(join(t.root, SCRIPT_PATH));
     sh(t.root, 'commit', '-q', '-a', '-m', 'remove');
-    // The same commit with a signature, which git would hand to the program to verify.
-    const signed = sh(t.root, 'cat-file', 'commit', 'HEAD').replace('\n\n', '\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n');
-    const commit = execFileSync('git', ['-C', t.root, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: `${signed}\n`, encoding: 'utf8' }).trim();
-    sh(t.root, 'update-ref', 'HEAD', commit);
+    signHead(t.root);
     sh(t.root, 'config', 'log.showSignature', 'true');
     sh(t.root, 'config', 'gpg.program', program);
+    t.start();
+    expect(existsSync(mark)).toBe(false);
+  });
+
+  it.skipIf(!POSIX_MODES)('fetches nothing for that look, which in a partial clone runs a program its config names', () => {
+    const t = sandbox();
+    const mark = join(t.base, 'ran');
+    const program = join(t.base, 'ssh');
+    writeFileSync(program, `#!/bin/sh\ntouch ${mark}\nexit 1\n`);
+    chmodSync(program, 0o755);
+    write(join(t.root, SCRIPT_PATH), 'x\n');
+    sh(t.root, 'add', SCRIPT_PATH);
+    sh(t.root, 'commit', '-q', '-m', 'add');
+    const tree = sh(t.root, 'rev-parse', 'HEAD^{tree}');
+    rmSync(join(t.root, SCRIPT_PATH));
+    sh(t.root, 'commit', '-q', '-a', '-m', 'remove');
+    // A tree of an old commit that is not here, in a clone that says it gets what is missing from a server.
+    rmSync(join(t.root, '.git', 'objects', tree.slice(0, 2), tree.slice(2)), { force: true });
+    for (const [key, value] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'origin'], ['remote.origin.promisor', 'true'], ['remote.origin.url', 'ssh://host.invalid/shop.git'], ['core.sshCommand', program]] as const) {
+      sh(t.root, 'config', key, value);
+    }
     t.start();
     expect(existsSync(mark)).toBe(false);
   });

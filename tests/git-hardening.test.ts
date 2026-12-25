@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { GIT_NO_PROGRAMS, pathNamedInFull, runGit } from '../src/locations.js';
 import { pathNamedInFull as envKeyPathNamedInFull, readProfileKey } from '../src/hooks/env-key.js';
-import { GIT_ENV, sh, write } from './fakes/repo.js';
+import { GIT_ENV, sh, signHead, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 import { POSIX_MODES } from './fakes/machine.js';
 
@@ -34,6 +34,18 @@ describe('rein git runs no file-system monitor the repository names', () => {
     const marker = r.program('fsmonitor');
     sh(r.dir, 'config', 'core.fsmonitor', join(r.base, 'fsmonitor.sh'));
     runGit(r.dir, ['status', '--porcelain'], { env: GIT_ENV });
+    expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe('rein git hands no signature to a program the repository names', () => {
+  it.skipIf(!POSIX_MODES)('runs no gpg.program for a log that the config says to show signatures in', () => {
+    const r = repo();
+    const marker = r.program('gpg');
+    signHead(r.dir);
+    sh(r.dir, 'config', 'log.showSignature', 'true');
+    sh(r.dir, 'config', 'gpg.program', join(r.base, 'gpg.sh'));
+    runGit(r.dir, ['log', '-1', '--format=%H'], { env: GIT_ENV });
     expect(existsSync(marker)).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { realGit } from '../../src/team/worktree.js';
@@ -44,4 +45,11 @@ export function sh(cwd: string, ...args: string[]): string {
   const result = git(cwd, args);
   if (!result.ok) throw new Error(`git ${args.join(' ')} in ${cwd}: ${result.err}`);
   return result.out.trim();
+}
+
+/** Gives `HEAD`'s commit a signature, which `git log` hands to `gpg.program` where the repository says to show it. */
+export function signHead(dir: string): void {
+  const signed = sh(dir, 'cat-file', 'commit', 'HEAD').replace('\n\n', '\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n');
+  const commit = execFileSync('git', ['-C', dir, 'hash-object', '-t', 'commit', '-w', '--stdin'], { input: `${signed}\n`, encoding: 'utf8' }).trim();
+  sh(dir, 'update-ref', 'HEAD', commit);
 }
