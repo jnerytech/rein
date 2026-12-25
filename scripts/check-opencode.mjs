@@ -97,7 +97,8 @@ function fakeModel(requests) {
         res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 1, model: sent.model, choices: [{ index: 0, delta, finish_reason: finish ?? null }], ...(finish ? { usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } } : {}) })}\n\n`);
       const one = /T:tool (\w+) (\{.*\})/.exec(asked);
       const many = /T:tools (\[.*\])/s.exec(asked);
-      const calls = many ? JSON.parse(many[1]) : one ? [[one[1], JSON.parse(one[2])]] : undefined;
+      const single = !many && one ? [[one[1], JSON.parse(one[2])]] : undefined;
+      const calls = many ? JSON.parse(many[1]) : single;
       if (calls && sent.tools?.length && !answered) {
         chunk({ role: 'assistant', tool_calls: calls.map(([name, args], index) => ({ index, id: `call_${requests.length}_${index}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) });
         chunk({}, 'tool_calls');
