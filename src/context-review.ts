@@ -184,7 +184,7 @@ export function hasPendingReview(cwd: string, env: NodeJS.ProcessEnv = process.e
  * Takes the text and hash of each target and of every file the session must not touch, and puts a copy of each target
  * in `context-prev/`. Refuses to start over a pending review, and a target that is not a regular file.
  */
-export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env: NodeJS.ProcessEnv = process.env, expected: ContextSnapshot['expected'] = { files: [], dirs: [] }): ContextSnapshot {
+export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env: NodeJS.ProcessEnv = process.env, expected?: ContextSnapshot['expected']): ContextSnapshot {
   if (hasPendingReview(cwd, env)) throw new RefusedError('A review of an earlier session is pending: run rein context review first. Nothing changed.');
   const dirs = watchedDirs(cwd, env);
   const { tree, truncated } = scan(dirs);
@@ -211,7 +211,7 @@ export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env
   const git = gitStatus(cwd);
   if (git) manifest.git = git;
   writeFileAtomic(join(dir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, 0o600);
-  return { targets: snaps, tree, dirs, truncated, cwd, env, git, expected };
+  return { targets: snaps, tree, dirs, truncated, cwd, env, git, expected: expected ?? { files: [], dirs: [] } };
 }
 
 /** Removes the copies and the manifest: the review is done. */
