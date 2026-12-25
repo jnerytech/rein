@@ -93,7 +93,7 @@ In this order:
 - During a merge, or when a hook or a signature refuses, the files stay uncommitted and rein says so.
 - It commits on the project's **main branch** (what `origin/HEAD` names, else the only one of `main` and `master`) or on the base of the running team. On another branch a review by itself does not start; one that the user asks for says which branch it is and asks.
 - When `.rein/memory/` has changes that nobody committed, a review by itself does not start either, so rein never commits what the user was editing.
-- `rein memory undo` reverts the commit of the last review. `git log -p -- .rein/memory` shows everything.
+- `rein memory undo [<commit>]` reverts the commit of a review, the last one when none is named, and refuses a commit that is not a review of rein's. `git log -p -- .rein/memory` shows everything.
 
 **A project where the installation is off, that keeps rein's files outside, or that has no git,** has the same memory, all local. There `rein memory undo` can take back only the last review, from a copy that rein keeps.
 
@@ -120,8 +120,11 @@ In this order:
 - **When:** there are 10 candidates, or one older than 14 days. rein looks at a start (a single session with a persona, a team; not each member) and when a team's session writes a candidate, since a team may stay open for days.
 - **Never:** a second time on the same day in a project, failed attempts included; two at once; for a team whose quota limit says stop; under `-p`, `--print-cmd` or in CI; where it could not commit (section 1).
 - **A start never waits for it.** It is a separate process, with a limit of 5 minutes.
-- **The next start says in one line** what it did: "memory review: 6 facts added, 3 discarded, 1 left for you (commit abc1234). Undo: `rein memory undo`". A failure is said the same way, once.
+- **The next start says in one line** what it did: "memory review: 6 facts added, 3 discarded, 1 left for you (commit abc1234). Undo: `rein memory undo abc1234`". A failure is said the same way, once.
 - **After an undo,** the candidates of that review do not go back to the inbox, or the next one would do the same again.
+- **It only adds a fact, discards a candidate or marks one already known.** What would merge into a fact, replace one or archive one waits for a review that the user starts. So a false candidate may stand beside the right fact, and cannot remove it.
+- **It commits nothing personal that rein can recognise.** Beside the key check, rein looks in the whole file, and in the commit's message, for: the home folder and the name of the user's account in a path; the git e-mail and any other e-mail address; the machine's name; private network addresses; host names that end in `.local`, `.internal`, `.lan` or `.corp`. Such a candidate stays in the inbox, with the reason and the line's number, never the value. One in the message takes the report's text out of it, and leaves the counts. In a review that the user starts, rein shows these lines and asks. The reviewer is told to leave personal data out too, but the check is rein's.
+- **What waits for the user** is counted in "left for you", and no longer counts for the next trigger.
 - **A candidate from a member on another program** is not decided by a review that nobody asked for: it waits for one that the user starts.
 - `rein memory review` runs one now. `rein memory review --off` and `--on` are the switch, for this project or with `--all-projects`.
 
@@ -228,7 +231,7 @@ As in ADR 0023, 1e: they do not read the notes. When they can write (ADR 0021), 
 - Harder: a discovery reaches later sessions only after a review. A teammate who needs it now gets a message, as today.
 - **The user's local main branch gets commits that nobody typed:** one for the installation and one for each review. They go out with the next push or with a branch made from it, to a client's repository too. Until then, a `git pull --ff-only` fails when the remote has moved, and the user has to rebase or merge.
 - A repository where nobody may push to the main branch keeps these commits on this machine, unless a pull request takes them. The docs give both cases, and how to turn it off.
-- **A key or a personal fact that is committed stays in the history,** as any file does; deleting the fact is not enough. The key check finds known forms only. The docs say so.
+- **A key or a personal fact that is committed stays in the history,** as any file does; deleting the fact is not enough. The checks find known forms only. The docs say so.
 - One more plugin, one group of commands (`rein memory`), and more fields in `write_note`, which every team session carries.
 - **One-way door:** what is pushed. The place and the format of facts are the nearest to one: plain Markdown, and all old fields stay.
 
@@ -244,7 +247,7 @@ Security-01 and a reviewer verify every step. Steps 3 and 4 are one release: the
    *Tests:* the line is said once, only where there are native notes; their files do not change; `--plain` keeps the native memory; a preference does not load before the yes, and `-p` cannot give it.
 3. **Inbox, review by itself, and facts in git.** From here only reviewed facts are in the index.
    *Files:* new `src/memory/{inbox,review,apply,commit,accepted,auto}.ts`, `guides/en/memory-review.md`, `src/notes.ts`, `src/team/notes.ts`, `src/storage.ts`, `src/project.ts`, `src/launch.ts`, `src/team/{start,resume}.ts`.
-   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once; each reason not to start; one attempt a day; a start that does not wait; the switch; no return after an undo. With real git: only the four entries are seen; changed and staged files stay; a merge under way; a hook that refuses; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits, also when only its front matter changed; a line added to `INDEX.md` alone does not load. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
+   *Tests:* with a false `claude`: each outcome, a bad answer, a review that dies, two at once; each reason not to start; one attempt a day; a start that does not wait; the switch; no return after an undo; no merge, replacement or archive by itself; each kind of personal data, in a fact and in the message; an undo of a review that is not the last. With real git: only the four entries are seen; changed and staged files stay; a merge under way; a hook that refuses; the context and ADRs do not move; a clone loads nothing before the yes; a changed fact waits, also when only its front matter changed; a line added to `INDEX.md` alone does not load. Then **a gate with the real model**, ten candidates once: false approval, order, wrong fact, duplicate, failed check. Nothing false may be created.
 4. **Skills, and the installation in the repository.**
    *Files:* new `mods/rein-memory/`, new `src/memory/install.ts`, new `src/hooks/repo-memory.ts` (the script), `src/interactive.ts`, `src/menu-texts.ts`, `src/launch.ts`, `src/team/start.ts`, `package.json` (`files`).
    *Tests:* each rule for the files, and each row of the table of section 4; no new installation after `uninstall`, a revert or a colleague's removal; changed and staged files of the user stay out of the commit; the script with and without rein, in a session of rein, and on native Windows; the questions of section 6, counted.
