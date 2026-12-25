@@ -115,6 +115,15 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(process.listenerCount('SIGHUP')).toBe(0);
   });
 
+  it("gives the server of a member with a worktree the limit on where git looks", async () => {
+    const s = setup();
+    const root = join(s.fake.dir, 'shop-01', 'reviewer-01');
+    const { closeScreen } = s.start({ member: { ...s.member, worktree: { root, cwd: root, branch: 'rein/shop-01/reviewer-01' } } });
+    await s.ready();
+    expect(s.logged('start')).toMatchObject([{ ceiling: join(s.fake.dir, 'shop-01') }]);
+    expect(await closeScreen()).toBe(0);
+  });
+
   it('sends nothing when the guards find, with the server up, that it may not go on', async () => {
     const s = setup();
     s.record();

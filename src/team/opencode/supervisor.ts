@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../../errors.js';
 import { plain, safeRead, writeJsonAtomic } from '../../fs-util.js';
-import { reinStateDir } from '../../locations.js';
+import { gitCeiling, reinStateDir } from '../../locations.js';
 import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
@@ -388,7 +388,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     server = await startServer({
       bin,
       cwd,
-      env: { ...guarded.env, [RUN_ENV]: run.run, [MEMBER_NAME_ENV]: settings.name, OPENCODE_CONFIG_CONTENT: config },
+      env: { ...guarded.env, ...gitCeiling(member.worktree, guarded.env), [RUN_ENV]: run.run, [MEMBER_NAME_ENV]: settings.name, OPENCODE_CONFIG_CONTENT: config },
       lockDir: join(reinStateDir(env), 'opencode'),
       startMs: ports.startMs,
       processes,

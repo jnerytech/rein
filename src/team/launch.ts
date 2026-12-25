@@ -3,6 +3,7 @@
 
 import { LocalizedError, UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
+import { gitCeiling } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import type { PersonaCatalog } from '../personas.js';
 import { checkSessionProject } from '../project-connection.js';
@@ -137,7 +138,7 @@ export function runMemberSession(
   const build = (live?: ProfileSession): string[] => memberArgs(run, member, catalog, undefined, event, ports, { files, session: live });
   ports.exec(claudeBin(ports.env), translated ? [] : build(), {
     // The key of a `token` profile goes to `claude` alone, from the file: not into the command line, the record, or any tmux environment.
-    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, [RUN_ENV]: run.run, ...(translated ? {} : profileEnv(profile, first.env)) },
+    env: { ...folderHooks(first.env, folder), ...emptyForwarded(first.env), ...MEMBER_ENV, ...gitCeiling(member.worktree, first.env), [RUN_ENV]: run.run, ...(translated ? {} : profileEnv(profile, first.env)) },
     tick: quotaWatcher(run.run, member.name, ports),
     // In its tmux pane nothing brings back a claude that Ctrl+Z suspended; native Windows has neither.
     ...(ports.env.TMUX_PANE && process.platform !== 'win32' ? { beside: resumeSuspended } : {}),

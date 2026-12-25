@@ -4,7 +4,7 @@ import { plain } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
-import { discardDoubt, ownWorktree, placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
+import { discardDoubt, keepWorktreesIgnored, ownWorktree, placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
 import { discard, inWorktree, isForgotten, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
 
 /**
@@ -375,6 +375,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
     return [];
   }
   if (!run.options.worktrees) return [];
+  if (!opts.dryRun) keepWorktreesIgnored(run, ports);
   const git = opts.git ?? ports.git;
   const wanted = opts.members ? new Set(opts.members) : undefined;
   const live = ports.claude.liveStates(); // Once for the sweep, not once per member.

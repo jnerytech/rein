@@ -9,10 +9,11 @@ import { setWorktrees, type WorktreesRequest } from '../../src/project-worktrees
 import { printStatus, removeCommand, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { isWindowsDrive, type Machine } from '../../src/team/place-rules.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { setTeam } from '../../src/team/set.js';
+import { sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers } from '../../src/team/workspace.js';
 import { realGit } from '../../src/team/worktree.js';
 import { userConfigFile } from '../../src/worktrees-choice.js';
@@ -798,5 +799,88 @@ describe.skipIf(WINDOWS)('--discard', () => {
     remove(f);
     expect(f.asked).toEqual([]);
     kept(f);
+  });
+});
+
+// ADR 0005, section 10: the project's .rein/worktrees and ~/rein/<project>/worktrees are both rein's own places.
+describe.skipIf(WINDOWS)("rein's two places", () => {
+  const RUN = 'shop-team-01';
+  const insideOf = (f: Fixture): string => join(f.repo, '.rein', 'worktrees', RUN);
+
+  it.each([
+    ['repo', 'default'],
+    ['default', 'repo'],
+  ])('discards without asking a team made with %s after the choice became %s', (made, now) => {
+    const f = fixture();
+    choose(f, made);
+    start(f);
+    const member = worktreeOf(f);
+    write(join(member, 'wip.txt'), 'wip');
+    stopRun(theRun(f), f.ports);
+    choose(f, now);
+    const asked: string[] = [];
+    f.ports.ask = (question) => (asked.push(question), false);
+    removeCommand(theRun(f), 'developer-01', true, f.ports);
+    expect(asked).toEqual([]);
+    expect(existsSync(member)).toBe(false);
+  });
+
+  it('asks about a worktree that a link at .rein/worktrees leads to', () => {
+    const f = fixture();
+    choose(f, f.chosen);
+    start(f);
+    const member = worktreeOf(f);
+    write(join(member, 'wip.txt'), 'wip');
+    stopRun(theRun(f), f.ports);
+    choose(f, 'default');
+    mkdirSync(join(f.repo, '.rein'), { recursive: true });
+    symlinkSync(f.chosen, join(f.repo, '.rein', 'worktrees'), 'junction');
+    const asked: string[] = [];
+    f.ports.ask = (question) => (asked.push(question), false);
+    removeCommand(theRun(f), 'developer-01', true, f.ports);
+    expect(asked).toHaveLength(1);
+    expect(existsSync(join(member, 'wip.txt'))).toBe(true);
+  });
+
+  it('counts a folder left inside the project as leftovers, whatever the choice is', () => {
+    const f = fixture();
+    expect(hasLeftovers(RUN, f.repo, f.ports)).toBe(false);
+    mkdirSync(insideOf(f), { recursive: true });
+    expect(hasLeftovers(RUN, f.repo, f.ports)).toBe(true);
+  });
+
+  it.each(['repo', 'default'])("keeps a member's git from reaching past its run folder (%s), with the user's own limit kept", (made) => {
+    const f = fixture();
+    choose(f, made);
+    start(f);
+    f.env.GIT_CEILING_DIRECTORIES = f.base;
+    runMemberSession(RUN, 'developer-01', catalog, undefined, f.ports);
+    const limit = f.ports.execs.at(-1)!.hooks!.env!.GIT_CEILING_DIRECTORIES!;
+    const member = worktreeOf(f);
+    expect(limit.split(':')).toEqual([dirname(member), f.base]);
+    const env = { ...GIT_ENV, GIT_CEILING_DIRECTORIES: limit };
+    expect(realGit(env)(member, ['rev-parse', '--show-toplevel']).out.trim()).toBe(member);
+    rmSync(join(member, '.git'));
+    expect(realGit(env)(member, ['rev-parse', '--show-toplevel']).ok).toBe(false);
+  });
+
+  it('sets no limit for a member in the main checkout', () => {
+    const f = fixture();
+    start(f, false);
+    runMemberSession(RUN, 'developer-01', catalog, undefined, f.ports);
+    expect(f.ports.execs.at(-1)!.hooks!.env).not.toHaveProperty('GIT_CEILING_DIRECTORIES');
+  });
+
+  it('writes the .gitignore again on a sweep, after git clean -fdx deleted it', () => {
+    const f = fixture();
+    choose(f, 'repo');
+    start(f);
+    const ignore = join(f.repo, '.rein', 'worktrees', '.gitignore');
+    rmSync(ignore);
+    sweepRun(RUN, f.ports, { dryRun: true });
+    expect(existsSync(ignore)).toBe(false);
+    sweepRun(RUN, f.ports);
+    expect(readFileSync(ignore, 'utf8')).toContain('\n*\n');
+    expect(sh(f.repo, 'status', '--porcelain').trim()).toBe('');
   });
 });

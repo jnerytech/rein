@@ -54,6 +54,17 @@ export const GIT_REPOSITORY_ENV = [
   'GIT_WORK_TREE',
 ];
 
+/**
+ * What the environment of a member with a worktree has (ADR 0005, section 10): git looks for a repository no higher than
+ * the run's folder, the one the worktree is in. A worktree that lost its `.git` file then gives "not a git repository",
+ * not the checkout around it.
+ */
+export function gitCeiling(worktree: { root: string } | undefined, env: NodeJS.ProcessEnv): Record<string, string> {
+  if (!worktree) return {};
+  // Before the user's own value: an empty entry there changes how git reads the entries after it.
+  return { GIT_CEILING_DIRECTORIES: [dirname(worktree.root), env.GIT_CEILING_DIRECTORIES].filter(Boolean).join(delimiter) };
+}
+
 /** Removes `GIT_REPOSITORY_ENV` from `env`: what runs with it works on the repository of the folder it is in. */
 export function dropGitRepositoryEnv(env: NodeJS.ProcessEnv = process.env): void {
   for (const name of GIT_REPOSITORY_ENV) delete env[name];

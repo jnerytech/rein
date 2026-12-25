@@ -288,9 +288,9 @@ function isPresent(path: string): boolean {
  * folder or where a run started in `cwd` would get it now. A run id with leftovers is not used again (ADR 0005, B2).
  */
 export function hasLeftovers(run: string, repo: string, ports: TeamPorts, cwd: string = repo): boolean {
-  // A link left there takes the folder too, also when it leads nowhere. The default place and the state folder
+  // A link left there takes the folder too, also when it leads nowhere. rein's own places and the state folder
   // are looked at whatever the choice is now: an older run of this id may have left something there.
-  const folders = [worktreesDir(run, ports.env), chosenRunFolder(undefined, 'default', run, repo), namedRunFolder(run, cwd, repo, ports.env).folder];
+  const folders = [worktreesDir(run, ports.env), join(repoPlace(repo), run), chosenRunFolder(undefined, 'default', run, repo), namedRunFolder(run, cwd, repo, ports.env).folder];
   if (folders.some(isPresent)) return true;
   const refs = ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run}/`]);
   return refs.ok && refs.out.trim() !== '';
@@ -336,12 +336,13 @@ function ownRunFolders(run: TeamRun, repo: string, env: NodeJS.ProcessEnv): stri
   try {
     const { choice, source } = worktreesChoice(run.cwd, env);
     const all = allProjectsChoice(env);
-    if (choice !== undefined) folders.push(chosenRunFolder(choice, source, run.run, repo));
+    if (choice !== undefined && choice !== 'repo') folders.push(chosenRunFolder(choice, source, run.run, repo));
     if (all !== undefined) folders.push(chosenRunFolder(all, 'all', run.run, repo));
   } catch {
     // Settings rein cannot read name no folder.
   }
-  return folders.map(physical);
+  // The one inside the project is taken as it is named: a link there is the repository's, and leads to no folder of rein's.
+  return [...folders.map(physical), join(repoPlace(physical(repo)), run.run)];
 }
 
 /** Whether `path` is where rein itself puts `member` of this run: `<one of the folders above>/<member>`. */
@@ -437,6 +438,22 @@ function makeRunFolder(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
   }
   if (notOwn) throw new WorktreeError(`${member.name}: ${texts.notOwnFolder(plain(notOwn))}`);
   return { exposed: windowsDrive || !machine.keepsMode(folder), windowsDrive };
+}
+
+/**
+ * `git clean -fdx` keeps the worktrees inside a project and deletes the file that keeps them out of git (ADR 0005,
+ * section 10): it is written again. Never throws.
+ */
+export function keepWorktreesIgnored(run: TeamRun, ports: TeamPorts): void {
+  try {
+    const repo = physical(repoRootOf(run.cwd, ports));
+    const place = repoPlace(repo);
+    // Never through a link, and nothing where the folder itself is gone.
+    if (!isBelow(place, runWorktreesDir(run, ports.env)) || !existsSync(place)) return;
+    if (!repoPlaceRefusal(repo, textsFor(run.options.lang).place)) ignoreWorktrees(place);
+  } catch (err) {
+    ports.out.warn(`rein: ${run.run}: ${(err as Error).message}`);
+  }
 }
 
 /** Whether rein may read the member's folder with git: it has no worktree, its folder is gone, or `gitRefusal` allows it. */
