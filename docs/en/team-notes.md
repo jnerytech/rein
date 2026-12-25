@@ -7,6 +7,7 @@
 - [What they are](#what-they-are)
 - [Writing a note](#writing-a-note)
 - [Where a note comes from, and when it is to check](#where-a-note-comes-from-and-when-it-is-to-check)
+- [One memory, and your preferences](#one-memory-and-your-preferences)
 - [Who may write and delete what](#who-may-write-and-delete-what)
 - [What a session reads](#what-a-session-reads)
 - [A session without a team](#a-session-without-a-team)
@@ -95,6 +96,35 @@ true. To clear the mark, look again and write the note once more.
 The index shows each subject's source and author, and says when a note has no check. What a session loads adds the mark,
 asked again at each start. A note from before this, or written by hand, reads as `source: written before reviews`.
 `rein memory status` lists the notes to check and why.
+
+## One memory, and your preferences
+
+A session with a persona, and every session of a team, starts with Claude Code's own memory off (`autoMemoryEnabled:
+false` in the `--settings` rein gives it). `rein --plain`, `claude` opened without rein, your global settings and your
+colleagues do not change.
+
+**What Claude Code remembered is not moved.** In a project where it has notes, rein says once, in one line, that they are
+no longer read in its sessions, and where they are. rein never changes or deletes those files. A rule or a permission
+written there no longer applies in rein's sessions: to keep it, put it in instructions of your own.
+
+```bash
+rein context edit all --project   # this project, for every session and member
+```
+
+`~/.claude/CLAUDE.md` is for every project. A permission, such as "publish verified work without asking", belongs only in
+one of those two: rein's memory approves nothing.
+
+**Your preferences** have a place of their own, `~/.config/rein/projects/<key>/preferences/`, never in git. A lead or a
+single session proposes one, a rule of one line and at most 150 characters. **No session loads it before you say yes to
+its exact text**, in a question rein draws in a terminal: at the next start of a session, or when you run:
+
+```bash
+rein memory
+```
+
+A session cannot say that yes, nor a run with `-p`: until you answer, one line says how many wait. Anything but yes
+discards the proposal. The accepted ones, 3,000 characters in all, come first in the prompt of every later session of
+the project with a persona. To remove one, delete its file in the folder `accepted`.
 
 ## Who may write and delete what
 

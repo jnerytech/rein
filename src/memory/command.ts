@@ -1,10 +1,13 @@
-/** `rein memory status` (ADR 0026, step 1): how many of the project's notes with a subject are to check, and why. */
+/**
+ * `rein memory` (ADR 0026): asks the user about the preferences that wait (section 2), and `status` says how many of the
+ * project's notes with a subject are to check, and why (section 1).
+ */
 import { RefusedError, UsageError } from '../errors.js';
 import { factRoot, listFacts, NOTES_PROBLEMS, notesProblem, UNSOURCED } from '../notes.js';
 import { notesFolder } from '../project.js';
 import { toCheck } from './checks.js';
 
-const USAGE = 'Usage: rein memory status';
+const USAGE = 'Usage: rein memory [status]';
 
 /** What `rein memory <argv>`, run in `cwd`, prints. */
 export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {

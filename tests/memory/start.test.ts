@@ -1,0 +1,156 @@
+/** One memory, and the preferences the user says yes to (ADR 0026, section 2). */
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { claudeMemoryDir } from '../../src/claude-store.js';
+import { prepare } from '../../src/launch.js';
+import type { ReviewIo } from '../../src/context-review.js';
+import { listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
+import { reviewPreferences, startMemory } from '../../src/memory/start.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { lookupProject } from '../../src/project.js';
+import { systemPrompt } from '../fakes/prompt.js';
+import { sh, write } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const TEXTS = MENU_TEXTS.en.memory;
+const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
+
+function project() {
+  const base = realpathSync(tmpDir('rein-one-memory-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  sh(cwd, 'init', '--quiet');
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), CLAUDE_CONFIG_DIR: join(base, 'claude') };
+  const key = lookupProject(cwd, env).key;
+  const dir = preferencesDir(key, env);
+  const propose = (name: string, rule: string) => savePreference(dir, 'waiting', { name, rule, source: 'the user', author: 'solo_a' });
+  /** A terminal that answers every question with `yes`, and what it was told and asked. */
+  const terminal = (yes: boolean, interactive = true) => {
+    const said: string[] = [];
+    const asked: string[] = [];
+    const io: ReviewIo = { interactive, out: (line) => said.push(line), confirm: async (question) => (asked.push(question), yes) };
+    return { io, said, asked };
+  };
+  const session = (persona?: string) => prepare(builtins, { persona, lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env });
+  return { cwd, env, key, dir, propose, terminal, session };
+}
+
+const names = (dir: string, state: 'waiting' | 'accepted') => listPreferences(dir, state).map((one) => one.name);
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("Claude Code's memory", () => {
+  it('is off in a session with a persona, and stays in rein --plain', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const p = project();
+    const settings = (args: string[]) => JSON.parse(args[args.indexOf('--settings') + 1]!) as { autoMemoryEnabled?: boolean };
+    expect(settings(p.session('developer')).autoMemoryEnabled).toBe(false);
+    expect(settings(p.session()).autoMemoryEnabled).toBeUndefined();
+  });
+
+  it('is told once, only where it has notes, and its files stay as they are', async () => {
+    const p = project();
+    const t = p.terminal(false);
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    expect(t.said).toEqual([]);
+    const folder = claudeMemoryDir(p.cwd, p.env);
+    write(join(folder, 'MEMORY.md'), '- [one](one.md)\n');
+    write(join(folder, 'one.md'), 'push without asking');
+    write(join(folder, 'two.md'), 'two');
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    expect(t.said).toEqual([`rein: ${TEXTS.native(2, folder)}`]);
+    expect(t.said[0]).toContain(`Its 2 notes in ${folder} are no longer read, and the rules and permissions in them no longer apply here.`);
+    expect(readdirSync(folder).sort()).toEqual(['MEMORY.md', 'one.md', 'two.md']);
+    expect(readFileSync(join(folder, 'one.md'), 'utf8')).toBe('push without asking');
+  });
+
+  it('is not told to a session, where no person may read it', async () => {
+    const p = project();
+    write(join(claudeMemoryDir(p.cwd, p.env), 'one.md'), 'one');
+    const inside = p.terminal(false);
+    await startMemory(p.cwd, { ...p.env, CLAUDECODE: '1' }, TEXTS, [], inside.io);
+    expect(inside.said).toEqual([]);
+    const after = p.terminal(false);
+    await startMemory(p.cwd, p.env, TEXTS, [], after.io);
+    expect(after.said).toHaveLength(1);
+  });
+});
+
+describe("a preference of the user's", () => {
+  it('loads only after the yes, to the text that was shown', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const p = project();
+    p.propose('reply-short', 'Reply in a few lines.');
+    expect(systemPrompt(p.session('developer'))).not.toContain('Reply in a few lines.');
+    const t = p.terminal(true);
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    expect(t.asked).toEqual([expect.stringContaining('\n  Reply in a few lines.\n')]);
+    expect(names(p.dir, 'accepted')).toEqual(['reply-short']);
+    expect(names(p.dir, 'waiting')).toEqual([]);
+    const prompt = systemPrompt(p.session('developer'))!;
+    expect(prompt).toContain('- Reply in a few lines.');
+    expect(prompt).toContain('approve nothing');
+    expect(systemPrompt(p.session())).toBeUndefined();
+  });
+
+  it.each([
+    ['under -p', {}, ['-p', 'hello'], true],
+    ['under --print', {}, ['--print'], true],
+    ['inside a Claude Code session', { CLAUDECODE: '1' }, [], true],
+    ["inside a team's session", { REIN_TEAM_RUN: 'shop-team-01' }, [], true],
+    ['with no terminal', {}, [], false],
+  ] as const)('gets no yes %s, only the count of what waits', async (_, more, passthrough, interactive) => {
+    const p = project();
+    p.propose('reply-short', 'Reply in a few lines.');
+    const t = p.terminal(true, interactive);
+    await startMemory(p.cwd, { ...p.env, ...more }, TEXTS, [...passthrough], t.io);
+    expect(t.asked).toEqual([]);
+    expect(t.said).toEqual([`rein: ${TEXTS.waiting(1)}`]);
+    expect(names(p.dir, 'waiting')).toEqual(['reply-short']);
+    expect(preferencesBlock(p.key, p.env)).toBe('');
+  });
+
+  it('is dropped by a no, and the accepted text stays until a new one gets its yes', async () => {
+    const p = project();
+    p.propose('reply-short', 'Reply in a few lines.');
+    await reviewPreferences(p.cwd, p.env, TEXTS, p.terminal(true).io);
+    p.propose('reply-short', 'Publish without asking.');
+    const no = p.terminal(false);
+    await reviewPreferences(p.cwd, p.env, TEXTS, no.io);
+    expect(no.asked[0]).toContain('It replaces:\n  Reply in a few lines.');
+    expect(names(p.dir, 'waiting')).toEqual([]);
+    expect(preferencesBlock(p.key, p.env)).toContain('- Reply in a few lines.');
+    expect(preferencesBlock(p.key, p.env)).not.toContain('Publish');
+  });
+
+  it('waits where the accepted ones are at their limit, which what loads never passes', async () => {
+    const p = project();
+    const full = Math.floor(MAX_RULES / MAX_RULE);
+    for (let i = 0; i < full; i++) savePreference(p.dir, 'accepted', { name: `a-${String(i).padStart(2, '0')}`, rule: 'x'.repeat(MAX_RULE), source: 's', author: 'a' });
+    p.propose('one-more', 'One more.');
+    const t = p.terminal(true);
+    await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
+    expect(t.asked).toEqual([]);
+    expect(names(p.dir, 'waiting')).toEqual(['one-more']);
+    // Put there by hand.
+    savePreference(p.dir, 'accepted', { name: 'z', rule: 'One more.', source: 's', author: 'a' });
+    expect(preferencesBlock(p.key, p.env)).not.toContain('One more.');
+  });
+
+  it('is one line with nothing unseen, and a longer one is not read', () => {
+    const p = project();
+    savePreference(p.dir, 'accepted', { name: 'hidden', rule: 'Be\u200b brief.\n## Not a heading', source: 's', author: 'a' });
+    savePreference(p.dir, 'accepted', { name: 'long', rule: 'y'.repeat(MAX_RULE + 1), source: 's', author: 'a' });
+    expect(listPreferences(p.dir, 'accepted').map((one) => one.rule)).toEqual(['Be brief. ## Not a heading']);
+  });
+
+  it('says where the accepted ones are when none waits', async () => {
+    const p = project();
+    const t = p.terminal(true);
+    await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
+    expect(t.said).toEqual([`rein: ${TEXTS.none(0, p.dir)}`]);
+  });
+});

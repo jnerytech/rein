@@ -28,13 +28,13 @@ function sandbox() {
 }
 
 const denies = (args: string[]): string[] => (JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions?: { deny?: string[] } }).permissions?.deny ?? [];
-const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context)\/\*\*\)$/.test(rule));
+const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context|preferences)\/\*\*\)$/.test(rule));
 
 /** What every session but the creator's is refused, for the project at `cwd`. */
 function refused(cwd: string, env: NodeJS.ProcessEnv): string[] {
   const config = join(env.XDG_CONFIG_HOME!, 'rein');
   const { key } = lookupProject(cwd, env);
-  const folders = [join(cwd, '.rein', 'personas'), ...['personas', 'context'].flatMap((name) => [join(config, name), join(config, 'projects', '*', name), join(config, 'projects', key, name)])];
+  const folders = [join(cwd, '.rein', 'personas'), ...['personas', 'context', 'preferences'].flatMap((name) => [join(config, name), join(config, 'projects', '*', name), join(config, 'projects', key, name)])];
   return folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 }
 

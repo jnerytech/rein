@@ -35,6 +35,7 @@ import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns } from './team/active-runs.js';
 import { carryOutChoice, runNote, runTeam } from './team/index.js';
 import { runMemory } from './memory/command.js';
+import { reviewPreferences } from './memory/start.js';
 import { enterMemberFolder } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
 
@@ -109,7 +110,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const profile = await soloProfile(flags, options.passthrough, texts);
   options = { ...options, profile };
   checkSoloProject(options.passthrough, texts);
-  await openSessionProject(process.cwd(), catalog, options.lang);
+  await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough);
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   await openGuided({ bin, catalog, options, guard, refreshPrompt: true, userFlags: options.passthrough }, (args, hooks) =>
     runOpened(bin, args, hooks, target, catalog, texts, options.permission),
@@ -208,7 +209,8 @@ async function main(): Promise<void> {
       await runNote(parsed.argv);
       return;
     case 'memory':
-      printOut(runMemory(parsed.argv));
+      if (parsed.argv.length) printOut(runMemory(parsed.argv));
+      else await reviewPreferences(process.cwd(), process.env, menuLanguage(languageFlag(process.argv.slice(2))).texts.memory);
       return;
     case 'context':
       if (parsed.argv[0] === 'review') {
@@ -286,7 +288,7 @@ async function main(): Promise<void> {
       const profile = await soloProfile(parsed.profile ?? result.profile, result.options.passthrough, language.texts);
       const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
-      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang);
+      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough);
       const target = { context: contextNew, persona: personaNew };
       // No reading copies from the menu: offering them is the user's decision.
       const guard = creatorGuard(target, catalog, bin, language.texts, options.permission);
@@ -305,7 +307,7 @@ async function main(): Promise<void> {
       const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd);
       if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
-      if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang);
+      if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, process.env, undefined, undefined, parsed.options.passthrough);
       const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), soloSession(parsed.options.persona, parsed.options.lang));
       if (parsed.printCmd) printCommand(bin, args);
       else {

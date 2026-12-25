@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { MAX_HANDOFF_BYTES, MAX_NOTE_BYTES, MAX_NOTES, noteText } from '../../src/notes.js';
-import { notesFolder, withProjectLock } from '../../src/project.js';
+import { listPreferences, preferencesDir } from '../../src/memory/preferences.js';
+import { lookupProject, notesFolder, withProjectLock } from '../../src/project.js';
 import { projectKey } from '../../src/context.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
@@ -282,6 +283,31 @@ describe('the notes folder of a run', () => {
     const forged = join(w.base, 'forged');
     write(join(forged, 'note.md'), 'x');
     expect(notesFolder({ ...run, options: { memory: forged } }, w.env)).not.toBe(forged);
+  });
+});
+
+describe("proposing a preference of the user's (ADR 0026, section 2)", () => {
+  const RULE = { type: 'preference', subject: 'reply-short', text: 'Reply in a few lines.' };
+  const dirOf = (w: ReturnType<typeof world>) => preferencesDir(lookupProject(w.cwd, w.env).key, w.env);
+
+  it('waits for the user when the lead proposes it, and is no note', () => {
+    const w = world();
+    expect(w.code('lead', RULE)).toContain('No session loads it before the user says yes in a terminal');
+    expect(listPreferences(dirOf(w), 'waiting')).toEqual([{ name: 'reply-short', rule: 'Reply in a few lines.', source: 'a test', author: `${RUN}_lead-01` }]);
+    expect(listPreferences(dirOf(w), 'accepted')).toEqual([]);
+    expect(existsSync(w.folder)).toBe(false);
+  });
+
+  it('is refused from a member, and in any form but one short line that names itself and its source', () => {
+    const w = world();
+    expect(w.code('developer-01', RULE)).toBe('lead_only');
+    expect(w.code('lead', { ...RULE, subject: undefined })).toBe('bad_subject');
+    expect(w.code('lead', { ...RULE, subject: `${RUN}_lead` })).toBe('bad_subject');
+    expect(w.code('lead', { ...RULE, text: '' })).toBe('bad_text');
+    expect(w.code('lead', { ...RULE, text: 'one\ntwo' })).toBe('bad_text');
+    expect(w.code('lead', { ...RULE, text: 'x'.repeat(151) })).toBe('bad_text');
+    expect(w.code('lead', { ...RULE, source: '' })).toBe('bad_source');
+    expect(listPreferences(dirOf(w), 'waiting')).toEqual([]);
   });
 });
 

@@ -36,6 +36,7 @@ import { ignoreReinDir, projectPaths } from './project.js';
 import { printErr, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
+import { preferencesBlock } from './memory/preferences.js';
 import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { mergeSettings, personaSettings } from './claude-settings.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
@@ -312,11 +313,12 @@ function withProjectContext(
   extras: PrepareExtras,
   tail = '',
 ): { prompt: string; files: string[] } {
+  const preferences = preferencesBlock(key, extras.env ?? process.env);
   const cwd = extras.cwd ?? process.cwd();
   const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(lang).problems.repoFile);
   for (const warning of warnings) printErr(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
-    [prompt, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
+    [prompt, preferences, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
   let fit = files.length;
   while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_PROMPT_BYTES) fit--;
   const taken = files.slice(0, fit);
@@ -472,6 +474,8 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
     settings.disableAgentView = true;
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }
+  // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
+  if (options.persona) settings.autoMemoryEnabled = false;
   const value = JSON.stringify(settings);
   return buildClaudeArgs({ ...options, passthrough: taken.passthrough }, prompt, name, undefined, fromFile ? SETTINGS_FILE_PREFIX + value : value);
 }

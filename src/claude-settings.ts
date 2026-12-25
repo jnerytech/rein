@@ -204,7 +204,7 @@ export function projectRoots(cwd: string): string[] {
  * project's (`*`, which Claude Code may not match in the middle of a path) and this project's by its key.
  */
 export function configDenies(dir: string, key?: string): string[] {
-  const folders = ['personas', 'context'];
+  const folders = ['personas', 'context', 'preferences'];
   return folders.flatMap((folder) => [`${dir}/${folder}`, `${dir}/projects/*/${folder}`, ...(key ? [`${dir}/projects/${key}/${folder}`] : [])]);
 }
 

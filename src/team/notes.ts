@@ -9,6 +9,7 @@ import { join, posix } from 'node:path';
 import { RefusedError, UsageError } from '../args.js';
 import { removeFile, SECRET_NAME, writeFileAtomic } from '../fs-util.js';
 import { FACT_TYPES, MAX_PATH, MAX_PATHS, repositoryPath, toCheck } from '../memory/checks.js';
+import { isAccepted, listPreferences, MAX_RULE, MAX_WAITING, preferencesDir, ruleLine, savePreference } from '../memory/preferences.js';
 import {
   factRoot,
   HANDOFF,
@@ -89,7 +90,10 @@ export interface NoteRequest {
   text: string;
   /** Left out: the caller's own session note. */
   subject?: string;
-  /** The rest is of a note with a subject, and ignored without one. Where its writer knows it from: it has to say. */
+  /**
+   * The rest is of a note with a subject, and ignored without one, but for the type `preference`: a rule of the user's
+   * that waits for their yes (ADR 0026, section 2). Where its writer knows it from: it has to say.
+   */
   source?: string;
   type?: string;
   /** Paths from the repository's root, between commas or lines: once a commit changes one, the note is to check. */
@@ -297,9 +301,50 @@ function replaced(note: Note | undefined): string {
   return ` It replaced a note that ${note.author} wrote${on}.`;
 }
 
+/** The type that makes a request a preference of the user's, not a note. */
+const PREFERENCE = 'preference';
+
+/** `change` under the project's lock, so that two sessions do not write over each other. */
+function locked<T>(key: string, ports: TeamPorts, change: () => T): T {
+  try {
+    return withProjectLock(key, ports.env, change, undefined, LOCK_MS);
+  } catch (err) {
+    // The project's lock, held by another rein.
+    if (err instanceof RefusedError && !(err instanceof NoteRefusal)) throw new NoteRefusal('busy', err.message);
+    throw err;
+  }
+}
+
+/** Puts the preference a lead or a single session proposes with those that wait for the user. */
+function propose(writer: Writer, request: NoteRequest, ports: TeamPorts): string {
+  if (writer.run !== SOLO && !writer.lead) {
+    throw new NoteRefusal('lead_only', "A preference of the user is proposed by the team's lead: tell the lead what the user said.");
+  }
+  const name = request.subject === undefined ? '' : targetOf(writer, request.subject, false);
+  if (!name || name === HANDOFF || name.includes('_')) throw new NoteRefusal('bad_subject', 'A preference has a `subject`, which names it.');
+  const rule = ruleLine(request.text);
+  if (!rule || [...rule].length > MAX_RULE || request.text.trim().includes('\n')) {
+    throw new NoteRefusal('bad_text', `The text of a preference is its rule: one line of at most ${MAX_RULE} characters.`);
+  }
+  const { source = '' } = originOf({ ...request, type: undefined, paths: undefined, check_file: undefined, check_text: undefined });
+  if (keyLine(rule) !== undefined) throw new NoteRefusal('has_key', 'The rule looks like it holds a key. Nothing was written: take it out.');
+  const { key } = lookupProject(writer.project.cwd, ports.env);
+  const dir = preferencesDir(key, ports.env);
+  return locked(key, ports, () => {
+    if (isAccepted(dir, name, rule)) return 'The user accepted this preference already.';
+    const waiting = listPreferences(dir, 'waiting');
+    if (waiting.length >= MAX_WAITING && !waiting.some((one) => one.name === name)) {
+      throw new NoteRefusal('too_many', `${MAX_WAITING} preferences wait for the user already.`);
+    }
+    savePreference(dir, 'waiting', { name, rule, source, author: writer.id });
+    return `Proposed the preference ${name}. No session loads it before the user says yes in a terminal, at the next start or with \`rein memory\`: tell the user.`;
+  });
+}
+
 /** Writes or deletes a note as the session that calls, rewrites the index, and says what was done. */
 export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()): string {
   const writer = writerOf(ports);
+  if (oneLine(request.type ?? '') === PREFERENCE) return propose(writer, request, ports);
   const deleting = request.text.trim() === '';
   const target = targetOf(writer, request.subject, deleting);
   const folder = notesFolder(writer.project, ports.env);
@@ -334,11 +379,5 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
     return `Saved ${file}. The index has its line.${over ? replaced(existing) : ''}${marked}`;
   };
 
-  try {
-    return withProjectLock(key, ports.env, change, undefined, LOCK_MS);
-  } catch (err) {
-    // The project's lock, held by another rein.
-    if (err instanceof RefusedError && !(err instanceof NoteRefusal)) throw new NoteRefusal('busy', err.message);
-    throw err;
-  }
+  return locked(key, ports, change);
 }

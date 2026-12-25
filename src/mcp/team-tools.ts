@@ -81,7 +81,7 @@ export const TEAM_TOOLS: readonly TeamTool[] = [
       {
         subject: written("Small letters, digits and hyphens. Leave out for your own note. To delete a session's note: its name, `<run>_<member>`."),
         source: written('Needed with a subject: where you know it from, one line, such as "the output of npm test".'),
-        type: written('With a subject: decision, learning (to check after 90 days; the default) or reference (after 180).'),
+        type: written("With a subject: decision, learning (to check after 90 days; the default), reference (after 180), or preference: a rule of the user's that the lead or a single session proposes, its text one line of at most 150 characters."),
         paths: written("With a subject: files or folders from the repository's root, between commas. A commit that changes one marks the note to check."),
         check_file: written("With a subject: a committed file, from the repository's root, that holds check_text."),
         check_text: written('With check_file: a plain text of one line in it. Once it is gone, the note is marked to check.'),

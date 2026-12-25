@@ -21,6 +21,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { withSoloHub } from './solo-hub.js';
+import { startMemory } from './memory/start.js';
 import { notedNames } from './solo-notes.js';
 import { writeFileAtomic } from './fs-util.js';
 import { reinConfigDir } from './locations.js';
@@ -192,7 +193,8 @@ export async function walk(steps: Step[], fromEnd = false): Promise<'done' | 'ba
 
 /**
  * `openProject` as a session opens from this terminal, in the session's language: it asks only when
- * someone can answer, which is never in a team's session.
+ * someone can answer, which is never in a team's session. Then what the user is told and asked about the memory
+ * (ADR 0026, section 2): `passthrough` is what the session gives claude.
  */
 export async function openSessionProject(
   cwd: string,
@@ -201,10 +203,12 @@ export async function openSessionProject(
   env: NodeJS.ProcessEnv = process.env,
   tty: boolean = Boolean(process.stdin.isTTY && process.stdout.isTTY),
   answer?: (message: string) => Promise<boolean>,
+  passthrough: string[] = [],
 ): Promise<void> {
   const texts = textsFor(lang);
   const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
   await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
+  await startMemory(cwd, env, texts.memory, passthrough);
 }
 
 /** How many saved sessions of the persona the Session step offers to resume. */
