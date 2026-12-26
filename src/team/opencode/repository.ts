@@ -395,8 +395,8 @@ export function sync(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, lang?: str
     const fetched = runGit(
       spec.repo,
       [
-        ...['-c', 'fetch.fsckObjects=true', '-c', 'protocol.version=2', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false'],
-        ...['fetch', '-q', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', `--negotiation-tip=${ref}`],
+        '-c', 'fetch.fsckObjects=true', '-c', 'protocol.version=2', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false',
+        'fetch', '-q', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', `--negotiation-tip=${ref}`,
         `--upload-pack=${sender.command}`,
         GIT_INSIDE,
         `+${ref}:${incoming}`,

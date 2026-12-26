@@ -270,7 +270,8 @@ describe.skipIf(process.platform === 'win32')('the proxy of a member', () => {
     const through = await tunnel(path, `127.0.0.1:${local.port}`);
     const closed = new Promise<void>((resolve) => through.socket.on('close', () => resolve()));
     closers.at(-2)!();
-    await closed;
+    // It never settles for a tunnel the proxy leaves open.
+    await expect(closed).resolves.toBeUndefined();
   });
 });
 

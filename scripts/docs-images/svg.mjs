@@ -72,15 +72,23 @@ function sgr(style, params) {
   return next;
 }
 
+// The characters that start and end a terminal's sequences, by name: they are not to be seen in a pattern.
+const ESC = '\u001b';
+const BEL = '\u0007';
+/** An operating system command, as a window's title or a link. */
+const OS_COMMAND = new RegExp(String.raw`${ESC}\][^${BEL}${ESC}]*(${BEL}|${ESC}\\)`, 'g');
+/** A colour or style (its numbers captured), any other control sequence, or one character. */
+const TOKEN = new RegExp(String.raw`${ESC}\[([0-9;:]*)m|${ESC}\[[0-9;?]*[A-Za-z]|(.)`, 'gu');
+
 /** The screen as rows of cells `{ char, column, width, style }`, with the empty rows at the end left out. */
 export function parse(ansi) {
   let style = {};
-  const rows = ansi.replaceAll(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').split('\n').map((line) => {
+  const rows = ansi.replaceAll(OS_COMMAND, '').split('\n').map((line) => {
     const cells = [];
     let column = 0;
-    for (const [, params, char] of line.matchAll(/\x1b\[([0-9;:]*)m|\x1b\[[0-9;?]*[A-Za-z]|(.)/gu)) {
+    for (const [, params, char] of line.matchAll(TOKEN)) {
       if (params !== undefined) style = sgr(style, params);
-      else if (char !== undefined && char !== '\x1b') {
+      else if (char !== undefined && char !== ESC) {
         const width = WIDE.test(char) ? 2 : 1;
         cells.push({ char, column, width, style });
         column += width;
