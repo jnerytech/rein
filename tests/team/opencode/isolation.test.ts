@@ -22,6 +22,7 @@ import {
   type ViewOptions,
 } from '../../../src/team/opencode/isolation.js';
 import { jailCommand, JAIL_FAILED, type JailPlan } from '../../../src/team/opencode/jail.js';
+import { socketFilter } from '../../../src/team/opencode/seccomp.js';
 import { WINDOWS } from '../../fakes/machine.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
@@ -184,6 +185,17 @@ describe('the reasons a system gives less', () => {
     expect(isolationReasons({ platform: 'linux', arch: 'riscv64', trial: () => undefined })).toEqual(['sockets']);
     expect(canIsolate([])).toBe(true);
     expect((['platform', 'unshare', 'namespaces', 'network', 'sockets'] as const).map((one) => canIsolate([one]))).toEqual([false, false, false, false, false]);
+  });
+});
+
+// On a system whose /etc/fstab names `/` by UUID, `mount` cannot make a remount without a source: the view's /dev has no disk.
+describe.skipIf(!socketFilter())('the script that makes the view', () => {
+  it('names a source in every remount, so mount does not read /etc/fstab', () => {
+    const plan: JailPlan = { root: '/nonexistent', entries: [], links: [], checks: [] };
+    const script = jailCommand(plan, { cwd: '/', bin: '/bin/true', args: [], path: '/usr/bin', detached: false, ids: { uid: 0, gid: 0 } }).args.join('\n');
+    const remounts = script.split('\n').filter((line) => /\bmount .*remount/.test(line));
+    expect(remounts).toHaveLength(2);
+    for (const line of remounts) expect(line).toMatch(/remount,bind,ro none /);
   });
 });
 

@@ -5,7 +5,7 @@
  */
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
-import { RefusedError } from '../../args.js';
+import { RefusedError } from '../../errors.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { home, reinStateDir } from '../../locations.js';
 import { boardPath, runDir, specsPath, stateDir, type RunMember, type TeamRun } from '../registry.js';

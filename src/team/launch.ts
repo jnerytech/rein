@@ -14,6 +14,8 @@ import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
 import { programMemberPrompt } from './member-prompt.js';
+import { loadPersonas, projectPersonaDir } from '../personas.js';
+import { privatePersonasOf } from '../project.js';
 import { opencodeGuards } from './opencode/guards.js';
 import { reviveMembers } from './quota-resume.js';
 import { quotaWatcher, reviveWith } from './quota-watch.js';
@@ -55,7 +57,9 @@ async function runProgramMember(run: TeamRun, member: RunMember, catalog: Person
   const board = boardPath(run, env);
   // Without a model the supervisor refuses, before the guards' provider is ever used.
   const provider = String(member.model ?? '').split('/')[0]!;
-  const prompt = programMemberPrompt(run, member, catalog, env);
+  // Its own folder is no checkout of the project: the project's personas are read from the project's folder.
+  const personas = member.worktree?.own ? loadPersonas(undefined, undefined, projectPersonaDir(run.cwd), privatePersonasOf(run.cwd)) : catalog;
+  const prompt = programMemberPrompt(run, member, personas, env);
   // What a person runs to be asked again, when less can be hidden than when it was accepted.
   const command = `rein team add ${member.persona} --program opencode --model ${member.model} --run ${run.run}`;
   const guards = opencodeGuards({ cwd, folders: [dirname(board), specsPath(run, board)], provider, env, lang: run.options.lang, member: { run, member }, command, ports });

@@ -101,8 +101,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** A resume does not refuse a member on another program: it leaves it down (ADR 0021, step 1f). */
+const refusedBy = (command: keyof typeof COMMANDS): string[] => Object.keys(PROBLEMS).filter((problem) => command !== 'resume' || problem !== 'a member on another program');
+
 describe.each(Object.keys(COMMANDS) as (keyof typeof COMMANDS)[])('%s', (command) => {
-  it.each(Object.keys(PROBLEMS))('refuses %s, and changes nothing', (problem) => {
+  it.each(refusedBy(command))('refuses %s, and changes nothing', (problem) => {
     const f = started();
     const run = COMMANDS[command](f);
     PROBLEMS[problem]!.make(f);
@@ -113,6 +116,15 @@ describe.each(Object.keys(COMMANDS) as (keyof typeof COMMANDS)[])('%s', (command
     expect(f.ports.host.starts).toEqual([]);
     expect([...f.ports.host.sessions.keys()]).toEqual(sessions);
   });
+});
+
+it('brings a team back without its member on another program, and says so', () => {
+  const f = started();
+  const resume = COMMANDS.resume(f);
+  PROBLEMS['a member on another program']!.make(f);
+  resume();
+  expect(f.ports.host.starts).toEqual([]);
+  expect(f.ports.warnings.join('\n')).toContain('developer-01');
 });
 
 describe('a new team', () => {

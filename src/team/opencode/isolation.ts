@@ -8,7 +8,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSy
 import { tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RefusedError } from '../../args.js';
+import { RefusedError } from '../../errors.js';
 import { insideSession } from '../../connection.js';
 import { plain, writeJsonAtomic } from '../../fs-util.js';
 import { home, reinConfigDir, reinStateDir } from '../../locations.js';

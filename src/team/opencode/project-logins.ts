@@ -5,7 +5,7 @@
  */
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { RefusedError } from '../../args.js';
+import { RefusedError } from '../../errors.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { runGit } from '../../locations.js';
 import { textsFor } from './texts.js';

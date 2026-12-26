@@ -103,6 +103,12 @@ describe.skipIf(!CAN)('the repository of an isolated member', () => {
     expect(s.inside('git status --porcelain; git rev-parse --abbrev-ref HEAD; git tag; git branch --format="%(refname:short)"; cat file')).toBe(`${BRANCH}\nv1\nmain\n${BRANCH}\none`);
   });
 
+  it('leaves the files the member writes its messages in out of its commits', () => {
+    const s = setup();
+    s.make();
+    expect(s.inside('echo hello > .rein-message-reviewer-01-lead; git status --porcelain')).toBe('');
+  });
+
   it("brings over the member's commits, and nothing when there are none", () => {
     const s = setup();
     s.make();

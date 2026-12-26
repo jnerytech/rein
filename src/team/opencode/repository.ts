@@ -8,9 +8,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { RefusedError } from '../../args.js';
+import { RefusedError } from '../../errors.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { contextRoot, runGit, type GitResult } from '../../locations.js';
+import { messageFile } from '../member.js';
 import { programPath } from '../../program-path.js';
 import { SWITCHED_OFF, type Git } from '../../git-port.js';
 import { copyIncluded, includedFiles, type Created, type CreateOptions, type Held, type OwnFolder, type ResetResult } from '../worktree.js';
@@ -314,6 +315,8 @@ export function createOwn(
         `export GIT_DIR=${GIT_INSIDE} GIT_WORK_TREE=${quoted(spec.path)}`,
         'git config core.bare false',
         'git symbolic-ref HEAD "$1"',
+        // The files a member writes its messages in stay out of its commits.
+        `mkdir -p ${GIT_INSIDE}/info && printf '%s\\n' ${quoted(`/**/${messageFile('*', '*')}`)} >> ${GIT_INSIDE}/info/exclude`,
         `git fetch -q --update-head-ok ${IN_INSIDE}/${BUNDLE} '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'`,
         'git reset -q --hard',
         'shift',

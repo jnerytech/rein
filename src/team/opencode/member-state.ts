@@ -4,7 +4,7 @@
  */
 import { existsSync, lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { RefusedError } from '../../args.js';
+import { RefusedError } from '../../errors.js';
 import { isSessionAlive } from '../../claude-store.js';
 import { safeRead, writeJsonAtomic } from '../../fs-util.js';
 import { agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../../shared/agent-state.js';

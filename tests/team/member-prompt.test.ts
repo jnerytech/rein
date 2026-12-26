@@ -159,6 +159,23 @@ describe('the prompt of a member on opencode', () => {
     expect(system).not.toContain('run npm test');
   });
 
+  // Its folder has a repository of its own and the member writes it: nothing there is the project's to rein.
+  it('reads the project from its folder, not from the folder of an isolated member', () => {
+    const t = setup({ worktrees: { base: 'main' } });
+    const folder = join(t.base, 'own');
+    mkdirSync(contextFolder(join(folder, '.rein')), { recursive: true });
+    writeFileSync(join(contextFolder(join(folder, '.rein')), 'all.md'), 'PLANTED CONTEXT');
+    writeFileSync(join(folder, 'AGENTS.md'), 'PLANTED INSTRUCTIONS');
+    writeFileSync(join(t.cwd, 'AGENTS.md'), 'THE PROJECT INSTRUCTIONS');
+    t.context('project', 'MY PRIVATE NOTES');
+    const own = t.member('reviewer-02', 'reviewer', { program: { name: 'opencode', session: 's' }, worktree: { root: folder, cwd: folder, branch: 'b', own: true } });
+    t.run.members.push(own);
+    const { system } = t.prompt(own);
+    expect(system).toContain('THE PROJECT INSTRUCTIONS');
+    expect(system).toContain('MY PRIVATE NOTES');
+    expect(system).not.toContain('PLANTED');
+  });
+
   it.runIf(FILE_LINKS)('follows no link to the instructions, and says so', () => {
     const t = setup();
     writeFileSync(join(t.base, 'secret'), 'A KEY OF THE USER');

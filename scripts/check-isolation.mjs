@@ -30,12 +30,13 @@ const memberOf = (base) => ({
   persona: 'developer',
   model: 'fake/m1',
   session: `check-${NAME}`,
-  tmux: NAME,
+  host: { kind: 'tmux', id: NAME },
+  autocompact: 'off',
   addedAt: '',
   program: { name: 'opencode', session: `ses_${NAME}` },
   worktree: { root: worktreeOf(base), cwd: worktreeOf(base), branch: `rein/${RUN}/${NAME}`, own: true },
 });
-const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: { lang: 'en', worktrees: { base: 'main', dir: placeOf(base) } }, startedAt: '', members: [memberOf(base)] });
+const runIn = (base) => ({ schemaVersion: 7, run: RUN, team: 'check', cwd: join(base, 'project'), lead: { persona: 'lead', session: 'check-lead', autocompact: 'off' }, options: { lang: 'en', workDir: join(seenBy(base).XDG_STATE_HOME, 'rein', 'teams', RUN), worktrees: { base: 'main', dir: placeOf(base) } }, startedAt: '', members: [memberOf(base)], stoppedAt: null });
 
 /** What rein sees: the user of this check, whose home holds false logins. */
 const seenBy = (base) => ({
@@ -279,7 +280,7 @@ async function check(opencode) {
   if (reasons.length) acceptUnisolated({ cwd: project, env, ask: () => true, command: 'rein team add' }, reasons);
   const { createOwn, sync } = await import('../dist/team/opencode/repository.js');
   const { projectStateDir } = await import('../dist/team/opencode/consent.js');
-  const { realGit } = await import('../dist/team/worktree.js');
+  const { realGit } = await import('../dist/git-port.js');
   const own = { repo: project, path: worktreeOf(base), branch: `rein/${RUN}/${NAME}`, base: 'main', run: RUN, member: NAME, state: projectStateDir(project, env) };
   createOwn(own, realGit(env), env);
   askConsent({ cwd: project, provider: 'fake', hosts: [`http://127.0.0.1:${MODEL_PORT}`], env, ask: () => true, command: 'rein team add' });

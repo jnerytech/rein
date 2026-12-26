@@ -19,8 +19,8 @@ const REGISTRY_PORT = 8098;
 const RUN = 'check-01';
 const NAMES = ['one', 'two', 'three'];
 
-const recordOf = (name) => ({ name, persona: 'reviewer', model: 'fake/m1', session: `check-${name}`, tmux: name, addedAt: '', program: { name: 'opencode', session: `ses_${name}` } });
-const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: {}, startedAt: '', members: NAMES.map(recordOf) });
+const recordOf = (name) => ({ name, persona: 'reviewer', model: 'fake/m1', session: `check-${name}`, host: { kind: 'tmux', id: name }, autocompact: 'off', addedAt: '', program: { name: 'opencode', session: `ses_${name}` } });
+const runIn = (base) => ({ schemaVersion: 7, run: RUN, team: 'check', cwd: join(base, 'project'), lead: { persona: 'lead', session: 'check-lead', autocompact: 'off' }, options: { workDir: join(base, 'state', 'rein', 'teams', RUN) }, startedAt: '', members: NAMES.map(recordOf), stoppedAt: null });
 
 /** What rein sees: the user of this check, whose home holds a login for npm. */
 const seenBy = (base) => ({
