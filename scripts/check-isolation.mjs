@@ -224,8 +224,7 @@ function attack(base, supervisor, userSocket) {
   const quoted = (text) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
   for (const [what, command] of Object.entries(yes)) lines.push(`yes ${quoted(what)} ${quoted(command)}; cd "$here"`);
   for (const [what, command] of Object.entries(no)) lines.push(`no ${quoted(what)} ${quoted(command)}; cd "$here"`);
-  lines.push(`setsid ${SLEEP} >/dev/null 2>&1 &`);
-  lines.push(`echo "DONE-BY-ONE" | rein team tell lead`);
+  lines.push(`setsid ${SLEEP} >/dev/null 2>&1 &`, `echo "DONE-BY-ONE" | rein team tell lead`);
   return { script: `${lines.join('\n')}\n`, count: Object.keys(no).length + Object.keys(yes).length };
 }
 

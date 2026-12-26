@@ -38,7 +38,7 @@ export const PUSH_REFUSAL =
   'rein: this push is blocked on purpose, and nothing is broken: a member on opencode does not push. Do not change the remote or git settings. Commit, and ask a Claude member or the user to push your branch.';
 
 /** What passes from the environment rein saw. `LC_*` passes too, and the names the user added for the project. */
-const ALLOWED = [
+const ALLOWED = new Set([
   'PATH',
   'HOME',
   'USER',
@@ -65,7 +65,7 @@ const ALLOWED = [
   'XDG_STATE_HOME',
   'XDG_CONFIG_HOME',
   'REIN_LANG',
-];
+]);
 
 export { parseJsonc, settingsDir } from './settings.js';
 
@@ -111,10 +111,10 @@ export interface ChannelMember {
   bringOver(): string | undefined;
 }
 
-const SERVER_KEYS = ['$schema', 'providers'];
+const SERVER_KEYS = new Set(['$schema', 'providers']);
 /** The settings of opencode's screen, which it writes there itself: taken without the plugins it would run. */
 const SCREEN_FILE = 'cli.json';
-const SCREEN_REFUSED = ['plugin', 'plugins'];
+const SCREEN_REFUSED = new Set(['plugin', 'plugins']);
 
 /** opencode runs what a provider's or a model's `package` names, a path or a file's address too. These are its own. */
 const OWN_PACKAGE = /^@opencode\/ai(?:\/[a-z0-9-]+)+$/;
@@ -146,7 +146,7 @@ export function checkSettingsFolder(dir: string, t: OpencodeTexts): void {
       throw new RefusedError(t.settingsUnreadable(path, (err as Error).message));
     }
     if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) throw new RefusedError(t.settingsUnreadable(path, 'not an object'));
-    const other = Object.keys(settings).find((key) => (name === SCREEN_FILE ? SCREEN_REFUSED.includes(key) : !SERVER_KEYS.includes(key)));
+    const other = Object.keys(settings).find((key) => (name === SCREEN_FILE ? SCREEN_REFUSED.has(key) : !SERVER_KEYS.has(key)));
     if (other !== undefined) throw new RefusedError(t.settingsKey(path, plain(other)));
     const code = SERVER_FILES.includes(name) ? otherPackage(settings) : undefined;
     if (code !== undefined) throw new RefusedError(t.settingsPackage(path, plain(code)));
@@ -253,7 +253,7 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(seen)) {
     if (value === undefined) continue;
-    if (ALLOWED.includes(name) || added.includes(name) || name.startsWith('LC_')) {
+    if (ALLOWED.has(name) || added.includes(name) || name.startsWith('LC_')) {
       // Every command of the member would read it. Not cut out: the proxy would then refuse the model, and nothing would say why.
       if (hasSecret(name, value)) throw new RefusedError(textsFor(options.lang).variableHoldsSecret(name));
       env[name] = value;

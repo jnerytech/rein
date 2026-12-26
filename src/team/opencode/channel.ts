@@ -50,7 +50,7 @@ export function channelFolder(): string {
 function parse(text: string): SendRequest | undefined {
   try {
     const value = JSON.parse(text) as Record<string, unknown> | null;
-    if (typeof value !== 'object' || value === null || Object.keys(value).sort().join() !== 'send,text') return undefined;
+    if (typeof value !== 'object' || value === null || Object.keys(value).sort((a, b) => a.localeCompare(b)).join() !== 'send,text') return undefined;
     const { send, text: body } = value;
     return typeof send === 'string' && typeof body === 'string' && send.length <= 200 && body.length <= MAX_MAIL_TEXT ? { send, text: body } : undefined;
   } catch {

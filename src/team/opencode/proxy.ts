@@ -35,10 +35,10 @@ const system = {
 const PASTEABLE = /^[A-Za-z0-9._:[\]-]+$/;
 
 /** Headers of one connection, not of the request: none is passed on. */
-const OF_THE_CONNECTION = ['connection', 'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'proxy-connection', 'te', 'trailer', 'upgrade'];
+const OF_THE_CONNECTION = new Set(['connection', 'keep-alive', 'proxy-authorization', 'proxy-authenticate', 'proxy-connection', 'te', 'trailer', 'upgrade']);
 
 function passed(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
-  return Object.fromEntries(Object.entries(headers).filter(([name]) => !OF_THE_CONNECTION.includes(name)));
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !OF_THE_CONNECTION.has(name)));
 }
 
 const bracketed = (host: string): string => (isIP(host) === 6 ? `[${host}]` : host);
