@@ -81,7 +81,7 @@ At any time, `rein team status` lists the sessions and how to open each one, and
 
 ## Personas
 
-The personas are written in English, because they steer a model. `--pt` (or `--lang <tag>`) makes Claude answer you in that language and puts rein's own menus in it; a copy of a persona to read in your language is made on request (see [Personas](docs/en/personas.md)).
+The personas are written in English, because they steer a model. `--pt` (or `--lang <tag>`) makes Claude answer you in that language and puts rein's own menus, help and most messages in it; a copy of a persona to read in your language is made on request (see [Personas](docs/en/personas.md)).
 
 | Flag | What it does |
 | --- | --- |
