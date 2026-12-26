@@ -53,6 +53,11 @@ Ao iniciar, o rein mostra o nome da sessão e o comando `tmux attach` de cada me
    reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
 ```
 
+A partir daí a líder trabalha para você: aqui ela relata uma mudança que o reviewer verificou, com o
+[hub do rein](hub.md) acima do prompt.
+
+![A líder relata uma mudança verificada e pergunta se deve adicionar um membro devops para o merge](../images/team-done.pt-BR.svg)
+
 ## O menu da equipe
 
 `rein team` (ou **Equipe** no primeiro passo do `rein`) começa perguntando o que fazer. Ele lista
@@ -552,6 +557,8 @@ Um lote de ferramentas em paralelo é uma chamada só, e as chamadas de subagent
 A líder segura os portões, e o ciclo interno roda entre os membros, então a líder recebe resultados, não
 repasses. O texto da equipe para isso é `blocks/<lang>/team-workflow.md`; ele entra no prompt da líder e
 no preâmbulo de cada membro.
+
+![Diagrama: a líder manda uma tarefa ao developer, o reviewer confere o commit e o devops faz o merge](../images/how-a-team-works.pt-BR.svg)
 
 - **O briefing.** Além do objetivo, do contexto, das restrições e das verificações de pronto, o briefing da líder nomeia a
   **Tarefa** (o ID do board; toda mensagem sobre ela começa com ele), **Verificar com** (o reviewer, o tester ou o

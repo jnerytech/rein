@@ -6,6 +6,8 @@ A sessão da líder mostra o **hub do rein** acima do prompt: uma tabela com uma
 (a líder e todo membro que ainda está na equipe). Ela não tem moldura e fica no lugar enquanto a conversa
 rola acima. Digite `/team` na líder para trocar a tabela por um resumo de uma linha, e de novo para trazê-la de volta.
 
+![A tela da líder enquanto o developer-01 trabalha: a tabela do hub acima do prompt, com o estado, o contexto, o modelo e o custo de cada sessão](../images/team-working.pt-BR.svg)
+
 A linha de cima da tabela mostra a equipe e a run, os membros ativos (do limite, numa equipe dinâmica), quantas
 sessões estão ativas, quantos membros foram removidos (`N removed`; um membro removido não tem linha, mas
 o que ele gastou continua no total), o custo total estimado da equipe e os limites de uso da sua conta: as janelas de 5 horas e
@@ -18,15 +20,17 @@ a parte de cada janela usada pela equipe e o seu limite, em amarelo ou vermelho 
 `stop level · resets in 1h05m`. Uma equipe que continua presa depois dessa renovação diz isso, com a condição que falhou: `window reset, not resumed: manual resume`,
 ou `window reset, not resumed yet` enquanto nenhuma foi registrada. O hub só mostra o que o rein registrou; ele não decide nada.
 
-Depois vêm as colunas:
+Depois vêm as colunas. A linha da líder vem primeiro; as outras seguem pelo estado (busy, starting, waiting, error e
+stuck, idle, exited, stopped), então quem está trabalhando fica no alto.
 
 | Coluna | O que mostra |
 | --- | --- |
 | `member` | `lead` ou o nome do membro. Um `!` depois dele significa que o [contexto dele está desatualizado](project-context.md#contexto-do-projeto): os arquivos de contexto mudaram desde que ele iniciou. A última linha da tabela avisa. |
 | `persona` | A persona do membro. |
 | `branch` | A branch git do membro, quando ele trabalha na própria worktree. A coluna só aparece quando algum membro tem uma; uma branch longa perde o começo, não o fim. |
+| `program` | Onde a sessão roda como programa, `claude` ou outro, como o [opencode](opencode.md). A coluna só aparece numa equipe com um membro em outro programa. |
 | `account` | Onde a sessão roda: o [perfil de gateway](profiles.md#perfis-numa-equipe), como `nome (host)`, ou, sem perfil, `claude.ai`, `gateway <host>`, `Anthropic API key`, `Anthropic token` ou `cloud provider`. A coluna só aparece quando alguma sessão usa algo diferente do seu login do claude.ai, pelo que o registro sabe (equipes iniciadas antes de isso ser gravado não mostram nada). Uma sessão sem equipe mostra a conta ao lado do modelo, a não ser que seja o seu login do claude.ai. |
-| `state` | `busy`, `idle`, `starting`, `stuck`, `exited` ou `stopped`; para busy e idle, há quanto tempo. `stuck` é um [processo parado](teams.md#uma-sessão-travada). |
+| `state` | `busy`, `idle`, `starting`, `stuck`, `exited` ou `stopped`; para busy e idle, há quanto tempo. `stuck` é um [processo parado](teams.md#uma-sessão-travada). Um membro em outro programa também pode ficar em `error`, ou esperando, com o motivo: `asks a person`, `rate limit`, `provider`. |
 | `ctx` | Contexto usado, como uma barra e uma porcentagem do ponto em que a sessão auto-compacta quando a coluna compact mostra um valor (limitado à janela do modelo), senão da janela do modelo; para em 100%. |
 | `tokens` | Contexto usado e a janela de contexto do modelo, em tokens (por exemplo `270.8k/1.0M`). |
 | `compact` | `on · @367k · ~Nk left` (limite e tokens restantes antes da auto-compactação), `off`, ou `auto` (nada registrado). A linha da própria líder mostra o limite real do Claude Code, sem `~`. A de um membro leva um `~`: o Claude Code compacta abaixo da janela em que a sessão foi configurada (a líder configurada em 400k compacta em 367k); por isso o hub tira essa diferença da líder e a subtrai da janela do membro. Sem medida da líder (configurada em `auto`, ou com a auto-compactação desligada), mostra a janela como foi registrada. O `ctx` usa o mesmo valor. |
@@ -40,7 +44,7 @@ Depois vêm as colunas:
 As colunas com várias partes (`state`, `tokens`, `compact` e `last`) alinham cada parte com as linhas
 de cima e de baixo. Quando o terminal está estreito, o nome da ferramenta em `last` é encurtado primeiro (`Send… 2m ago`),
 e o tempo dela nunca é cortado. Se isso não basta, as colunas saem nesta ordem: `age`, `out`, `tools`,
-`last`, `effort`, `persona`, `branch`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx`, `cost` e `turns`
+`last`, `effort`, `persona`, `branch`, `program`, `account`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx`, `cost` e `turns`
 ficam sempre.
 
 Sob a tabela, os **totais por modelo** mostram o que a equipe inteira usou: uma linha por modelo, com

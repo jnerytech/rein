@@ -6,9 +6,15 @@
 
 [English](../../README.md) · Português (Brasil)
 
-Inicie sessões do [Claude Code](https://claude.com/claude-code) com uma persona, em modo yolo por padrão,
-com nomes de sessão que distinguem projetos e personas. Monte uma equipe de personas que trabalham juntas,
-cada uma na sua própria git worktree, sob uma líder que planeja e delega.
+Inicie uma equipe de sessões do [Claude Code](https://claude.com/claude-code) que trabalham juntas: uma **líder** com
+quem você conversa, que planeja e delega, e **membros** em segundo plano, cada um com uma persona, como developer ou
+reviewer. Um developer trabalha na própria git worktree, então ninguém mexe nos arquivos do outro. Ou inicie uma
+sessão só, com uma persona.
+
+![A líder delegou uma tarefa: o hub do rein acima do prompt mostra o developer ocupado, com o contexto e o custo de cada sessão](../images/team-working.pt-BR.svg)
+
+A tabela acima do prompt da líder é o [hub do rein](hub.md). As imagens desta página são o programa de verdade num
+projeto de demonstração, com um modelo roteirizado; por isso os números de tokens e de custo são exemplos.
 
 ```sh
 rein --architect          # claude + persona architect, permissões puladas, sessão chamada <folder>-architect-01
@@ -51,12 +57,27 @@ O pacote tem escopo, mas o comando é só `rein`.
 ## Primeiros passos
 
 1. Vá para um projeto e rode `rein`. O menu pergunta o que iniciar: uma sessão de persona, uma equipe ou as configurações do projeto.
+
+   ![O menu inicial do rein, perguntando o que iniciar](../images/menu.pt-BR.svg)
+
 2. Ou pule o menu: `rein --developer` inicia uma sessão de developer, e `rein --list` lista todas as personas.
 3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
    `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
-   plano. `rein team status` mostra todos eles. Um terminal fechado deixa a líder rodando: `rein team attach lead`
-   volta para ela.
+   plano. Um terminal fechado deixa a líder rodando: `rein team attach lead` volta para ela.
 4. Qualquer outra coisa que você digitar vai para o `claude` sem mudança: `rein --debugger --model opus "why does the build fail?"`.
+
+## Como uma equipe funciona
+
+Você diz à líder o que quer. Ela manda a tarefa a um membro, pede a outro que confira o resultado e conta como ficou.
+
+![Animação: a equipe inicia, você pede um cupom de desconto, a líder delega e relata a mudança verificada](../images/team-session.pt-BR.svg)
+
+![Diagrama: a líder manda uma tarefa ao developer, o reviewer confere o commit e o devops faz o merge](../images/how-a-team-works.pt-BR.svg)
+
+A qualquer momento, `rein team status` lista as sessões e como abrir cada uma, e
+`rein team attach developer-01` coloca você no terminal de um membro.
+
+![rein team status, com a líder, o developer-01 e o reviewer-01](../images/team-status.pt-BR.svg)
 
 ## Personas
 

@@ -53,6 +53,11 @@ On start, rein prints each member's session name and `tmux attach` command, then
    reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
 ```
 
+The lead then works for you: here it reports a change that the reviewer verified, with the [rein hub](hub.md) above
+its prompt.
+
+![The lead reports a verified change and asks whether to add a devops member to merge it](../images/team-done.en.svg)
+
 ## The team menu
 
 `rein team` (or **Team** at the first step of `rein`) first asks what to do. It lists
@@ -548,6 +553,8 @@ A batch of tools run in parallel is one call, and a subagent's calls are not cou
 The lead holds the gates, and the inner loop runs between the members, so the lead gets outcomes, not
 relays. The team's text for this is `blocks/<lang>/team-workflow.md`; it goes into the lead's prompt and
 every member's preamble.
+
+![Diagram: the lead sends a task to the developer, the reviewer checks the commit, and devops merges it](../images/how-a-team-works.en.svg)
 
 - **The brief.** Besides the goal, context, constraints and done checks, the lead's brief names the
   **Task** (the board ID; every message about it starts with it), **Verify by** (the reviewer, tester or

@@ -186,6 +186,14 @@ describe('docs in two languages', () => {
     });
   }
 
+  // npm shows the README without the repository around it, so its images are linked by full address.
+  it('names images that exist in the README that npm shows', () => {
+    const images = [...read(READMES.en).matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1]!);
+    const hosted = 'https://raw.githubusercontent.com/jnerytech/rein/main/';
+    expect(images.length).toBeGreaterThan(0);
+    expect(images.filter((url) => !url.startsWith(hosted) || !existsSync(join(root, url.slice(hosted.length))))).toEqual([]);
+  });
+
   it('gives the same documents a list of sections in every language', () => {
     for (const name of docNames('en')) {
       const [en, pt] = LANGS.map((lang) => read(`docs/${lang}/${name}`)) as [string, string];
