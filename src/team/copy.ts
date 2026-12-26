@@ -175,6 +175,19 @@ function stagedOnly(folder: string, index: string, paths: readonly string[], bef
   });
 }
 
+/** What is staged of a secret goes back to what the last commit has. */
+function unstage(folder: string, index: string, head: string, secrets: readonly string[]): void {
+  if (!secrets.length) return;
+  const back = head ? ['reset', '-q', head] : ['rm', '--cached', '-q', '-f', '--ignore-unmatch'];
+  must(folder, 'leave the secrets out', ['--literal-pathspecs', ...back, ...FROM_INPUT], { index, input: nulls(secrets) });
+}
+
+/** Whether the written `tree` is that of the last commit, or empty in a repository without one. */
+function holdsNothingNew(folder: string, index: string, head: string, tree: string): boolean {
+  if (head) return tree === must(folder, 'read the last commit', ['rev-parse', `${head}^{tree}`]).trim();
+  return !must(folder, 'list the copy', ['ls-files'], { index }).trim();
+}
+
 /** Makes the commit of one repository's folder; undefined when the commits already hold it all. */
 function commitFolder(folder: string, index: string, run: string, broken: readonly string[]): { commit?: string; left: Left[] } {
   const left: Left[] = [];
@@ -204,11 +217,7 @@ function commitFolder(folder: string, index: string, run: string, broken: readon
   const added = git(folder, add, { index, input: nulls(['.', ...out.map((path) => `:(exclude,literal)${path}`)]) });
   // 1: some file was not added, which is listed below. Anything else: nothing can be said to be copied.
   if (added.status !== 0 && added.status !== 1) throw new RefusedError(`git could not copy ${folder}: ${added.err}`);
-  // What is staged of a secret goes back to what the last commit has.
-  if (secrets.length) {
-    const back = head ? ['reset', '-q', head] : ['rm', '--cached', '-q', '-f', '--ignore-unmatch'];
-    must(folder, 'leave the secrets out', ['--literal-pathspecs', ...back, ...FROM_INPUT], { index, input: nulls(secrets) });
-  }
+  unstage(folder, index, head, secrets);
   if (before) left.push(...stagedOnly(folder, index, twice, before));
   const differs = [
     ...pieces(must(folder, 'compare the copy', ['diff', '--name-only', '-z', '--no-renames', `--ignore-submodules=${NOT_INSIDE}`], { index })),
@@ -218,8 +227,7 @@ function commitFolder(folder: string, index: string, run: string, broken: readon
   for (const path of differs) if (!named.has(path)) left.push({ path, why: 'rein could not add it' });
 
   const tree = must(folder, 'write the copy', ['write-tree'], { index }).trim();
-  const same = head ? tree === must(folder, 'read the last commit', ['rev-parse', `${head}^{tree}`]).trim() : !must(folder, 'list the copy', ['ls-files'], { index }).trim();
-  if (same) return { left };
+  if (holdsNothingNew(folder, index, head, tree)) return { left };
   const commit = must(folder, 'commit the copy', ['-c', 'user.name=rein', '-c', 'user.email=rein@localhost', 'commit-tree', tree, ...(head ? ['-p', head] : []), '-m', `rein team copy: ${run}`]).trim();
   return { commit, left };
 }
