@@ -26,7 +26,7 @@ import {
 import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamHelpText } from './help.js';
-import { addsNewMember, describeAdd } from './add.js';
+import { addsNewMember, describeAdd, type AddResult } from './add.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu, type MenuResult } from './menu.js';
@@ -73,6 +73,17 @@ const resumingProfile = (run: TeamRun) => (): ProfileSession | undefined => guid
 /** The personas a team of `def` has: the lead's and each member's. */
 const teamPersonas = (def: TeamDef): string[] => ['lead', ...def.members.map((m) => m.persona)];
 
+/** The same for what a dynamic team recruits with. */
+function withRecruitOverrides(recorded: TeamDef['dynamic'], args: StartArgs): NonNullable<TeamDef['dynamic']> {
+  const dynamic = { ...recorded };
+  if (args.max !== undefined) dynamic.max = args.max;
+  if (args.allow) dynamic.allow = args.allow;
+  if (args.recruitModel) dynamic.model = args.recruitModel;
+  if (args.recruitEffort) dynamic.effort = args.recruitEffort;
+  if (args.recruitAutocompact) dynamic.autocompact = args.recruitAutocompact;
+  return dynamic;
+}
+
 /** Applies command-line overrides to a team definition. */
 function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   const next: TeamDef = { ...def, members: def.members.map((m) => ({ ...m })) };
@@ -85,14 +96,7 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   if (args.noWorktrees) next.worktrees = false;
   if (args.quota) next.quota = args.quota;
   if (args.modelCalls) next.modelCalls = args.modelCalls;
-  if (args.dynamic) {
-    next.dynamic = { ...next.dynamic };
-    if (args.max !== undefined) next.dynamic.max = args.max;
-    if (args.allow) next.dynamic.allow = args.allow;
-    if (args.recruitModel) next.dynamic.model = args.recruitModel;
-    if (args.recruitEffort) next.dynamic.effort = args.recruitEffort;
-    if (args.recruitAutocompact) next.dynamic.autocompact = args.recruitAutocompact;
-  }
+  if (args.dynamic) next.dynamic = withRecruitOverrides(next.dynamic, args);
   return next;
 }
 
@@ -102,20 +106,16 @@ function sourceAsked(args: { user?: boolean; project?: boolean }): TeamSource {
   return args.project ? 'project' : defaultTeamSource();
 }
 
+/** The team a start asks for: a saved one, else one made of the personas named. */
+function namedTeam(args: StartArgs): { def: TeamDef; name: string; projectFile?: string } {
+  if (!args.team) return { def: teamFromPersonas(args.members ?? []), name: args.name ?? (args.dynamic ? 'dynamic' : 'team') };
+  const saved = findTeam(args.team);
+  if (!saved) throw new UsageError(`No saved team "${args.team}". See rein team list.`);
+  return { def: saved.def, name: saved.name, projectFile: saved.source === 'project' ? saved.path : undefined };
+}
+
 async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
-  let def: TeamDef;
-  let name: string;
-  let projectFile: string | undefined;
-  if (args.team) {
-    const saved = findTeam(args.team);
-    if (!saved) throw new UsageError(`No saved team "${args.team}". See rein team list.`);
-    def = saved.def;
-    name = saved.name;
-    if (saved.source === 'project') projectFile = saved.path;
-  } else {
-    def = teamFromPersonas(args.members ?? []);
-    name = args.name ?? (args.dynamic ? 'dynamic' : 'team');
-  }
+  let { def, name, projectFile } = namedTeam(args);
   if (args.team && args.name) name = args.name;
   def = withOverrides(def, args);
   if (args.save) {
@@ -256,9 +256,110 @@ export async function runNote(argv: readonly string[]): Promise<void> {
 }
 
 /** What a member's session is told happened to it, if anything. */
-function memberEvent(args: Extract<TeamArgs, { kind: 'member' }>): MemberEvent | undefined {
+function memberEvent(args: ArgsOf<'member'>): MemberEvent | undefined {
   if (args.refreshed) return { refreshed: true };
   return args.revived ? { removedAt: args.removedAt } : undefined;
+}
+
+type ArgsOf<K extends TeamArgs['kind']> = Extract<TeamArgs, { kind: K }>;
+
+/** `rein team` with no command: the menu in a terminal, the help elsewhere. */
+async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<void> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    printOut(teamHelpText());
+    return;
+  }
+  const language = menuLanguage(args.lang);
+  if (language.notice) printErr(`rein: ${language.notice}`);
+  intro('rein team');
+  await carryOutChoice(await runTeamMenu(catalog, process.cwd(), { language }), catalog, language.lang);
+}
+
+function showStatus(args: ArgsOf<'status'>): void {
+  const id = args.run ?? (process.env[RUN_ENV] || undefined);
+  let runs: TeamRun[];
+  try {
+    runs = [resolveActiveRun(id, true, process.cwd(), naming('rein team status'))];
+  } catch (err) {
+    if (!(err instanceof AmbiguousRunError)) throw err;
+    runs = err.runs;
+  }
+  if (args.json) {
+    const ports = realPorts();
+    // Not printOut, which wraps to the terminal's width: a line broken inside a string is no longer JSON.
+    console.log(JSON.stringify({ teams: runs.map((run) => teamView(run, ports)) }, null, 2));
+    return;
+  }
+  runs.forEach((run, i) => {
+    if (i) printOut('');
+    printStatus(run);
+  });
+}
+
+/** What `rein team add` did, before the line that says how to open the member. */
+function sayAdded(run: TeamRun, { member, revived, removedAt, resumes }: AddResult): void {
+  if (!revived) {
+    printOut(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
+    printOut(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
+  } else {
+    const since = removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : '';
+    const how = resumes ? `resuming its conversation${since}` : 'as a new session (it had never saved a conversation)';
+    printOut(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
+    const next = resumes ? `it will tell ${run.lead.session} it is back` : `it will introduce itself to ${run.lead.session}`;
+    printOut(`  session: ${member.session}  (${next})`);
+  }
+}
+
+async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): Promise<void> {
+  const run = await pickResumable(args.run);
+  if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang);
+  if (args.context) {
+    const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run)));
+    if (ended) return endLike(ended);
+  }
+  resumeTeam(run, catalog, { printCmd: args.printCmd, change: { tier: args.tier, worktrees: args.worktrees } });
+}
+
+async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {
+  const run = await pickRun(args.run, 'rein team sweep', true);
+  const members = args.members.map((name) => findMember(run, name).name);
+  const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
+  if (!entries.length) printOut(`Team ${run.run} has no worktrees to sweep.`);
+}
+
+async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise<void> {
+  const run = await pickRun(args.run, `rein team add ${args.target}`);
+  const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile };
+  // In a terminal, a new member of a team with a profile is asked which profile it uses, starting on the team's (ADR 0018, item 11).
+  if (!args.printCmd && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
+    const texts = menuLanguage().texts;
+    const picked = await askNewMemberProfile({ cwd: process.cwd(), env: process.env, texts, screen: clackScreen(texts) }, run.options.gateway, args.target);
+    if (picked === BACK) return;
+    if (picked !== undefined) opts.profile = picked;
+  }
+  if (args.printCmd) {
+    for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
+    return;
+  }
+  const added = addMember(run, args.target, opts, catalog);
+  sayAdded(run, added);
+  printOut(`  open it: ${attachLine(added.member, realPorts().host)}`);
+}
+
+async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {
+  const run = await pickRun(args.run, 'rein team copy', true);
+  const own = process.env[RUN_ENV];
+  if (args.delete && own && run.run !== own) throw new RefusedError(`A session of a team deletes the copies of its own team, ${own}. Nothing was deleted.`);
+  const folder = copyStart(process.cwd(), realPorts());
+  if (args.delete) {
+    const done = deleteCopies(folder, run.run, args);
+    for (const line of deleteLines(done, run.run)) printOut(line);
+    if (done.found.length && !done.deleted.length) process.exitCode = 1;
+    return;
+  }
+  const copies = copyFolder(folder, run.run, new Date());
+  for (const line of copyLines(copies)) printOut(line);
+  if (copies.some((copy) => copy.failed)) process.exitCode = 1;
 }
 
 /** Entry point for `rein team ...`. */
@@ -271,60 +372,27 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'help':
       printOut(teamHelpText());
       return;
-    case 'menu': {
-      if (!process.stdin.isTTY || !process.stdout.isTTY) {
-        printOut(teamHelpText());
-        return;
-      }
-      const language = menuLanguage(args.lang);
-      if (language.notice) printErr(`rein: ${language.notice}`);
-      intro('rein team');
-      await carryOutChoice(await runTeamMenu(catalog, process.cwd(), { language }), catalog, language.lang);
+    case 'menu':
+      await showMenu(args, catalog);
       return;
-    }
     case 'start':
       await start(args, catalog);
       return;
     case 'list':
       printList(new Set(catalog.keys()));
       return;
-    case 'status': {
-      const id = args.run ?? (process.env[RUN_ENV] || undefined);
-      let runs: TeamRun[];
-      try {
-        runs = [resolveActiveRun(id, true, process.cwd(), naming('rein team status'))];
-      } catch (err) {
-        if (!(err instanceof AmbiguousRunError)) throw err;
-        runs = err.runs;
-      }
-      if (args.json) {
-        const ports = realPorts();
-        // Not printOut, which wraps to the terminal's width: a line broken inside a string is no longer JSON.
-        console.log(JSON.stringify({ teams: runs.map((run) => teamView(run, ports)) }, null, 2));
-        return;
-      }
-      runs.forEach((run, i) => {
-        if (i) printOut('');
-        printStatus(run);
-      });
+    case 'status':
+      showStatus(args);
       return;
-    }
     case 'stop': {
       const run = await pickRun(args.run, 'rein team stop');
       const stopped = stopRun(run);
       printOut(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
     }
-    case 'resume': {
-      const run = await pickResumable(args.run);
-      if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang);
-      if (args.context) {
-        const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run)));
-        if (ended) return endLike(ended);
-      }
-      resumeTeam(run, catalog, { printCmd: args.printCmd, change: { tier: args.tier, worktrees: args.worktrees } });
+    case 'resume':
+      await resumeCommand(args, catalog);
       return;
-    }
     case 'refresh': {
       const run = await pickRun(args.run, 'rein team refresh');
       refreshMembers(run, args.members, { all: args.all, force: args.force }, catalog);
@@ -356,44 +424,15 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       removeCommand(run, args.member, args.discard);
       return;
     }
-    case 'sweep': {
-      const run = await pickRun(args.run, 'rein team sweep', true);
-      const members = args.members.map((name) => findMember(run, name).name);
-      const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
-      if (!entries.length) printOut(`Team ${run.run} has no worktrees to sweep.`);
+    case 'sweep':
+      await sweepCommand(args);
       return;
-    }
     case 'attach':
       process.exitCode = attachMember(await pickRun(args.run, `rein team attach ${args.member}`), args.member);
       return;
-    case 'add': {
-      const run = await pickRun(args.run, `rein team add ${args.target}`);
-      const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile };
-      // In a terminal, a new member of a team with a profile is asked which profile it uses, starting on the team's (ADR 0018, item 11).
-      if (!args.printCmd && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
-        const texts = menuLanguage().texts;
-        const picked = await askNewMemberProfile({ cwd: process.cwd(), env: process.env, texts, screen: clackScreen(texts) }, run.options.gateway, args.target);
-        if (picked === BACK) return;
-        if (picked !== undefined) opts.profile = picked;
-      }
-      if (args.printCmd) {
-        for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
-        return;
-      }
-      const { member, revived, removedAt, resumes } = addMember(run, args.target, opts, catalog);
-      if (!revived) {
-        printOut(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
-        printOut(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
-      } else {
-        const since = removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : '';
-        const how = resumes ? `resuming its conversation${since}` : 'as a new session (it had never saved a conversation)';
-        printOut(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
-        const next = resumes ? `it will tell ${run.lead.session} it is back` : `it will introduce itself to ${run.lead.session}`;
-        printOut(`  session: ${member.session}  (${next})`);
-      }
-      printOut(`  open it: ${attachLine(member, realPorts().host)}`);
+    case 'add':
+      await addCommand(args, catalog);
       return;
-    }
     case 'prune':
       await prune(args);
       return;
@@ -403,22 +442,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       if (!told.isOnItsWay) process.exitCode = 1;
       return;
     }
-    case 'copy': {
-      const run = await pickRun(args.run, 'rein team copy', true);
-      const own = process.env[RUN_ENV];
-      if (args.delete && own && run.run !== own) throw new RefusedError(`A session of a team deletes the copies of its own team, ${own}. Nothing was deleted.`);
-      const folder = copyStart(process.cwd(), realPorts());
-      if (args.delete) {
-        const done = deleteCopies(folder, run.run, args);
-        for (const line of deleteLines(done, run.run)) printOut(line);
-        if (done.found.length && !done.deleted.length) process.exitCode = 1;
-        return;
-      }
-      const copies = copyFolder(folder, run.run, new Date());
-      for (const line of copyLines(copies)) printOut(line);
-      if (copies.some((copy) => copy.failed)) process.exitCode = 1;
+    case 'copy':
+      await copyCommand(args);
       return;
-    }
     case 'lead-session':
       runLeadSession(args.run, catalog, args);
       return;
