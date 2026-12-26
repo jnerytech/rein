@@ -350,19 +350,7 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   if (!tip) throw new Error(`the branch ${branch} does not exist`);
 
   const folderMissing = !existsSync(path);
-  let changes: string[] = [];
-  let submodules: string[] = [];
-  if (!folderMissing) {
-    // `--untracked-files=normal` is explicit, so a user's `status.showUntrackedFiles=no` cannot hide a file.
-    // `--ignore-submodules=dirty` still shows one that is on another commit, without going into it.
-    const status = inWorktree(git, spec, ['status', '--porcelain', '--ignore-submodules=dirty', '--untracked-files=normal']);
-    changes = status.ok ? status.out.split('\n').filter(Boolean) : [`git status failed: ${status.err}`];
-    const found = status.ok ? checkedOutSubmodules(git, spec) : [];
-    if (found) submodules = found;
-    else changes.push('git ls-files failed');
-  }
-  const head = folderMissing ? undefined : inWorktree(git, spec, ['symbolic-ref', '--quiet', 'HEAD']);
-  const onBranch = !head || (head.ok && head.out.trim() === `refs/heads/${branch}`);
+  const { changes, submodules, onBranch } = worktreeHolds(git, spec, folderMissing);
 
   const ancestor = git(repo, ['merge-base', '--is-ancestor', tip, baseTip]).ok;
   let merged = ancestor;
@@ -377,6 +365,25 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   if (!onBranch) kind = 'elsewhere';
   if (changes.length || submodules.length) kind = 'changes';
   return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing };
+}
+
+/** What a git worktree holds; nothing when its folder is gone. */
+function worktreeHolds(git: Git, spec: WorktreeSpec, folderMissing: boolean): { changes: string[]; submodules: string[]; onBranch: boolean } {
+  const { branch } = spec;
+  let changes: string[] = [];
+  let submodules: string[] = [];
+  if (!folderMissing) {
+    // `--untracked-files=normal` is explicit, so a user's `status.showUntrackedFiles=no` cannot hide a file.
+    // `--ignore-submodules=dirty` still shows one that is on another commit, without going into it.
+    const status = inWorktree(git, spec, ['status', '--porcelain', '--ignore-submodules=dirty', '--untracked-files=normal']);
+    changes = status.ok ? status.out.split('\n').filter(Boolean) : [`git status failed: ${status.err}`];
+    const found = status.ok ? checkedOutSubmodules(git, spec) : [];
+    if (found) submodules = found;
+    else changes.push('git ls-files failed');
+  }
+  const head = folderMissing ? undefined : inWorktree(git, spec, ['symbolic-ref', '--quiet', 'HEAD']);
+  const onBranch = !head || (head.ok && head.out.trim() === `refs/heads/${branch}`);
+  return { changes, submodules, onBranch };
 }
 
 export type ResetResult = { ok: true } | { ok: false; reason: string };
@@ -538,13 +545,18 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
         : { removed: false, error: `git worktree remove ${path}: ${removed.err}` };
     }
   }
+  return deleteMerged(git, spec, found.tip, ignored);
+}
+
+/** The branch of a folder that was removed merged and clean at `tip`. */
+function deleteMerged(git: Git, { repo, branch }: WorktreeSpec, tip: string, ignored: string[]): RemoveResult {
   const ref = `refs/heads/${branch}`;
   const more = ignored.length > 5 ? `, and ${ignored.length - 5} more` : '';
   const lost = ignored.length ? `its ignored files went with it (git does not keep them): ${ignored.slice(0, 5).join(', ')}${more}` : undefined;
-  const deleted = git(repo, ['update-ref', '-d', ref, found.tip]);
+  const deleted = git(repo, ['update-ref', '-d', ref, tip]);
   if (deleted.ok) return { removed: true, ...(lost ? { warning: lost } : {}) };
   const now = read(git, repo, 'rev-parse', '--verify', '--quiet', ref);
-  if (now !== undefined && now !== found.tip) return { removed: true, kept: now, ...(lost ? { warning: lost } : {}) };
+  if (now !== undefined && now !== tip) return { removed: true, kept: now, ...(lost ? { warning: lost } : {}) };
   return { removed: true, warning: [`the worktree is removed, but git update-ref -d ${ref} failed: ${deleted.err}`, lost].filter(Boolean).join('; ') };
 }
 
