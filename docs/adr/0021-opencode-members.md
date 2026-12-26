@@ -678,7 +678,8 @@ have to know who wrote it.
 - **Inside a session, or without a terminal,** nothing is asked. What is not accepted is refused, with the command for a person to run: the same `rein team <name>`.
 - **A no, a missing login or no opencode stops the whole start,** and nothing was made. The message names the member and the two ways on: do what is missing, or save the team under another name without that member. A team that
   silently started smaller would not be the one the person asked for.
-- **What the file asks for is said before the questions,** also when everything was accepted before: `reviewer-02 runs on opencode, model nvidia/<model>`, a line for each, beside today's notice that the repository defines the team.
+- **What the file asks for is said before the questions,** also when everything was accepted before: `reviewer-02 runs on opencode, model nvidia/<model>`, a line for each, beside today's notice that the repository defines the team. The line says
+  whether its provider was **accepted before in this project** or will be asked now.
 
 **What the file may say:** in a member, `program: "opencode"`, `model` (required, `provider/model`) and `effort`, under the rules of `--model` and `--effort`. Nothing else about the provider: no address, login, variable, opened address, folder or
 yes. Such a field stops the start with its name; it is not skipped. So do another `program`, one in `lead` or `dynamic`, a persona that may not run there, and `worktrees: false`. Today's rein skips `program` and would start that member on Claude: step 1
@@ -686,11 +687,12 @@ ends that.
 
 | A file from somebody else tries to | What happens |
 |---|---|
-| send the code to a company the user never accepted | asked, with the company's address; refused in a session |
+| send the code to a company the user never accepted | asked, with the company's address; refused in a session. The same for a provider of opencode's own catalog and for one of the user's settings folder |
+| name a provider that has no address rein can tell | refused, as `rein team add` does (`noAddress`): with no address there is nothing to accept, and no member is started to see where it goes |
 | use a name the user knows for another address | it cannot: addresses come from opencode and the user's own settings folder, and the consent is kept by address |
 | put text in the question or the screen by a name | the rule of `--model` and `plain` |
-| choose a dearer model, or many members, on an accepted provider | **It can.** It is said before the start. It is so today for Claude's models, and that same file already chooses personas that run in `yolo`. A limit in money is ADR 0013's |
-| choose, on an accepted router, a model of another company | **It can.** The yes to a router says that it can pass the text on to other companies |
+| choose a dearer model, or many members, on an accepted provider | **It can.** Many members also take memory and disk, as with Claude's today. It is said before the start. It is so today for Claude's models, and that same file already chooses personas that run in `yolo`. A limit in money is ADR 0013's |
+| choose, on an accepted router, a model of another company | **It can.** The question of section 6 says so in words, before the yes: "If this is a router, it can pass them on to other companies" |
 
 **Alternatives**
 
