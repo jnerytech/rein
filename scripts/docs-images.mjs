@@ -27,6 +27,7 @@ const TITLES = {
   en: {
     menu: 'The start menu of rein',
     started: 'The members start in the background, and the lead opens here',
+    delegated: 'The lead delegated the task: one line above the prompt counts the members, the busy ones and the cost',
     working: 'The lead delegated the task: developer-01 is busy in the hub table',
     done: 'The lead reports the change that reviewer-01 verified',
     status: 'rein team status',
@@ -38,6 +39,7 @@ const TITLES = {
   'pt-BR': {
     menu: 'O menu inicial do rein',
     started: 'Os membros iniciam em segundo plano, e a líder abre aqui',
+    delegated: 'A líder delegou a tarefa: uma linha acima do prompt conta os membros, os ocupados e o custo',
     working: 'A líder delegou a tarefa: developer-01 aparece ocupado na tabela do hub',
     done: 'A líder relata a mudança que reviewer-01 verificou',
     status: 'rein team status',
@@ -97,6 +99,7 @@ function render(work, lang) {
   const shot = (name, file, title) => write(name, terminalSvg(read(file), title));
   shot('menu', 'menu', titles.menu);
   shot('team-working', 'team-4-working', titles.working);
+  shot('team-delegated', 'team-4-line', titles.delegated);
   shot('team-done', 'team-5-done', titles.done);
   shot('team-status', 'status', titles.status);
   shot('worktrees', 'worktrees', titles.worktrees);

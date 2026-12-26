@@ -47,9 +47,7 @@ são os de todos, senão os de cada persona no tier (e a janela padrão).
 recusa uma persona fora do `--allow` (`Persona "<p>" is not allowed in team <run>.`) e um membro além do
 `--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
 <member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n>
---run <run>`). A líder roda o `add` no Bash dela, então vê a recusa ali. Trazer de volta um
-membro removido conta para o `--max` como um recruta, mas dispensa o `--allow`, porque o membro já
-entrou na equipe uma vez.
+--run <run>`). A líder roda o `add` no Bash dela, então vê a recusa ali. [Trazer de volta](#trazer-de-volta-um-membro-removido) um membro removido também conta para o `--max`.
 
 Todo membro que não foi removido conta para o `--max`, inclusive um que está parado (`stopped` ou
 `exited` no `rein team status`). Para liberar a vaga dele, remova-o com `rein team remove <member>`; para iniciá-lo
@@ -59,7 +57,7 @@ de novo, use [`rein team resume`](#retomar-uma-equipe).
 [como mudar uma equipe em execução](teams.md#equipes). Só você pode aumentá-lo, no seu próprio terminal.
 
 Os limites controlam custo; não são uma barreira de segurança. No modo yolo, a líder pode rodar a maioria
-dos comandos (a [regras da líder](teams.md#a-líder-só-coordena) bloqueiam só comandos de integração e edições dos arquivos de contexto), então ela poderia contorná-los, por exemplo editando o registro da equipe ou iniciando outra
+dos comandos (a [regras da líder](teams.md#a-líder-só-coordena) cobrem só comandos de integração e de git destrutivos, comandos do tmux que fecham sessões e arquivos que o rein protege), então ela poderia contorná-los, por exemplo editando o registro da equipe ou iniciando outra
 equipe. A política dela proíbe isso, mas só o prompt a impede. Se você precisa de um limite rígido, rode a equipe
 com `--safe` ou `--mode <mode>` e revise os comandos dela.
 
@@ -96,7 +94,7 @@ Ela recruta para uma fase quando a fase começa, e segue estas regras de composi
 - Dê trabalho a um membro ocioso antes de recrutar.
 - Traga de volta um membro removido antes de recrutar um novo (`--new` quando o contexto antigo dele
   atrapalharia).
-- Use os próprios subagentes dela para buscas e checagens curtas.
+- Passe buscas e leituras a um membro, não a um subagente.
 - Passe a cada recruta o briefing completo, já que um recruta não tem o histórico dela.
 - Mantenha os membros ociosos. Remova um só quando a líder precisar da vaga perto do limite ou quando o membro claramente não tiver
   mais papel, e então aquele cujo contexto tem menos chance de ser útil de novo.
@@ -154,7 +152,7 @@ acaba, então os colegas dele não podem mais lhe enviar mensagens; a líder avi
 ## Trazer de volta um membro removido
 
 O `rein team add` traz de volta um membro removido por padrão, retomando a conversa dele, para que ele mantenha
-o que aprendeu:
+o que aprendeu. Um membro no [opencode](opencode.md) não volta: adicione um novo.
 
 ```sh
 rein team add reviewer                 # o reviewer removido, quando só um reviewer foi removido
@@ -283,7 +281,8 @@ O que volta:
 | Sessão | O que o `resume` faz |
 | --- | --- |
 | Líder | Uma que ainda roda no tmux é aberta neste terminal como está. Senão, ela inicia de novo na pasta da equipe, retomando a conversa dela, [no tmux ou neste terminal](teams.md#onde-a-líder-roda). O prompt de equipe dela é gerado de novo a partir dos membros atuais (inclusive os adicionados com `rein team add`), com uma nota dizendo quando ela foi retomada (UTC) e quais membros foram reiniciados, para que ela confira o trabalho deles. O `REIN_TEAM_RUN` é definido de novo. |
-| Membro parado | Inicia de novo no tmux, retomando a conversa dele, sem primeira mensagem: ele espera a líder. Um membro cujo painel saiu é reiniciado do mesmo jeito. |
+| Membro do Claude Code parado | Inicia de novo no tmux, retomando a conversa dele, sem primeira mensagem: ele espera a líder. Um membro cujo painel saiu é reiniciado do mesmo jeito. |
+| Membro no [opencode](opencode.md) parado | Continua parado. Tire-o com `rein team remove <member>` e adicione um novo. |
 | Membro ainda ativo (ou iniciando) | Fica como está, para que dois processos nunca dividam uma sessão. |
 | Sessão que nunca salvou uma conversa | Inicia como uma sessão nova com o mesmo nome; um membro se apresenta à líder, como no início. |
 
@@ -309,8 +308,8 @@ Claude Code roda: depois de uma queda ou de uma reinicialização, o arquivo de 
 conta, mesmo que o PID dele agora pertença a outro processo (conferido no Linux por meio de `/proc`; nos outros sistemas
 só o PID é conferido). Isso vale também para o `status`, o `list` e o menu.
 
-O modelo, o effort, o tier de custo, a janela de compactação, o modo de permissão e o idioma vêm da run, então `--model`, `--effort`, `--tier`,
-`--autocompact`, `--mode` e `--lang` são recusados. O `/model` muda um modelo dentro de uma sessão até ela acabar; o resume passa de novo o
+O modelo, o effort, a janela de compactação, o modo de permissão e o idioma vêm da run, então `--model`, `--effort`,
+`--autocompact`, `--mode` e `--lang` são recusados. O `--tier` muda o tier de custo. O `/model` muda um modelo dentro de uma sessão até ela acabar; o resume passa de novo o
 modelo registrado, quando a run tem um. Cada sessão mantém o modelo e o
 effort registrados quando foi criada, mesmo que o frontmatter da persona dela tenha mudado desde então. Equipes iniciadas
 antes de existirem os padrões das personas (rein 0.13 e anteriores) não registraram nenhum, então as sessões delas continuam rodando
@@ -330,7 +329,7 @@ retomá-la a marca como em execução de novo. O `rein team stop` termina com es
 cinco equipes paradas da pasta, cada uma com o seu, em **Stopped here**.
 Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem `Team <run> is stopped: bring it back with rein team resume <run> first.`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
 
-O `resume` reabre a líder só num terminal interativo, e só quando ela ainda não está aberta.
+Num terminal interativo, o `resume` abre a líder que roda no tmux, ou inicia a líder que está fechada.
 Do contrário, ele traz de volta os membros parados, nomeia-os (`resumed: x, y · started
 fresh: z`, ou `no member needed reviving`) e deixa a líder em paz:
 
@@ -400,7 +399,7 @@ O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, 
 
 | Opção | O que faz |
 | --- | --- |
-| `<run>...` | Apaga estas runs, de qualquer pasta. Só são aceitos nomes de run (`<folder>-<team>-NN`, como o `rein team list` os mostra); um caminho ou `..` é recusado. Num terminal, pergunta antes, a menos que você passe `--yes`; fora de um, falha com `not a terminal: add --yes to delete without asking`. |
+| `<run>...` | Apaga estas runs, de qualquer pasta. Dê o nome da run (`<folder>-<team>-NN`, como o `rein team list` o mostra) ou o [nome da equipe](#nomear-uma-run-pela-equipe); um caminho ou `..` é recusado. Num terminal, pergunta antes, a menos que você passe `--yes`; fora de um, falha com `not a terminal: add --yes to delete without asking`. |
 | `--all` | Lista as runs de todas as pastas em vez de só as desta. |
 | `--dry-run` | Imprime uma linha por run e não apaga nada, num terminal ou não: `Would delete proj-team-01 · stopped · 9 d ago` (o estado é `stopped` ou `resumable`), com a pasta depois da run (`· ~/proj ·`) com `--all` ou com runs nomeadas. Uma run em execução aparece como `proj-team-02 is running: skipped`, e uma cujas worktrees têm trabalho não integrado como `proj-team-03 holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`. Nomear uma run em execução é um erro. |
 | `--yes` | Apaga sem a confirmação. |

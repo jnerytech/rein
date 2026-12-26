@@ -10,6 +10,7 @@
 - [The lead only coordinates](#the-lead-only-coordinates)
 - [How the sessions talk and run](#how-the-sessions-talk-and-run)
 - [Starting a team: options and checks](#starting-a-team-options-and-checks)
+- [Changing a team](#changing-a-team)
 - [Quota and model-call limits](#quota-and-model-call-limits)
 - [How work flows](#how-work-flows)
 - [Compaction window per session](#compaction-window-per-session)
@@ -17,8 +18,9 @@
 - [The team file](#the-team-file)
 - [Requirements and limits](#requirements-and-limits)
 
-`rein team` starts several Claude Code sessions that work together. The terminal you run it in becomes
-the **lead**, which plans, delegates and decides but does not change the project; each **member** runs
+`rein team` starts several Claude Code sessions that work together. You talk to the **lead**, which
+opens in your terminal (usually inside tmux: see [Where the lead runs](#where-the-lead-runs)) and plans, delegates and
+decides but does not change the project; each **member** runs
 in its own detached tmux session with its own persona and does the work.
 
 ```sh
@@ -32,12 +34,15 @@ rein team attach lead                      # come back to the lead
 rein team status                           # members, session names, model·effort, idle/busy, attach commands
 rein team remove debugger                  # stop one member and drop it from the team (--discard drops its unmerged work too)
 rein team add debugger                     # ...and later bring it back with its conversation
+rein team add reviewer --program opencode --model <provider/model>   # a member on opencode
+rein team quota                            # show or change the quota limit
+rein team calls                            # show or change the model-call limit
 rein team refresh developer                # restart a member so it takes changed project context
 rein team edit review --tier low           # change a saved team's cost tier, worktrees or member limit
 rein team set --tier low                   # the same, for a running team
 rein team sweep                            # after a merge: reset each member's worktree to the base
 rein team copy                             # keep what is in no commit of this folder (a pause)
-rein team stop                             # stop the background members
+rein team stop                             # end the team: the members, then the lead; removes merged worktrees
 rein team resume                           # bring a team back after its terminal closed or a reboot
 rein team list                             # saved, running and resumable teams (each run with its team)
 rein team prune                            # pick old runs of this folder to delete (rein's files only; Claude Code conversations stay)
@@ -62,8 +67,9 @@ its prompt.
 `rein team` (or **Team** at the first step of `rein`) first asks what to do. It lists
 only the choices that exist:
 
-- **Resume a team**: one of this folder's teams that can be [resumed](team-lifecycle.md#resuming-a-team). Resuming starts
-  right away, since it creates nothing new.
+- **Resume a team**: one of this folder's teams that can be [resumed](team-lifecycle.md#resuming-a-team). You then choose
+  **Resume**, **Resume and update the context first** or **Change cost tier**. A team stopped by its quota limit also
+  offers to go on.
 - **Start a saved team**: each one is labeled `· yours` (saved in `~/.config/rein/teams`) or `· project`
   (in `.rein/teams`), for example `arch-council · yours`; the highlighted one also shows its folder and
   members, or why it cannot start. When no saved team can start, the choice says `none of them can
@@ -76,13 +82,17 @@ A new team asks for the members (the lead is always there), the language, and th
 each session. **Advanced options** come next, closed by default (**Skip**). **Open** lists what you can set,
 until **Done**: model, effort and [compaction window](#compaction-window-per-session) for everyone, for the
 lead, for each member (e.g. opus for the lead, sonnet or haiku for members) and, in a dynamic team, for
-recruits; and **Git worktrees**, which says whether each member that writes code gets its own
+recruits; the [quota limit](limits.md#the-quota-limit); and **Git worktrees**, which says whether each member that writes code gets its own
 [worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier.
 A dynamic team asks its own questions before this, once the members are chosen: the most active members at
 once (2 to 12, default 8), whether the lead may recruit any persona or only the ones you pick, and which. Then it asks for the **team name**. A random two-word name, such as `calm-otter`, comes first and is preset, and
-**Draw another random name** gets another. The list also has Claude's ideas (a quick haiku call with the folder, branch
+**Draw another random name** gets another. For a fixed team, the list also has Claude's ideas (a quick haiku call with the folder, branch
 and personas; no tools, not saved as a session), names made of the personas, and typing your own. Then it asks where to
 save the team.
+
+Before the team opens, rein may ask you to accept preferences and facts that sessions wrote
+([which facts load](team-notes.md#which-facts-load)), and may offer to set up the project context
+([the offer](project-context.md#the-offer-when-a-team-starts)).
 
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
 persona's value in the team's tier) and compaction window (`400k`; `claude's` when rein passes none), the
@@ -92,13 +102,13 @@ saved as "<name>" … on Launch or Cancel (Ctrl+C saves nothing).` Then it asks:
 | Choice | What it does |
 | --- | --- |
 | **Launch** | Starts the team. |
-| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language** and **Change cost tier**, which saved teams offer too. |
+| **Change kind (fixed or dynamic)**, **Change members** (**Change starting members** in a dynamic team), **Change recruiting** (dynamic team), **Change language**, **Change cost tier**, **Change advanced options**, **Change profiles** (a project with profiles), **Change name or saving** | Asks only that part again, then comes back to the summary. New teams only, except **Change language**, **Change cost tier** and **Change profiles**, which saved teams offer too. |
 | **Cancel** | Leaves without starting anything. |
 
 A new team is saved when you leave the summary, with **Launch** or **Cancel**. Ctrl+C saves nothing.
 
-A saved team's summary offers **Launch**, **Change language**, **Change cost tier**, **Git worktrees** and
-**Cancel**. Changes there are for this start until you say otherwise: on **Launch** or **Cancel**, rein asks
+A saved team's summary offers **Launch**, **Change language**, **Change cost tier**, **Git worktrees**, **Change
+profiles** (a project with profiles) and **Cancel**. Changes there are for this start until you say otherwise: on **Launch** or **Cancel**, rein asks
 once whether to save them in the team's file.
 
 | Answer | Offered after | What it does |
@@ -176,7 +186,7 @@ note, an archived board or the run's folder in `.rein/runs/`. So a new team neve
 **Several teams in one project** each get their own run number and sessions. Commands run inside a
 team's session (the lead's `rein team add`, for example) act on that team, through
 `REIN_TEAM_RUN`. From another terminal, `rein team status` shows every team running in the folder, and
-`add`, `attach`, `remove`, `refresh`, `sweep` and `stop` ask which one (or take `--run <run>`). The lead, devops, the reviewer and
+commands that act on one team ask which one in a terminal (or take `--run <run>`). The lead, devops, the reviewer and
 the pm of every team work in the same checkout, and so do all members when [worktrees](worktrees.md#where-members-work-git-worktrees) are
 off: keep teams on separate parts of the code.
 
@@ -187,17 +197,12 @@ machine, with the offset, and `stateMeanings` says what each state found means. 
 session names, process ids, the account, the gateway, network options and the board. [Another AI program](mcp.md) can get the same
 data.
 
-**One change at a time per team.** `add`, `remove`, `resume` and `stop` take a lock on the team's record
+**One change at a time per team.** Commands that change a team (`add`, `remove`, `resume`, `stop`, `set`, `refresh`,
+`sweep`) take a lock on the team's record
 (`<run>.lock` next to it in the state folder), so two of them never overwrite each other's changes. A
 command waits up to 5 seconds for the lock, then fails with `Team <run> is busy: another rein team
 command (pid N) holds <path>. Try again in a moment.` A lock left by a process that died, or whose pid another process got after a reboot, is taken over
 on its own. `rein team stop` still ends the sessions when the lock is busy, and says the record was not marked stopped. The lock works only on this machine.
-
-Tell the lead what you want. It splits the work, sends tasks to members, follows their reports, has
-the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
-[bring back](team-lifecycle.md#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
-needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
-The lead talks to you only when it needs a decision or approval, when you ask how it is going (a compact table, one row per active task), when a request is finished (a closing summary) and when something blocks or is risky. Routine messages from members (verified, integrated) it handles without passing them on. When it does pass one on, it uses one short block that is always the same (who and task, status, what changed, evidence, next step, and what it needs from you).
 
 #### A stuck session
 
@@ -303,7 +308,8 @@ themselves to the lead when they start.
 session's own team and its board, and `write_note` writes one of the [team notes](team-notes.md). There is nothing to set
 up, and Claude Code asks no permission for them.
 
-A member can also run on another coding agent: see [Members on opencode](opencode.md).
+A member can also run on another coding agent, opencode. It talks through rein instead of `SendMessage`, reads and
+writes no team notes, and `resume` and `refresh` do not restart it: see [Members on opencode](opencode.md).
 
 **Session defaults.** The lead and every member start with
 [compaction at 400K](usage.md#context-window-compaction-at-400k) (a team can choose
@@ -339,10 +345,14 @@ lead tells you: see [When a member waits for an answer](hub.md#when-a-member-wai
 rest of the project's files; elsewhere, or when the project keeps its files outside the repository, in `~/.config/rein/teams`.
 `--project` and `--user` choose the place, and work only with `--save`), and `--print-cmd` to see the commands without starting anything.
 `--dynamic` makes a [dynamic team](team-lifecycle.md#dynamic-teams), with `--max`, `--allow` and
-`--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `rein team
+`--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `--profile <name>`, `--profiles
+<persona|member>=<name>,...` and `--no-env` choose [gateway profiles](profiles.md#profiles-in-a-team); `--quota`,
+`--quota-margins`, `--quota-resume` and `--max-model-calls` set the [limits](limits.md). `rein team
 attach architect` and `rein team remove architect` work when only one active member has that persona.
 Above five members rein warns about the token cost; for a dynamic team it warns only above a limit of
 eight (see [Cost](team-lifecycle.md#dynamic-teams)). `--save` refuses to save a team that would not start.
+
+## Changing a team
 
 **Changing a saved team.** `rein team edit <team>` writes a new cost tier, worktrees setting or member limit into the
 team's file and starts nothing; the rest of the file stays. It takes the file `rein team <team>` would
@@ -373,7 +383,7 @@ rein team set --max 12                    # a dynamic team's member limit
 - **Restarts.** The members whose values changed restart as with `rein team refresh`, with the same
   conditions. A busy one takes the new values at its next restart: `rein team refresh <member>`, or
   `rein team refresh --all --force` to restart it now. One that is not running or was removed takes them when it starts,
-  and is listed too; the lead at the next `rein team resume`. Recruits use the new tier from then on.
+  and is listed too. The lead takes it when it starts again (see below). Recruits use the new tier from then on.
 - **Worktrees.** The change is for members new to the team. The current ones stay where they are, with their
   worktrees and uncommitted work, and a removed one comes back to where it worked. `--worktrees` on a team
   that never had them takes the branch checked out in the team's folder as the base, and is refused where
@@ -384,9 +394,10 @@ rein team set --max 12                    # a dynamic team's member limit
   removed, and `add` refuses until there is room. The limit is your control over the lead, so **raising it takes
   your own terminal**: a Claude Code session, or a command with no terminal, can keep or lower it, and is told the
   command for you to run. `rein team edit --max` follows the same rule, and refuses a limit under the team's
-  starting members. The lead's instructions keep the old number until `rein team resume`: tell it.
-- **The lead** is not told: it keeps the instructions it started with until `rein team resume`. The lead
-  runs `rein team set` only when you ask it to.
+  starting members. The lead's instructions keep the old number until it starts again: tell it.
+- **The lead** is not told: it keeps its model and instructions until it starts again. Type `/exit` in the lead, then run
+  `rein team resume <run>`: while the lead still runs, `resume` only opens it. The lead runs `rein team set` only when you
+  ask it to.
 
 **See the commands first.** `--print-cmd` works when starting a team, with `rein team add` and with
 `rein team resume`. It prints exactly what rein would run, from the same plan it would follow, and
@@ -461,6 +472,12 @@ and stops them before the limit. Every session also has a limit of model calls i
 are in [Limits](limits.md).
 
 ## How work flows
+
+Tell the lead what you want. It splits the work, sends tasks to members, follows their reports, has
+the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
+[bring back](team-lifecycle.md#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
+needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
+The lead talks to you only when it needs a decision or approval, when you ask how it is going (a compact table, one row per active task), when a request is finished (a closing summary) and when something blocks or is risky. Routine messages from members (verified, integrated) it handles without passing them on. When it does pass one on, it uses one short block that is always the same (who and task, status, what changed, evidence, next step, and what it needs from you).
 
 The lead holds the gates, and the inner loop runs between the members, so the lead gets outcomes, not
 relays. The team's text for this is `blocks/<lang>/team-workflow.md`; it goes into the lead's prompt and

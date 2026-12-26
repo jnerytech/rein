@@ -38,7 +38,8 @@ Um projeto que guarda os ADRs em `docs/adr/` continua usando essa pasta nos dois
 ## O que nunca muda de lugar
 
 O registro, a trava e os arquivos de sessão de uma equipe e o `projects/<key>/project.json` ficam fora do repositório
-nos dois modos. Eles guardam estado da máquina, caminhos e o que você já escolheu e já viu. As worktrees dos membros têm
+nos dois modos. Eles guardam estado da máquina, caminhos e o que você já escolheu e já viu. As suas preferências, o registro dos
+fatos que você aceitou e o que o rein guarda das revisões também ficam lá. As worktrees dos membros têm
 uma [escolha própria](worktrees.md#escolhendo-onde-as-worktrees-ficam), e trocar de modo não as move. Elas ficam fora do
 repositório, a menos que você escolha `.rein/worktrees/`.
 
@@ -159,7 +160,9 @@ boards arquivados ficam.
 
 ## O que o rein cria em `.rein/` e se o git vê
 
-O git não vê nada disso por padrão. O rein escreve o `.rein/.gitignore` (que ignora tudo na pasta) antes de fazer o
+O git não vê nada disso por padrão. Num repositório git, o rein também escreve alguns arquivos em `.claude/`: veja
+[os arquivos da memória no seu repositório](team-notes.md#os-arquivos-da-memória-no-seu-repositório).
+Quanto ao `.rein/`: o rein escreve o `.rein/.gitignore` (que ignora tudo na pasta) antes de fazer o
 primeiro arquivo ali, então uma pasta que aparece depois, como `personas/`, também fica coberta. Um teste faz cada
 item abaixo num repositório git novo e confere que o `git status` fica vazio e que o git aponta um `.gitignore` do `.rein/` como a regra.
 

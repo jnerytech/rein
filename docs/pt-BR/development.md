@@ -39,6 +39,20 @@ Os tipos contra os quais o hub é conferido, `mods/rein-hub/.claude-plugin/types
 escreve quando uma sessão carrega o hub (`claude --plugin-dir mods/rein-hub`). Numa máquina Linux sem conta, o
 `npm run hub:types` os escreve.
 
+## Imagens da documentação
+
+As imagens em `docs/images/` são o programa de verdade, capturado numa equipe de demonstração com um modelo roteirizado.
+Faça de novo quando mudar o menu, o hub ou a saída de um comando, e olhe cada uma antes de commitar:
+
+```sh
+npm run build
+node scripts/docs-images.mjs
+```
+
+Precisa de Linux com `bwrap`, `tmux`, `git` e `claude` no `PATH`. O Claude Code roda num sandbox sem rede e com uma home
+descartável: nenhuma conta sua é usada e nada da sua máquina aparece. `DOCS_IMAGES_LANG=en` faz um idioma só. O README
+no npm aponta para as imagens da branch `main`, então uma nova só aparece lá depois do push.
+
 ## Integração contínua
 
 O GitHub Actions roda `typecheck`, `build` e `test` a cada push na `main` e em todo pull request

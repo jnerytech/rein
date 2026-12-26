@@ -11,9 +11,9 @@ quem você conversa, que planeja e delega, e **membros** em segundo plano, cada 
 reviewer. Um developer trabalha na própria git worktree, então ninguém mexe nos arquivos do outro. Ou inicie uma
 sessão só, com uma persona.
 
-![A líder delegou uma tarefa: o hub do rein acima do prompt mostra o developer ocupado, com o contexto e o custo de cada sessão](../images/team-working.pt-BR.svg)
+![A líder delegou uma tarefa ao developer: uma linha acima do prompt conta os membros da equipe, os ocupados e o custo](../images/team-delegated.pt-BR.svg)
 
-A tabela acima do prompt da líder é o [hub do rein](hub.md). As imagens desta página são o programa de verdade num
+A linha acima do prompt da líder é o [hub do rein](hub.md); o `/team` abre a tabela dele. As imagens desta página são o programa de verdade num
 projeto de demonstração, com um modelo roteirizado; por isso os números de tokens e de custo são exemplos.
 
 ```sh

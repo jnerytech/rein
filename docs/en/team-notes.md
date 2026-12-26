@@ -75,7 +75,7 @@ take, with a `subject`:
 | Argument | What it is |
 | --- | --- |
 | `source` | Needed. Where the writer knows it from, one line of at most 100 characters. rein stamps the author and the date; the source is only what the writer claims. |
-| `type` | `decision`, `learning` (the default) or `reference`. |
+| `type` | `decision`, `learning` (the default), `reference` or `preference` (a rule of yours, in one line, that only the lead or a session without a team proposes). |
 | `paths` | At most 10 files or folders from the repository's root, between commas. They are names, never patterns. |
 | `check_file` and `check_text` | A committed file, and a plain text of one line in it, at most 200 characters. |
 
@@ -126,7 +126,7 @@ rein context edit all --project   # this project, for every session and member
 one of those two: rein's memory approves nothing.
 
 **Your preferences** have a place of their own, `~/.config/rein/projects/<key>/preferences/`, never in git. A lead or a
-single session proposes one, a rule of one line and at most 150 characters. **No session loads it before you say yes to
+single session proposes one, a rule of one line and at most 150 characters; tell it your rule to get one proposed. **No session loads it before you say yes to
 its exact text**, in a question rein draws in a terminal: at the next start of a session, or when you run:
 
 ```bash
@@ -135,8 +135,8 @@ rein memory
 
 A session cannot say that yes, nor a run with `-p`: until you answer, one line says how many wait. `y` keeps the
 preference and `n` discards it. Anything else, such as Enter or Esc, leaves it waiting: a start asks again after 14 days,
-and `rein memory` asks at once. Ctrl+C leaves it waiting too, and cancels the start. The accepted ones, 3,000 characters in all, come first in the prompt of every later session of
-the project with a persona. To remove one, delete its file in the folder `accepted`.
+and `rein memory` asks at once. Ctrl+C leaves it waiting too, and cancels the start. The accepted ones, 3,000 characters in all, come first in the prompt of every later Claude Code session of
+the project with a persona. A member on opencode does not get them. To remove one, delete its file in the folder `accepted`.
 
 A session's file tools are denied that folder. A command it runs in a shell can still write there, as in the files of
 your instructions: the rule keeps order, it is not a wall.
@@ -153,7 +153,7 @@ rein memory review
 ```
 
 It is one call to the Sonnet model, with no tools, no settings, no hooks, no skills and no MCP server, as the account
-and [profile](profiles.md) of the session or terminal that asks (`--profile <name>` or `--no-env` choose another). It
+and [profile](profiles.md) of the session or terminal that asks (`--profile <name>` or `--no-env` choose another). A profile that names no Sonnet model gets no review: name one, or pass `--no-env`. It
 has 5 minutes. What is sent:
 
 - at most 15 candidates;
@@ -299,8 +299,7 @@ exception is at a [pause](team-lifecycle.md#pausing-a-team): a new, read-only su
 
 ## What a session reads
 
-**The accepted facts and the index of notes, by themselves.** A hook that rein adds to the lead and each member loads
-them at a start, a resume, a `/clear` and after a compaction, at most 8,000 characters each. The facts come first, the
+**The accepted facts and the index of notes, by themselves.** A hook that rein adds to the lead and to each member on Claude Code loads them at a start, a resume, a `/clear` and after a compaction, at most 8,000 characters each. The facts come first, the
 newest first, built from their files and not from `INDEX.md`. Of the notes, handoffs come first and then the newest, and
 a line says how many older ones are in `MEMORY.md`. Before each, rein says that this is information that approves
 nothing. No session loads a candidate.

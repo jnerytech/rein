@@ -47,9 +47,7 @@ they are everyone's, else each persona's in the tier (and the default window).
 refuses a persona outside `--allow` (`Persona "<p>" is not allowed in team <run>.`) and a member beyond
 `--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
 <member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n>
---run <run>`). The lead runs `add` in its Bash, so it sees the refusal there. Bringing back a
-removed member counts toward `--max` like a recruit, but skips `--allow`, since the member already
-joined the team once.
+--run <run>`). The lead runs `add` in its Bash, so it sees the refusal there. [Bringing back](#bringing-back-a-removed-member) a removed member counts toward `--max` too.
 
 Every member that was not removed counts toward `--max`, including one that is down (`stopped` or
 `exited` in `rein team status`). To free its place, remove it with `rein team remove <member>`; to start
@@ -59,7 +57,7 @@ it again instead, use [`rein team resume`](#resuming-a-team).
 [changing a running team](teams.md#teams). Only you can raise it, from your own terminal.
 
 The limits control cost; they are not a security boundary. In yolo mode the lead can run most
-commands (the [deny rules](teams.md#the-lead-only-coordinates) block only integration commands and edits of the context files), so it could get around them, for example by editing the team's record or starting another
+commands (the [deny rules](teams.md#the-lead-only-coordinates) cover only integration and destructive git commands, tmux commands that close sessions, and files that rein protects), so it could get around them, for example by editing the team's record or starting another
 team. Its policy forbids that, but only the prompt stops it. If you need a hard limit, run the team
 with `--safe` or `--mode <mode>` and review its commands.
 
@@ -96,7 +94,7 @@ It recruits for a phase when the phase starts, and follows these staffing rules:
 - Give work to an idle member before recruiting.
 - Bring a removed member back before recruiting a new one (`--new` when its old context would
   mislead).
-- Use its own subagents for searches and short checks.
+- Give searches and reads to a member, not to a subagent.
 - Brief each recruit fully, since a recruit has none of its history.
 - Keep idle members. Remove one only when it needs the slot near the limit or the member clearly has
   no further role, and then the one whose context is least likely to be needed again.
@@ -154,7 +152,7 @@ is gone, so its teammates can no longer message it; the lead tells them when it 
 ## Bringing back a removed member
 
 `rein team add` brings a removed member back by default, resuming its own conversation, so it keeps
-what it learned:
+what it learned. A member on [opencode](opencode.md) cannot be brought back: add a new one.
 
 ```sh
 rein team add reviewer                 # the removed reviewer, when only one reviewer was removed
@@ -283,7 +281,8 @@ What comes back:
 | Session | What `resume` does |
 | --- | --- |
 | Lead | One that still runs in tmux is opened in this terminal as it is. Else it starts again in the team's folder, resuming its own conversation, [in tmux or in this terminal](teams.md#where-the-lead-runs). Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
-| Member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the lead. A member whose pane exited is restarted the same way. |
+| Claude Code member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the lead. A member whose pane exited is restarted the same way. |
+| Member on [opencode](opencode.md) that is down | Stays down. Remove it with `rein team remove <member>` and add a new one. |
 | Member still up (or starting) | Left alone, so two processes never share one session. |
 | Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
 
@@ -308,8 +307,8 @@ Claude Code process runs: after a crash or reboot, the session file Claude Code 
 count, even when its PID now belongs to another process (checked on Linux through `/proc`; elsewhere
 only the PID is checked). This also applies to `status`, `list` and the menu.
 
-Model, effort, cost tier, compaction window, permission mode and language come from the run, so `--model`, `--effort`, `--tier`,
-`--autocompact`, `--mode` and `--lang` are rejected. `/model` changes a model inside a session until it ends; resuming passes the
+Model, effort, compaction window, permission mode and language come from the run, so `--model`, `--effort`,
+`--autocompact`, `--mode` and `--lang` are rejected. `--tier` changes the cost tier. `/model` changes a model inside a session until it ends; resuming passes the
 recorded model again, when the run has one. Each session keeps the model and
 effort recorded when it was created, even if its persona's frontmatter changed since. Teams started
 before persona defaults existed (rein 0.13 and earlier) recorded none, so their sessions keep running
@@ -329,8 +328,7 @@ resuming it marks it as running again. `rein team stop` ends with that command, 
 stopped teams of the folder, each with its own, under **Stopped here**.
 A stopped team takes no new session otherwise: `rein team add` and `rein team refresh` say `Team <run> is stopped: bring it back with rein team resume <run> first.`, and a `resume` that a `stop` interrupts starts no further member. A `rein team add` that fails leaves the team's record as it was.
 
-`resume` reopens the lead only in an interactive terminal, and only when it is not open
-already. Otherwise it brings back the members that are down, names them (`resumed: x, y · started
+In an interactive terminal, `resume` opens a lead that runs in tmux, or starts a lead that is closed. Otherwise it brings back the members that are down, names them (`resumed: x, y · started
 fresh: z`, or `no member needed reviving`) and leaves the lead alone:
 
 - If the lead is open in another terminal, `resume` says so.
@@ -399,7 +397,7 @@ no longer works for a deleted run; with `--yes`, rein prints it after deleting.
 
 | Option | What it does |
 | --- | --- |
-| `<run>...` | Deletes these runs, from any folder. Only run names are accepted (`<folder>-<team>-NN`, as `rein team list` shows them); a path or `..` is refused. In a terminal it asks first, unless you pass `--yes`; outside one it fails with `not a terminal: add --yes to delete without asking`. |
+| `<run>...` | Deletes these runs, from any folder. Give the run name (`<folder>-<team>-NN`, as `rein team list` shows it) or the [team's name](#naming-a-run-by-its-team); a path or `..` is refused. In a terminal it asks first, unless you pass `--yes`; outside one it fails with `not a terminal: add --yes to delete without asking`. |
 | `--all` | Lists the runs of every folder instead of only this one's. |
 | `--dry-run` | Prints one line per run and deletes nothing, in a terminal or not: `Would delete proj-team-01 · stopped · 9 d ago` (the state is `stopped` or `resumable`), with the folder after the run (`· ~/proj ·`) with `--all` or named runs. A running run shows as `proj-team-02 is running: skipped`, and one whose worktrees hold unmerged work as `proj-team-03 holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`. Naming a running run is an error. |
 | `--yes` | Deletes without the confirmation. |

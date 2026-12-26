@@ -10,6 +10,7 @@
 - [A líder só coordena](#a-líder-só-coordena)
 - [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)
 - [Iniciar uma equipe: opções e verificações](#iniciar-uma-equipe-opções-e-verificações)
+- [Mudar uma equipe](#mudar-uma-equipe)
 - [Limites de cota e de chamadas ao modelo](#limites-de-cota-e-de-chamadas-ao-modelo)
 - [Como o trabalho flui](#como-o-trabalho-flui)
 - [Janela de compactação por sessão](#janela-de-compactação-por-sessão)
@@ -17,8 +18,9 @@
 - [O arquivo da equipe](#o-arquivo-da-equipe)
 - [Requisitos e limites](#requisitos-e-limites)
 
-`rein team` inicia várias sessões do Claude Code que trabalham juntas. O terminal em que você o roda
-vira a **líder**, que planeja, delega e decide, mas não muda o projeto; cada **membro** roda em uma
+`rein team` inicia várias sessões do Claude Code que trabalham juntas. Você fala com a **líder**, que abre no
+seu terminal (em geral dentro do tmux: veja [Onde a líder roda](#onde-a-líder-roda)) e planeja, delega e decide, mas não
+muda o projeto; cada **membro** roda em uma
 sessão tmux própria, em segundo plano, com a sua persona, e faz o trabalho.
 
 ```sh
@@ -32,12 +34,15 @@ rein team attach lead                      # volta para a líder
 rein team status                           # membros, nomes de sessão, modelo·effort, ocioso/ocupado, comandos de attach
 rein team remove debugger                  # para um membro e o tira da equipe (--discard descarta também o trabalho não integrado)
 rein team add debugger                     # ...e depois o traz de volta com a conversa dele
+rein team add reviewer --program opencode --model <provider/model>   # um membro no opencode
+rein team quota                            # mostra ou muda o limite de cota
+rein team calls                            # mostra ou muda o limite de chamadas ao modelo
 rein team refresh developer                # reinicia um membro para ele pegar o contexto novo do projeto
 rein team edit review --tier low           # muda o tier de custo, as worktrees ou o limite de membros de uma equipe salva
 rein team set --tier low                   # o mesmo, para uma equipe em execução
 rein team sweep                            # depois de um merge: volta a worktree de cada membro à base
 rein team copy                             # guarda o que não está em commit nesta pasta (uma pausa)
-rein team stop                             # para os membros em segundo plano
+rein team stop                             # encerra a equipe: os membros, depois a líder; remove as worktrees já integradas
 rein team resume                           # traz uma equipe de volta depois que o terminal fechou ou o computador reiniciou
 rein team list                             # equipes salvas, em execução e retomáveis
 rein team prune                            # escolha runs antigas desta pasta para apagar (só arquivos do rein; as conversas do Claude Code ficam)
@@ -62,8 +67,9 @@ A partir daí a líder trabalha para você: aqui ela relata uma mudança que o r
 `rein team` (ou **Equipe** no primeiro passo do `rein`) começa perguntando o que fazer. Ele lista
 só as escolhas que existem:
 
-- **Retomar uma equipe**: uma das equipes desta pasta que pode ser [retomada](team-lifecycle.md#retomar-uma-equipe). A retomada começa
-  na hora, pois não cria nada novo.
+- **Retomar uma equipe**: uma das equipes desta pasta que pode ser [retomada](team-lifecycle.md#retomar-uma-equipe). Depois você escolhe
+  **Retomar**, **Retomar e atualizar o contexto antes** ou **Mudar o tier de custo**. Uma equipe parada pelo limite de
+  cota também oferece seguir.
 - **Iniciar uma equipe salva**: cada uma tem o rótulo `· sua` (salva em `~/.config/rein/teams`) ou `· do projeto`
   (em `.rein/teams`), por exemplo `arch-council · sua`; a que está em destaque mostra também a pasta e os
   membros, ou por que não pode iniciar. Quando nenhuma equipe salva pode iniciar, a escolha diz `nenhuma delas pode
@@ -76,13 +82,17 @@ Uma equipe nova pergunta os membros (a líder sempre está lá), o idioma e o
 cada sessão. Em seguida vêm as **Opções avançadas**, fechadas por padrão (**Pular**). **Abrir** lista o que você pode ajustar,
 até **Pronto**: modelo, effort e [janela de compactação](#janela-de-compactação-por-sessão) de todos, da
 líder, de cada membro (por exemplo, opus para a líder, sonnet ou haiku para os membros) e, numa equipe dinâmica, dos
-recrutas; e **Worktrees do git**, que diz se cada membro que escreve código ganha o seu próprio
+recrutas; o [limite de cota](limits.md#o-limite-de-cota); e **Worktrees do git**, que diz se cada membro que escreve código ganha o seu próprio
 [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier.
 Uma equipe dinâmica faz perguntas próprias antes disso, depois que os membros são escolhidos: quantos membros ativos de uma
 vez no máximo (2 a 12, padrão 8), se a líder pode recrutar qualquer persona ou só as que você escolher, e quais. Depois pergunta o **nome da equipe**. Um nome aleatório de duas palavras, como `calm-otter`, vem primeiro e já
-marcado, e **Sortear outro nome** traz outro. A lista também tem ideias do Claude (uma chamada rápida ao haiku com a pasta,
+marcado, e **Sortear outro nome** traz outro. Numa equipe fixa, a lista também tem ideias do Claude (uma chamada rápida ao haiku com a pasta,
 a branch e as personas; sem ferramentas, não salva como sessão), nomes feitos das personas e a opção de digitar o seu. Por
 fim pergunta onde salvar a equipe.
+
+Antes de a equipe abrir, o rein pode pedir que você aceite preferências e fatos que as sessões escreveram
+([quais fatos carregam](team-notes.md#quais-fatos-carregam)), e pode se oferecer para preparar o contexto do projeto
+([a oferta](project-context.md#a-oferta-quando-uma-equipe-começa)).
 
 Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
 persona no tier da equipe) e a janela de compactação (`400k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
@@ -92,13 +102,13 @@ salva como "<name>" … ao Iniciar ou Cancelar (Ctrl+C não salva).` Depois perg
 | Escolha | O que faz |
 | --- | --- |
 | **Iniciar** | Inicia a equipe. |
-| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma**, **Mudar o tier de custo**, **Mudar as opções avançadas**, **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma** e **Mudar o tier de custo**, que as equipes salvas também oferecem. |
+| **Mudar o tipo (fixa ou dinâmica)**, **Mudar os membros** (**Mudar os membros iniciais** numa equipe dinâmica), **Mudar o recrutamento** (equipe dinâmica), **Mudar o idioma**, **Mudar o tier de custo**, **Mudar as opções avançadas**, **Mudar os perfis** (num projeto com perfis), **Mudar o nome ou onde salvar** | Pergunta de novo só essa parte e volta ao resumo. Só para equipes novas, exceto **Mudar o idioma**, **Mudar o tier de custo** e **Mudar os perfis**, que as equipes salvas também oferecem. |
 | **Cancelar** | Sai sem iniciar nada. |
 
 Uma equipe nova é salva quando você sai do resumo, com **Iniciar** ou **Cancelar**. Ctrl+C não salva nada.
 
-O resumo de uma equipe salva oferece **Iniciar**, **Mudar o idioma**, **Mudar o tier de custo**, **Worktrees do git** e
-**Cancelar**. As mudanças ali valem para esta partida até você dizer o contrário: em **Iniciar** ou **Cancelar**, o rein pergunta
+O resumo de uma equipe salva oferece **Iniciar**, **Mudar o idioma**, **Mudar o tier de custo**, **Worktrees do git**, **Mudar os
+perfis** (num projeto com perfis) e **Cancelar**. As mudanças ali valem para esta partida até você dizer o contrário: em **Iniciar** ou **Cancelar**, o rein pergunta
 uma vez se deve salvá-las no arquivo da equipe.
 
 | Resposta | Oferecida depois de | O que faz |
@@ -177,7 +187,7 @@ uma nota da equipe, um board arquivado ou a pasta da run em `.rein/runs/`. Assim
 **Várias equipes num projeto** ganham, cada uma, o seu número de run e as suas sessões. Os comandos rodados dentro da
 sessão de uma equipe (o `rein team add` da líder, por exemplo) agem sobre essa equipe, por meio de
 `REIN_TEAM_RUN`. De outro terminal, `rein team status` mostra todas as equipes que rodam na pasta, e
-`add`, `attach`, `remove`, `refresh`, `sweep` e `stop` perguntam qual (ou aceitam `--run <run>`). A líder, o devops, o reviewer e
+os comandos que agem sobre uma equipe perguntam qual num terminal (ou aceitam `--run <run>`). A líder, o devops, o reviewer e
 o pm de cada equipe trabalham no mesmo checkout, e todos os membros também quando as [worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees) estão
 desligadas: mantenha as equipes em partes separadas do código.
 
@@ -188,17 +198,12 @@ persona, o estado, o modelo, o effort, a branch, o uso de contexto e o custo est
 estado encontrado. Ficam de fora os caminhos completos, os nomes de tmux e de sessão, os ids de processo, a conta, o gateway, as opções
 de rede e o board. [Outro programa de IA](mcp.md) pode receber os mesmos dados.
 
-**Uma mudança por vez em cada equipe.** `add`, `remove`, `resume` e `stop` pegam uma trava no registro da equipe
+**Uma mudança por vez em cada equipe.** Os comandos que mudam uma equipe (`add`, `remove`, `resume`, `stop`, `set`,
+`refresh`, `sweep`) pegam uma trava no registro da equipe
 (`<run>.lock` ao lado dele, na pasta de estado), para que dois deles nunca sobrescrevam as mudanças um do outro. Um
 comando espera até 5 segundos pela trava e depois falha com `Team <run> is busy: another rein team
 command (pid N) holds <path>. Try again in a moment.` Uma trava deixada por um processo que morreu, ou cujo pid outro processo recebeu depois de um reinício, é assumida
 sozinha. `rein team stop` ainda encerra as sessões quando a trava está ocupada, e avisa que o registro não foi marcado como parado. A trava vale só nesta máquina.
-
-Diga à líder o que você quer. Ela divide o trabalho, manda tarefas aos membros, acompanha os relatos deles, manda
-verificar o resultado e responde a você. Ela pode chamar um especialista com `rein team add <persona>`,
-[trazer de volta](team-lifecycle.md#trazer-de-volta-um-membro-removido) um membro que removeu antes e dispensar um de que não
-precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
-A líder só fala com você quando precisa de uma decisão ou aprovação, quando você pergunta como vai (uma tabela compacta, uma linha por tarefa ativa), quando um pedido termina (um resumo final) e quando algo trava ou é arriscado. As mensagens de rotina dos membros (verificado, integrado) ela resolve sem repassar. Quando repassa uma, usa um bloco curto e sempre igual (quem e tarefa, situação, o que mudou, evidência, próximo passo e o que ela precisa de você).
 
 #### Uma sessão travada
 
@@ -305,7 +310,8 @@ líder. Uma sessão cujo turno terminou enquanto um comando dela ainda roda em s
 mostram a equipe da própria sessão e o quadro dela, e a `write_note` escreve uma das [notas da equipe](team-notes.md). Não há
 nada a configurar, e o Claude Code não pede permissão para elas.
 
-Um membro também pode rodar em outro agente de programação: veja [Membros no opencode](opencode.md).
+Um membro também pode rodar em outro agente de programação, o opencode. Ele fala pelo rein em vez do `SendMessage`, não
+lê nem escreve notas da equipe, e o `resume` e o `refresh` não o reiniciam: veja [Membros no opencode](opencode.md).
 
 **Padrões das sessões.** A líder e cada membro começam com
 [compactação em 400K](usage.md#janela-de-contexto-compactação-em-400k) (uma equipe pode escolher
@@ -340,10 +346,14 @@ minutos a líder avisa: veja [Quando um membro espera uma resposta](hub.md#quand
 outros arquivos do projeto; nos demais casos, ou quando o projeto guarda os arquivos fora do repositório, em `~/.config/rein/teams`.
 `--project` e `--user` escolhem o lugar, e só funcionam com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.
 `--dynamic` faz uma [equipe dinâmica](team-lifecycle.md#equipes-dinâmicas), com `--max`, `--allow` e
-`--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `rein team
+`--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `--profile <name>`, `--profiles
+<persona|member>=<name>,...` e `--no-env` escolhem os [perfis de gateway](profiles.md#perfis-numa-equipe); `--quota`,
+`--quota-margins`, `--quota-resume` e `--max-model-calls` definem os [limites](limits.md). `rein team
 attach architect` e `rein team remove architect` funcionam quando só um membro ativo tem essa persona.
 Com mais de cinco membros, o rein avisa sobre o custo em tokens; numa equipe dinâmica, avisa só acima de um limite de
 oito (veja [Custo](team-lifecycle.md#equipes-dinâmicas)). `--save` se recusa a salvar uma equipe que não iniciaria.
+
+## Mudar uma equipe
 
 **Mudando uma equipe salva.** `rein team edit <team>` escreve um tier de custo, uma configuração de worktrees ou um limite de membros novo no
 arquivo da equipe e não inicia nada; o resto do arquivo fica. Ele pega o arquivo de onde `rein team <team>`
@@ -374,7 +384,7 @@ rein team set --max 12                    # o limite de membros de uma equipe di
 - **Reinícios.** Os membros cujos valores mudaram reiniciam como em `rein team refresh`, com as mesmas
   condições. Um que está ocupado pega os valores novos no próximo reinício: `rein team refresh <member>`, ou
   `rein team refresh --all --force` para reiniciá-lo agora. Um que não está rodando ou foi removido os pega quando inicia,
-  e também aparece na lista; a líder, no próximo `rein team resume`. Os recrutas usam o tier novo daí em diante.
+  e também aparece na lista. A líder o pega quando inicia de novo (veja abaixo). Os recrutas usam o tier novo daí em diante.
 - **Worktrees.** A mudança vale para os membros novos na equipe. Os atuais ficam onde estão, com as suas
   worktrees e o trabalho não commitado, e um removido volta para onde trabalhava. `--worktrees` numa equipe
   que nunca as teve pega como base a branch em checkout na pasta da equipe, e é recusado onde
@@ -385,10 +395,11 @@ rein team set --max 12                    # o limite de membros de uma equipe di
   removido, e o `add` recusa até haver vaga. O limite é o seu controle sobre a líder, então **aumentá-lo exige o
   seu próprio terminal**: uma sessão do Claude Code, ou um comando sem terminal, pode manter ou diminuir, e
   recebe o comando para você rodar. O `rein team edit --max` segue a mesma regra, e recusa um limite menor que o
-  número de membros iniciais da equipe. As instruções da líder mantêm o número antigo até o `rein team resume`:
+  número de membros iniciais da equipe. As instruções da líder mantêm o número antigo até ela iniciar de novo:
   avise-a.
-- **A líder** não é avisada: ela mantém as instruções com que começou até o `rein team resume`. A líder
-  só roda `rein team set` quando você pede.
+- **A líder** não é avisada: ela mantém o modelo e as instruções até iniciar de novo. Digite `/exit` na líder e rode
+  `rein team resume <run>`: enquanto a líder roda, o `resume` só a abre. A líder só roda `rein team set` quando você
+  pede.
 
 **Veja os comandos antes.** `--print-cmd` funciona ao iniciar uma equipe, com `rein team add` e com
 `rein team resume`. Ele mostra exatamente o que o rein rodaria, a partir do mesmo plano que seguiria, e
@@ -463,6 +474,12 @@ para antes do limite. Toda sessão também tem um limite de chamadas ao modelo e
 estão em [Limites](limits.md).
 
 ## Como o trabalho flui
+
+Diga à líder o que você quer. Ela divide o trabalho, manda tarefas aos membros, acompanha os relatos deles, manda
+verificar o resultado e responde a você. Ela pode chamar um especialista com `rein team add <persona>`,
+[trazer de volta](team-lifecycle.md#trazer-de-volta-um-membro-removido) um membro que removeu antes e dispensar um de que não
+precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
+A líder só fala com você quando precisa de uma decisão ou aprovação, quando você pergunta como vai (uma tabela compacta, uma linha por tarefa ativa), quando um pedido termina (um resumo final) e quando algo trava ou é arriscado. As mensagens de rotina dos membros (verificado, integrado) ela resolve sem repassar. Quando repassa uma, usa um bloco curto e sempre igual (quem e tarefa, situação, o que mudou, evidência, próximo passo e o que ela precisa de você).
 
 A líder segura os portões, e o ciclo interno roda entre os membros, então a líder recebe resultados, não
 repasses. O texto da equipe para isso é `blocks/<lang>/team-workflow.md`; ele entra no prompt da líder e
