@@ -108,6 +108,12 @@ describe('parseArgs', () => {
     expect(parseArgs(['project', 'store', '--pt', '--gitignore'], personas, env)).toEqual({ action: 'project', argv: ['store', '--gitignore'], lang: 'pt-BR' });
     expect(parseArgs(['project', '--lang', 'pt-BR', 'store'], personas, env)).toEqual({ action: 'project', argv: ['store'], lang: 'pt-BR' });
     expect(parseArgs(['project', 'store', '--lang=en'], personas, env)).toEqual({ action: 'project', argv: ['store'], lang: 'en' });
+    // The same after the words of every subcommand of these.
+    for (const action of ['memory', 'context', 'persona', 'profile']) {
+      expect(parseArgs([action, 'status', '--pt'], personas, env)).toEqual({ action, argv: ['status'], lang: 'pt-BR' });
+      expect(parseArgs([action, '--lang', 'es', 'status', 'x'], personas, env)).toEqual({ action, argv: ['status', 'x'], lang: 'es' });
+      expect(parseArgs(['--pt', action, 'status', '--lang=en'], personas, env)).toEqual({ action, argv: ['status'], lang: 'en' });
+    }
     expect(parseArgs(['project', 'store', '--help'], personas, env)).toEqual({ action: 'help' });
     expect(parseArgs(['--architect', 'project'], personas, env)).toMatchObject({ action: 'launch' });
   });

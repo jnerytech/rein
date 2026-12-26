@@ -79,14 +79,14 @@ function printCommand(bin: string, args: string[]): void {
 }
 
 /** `rein memory review`: the account and the profile are those of this terminal or session. */
-async function reviewMemory(argv: string[]): Promise<void> {
+async function reviewMemory(argv: string[], lang: string | undefined): Promise<void> {
   const ask = terminalAsk();
   printOut(
     await runMemoryReview(argv, {
       // Two at once never: a lock of a process that died is taken over.
       lock: (file) => takeLock(file, () => refused((t) => t.commandErrors.reviewRunning), { timeoutMs: 0, staleMs: 10_000 }),
       reviewer: async (flags) => {
-        const profile = await soloProfile(flags, [], menuLanguage().texts);
+        const profile = await soloProfile(flags, [], menuLanguage(lang).texts);
         return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
@@ -206,9 +206,9 @@ async function profileCommand(parsed: ActionOf<'profile'>): Promise<void> {
 
 async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
   if (!parsed.argv.length) {
-    if (await reviewPreferences(process.cwd(), process.env, menuLanguage(languageFlag(process.argv.slice(2))).texts.memory)) throw new MenuCancelled();
-  } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1));
-  else printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(languageFlag(process.argv.slice(2))).texts));
+    if (await reviewPreferences(process.cwd(), process.env, menuLanguage(parsed.lang).texts.memory)) throw new MenuCancelled();
+  } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1), parsed.lang);
+  else printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts));
 }
 
 async function contextCommand(parsed: ActionOf<'context'>, catalog: PersonaCatalog, bin: string): Promise<void> {

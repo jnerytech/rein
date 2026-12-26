@@ -441,8 +441,8 @@ describe('the session that makes the copy', () => {
 describe('rein persona copy', () => {
   const builtins = new Set(builtinPersonaNames());
 
-  it('takes built-in personas and a language', () => {
-    expect(parsePersonaCopy(['developer', 'reviewer', '--lang', 'pt-BR'], builtins, texts)).toEqual({ names: ['developer', 'reviewer'], lang: 'pt-BR' });
+  it('takes built-in personas and a permission mode', () => {
+    expect(parsePersonaCopy(['developer', 'reviewer', 'developer'], builtins, texts)).toEqual({ names: ['developer', 'reviewer'] });
     expect(parsePersonaCopy(['developer', '--safe'], builtins, texts)).toEqual({ names: ['developer'], permission: 'default' });
   });
 
@@ -456,7 +456,7 @@ describe('rein persona copy', () => {
   it('refuses English, and a language tag that is not one', () => {
     const { env } = sandbox();
     expect(() => personaCopyLaunch({ names: ['developer'] }, texts, 'en', personas, env)).toThrow(/nothing to copy/);
-    expect(() => personaCopyLaunch({ names: ['developer'], lang: '../x' }, texts, 'pt-BR', personas, env)).toThrow(/not a language tag/);
+    expect(() => personaCopyLaunch({ names: ['developer'] }, texts, '../x', personas, env)).toThrow(/not a language tag/);
   });
 
   it('starts the creator with the copy path of each persona, and a guard that lists only them', () => {

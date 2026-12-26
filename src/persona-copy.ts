@@ -16,8 +16,6 @@ import { usage } from './say.js';
 
 export interface PersonaCopyRequest {
   names: string[];
-  /** A tag from `--lang`; without one, the language of the session. */
-  lang?: string;
   permission?: PermissionMode;
 }
 
@@ -26,10 +24,9 @@ export function personaEnglishPath(name: string, dir: string = builtinPersonaDir
   return join(dir, 'en', `${name}.md`);
 }
 
-/** The arguments after `copy`. `builtins` are the names a copy can be made of. */
+/** The arguments after `copy`, without the language flags (`parseArgs`). `builtins` are the names a copy can be made of. */
 export function parsePersonaCopy(args: string[], builtins: ReadonlySet<string>, texts: MenuTexts): PersonaCopyRequest {
   let permission: PermissionMode | undefined;
-  let lang: string | undefined;
   const names: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -39,17 +36,13 @@ export function parsePersonaCopy(args: string[], builtins: ReadonlySet<string>, 
       if (!isPermissionMode(value)) throw usage((t) => t.contextErrors.modes(PERMISSION_MODES.join(', ')));
       permission = value;
       i += used;
-    } else if (arg === '--lang' || arg.startsWith('--lang=')) {
-      const { value, used } = takeValue(args, i, '--lang');
-      lang = value;
-      i += used;
     } else if (arg.startsWith('-')) throw usage((t) => t.promptCopy.usage);
     else names.push(arg);
   }
   if (names.length === 0) throw usage((t) => t.promptCopy.usage);
   const unknown = names.find((name) => !builtins.has(name));
   if (unknown !== undefined) throw usage((t) => t.promptCopy.notBuiltIn(unknown));
-  return { names: [...new Set(names)], ...(lang !== undefined ? { lang } : {}), ...(permission ? { permission } : {}) };
+  return { names: [...new Set(names)], ...(permission ? { permission } : {}) };
 }
 
 /** The first message of the session: which personas, in which language, and where each copy goes. It says nothing the user typed except a tag checked above. */
@@ -65,8 +58,8 @@ export function personaCopyPrompt(names: readonly string[], paths: readonly stri
 }
 
 /**
- * The creator's launch for `request`. `lang` is the session's language (`--lang`, `REIN_LANG` or the menu); the request's
- * own `--lang` wins. English has nothing to copy.
+ * The creator's launch for `request`. `lang` is the session's language (`--lang`, `REIN_LANG` or the menu), which is the
+ * copy's. English has nothing to copy.
  */
 export function personaCopyLaunch(
   request: PersonaCopyRequest,
@@ -76,10 +69,9 @@ export function personaCopyLaunch(
   env: NodeJS.ProcessEnv = process.env,
 ): { options: LaunchOptions; paths: string[]; tag: string } {
   if (!personas.has(CREATOR)) throw usage((t) => t.contextErrors.creatorMissing(CREATOR));
-  const given = request.lang ?? lang;
-  const tag = copyLang(given);
+  const tag = copyLang(lang);
   if (tag === undefined) {
-    if (languageName(normalizeLang(given)) === undefined) throw invalidLanguage(given);
+    if (languageName(normalizeLang(lang)) === undefined) throw invalidLanguage(lang);
     throw usage((t) => t.promptCopy.english);
   }
   const paths = request.names.map((name) => personaCopyPath(name, tag, env));
