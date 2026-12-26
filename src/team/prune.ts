@@ -76,8 +76,8 @@ type Probe = (member: RunMember) => HostProbe;
 function probeOnce(ports: TeamPorts): Probe {
   const seen = new Map<RunMember, HostProbe>();
   return (member) => {
-    let probe = seen.get(member);
-    if (probe === undefined) seen.set(member, (probe = probeOf(member, ports)));
+    const probe = seen.get(member) ?? probeOf(member, ports);
+    seen.set(member, probe);
     return probe;
   };
 }

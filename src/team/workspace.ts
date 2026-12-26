@@ -118,10 +118,10 @@ const repoRoots = new WeakMap<TeamPorts, Map<string, string>>();
 
 /** `contextRoot(cwd)`, asked of git once per command: a team of twenty members does not ask twenty times. */
 export function repoRootOf(cwd: string, ports: TeamPorts): string {
-  let roots = repoRoots.get(ports);
-  if (!roots) repoRoots.set(ports, (roots = new Map()));
-  let root = roots.get(cwd);
-  if (root === undefined) roots.set(cwd, (root = contextRoot(cwd)));
+  const roots = repoRoots.get(ports) ?? new Map<string, string>();
+  repoRoots.set(ports, roots);
+  const root = roots.get(cwd) ?? contextRoot(cwd);
+  roots.set(cwd, root);
   return root;
 }
 
@@ -210,8 +210,8 @@ function namedRunFolder(run: string, cwd: string, repo: string, env: NodeJS.Proc
 const warned = new WeakMap<TeamPorts, Set<string>>();
 
 function warnOnce(ports: TeamPorts, lines: readonly string[]): void {
-  let said = warned.get(ports);
-  if (!said) warned.set(ports, (said = new Set()));
+  const said = warned.get(ports) ?? new Set<string>();
+  warned.set(ports, said);
   for (const line of lines) {
     if (said.has(line)) continue;
     said.add(line);
