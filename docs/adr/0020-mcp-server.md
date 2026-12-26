@@ -503,3 +503,9 @@ two edits by hand keep two copies.
 
 - Does Claude Desktop start the server and show the form? Proposed answer: assume nothing, and run the first test before
   step 3. Without the form, Claude Desktop gets queries and personas only.
+
+## Note (2026-12-26)
+
+A session whose turn ended while a command of its own still runs (`shell`, in Claude Code) is shown as `idle` by `rein team
+status` too, as by the hub and `team_status`. Only what a person reads changes: rein decides by the state as it is
+(`shownState`, `src/team/run-state.ts`). The user's choice.

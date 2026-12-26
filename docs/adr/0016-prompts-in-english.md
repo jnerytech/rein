@@ -225,3 +225,7 @@ The user's answers, relayed by the lead on 2026-12-16, stand as decisions when t
 "Requirements and quality attributes" counts the hub as part of rein's interface, in the user's language. The hub
 does not follow it: its labels are always in English (`mods/rein-hub/hooks/format.ts` and `solo-view.ts`). What it
 puts into a session, the text of `/pause` and the notices about mail, is in the team's language.
+
+## Note (2026-12-26)
+
+The menu also offers the reading copy when it creates context, as `rein context new` does (section 3). The user's choice.

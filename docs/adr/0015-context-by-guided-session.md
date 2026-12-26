@@ -563,3 +563,8 @@ The user answered these, through the lead, on 2026-12-16. They stand as decision
 - **Does the review of a persona file need its own "seen" notice?** Proposed answer: no for a file made by
   the CLI session. A persona file that arrives by `git pull` is a separate question for ADR 0003's notice
   of changed repository files, which this ADR does not change.
+
+## Note (2026-12-26)
+
+In a session in Portuguese, "Keep it?" also takes `s` and `sim`, and shows `[s/N]`. `y` and `yes`
+work in both languages, and the default still undoes. The user's choice.
