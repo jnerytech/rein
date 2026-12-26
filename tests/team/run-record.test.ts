@@ -94,7 +94,7 @@ describe('run record versions', () => {
     expect([run.older, run.newer]).toEqual([undefined, undefined]);
     expect(run.members[0]!.worktree).toEqual(worktree);
     const revived = migrateRun(current('v0-0.14-removed-revived.json'));
-    expect(activeMembers(revived).length).toBe(revived.members.length - 1);
+    expect(activeMembers(revived)).toHaveLength(revived.members.length - 1);
     expect(revived.members.some((m) => m.revivedAt)).toBe(true);
     expect(migrateRun(current('v0-0.13-dynamic.json')).options.dynamic?.max).toBe(8);
   });
