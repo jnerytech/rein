@@ -67,12 +67,15 @@ export const accountEn = {
       `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude${own ? ` with CLAUDE_CONFIG_DIR=${dir}` : ''}, sign in with /login, and run the command again.`,
     claudeNotRun: (bin: string): string =>
       `"${bin}" did not answer "claude auth status", so rein cannot tell whether the Claude Code folder has a sign-in. Install Claude Code or set REIN_CLAUDE_BIN, check that "${bin} auth status" runs, and run the command again.`,
-    keyInFolder: (file: string, dir: string, names: string, platform: NodeJS.Platform = process.platform): string =>
-      `${file} keeps a key in its "env" (${names}), and a team does not start with it: a project can replace or empty a variable while a session is open, and an open session sends a new key to the old address. Give the key through an apiKeyHelper that reads a file only you can read: take ${names} out of "env", ${
+    keyInFolder: (file: string, dir: string, names: string, platform: NodeJS.Platform = process.platform): string => {
+      const keyPath = String.raw`${dir}\rein-api-key`;
+      const helperLine = JSON.stringify(`type "${keyPath}"`);
+      return `${file} keeps a key in its "env" (${names}), and a team does not start with it: a project can replace or empty a variable while a session is open, and an open session sends a new key to the old address. Give the key through an apiKeyHelper that reads a file only you can read: take ${names} out of "env", ${
         platform === 'win32'
-          ? `add "apiKeyHelper": ${JSON.stringify(`type "${dir}\\rein-api-key"`)} to the file, and save the key, alone, in ${dir}\\rein-api-key with a text editor.`
+          ? `add "apiKeyHelper": ${helperLine} to the file, and save the key, alone, in ${keyPath} with a text editor.`
           : `add "apiKeyHelper": "cat '${dir}/rein-api-key'" to the file, and write the key there with (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`
-      }`,
+      }`;
+    },
     folderOther: (recorded: string, terminal: string, leadOf?: string): string => {
       const stop = `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${recorded}, or unset it for ~/.claude) and run the command again.`;
       return leadOf === undefined ? stop : `${stop} The lead is running in tmux: "rein team attach lead --run ${leadOf}" also opens it, with no change here.`;
@@ -170,12 +173,15 @@ export const accountPt: typeof accountEn = {
       `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude${own ? ` com CLAUDE_CONFIG_DIR=${dir}` : ''}, entre com /login e rode o comando de novo.`,
     claudeNotRun: (bin) =>
       `"${bin}" não respondeu a "claude auth status", então o rein não sabe se a pasta do Claude Code tem login. Instale o Claude Code ou defina REIN_CLAUDE_BIN, confira que "${bin} auth status" roda e rode o comando de novo.`,
-    keyInFolder: (file, dir, names, platform = process.platform) =>
-      `${file} guarda uma chave no "env" (${names}), e uma equipe não abre assim: um projeto pode trocar ou esvaziar uma variável com a sessão aberta, e uma sessão aberta manda a chave nova ao endereço antigo. Dê a chave por um apiKeyHelper que lê um arquivo que só você lê: tire ${names} do "env", ${
+    keyInFolder: (file, dir, names, platform = process.platform) => {
+      const keyPath = String.raw`${dir}\rein-api-key`;
+      const helperLine = JSON.stringify(`type "${keyPath}"`);
+      return `${file} guarda uma chave no "env" (${names}), e uma equipe não abre assim: um projeto pode trocar ou esvaziar uma variável com a sessão aberta, e uma sessão aberta manda a chave nova ao endereço antigo. Dê a chave por um apiKeyHelper que lê um arquivo que só você lê: tire ${names} do "env", ${
         platform === 'win32'
-          ? `ponha "apiKeyHelper": ${JSON.stringify(`type "${dir}\\rein-api-key"`)} no arquivo, e salve a chave, sozinha, em ${dir}\\rein-api-key com um editor de texto.`
+          ? `ponha "apiKeyHelper": ${helperLine} no arquivo, e salve a chave, sozinha, em ${keyPath} com um editor de texto.`
           : `ponha "apiKeyHelper": "cat '${dir}/rein-api-key'" no arquivo, e grave a chave lá com (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`
-      }`,
+      }`;
+    },
     folderOther: (recorded, terminal, leadOf) => {
       const stop = `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${recorded}, ou unset para ~/.claude) e rode o comando de novo.`;
       return leadOf === undefined ? stop : `${stop} A líder está rodando no tmux: "rein team attach lead --run ${leadOf}" também a abre, sem mudar nada aqui.`;
