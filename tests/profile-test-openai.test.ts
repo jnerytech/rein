@@ -52,6 +52,34 @@ describe('rein profile test, profile of an OpenAI gateway', () => {
     expect(out()).toContain('parece não chamar ferramentas');
   });
 
+  it('gives the tool check room to reason, and says it could not tell when the answer is cut first', async () => {
+    const { w, gateway, out } = await setup('gw-THINKLONG');
+    expect(await testProfile(w.io(), 'acme')).toBe(false);
+    expect(JSON.parse(gateway.requests.at(-1)!.body)).toMatchObject({ max_tokens: 2048 });
+    expect(out()).toContain("could not tell whether this model calls tools");
+    expect(out()).not.toContain('does not seem to call tools');
+    expect(await testProfile(w.io({ texts: MENU_TEXTS['pt-BR'] }), 'acme')).toBe(false);
+    expect(out()).toContain('não deu para saber se este modelo chama ferramentas');
+  });
+
+  it.each([
+    ['no line', '', undefined],
+    ['off', "REIN_ACME_THINKING='off'\n", { enable_thinking: false }],
+    ['on', "REIN_ACME_THINKING='on'\n", { enable_thinking: true }],
+  ])('sends the reasoning field only as the profile says: %s', async (_, line, sent) => {
+    const { w, gateway, out } = await setup('gw-opus-TOOL', line);
+    expect(await testProfile(w.io(), 'acme')).toBe(true);
+    for (const seen of gateway.requests) expect(JSON.parse(seen.body).chat_template_kwargs).toEqual(sent);
+    expect(out()).not.toContain('refused the field');
+  });
+
+  it('says once that the gateway refused the field that turns reasoning off, and tests without it', async () => {
+    const { w, out } = await setup('gw-opus-TOOL-NOFIELD', "REIN_ACME_THINKING='off'\n");
+    expect(await testProfile(w.io(), 'acme')).toBe(true);
+    expect(out().match(/refused the field that turns reasoning off/g)).toHaveLength(1);
+    expect(out()).not.toContain('SECRET-ECHO');
+  });
+
   it.each([
     ['R401', 'the gateway refused the key of profile acme'],
     ['R403', 'access denied by the gateway'],

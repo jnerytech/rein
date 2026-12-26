@@ -292,7 +292,7 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | `max_tokens`, `temperature`, `top_p`, `stop_sequences` | `max_tokens`, `temperature`, `top_p`, `stop` |
 | `stream` | Always `stream: true` upstream, with `stream_options: { include_usage: true }` (the gateway of step 0 takes it only with `stream: true`, and refuses it with `400` otherwise; a request with `stream: false` is also sent as a stream, section 6) |
 | `thinking`, `metadata`, `context_management`, `output_config`, `service_tier`, `top_k`, `mcp_servers`, `safeguards`, any other | Dropped. The document says Claude Code retries by itself, with fewer fields, when a gateway refuses one; dropping them avoids the retry |
-| `REIN_THINKING=on` | Adds `chat_template_kwargs: { enable_thinking: true }` (the form that vLLM and NIM gateways take; the lead's measurement used it) |
+| `REIN_THINKING` | `on` adds `chat_template_kwargs: { enable_thinking: true }` and `off` adds `enable_thinking: false` (the form that vLLM and NIM gateways take). No line adds nothing: the server decides. A `400` that names the field, for `off`, is asked again once without it, and the translator stops sending it |
 
 ### 6. The answer: OpenAI to Anthropic
 
@@ -436,7 +436,8 @@ The pure files do not import `node:http`, `node:https` or `fetch`, so most tests
 - **`rein profile test <name>`** for an `openai` profile starts the translator in memory and sends through
   **it**, so it checks the translation and the gateway together: one tiny non-streaming request for each
   family that has a name (as in ADR 0018, item 5c), then, on the default model, **one streamed request and
-  one streamed request with a one-tool definition**, and checks that a `tool_use` came back. The classes
+  one streamed request with a one-tool definition**, and checks that a `tool_use` came back (with room for 2048 tokens, so that a model that
+  reasons first can reach the call; an answer cut before one is "could not tell"). The classes
   of 5c stay (key refused, model refused, access denied, redirect, timed out) and two are new:
   "the address does not look like an OpenAI gateway" (`405` at `/chat/completions`) and
   "the gateway answered something that is not a chat-completions answer". A `404` says "the address or the
@@ -739,12 +740,28 @@ What it changes:
   `tests/manual/team-translator-memory-tls.test.ts`. It is small next to a model session and changes
   nothing of the design. Section 2 says so.
 
+## What was measured on 2026-12-26
+
+The tester ran it against an NVIDIA NIM gateway with a model that reasons. No address and no key is written here.
+
+| What | Result |
+|---|---|
+| Nothing sent about reasoning | The model reasons anyway, in `delta.reasoning_content` |
+| `chat_template_kwargs: { enable_thinking: false }` | Accepted; no reasoning, a short answer in 5 tokens |
+| `enable_thinking: true` | Accepted |
+| The tool check of `rein profile test`, 128 tokens | `finish_reason: length` with only reasoning: rein said the model does not call tools |
+| The same request, 2048 tokens | `tool_calls`, 165 output tokens |
+
+So `off` is now sent, when the user chose it, and the tool check has 2048 tokens. No gateway seen refused the
+field; the retry without it is for one that would. Not measured: a tool call with reasoning off.
+
 ## Decisions
 
 Of the user (passed on by the lead, 2026-12-16):
 
 - The translator is rein's own, in six steps of work (1 to 6; steps 0 and 7 are the lead's checks).
-  `REIN_THINKING` is off by default and on by profile.
+  `REIN_THINKING` is off by default and on by profile. (Changed 2026-12-26: with no line rein sends nothing,
+  see "What was measured on 2026-12-26".)
 - There is no `HTTPS_PROXY` between the machines and the gateway: no proxy step.
 
 Of the lead, within the plan, for the user:

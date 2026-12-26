@@ -648,7 +648,7 @@ describe('a profile for an OpenAI gateway (ADR 0019, step 4a)', () => {
     const w = world();
     w.project('.env.local', profile(URL_A, KEY, 'REIN_GATEWAY_API=openai\nREIN_MODEL_SONNET=gpt-x\n'));
     const session = w.start();
-    expect(session).toMatchObject({ mode: 'translator', translator: { upstream: URL_A, options: { model: 'gpt-x', models: ['gpt-x'], thinking: false } } });
+    expect(session).toMatchObject({ mode: 'translator', translator: { upstream: URL_A, options: { model: 'gpt-x', models: ['gpt-x'] } } });
     expect(session?.forced.env).toMatchObject({ ANTHROPIC_BASE_URL: expect.stringContaining('127.0.0.1'), CLAUDE_STREAM_IDLE_TIMEOUT_MS: '900000' });
     expect(session?.localKey).toBeUndefined();
     expect(JSON.stringify(session)).not.toContain(KEY);

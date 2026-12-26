@@ -389,6 +389,17 @@ describe('the API of a profile (ADR 0019, step 4a)', () => {
     expect(w.lines.join('\n')).not.toContain(KEY);
   });
 
+  it('add leaves the reasoning to the server unless on or off is chosen: no line, and no flag in the command', async () => {
+    const w = profileSetup();
+    const prompter = scripted(['openai', 'none', 'nvidia/model-a', '', '', '', 'none', 'none', 'user', KEY, true, false]);
+    await addProfile(w.io({ terminal: true, prompter }), 'nim', flags({ url: URL }));
+    expect(file(w)).not.toContain('THINKING');
+    expect(profileOf(w).thinking).toBeUndefined();
+    const said = w.lines.join('\n');
+    expect(said).toContain('--api openai --opus');
+    expect(said).not.toContain('(thinking');
+  });
+
   it('add with flags asks nothing about the API, and refuses --key-mode with openai and --thinking without it', async () => {
     const w = profileSetup();
     const prompter = scripted(['', '', '', '', '', 'user', KEY, true, false]);
@@ -413,8 +424,8 @@ describe('the API of a profile (ADR 0019, step 4a)', () => {
     w.put(w.userFile, `REIN_NIM_GATEWAY_URL='${URL}'\nREIN_NIM_GATEWAY_KEY='${KEY}'\nREIN_NIM_KEY_MODE='token'\n`);
     await expect(editProfile(w.io(), 'nim', flags({ thinking: 'on' }))).rejects.toThrow(/Thinking/);
     await editProfile(w.io(), 'nim', flags({ api: 'openai' }));
-    expect(profileOf(w)).toMatchObject({ api: 'openai', thinking: 'off', keyMode: 'helper', problems: [] });
-    expect(file(w)).not.toContain('KEY_MODE');
+    expect(profileOf(w)).toMatchObject({ api: 'openai', keyMode: 'helper', problems: [] });
+    expect(file(w)).not.toMatch(/KEY_MODE|THINKING/);
     await expect(editProfile(w.io(), 'nim', flags({ keyMode: 'token' }))).rejects.toThrow(/key mode/);
     await editProfile(w.io(), 'nim', flags({ thinking: 'on' }));
     expect(profileOf(w).thinking).toBe('on');

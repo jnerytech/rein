@@ -67,6 +67,21 @@ function fakeClaude(out: string, body: string, claudeArgs: string[] = []): strin
 const askOnce = `fetch(address + '/v1/messages', { method: 'POST', headers: { 'x-api-key': process.env.ANTHROPIC_AUTH_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-x', max_tokens: 10, stream: true, messages: [{ role: 'user', content: 'OKAY' }] }) }).then((r) => r.text()).then(() => process.exit(0));`;
 
 describe('an openai profile in a solo session', () => {
+  it('says when the session ends that the gateway refused to have reasoning turned off', async () => {
+    const w = world('REIN_THINKING=off\n');
+    write(join(w.base, 'config', 'rein', 'profiles.env'), readFileSync(join(w.base, 'config', 'rein', 'profiles.env'), 'utf8').replaceAll('nemo', 'nemo-NOFIELD'));
+    const session = (await withTranslator(w.start(), w.env, texts))!;
+    const address = `http://127.0.0.1:${portOf(session)}/v1/messages`;
+    const res = await fetch(address, { method: 'POST', headers: { authorization: `Bearer ${session.localKey}` }, body: JSON.stringify({ max_tokens: 10, stream: true, messages: [{ role: 'user', content: 'hi' }] }) });
+    expect(res.status).toBe(200);
+    await res.text();
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await session.close!();
+    await session.close!();
+    expect(said.mock.calls.flat().join(' ').match(/refused the field that turns reasoning off/g)).toHaveLength(1);
+    said.mockRestore();
+  });
+
   it('starts nothing before the session: no server, no key, the address a placeholder', () => {
     const session = world().start(true)!;
     expect(session.mode).toBe('translator');

@@ -140,6 +140,6 @@ export function toOpenAI(request: unknown, options: TranslatorOptions): OpenAIRe
     ...samplingFields(source),
     stream: true,
     stream_options: { include_usage: true },
-    ...(options.thinking ? { chat_template_kwargs: { enable_thinking: true as const } } : {}),
+    ...(options.thinking === undefined ? {} : { chat_template_kwargs: { enable_thinking: options.thinking } }),
   };
 }

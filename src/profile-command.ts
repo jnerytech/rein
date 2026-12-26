@@ -202,6 +202,13 @@ async function askDefaultFamily(prompter: Prompter, texts: MenuTexts, models: Pa
   return picked === 'none' ? undefined : (picked as Family);
 }
 
+/** Whether the model reasons; `undefined` leaves that to the server, and no line says anything about it. */
+async function askThinking(prompter: Prompter, texts: MenuTexts, initial: ToolSearch | undefined): Promise<ToolSearch | undefined> {
+  const t = texts.profileCmd;
+  const picked = await prompter.select<string>(t.qThinking, [{ value: 'none', label: t.thinkingServer }, { value: 'off', label: t.thinkingOff }, { value: 'on', label: t.thinkingOn }], initial ?? 'none');
+  return picked === 'none' ? undefined : (picked as ToolSearch);
+}
+
 /**
  * The questions of the profile's table (ADR 0018, item 11) in order, but not the name, the place or the key: the address, the
  * which API the gateway speaks (and, for `openai`, whether the model reasons), the
@@ -214,7 +221,7 @@ export async function askFields(prompter: Prompter, texts: MenuTexts, initial: P
   const api = given.api ?? (await prompter.select<Api>(t.qApi, [{ value: 'anthropic', label: t.apiAnthropic }, { value: 'openai', label: t.apiOpenai }], initial.api ?? 'anthropic'));
   if (api === 'openai' && given.keyMode !== undefined) throw new LocalizedError('The key mode is for the Anthropic API.', () => t.keyModeNeedsAnthropic);
   if (api !== 'openai' && given.thinking !== undefined) throw new LocalizedError('Thinking is for the OpenAI API.', () => t.thinkingNeedsOpenai);
-  const thinking = api === 'openai' ? (given.thinking ?? (await prompter.select<ToolSearch>(t.qThinking, [{ value: 'off', label: t.thinkingOff }, { value: 'on', label: t.thinkingOn }], initial.thinking ?? 'off'))) : undefined;
+  const thinking = api === 'openai' ? (given.thinking ?? (await askThinking(prompter, texts, initial.thinking))) : undefined;
   const models = await askModels(prompter, texts, initial, given);
   const defaultFamily = given.defaultFamily ?? (await askDefaultFamily(prompter, texts, models, initial.defaultFamily));
   let toolSearch = given.toolSearch;
@@ -241,7 +248,8 @@ async function askKey(prompter: Prompter, texts: MenuTexts, question: string): P
 /** The command that does what `add` just did, without the key: it is never part of a command. */
 export function equivalentCommand(name: string, answers: Answers, where: 'user' | 'project'): string {
   const words = ['rein', 'profile', 'add', name, '--url', answers.url];
-  if (answers.api === 'openai') words.push('--api', 'openai', '--thinking', answers.thinking ?? 'off');
+  if (answers.api === 'openai') words.push('--api', 'openai');
+  if (answers.thinking) words.push('--thinking', answers.thinking);
   for (const family of FAMILIES) if (answers.models[family]) words.push(`--${family}`, answers.models[family]!);
   if (answers.defaultFamily) words.push('--default', answers.defaultFamily);
   if (answers.toolSearch) words.push('--tool-search', answers.toolSearch);

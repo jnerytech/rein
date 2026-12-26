@@ -63,6 +63,8 @@ export interface Translator {
   url: string;
   /** The key of this session: it works only on this machine's loopback, only while the translator runs. */
   localKey: string;
+  /** Whether the gateway refused the field that turns reasoning off, so that rein stopped sending it. */
+  offRefused: () => boolean;
   /** Aborts every call to the gateway and closes the server. */
   close: () => Promise<void>;
 }
@@ -128,6 +130,9 @@ function discard(req: IncomingMessage, ms: number): Promise<void> {
     req.resume();
   });
 }
+
+/** The field that asks for reasoning or not, by either of its names, in the body of a refusal. */
+const THINKING_FIELD = /chat_template_kwargs|enable_thinking/;
 
 // A value that is not empty: some gateways send `"finish_reason":""` in the pieces of the middle.
 const FINISHED = /"finish_reason"\s*:\s*"[^"]/;
@@ -267,11 +272,31 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     return answer(res, parsed);
   };
 
-  /** What `claude` is told when the gateway answers with a status that is not 2xx; the body is only looked at, never passed on. */
-  const refusalOf = async (response: IncomingMessage, status: number): Promise<Failure> => {
+  let offRefused = false;
+
+  /**
+   * The gateway's answer to `parsed`, the characters sent, and the start of the body of a `400`. A gateway that refuses, by its
+   * name, the field that turns reasoning off is asked once more without it; when that works, the field is not sent again.
+   */
+  const ask = async (parsed: unknown, signal: AbortSignal, without = offRefused): Promise<{ response: IncomingMessage; sent: number; body: string }> => {
+    const asked = toOpenAI(parsed, options);
+    const off = asked.chat_template_kwargs?.enable_thinking === false;
+    if (off && without) delete asked.chat_template_kwargs;
+    const text = JSON.stringify(asked);
+    const response = await callGateway(text, signal);
+    const body = response.statusCode === 400 ? await prefixOf(response, 64 * 1024) : '';
+    if (!off || without || !THINKING_FIELD.test(body)) return { response, sent: text.length, body };
+    const again = await ask(parsed, signal, true);
+    const status = again.response.statusCode ?? 0;
+    if (status >= 200 && status < 300) offRefused = true;
+    return again;
+  };
+
+  /** What `claude` is told when the gateway answers with a status that is not 2xx; `body` is only looked at, never passed on. */
+  const refusalOf = (response: IncomingMessage, status: number, body: string): Failure => {
     const after = response.headers['retry-after'];
     const failure = failureOf(status, retryAfterOf(typeof after === 'string' ? after : undefined, Date.now()));
-    if (status === 400 && saysTooLong(await prefixOf(response, 64 * 1024))) return { ...LOCAL.tooLong };
+    if (status === 400 && saysTooLong(body)) return { ...LOCAL.tooLong };
     response.destroy();
     return failure;
   };
@@ -299,8 +324,6 @@ export async function startTranslator(options: StartOptions): Promise<Translator
 
   /** Sends the request to the gateway, and its answer back to `claude`. */
   const answer = async (res: ServerResponse, parsed: unknown): Promise<void> => {
-    const asked = toOpenAI(parsed, options);
-    const text = JSON.stringify(asked);
     const wantsStream = typeof parsed === 'object' && parsed !== null && (parsed as { stream?: unknown }).stream === true;
 
     const controller = new AbortController();
@@ -318,17 +341,18 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     };
     res.on('close', gone);
     try {
-      let response: IncomingMessage;
+      let asked: Awaited<ReturnType<typeof ask>>;
       try {
-        response = await callGateway(text, controller.signal);
+        asked = await ask(parsed, controller.signal);
       } catch {
         return send(res, slow ? LOCAL.slow : LOCAL.unreachable);
       } finally {
         clearTimeout(headersTimer);
       }
       idle.touch();
+      const { response, sent, body } = asked;
       const status = response.statusCode ?? 0;
-      if (status < 200 || status >= 300) return send(res, await refusalOf(response, status));
+      if (status < 200 || status >= 300) return send(res, refusalOf(response, status, body));
       if (!isStream(response)) {
         response.destroy();
         return send(res, LOCAL.notChat);
@@ -339,7 +363,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
       const payloads = untilFinished(readSse(source, { maxLineBytes: limits.lineBytes }), timers.finishMs, () => controller.abort());
       const events = toAnthropicEvents(payloads, {
         model: options.model,
-        requestChars: text.length,
+        requestChars: sent,
         maxCallBytes: limits.callBytes,
         maxAnswerBytes: limits.answerBytes,
       });
@@ -399,5 +423,5 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     });
     return closing;
   };
-  return { url: `http://${host}`, localKey, close };
+  return { url: `http://${host}`, localKey, offRefused: () => offRefused, close };
 }
