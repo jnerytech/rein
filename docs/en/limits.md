@@ -42,9 +42,10 @@ rein team quota --limit 5h=70
   When the level goes up (warning, checkpoint, stop), the lead's tmux pane shows one message, once per level (only when the lead runs inside tmux; otherwise see `status` and the hub).
   After 10 minutes with no fresh reading it says so once: the limit is not being measured. `rein team status` names a
   process that stopped checking, and `rein team resume` tells the level a team is at when it is not within the limit.
-- **The checkpoint.** At the checkpoint level a hook (`PostToolBatch`, in every session's settings) tells each member, once in each stretch of that level, to write what
-  it did, what is left and where it stopped to `<run>/quota/checkpoints/<member>.md`, and to stop. When every member is idle with a
-  checkpoint newer than the level (a member already idle counts), the team is `checkpointed` (work saved): it stays idle until you go on.
+- **The checkpoint.** At the checkpoint level a hook (`PostToolBatch`, in every session's settings) tells the lead and each member, once in each stretch of that level, to write what
+  it did, what is left and where it stopped to `<run>/quota/checkpoints/<member>.md` (`lead.md` for the lead), and to stop. When the lead and every
+  member are idle with a checkpoint newer than the level (one already idle counts), the team is `checkpointed` (work saved): it stays idle until you
+  go on. A lead whose session is not open is not waited for. Members on opencode are not either: a limit on your Claude account does not stop them.
   `rein team quota` shows the first 500 characters of each checkpoint; only you read them, they are not given to a model.
 - **The stop.** At the stop level the same hook ends the turn of every member at its next batch of model calls. Two minutes later, the lead's
   process closes the sessions of the members still working. The hook reads a small file, `<run>/quota/state.json`, that every rein process

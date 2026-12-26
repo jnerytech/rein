@@ -42,9 +42,10 @@ rein team quota --limit 5h=70
   Quando o nível sobe (aviso, ponto de salvamento, parada), o painel tmux da líder mostra uma mensagem, uma vez por nível (só quando a líder roda dentro do tmux; senão, veja o `status` e o hub).
   Depois de 10 minutos sem leitura nova, ele avisa uma vez: o limite não está sendo medido. `rein team status` nomeia um
   processo que parou de conferir, e `rein team resume` diz o nível em que a equipe está quando não está dentro do limite.
-- **O ponto de salvamento.** No nível de ponto de salvamento um hook (`PostToolBatch`, nas configurações de cada sessão) diz a cada membro, uma vez em cada trecho desse nível, que escreva o que
-  fez, o que falta e onde parou em `<run>/quota/checkpoints/<membro>.md`, e que pare. Quando todo membro está ocioso com um
-  ponto de salvamento mais novo que o nível (quem já estava ocioso conta), a equipe fica `checkpointed` (trabalho salvo): fica parada até você seguir.
+- **O ponto de salvamento.** No nível de ponto de salvamento um hook (`PostToolBatch`, nas configurações de cada sessão) diz à líder e a cada membro, uma vez em cada trecho desse nível, que escreva o que
+  fez, o que falta e onde parou em `<run>/quota/checkpoints/<membro>.md` (`lead.md` para a líder), e que pare. Quando a líder e todos os membros
+  estão ociosos com um ponto de salvamento mais novo que o nível (quem já estava ocioso conta), a equipe fica `checkpointed` (trabalho salvo): fica
+  parada até você seguir. Uma líder sem a sessão aberta não é esperada. Os membros no opencode também não: um limite da sua conta do Claude não os para.
   `rein team quota` mostra os primeiros 500 caracteres de cada ponto de salvamento; só você os lê, nenhum modelo os recebe.
 - **A parada.** No nível de parada o mesmo hook encerra o turno de cada membro no próximo lote de chamadas ao modelo. Dois minutos depois, o
   processo da líder fecha as sessões dos membros que ainda trabalham. O hook lê um arquivo pequeno, `<run>/quota/state.json`, que todo processo do rein

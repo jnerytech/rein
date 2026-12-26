@@ -269,7 +269,7 @@ function resumedState(was: QuotaState, released: QuotaState, { now, pane }: Look
 }
 
 /**
- * Since when the level holds. Checkpoint and checkpointed are one stretch: the members save, and the team is
+ * Since when the level holds. Checkpoint and checkpointed are one stretch: the Claude sessions save, and the team is
  * `checkpointed` once every one has, which this writes in `level`.
  */
 function stretchOf(
@@ -282,12 +282,15 @@ function stretchOf(
   if (level.level !== 'checkpoint') return { since: held?.level === level.level ? (held.since ?? now) : now };
   // These limits measure the Claude account: a member on another program goes on (ADR 0021) and saves nothing for them.
   const members = activeMembers(current).filter((m) => m.program === undefined);
+  // The lead works too, and saves like a member; one whose session is not open has nothing to save.
+  const lead = { name: 'lead', session: current.lead.session };
+  const waited = live(lead) === undefined ? members : [lead, ...members];
   const entering = !held || levelRank(held.level) < levelRank('checkpoint');
   const since = !entering && held ? (held.since ?? now) : now;
-  const idleAtStart = entering ? members.filter((m) => live(m) === 'idle').map((m) => m.name) : held?.idleAtStart;
+  const idleAtStart = entering ? waited.filter((m) => live(m) === 'idle').map((m) => m.name) : held?.idleAtStart;
   const saved = (m: { name: string; session: string }): boolean =>
     idleAtStart?.includes(m.name) === true || (live(m) === 'idle' && (readCheckpoint(current.run, env, m.name)?.at ?? 0) > since);
-  if (was?.level === 'checkpointed' || members.every(saved)) level.level = 'checkpointed';
+  if (was?.level === 'checkpointed' || waited.every(saved)) level.level = 'checkpointed';
   return { since, idleAtStart };
 }
 
@@ -417,7 +420,7 @@ function noticeLine(notice: Notice, latest: TeamRun, quota: QuotaOptions, who: s
     case 'silent':
       return t.silent;
     case 'level':
-      return textOf(notice.level, notice.state, t, lang);
+      return textOf(notice.level, notice.state, t, lang, activeMembers(latest).some((m) => m.program !== undefined));
     case 'resumed': {
       const text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
       // A member's process resumed: no lead's process is looking, and only that one reopens a closed member.
@@ -490,12 +493,15 @@ export function quotaTick(
   }
 }
 
-function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof textsFor>['quota']['notice'], lang: string): string | undefined {
+function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof textsFor>['quota']['notice'], lang: string, othersGoOn: boolean): string | undefined {
   const w = worst(state);
   if (level === 'ok' || !w) return undefined;
   if (level === 'warn') return t.warn(w.window, w.pct, w.limit);
   if (level === 'checkpoint') return t.checkpoint(w.window, w.pct, w.limit);
-  if (level === 'checkpointed') return t.checkpointed(w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(lang));
+  if (level === 'checkpointed') {
+    const resets = w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(lang);
+    return othersGoOn ? t.claudeCheckpointed(resets) : t.checkpointed(resets);
+  }
   return t.stopped(w.window, w.pct, w.limit, w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(lang));
 }
 
