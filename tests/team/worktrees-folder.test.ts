@@ -1,4 +1,5 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lookupProject, recordFile as projectRecordFile } from '../../src/project.js';
 import { reinConfigDir } from '../../src/locations.js';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -189,13 +190,24 @@ describe('a run from an older rein', () => {
 });
 
 describe('runs from an older rein, with a worktrees choice that cannot be read', () => {
-  it('are all pruned, the other places named and the choice said', () => {
+  const breaks = {
+    'in the config for all projects': (f: Fixture) => write(join(reinConfigDir(f.env), 'config.json'), '{"worktrees":"bad"}'),
+    'in a project.json that cannot be opened': (f: Fixture) => {
+      const file = projectRecordFile(f.env, lookupProject(f.repo, f.env).key);
+      write(file, '{}');
+      chmodSync(file, 0o000);
+    },
+  };
+  // The mode of a file keeps nobody out on Windows, nor root.
+  const modesHold = process.platform !== 'win32' && process.getuid?.() !== 0;
+
+  it.each(Object.entries(breaks).filter(([where]) => modesHold || where.includes('all projects')))('%s: all are pruned, the other places named and the choice said', (_, breakChoice) => {
     const f = fixture();
     start(f);
     start(f);
     const runs = f.ports.runs.list();
     for (const run of runs) writeFileSync(join(stateDir(f.env), `${run.run}.json`), JSON.stringify({ ...run, schemaVersion: 6 }));
-    write(join(reinConfigDir(f.env), 'config.json'), '{"worktrees":"bad"}');
+    breakChoice(f);
     f.ports.folderExists = existsSync;
     f.ports.warnings.length = 0;
 
@@ -204,7 +216,7 @@ describe('runs from an older rein, with a worktrees choice that cannot be read',
     for (const { run } of runs) {
       expect(f.ports.warnings.filter((line) => line.includes(`${run} left `) && line.includes(`the branches rein/${run}/*`))).toHaveLength(1);
     }
-    expect(f.ports.warnings.filter((line) => line.includes('"worktrees" is not a folder rein wrote'))).toHaveLength(2);
+    expect(f.ports.warnings.filter((line) => /config\.json|project\.json/.test(line))).toHaveLength(2);
   });
 });
 

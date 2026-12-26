@@ -297,7 +297,8 @@ export function leftFolders(run: string, repo: string, env: NodeJS.ProcessEnv, c
   try {
     folders.push(namedRunFolder(run, cwd, repo, env).folder);
   } catch (err) {
-    if (!unread || !(err instanceof RefusedError)) throw err;
+    // A file that cannot be opened throws a system error, not a refusal.
+    if (!unread || !(err instanceof Error)) throw err;
     unread(err.message);
   }
   // One folder under two spellings, through a link, is said once.
