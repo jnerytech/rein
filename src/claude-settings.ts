@@ -138,9 +138,9 @@ export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: 
 }
 
 /** The tools whose `allow` rules can write a file. */
-const WRITE_TOOLS = ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit'];
+const WRITE_TOOLS = new Set(['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit']);
 /** Commands that write or run code: a wildcard after one of them lets it write anywhere (an open list, a known limit). */
-const WRITING_COMMANDS = ['echo', 'printf', 'tee', 'cat', 'cp', 'mv', 'sed', 'dd', 'install', 'sh', 'bash', 'node', 'python', 'perl'];
+const WRITING_COMMANDS = new Set(['echo', 'printf', 'tee', 'cat', 'cp', 'mv', 'sed', 'dd', 'install', 'sh', 'bash', 'node', 'python', 'perl']);
 
 /** Whether the path pattern of a rule covers something inside one of `folders` (a literal path inside, or a wildcard above). */
 function coversFolder(pattern: string, folders: readonly string[], root: string | undefined): boolean {
@@ -165,7 +165,7 @@ function coversFolder(pattern: string, folders: readonly string[], root: string 
  */
 function isBroad(rule: string, folders: readonly string[], root: string | undefined): boolean {
   const match = /^(\w+)(?:\((.*)\))?$/s.exec(rule.trim());
-  if (!match || !WRITE_TOOLS.includes(match[1]!)) return false;
+  if (!match || !WRITE_TOOLS.has(match[1]!)) return false;
   const tool = match[1]!;
   const pattern = match[2]?.trim();
   if (pattern === undefined || pattern === '' || pattern === '*') return true;
@@ -173,7 +173,7 @@ function isBroad(rule: string, folders: readonly string[], root: string | undefi
   if (tool === 'PowerShell') return false;
   if (tool === 'Bash') {
     const command = pattern.split(/[\s:]/)[0] ?? '';
-    return WRITING_COMMANDS.includes(command) && pattern.includes('*');
+    return WRITING_COMMANDS.has(command) && pattern.includes('*');
   }
   return coversFolder(pattern, folders, root);
 }
