@@ -9,7 +9,6 @@ import { RefusedError } from '../../errors.js';
 import { insideSession } from '../../connection.js';
 import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
-import type { Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
 import { listed, projectStateDir, recordLogin } from './consent.js';
 import { checkSettingsFolder, memberEnvironment, memberPolicies, screenFolder, settingsDir } from './guards.js';
