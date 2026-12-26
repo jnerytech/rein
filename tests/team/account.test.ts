@@ -9,7 +9,7 @@ import { isAccountVar, NETWORK_ENV } from '../../src/connection.js';
 import { checkFolder, folderHooks, teamFolder } from '../../src/team/account.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
-import { memberCwd } from '../../src/shared/run-record.js';
+import { memberCwd, type TeamRun } from '../../src/shared/run-record.js';
 import { FORWARDED_ENV, forwardedEnv } from '../../src/team/session-args.js';
 import { setTeam } from '../../src/team/set.js';
 import { tmuxEnv } from '../../src/team/tmux.js';
@@ -610,92 +610,33 @@ describe('a team keeps its folder', () => {
   });
 });
 
-describe('a run with no recorded folder (a record of version 3)', () => {
-  /** A started team whose record is then made as an older rein wrote it: no folder, the lead and the members open. */
-  function old(f: Fixture) {
+// rein writes both in every record (ADR 0008): one without them was changed, or another rein wrote it.
+describe('a record without a Claude Code folder or without proxies and certificates', () => {
+  it.each([
+    ['folder', (latest: TeamRun) => void delete latest.options.profile],
+    ['proxies and certificates', (latest: TeamRun) => void delete latest.options.network],
+  ])('without its %s, every command and a member stop, and nothing is asked, written or started', (_, damage) => {
+    const f = fixture();
     start(f);
-    f.ports.runs.update(RUN, (latest) => {
-      delete latest.options.profile;
-    });
-    expect(f.ports.runs.read(RUN).options.profile).toBeUndefined();
+    f.ports.runs.update(RUN, damage);
+    const before = f.ports.runs.read(RUN);
+    const member = before.members[0]!;
+    f.ports.claude.live.set(member.session, 'idle');
     f.ports.host.starts.length = 0;
     f.ports.execs.length = 0;
-  }
-
-  it('resume in a terminal shows the folder and its account, asks once with "no" selected, and a yes records the folder before any session', () => {
-    const f = fixture();
-    old(f);
-    let recorded: unknown = 'not asked';
-    f.ports.ask = (question) => {
-      f.asked.push(question);
-      recorded = f.ports.runs.read(RUN).options.profile;
-      return true;
-    };
-    resume(f);
-    expect(f.asked).toHaveLength(1);
-    expect(f.asked[0]).toContain(RUN);
-    expect(f.asked[0]).toContain(f.folder);
-    expect(f.asked[0]).toContain('claude.ai');
-    // The question is before the record changes; the record has the folder by the time a session starts.
-    expect(recorded).toBeUndefined();
-    expect(f.ports.runs.read(RUN).options.profile).toEqual({ dir: f.folder });
-    expect(f.ports.execs).toHaveLength(1);
-  });
-
-  it('a no records nothing and starts nothing', () => {
-    const f = fixture({}, false);
-    old(f);
-    expect(stopped(() => resume(f))).toBeTruthy();
-    expect(f.ports.runs.read(RUN).options.profile).toBeUndefined();
-    expect(f.ports.host.starts).toEqual([]);
-    expect(f.ports.execs).toEqual([]);
-  });
-
-  it('asks about the folder and an exported account in one question', () => {
-    const f = fixture();
-    old(f);
-    f.ports.env.ANTHROPIC_API_KEY = KEY;
-    resume(f);
-    expect(f.asked).toHaveLength(1);
-    expect(f.asked[0]).toContain('ANTHROPIC_API_KEY');
-    expect(f.asked[0]).not.toContain(KEY);
-  });
-
-  it('add, refresh and set stop with the command to run, and so does resume without a terminal or inside a session', () => {
-    const f = fixture();
-    old(f);
-    const run = f.ports.runs.read(RUN);
-    const member = run.members[0]!;
-    f.ports.claude.live.set(member.session, 'idle');
     for (const act of [
-      () => addMember(run, 'developer', {}, catalog, NOW, f.ports),
-      () => refreshMembers(run, [member.name], {}, catalog, f.ports),
-      () => setTeam(run, { tier: 'high' }, catalog, f.ports),
+      () => resume(f),
+      () => addMember(before, 'developer', {}, catalog, NOW, f.ports),
+      () => refreshMembers(before, [member.name], {}, catalog, f.ports),
+      () => setTeam(before, { tier: 'high' }, catalog, f.ports),
+      () => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports),
     ]) {
-      expect(stopped(act)).toContain(`rein team resume ${RUN}`);
+      expect(stopped(act)).toContain(`rein team stop ${RUN}`);
     }
-    f.ports.ask = undefined;
-    expect(stopped(() => resume(f))).toContain(`rein team resume ${RUN}`);
-    f.ports.ask = () => true;
-    f.ports.env.CLAUDECODE = '1';
-    expect(stopped(() => resume(f))).toContain(`rein team resume ${RUN}`);
+    expect(stopped(() => resume(f), 'pt-BR')).toContain('não tem a pasta do Claude Code ou os proxies');
+    expect(f.asked).toEqual([]);
+    expect(f.ports.runs.read(RUN)).toEqual(before);
     expect(f.ports.host.starts).toEqual([]);
-    expect(f.ports.host.sessions.has(member.host.id)).toBe(true);
-    expect(f.ports.runs.read(RUN).options.profile).toBeUndefined();
-  });
-
-  it('after the yes, add works', () => {
-    const f = fixture();
-    old(f);
-    resume(f);
-    addMember(f.ports.runs.read(RUN), 'developer', {}, catalog, NOW, f.ports);
-    expect(f.ports.host.starts.length).toBeGreaterThan(0);
-  });
-
-  it('the member started from it stops, saying to run resume', () => {
-    const f = fixture();
-    old(f);
-    expect(stopped(() => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports))).toContain(`rein team resume ${RUN}`);
     expect(f.ports.execs).toEqual([]);
   });
 });
@@ -976,34 +917,6 @@ describe('the proxies and certificates of a team come from one place (ADR 0012, 
     setTeam(run(), { tier: 'high' }, catalog, f.ports);
     expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
     expect(f.ports.execs.map((exec) => exec.args.join(' ')).join('\n')).not.toContain('changed.example');
-  });
-
-  it('a record without it: add, refresh, set, resume inside a session and a member stop and say to run resume; resume in a terminal writes it', () => {
-    const f = fixture({ HTTPS_PROXY: PROXY });
-    start(f);
-    f.ports.runs.update(RUN, (latest) => {
-      delete latest.options.network;
-    });
-    const run = f.ports.runs.read(RUN);
-    const member = run.members[0]!;
-    f.ports.claude.live.set(member.session, 'idle');
-    f.ports.host.starts.length = 0;
-    for (const act of [
-      () => addMember(run, 'developer', {}, catalog, NOW, f.ports),
-      () => refreshMembers(run, [member.name], {}, catalog, f.ports),
-      () => setTeam(run, { tier: 'high' }, catalog, f.ports),
-      () => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports),
-    ]) {
-      expect(stopped(act)).toContain(`rein team resume ${RUN}`);
-    }
-    f.ports.env.CLAUDECODE = '1';
-    expect(stopped(() => resume(f))).toContain(`rein team resume ${RUN}`);
-    expect(stopped(() => resume(f), 'pt-BR')).toContain('rein team resume');
-    expect(f.ports.host.starts).toEqual([]);
-    expect(network(f)).toBeUndefined();
-    delete f.ports.env.CLAUDECODE;
-    resume(f);
-    expect(network(f)).toEqual({ HTTPS_PROXY: PROXY });
   });
 
   it('in a plain claude whose project sets a proxy, rein run uses the record: the new tmux window has neither the project\'s nor the terminal\'s', () => {

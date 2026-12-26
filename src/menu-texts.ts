@@ -941,11 +941,8 @@ const en = {
       const stop = `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${recorded}, or unset it for ~/.claude) and run the command again.`;
       return leadOf === undefined ? stop : `${stop} The lead is running in tmux: "rein team attach lead --run ${leadOf}" also opens it, with no change here.`;
     },
-    needsResume: (run: string): string =>
-      `Team ${run} was started before rein recorded its Claude Code folder, so rein does not know which account it uses. Run "rein team resume ${run}" in a terminal: it shows the folder and asks once.`,
-    folderQuestion: (run: string, dir: string, account: string, names: string[]): string =>
-      `Team ${run} has no recorded Claude Code folder. This terminal uses ${dir}, with ${account}${names.length ? `, and the team will not use ${names.join(', ')} (exported here)` : ''}. Is this the account of the team, for the sessions that start from now on? The sessions that are open keep the account they started with.`,
-    folderDeclined: 'Stopped, as you answered no. Nothing was recorded and nothing was started.',
+    recordNoAccount: (run: string): string =>
+      `The record of team ${run} has no Claude Code folder or no proxies and certificates, so rein does not go on with it. rein writes both in every record: stop the team (rein team stop ${run}) and start a new one.`,
     exportedQuestion: (dir: string, account: string, names: string[]): string =>
       `This terminal exports ${names.join(', ')}, and a team does not use them: it takes its account only from the Claude Code folder ${dir}, which has ${account}. Go on with that account?`,
     exportedStop: (reason: 'declined' | 'nobody' | 'inside', names: string[]): string =>
@@ -954,8 +951,6 @@ const en = {
         : reason === 'nobody'
           ? `This terminal exports ${names.join(', ')}, a team does not use them, and rein has to ask whether to go on without them. There is no terminal to ask in: run the command in a terminal once, and the answer is kept.`
           : `This session exports ${names.join(', ')}, and a new team started from inside a session never goes on without them: the value may be the project's. Run rein in a terminal outside this session (and outside that tmux server).`,
-    needsNetwork: (run: string): string =>
-      `Team ${run} was started before rein recorded the proxies and certificates of its terminal, so its sessions would not know them. Run "rein team resume ${run}" in a terminal outside a Claude Code session: it writes them.`,
     networkSecret: (names: string[]): string =>
       `This terminal has ${names.join(', ')} with a user or a password, and a team does not keep that in its record. Put the value in the settings.json of your Claude Code folder (its "env"), and run the command again.`,
     networkChanged: (kind: 'proxy' | 'certificates', before: string, now: string): string =>
@@ -968,10 +963,8 @@ const en = {
       `Ways out: (1) put the key of the team in the folder: an apiKeyHelper in ${dir}/settings.json, and the address in its "env"; (2) if the variable is for something else, answer yes, or set ${names.join(', ')} to "" in the "env" of that settings.json; (3) only this time, run: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
     accountKept: (dir: string, account: string, names: string[]): string => `The team uses ${account} (folder ${dir}) and ignores ${names.join(', ')}.`,
     modelsRemoved: (names: string[]): string => `The team does not use ${names.join(', ')} (model names): they are removed from its sessions.`,
-    sessionNoFolder: (run: string): string => `Team ${run} has no recorded Claude Code folder, so this session does not start. Run "rein team resume ${run}" in a terminal.`,
     sessionHome: (recorded: string, seen: string): string =>
       `This team recorded the default folder (~/.claude) as ${recorded}, and the ~/.claude this process sees is ${seen}. rein does not start the session.`,
-    willAskFolder: (run: string): string => `rein will ask, when it resumes team ${run}, whether the Claude Code folder of this terminal is the account of the team (it stops where there is no terminal).`,
     willAskExported: (names: string[]): string => `rein will ask, when it starts, whether to go on without ${names.join(', ')} (exported here; it stops where there is no terminal).`,
     willAsk: (what: 'gateway' | 'credential' | 'network'): string =>
       `rein will ask, when it starts, whether to go on without this project's own ${what === 'network' ? 'proxy or certificate' : what} (it stops when there is no terminal).`,
@@ -2130,11 +2123,8 @@ const ptBR: MenuTexts = {
       const stop = `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${recorded}, ou unset para ~/.claude) e rode o comando de novo.`;
       return leadOf === undefined ? stop : `${stop} A líder está rodando no tmux: "rein team attach lead --run ${leadOf}" também a abre, sem mudar nada aqui.`;
     },
-    needsResume: (run) =>
-      `A equipe ${run} começou antes de o rein gravar a pasta do Claude Code dela, então o rein não sabe que conta ela usa. Rode "rein team resume ${run}" num terminal: ele mostra a pasta e pergunta uma vez.`,
-    folderQuestion: (run, dir, account, names) =>
-      `A equipe ${run} não tem pasta do Claude Code gravada. Este terminal usa ${dir}, com ${account}${names.length ? `, e a equipe não vai usar ${names.join(', ')} (exportadas aqui)` : ''}. Esta é a conta da equipe, para as sessões que abrirem daqui em diante? As sessões que estão abertas ficam com a conta com que começaram.`,
-    folderDeclined: 'Parei, como você respondeu não. Nada foi gravado e nada foi aberto.',
+    recordNoAccount: (run) =>
+      `O registro da equipe ${run} não tem a pasta do Claude Code ou os proxies e certificados, então o rein não segue com ela. O rein grava os dois em todo registro: pare a equipe (rein team stop ${run}) e abra uma nova.`,
     exportedQuestion: (dir, account, names) =>
       `Este terminal exporta ${names.join(', ')}, e uma equipe não usa isso: ela pega a conta só da pasta do Claude Code ${dir}, que tem ${account}. Seguir com essa conta?`,
     exportedStop: (reason, names) =>
@@ -2143,8 +2133,6 @@ const ptBR: MenuTexts = {
         : reason === 'nobody'
           ? `Este terminal exporta ${names.join(', ')}, a equipe não usa isso, e o rein precisa perguntar se segue sem elas. Não há terminal para perguntar: rode o comando num terminal uma vez, e a resposta fica guardada.`
           : `Esta sessão exporta ${names.join(', ')}, e uma equipe nova aberta de dentro de uma sessão nunca segue sem elas: o valor pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux).`,
-    needsNetwork: (run) =>
-      `A equipe ${run} começou antes de o rein gravar os proxies e certificados do terminal dela, então as sessões não os conheceriam. Rode "rein team resume ${run}" num terminal fora de uma sessão do Claude Code: ele os grava.`,
     networkSecret: (names) =>
       `Este terminal tem ${names.join(', ')} com usuário ou senha, e uma equipe não guarda isso no registro dela. Ponha o valor no settings.json da sua pasta do Claude Code (no "env" dele) e rode o comando de novo.`,
     networkChanged: (kind, before, now) =>
@@ -2157,10 +2145,8 @@ const ptBR: MenuTexts = {
       `Saídas: (1) ponha a chave da equipe na pasta: um apiKeyHelper em ${dir}/settings.json, e o endereço no "env" dele; (2) se a variável é para outra coisa, responda sim, ou defina ${names.join(', ')} como "" no "env" desse settings.json; (3) só desta vez, rode: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
     accountKept: (dir, account, names) => `A equipe usa ${account} (pasta ${dir}) e ignora ${names.join(', ')}.`,
     modelsRemoved: (names) => `A equipe não usa ${names.join(', ')} (nomes de modelo): saem das sessões dela.`,
-    sessionNoFolder: (run) => `A equipe ${run} não tem pasta do Claude Code gravada, então esta sessão não abre. Rode "rein team resume ${run}" num terminal.`,
     sessionHome: (recorded, seen) =>
       `Esta equipe gravou a pasta padrão (~/.claude) como ${recorded}, e o ~/.claude que este processo vê é ${seen}. O rein não abre a sessão.`,
-    willAskFolder: (run) => `O rein vai perguntar, ao retomar a equipe ${run}, se a pasta do Claude Code deste terminal é a conta da equipe (e para quando não há terminal).`,
     willAskExported: (names) => `O rein vai perguntar, ao começar, se segue sem ${names.join(', ')} (exportadas aqui; e para quando não há terminal).`,
     willAsk: (what) =>
       `O rein vai perguntar, ao começar, se segue sem ${what === 'gateway' ? 'o gateway próprio' : what === 'credential' ? 'a credencial própria' : 'o proxy ou certificado próprio'} deste projeto (e para quando não há terminal).`,

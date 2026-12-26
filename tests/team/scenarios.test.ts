@@ -467,9 +467,8 @@ describe('scenarios', () => {
     const members = (v0.members as { tmux: string }[]).map(({ tmux, ...m }) => ({ ...m, host: { kind: 'tmux', id: tmux } }));
     const fixture = { ...v0, members, lead: { persona: 'lead', session: 'app-dynamic-01-lead-01', autocompact: '256000' }, schemaVersion: 7 };
     const ports = fakePorts(LATER);
-    // The record has no Claude Code folder (ADR 0012): `resume` asks once, and the "yes" records it before any session starts.
-    ports.ask = () => true;
-    ports.runs.put(migrateRun({ ...fixture, options: { ...fixture.options, workDir: runDir('app-dynamic-01', ports.env) } }));
+    const options = { ...fixture.options, workDir: runDir('app-dynamic-01', ports.env), profile: teamFolder(ports.env), network: {} };
+    ports.runs.put(migrateRun({ ...fixture, options }));
     const run = ports.runs.read('app-dynamic-01');
     const cwd = '/home/user/projects/app';
     const after = new Date('2026-12-10T23:00:00Z');
@@ -494,6 +493,5 @@ describe('scenarios', () => {
     const record = ports.runs.read('app-dynamic-01');
     expect(record.members).toEqual(migrateRun(fixture).members);
     expect(record.resumedAt).toBe(LATER.toISOString());
-    expect(record.options.profile).toMatchObject({ dir: expect.stringMatching(/\.claude$/) });
   });
 });

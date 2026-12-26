@@ -58,13 +58,22 @@ export function folderEnv(env: NodeJS.ProcessEnv, folder: RunProfile): NodeJS.Pr
 }
 
 /**
+ * The Claude Code folder of a record. rein writes it in every record, with the team's proxies and certificates: one
+ * without them was changed or is another rein's, and no account or network is guessed for it.
+ */
+function recordedFolder(run: TeamRun): RunProfile {
+  const { profile, network } = run.options;
+  if (profile === undefined || network === undefined) fail(`The record of team ${run.run} has no Claude Code folder or no proxies and certificates.`, (t) => t.connection.recordNoAccount(run.run));
+  return profile;
+}
+
+/**
  * The environment of a session's own process in tmux: its account is the folder the run records, never what the tmux
  * server holds (ADR 0012, section 10). Stops when the record has no folder or network, or the folder cannot be the
  * team's.
  */
 export function sessionEnv(run: TeamRun, env: NodeJS.ProcessEnv): { folder: RunProfile; env: NodeJS.ProcessEnv } {
-  const folder = run.options.profile;
-  if (folder === undefined) throw new LocalizedError(`Team ${run.run} has no recorded Claude Code folder.`, (t) => t.connection.sessionNoFolder(run.run));
+  const folder = recordedFolder(run);
   const own = folderEnv(env, folder);
   // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.
   const seen = teamFolder(own);
@@ -73,8 +82,6 @@ export function sessionEnv(run: TeamRun, env: NodeJS.ProcessEnv): { folder: RunP
   }
   // Read again here: the folder can change between the command and the start. `claude auth status` is not asked again.
   checkFolder(folder, undefined);
-  // Nothing of this environment or of tmux's: the proxies and certificates are the folder's and the record's.
-  if (run.options.network === undefined) throw new LocalizedError(`Team ${run.run} has no recorded proxies and certificates.`, (t) => t.connection.needsNetwork(run.run));
   return { folder, env: own };
 }
 
@@ -246,10 +253,7 @@ export interface TeamStart {
 
 /** Thrown in a dry run where the check would ask. */
 export class WouldAsk extends Error {
-  constructor(
-    readonly names: string[],
-    readonly folder: boolean,
-  ) {
+  constructor(readonly names: string[]) {
     super('rein would ask');
   }
 }
@@ -263,30 +267,14 @@ function failExported(reason: 'declined' | 'nobody' | 'inside', message: string,
   return fail(message, (x) => `${x.connection.exportedStop(reason, names)} ${x.connection.exportedWays(names, folderLabel(folder))}`);
 }
 
-/** Where a team's command runs from. */
-interface Terminal {
-  /** The Claude Code folder of this terminal. */
-  folder: RunProfile;
-  inside: boolean;
-}
-
-/** Refuses a record this command cannot go on with from this terminal. */
-function refuseRecord(ports: TeamPorts, start: TeamStart, { folder, inside }: Terminal): void {
-  const recorded = start.run?.options.profile;
-  if (start.kind !== 'new' && recorded === undefined && (start.kind !== 'resume' || inside || (!ports.ask && !start.dry))) {
-    const id = start.run!.run;
-    fail(`Team ${id} has no recorded Claude Code folder.`, (x) => x.connection.needsResume(id));
-  }
-  if (recorded !== undefined && recorded.dir !== folder.dir) {
-    const [a, b] = [folderLabel(recorded), folderLabel(folder)];
-    const leadOf = start.leadRuns?.() ? start.run!.run : undefined;
-    fail(`This team runs in ${a}, and this terminal uses ${b}.`, (x) => x.connection.folderOther(a, b, leadOf));
-  }
-  // A record from before `options.network` is read by no command but `resume` in a terminal, which writes it (ADR 0012, section 10).
-  if (start.kind !== 'new' && start.run && start.run.options.network === undefined && (start.kind !== 'resume' || inside)) {
-    const id = start.run.run;
-    fail(`Team ${id} has no recorded proxies and certificates.`, (x) => x.connection.needsNetwork(id));
-  }
+/** Refuses a record this command cannot go on with from this terminal, whose Claude Code folder is `terminal`. */
+function refuseRecord(start: TeamStart, terminal: RunProfile): void {
+  if (start.kind === 'new' || !start.run) return;
+  const recorded = recordedFolder(start.run);
+  if (recorded.dir === terminal.dir) return;
+  const [a, b] = [folderLabel(recorded), folderLabel(terminal)];
+  const leadOf = start.leadRuns?.() ? start.run.run : undefined;
+  fail(`This team runs in ${a}, and this terminal uses ${b}.`, (x) => x.connection.folderOther(a, b, leadOf));
 }
 
 /** What the terminal gives the team, for a new team and a `resume` outside a session; a proxy with a password is never kept. */
@@ -307,31 +295,16 @@ function asksAboutExported(start: TeamStart, { names, holds, inside }: { names: 
   return names.length > 0 && !holds && !(start.kind === 'resume' && inside);
 }
 
-/** A run with no recorded folder takes this terminal's after a "yes". */
-function confirmFolder(ports: TeamPorts, start: TeamStart, folder: RunProfile, what: string, exported: string[]): void {
+/** The question about what the terminal exports, asked at most once, and the "yes" kept for the project. */
+function askAccount(ports: TeamPorts, start: TeamStart, { folder, account, names, holds, inside }: { folder: RunProfile; account: FolderAccount; names: string[]; holds: boolean; inside: boolean }): void {
+  if (!asksAboutExported(start, { names, holds, inside })) return;
+  if (start.dry) throw new WouldAsk(names);
+  if (!ports.ask) failExported('nobody', `This terminal exports ${names.join(', ')}.`, names, folder);
   const t = textsFor(start.lang).connection;
-  if (!ports.ask!(t.folderQuestion(start.run!.run, folderLabel(folder), what, exported), t.answerHint, t.yesAnswers)) fail('Stopped, as you answered no.', (x) => x.connection.folderDeclined);
-}
-
-/** The questions of a team's command, asked at most once, and the folder written in the record after a "yes". */
-function askAccount(ports: TeamPorts, start: TeamStart, { folder, account, names, holds, inside }: { folder: RunProfile; account: FolderAccount; names: string[]; holds: boolean; inside: boolean }): TeamRun | undefined {
-  const t = textsFor(start.lang).connection;
-  const askExported = asksAboutExported(start, { names, holds, inside });
-  const askFolder = start.run?.options.profile === undefined && start.kind === 'resume';
-  if (start.dry && (askExported || askFolder)) throw new WouldAsk(askExported ? names : [], askFolder);
-  if (askExported && !ports.ask) failExported('nobody', `This terminal exports ${names.join(', ')}.`, names, folder);
-
-  const what = t.account(account.host, account.source);
-  // One question when the terminal also exports something: the "yes" is the answer about both.
-  if (askFolder) confirmFolder(ports, start, folder, what, askExported ? names : []);
-  else if (askExported && !ports.ask!(t.exportedQuestion(folderLabel(folder), what, names), t.answerHint, t.yesAnswers)) {
+  if (!ports.ask(t.exportedQuestion(folderLabel(folder), t.account(account.host, account.source), names), t.answerHint, t.yesAnswers)) {
     failExported('declined', 'Stopped, as you answered no.', names, folder);
   }
-  if (askExported) acceptAccount(start.cwd, answerOf(folder, account, names), ports.env);
-  if (!askFolder || !start.run) return start.run;
-  return ports.runs.update(start.run.run, (latest) => {
-    latest.options.profile = folder;
-  }).run;
+  acceptAccount(start.cwd, answerOf(folder, account, names), ports.env);
 }
 
 /**
@@ -340,12 +313,11 @@ function askAccount(ports: TeamPorts, start: TeamStart, { folder, account, names
  */
 function changedNetwork(ports: TeamPorts, run: TeamRun, now: Record<string, string>, lang: string): { run: TeamRun; network?: Record<string, string> } {
   const t = textsFor(lang).connection;
-  const before = run.options.network;
-  if (before !== undefined) {
-    const part = (network: Record<string, string>, proxies: boolean): string => JSON.stringify(Object.entries(network).filter(([name]) => PROXY_ENV.includes(name) === proxies));
-    for (const [kind, proxies] of [['proxy', true], ['certificates', false]] as const) {
-      if (part(before, proxies) !== part(now, proxies)) ports.out.warn(`rein: ${t.networkChanged(kind, networkSummary(before, proxies, t), networkSummary(now, proxies, t))}`);
-    }
+  // `refuseRecord` stopped a record without one.
+  const before = run.options.network!;
+  const part = (network: Record<string, string>, proxies: boolean): string => JSON.stringify(Object.entries(network).filter(([name]) => PROXY_ENV.includes(name) === proxies));
+  for (const [kind, proxies] of [['proxy', true], ['certificates', false]] as const) {
+    if (part(before, proxies) !== part(now, proxies)) ports.out.warn(`rein: ${t.networkChanged(kind, networkSummary(before, proxies, t), networkSummary(now, proxies, t))}`);
   }
   if (JSON.stringify(before) === JSON.stringify(now)) return { run };
   return { run: { ...run, options: { ...run.options, network: now } }, network: now };
@@ -353,14 +325,14 @@ function changedNetwork(ports: TeamPorts, run: TeamRun, now: Record<string, stri
 
 /**
  * Everything a team's command checks before a session starts or anything changes. Returns the folder and the run
- * (the same one, or with the folder recorded after a "yes"). Throws `LocalizedError` where rein must not go on.
+ * (the same one, or with the new network of a `resume`). Throws `LocalizedError` where rein must not go on.
  */
 export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: RunProfile; account: FolderAccount; run?: TeamRun; /** The new network of a `resume`, in `run` but not yet in the record. */ network?: Record<string, string> } {
   const t = textsFor(start.lang).connection;
   const env = ports.env;
   const terminal = teamFolder(env);
   const inside = insideSession(env);
-  refuseRecord(ports, start, { folder: terminal, inside });
+  refuseRecord(start, terminal);
   const folder = start.run?.options.profile ?? terminal;
   const account = checkFolder(folder, (dir) => ports.signedIn(dir));
   const { names, models } = start.kind === 'other' ? { names: [], models: [] } : exportedAccount(env, folder);
@@ -370,7 +342,8 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: 
   const fromTerminal = takenNetwork(ports, start, folder, inside);
   if (names.length && start.kind === 'new' && inside) failExported('inside', `A new team started inside a session does not go on with ${names.join(', ')}.`, names, folder);
   if (holds && !start.dry) ports.out.warn(`rein: ${t.accountKept(folderLabel(folder), t.account(account.host, account.source), names)}`);
-  const run = askAccount(ports, start, { folder, account, names, holds, inside });
+  askAccount(ports, start, { folder, account, names, holds, inside });
+  const { run } = start;
   if (start.kind !== 'resume' || !fromTerminal || !run || start.dry) return { folder, account, run, network: undefined };
   return { folder, account, network: undefined, ...changedNetwork(ports, run, fromTerminal.network, start.lang) };
 }
@@ -382,7 +355,7 @@ export function describeTeamAccount(ports: TeamPorts, start: Omit<TeamStart, 'dr
     checkTeamAccount(ports, { ...start, dry: true });
     return undefined;
   } catch (err) {
-    if (err instanceof WouldAsk) return err.names.length ? texts.connection.willAskExported(err.names) : texts.connection.willAskFolder(start.run?.run ?? '');
+    if (err instanceof WouldAsk) return texts.connection.willAskExported(err.names);
     if (err instanceof LocalizedError) return texts.connection.willStop(err.localized(texts));
     throw err;
   }
