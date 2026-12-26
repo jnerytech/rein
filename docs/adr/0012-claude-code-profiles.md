@@ -308,6 +308,8 @@ who answers there. rein never accepts the bypass warning for the user.
 | `permissions.disableBypassPermissionsMode: "disable"` in the user's or the project's file | starts in another mode, with no warning |
 | `false`, the text `"true"`, or a file that is not JSON | warns |
 
+A new team is asked both, the trust and this, before anything is saved, named, installed or asked for it (`requireNoQuestionsYet`), so a refused start leaves nothing behind; the check at the start stays the one that counts.
+
 rein refuses only when it read every place and none has the yes. With a policy it does not read (one fetched for the account, a Mac's or Windows'), or a file it cannot read, it warns and starts, so nobody who works today is stopped.
 
 ### 6. The key: rein receives it once and writes it in one place
