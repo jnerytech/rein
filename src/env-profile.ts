@@ -229,6 +229,8 @@ function hasGitDir(root: string): boolean {
   }
 }
 
+const gitAnswer = (status: number | null | undefined): string => (status === null ? 'git did not answer' : `git exited with ${status}`);
+
 /**
  * The git checks of item 3 of ADR 0018 for `name`, a file of `opts.root`: `refuse` is why git's answer means the file must not
  * be used (it is tracked, or git cannot tell); a file that git does not ignore, or outside git, gives a warning. Fails closed.
@@ -241,15 +243,15 @@ export function gitChecks(opts: Pick<EnvProfileOptions, 'root' | 'env'>, name: s
   // Exit 1 is the only answer that says "not tracked"; anything else (128, no git, a time limit) is "cannot tell".
   const tracked = ask('ls-files', '--error-unmatch', '--', name);
   if (tracked.status === 0) return refuse('tracked', name);
-  if (tracked.status !== 1) return refuse('git-unknown', tracked.status === null ? 'git did not answer' : `git exited with ${tracked.status}`);
+  if (tracked.status !== 1) return refuse('git-unknown', gitAnswer(tracked.status));
   // A file taken out of the index and not yet committed still goes to whoever clones.
   const head = ask('rev-parse', '--verify', '--quiet', 'HEAD');
   if (head.status === 0) {
     const inHead = ask('ls-tree', '--name-only', 'HEAD', '--', name);
-    if (inHead.status !== 0) return refuse('git-unknown', inHead.status === null ? 'git did not answer' : `git exited with ${inHead.status}`);
+    if (inHead.status !== 0) return refuse('git-unknown', gitAnswer(inHead.status));
     if (inHead.out.trim()) return refuse('tracked', name);
   } else if (head.status !== 1) {
-    return refuse('git-unknown', head.status === null ? 'git did not answer' : `git exited with ${head.status}`);
+    return refuse('git-unknown', gitAnswer(head.status));
   }
   if (ask('check-ignore', '--quiet', '--', name).status !== 0) warnings.push({ code: 'not-ignored', file, detail: `/${name}` });
   return { warnings };
@@ -280,90 +282,107 @@ interface FileValues {
   names: Map<Suffix, string>;
 }
 
-/**
- * Reads the user's file, then the project's `.env` and `.env.local`, and works out the profiles. A later file wins
- * for a whole profile: it comes from the last file that sets its address, key included. A project's file that sets
- * no name of the list is not looked at any further: no note, no warning, nothing kept.
- */
-export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
-  const result: EnvProfiles = { profiles: [], choice: {}, refused: [], skipped: [], errors: [], warnings: [], acceptances: [] };
-  const all: Array<{ file: string; name: string; source: 'user' | 'project' }> = [
-    { file: opts.userFile, name: 'profiles.env', source: 'user' },
-    { file: join(opts.root, '.env'), name: '.env', source: 'project' },
-    { file: join(opts.root, '.env.local'), name: '.env.local', source: 'project' },
-  ];
-  const sources = all.filter(({ source }) => source === 'user' || !opts.onlyUserFile);
-  // Per profile, the values of each file in reading order.
-  const byProfile = new Map<string, FileValues[]>();
-  const choices: Array<{ source: 'user' | 'project'; name: string; file: string; line: number }> = [];
+/** One of the files profiles are read from. */
+interface KeyFile {
+  file: string;
+  name: string;
+  source: 'user' | 'project';
+}
 
-  for (const { file, name, source } of sources) {
-    const read = readDotenvFile(file);
-    if ('unreadable' in read) {
-      if (read.unreadable !== 'missing') result.skipped.push({ file, why: read.unreadable });
-      continue;
+/** A `REIN_PROFILE` line. */
+interface Choice {
+  source: 'user' | 'project';
+  name: string;
+  file: string;
+  line: number;
+}
+
+/** Whether what `from` sets is believed (item 3 of ADR 0018). Why it is not, and the warnings, go to `result`. */
+function believed(opts: EnvProfileOptions, { file, name, source }: KeyFile, stat: { uid: number; mode: number }, hasKey: boolean, result: EnvProfiles): boolean {
+  if (source === 'project') {
+    const checked = checkProjectFile(opts, name, file, hasKey, stat);
+    if (checked.refuse) {
+      result.refused.push(checked.refuse);
+      return false;
     }
-    const parsed = parseDotenv(read.text);
-    const located: Located[] = parsed.entries.map((entry) => ({ file, entry, parsed: parseKeyName(entry.name) }));
-    const ofList = located.filter((l) => l.parsed.kind !== 'unknown');
-    // A broken line of rein's counts too: a file whose only REIN_ line does not parse must not vanish without a word.
-    if (source === 'project' && ofList.length === 0 && !parsed.errors.some((e) => e.rein)) continue;
-    const hasKey = ofList.some((l) => l.parsed.kind === 'key' && l.parsed.suffix === 'GATEWAY_KEY' && l.entry.value !== '');
-    if (source === 'project') {
-      const checked = checkProjectFile(opts, name, file, hasKey, read);
-      if (checked.refuse) {
-        result.refused.push(checked.refuse);
-        continue;
-      }
-      result.warnings.push(...checked.warnings);
+    result.warnings.push(...checked.warnings);
+    return true;
+  }
+  // The user's file gives its address without a question, so it must be where only the user writes.
+  const problem = statProblem(stat) ?? (unprotectedPlace(file) ? 'user-outside-home' : undefined);
+  if (problem) {
+    result.refused.push({ code: problem, file, ...(problem === 'others-write' ? { detail: `chmod go-w ${shWord(file)}` } : {}) });
+    return false;
+  }
+  if (checksModes() && hasKey && stat.mode & 0o044) result.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
+  return true;
+}
+
+/** The lines of one file that is read and believed; none when the file is not looked at. */
+function readKeyFile(opts: EnvProfileOptions, from: KeyFile, result: EnvProfiles): Located[] {
+  const { file, source } = from;
+  const read = readDotenvFile(file);
+  if ('unreadable' in read) {
+    if (read.unreadable !== 'missing') result.skipped.push({ file, why: read.unreadable });
+    return [];
+  }
+  const parsed = parseDotenv(read.text);
+  const located: Located[] = parsed.entries.map((entry) => ({ file, entry, parsed: parseKeyName(entry.name) }));
+  const ofList = located.filter((l) => l.parsed.kind !== 'unknown');
+  // A broken line of rein's counts too: a file whose only REIN_ line does not parse must not vanish without a word.
+  if (source === 'project' && ofList.length === 0 && !parsed.errors.some((e) => e.rein)) return [];
+  const hasKey = ofList.some((l) => l.parsed.kind === 'key' && l.parsed.suffix === 'GATEWAY_KEY' && l.entry.value !== '');
+  if (!believed(opts, from, read, hasKey, result)) return [];
+  for (const e of parsed.errors) if (e.rein) result.errors.push({ code: 'syntax', file, line: e.line, detail: e.problem });
+  return located;
+}
+
+/** Sorts the lines of one file: what each profile gets from it, the profiles it picks, and what is wrong. */
+function sortLines({ file, source }: KeyFile, located: readonly Located[], result: EnvProfiles, choices: Choice[]): Map<string, FileValues> {
+  const perProfile = new Map<string, FileValues>();
+  for (const { entry, parsed: key } of located) {
+    if (key.kind === 'unknown') {
+      if (entry.name.startsWith('REIN_')) result.warnings.push({ code: 'unknown-name', file, line: entry.line, name: entry.name });
+    } else if (key.kind === 'bad-profile-name') {
+      result.errors.push({ code: 'bad-profile-name', file, line: entry.line, name: entry.name });
+    } else if (key.kind === 'choice') {
+      addChoiceLine(entry, { file, source }, result, choices);
+    } else if (key.suffix === 'CONFIG_DIR' && source !== 'user') {
+      result.warnings.push({ code: 'config-dir-ignored', file, line: entry.line, name: entry.name });
     } else {
-      // The user's file gives its address without a question, so it must be where only the user writes.
-      const problem = statProblem(read) ?? (unprotectedPlace(file) ? 'user-outside-home' : undefined);
-      if (problem) {
-        result.refused.push({ code: problem, file, ...(problem === 'others-write' ? { detail: `chmod go-w ${shWord(file)}` } : {}) });
-        continue;
+      let values = perProfile.get(key.profile);
+      if (!values) {
+        values = { file, source, suffixes: new Map(), names: new Map() };
+        perProfile.set(key.profile, values);
       }
-      if (checksModes() && hasKey && read.mode & 0o044) result.warnings.push({ code: 'chmod', file, detail: `chmod 600 ${shWord(file)}` });
+      values.suffixes.set(key.suffix, { value: entry.value, line: entry.line }); // A name set twice: the last counts.
+      values.names.set(key.suffix, entry.name);
     }
-    for (const e of parsed.errors) if (e.rein) result.errors.push({ code: 'syntax', file, line: e.line, detail: e.problem });
-    const mine: FileValues = { file, source, suffixes: new Map(), names: new Map() };
-    const perProfile = new Map<string, FileValues>();
-    for (const { entry, parsed: key } of located) {
-      if (key.kind === 'unknown') {
-        if (entry.name.startsWith('REIN_')) result.warnings.push({ code: 'unknown-name', file, line: entry.line, name: entry.name });
-      } else if (key.kind === 'bad-profile-name') {
-        result.errors.push({ code: 'bad-profile-name', file, line: entry.line, name: entry.name });
-      } else if (key.kind === 'choice') {
-        if (entry.value === '') continue;
-        if (!isProfileName(entry.value) && entry.value !== ENV_PROFILE) result.errors.push({ code: 'bad-profile-name', file, line: entry.line, name: entry.name });
-        else choices.push({ source, name: entry.value, file, line: entry.line });
-      } else if (key.suffix === 'CONFIG_DIR' && source !== 'user') {
-        result.warnings.push({ code: 'config-dir-ignored', file, line: entry.line, name: entry.name });
-      } else {
-        let values = perProfile.get(key.profile);
-        if (!values) {
-          values = { ...mine, suffixes: new Map(), names: new Map() };
-          perProfile.set(key.profile, values);
-        }
-        values.suffixes.set(key.suffix, { value: entry.value, line: entry.line }); // A name set twice: the last counts.
-        values.names.set(key.suffix, entry.name);
-      }
-    }
-    for (const [profile, values] of perProfile) byProfile.set(profile, [...(byProfile.get(profile) ?? []), values]);
   }
+  return perProfile;
+}
 
-  for (const [name, files] of byProfile) {
-    // The last file that sets the address gives the whole profile; without one, the last file that says anything.
-    let winner = files.at(-1)!;
-    for (const f of files) if (f.suffixes.get('GATEWAY_URL')?.value) winner = f;
-    for (const f of files) {
-      if (f === winner) continue;
-      for (const [suffix, { line }] of f.suffixes) result.warnings.push({ code: 'shadowed', file: f.file, line, name: f.names.get(suffix)!, profile: name });
-    }
-    result.profiles.push(profileOf(name, winner));
+/** A `REIN_PROFILE` line: an empty one picks nothing. */
+function addChoiceLine(entry: DotenvEntry, { file, source }: Pick<KeyFile, 'file' | 'source'>, result: EnvProfiles, choices: Choice[]): void {
+  if (entry.value === '') return;
+  if (!isProfileName(entry.value) && entry.value !== ENV_PROFILE) result.errors.push({ code: 'bad-profile-name', file, line: entry.line, name: entry.name });
+  else choices.push({ source, name: entry.value, file, line: entry.line });
+}
+
+/** The profile as its winning file gives it; what the other files set for it is said to be shadowed. */
+function mergedProfile(name: string, files: readonly FileValues[], result: EnvProfiles): Profile {
+  // The last file that sets the address gives the whole profile; without one, the last file that says anything.
+  let winner = files.at(-1)!;
+  for (const f of files) if (f.suffixes.get('GATEWAY_URL')?.value) winner = f;
+  for (const f of files) {
+    if (f === winner) continue;
+    for (const [suffix, { line }] of f.suffixes) result.warnings.push({ code: 'shadowed', file: f.file, line, name: f.names.get(suffix)!, profile: name });
   }
-  result.profiles.sort((a, b) => a.name.localeCompare(b.name));
+  return profileOf(name, winner);
+}
 
+/** The profile each source picks, and the addresses the user is to accept before a session sends anything there. */
+function addChoices(result: EnvProfiles, choices: readonly Choice[]): void {
   const last = (source: 'user' | 'project') => choices.findLast((c) => c.source === source);
   const project = last('project');
   const user = last('user');
@@ -376,7 +395,42 @@ export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
   // A project's file that picks a profile of the user's file can send this project's code to another of the user's accounts.
   const picked = project && result.profiles.find((p) => p.name === project.name);
   if (project && picked?.source === 'user' && picked.origin) result.acceptances.push({ profile: picked.name, origin: picked.origin, file: project.file, via: 'choice' });
+}
+
+/**
+ * Reads the user's file, then the project's `.env` and `.env.local`, and works out the profiles. A later file wins
+ * for a whole profile: it comes from the last file that sets its address, key included. A project's file that sets
+ * no name of the list is not looked at any further: no note, no warning, nothing kept.
+ */
+export function readEnvProfiles(opts: EnvProfileOptions): EnvProfiles {
+  const result: EnvProfiles = { profiles: [], choice: {}, refused: [], skipped: [], errors: [], warnings: [], acceptances: [] };
+  const all: KeyFile[] = [
+    { file: opts.userFile, name: 'profiles.env', source: 'user' },
+    { file: join(opts.root, '.env'), name: '.env', source: 'project' },
+    { file: join(opts.root, '.env.local'), name: '.env.local', source: 'project' },
+  ];
+  // Per profile, the values of each file in reading order.
+  const byProfile = new Map<string, FileValues[]>();
+  const choices: Choice[] = [];
+  for (const from of all.filter(({ source }) => source === 'user' || !opts.onlyUserFile)) {
+    const perProfile = sortLines(from, readKeyFile(opts, from, result), result, choices);
+    for (const [profile, values] of perProfile) byProfile.set(profile, [...(byProfile.get(profile) ?? []), values]);
+  }
+  for (const [name, files] of byProfile) result.profiles.push(mergedProfile(name, files, result));
+  result.profiles.sort((a, b) => a.name.localeCompare(b.name));
+  addChoices(result, choices);
   return result;
+}
+
+function setModels(profile: Profile, value: (suffix: Suffix) => string | undefined, problem: (code: NoteCode, suffix: Suffix) => void): void {
+  for (const family of FAMILIES) {
+    const model = value(`MODEL_${family.toUpperCase()}` as Suffix);
+    if (model) profile.models[family] = model;
+  }
+  const def = value('MODEL_DEFAULT');
+  if (!def) return;
+  if (profile.models[def as Family]) profile.defaultFamily = def as Family;
+  else problem('default-without-model', 'MODEL_DEFAULT');
 }
 
 function profileOf(name: string, values: FileValues): Profile {
@@ -405,15 +459,7 @@ function profileOf(name: string, values: FileValues): Profile {
   const key = value('GATEWAY_KEY');
   profile.hasKey = key !== undefined;
   if (url && !values.suffixes.get('GATEWAY_KEY')?.value) problem('no-key', 'GATEWAY_KEY');
-  for (const family of FAMILIES) {
-    const model = value(`MODEL_${family.toUpperCase()}` as Suffix);
-    if (model) profile.models[family] = model;
-  }
-  const def = value('MODEL_DEFAULT');
-  if (def) {
-    if (profile.models[def as Family]) profile.defaultFamily = def as Family;
-    else problem('default-without-model', 'MODEL_DEFAULT');
-  }
+  setModels(profile, value, problem);
   const search = value('TOOL_SEARCH');
   if (search) profile.toolSearch = search as 'on' | 'off';
   if (value('KEY_MODE') === 'token') profile.keyMode = 'token';
