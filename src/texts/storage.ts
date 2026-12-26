@@ -1,5 +1,8 @@
 /** The project's settings and where rein keeps its files, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 
+/** `text` in brackets after a space, or nothing when there is none. */
+const inBrackets = (text: string): string => (text ? ` (${text})` : '');
+
 export const storageEn = {
   /** The project settings screen, and the words of the two states it shows. */
   settings: {
@@ -101,7 +104,7 @@ export const storageEn = {
     deletedIgnore: (path: string): string => `rein: deleted ${path}: git tracks .rein/ now.`,
     tracksNow: 'rein: git tracks .rein/ on this machine now.',
     deletedStillIgnored: (path: string, rule: string): string =>
-      `rein: deleted ${path}, but git still ignores .rein/ by another rule${rule ? ` (${rule})` : ''}; rein does not edit it.`,
+      `rein: deleted ${path}, but git still ignores .rein/ by another rule${inBrackets(rule)}; rein does not edit it.`,
     stillOutside: 'rein: some context and ADRs are still outside the repository: rein project store repo moves them into .rein/.',
     memoryMoves: "rein: the memory's files in this repository follow the earlier choice: rein memory install puts them where they belong now.",
     adrStillOutside: 'rein: some ADRs are still outside the repository: rein project store repo moves them into .rein/.',
@@ -119,9 +122,9 @@ export const storageEn = {
     archivedBoard: (run: string, path: string): string => `Archived the board of ${run} in ${path}.`,
     onlyHere: 'rein: git ignores .rein/, so only this machine has the file: rein project store --no-gitignore tracks .rein/.',
     ignoredByOther: (rule: string): string =>
-      `rein: git ignores .rein/ by a rule that is not rein's${rule ? ` (${rule})` : ''}; rein does not edit it, so there is nothing to turn on or off here.`,
+      `rein: git ignores .rein/ by a rule that is not rein's${inBrackets(rule)}; rein does not edit it, so there is nothing to turn on or off here.`,
     ignoredOnlyHere: (rule: string): string =>
-      `rein: git ignores .rein/ by a rule that is only on this machine${rule ? ` (${rule})` : ''}, so another clone of this repository would track it.`,
+      `rein: git ignores .rein/ by a rule that is only on this machine${inBrackets(rule)}, so another clone of this repository would track it.`,
     unfitFacts: 'rein: these facts hold a key or something personal, so look at them before you commit:',
     stillTracked: 'rein: these files in .rein/ are tracked still, so git shows their changes:',
     untrack: 'rein: run `git rm -r --cached .rein` and commit, to stop tracking them. rein does not run it for you.',
@@ -242,11 +245,11 @@ export const storagePt: typeof storageEn = {
     archivedBoard: (run, path) => `Board de ${run} arquivado em ${path}.`,
     onlyHere: 'rein: o git ignora o .rein/, então só esta máquina tem o arquivo: rein project store --no-gitignore passa a versionar o .rein/.',
     deletedStillIgnored: (path: string, rule: string): string =>
-      `rein: apaguei ${path}, mas o git ainda ignora o .rein/ por outra regra${rule ? ` (${rule})` : ''}; o rein não mexe nela.`,
+      `rein: apaguei ${path}, mas o git ainda ignora o .rein/ por outra regra${inBrackets(rule)}; o rein não mexe nela.`,
     ignoredByOther: (rule: string): string =>
-      `rein: o git ignora o .rein/ por uma regra que não é do rein${rule ? ` (${rule})` : ''}; o rein não mexe nela, então não há o que ligar ou desligar aqui.`,
+      `rein: o git ignora o .rein/ por uma regra que não é do rein${inBrackets(rule)}; o rein não mexe nela, então não há o que ligar ou desligar aqui.`,
     ignoredOnlyHere: (rule: string): string =>
-      `rein: o git ignora o .rein/ por uma regra que existe só nesta máquina${rule ? ` (${rule})` : ''}, então outro clone deste repositório o rastrearia.`,
+      `rein: o git ignora o .rein/ por uma regra que existe só nesta máquina${inBrackets(rule)}, então outro clone deste repositório o rastrearia.`,
     unfitFacts: 'rein: estes fatos têm uma chave ou um dado pessoal; olhe cada um antes de fazer commit:',
     stillTracked: 'rein: estes arquivos do .rein/ ainda são rastreados, então o git mostra as mudanças deles:',
     untrack: 'rein: rode `git rm -r --cached .rein` e faça commit para parar de rastreá-los. O rein não roda isso por você.',

@@ -122,7 +122,10 @@ export const teamEn = {
   resume: {
     leadDown: 'lead not running',
     profileOne: (name: string): string => `profile ${name}`,
-    profileMany: (names: string, more: number): string => `profiles ${names}${more > 0 ? ` +${more}` : ''}`,
+    profileMany: (names: string, more: number): string => {
+      const rest = more > 0 ? ` +${more}` : '';
+      return `profiles ${names}${rest}`;
+    },
     membersDown: (down: number, total: number): string => `${down}/${total} member${total === 1 ? '' : 's'} down`,
   },
   team: {
@@ -355,7 +358,10 @@ export const teamPt: typeof teamEn = {
   resume: {
     leadDown: 'líder parada',
     profileOne: (name) => `perfil ${name}`,
-    profileMany: (names, more) => `perfis ${names}${more > 0 ? ` +${more}` : ''}`,
+    profileMany: (names, more) => {
+      const rest = more > 0 ? ` +${more}` : '';
+      return `perfis ${names}${rest}`;
+    },
     membersDown: (down, total) => `${down}/${total} ${total === 1 ? 'membro parado' : 'membros parados'}`,
   },
   team: {

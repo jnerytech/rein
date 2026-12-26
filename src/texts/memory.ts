@@ -56,8 +56,10 @@ export const memoryEn = {
 
 export const memoryPt: typeof memoryEn = {
   memory: {
-    native: (count: number, folder: string) =>
-      `A memória do Claude Code fica desligada nas sessões do rein. ${count === 1 ? 'A nota' : `As ${count} notas`} em ${folder} não ${count === 1 ? 'é mais lida' : 'são mais lidas'}, e as regras e permissões ${count === 1 ? 'dela' : 'delas'} não valem mais aqui.`,
+    native: (count: number, folder: string) => {
+      const notes = count === 1 ? 'A nota' : `As ${count} notas`;
+      return `A memória do Claude Code fica desligada nas sessões do rein. ${notes} em ${folder} não ${count === 1 ? 'é mais lida' : 'são mais lidas'}, e as regras e permissões ${count === 1 ? 'dela' : 'delas'} não valem mais aqui.`;
+    },
     waiting: (count: number) => `${count} ${count === 1 ? 'preferência espera' : 'preferências esperam'} o seu sim: rode \`rein memory\` num terminal.`,
     question: ({ name, rule, author, source }: { name: string; rule: string; author: string; source: string }, replaced?: string) =>
       [

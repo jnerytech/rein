@@ -57,8 +57,10 @@ export const menuEn = {
   /** What `rein team edit` and `rein team set` say, about a team that already exists (ADR 0010). */
   change: {
     nothing: (usage: string): string => `Nothing to change. Usage: ${usage}`,
-    saved: (team: string, file: string, tier: string, worktrees: boolean, max?: number): string =>
-      `Saved team ${team} to ${file}: tier ${tier}, worktrees ${worktrees ? 'on' : 'off'}${max === undefined ? '' : `, member limit ${max}`}.`,
+    saved: (team: string, file: string, tier: string, worktrees: boolean, max?: number): string => {
+      const members = max === undefined ? '' : `, member limit ${max}`;
+      return `Saved team ${team} to ${file}: tier ${tier}, worktrees ${worktrees ? 'on' : 'off'}${members}.`;
+    },
     max: (run: string, max: number, was: number): string => `Team ${run}: member limit ${max} (was ${was}).`,
     maxBelow: (active: number, max: number): string =>
       `${active} members are active, more than the limit of ${max}: nobody is removed, and new members are refused until the team is under it.`,
@@ -126,7 +128,10 @@ export const menuEn = {
     storedOutside: "this project keeps rein's files outside the repository.",
     defaultOnDrive: (folder: string): string => `${folder} is on a Windows drive, where ignored files would not be copied.`,
     listed: (folder: string, separator: string): string => `${folder} has '${separator}' in it, which separates the folders in GIT_CEILING_DIRECTORIES, the limit that keeps a member's git inside its own folder.`,
-    discardLine: (path: string, branch: string): string => `  ${path} (${branch ? `on ${branch}` : 'on no branch'})`,
+    discardLine: (path: string, branch: string): string => {
+      const on = branch ? `on ${branch}` : 'on no branch';
+      return `  ${path} (${on})`;
+    },
     discardQuestion: (list: string): string =>
       `These worktrees are outside rein's own folders or not on their member's branch:\n${list}\nDelete them? Uncommitted files in them are lost.`,
     onWindowsDrive: 'is on a Windows drive, where Windows programs can read them',
@@ -223,8 +228,10 @@ export const menuPt: typeof menuEn = {
   },
   change: {
     nothing: (usage) => `Nada para mudar. Uso: ${usage}`,
-    saved: (team, file, tier, worktrees, max) =>
-      `Time ${team} salvo em ${file}: tier ${tier}, worktrees ${worktrees ? 'ligadas' : 'desligadas'}${max === undefined ? '' : `, limite de membros ${max}`}.`,
+    saved: (team, file, tier, worktrees, max) => {
+      const members = max === undefined ? '' : `, limite de membros ${max}`;
+      return `Time ${team} salvo em ${file}: tier ${tier}, worktrees ${worktrees ? 'ligadas' : 'desligadas'}${members}.`;
+    },
     max: (run, max, was) => `Equipe ${run}: limite de membros ${max} (era ${was}).`,
     maxBelow: (active, max) => `Há ${active} membros ativos, acima do limite de ${max}: ninguém é removido, e membros novos são recusados até a equipe ficar abaixo dele.`,
     notDynamic: (team) => `A equipe ${team} não é dinâmica, então não tem limite de membros: --max só vale em equipe dinâmica.`,
@@ -288,7 +295,10 @@ export const menuPt: typeof menuEn = {
     storedOutside: 'este projeto guarda os arquivos do rein fora do repositório.',
     defaultOnDrive: (folder) => `${folder} está num disco do Windows, onde os arquivos ignorados não seriam copiados.`,
     listed: (folder, separator) => `${folder} tem '${separator}', que separa as pastas em GIT_CEILING_DIRECTORIES, o limite que mantém o git de um membro dentro da própria pasta.`,
-    discardLine: (path, branch) => `  ${path} (${branch ? `na branch ${branch}` : 'sem branch'})`,
+    discardLine: (path, branch) => {
+      const on = branch ? `na branch ${branch}` : 'sem branch';
+      return `  ${path} (${on})`;
+    },
     discardQuestion: (list) =>
       `Estas worktrees estão fora das pastas do rein ou não estão na branch do membro:\n${list}\nApagar? Os arquivos sem commit nelas se perdem.`,
     onWindowsDrive: 'está num disco do Windows, onde programas do Windows conseguem ler os arquivos',

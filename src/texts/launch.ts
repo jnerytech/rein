@@ -29,8 +29,10 @@ export const launchEn = {
     uses: (name: string, path: string): string => `Will use ${name}: ${path}`,
     noTmux: 'Warning: tmux is in no folder of PATH that rein keeps, so the members of a team show as stopped.',
     unsafeFile: (file: string): string => `Warning: ${file} is in a project or can be changed by others: whoever writes there decides what the client runs.`,
-    pasteDesktop: (file?: string): string =>
-      `Paste it in Claude Desktop: Settings, Developer, Edit Config${file ? ` (${file})` : ''}. If the file has "mcpServers" already, add only the "rein" entry. Then quit the app completely and open it again.`,
+    pasteDesktop: (file?: string): string => {
+      const at = file ? ` (${file})` : '';
+      return `Paste it in Claude Desktop: Settings, Developer, Edit Config${at}. If the file has "mcpServers" already, add only the "rein" entry. Then quit the app completely and open it again.`;
+    },
     pasteCode: 'Run this line in your shell: it adds rein to Claude Code, in every folder.',
   },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
@@ -157,8 +159,10 @@ export const launchPt: typeof launchEn = {
     uses: (name: string, path: string): string => `O ${name} usado: ${path}`,
     noTmux: 'Aviso: o tmux não está em nenhuma pasta do PATH que o rein mantém, então os membros de uma equipe aparecem como parados.',
     unsafeFile: (file: string): string => `Aviso: ${file} fica em um projeto ou pode ser alterado por outros: quem escreve ali decide o que o programa executa.`,
-    pasteDesktop: (file?: string): string =>
-      `Cole no Claude Desktop: Settings, Developer, Edit Config${file ? ` (${file})` : ''}. Se o arquivo já tiver "mcpServers", acrescente só a entrada "rein". Depois feche o aplicativo por completo e abra de novo.`,
+    pasteDesktop: (file?: string): string => {
+      const at = file ? ` (${file})` : '';
+      return `Cole no Claude Desktop: Settings, Developer, Edit Config${at}. Se o arquivo já tiver "mcpServers", acrescente só a entrada "rein". Depois feche o aplicativo por completo e abra de novo.`;
+    },
     pasteCode: 'Rode esta linha no seu shell: ela adiciona o rein ao Claude Code, em todas as pastas.',
   },
   claudeBin: {

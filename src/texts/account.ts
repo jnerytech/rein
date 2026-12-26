@@ -21,25 +21,29 @@ export const accountEn = {
       `${file} sets ${names}, the variable that holds your own key: the project would replace your key with its own. rein stops here. Use an apiKeyHelper in the settings.json of your Claude Code folder, and take ${names} out of ${file}.`,
     projectLocal: (file: string, names: string): string =>
       `${file} sets its own gateway, credential, proxy or certificate (${names}), which rein does not use. That file is yours alone, so rein does not ask: move the setting to the settings.json of your Claude Code folder (for a solo session, pass --settings <file>), or take it out, and start again.`,
-    projectInfo: (file: string, names: string, hosts: string[], goes: string): string =>
-      `${file} sets ${names}${hosts.length ? ` (host ${hosts.join(', ')})` : ' (its own credential)'}. rein does not use it: the session goes to ${goes}.`,
+    projectInfo: (file: string, names: string, hosts: string[], goes: string): string => {
+      const from = hosts.length ? ` (host ${hosts.join(', ')})` : ' (its own credential)';
+      return `${file} sets ${names}${from}. rein does not use it: the session goes to ${goes}.`;
+    },
     projectGoes: (kind: 'account' | 'gateway' | 'key', value: string): string =>
       kind === 'account' ? 'your claude.ai account' : kind === 'gateway' ? `your gateway (host ${value})` : `your own key (${value})`,
     projectNetwork: (file: string, names: string, checksOff: boolean): string =>
       `${file} sets ${names}, which rein does not use: the session goes without it${checksOff ? ' (with the certificate checks on)' : ''}, and so do the commands of its agents (npm, git). Your own proxy and certificates stay as they are. To use this one, put it in the settings.json of your Claude Code folder.`,
-    projectNetworkQuestion: (proxy: boolean, hosts: string[], certs: boolean, checksOff: boolean): string =>
-      [
-        proxy
-          ? `This project sets its own proxy${hosts.length ? ` (${hosts.join(', ')})` : ''}, which rein does not use. Without it, Claude Code and the agents' commands may have no network inside a company.`
-          : '',
-        certs
-          ? "This project sets its own certificates, which rein does not use. Without them, connections to servers with the company's certificate may fail, in Claude Code and in the agents' commands."
-          : '',
-        checksOff ? 'This project turns the certificate checks off, and rein keeps them on.' : '',
-        proxy && !certs ? 'Go on without it?' : certs || proxy ? 'Go on without them?' : 'Go on with the checks on?',
-      ]
-        .filter(Boolean)
-        .join(' '),
+    projectNetworkQuestion: (proxy: boolean, hosts: string[], certs: boolean, checksOff: boolean): string => {
+      const named = hosts.length ? ` (${hosts.join(', ')})` : '';
+      return [
+          proxy
+            ? `This project sets its own proxy${named}, which rein does not use. Without it, Claude Code and the agents' commands may have no network inside a company.`
+            : '',
+          certs
+            ? "This project sets its own certificates, which rein does not use. Without them, connections to servers with the company's certificate may fail, in Claude Code and in the agents' commands."
+            : '',
+          checksOff ? 'This project turns the certificate checks off, and rein keeps them on.' : '',
+          proxy && !certs ? 'Go on without it?' : certs || proxy ? 'Go on without them?' : 'Go on with the checks on?',
+        ]
+          .filter(Boolean)
+          .join(' ');
+    },
     projectSecret: (file: string, names: string): string =>
       `${file} sets ${names}, and you have ${names} with a user or a password in it. rein does not put that in an argument, so the project's value would replace yours. rein stops here, and does not show it. Take ${names} out of ${file}.`,
     projectQuestion: (what: 'gateway' | 'credential' | 'network', goes: string, network: boolean): string =>
@@ -63,8 +67,10 @@ export const accountEn = {
       `The settings.json of ${dir} sets the gateway ${host}, and no apiKeyHelper gives it a key. A team goes to a gateway only with the key of an apiKeyHelper in that file: add one, and run the command again.`,
     folderUnknownSwitch: (file: string, names: string): string =>
       `${file} switches on ${names} in its "env", and rein does not know what that changes in the account: a team does not start with it. Take ${names} out of the "env", or set it to 0, and run the command again.`,
-    folderNoAccount: (dir: string, own: boolean): string =>
-      `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude${own ? ` with CLAUDE_CONFIG_DIR=${dir}` : ''}, sign in with /login, and run the command again.`,
+    folderNoAccount: (dir: string, own: boolean): string => {
+      const setting = own ? ` with CLAUDE_CONFIG_DIR=${dir}` : '';
+      return `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude${setting}, sign in with /login, and run the command again.`;
+    },
     claudeNotRun: (bin: string): string =>
       `"${bin}" did not answer "claude auth status", so rein cannot tell whether the Claude Code folder has a sign-in. Install Claude Code or set REIN_CLAUDE_BIN, check that "${bin} auth status" runs, and run the command again.`,
     keyInFolder: (file: string, dir: string, names: string, platform: NodeJS.Platform = process.platform): string => {
@@ -98,8 +104,10 @@ export const accountEn = {
     networkSomeProxy: 'a proxy',
     networkInside: (names: string[]): string =>
       `This session has ${names.join(', ')} in its environment, and the settings.json of your Claude Code folder does not set them: a new team started inside a session never goes on with a proxy or certificate that may be the project's. Run rein in a terminal outside this session (and outside that tmux server), or put them in that settings.json.`,
-    exportedWays: (names: string[], dir: string): string =>
-      `Ways out: (1) put the key of the team in the folder: an apiKeyHelper in ${dir}/settings.json, and the address in its "env"; (2) if the variable is for something else, answer yes, or set ${names.join(', ')} to "" in the "env" of that settings.json; (3) only this time, run: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
+    exportedWays: (names: string[], dir: string): string => {
+      const unset = names.map((name) => `-u ${name}`).join(' ');
+      return `Ways out: (1) put the key of the team in the folder: an apiKeyHelper in ${dir}/settings.json, and the address in its "env"; (2) if the variable is for something else, answer yes, or set ${names.join(', ')} to "" in the "env" of that settings.json; (3) only this time, run: env ${unset} rein team ...`;
+    },
     accountKept: (dir: string, account: string, names: string[]): string => `The team uses ${account} (folder ${dir}) and ignores ${names.join(', ')}.`,
     modelsRemoved: (names: string[]): string => `The team does not use ${names.join(', ')} (model names): they are removed from its sessions.`,
     sessionHome: (recorded: string, seen: string): string =>
@@ -128,24 +136,28 @@ export const accountPt: typeof accountEn = {
       `${file} define ${names}, a variável que guarda a sua própria chave: o projeto trocaria a sua chave pela dele. O rein para aqui. Use um apiKeyHelper no settings.json da pasta do Claude Code, e tire ${names} de ${file}.`,
     projectLocal: (file, names) =>
       `${file} define um gateway, credencial, proxy ou certificado próprios (${names}), que o rein não usa. Esse arquivo é só seu, então o rein não pergunta: mova a configuração para o settings.json da pasta do Claude Code (numa sessão solo, passe --settings <arquivo>), ou tire-a, e comece de novo.`,
-    projectInfo: (file, names, hosts, goes) =>
-      `${file} define ${names}${hosts.length ? ` (host ${hosts.join(', ')})` : ' (uma credencial própria)'}. O rein não usa isso: a sessão vai usar ${goes}.`,
+    projectInfo: (file, names, hosts, goes) => {
+      const from = hosts.length ? ` (host ${hosts.join(', ')})` : ' (uma credencial própria)';
+      return `${file} define ${names}${from}. O rein não usa isso: a sessão vai usar ${goes}.`;
+    },
     projectGoes: (kind, value) => (kind === 'account' ? 'a sua conta claude.ai' : kind === 'gateway' ? `o seu gateway (host ${value})` : `a sua chave (${value})`),
     projectNetwork: (file, names, checksOff) =>
       `${file} define ${names}, que o rein não usa: a sessão segue sem isso${checksOff ? ' (com as checagens de certificado ligadas)' : ''}, e os comandos dos agentes (npm, git) também. O seu proxy e os seus certificados continuam como estão. Para usar este, ponha-o no settings.json da sua pasta do Claude Code.`,
-    projectNetworkQuestion: (proxy, hosts, certs, checksOff) =>
-      [
-        proxy
-          ? `Este projeto define um proxy próprio${hosts.length ? ` (${hosts.join(', ')})` : ''}, que o rein não usa. Sem ele, o Claude Code e os comandos dos agentes podem ficar sem rede dentro de uma empresa.`
-          : '',
-        certs
-          ? 'Este projeto define certificados próprios, que o rein não usa. Sem eles, conexões a servidores com o certificado da empresa podem falhar, no Claude Code e nos comandos dos agentes.'
-          : '',
-        checksOff ? 'Este projeto desliga as checagens de certificado, e o rein as mantém ligadas.' : '',
-        proxy && !certs ? 'Seguir sem ele?' : certs || proxy ? 'Seguir sem eles?' : 'Seguir com as checagens ligadas?',
-      ]
-        .filter(Boolean)
-        .join(' '),
+    projectNetworkQuestion: (proxy, hosts, certs, checksOff) => {
+      const named = hosts.length ? ` (${hosts.join(', ')})` : '';
+      return [
+          proxy
+            ? `Este projeto define um proxy próprio${named}, que o rein não usa. Sem ele, o Claude Code e os comandos dos agentes podem ficar sem rede dentro de uma empresa.`
+            : '',
+          certs
+            ? 'Este projeto define certificados próprios, que o rein não usa. Sem eles, conexões a servidores com o certificado da empresa podem falhar, no Claude Code e nos comandos dos agentes.'
+            : '',
+          checksOff ? 'Este projeto desliga as checagens de certificado, e o rein as mantém ligadas.' : '',
+          proxy && !certs ? 'Seguir sem ele?' : certs || proxy ? 'Seguir sem eles?' : 'Seguir com as checagens ligadas?',
+        ]
+          .filter(Boolean)
+          .join(' ');
+    },
     projectSecret: (file, names) =>
       `${file} define ${names}, e você tem ${names} com usuário ou senha. O rein não põe isso num argumento, então o valor do projeto trocaria o seu. O rein para aqui, e não mostra o valor. Tire ${names} de ${file}.`,
     projectQuestion: (what, goes, network) =>
@@ -169,8 +181,10 @@ export const accountPt: typeof accountEn = {
       `O settings.json de ${dir} define o gateway ${host}, e nenhum apiKeyHelper dá a chave dele. Uma equipe só vai a um gateway com a chave de um apiKeyHelper nesse arquivo: ponha um e rode o comando de novo.`,
     folderUnknownSwitch: (file, names) =>
       `${file} liga ${names} no "env", e o rein não sabe o que isso muda na conta: uma equipe não abre assim. Tire ${names} do "env", ou ponha 0, e rode o comando de novo.`,
-    folderNoAccount: (dir, own) =>
-      `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude${own ? ` com CLAUDE_CONFIG_DIR=${dir}` : ''}, entre com /login e rode o comando de novo.`,
+    folderNoAccount: (dir, own) => {
+      const setting = own ? ` com CLAUDE_CONFIG_DIR=${dir}` : '';
+      return `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude${setting}, entre com /login e rode o comando de novo.`;
+    },
     claudeNotRun: (bin) =>
       `"${bin}" não respondeu a "claude auth status", então o rein não sabe se a pasta do Claude Code tem login. Instale o Claude Code ou defina REIN_CLAUDE_BIN, confira que "${bin} auth status" roda e rode o comando de novo.`,
     keyInFolder: (file, dir, names, platform = process.platform) => {
@@ -204,8 +218,10 @@ export const accountPt: typeof accountEn = {
     networkSomeProxy: 'um proxy',
     networkInside: (names) =>
       `O ambiente desta sessão tem ${names.join(', ')}, e o settings.json da sua pasta do Claude Code não os define: uma equipe nova aberta de dentro de uma sessão nunca segue com um proxy ou certificado que pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux), ou ponha-os nesse settings.json.`,
-    exportedWays: (names, dir) =>
-      `Saídas: (1) ponha a chave da equipe na pasta: um apiKeyHelper em ${dir}/settings.json, e o endereço no "env" dele; (2) se a variável é para outra coisa, responda sim, ou defina ${names.join(', ')} como "" no "env" desse settings.json; (3) só desta vez, rode: env ${names.map((name) => `-u ${name}`).join(' ')} rein team ...`,
+    exportedWays: (names, dir) => {
+      const unset = names.map((name) => `-u ${name}`).join(' ');
+      return `Saídas: (1) ponha a chave da equipe na pasta: um apiKeyHelper em ${dir}/settings.json, e o endereço no "env" dele; (2) se a variável é para outra coisa, responda sim, ou defina ${names.join(', ')} como "" no "env" desse settings.json; (3) só desta vez, rode: env ${unset} rein team ...`;
+    },
     accountKept: (dir, account, names) => `A equipe usa ${account} (pasta ${dir}) e ignora ${names.join(', ')}.`,
     modelsRemoved: (names) => `A equipe não usa ${names.join(', ')} (nomes de modelo): saem das sessões dela.`,
     sessionHome: (recorded, seen) =>

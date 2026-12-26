@@ -14,8 +14,14 @@ export const profilesEn = {
     terminalIgnored: (names: string[]): string => `${names.join(', ')} in this terminal is not a source of a profile and is ignored: profiles come from the files (.env.local, .env and your user file).`,
     flagsTogether: '--profile and --no-env cannot be used together.',
     unknown: (name: string, known: string[]): string => `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}.`,
-    problems: (name: string, lines: string[]): string => `Profile ${name} cannot be used:\n${lines.map((line) => `  ${line}`).join('\n')}`,
-    syntax: (lines: string[]): string => `A profile file has a broken line, so the session stops:\n${lines.map((line) => `  ${line}`).join('\n')}`,
+    problems: (name: string, lines: string[]): string => {
+      const listed = lines.map((line) => `  ${line}`).join('\n');
+      return `Profile ${name} cannot be used:\n${listed}`;
+    },
+    syntax: (lines: string[]): string => {
+      const listed = lines.map((line) => `  ${line}`).join('\n');
+      return `A profile file has a broken line, so the session stops:\n${listed}`;
+    },
     ownGateway: (name: string, yours: string, theirs: string): string =>
       `Your own settings send sessions to ${yours}, and profile ${name} goes to ${theirs}. rein does not choose between two gateways: take one out, or start with --no-env.`,
     ownToken: (name: string, file: string): string =>
@@ -96,17 +102,20 @@ export const profilesEn = {
     keyEmpty: 'The key cannot be empty.',
     qExclude: 'git does not ignore .env.local. Add /.env.local to .git/info/exclude (only on this machine)?',
     excludeRefused: 'rein did not touch .git/info/exclude: it or its folder is a symbolic link.',
-    summary: (name: string, url: string, models: string[], family: string, search: string, mode: string, file: string, fileMode: string, api: string, thinking: string): string[] => [
-      `profile: ${name}`,
-      `address: ${url}`,
-      `API: ${api}${thinking ? ` (thinking ${thinking})` : ''}`,
-      `models: ${models.join(', ') || '(none)'}`,
-      `default model: ${family || '(none)'}`,
-      `tool search: ${search || '(not set)'}`,
-      ...(mode ? [`key mode: ${mode}`] : []),
-      'key: set',
-      fileMode ? `file: ${file} (mode ${fileMode})` : `file: ${file}`,
-    ],
+    summary: (name: string, url: string, models: string[], family: string, search: string, mode: string, file: string, fileMode: string, api: string, thinking: string): string[] => {
+      const level = thinking ? ` (thinking ${thinking})` : '';
+      return [
+        `profile: ${name}`,
+        `address: ${url}`,
+        `API: ${api}${level}`,
+        `models: ${models.join(', ') || '(none)'}`,
+        `default model: ${family || '(none)'}`,
+        `tool search: ${search || '(not set)'}`,
+        ...(mode ? [`key mode: ${mode}`] : []),
+        'key: set',
+        fileMode ? `file: ${file} (mode ${fileMode})` : `file: ${file}`,
+      ];
+    },
     qSave: 'Save?',
     notSaved: 'Nothing was saved.',
     saved: (name: string, file: string): string => `Profile ${name} saved in ${file}.`,
@@ -163,7 +172,10 @@ export const profilesEn = {
     notInFile: (name: string): string => `The file has no profile named ${name}.`,
     nothingToCopy: (file: string): string => `Nothing to copy from ${file}.`,
     asNeedsOne: '--as gives one name, and the file has several profiles: pick one with --name.',
-    needsAs: (name: string, dest: string): string => `${name ? `Profile ${name}` : 'The unnamed keys and a settings.json'} need a name of the new profile: use --as <name> (${dest} is not one rein accepts).`,
+    needsAs: (name: string, dest: string): string => {
+      const what = name ? `Profile ${name}` : 'The unnamed keys and a settings.json';
+      return `${what} need a name of the new profile: use --as <name> (${dest} is not one rein accepts).`;
+    },
     ignored: (name: string): string => `Not copied: ${name}.`,
     broken: (name: string, keys: string[]): string => `Profile ${name} is not copied: ${keys.join(', ')} missing or not accepted.`,
     importRow: (name: string, origin: string, hasKey: boolean): string => `profile ${name}: ${origin}, key ${hasKey ? 'set' : 'missing'}`,
@@ -275,8 +287,14 @@ export const profilesPt: typeof profilesEn = {
     terminalIgnored: (names) => `${names.join(', ')} neste terminal não é fonte de perfil e é ignorado: os perfis vêm dos arquivos (.env.local, .env e o seu arquivo de usuário).`,
     flagsTogether: '--profile e --no-env não podem ser usados juntos.',
     unknown: (name, known) => `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}.`,
-    problems: (name, lines) => `O perfil ${name} não pode ser usado:\n${lines.map((line) => `  ${line}`).join('\n')}`,
-    syntax: (lines) => `Um arquivo de perfil tem uma linha quebrada, então a sessão para:\n${lines.map((line) => `  ${line}`).join('\n')}`,
+    problems: (name, lines) => {
+      const listed = lines.map((line) => `  ${line}`).join('\n');
+      return `O perfil ${name} não pode ser usado:\n${listed}`;
+    },
+    syntax: (lines) => {
+      const listed = lines.map((line) => `  ${line}`).join('\n');
+      return `Um arquivo de perfil tem uma linha quebrada, então a sessão para:\n${listed}`;
+    },
     ownGateway: (name, yours, theirs) =>
       `As suas configurações mandam as sessões para ${yours}, e o perfil ${name} vai para ${theirs}. O rein não escolhe entre dois gateways: tire um deles, ou comece com --no-env.`,
     ownToken: (name, file) =>
@@ -357,17 +375,20 @@ export const profilesPt: typeof profilesEn = {
     keyEmpty: 'A chave não pode ficar vazia.',
     qExclude: 'O git não ignora o .env.local. Pôr /.env.local em .git/info/exclude (só nesta máquina)?',
     excludeRefused: 'O rein não mexeu em .git/info/exclude: ele ou a pasta dele é um link simbólico.',
-    summary: (name, url, models, family, search, mode, file, fileMode, api, thinking) => [
-      `perfil: ${name}`,
-      `endereço: ${url}`,
-      `API: ${api}${thinking ? ` (raciocínio ${thinking})` : ''}`,
-      `modelos: ${models.join(', ') || '(nenhum)'}`,
-      `modelo padrão: ${family || '(nenhum)'}`,
-      `busca de ferramentas: ${search || '(não definida)'}`,
-      ...(mode ? [`modo da chave: ${mode}`] : []),
-      'chave: definida',
-      fileMode ? `arquivo: ${file} (modo ${fileMode})` : `arquivo: ${file}`,
-    ],
+    summary: (name, url, models, family, search, mode, file, fileMode, api, thinking) => {
+      const level = thinking ? ` (raciocínio ${thinking})` : '';
+      return [
+        `perfil: ${name}`,
+        `endereço: ${url}`,
+        `API: ${api}${level}`,
+        `modelos: ${models.join(', ') || '(nenhum)'}`,
+        `modelo padrão: ${family || '(nenhum)'}`,
+        `busca de ferramentas: ${search || '(não definida)'}`,
+        ...(mode ? [`modo da chave: ${mode}`] : []),
+        'chave: definida',
+        fileMode ? `arquivo: ${file} (modo ${fileMode})` : `arquivo: ${file}`,
+      ];
+    },
     qSave: 'Salvar?',
     notSaved: 'Nada foi salvo.',
     saved: (name, file) => `Perfil ${name} salvo em ${file}.`,
@@ -424,7 +445,10 @@ export const profilesPt: typeof profilesEn = {
     notInFile: (name) => `O arquivo não tem um perfil chamado ${name}.`,
     nothingToCopy: (file) => `Nada a copiar de ${file}.`,
     asNeedsOne: '--as dá um nome, e o arquivo tem vários perfis: escolha um com --name.',
-    needsAs: (name, dest) => `${name ? `O perfil ${name}` : 'As chaves sem nome e um settings.json'} precisam de um nome para o perfil novo: use --as <nome> (${dest} não é um que o rein aceita).`,
+    needsAs: (name, dest) => {
+      const what = name ? `O perfil ${name}` : 'As chaves sem nome e um settings.json';
+      return `${what} precisam de um nome para o perfil novo: use --as <nome> (${dest} não é um que o rein aceita).`;
+    },
     ignored: (name) => `Não copiado: ${name}.`,
     broken: (name, keys) => `O perfil ${name} não foi copiado: ${keys.join(', ')} faltando ou não aceito.`,
     importRow: (name, origin, hasKey) => `perfil ${name}: ${origin}, chave ${hasKey ? 'definida' : 'faltando'}`,

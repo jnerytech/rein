@@ -15,7 +15,10 @@ export const contextEn = {
     outside: (path: string): string => `Changed outside the list: ${path}`,
     newFile: 'The session created this file.',
     removed: 'The session removed this file.',
-    total: (lines: number, limit: number | undefined): string => `${lines} line${lines === 1 ? '' : 's'} after the session${limit === undefined ? '' : ` (over ${limit}: consider trimming it)`}.`,
+    total: (lines: number, limit: number | undefined): string => {
+      const over = limit === undefined ? '' : ` (over ${limit}: consider trimming it)`;
+      return `${lines} line${lines === 1 ? '' : 's'} after the session${over}.`;
+    },
     refusedLine: (n: number, chars: string): string => `line ${n} has a character you cannot see (${chars}). The previous text is restored.`,
     warnedLine: (n: number, chars: string): string => `line ${n} had a character you cannot see (${chars}) before the session; it was left as it was.`,
     flagWord: (n: number, token: string): string => `line ${n}: this line tells an agent to do something ("${token}").`,
@@ -117,7 +120,10 @@ export const contextPt: typeof contextEn = {
     outside: (path: string): string => `Mudou fora da lista: ${path}`,
     newFile: 'A sessão criou este arquivo.',
     removed: 'A sessão removeu este arquivo.',
-    total: (lines: number, limit: number | undefined): string => `${lines} linha${lines === 1 ? '' : 's'} depois da sessão${limit === undefined ? '' : ` (mais de ${limit}: pense em enxugar)`}.`,
+    total: (lines: number, limit: number | undefined): string => {
+      const over = limit === undefined ? '' : ` (mais de ${limit}: pense em enxugar)`;
+      return `${lines} linha${lines === 1 ? '' : 's'} depois da sessão${over}.`;
+    },
     refusedLine: (n: number, chars: string): string => `a linha ${n} tem um caractere que você não vê (${chars}). O texto anterior foi restaurado.`,
     warnedLine: (n: number, chars: string): string => `a linha ${n} já tinha um caractere que você não vê (${chars}) antes da sessão; ela ficou como estava.`,
     flagWord: (n: number, token: string): string => `linha ${n}: esta linha manda um agente fazer algo ("${token}").`,
