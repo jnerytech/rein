@@ -1,6 +1,20 @@
 /** Gateway profiles and the `.env` files that hold them, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 import type { Note, NoteCode } from '../env-profile.js';
 
+/** What `profile add` is about to write, without the key: what `summary` says. */
+interface ProfileSummary {
+  name: string;
+  url: string;
+  models: string[];
+  family: string;
+  search: string;
+  mode: string;
+  file: string;
+  fileMode: string;
+  api: string;
+  thinking: string;
+}
+
 export const profilesEn = {
   profileSession: {
     notice: (host: string, file: string, name: string): string => `profile ${name}: gateway ${host} from ${file}; your claude.ai login is not used.`,
@@ -104,7 +118,7 @@ export const profilesEn = {
     keyEmpty: 'The key cannot be empty.',
     qExclude: 'git does not ignore .env.local. Add /.env.local to .git/info/exclude (only on this machine)?',
     excludeRefused: 'rein did not touch .git/info/exclude: it or its folder is a symbolic link.',
-    summary: (name: string, url: string, models: string[], family: string, search: string, mode: string, file: string, fileMode: string, api: string, thinking: string): string[] => {
+    summary: ({ name, url, models, family, search, mode, file, fileMode, api, thinking }: ProfileSummary): string[] => {
       const level = thinking ? ` (thinking ${thinking})` : '';
       return [
         `profile: ${name}`,
@@ -379,7 +393,7 @@ export const profilesPt: typeof profilesEn = {
     keyEmpty: 'A chave não pode ficar vazia.',
     qExclude: 'O git não ignora o .env.local. Pôr /.env.local em .git/info/exclude (só nesta máquina)?',
     excludeRefused: 'O rein não mexeu em .git/info/exclude: ele ou a pasta dele é um link simbólico.',
-    summary: (name, url, models, family, search, mode, file, fileMode, api, thinking) => {
+    summary: ({ name, url, models, family, search, mode, file, fileMode, api, thinking }) => {
       const level = thinking ? ` (raciocínio ${thinking})` : '';
       return [
         `perfil: ${name}`,

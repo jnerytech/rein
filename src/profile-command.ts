@@ -297,7 +297,19 @@ async function askExclude(io: ProfileIo, prompter: Prompter, target: ProfileTarg
 function summarize(io: ProfileIo, name: string, answers: Answers, target: ProfileTarget): void {
   const named = FAMILIES.filter((family) => answers.models[family]).map((family) => `${family}=${answers.models[family]}`);
   const keyMode = answers.api === 'openai' ? '' : answers.keyMode;
-  for (const line of io.texts.profileCmd.summary(name, answers.url, named, answers.defaultFamily ?? '', answers.toolSearch ?? '', keyMode, target.file, checksModes() ? '600' : '', answers.api, answers.thinking ?? '')) io.say(line);
+  const lines = io.texts.profileCmd.summary({
+    name,
+    url: answers.url,
+    models: named,
+    family: answers.defaultFamily ?? '',
+    search: answers.toolSearch ?? '',
+    mode: keyMode,
+    file: target.file,
+    fileMode: checksModes() ? '600' : '',
+    api: answers.api,
+    thinking: answers.thinking ?? '',
+  });
+  for (const line of lines) io.say(line);
 }
 
 /** The user just typed this address: it is accepted for the project, and its file left out of git when asked. */

@@ -19,13 +19,22 @@ function sample(text: (...args: (string | number)[]) => string): string {
   }
 }
 
+/** What the texts that take one object are filled with, by dotted key. */
+const OBJECT_SAMPLES = new Map<string, object>([
+  ['profileCmd.summary', { name: 'n1', url: 'n2', models: ['n3'], family: 'n4', search: 'n5', mode: 'n6', file: 'n7', fileMode: 'n8', api: 'n9', thinking: 'n10' }],
+]);
+
 /** Every text of a language by its dotted key, a function's filled with sample values. */
 function flatten(node: object, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
   for (const [key, value] of Object.entries(node) as [string, Text | object][]) {
     const path = `${prefix}${key}`;
     if (typeof value === 'object') for (const [k, v] of flatten(value, `${path}.`)) out.set(k, v);
-    else out.set(path, typeof value === 'function' ? sample(value) : value);
+    else if (typeof value !== 'function') out.set(path, value);
+    else {
+      const fields = OBJECT_SAMPLES.get(path);
+      out.set(path, String(fields ? (value as unknown as (given: object) => unknown)(fields) : sample(value)));
+    }
   }
   return out;
 }
