@@ -461,11 +461,7 @@ function trackSpecs(root: string, t: StorageTexts): void {
   throw new RefusedError(`${t.specsIgnoredBy(rule)} ${t.nothingChanged}`);
 }
 
-/** Writes or deletes `.rein/.gitignore` (ADR 0007, section 3) and says what it did and what git still tracks. */
-function applyGitignore(root: string, on: boolean, t: StorageTexts, specs = false): string[] {
-  return on ? hideReinDir(root, t, specs) : showReinDir(root, t);
-}
-
+/** Writes `.rein/.gitignore` (ADR 0007, section 3) and says what it did and what git still tracks. */
 function hideReinDir(root: string, t: StorageTexts, specs: boolean): string[] {
   const reinDir = join(root, REIN_DIR);
   const file = join(REIN_DIR, '.gitignore');
@@ -512,6 +508,18 @@ function recordTracking(env: NodeJS.ProcessEnv, { root, key, moved }: ProjectLoo
   writeRecord(env, key, { ...own, tracking: next.rein || next.specs ? next : undefined });
 }
 
+/** What rein kept outside while nothing was chosen stays there until asked for: says what, now that git sees `.rein/`. */
+function leftOutside(root: string, key: string, env: NodeJS.ProcessEnv, t: StorageTexts): string[] {
+  const kept = storageDirs(root, key, 'external', env);
+  const adrs = filesBelow(kept.adr, '', t).length;
+  if (ignoreState(root) !== 'tracked') return filesBelow(kept.context, '', t).length + adrs > 0 ? [t.stillOutside] : [];
+  // git sees `.rein/`: the private context is not to be moved on rein's word.
+  const lines = adrs ? [t.adrStillOutside] : [];
+  const context = storedFiles(kept, 'context', t);
+  if (context.length) lines.push(t.privateStays, ...context.map((file) => `  ${shown(root, join(kept.context, file))}`));
+  return lines;
+}
+
 /**
  * Makes git ignore `.rein/`, or records that this machine tracks it, and nothing else: the stored
  * `storage` choice and the files stay as they are. Refuses a `.gitignore` of the user's, and a link
@@ -528,21 +536,9 @@ export function setGitignore(root: string, on: boolean, opts: Pick<StorageOption
     if (!on && ignoreFileOf(root) === 'edited') {
       throw new RefusedError(`${t.gitignoreEdited(join(REIN_DIR, '.gitignore'))} ${t.nothingChanged}`);
     }
-    const lines = applyGitignore(root, on, t, specsTracked(root, env));
+    const lines = on ? hideReinDir(root, t, specsTracked(root, env)) : showReinDir(root, t);
     recordTracking(env, project, 'rein', !on);
-    if (!on) {
-      // What rein kept outside while nothing was chosen stays there until asked for.
-      const kept = storageDirs(root, project.key, 'external', env);
-      const adrs = filesBelow(kept.adr, '', t).length;
-      if (ignoreState(root) !== 'tracked') {
-        if (filesBelow(kept.context, '', t).length + adrs > 0) lines.push(t.stillOutside);
-      } else {
-        // git sees `.rein/`: the private context is not to be moved on rein's word.
-        if (adrs) lines.push(t.adrStillOutside);
-        const context = storedFiles(kept, 'context', t);
-        if (context.length) lines.push(t.privateStays, ...context.map((file) => `  ${shown(root, join(kept.context, file))}`));
-      }
-    }
+    if (!on) lines.push(...leftOutside(root, project.key, env, t));
     return lines;
   };
   return withProjectLock(project.key, env, apply, t, opts.lockTimeoutMs);
@@ -561,7 +557,7 @@ function membersToTell(opts: StorageOptions, own: string | undefined): number {
 /** Has git leave out what must be left out before a file gets to `.rein/`, and says whether it is to see the specs. */
 function prepareRein(root: string, mode: StorageMode, moves: readonly StorageMove[], opts: StorageOptions, env: NodeJS.ProcessEnv, key: string, t: StorageTexts): { lines: string[]; tracked: boolean } {
   // Before anything is written in `.rein/`.
-  const lines = opts.gitignore === true ? applyGitignore(root, true, t, specsTracked(root, env)) : [];
+  const lines = opts.gitignore === true ? hideReinDir(root, t, specsTracked(root, env)) : [];
   if (opts.gitignore === undefined) ignoreReinDir(root, env);
   // As the new mode has it: specs can only be tracked in the repository.
   const tracked = mode === 'repo' && readSpecsMode(root).mode === 'tracked' && inWorkTree(root) && choseToTrack(env, key, 'specs');
@@ -644,7 +640,7 @@ function applyStorage(root: string, mode: StorageMode, opts: StorageOptions, pro
     removeCopies(made); // The choice is not written: the old files are still the project's.
     throw err;
   }
-  if (opts.gitignore === false) lines.push(...applyGitignore(root, false, t));
+  if (opts.gitignore === false) lines.push(...showReinDir(root, t));
   if (opts.gitignore !== undefined) recordTracking(env, project, 'rein', !opts.gitignore);
   if (mode === 'repo') {
     syncReinIgnore(root, tracked);
