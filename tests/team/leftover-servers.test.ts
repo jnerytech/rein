@@ -8,7 +8,7 @@ const members = [
   { name: 'developer-01', persona: 'developer', session: 'a' },
   { name: 'reviewer-01', persona: 'reviewer', session: 'b', program: { name: 'opencode', session: 'ses_1' } },
 ] as RunMember[];
-const run = { run: 'shop-team-01', members } as TeamRun;
+const run = { run: 'shop-team-01', members, options: { lang: 'en' } } as TeamRun;
 
 type Left = { ended: boolean; kept?: string; running?: boolean };
 
