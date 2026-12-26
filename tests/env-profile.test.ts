@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { chooseProfile, describeNote, keyNameOf, originOf, parseKeyName, readEnvProfiles, valueProblem, type EnvProfiles, type Note } from '../src/env-profile.js';

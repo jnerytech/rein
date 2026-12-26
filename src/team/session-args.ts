@@ -10,7 +10,6 @@ import { contextRoot } from '../locations.js';
 import { notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, specsTracked } from '../project.js';
 import { contextInUse, pendingSetup } from '../context-command.js';
-import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { memberTmuxSettings } from './lead-place.js';
