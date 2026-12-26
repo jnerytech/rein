@@ -58,49 +58,60 @@ export interface ProfileArgs {
 
 const SUBCOMMANDS = ['list', 'add', 'edit', 'key', 'remove', 'use', 'import', 'test'];
 
+function oneOf<T extends string>(flag: string, given: string, allowed: readonly T[]): T {
+  if (!allowed.includes(given as T)) throw new UsageError(`${flag} must be one of: ${allowed.join(', ')}.`);
+  return given as T;
+}
+
+/** The value of the option at `index`, written `--flag=value` or as the next word. */
+function flagValue(words: readonly string[], index: number, flag: string): { value: string; used: number } {
+  const token = words[index]!;
+  if (token.startsWith(`${flag}=`)) return { value: token.slice(flag.length + 1), used: 0 };
+  const next = words[index + 1];
+  if (next === undefined || next.startsWith('--')) throw new UsageError(`${flag} needs a value.`);
+  return { value: next, used: 1 };
+}
+
+/** The options that take a value, besides one per model family, each with where the value goes. */
+const PROFILE_FLAGS = new Map<string, (flags: ProfileFlags, given: string, flag: string) => void>([
+  ['--url', (flags, given) => (flags.url = given)],
+  ['--default', (flags, given, flag) => (flags.defaultFamily = oneOf(flag, given, FAMILIES))],
+  ['--tool-search', (flags, given, flag) => (flags.toolSearch = oneOf(flag, given, ['on', 'off'] as const))],
+  ['--key-mode', (flags, given, flag) => (flags.keyMode = oneOf(flag, given, ['helper', 'token'] as const))],
+  ['--api', (flags, given, flag) => (flags.api = oneOf(flag, given, ['anthropic', 'openai'] as const))],
+  ['--thinking', (flags, given, flag) => (flags.thinking = oneOf(flag, given, ['on', 'off'] as const))],
+  ['--in', (flags, given, flag) => (flags.where = oneOf(flag, given, ['user', 'project'] as const))],
+  ['--name', (flags, given) => (flags.name = given)],
+  ['--as', (flags, given) => (flags.as = given)],
+]);
+
+function setFlag(flags: ProfileFlags, flag: string, given: string): void {
+  const family = FAMILIES.find((candidate) => `--${candidate}` === flag);
+  if (family) {
+    flags.models[family] = given;
+    return;
+  }
+  const set = PROFILE_FLAGS.get(flag);
+  if (!set) throw new UsageError(`Unknown option ${flag} (see rein profile --help).`);
+  set(flags, given, flag);
+}
+
 /** The words after `rein profile`. Anything unknown is a usage error. */
 export function parseProfileArgs(argv: string[]): ProfileArgs {
   const [sub, ...rest] = argv;
   if (!sub || !SUBCOMMANDS.includes(sub)) throw new UsageError(`Usage: rein profile <${SUBCOMMANDS.join('|')}> (see rein profile --help).`);
   const flags: ProfileFlags = { models: {}, overwrite: false };
   const positional: string[] = [];
-  const value = (index: number, flag: string): { value: string; used: number } => {
-    const token = rest[index]!;
-    if (token.startsWith(`${flag}=`)) return { value: token.slice(flag.length + 1), used: 0 };
-    const next = rest[index + 1];
-    if (next === undefined || next.startsWith('--')) throw new UsageError(`${flag} needs a value.`);
-    return { value: next, used: 1 };
-  };
-  const oneOf = <T extends string>(flag: string, given: string, allowed: readonly T[]): T => {
-    if (!allowed.includes(given as T)) throw new UsageError(`${flag} must be one of: ${allowed.join(', ')}.`);
-    return given as T;
-  };
   for (let i = 0; i < rest.length; i++) {
     const token = rest[i]!;
     const flag = token.startsWith('--') ? token.split('=')[0]! : undefined;
-    if (!flag) {
-      positional.push(token);
-      continue;
+    if (!flag) positional.push(token);
+    else if (flag === '--overwrite') flags.overwrite = true;
+    else {
+      const taken = flagValue(rest, i, flag);
+      i += taken.used;
+      setFlag(flags, flag, taken.value);
     }
-    if (flag === '--overwrite') {
-      flags.overwrite = true;
-      continue;
-    }
-    const taken = value(i, flag);
-    i += taken.used;
-    const given = taken.value;
-    const family = FAMILIES.find((candidate) => `--${candidate}` === flag);
-    if (family) flags.models[family] = given;
-    else if (flag === '--url') flags.url = given;
-    else if (flag === '--default') flags.defaultFamily = oneOf(flag, given, FAMILIES);
-    else if (flag === '--tool-search') flags.toolSearch = oneOf(flag, given, ['on', 'off'] as const);
-    else if (flag === '--key-mode') flags.keyMode = oneOf(flag, given, ['helper', 'token'] as const);
-    else if (flag === '--api') flags.api = oneOf(flag, given, ['anthropic', 'openai'] as const);
-    else if (flag === '--thinking') flags.thinking = oneOf(flag, given, ['on', 'off'] as const);
-    else if (flag === '--in') flags.where = oneOf(flag, given, ['user', 'project'] as const);
-    else if (flag === '--name') flags.name = given;
-    else if (flag === '--as') flags.as = given;
-    else throw new UsageError(`Unknown option ${flag} (see rein profile --help).`);
   }
   return { sub, positional, flags };
 }
@@ -163,6 +174,27 @@ function validate(t: MenuTexts, suffix: Suffix, value: string): string | undefin
   return problem ? t.profileCmd.valueWhy[problem] : undefined;
 }
 
+/** The model name of each family `given` has none for; an empty answer names none. */
+async function askModels(prompter: Prompter, texts: MenuTexts, initial: Partial<Answers>, given: Partial<Answers>): Promise<Partial<Record<Family, string>>> {
+  const models: Partial<Record<Family, string>> = { ...given.models };
+  for (const family of FAMILIES) {
+    if (given.models?.[family] !== undefined) continue;
+    const answer = await prompter.text(texts.profileCmd.qModel(family), { ...(initial.models?.[family] ? { initial: initial.models[family] } : {}), validate: (value) => (value === '' ? undefined : validate(texts, `MODEL_${family.toUpperCase()}` as Suffix, value)) });
+    if (answer !== '') models[family] = answer;
+  }
+  for (const family of FAMILIES) if (models[family] === '') delete models[family];
+  return models;
+}
+
+/** The default model, among the families that have a name. */
+async function askDefaultFamily(prompter: Prompter, texts: MenuTexts, models: Partial<Record<Family, string>>, initial: Family | undefined): Promise<Family | undefined> {
+  const t = texts.profileCmd;
+  const named = FAMILIES.filter((family) => models[family]);
+  if (!named.length) return undefined;
+  const picked = await prompter.select<string>(t.qDefault, [{ value: 'none', label: t.none }, ...named.map((family) => ({ value: family as string, label: family }))], initial && named.includes(initial) ? initial : 'none');
+  return picked === 'none' ? undefined : (picked as Family);
+}
+
 /**
  * The questions of the profile's table (ADR 0018, item 11) in order, but not the name, the place or the key: the address, the
  * which API the gateway speaks (and, for `openai`, whether the model reasons), the
@@ -176,19 +208,8 @@ export async function askFields(prompter: Prompter, texts: MenuTexts, initial: P
   if (api === 'openai' && given.keyMode !== undefined) throw new LocalizedError('The key mode is for the Anthropic API.', () => t.keyModeNeedsAnthropic);
   if (api !== 'openai' && given.thinking !== undefined) throw new LocalizedError('Thinking is for the OpenAI API.', () => t.thinkingNeedsOpenai);
   const thinking = api === 'openai' ? (given.thinking ?? (await prompter.select<ToolSearch>(t.qThinking, [{ value: 'off', label: t.thinkingOff }, { value: 'on', label: t.thinkingOn }], initial.thinking ?? 'off'))) : undefined;
-  const models: Partial<Record<Family, string>> = { ...given.models };
-  for (const family of FAMILIES) {
-    if (given.models?.[family] !== undefined) continue;
-    const answer = await prompter.text(t.qModel(family), { ...(initial.models?.[family] ? { initial: initial.models[family] } : {}), validate: (value) => (value === '' ? undefined : validate(texts, `MODEL_${family.toUpperCase()}` as Suffix, value)) });
-    if (answer !== '') models[family] = answer;
-  }
-  for (const family of FAMILIES) if (models[family] === '') delete models[family];
-  const named = FAMILIES.filter((family) => models[family]);
-  let defaultFamily = given.defaultFamily;
-  if (defaultFamily === undefined && named.length) {
-    const picked = await prompter.select<string>(t.qDefault, [{ value: 'none', label: t.none }, ...named.map((family) => ({ value: family as string, label: family }))], initial.defaultFamily && named.includes(initial.defaultFamily) ? initial.defaultFamily : 'none');
-    if (picked !== 'none') defaultFamily = picked as Family;
-  }
+  const models = await askModels(prompter, texts, initial, given);
+  const defaultFamily = given.defaultFamily ?? (await askDefaultFamily(prompter, texts, models, initial.defaultFamily));
   let toolSearch = given.toolSearch;
   if (toolSearch === undefined) {
     const picked = await prompter.select<string>(t.qToolSearch, [{ value: 'none', label: t.none }, { value: 'on', label: 'on' }, { value: 'off', label: 'off' }], initial.toolSearch ?? 'none');
@@ -236,7 +257,7 @@ export async function addProfile(io: ProfileIo, given: string | undefined, flags
   const read = readProfiles(io);
   const name = given !== undefined ? nameOf(io, given) : await prompter.text(t.qName, { validate: (value) => (isProfileName(value) ? undefined : t.badName(value)) });
   if (read.profiles.some((profile) => profile.name === name)) throw new LocalizedError(`Profile ${name} exists.`, (x) => x.profileCmd.exists(name));
-  const answers = await askFields(prompter, io.texts, {}, { ...(flags.url ? { url: flags.url } : {}), models: flags.models, ...(flags.defaultFamily ? { defaultFamily: flags.defaultFamily } : {}), ...(flags.toolSearch ? { toolSearch: flags.toolSearch } : {}), ...(flags.keyMode ? { keyMode: flags.keyMode } : {}), ...(flags.api ? { api: flags.api } : {}), ...(flags.thinking ? { thinking: flags.thinking } : {}) });
+  const answers = await askFields(prompter, io.texts, {}, answeredBy(flags));
   checkConsistent(answers, io.texts);
   const where = flags.where ?? (await prompter.select<'user' | 'project'>(t.qWhere, [{ value: 'user', label: t.whereUser }, { value: 'project', label: t.whereProject }], 'user'));
   // Said before the key is typed: on native Windows a project outside the user folder has nothing to keep it.
@@ -246,25 +267,43 @@ export async function addProfile(io: ProfileIo, given: string | undefined, flags
   }
   const key = await askKey(prompter, io.texts, t.qKey);
   const target = targetOf(io, where);
-  let exclude = false;
-  if (where === 'project') {
-    const checked = gitChecks({ root: target.root }, '.env.local', target.file);
-    if (checked.refuse) throw new ProfileWriteRefused({ why: 'git', note: checked.refuse });
-    if (checked.warnings.some((note) => note.code === 'not-ignored')) exclude = await prompter.confirm(t.qExclude, true);
-  }
-  for (const line of t.summary(name, answers.url, FAMILIES.filter((family) => answers.models[family]).map((family) => `${family}=${answers.models[family]}`), answers.defaultFamily ?? '', answers.toolSearch ?? '', answers.api === 'openai' ? '' : answers.keyMode, target.file, checksModes() ? '600' : '', answers.api, answers.thinking ?? '')) io.say(line);
+  const exclude = where === 'project' && (await askExclude(io, prompter, target));
+  summarize(io, name, answers, target);
   if (!(await prompter.confirm(t.qSave, true))) {
     io.say(t.notSaved);
     return;
   }
   writeProfile(target, name, { ...fieldsOf(answers), key });
-  if (where === 'project') {
-    acceptProfile(io.cwd, { profile: name, origin: originText(answers.url)!, file: '.env.local', via: 'address' }, io.env);
-    if (exclude && addToExclude(target.root, '.env.local') === 'refused') io.say(t.excludeRefused);
-  }
+  if (where === 'project') acceptInProject(io, name, answers.url, target.root, exclude);
   io.say(t.saved(name, target.file));
   io.say(t.equivalent(equivalentCommand(name, answers, where)));
   if (await prompter.confirm(t.qTest, false)) await testProfile(io, name);
+}
+
+/** The questions of `add` that its options already answer. */
+function answeredBy(flags: ProfileFlags): Partial<Answers> {
+  return { ...(flags.url ? { url: flags.url } : {}), models: flags.models, ...(flags.defaultFamily ? { defaultFamily: flags.defaultFamily } : {}), ...(flags.toolSearch ? { toolSearch: flags.toolSearch } : {}), ...(flags.keyMode ? { keyMode: flags.keyMode } : {}), ...(flags.api ? { api: flags.api } : {}), ...(flags.thinking ? { thinking: flags.thinking } : {}) };
+}
+
+/** A project's file must be one git will not carry: refused when git would, and offered an exclude when it does not ignore it. */
+async function askExclude(io: ProfileIo, prompter: Prompter, target: ProfileTarget): Promise<boolean> {
+  const checked = gitChecks({ root: target.root }, '.env.local', target.file);
+  if (checked.refuse) throw new ProfileWriteRefused({ why: 'git', note: checked.refuse });
+  if (!checked.warnings.some((note) => note.code === 'not-ignored')) return false;
+  return prompter.confirm(io.texts.profileCmd.qExclude, true);
+}
+
+/** What `add` is about to write, without the key. */
+function summarize(io: ProfileIo, name: string, answers: Answers, target: ProfileTarget): void {
+  const named = FAMILIES.filter((family) => answers.models[family]).map((family) => `${family}=${answers.models[family]}`);
+  const keyMode = answers.api === 'openai' ? '' : answers.keyMode;
+  for (const line of io.texts.profileCmd.summary(name, answers.url, named, answers.defaultFamily ?? '', answers.toolSearch ?? '', keyMode, target.file, checksModes() ? '600' : '', answers.api, answers.thinking ?? '')) io.say(line);
+}
+
+/** The user just typed this address: it is accepted for the project, and its file left out of git when asked. */
+function acceptInProject(io: ProfileIo, name: string, url: string, root: string, exclude: boolean): void {
+  acceptProfile(io.cwd, { profile: name, origin: originText(url)!, file: '.env.local', via: 'address' }, io.env);
+  if (exclude && addToExclude(root, '.env.local') === 'refused') io.say(io.texts.profileCmd.excludeRefused);
 }
 
 function originText(url: string): string | undefined {
@@ -295,47 +334,56 @@ function refuseBadValues(name: string, fields: ProfileFields, t: MenuTexts): voi
   if (problem) throw new LocalizedError(`A value is not accepted: ${problem.suffix}.`, () => t.profileCmd.badValue(keyNameOf(name, problem.suffix), t.profileCmd.valueWhy[problem.code]));
 }
 
-/** `rein profile edit`: what the flags name, or in a terminal without flags the questions, starting on what the profile has now. */
-export async function editProfile(io: ProfileIo, given: string | undefined, flags: ProfileFlags): Promise<void> {
+/** Where `edit` writes: the profile it read, and the file it is in. */
+interface Edited {
+  io: ProfileIo;
+  name: string;
+  profile: Profile;
+  target: ProfileTarget;
+}
+
+/** The two names of one API only: the line of the other is taken out when the API changes, and a flag that does not fit is refused. */
+function fitApi(fields: ProfileFields, flags: ProfileFlags, profile: Profile): void {
+  if ((flags.api ?? profile.api) === 'openai') {
+    if (flags.keyMode) throw new LocalizedError('The key mode is for the Anthropic API.', (x) => x.profileCmd.keyModeNeedsAnthropic);
+    if (flags.api) fields.keyMode = 'helper';
+    return;
+  }
+  if (flags.thinking) throw new LocalizedError('Thinking is for the OpenAI API.', (x) => x.profileCmd.thinkingNeedsOpenai);
+  if (flags.api && profile.thinking) fields.thinking = null;
+}
+
+/** What the options of `edit` name, written after the checks. */
+async function editByFlags({ io, name, profile, target }: Edited, flags: ProfileFlags, fields: ProfileFields): Promise<void> {
   const t = io.texts.profileCmd;
-  const name = nameOf(io, given);
-  const profile = knownProfile(io, name);
-  const target = targetOf(io, profile.source);
-  const fields = flagFields(flags);
-  if (Object.keys(fields).length) {
-    refuseBadValues(name, fields, io.texts);
-    // The two names of one API only: the line of the other is taken out when the API changes, and a flag that does not fit is refused.
-    const api = flags.api ?? profile.api;
-    if (api === 'openai') {
-      if (flags.keyMode) throw new LocalizedError('The key mode is for the Anthropic API.', (x) => x.profileCmd.keyModeNeedsAnthropic);
-      if (flags.api) fields.keyMode = 'helper';
-    } else {
-      if (flags.thinking) throw new LocalizedError('Thinking is for the OpenAI API.', (x) => x.profileCmd.thinkingNeedsOpenai);
-      if (flags.api && profile.thinking) fields.thinking = null;
+  refuseBadValues(name, fields, io.texts);
+  fitApi(fields, flags, profile);
+  const models = { ...profile.models, ...Object.fromEntries(Object.entries(flags.models)) } as Partial<Record<Family, string>>;
+  const family = flags.defaultFamily ?? profile.defaultFamily;
+  if (family && !models[family]) throw new LocalizedError('The default model has no model name.', (x) => x.profileCmd.defaultNeedsModel(family));
+  // A new address decides where the key goes: that is asked, in a terminal, and refused without one.
+  const newOrigin = typeof fields.url === 'string' ? originOf(fields.url)?.text : undefined;
+  if (newOrigin !== undefined && newOrigin !== profile.origin?.text) {
+    if (!io.terminal || !io.prompter) throw new LocalizedError('A new address needs a terminal.', (x) => x.profileCmd.noTerminalUrl);
+    if (!(await io.prompter.confirm(t.qNewAddress(name, newOrigin, profile.origin?.text ?? ''), false))) {
+      io.say(t.nothingChanged);
+      return;
     }
-    const models = { ...profile.models, ...Object.fromEntries(Object.entries(flags.models)) } as Partial<Record<Family, string>>;
-    const family = flags.defaultFamily ?? profile.defaultFamily;
-    if (family && !models[family]) throw new LocalizedError('The default model has no model name.', (x) => x.profileCmd.defaultNeedsModel(family));
-    // A new address decides where the key goes: that is asked, in a terminal, and refused without one.
-    const newOrigin = typeof fields.url === 'string' ? originOf(fields.url)?.text : undefined;
-    if (newOrigin !== undefined && newOrigin !== profile.origin?.text) {
-      if (!io.terminal || !io.prompter) throw new LocalizedError('A new address needs a terminal.', (x) => x.profileCmd.noTerminalUrl);
-      if (!(await io.prompter.confirm(t.qNewAddress(name, newOrigin, profile.origin?.text ?? ''), false))) {
-        io.say(t.nothingChanged);
-        return;
-      }
-    }
-    writeProfile({ ...target, file: profile.file }, name, fields);
-    io.say(t.edited(name, profile.file));
-    if (fields.url !== undefined && profile.source === 'project') io.say(t.willAsk);
-    return;
   }
-  const prompter = io.terminal ? io.prompter : undefined;
-  if (!prompter) {
-    io.say(t.nothingToChange);
-    return;
-  }
-  const answers = await askFields(prompter, io.texts, { ...(profile.url ? { url: profile.url } : {}), models: profile.models, ...(profile.defaultFamily ? { defaultFamily: profile.defaultFamily } : {}), ...(profile.toolSearch ? { toolSearch: profile.toolSearch } : {}), keyMode: profile.keyMode, api: profile.api, ...(profile.thinking ? { thinking: profile.thinking } : {}) }, {});
+  writeProfile({ ...target, file: profile.file }, name, fields);
+  io.say(t.edited(name, profile.file));
+  if (fields.url !== undefined && profile.source === 'project') io.say(t.willAsk);
+}
+
+/** What an edit by questions starts on: what the profile has now. */
+function currentAnswers(profile: Profile): Partial<Answers> {
+  return { ...(profile.url ? { url: profile.url } : {}), models: profile.models, ...(profile.defaultFamily ? { defaultFamily: profile.defaultFamily } : {}), ...(profile.toolSearch ? { toolSearch: profile.toolSearch } : {}), keyMode: profile.keyMode, api: profile.api, ...(profile.thinking ? { thinking: profile.thinking } : {}) };
+}
+
+/** The questions of `edit`, and the key kept or replaced. */
+async function editByQuestions({ io, name, profile, target }: Edited, prompter: Prompter): Promise<void> {
+  const t = io.texts.profileCmd;
+  const answers = await askFields(prompter, io.texts, currentAnswers(profile), {});
   checkConsistent(answers, io.texts);
   if (profile.url !== answers.url && originText(answers.url) !== profile.origin?.text && !(await prompter.confirm(t.qNewAddress(name, originText(answers.url) ?? '', profile.origin?.text ?? ''), false))) {
     io.say(t.nothingChanged);
@@ -346,6 +394,21 @@ export async function editProfile(io: ProfileIo, given: string | undefined, flag
   writeProfile({ ...target, file: profile.file }, name, { ...fieldsOf(answers), ...(key !== undefined ? { key } : {}) });
   io.say(t.edited(name, profile.file));
   if (profile.source === 'project' && profile.url !== answers.url) io.say(t.willAsk);
+}
+
+/** `rein profile edit`: what the flags name, or in a terminal without flags the questions, starting on what the profile has now. */
+export async function editProfile(io: ProfileIo, given: string | undefined, flags: ProfileFlags): Promise<void> {
+  const name = nameOf(io, given);
+  const profile = knownProfile(io, name);
+  const edited: Edited = { io, name, profile, target: targetOf(io, profile.source) };
+  const fields = flagFields(flags);
+  if (Object.keys(fields).length) return editByFlags(edited, flags, fields);
+  const prompter = io.terminal ? io.prompter : undefined;
+  if (!prompter) {
+    io.say(io.texts.profileCmd.nothingToChange);
+    return;
+  }
+  return editByQuestions(edited, prompter);
 }
 
 /** `rein profile key <name>`: the key in a hidden field; the only way to set it after `add`. */
@@ -400,17 +463,16 @@ export const fileNotes = (read: EnvProfiles, texts: MenuTexts): string[] => [
   ...[...read.refused, ...read.errors].map((note) => describeNote(note, texts.envProfile)),
 ];
 
-/** `rein profile import <file>`: see the header of `profile-import.ts`. Exported for the menu. */
-export async function importProfiles(io: ProfileIo, file: string | undefined, flags: ProfileFlags): Promise<void> {
-  const t = io.texts.profileCmd;
-  const path = resolve(io.cwd, need(file, 'import needs a file.'));
-  const prompter = prompterOf(io, (x) => x.profileCmd.noTerminalImport, 'import needs a terminal.');
-  const source = readSource(path);
-  if ('refused' in source) {
-    const refused = source.refused;
-    const note = source.note;
-    throw new LocalizedError(`The file is not used: ${refused}.`, (x) => (note ? x.envProfile.notes[note.code](note) : x.profileCmd.sourceRefused(refused, path)));
-  }
+type Source = Exclude<ReturnType<typeof readSource>, { refused: unknown }>;
+
+/** The profiles of a source file that are to be copied, each with the name it gets. */
+interface Copied {
+  profile: SourceProfile;
+  dest: string;
+}
+
+/** What of the file the options pick, under which names. Refuses when there is nothing, or a name cannot be used. */
+function pickProfiles(source: Source, flags: ProfileFlags, path: string): Copied[] {
   const chosen: SourceProfile[] = flags.name ? source.profiles.filter((profile) => profile.name === flags.name) : source.profiles;
   if (flags.name && !chosen.length) throw new LocalizedError('No such profile in the file.', (x) => x.profileCmd.notInFile(flags.name!));
   if (!chosen.length) throw new LocalizedError('Nothing to copy.', (x) => x.profileCmd.nothingToCopy(path));
@@ -419,31 +481,47 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
   for (const { profile, dest } of destinations) {
     if (!isProfileName(dest)) throw new LocalizedError(`Profile ${profile.name} needs --as.`, (x) => x.profileCmd.needsAs(profile.name === 'env' ? '' : profile.name, dest));
   }
+  return destinations;
+}
+
+/** Says what is left out of the file and why, and returns the profiles that can be copied. */
+function readyToCopy(io: ProfileIo, source: Source, destinations: Copied[], path: string): Copied[] {
+  const t = io.texts.profileCmd;
   for (const note of source.warnings) io.say(describeNote(note, io.texts.envProfile));
   for (const name of source.ignored) io.say(t.ignored(name));
-  const ready: typeof destinations = [];
+  const ready: Copied[] = [];
   for (const entry of destinations) {
     const broken = brokenKeys(entry.profile, entry.dest);
     if (broken.length) io.say(t.broken(entry.dest, broken));
     else ready.push(entry);
   }
   if (!ready.length) throw new LocalizedError('Nothing to copy.', (x) => x.profileCmd.nothingToCopy(path));
-  const target = targetOf(io, 'user');
-  const existing = readEnvProfiles({ root: target.root, userFile: target.file, onlyUserFile: true }).profiles;
+  return ready;
+}
+
+/** Shows where each profile sends the key and asks once for all of them. */
+async function confirmImport(io: ProfileIo, prompter: Prompter, source: Source, ready: Copied[]): Promise<boolean> {
+  const t = io.texts.profileCmd;
   const origins = ready.map(({ profile }) => originText(profile.values.get('GATEWAY_URL')!) ?? '');
   for (const { profile, dest } of ready) io.say(t.importRow(dest, originText(profile.values.get('GATEWAY_URL')!) ?? '', profile.values.has('GATEWAY_KEY')));
   if (!source.inRepository) io.say(t.outsideRepository);
-  if (!(await prompter.confirm(t.qImport([...new Set(origins)]), false))) {
-    io.say(t.notImported);
-    return;
-  }
+  if (await prompter.confirm(t.qImport([...new Set(origins)]), false)) return true;
+  io.say(t.notImported);
+  return false;
+}
+
+/** Writes the profiles in the user's file, asking before one replaces another; returns the source names written. */
+async function copyProfiles(io: ProfileIo, prompter: Prompter, ready: Copied[], overwrite: boolean): Promise<string[]> {
+  const t = io.texts.profileCmd;
+  const target = targetOf(io, 'user');
+  const existing = readEnvProfiles({ root: target.root, userFile: target.file, onlyUserFile: true }).profiles;
   const imported: string[] = [];
   for (const { profile, dest } of ready) {
     const old = existing.find((candidate) => candidate.name === dest);
     const url = profile.values.get('GATEWAY_URL')!;
     if (old) {
       const same = sameOrigin(old.url, url);
-      if (!(flags.overwrite && same) && !(await prompter.confirm(t.qOverwrite(dest, old.origin?.text ?? '', originText(url) ?? '', !same), false))) {
+      if (!(overwrite && same) && !(await prompter.confirm(t.qOverwrite(dest, old.origin?.text ?? '', originText(url) ?? '', !same), false))) {
         io.say(t.skipped(dest));
         continue;
       }
@@ -452,7 +530,12 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
     imported.push(profile.name);
     io.say(t.imported(dest, target.file));
   }
-  if (!imported.length) return;
+  return imported;
+}
+
+/** The source still holds the keys: offers to take out of it what was copied. */
+async function offerCleaning(io: ProfileIo, prompter: Prompter, source: Source, path: string, imported: string[]): Promise<void> {
+  const t = io.texts.profileCmd;
   io.say(t.deleteWarning);
   // A settings.json is never edited or deleted: rewriting JSON would lose the rest of it.
   if (source.kind === 'json') {
@@ -464,6 +547,22 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
     const done = cleanSource(path, source, imported);
     io.say(t.cleaned(path, done));
   }
+}
+
+/** `rein profile import <file>`: see the header of `profile-import.ts`. Exported for the menu. */
+export async function importProfiles(io: ProfileIo, file: string | undefined, flags: ProfileFlags): Promise<void> {
+  const path = resolve(io.cwd, need(file, 'import needs a file.'));
+  const prompter = prompterOf(io, (x) => x.profileCmd.noTerminalImport, 'import needs a terminal.');
+  const source = readSource(path);
+  if ('refused' in source) {
+    const refused = source.refused;
+    const note = source.note;
+    throw new LocalizedError(`The file is not used: ${refused}.`, (x) => (note ? x.envProfile.notes[note.code](note) : x.profileCmd.sourceRefused(refused, path)));
+  }
+  const ready = readyToCopy(io, source, pickProfiles(source, flags, path), path);
+  if (!(await confirmImport(io, prompter, source, ready))) return;
+  const imported = await copyProfiles(io, prompter, ready, flags.overwrite);
+  if (imported.length) await offerCleaning(io, prompter, source, path, imported);
 }
 
 /** Runs `rein profile ...`. */
