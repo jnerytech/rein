@@ -114,8 +114,9 @@ conexão SSH que caiu não a encerra.
 
 - **Deixar rodando:** pressione `Ctrl+B` e depois `D` (o seu prefixo do tmux, se você o mudou), ou feche o terminal. O
   rein diz que a líder continua, e como voltar e como parar.
-- **Voltar:** `rein team attach lead`, ou `rein team resume`, que também reinicia os membros parados. Não é preciso
-  definir `CLAUDE_CONFIG_DIR` de novo: o rein usa a pasta que a run gravou.
+- **Voltar:** `rein team attach lead` a abre de qualquer terminal, com ou sem `CLAUDE_CONFIG_DIR`.
+  `rein team resume` também reinicia os membros parados, e precisa que o terminal use a pasta do Claude Code da equipe
+  (veja [A conta de uma equipe](usage.md#a-conta-de-uma-equipe)): em outra, ele para e diz os dois caminhos.
 - **Dois terminais** na mesma líder mostram a mesma tela, e os dois podem digitar.
 - **Encerrar:** `/exit` na líder, ou `rein team stop <run>`, que encerra a equipe inteira. Rodado de uma sessão da
   equipe, o `stop` deixa a líder ativa, para que ela possa relatar, e diz como encerrá-la. Uma líder que falha deixa as
@@ -147,7 +148,8 @@ A líder roda no próprio terminal, e não no tmux, nestes casos:
 **Quem pode digitar nela.** Qualquer programa do seu usuário, o shell de um membro inclusive, pode ler a tela da líder
 e digitar nela, e o que ele digita parece seu. É mais fraco que um terminal comum, e o tmux não muda isso. Os membros
 recebem uma regra que recusa comandos do tmux que citam a sessão da líder: ela evita um engano, não um agente disposto
-a contorná-la. Onde isso importa, use `REIN_LEAD_TMUX=off`.
+a contorná-la. Um comando que fecha o servidor do tmux (`tmux kill-server`) não cita sessão nenhuma: ele encerra a líder
+junto com os membros. Onde isso importa, use `REIN_LEAD_TMUX=off`.
 
 ## Nomes, várias equipes e a trava
 

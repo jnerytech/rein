@@ -114,8 +114,9 @@ terminal or a dropped SSH connection does not end it.
 
 - **Leave it running:** press `Ctrl+B` then `D` (your tmux prefix, if you changed it), or close the terminal. rein says
   that the lead goes on, and how to come back and how to stop.
-- **Come back:** `rein team attach lead`, or `rein team resume`, which also restarts the members that are down. You do
-  not need to set `CLAUDE_CONFIG_DIR` again: rein uses the folder the run recorded.
+- **Come back:** `rein team attach lead` opens it from any terminal, with or without `CLAUDE_CONFIG_DIR`.
+  `rein team resume` also restarts the members that are down, and needs the terminal to use the team's Claude Code
+  folder (see [A team's account](usage.md#a-teams-account)): in another one it stops and says both ways.
 - **Two terminals** on the same lead show the same screen, and both can type.
 - **End it:** `/exit` in the lead, or `rein team stop <run>`, which ends the whole team. Run from a session of the
   team, `stop` leaves the lead up, so that it can report, and says how to end it. A lead that fails leaves its last
@@ -146,6 +147,7 @@ The lead runs in your terminal itself, not in tmux, in these cases:
 **Who can type in it.** Any program of your user, a member's shell included, can read the lead's screen and type in it,
 and what it types looks like yours. That is weaker than a plain terminal, and tmux cannot change it. Members get a rule
 that refuses tmux commands naming the lead's session: it stops a mistake, not an agent that sets out to get around it.
+A command that closes the tmux server (`tmux kill-server`) names no session: it ends the lead with the members.
 Where that matters, set `REIN_LEAD_TMUX=off`.
 
 ## Names, several teams and the lock

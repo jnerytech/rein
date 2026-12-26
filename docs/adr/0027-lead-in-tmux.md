@@ -91,7 +91,7 @@ The provider's row is about opening a lead. One that already runs in tmux is att
 
 - **Start and resume:** the same lines as today, then the lead on the screen, with tmux's status line below. It names the run and how to leave: `Ctrl+B D`, with the user's own prefix.
 - **To leave it running:** those keys, or closing the terminal. rein then prints that the lead goes on, with `rein team attach lead` and `rein team stop <run>`.
-- **To come back:** `rein team attach lead`, or `rein team resume`. Both work without `CLAUDE_CONFIG_DIR`.
+- **To come back:** `rein team attach lead`, or `rein team resume`. `attach lead` works without `CLAUDE_CONFIG_DIR`. `resume` keeps the account rule of ADR 0012: in a terminal that uses another folder than the team's, it stops and, with the lead running, says both ways.
 - **`/exit`** ends the lead and gives today's closing notice in the user's terminal. If the lead failed, its last lines are printed first, cleaned of control characters, and rein ends with its code.
 - **Two terminals** show the same screen, and both can type. rein does not disconnect the first: after a dropped connection it may still be listed.
 - **Inside tmux, attaching** uses `switch-client`, as for members; when the lead ends, the user goes back to the session they came from.

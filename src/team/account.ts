@@ -232,6 +232,8 @@ export interface TeamStart {
   run?: TeamRun;
   /** `--print-cmd`: nothing is asked or written; what would be asked or stop is thrown as `WouldAsk` or `LocalizedError`. */
   dry?: boolean;
+  /** `resume`: whether the team's lead runs in tmux. Asked only when the folder stops the command, to say how to open it. */
+  leadRuns?: () => boolean;
 }
 
 /** Thrown in a dry run where the check would ask. */
@@ -265,7 +267,8 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: 
   }
   if (recorded !== undefined && recorded.dir !== terminal.dir) {
     const [a, b] = [folderLabel(recorded), folderLabel(terminal)];
-    fail(`This team runs in ${a}, and this terminal uses ${b}.`, (x) => x.connection.folderOther(a, b));
+    const leadOf = start.leadRuns?.() ? start.run!.run : undefined;
+    fail(`This team runs in ${a}, and this terminal uses ${b}.`, (x) => x.connection.folderOther(a, b, leadOf));
   }
   // A record from before `options.network` is read by no command but `resume` in a terminal, which writes it (ADR 0012, section 10).
   if (start.kind !== 'new' && start.run && start.run.options.network === undefined && (start.kind !== 'resume' || inside)) {

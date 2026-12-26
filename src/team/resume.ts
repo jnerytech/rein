@@ -223,11 +223,11 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
   let source: AccountSource;
   if (opts.printCmd) {
-    const account = describeTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
+    const account = describeTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run, leadRuns: () => isLeadInTmux(run, ports) });
     if (account) out.info(`# ${account}`);
     source = printedSource(run, ports.env);
   } else {
-    const account = checkTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
+    const account = checkTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run, leadRuns: () => isLeadInTmux(run, ports) });
     run = account.run!;
     newNetwork = account.network;
     source = account.account.source;

@@ -944,8 +944,10 @@ const en = {
           ? `add "apiKeyHelper": ${JSON.stringify(`type "${dir}\\rein-api-key"`)} to the file, and save the key, alone, in ${dir}\\rein-api-key with a text editor.`
           : `add "apiKeyHelper": "cat '${dir}/rein-api-key'" to the file, and write the key there with (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`
       }`,
-    folderOther: (recorded: string, terminal: string): string =>
-      `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${recorded}, or unset it for ~/.claude) and run the command again.`,
+    folderOther: (recorded: string, terminal: string, leadOf?: string): string => {
+      const stop = `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${recorded}, or unset it for ~/.claude) and run the command again.`;
+      return leadOf === undefined ? stop : `${stop} The lead is running in tmux: "rein team attach lead --run ${leadOf}" also opens it, with no change here.`;
+    },
     needsResume: (run: string): string =>
       `Team ${run} was started before rein recorded its Claude Code folder, so rein does not know which account it uses. Run "rein team resume ${run}" in a terminal: it shows the folder and asks once.`,
     folderQuestion: (run: string, dir: string, account: string, names: string[]): string =>
@@ -2137,8 +2139,10 @@ const ptBR: MenuTexts = {
           ? `ponha "apiKeyHelper": ${JSON.stringify(`type "${dir}\\rein-api-key"`)} no arquivo, e salve a chave, sozinha, em ${dir}\\rein-api-key com um editor de texto.`
           : `ponha "apiKeyHelper": "cat '${dir}/rein-api-key'" no arquivo, e grave a chave lá com (umask 077; read -rs KEY; printf %s "$KEY" > '${dir}/rein-api-key').`
       }`,
-    folderOther: (recorded, terminal) =>
-      `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${recorded}, ou unset para ~/.claude) e rode o comando de novo.`,
+    folderOther: (recorded, terminal, leadOf) => {
+      const stop = `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${recorded}, ou unset para ~/.claude) e rode o comando de novo.`;
+      return leadOf === undefined ? stop : `${stop} A líder está rodando no tmux: "rein team attach lead --run ${leadOf}" também a abre, sem mudar nada aqui.`;
+    },
     needsResume: (run) =>
       `A equipe ${run} começou antes de o rein gravar a pasta do Claude Code dela, então o rein não sabe que conta ela usa. Rode "rein team resume ${run}" num terminal: ele mostra a pasta e pergunta uma vez.`,
     folderQuestion: (run, dir, account, names) =>

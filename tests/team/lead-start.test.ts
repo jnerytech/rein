@@ -1,6 +1,8 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LocalizedError } from '../../src/errors.js';
+import { textsFor } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
@@ -108,6 +110,28 @@ describe('a resume', () => {
     w.resume();
     expect(w.ports.host.attached).toEqual([LEAD]);
     expect(w.ports.execs).toEqual([]);
+  });
+
+  it('in a terminal of another Claude Code folder, stops and says both ways to the lead that runs', () => {
+    const w = started();
+    const other = join(w.base, 'other');
+    mkdirSync(other);
+    w.ports.env.CLAUDE_CONFIG_DIR = other;
+    const stop = (): string => {
+      try {
+        w.resume();
+      } catch (err) {
+        return (err as LocalizedError).localized(textsFor('en'));
+      }
+      return '';
+    };
+    const running = stop();
+    expect(running).toContain(`export CLAUDE_CONFIG_DIR=${w.folder}`);
+    expect(running).toContain(`rein team attach lead --run ${RUN}`);
+    expect(w.ports.host.attached).toEqual([]);
+    w.ports.host.exit(LEAD);
+    expect(stop()).toContain(`export CLAUDE_CONFIG_DIR=${w.folder}`);
+    expect(stop()).not.toContain('attach lead');
   });
 
   it('says how to open it without a terminal', () => {
