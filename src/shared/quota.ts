@@ -24,8 +24,8 @@ const RESET_SLACK_MS = 3_600_000;
 /** A reading older than this is missing. */
 export const MAX_READING_AGE_MS = 10 * 60_000;
 /** The longest wait for a reset that `auto` can be told to accept. */
-const MAX_WAIT_HOURS_LIMIT = 24 * 7;
-const MAX_RESUMES_LIMIT = 100;
+export const MAX_WAIT_HOURS_LIMIT = 24 * 7;
+export const MAX_RESUMES_LIMIT = 100;
 
 /** What the user chose (`options.quota` of the run record). Absent: no limit, nothing is measured. */
 export interface QuotaOptions {
@@ -135,8 +135,43 @@ const BLOCKS: ReadonlySet<string> = new Set(['manual', 'resumes', 'recent', 'wai
 /** The least time between two automatic resumes. */
 export const RESUME_GAP_MS = 30 * 60_000;
 
-/** A refused or malformed quota setting; the message is for the person who typed it. */
-export class QuotaError extends Error {}
+const WINDOW_NAMES = QUOTA_WINDOWS.join(' and ');
+
+/** What can be wrong with a quota, in English; the texts hold the other languages under the same names. */
+export const QUOTA_PROBLEMS = {
+  limitText: (window: string | undefined, text: string): string => {
+    const what = window ? `The limit of ${window}` : 'The limit';
+    return `${what} must be a whole number from 1 to 99, not "${text}".`;
+  },
+  notPair: (part: string): string => `"${part}" is not <window>=<percent>; the windows are ${WINDOW_NAMES}, for example 5h=80,7d=60.`,
+  windowTwice: (window: string): string => `The ${window} window is given twice.`,
+  notWindow: (name: string): string => `"${name}" is not a window; the windows are ${WINDOW_NAMES}.`,
+  marginsText: (text: string): string => `The margins are three whole numbers, such as 10,5,2 (warning, checkpoint, stop), not "${text}".`,
+  marginsFall: (window: string | undefined, margins: string): string => {
+    const where = window ? `of ${window}` : 'of the team';
+    return `The margins ${where} must fall: warning, then checkpoint, then stop, such as 10,5,2 (not ${margins}).`;
+  },
+  marginsThree: (window: string | undefined): string => {
+    const where = window ? `of ${window}` : 'of the team';
+    return `The margins ${where} are three whole numbers, such as 10,5,2.`;
+  },
+  noLimits: (): string => 'The quota has no "limits".',
+  limitWhole: (window: string): string => `The limit of ${window} must be a whole number from 1 to 99.`,
+  noWindowLimit: (): string => 'The quota has no limit for any window.',
+  windowMarginsShape: (): string => '"windowMargins" is an object with a list per window.',
+  resume: (): string => '"resume" is auto or manual.',
+  maxResumes: (): string => `"maxResumes" is a whole number from 0 to ${MAX_RESUMES_LIMIT}.`,
+  maxWaitHours: (): string => `"maxWaitHours" is a number above 0, up to ${MAX_WAIT_HOURS_LIMIT}.`,
+  notObject: (): string => 'The quota is an object with "limits".',
+  tooLow: (window: string, limit: number, margins: string): string => `The limit of ${window} (${limit}) is too low for the margins ${margins}: the warning would start below 1%.`,
+};
+
+/** A refused or malformed quota setting; the message is for the person who typed it. `said` words it in a language. */
+export class QuotaError extends Error {
+  constructor(readonly said: (words: typeof QUOTA_PROBLEMS) => string) {
+    super(said(QUOTA_PROBLEMS));
+  }
+}
 
 /** The window of a status line's JSON that a reading keeps it in. */
 const READING_KEY = { '5h': 'fiveHour', '7d': 'sevenDay' } as const;
@@ -167,9 +202,10 @@ export const levelRank = (level: QuotaLevel): number => LEVELS.indexOf(level);
 const rank = levelRank;
 const higher = (a: QuotaLevel, b: QuotaLevel): QuotaLevel => (rank(a) >= rank(b) ? a : b);
 
-function parseLimit(text: string, what: string): number {
+/** `window` is the one the limit is of; none for a limit of every window. */
+function parseLimit(text: string, window?: QuotaWindow): number {
   if (!/^\d{1,2}$/.test(text) || Number(text) < 1 || Number(text) > 99) {
-    throw new QuotaError(`${what} must be a whole number from 1 to 99, not "${text}".`);
+    throw new QuotaError((words) => words.limitText(window, text));
   }
   return Number(text);
 }
@@ -181,18 +217,18 @@ function parseLimit(text: string, what: string): number {
 export function parseLimits(text: string, allowRemoval = false): Partial<Record<QuotaWindow, number | null>> {
   const out: Partial<Record<QuotaWindow, number | null>> = {};
   if (/^\d/.test(text) && !text.includes('=')) {
-    const limit = parseLimit(text.trim(), 'The limit');
+    const limit = parseLimit(text.trim());
     for (const window of QUOTA_WINDOWS) out[window] = limit;
     return out;
   }
   for (const part of pairs(text)) {
     const [name = '', value, ...extra] = part.trim().split('=');
     if (!isWindow(name) || value === undefined || extra.length) {
-      throw new QuotaError(`"${part.trim()}" is not <window>=<percent>; the windows are ${QUOTA_WINDOWS.join(' and ')}, for example 5h=80,7d=60.`);
+      throw new QuotaError((words) => words.notPair(part.trim()));
     }
-    if (name in out) throw new QuotaError(`The ${name} window is given twice.`);
+    if (name in out) throw new QuotaError((words) => words.windowTwice(name));
     if (value === '' && allowRemoval) out[name] = null;
-    else out[name] = parseLimit(value.trim(), `The limit of ${name}`);
+    else out[name] = parseLimit(value.trim(), name);
   }
   return out;
 }
@@ -201,48 +237,48 @@ export function parseLimits(text: string, allowRemoval = false): Partial<Record<
 export function parseMargins(text: string): { window?: QuotaWindow; margins: Margins } {
   const at = text.indexOf('=');
   const window = at === -1 ? undefined : text.slice(0, at).trim();
-  if (window !== undefined && !isWindow(window)) throw new QuotaError(`"${window}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
+  if (window !== undefined && !isWindow(window)) throw new QuotaError((words) => words.notWindow(window));
   const numbers = (at === -1 ? text : text.slice(at + 1)).split(',').flatMap((part) => part.trim().split(/\s+/));
   if (numbers.length !== 3 || !numbers.every((n) => /^\d{1,2}$/.test(n))) {
-    throw new QuotaError(`The margins are three whole numbers, such as 10,5,2 (warning, checkpoint, stop), not "${text}".`);
+    throw new QuotaError((words) => words.marginsText(text));
   }
   return { ...(window !== undefined ? { window } : {}), margins: numbers.map(Number) as unknown as Margins };
 }
 
-function checkMargins(margins: Margins, where: string): void {
+function checkMargins(margins: Margins, window: string | undefined): void {
   const [a, b, c] = margins;
-  if (!(a > b && b > c) || c < 0) throw new QuotaError(`The margins ${where} must fall: warning, then checkpoint, then stop, such as 10,5,2 (not ${margins.join(',')}).`);
+  if (!(a > b && b > c) || c < 0) throw new QuotaError((words) => words.marginsFall(window, margins.join(',')));
 }
 
-/** Three margins that fall, as `where` names them in the error. */
-function marginsTriple(value: unknown, where: string): Margins {
+/** Three margins that fall: those of `window`, or the team's. */
+function marginsTriple(value: unknown, window?: string): Margins {
   if (!Array.isArray(value) || value.length !== 3 || !value.every((n) => Number.isInteger(n) && n >= 0 && n <= 99)) {
-    throw new QuotaError(`The margins ${where} are three whole numbers, such as 10,5,2.`);
+    throw new QuotaError((words) => words.marginsThree(window));
   }
-  checkMargins(value as unknown as Margins, where);
+  checkMargins(value as unknown as Margins, window);
   return [...value] as unknown as Margins;
 }
 
 /** The `limits` of a quota: a whole percentage for at least one window. */
 function limitsOf(input: unknown): QuotaOptions['limits'] {
   const limits: QuotaOptions['limits'] = {};
-  if (!isObject(input)) throw new QuotaError('The quota has no "limits".');
+  if (!isObject(input)) throw new QuotaError((words) => words.noLimits());
   for (const [name, value] of Object.entries(input)) {
-    if (!isWindow(name)) throw new QuotaError(`"${name}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
-    if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 99) throw new QuotaError(`The limit of ${name} must be a whole number from 1 to 99.`);
+    if (!isWindow(name)) throw new QuotaError((words) => words.notWindow(name));
+    if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 99) throw new QuotaError((words) => words.limitWhole(name));
     limits[name] = value as number;
   }
-  if (!QUOTA_WINDOWS.some((window) => limits[window] !== undefined)) throw new QuotaError('The quota has no limit for any window.');
+  if (!QUOTA_WINDOWS.some((window) => limits[window] !== undefined)) throw new QuotaError((words) => words.noWindowLimit());
   return limits;
 }
 
 /** The `windowMargins` of a quota. */
 function windowMarginsOf(input: unknown): NonNullable<QuotaOptions['windowMargins']> {
-  if (!isObject(input)) throw new QuotaError('"windowMargins" is an object with a list per window.');
+  if (!isObject(input)) throw new QuotaError((words) => words.windowMarginsShape());
   const out: NonNullable<QuotaOptions['windowMargins']> = {};
   for (const [name, value] of Object.entries(input)) {
-    if (!isWindow(name)) throw new QuotaError(`"${name}" is not a window; the windows are ${QUOTA_WINDOWS.join(' and ')}.`);
-    out[name] = marginsTriple(value, `of ${name}`);
+    if (!isWindow(name)) throw new QuotaError((words) => words.notWindow(name));
+    out[name] = marginsTriple(value, name);
   }
   return out;
 }
@@ -251,19 +287,19 @@ function windowMarginsOf(input: unknown): NonNullable<QuotaOptions['windowMargin
 function resumeOptions(input: Record<string, unknown>): Pick<QuotaOptions, 'resume' | 'maxResumes' | 'maxWaitHours'> {
   const out: Pick<QuotaOptions, 'resume' | 'maxResumes' | 'maxWaitHours'> = {};
   if (input.resume !== undefined) {
-    if (input.resume !== 'auto' && input.resume !== 'manual') throw new QuotaError('"resume" is auto or manual.');
+    if (input.resume !== 'auto' && input.resume !== 'manual') throw new QuotaError((words) => words.resume());
     out.resume = input.resume;
   }
   if (input.maxResumes !== undefined) {
     if (!Number.isInteger(input.maxResumes) || (input.maxResumes as number) < 0 || (input.maxResumes as number) > MAX_RESUMES_LIMIT) {
-      throw new QuotaError(`"maxResumes" is a whole number from 0 to ${MAX_RESUMES_LIMIT}.`);
+      throw new QuotaError((words) => words.maxResumes());
     }
     out.maxResumes = input.maxResumes as number;
   }
   if (input.maxWaitHours !== undefined) {
     const hours = input.maxWaitHours;
     if (typeof hours !== 'number' || !Number.isFinite(hours) || hours <= 0 || hours > MAX_WAIT_HOURS_LIMIT) {
-      throw new QuotaError(`"maxWaitHours" is a number above 0, up to ${MAX_WAIT_HOURS_LIMIT}.`);
+      throw new QuotaError((words) => words.maxWaitHours());
     }
     out.maxWaitHours = hours;
   }
@@ -277,16 +313,16 @@ function resumeOptions(input: Record<string, unknown>): Pick<QuotaOptions, 'resu
  * starts stopped.
  */
 export function normalizeQuota(input: unknown): QuotaOptions {
-  if (!isObject(input)) throw new QuotaError('The quota is an object with "limits".');
+  if (!isObject(input)) throw new QuotaError((words) => words.notObject());
   const limits = limitsOf(input.limits);
   const out: QuotaOptions = { limits };
-  if (input.margins !== undefined) out.margins = marginsTriple(input.margins, 'of the team');
+  if (input.margins !== undefined) out.margins = marginsTriple(input.margins);
   if (input.windowMargins !== undefined) out.windowMargins = windowMarginsOf(input.windowMargins);
   Object.assign(out, resumeOptions(input));
   for (const window of QUOTA_WINDOWS) {
     const limit = limits[window];
     if (limit !== undefined && limit - marginsFor(out, window)[0] < 1) {
-      throw new QuotaError(`The limit of ${window} (${limit}) is too low for the margins ${marginsFor(out, window).join(',')}: the warning would start below 1%.`);
+      throw new QuotaError((words) => words.tooLow(window, limit, marginsFor(out, window).join(',')));
     }
   }
   return out;

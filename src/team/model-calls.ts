@@ -8,7 +8,7 @@ import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { byCode } from '../by-code.js';
-import { RefusedError, UsageError } from '../errors.js';
+import { RefusedError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
@@ -26,6 +26,7 @@ import { absoluteRulePath, scriptHook } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
 import { displayInPane, paneOf } from './quota-watch.js';
 import { runDir, type TeamRun } from './registry.js';
+import { usage } from '../say.js';
 
 /** `<run>/turns`: the counters of the sessions and the limits, next to the run's record. Not in `quota`, whose `*.json` are meter files. */
 export const turnsDir = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(run, env), 'turns');
@@ -89,7 +90,7 @@ export function setModelCalls(run: TeamRun, text: string, ports: TeamPorts): Tea
     try {
       next = parseModelCalls(text, before);
     } catch (err) {
-      if (err instanceof ModelCallsError) throw new UsageError(err.message);
+      if (err instanceof ModelCallsError) throw usage((t) => err.said(t.problems.modelCalls));
       throw err;
     }
     const kind = modelCallsLoosening(before, limitsOf(next));

@@ -51,6 +51,9 @@ export const commandErrorsEn = {
     tmuxName: (name: string): string => `rein does not start a tmux session named ${name}: tmux reads "#" and ";" in a name as commands.`,
     folderClosed: (folder: string): string => `the folder ${folder} cannot be opened`,
     noSessionFolder: (folder: string, code: string): string => `No session was started: the folder ${folder} cannot be opened (${code}).`,
+    notWhole: (flag: string, text: string): string => `${flag} is a whole number, not "${text}".`,
+    resumeMode: (text: string): string => `--resume is auto or manual, not "${text}".`,
+    noQuotaLimit: (run: string): string => `Team ${run} has no quota limit: give one with --limit, such as --limit 5h=80,7d=60.`,
     /** Why a model of another program is not taken. */
     modelProblems: MODEL_PROBLEMS,
   },
@@ -106,6 +109,9 @@ export const commandErrorsPt: typeof commandErrorsEn = {
     tmuxName: (name) => `o rein não abre uma sessão tmux chamada ${name}: o tmux lê "#" e ";" num nome como comandos.`,
     folderClosed: (folder) => `não foi possível abrir a pasta ${folder}`,
     noSessionFolder: (folder, code) => `Nenhuma sessão foi aberta: não foi possível abrir a pasta ${folder} (${code}).`,
+    notWhole: (flag, text) => `${flag} é um número inteiro, e não "${text}".`,
+    resumeMode: (text) => `--resume é auto ou manual, e não "${text}".`,
+    noQuotaLimit: (run) => `A equipe ${run} não tem limite de cota: dê um com --limit, por exemplo --limit 5h=80,7d=60.`,
     modelProblems: {
       long: `ele tem mais de ${MAX_PROGRAM_MODEL} caracteres`,
       space: 'ele tem um espaço ou um caractere de controle',

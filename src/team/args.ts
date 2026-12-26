@@ -387,7 +387,7 @@ function setStartQuota(start: StartArgs, quotaFlags: QuotaFlags): void {
     try {
       start.quota = applyQuotaChange(undefined, quotaChange(quotaFlags, false));
     } catch (err) {
-      if (err instanceof QuotaError) throw new UsageError(err.message);
+      if (err instanceof QuotaError) throw badUsage((t) => err.said(t.problems.quota));
       throw err;
     }
   } else if (quotaFlags.margins.length || quotaFlags.resume !== undefined) {
@@ -399,7 +399,7 @@ function setStartModelCalls(start: StartArgs, text: string): void {
   try {
     start.modelCalls = parseModelCalls(text, undefined);
   } catch (err) {
-    if (err instanceof ModelCallsError) throw new UsageError(err.message);
+    if (err instanceof ModelCallsError) throw badUsage((t) => err.said(t.problems.modelCalls));
     throw err;
   }
 }

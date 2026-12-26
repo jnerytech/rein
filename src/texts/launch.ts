@@ -1,6 +1,10 @@
 /** Starting claude: its path, the MCP configuration, and what stops a start, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 import { AUTOCOMPACT_FORMATS, FORMATS_PT } from './common.js';
 import type { PermissionMode } from '../options.js';
+import { MAX_CALLS, MODEL_CALL_PROBLEMS } from '../shared/model-calls.js';
+import { MAX_RESUMES_LIMIT, MAX_WAIT_HOURS_LIMIT, QUOTA_PROBLEMS, QUOTA_WINDOWS } from '../shared/quota.js';
+
+const WINDOWS_PT = QUOTA_WINDOWS.join(' e ');
 
 export const launchEn = {
   newerVersion: (latest: string, installed: string): string => `rein ${latest} is out (you have ${installed}). To update: npm install -g @jnerytech/rein@latest`,
@@ -111,6 +115,8 @@ export const launchEn = {
     badTier: (tier: string): string => `Invalid tier "${tier}". Use low, medium or high.`,
     badWorktrees: 'The team\'s "worktrees" must be true or false.',
     badQuota: (what: string): string => `The team's "quota" is not usable: ${what}`,
+    quota: QUOTA_PROBLEMS,
+    modelCalls: MODEL_CALL_PROBLEMS,
     windowOfTeam: 'for the team',
     windowOfLead: 'for the lead',
     windowOfMember: (name: string): string => `for member "${name}"`,
@@ -238,6 +244,42 @@ export const launchPt: typeof launchEn = {
     badTier: (tier) => `Tier inválido "${tier}". Use low, medium ou high.`,
     badWorktrees: 'O campo "worktrees" da equipe deve ser true ou false.',
     badQuota: (what: string): string => `O campo "quota" da equipe não serve: ${what}`,
+    quota: {
+      limitText: (window, text) => {
+        const what = window ? `O limite de ${window}` : 'O limite';
+        return `${what} precisa ser um número inteiro de 1 a 99, e não "${text}".`;
+      },
+      notPair: (part) => `"${part}" não é <window>=<percent>; as janelas são ${WINDOWS_PT}, por exemplo 5h=80,7d=60.`,
+      windowTwice: (window) => `A janela ${window} foi dada duas vezes.`,
+      notWindow: (name) => `"${name}" não é uma janela; as janelas são ${WINDOWS_PT}.`,
+      marginsText: (text) => `As margens são três números inteiros, como 10,5,2 (aviso, checkpoint, parada), e não "${text}".`,
+      marginsFall: (window, margins) => {
+        const where = window ? `de ${window}` : 'da equipe';
+        return `As margens ${where} precisam descer: aviso, depois checkpoint, depois parada, como 10,5,2 (e não ${margins}).`;
+      },
+      marginsThree: (window) => {
+        const where = window ? `de ${window}` : 'da equipe';
+        return `As margens ${where} são três números inteiros, como 10,5,2.`;
+      },
+      noLimits: () => 'A cota não tem "limits".',
+      limitWhole: (window) => `O limite de ${window} precisa ser um número inteiro de 1 a 99.`,
+      noWindowLimit: () => 'A cota não tem limite para nenhuma janela.',
+      windowMarginsShape: () => '"windowMargins" é um objeto com uma lista por janela.',
+      resume: () => '"resume" é auto ou manual.',
+      maxResumes: () => `"maxResumes" é um número inteiro de 0 a ${MAX_RESUMES_LIMIT}.`,
+      maxWaitHours: () => `"maxWaitHours" é um número acima de 0, até ${MAX_WAIT_HOURS_LIMIT}.`,
+      notObject: () => 'A cota é um objeto com "limits".',
+      tooLow: (window, limit, margins) => `O limite de ${window} (${limit}) é baixo demais para as margens ${margins}: o aviso começaria abaixo de 1%.`,
+    },
+    modelCalls: {
+      flagShape: (text) => `O limite de chamadas ao modelo é "warn=100,stop=200" (um ou os dois) ou "off", e não "${text}".`,
+      notCalls: (key, number) => `${key} é um número inteiro de chamadas, de 1 a ${MAX_CALLS}, e não "${number}".`,
+      warnAbove: (warn, stop) => `O aviso (${warn}) precisa ficar abaixo da parada (${stop}).`,
+      shape: () => '"modelCalls" é um objeto como {"warn": 100, "stop": 200} ou {"off": true}.',
+      noField: (name) => `"modelCalls" não tem o campo "${name}": ele guarda warn, stop ou off.`,
+      offAlone: () => '"modelCalls" é só {"off": true}, ou warn e stop.',
+      field: (key) => `"modelCalls.${key}" é um número inteiro de chamadas, de 1 a ${MAX_CALLS}.`,
+    },
     windowOfTeam: 'para a equipe',
     windowOfLead: 'para a líder',
     windowOfMember: (name) => `para o membro "${name}"`,

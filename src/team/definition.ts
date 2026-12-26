@@ -210,7 +210,7 @@ function checkLimits(def: TeamDef, texts: MenuTexts['problems']): void {
     try {
       normalizeQuota(def.quota);
     } catch (err) {
-      if (err instanceof QuotaError) throw new UsageError(texts.badQuota(err.message));
+      if (err instanceof QuotaError) throw new UsageError(texts.badQuota(err.said(texts.quota)));
       throw err;
     }
   }
@@ -218,7 +218,7 @@ function checkLimits(def: TeamDef, texts: MenuTexts['problems']): void {
     try {
       normalizeModelCalls(def.modelCalls);
     } catch (err) {
-      if (err instanceof ModelCallsError) throw new UsageError(err.message);
+      if (err instanceof ModelCallsError) throw new UsageError(err.said(texts.modelCalls));
       throw err;
     }
   }
