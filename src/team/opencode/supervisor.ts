@@ -223,7 +223,7 @@ async function greet(api: Api, { run, member, env, prompt }: MemberLaunch, sessi
   const began = await kickOff(api, session, prompt!.kickoff);
   // Given once before, and nothing of it is there now: the database went, as with a logout.
   if (began && member.program?.opened) tell({ notice: 'conversation-lost', reason: 'started-anew' });
-  if (!member.program?.opened) rememberOpened(run.run, member.name, env, say);
+  if (!member.program?.opened || member.program.heldBack !== undefined) rememberOpened(run.run, member.name, env, say);
 }
 
 /** What a killed process left: commits not brought out, and git's locks. Nothing of the member runs yet (`claim`). */
@@ -232,14 +232,19 @@ function syncLeftovers(guards: MemberGuards, say: (line: string) => void): void 
   if (unsynced !== undefined) say(`rein: ${unsynced}`);
 }
 
-/** Keeps in the run's record that the member was given its first message: with nothing of it later, its conversation is gone. */
+/**
+ * Keeps in the run's record that the member was given its first message: with nothing of it later, its conversation is
+ * gone. Why it was once not brought back no longer holds.
+ */
 function rememberOpened(run: string, member: string, env: NodeJS.ProcessEnv, say: (line: string) => void): void {
   try {
     updateRun(
       run,
       (record) => {
         const program = record.members.find((one) => one.name === member && !one.removedAt)?.program;
-        if (program) program.opened = true;
+        if (!program) return;
+        program.opened = true;
+        delete program.heldBack;
       },
       { dir: stateDir(env) },
     );

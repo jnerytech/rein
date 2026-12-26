@@ -232,7 +232,8 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     const state = m.removedAt ? textsFor(run.options.lang).teamStatus.removed(timeAgo(new Date(m.removedAt), ports.now(), textsFor(run.options.lang).ago)) : inTeam();
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
     // The context a member on another program started with is not tracked.
-    const note = outOfDate(m.session, !m.removedAt && !other && !isDown(state));
+    const heldBack = !m.removedAt && other && isDown(other.state) ? m.program?.heldBack : undefined;
+    const note = heldBack === undefined ? outOfDate(m.session, !m.removedAt && !other && !isDown(state)) : textsFor(run.options.lang).teamStatus.heldBack(plain(heldBack));
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(stateWidth)}${attach}${note}`.trimEnd());
   }
   for (const line of stuckLines(run, ports, states, others)) ports.out.info(line);

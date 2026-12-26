@@ -766,7 +766,7 @@ The branches of steps 1f, 1g and 1h are united in one, at `3f97ab33`. What the u
   without worktrees, or with worktrees off for new members, is refused with the reason. Where it cannot, item 7 of section 5 applies. `--print-cmd` shows the plan that the add follows.
 - **One opencode database for each provider of a project,** with its data folder, and a member sees only its provider's (section 6). With one for the project, a member could read the key of another provider.
 - **The consent names every address,** those of the settings files included, and the same list is checked again before a member sends (section 6).
-- **`rein team resume` leaves the member stopped and says so:** remove it and add a new one. `refresh` refuses it with the reason. Bringing one back is step 2a.
+- **Changed on 2026-12-26, a stopped member comes back** (step 2a, above): `resume`, `refresh` and `add <name>` start it again, with its conversation. Until then `resume` left it stopped and `refresh` refused it.
 - **The prompt's context comes from the project's folder,** not from the member's, which the member writes.
 
 **Real models: two members did a whole task** (tester-01, 2026-12-26, on `3f97ab33`, plain Linux on ARM 64, opencode 2.6.7), one on `nvidia/nemotron-3.5-lightning-30b-a3b` (14 calls) and one on `anthropic/claude-haiku-5-5` (9 calls).

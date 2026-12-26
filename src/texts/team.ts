@@ -206,6 +206,7 @@ export const teamEn = {
     folder: (path: string): string => `  worktrees folder: ${path}`,
     removed: (ago: string): string => `removed ${ago}`,
     outOfDate: '  (context out of date)',
+    heldBack: (why: string): string => `  not brought back: ${why}`,
     resume: (run: string): string => `Resume with: rein team resume ${run}`,
   },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
@@ -235,7 +236,7 @@ export const teamEn = {
       revived: (names: string): string => `rein quota: started the members that were closed: ${names}.`,
       closedNoLead: (names: string): string => `The lead's session is not checking, so these members stay closed: ${names}. Run rein team resume.`,
       reviveFailed: (names: string): string => `rein quota: could not start ${names} by itself; run rein team resume.`,
-      reviveOtherProgram: (names: string): string => `rein quota: ${names} not started: it runs on opencode and something has to be checked with you. Run \`rein team resume\`.`,
+      reviveOtherProgram: (reasons: string): string => `rein quota: not started. ${reasons} Run \`rein team resume\`.`,
       braked: (names: string): string => `rein quota: closed the members that did not stop: ${names}.`,
       silent: 'rein quota: no reading for 10 minutes, so the limit is not being measured.',
     },
@@ -619,6 +620,7 @@ export const teamPt: typeof teamEn = {
     folder: (path) => `  pasta das worktrees: ${path}`,
     removed: (ago) => `removido ${ago}`,
     outOfDate: '  (contexto desatualizado)',
+    heldBack: (why) => `  não voltou: ${why}`,
     resume: (run) => `Para retomar: rein team resume ${run}`,
   },
   teamProfile: {
@@ -647,7 +649,7 @@ export const teamPt: typeof teamEn = {
       revived: (names: string): string => `rein cota: iniciei os membros que estavam fechados: ${names}.`,
       closedNoLead: (names: string): string => `A sessão da líder não está conferindo, então estes membros continuam fechados: ${names}. Rode rein team resume.`,
       reviveFailed: (names: string): string => `rein cota: não consegui iniciar ${names} sozinho; rode rein team resume.`,
-      reviveOtherProgram: (names: string): string => `rein cota: ${names} não iniciado: roda no opencode e algo precisa ser conferido com você. Rode \`rein team resume\`.`,
+      reviveOtherProgram: (reasons: string): string => `rein cota: não iniciado. ${reasons} Rode \`rein team resume\`.`,
       braked: (names: string): string => `rein cota: fechei os membros que não pararam: ${names}.`,
       silent: 'rein cota: nenhuma leitura há 10 minutos, então o limite não está sendo medido.',
     },

@@ -12,6 +12,13 @@ import { checkPersonas, conversationOf, planResume, planResumeSteps } from './re
 import { runPlan } from './plan.js';
 import { requireNoQuestions } from './start-checks.js';
 
+/** Keeps in the record why each was not brought back, for `rein team status`. Its next start takes it off. */
+function keepReasons(runId: string, refusals: ReadonlyMap<string, string>, ports: TeamPorts): void {
+  ports.runs.update(runId, (latest) => {
+    for (const member of latest.members) if (member.program && refusals.has(member.name)) member.program.heldBack = refusals.get(member.name);
+  });
+}
+
 /**
  * Brings back the members whose session is closed (the hard brake, a reboot of one session), with the steps of
  * `rein team resume` and none of its questions: when it would ask one (the account, the network, a folder to trust),
@@ -23,10 +30,15 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   if (run.stoppedAt) return [];
   const t = textsFor(run.options.lang).quota.notice;
   const whole = planResume(run, undefined, ports);
-  // One on another program that a check with no question refuses stays down, and the lead is told (ADR 0021, step 2a).
-  const other = whole.members.filter((p) => p.action !== 'keep' && p.member.program !== undefined && unaskedRefusal(run, p.member, ports) !== undefined);
-  const decision = { ...whole, members: whole.members.filter((p) => !other.includes(p)) };
-  const note = other.length > 0 ? t.reviveOtherProgram(other.map((p) => p.member.name).join(', ')) : undefined;
+  // One on another program that a check with no question refuses stays down (ADR 0021, step 2a). Nobody typed a command
+  // that could show why, so the lead is told, and `rein team status` keeps it.
+  const refusals = new Map(whole.members.flatMap(({ member, action }) => {
+    const why = action === 'keep' || member.program === undefined ? undefined : unaskedRefusal(run, member, ports);
+    return why === undefined ? [] : [[member.name, why] as const];
+  }));
+  const decision = { ...whole, members: whole.members.filter((p) => !refusals.has(p.member.name)) };
+  if (refusals.size > 0) keepReasons(runId, refusals, ports);
+  const note = refusals.size > 0 ? t.reviveOtherProgram([...refusals].map(([name, why]) => `${name}: ${why}`).join(' ')) : undefined;
   // One message: tmux shows one at a time, and a second would cover the first.
   const say = (...messages: (string | undefined)[]): void => {
     const lines = [...messages, note].filter((line) => line !== undefined);

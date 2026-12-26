@@ -424,6 +424,14 @@ describe('rein team add of a removed member on opencode', () => {
     expect(t.fake.host.starts.map((start) => start.id)).toEqual([t.member.host.id]);
   });
 
+  it('gives a new member on Claude Code to whoever asks for its persona', async () => {
+    const t = await removed(['platform']);
+    const { member, revived } = addMember(t.run(), 'developer', {}, catalog, undefined, t.ports);
+    expect(revived).toBe(false);
+    expect(member.name).not.toBe(t.member.name);
+    expect(member.program).toBeUndefined();
+  });
+
   it('brings nothing back when a check fails, and leaves the record as it was', async () => {
     const t = await removed(['platform']);
     const before = t.run();

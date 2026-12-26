@@ -2,13 +2,15 @@ import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FolderError } from '../../src/args.js';
+import { teamView } from '../../src/mcp/view.js';
 import { cleanState } from '../../src/shared/quota.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { stopRun } from '../../src/team/commands.js';
+import { printStatus, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { quotaStatus, setQuota, showQuota } from '../../src/team/quota.js';
+import { acceptUnisolated } from '../../src/team/opencode/isolation.js';
 import { flagFile, quotaDir } from '../../src/team/quota-files.js';
 import { reviveMembers } from '../../src/team/quota-resume.js';
 import { latestReset, resumeVerdict } from '../../src/team/quota-verdict.js';
@@ -16,6 +18,9 @@ import { BRAKE_MS, quotaTick } from '../../src/team/quota-watch.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
+
+// Whether this machine can hide the user's logins is not the test's: it cannot.
+vi.mock('../../src/team/opencode/isolation.js', async (original) => ({ ...(await original<typeof import('../../src/team/opencode/isolation.js')>()), isolationReasons: () => ['platform'] }));
 
 // ADR 0013, decision 6: the automatic resume at a window's reset. The clock moves; Claude Code and tmux are fakes.
 
@@ -367,7 +372,22 @@ describe('bringing members back', () => {
     expect(t.shown.some((s) => s.includes(`could not start ${member.name} by itself`))).toBe(true);
   });
 
-  it('leaves a member on another program closed, says so, and starts the others', () => {
+  it('brings a member on another program back when nothing has to be asked about it', () => {
+    const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
+    const member = t.run().members[0]!;
+    for (const one of t.run().members) t.fake.host.sessions.delete(one.host.id);
+    t.ports.runs.update(RUN, (r) => void (r.members[0]!.program = { name: 'opencode', session: 'ses_1' }));
+    t.ports.runs.update(RUN, (r) => void (r.members[0]!.model = 'nvidia/nemotron'));
+    // The person accepted, before, that this system hides no login.
+    acceptUnisolated({ cwd: t.run().cwd, env: t.ports.env, ask: () => true, command: 'rein' }, ['platform']);
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(true);
+    expect(t.shown.join(' ')).not.toContain('not started');
+  });
+
+  it('leaves a member on another program closed when something has to be asked, says so, and starts the others', () => {
     const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
     const [other, ...rest] = t.run().members;
     for (const member of t.run().members) t.fake.host.sessions.delete(member.host.id);
@@ -378,8 +398,14 @@ describe('bringing members back', () => {
     expect(t.fake.host.sessions.has(other!.host.id)).toBe(false);
     expect(rest.every((m) => t.fake.host.sessions.has(m.host.id))).toBe(true);
     // Both in one message: tmux shows one at a time.
-    const told = t.shown.filter((s) => s.includes(`${other!.name} not started: it runs on another program`));
+    const told = t.shown.filter((s) => s.includes(`not started. ${other!.name}: `));
     expect(told).toHaveLength(1);
+    // And kept for `rein team status`, since nobody typed a command that would show it.
+    const why = t.run().members[0]!.program!.heldBack!;
+    expect(told[0]).toContain(why);
+    printStatus(t.run(), t.ports);
+    expect(t.fake.info.join('\n')).toContain(`not brought back: ${why}`);
+    expect(teamView(t.run(), t.ports).sessions.find((one) => one.name === other!.name)).toMatchObject({ name: other!.name, heldBack: why });
     expect(told[0]).toContain(`started the members that were closed: ${rest.map((m) => m.name).join(', ')}.`);
   });
 
