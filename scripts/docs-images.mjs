@@ -90,6 +90,9 @@ function play(work, lang) {
   ];
   const scene = spawnSync(onPath('bwrap'), args, { stdio: 'inherit', timeout: 300_000 });
   if (scene.status !== 0) throw new Error(`docs-images: the ${lang} scene failed (${scene.status ?? scene.signal}); see ${work}/out`);
+  // The scene takes about 26 answers. Many more mean a session went round in circles, and the pictures would show it.
+  const answers = readFileSync(join(work, 'out', 'model.log'), 'utf8').trim().split('\n').length;
+  if (answers > 40) throw new Error(`docs-images: the ${lang} scene took ${answers} model answers, not about 26; see ${work}/out/model.log`);
 }
 
 function render(work, lang) {
