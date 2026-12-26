@@ -159,7 +159,9 @@ describe('TmuxHost', () => {
     writeFileSync(file, '');
     writeFileSync(join(folder, '.tmux.conf'), '');
     expect(setsOptions(`${join(folder, 'tmux.conf')},${join(folder, '.tmux.conf')}`)).toBe(false);
-    expect(setsOptions('/dev/null')).toBe(false);
+    expect(setsOptions(join(folder, '.tmux.conf'))).toBe(false);
+    // What the server names with `-f /dev/null`. Windows has no such file, and no lead in tmux.
+    if (existsSync('/dev/null')) expect(setsOptions('/dev/null')).toBe(false);
     // A comma in a path cannot be told from the one between two: rein then leaves the settings alone.
     expect(setsOptions(file)).toBe(false);
   });
