@@ -501,6 +501,39 @@ describe('stop, prune and status', () => {
     expect(t.ports.warnings.at(-1)).toContain('kept');
   });
 
+  /** What `rein team resume` writes first: the run is resumed, and no session of it is up yet. */
+  const resume = (t: Team) =>
+    t.ports.runs.update(RUN, (latest) => {
+      latest.resumedAt = '2026-12-11T03:00:00Z';
+      latest.stoppedAt = null;
+    });
+
+  it.each([false, true])('prune keeps a run resumed after it was listed, its worktrees too (discard: %s)', (discard) => {
+    const t = team(['developer-01']);
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    const listed = t.ports.runs.read(RUN);
+    resume(t);
+    expect(pruneRuns([listed], t.ports, { discard })).toEqual([]);
+    expect(t.ports.runs.records.has(RUN)).toBe(true);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept`);
+  });
+
+  it('prune keeps the record of a run resumed after its worktrees were looked at', () => {
+    const t = team(['developer-01']);
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    const remove = t.ports.runs.remove.bind(t.ports.runs);
+    t.ports.runs.remove = (id, opts) => {
+      resume(t);
+      return remove(id, opts);
+    };
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
+    expect(t.ports.runs.records.has(RUN)).toBe(true);
+    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept`);
+  });
+
   it('prune --discard deletes the work too, and --dry-run says what would be skipped without touching it', async () => {
     const t = team(['developer-01']);
     commit(t.wt('developer-01'), 'wip.txt', 'wip');

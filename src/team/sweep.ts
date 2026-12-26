@@ -27,6 +27,11 @@ export interface SweepOptions {
   discard?: boolean;
   /** The worktrees the user said yes to deleting (see `confirmDiscard`); `discard` keeps the others it would ask about. */
   confirmed?: ReadonlySet<string>;
+  /**
+   * The record the caller decided on, when it read it before the sweep. A worktree stays if since then its run was resumed
+   * or stopped. Default: the record the sweep reads.
+   */
+  asRead?: TeamRun;
   /** Only decides: nothing is changed or printed. */
   dryRun?: boolean;
   /** Default: the ports' git. */
@@ -401,11 +406,13 @@ export function keptWork(entries: SweepEntry[]): SweepEntry[] {
 }
 
 /** Does what `d` decided, under the run's lock when it changes the disk; a failure keeps the worktree and says why. */
-function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): SweepEntry {
+function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: Git, { confirmed, asRead = run }: SweepOptions): SweepEntry {
   const needsLock = d.action === 'reset' || d.action === 'remove' || d.action === 'discard';
   try {
     if (!needsLock) return apply(d, run, ports, git, confirmed);
-    return ports.runs.update(id, (latest) => (resumedSince(run, latest) ? entry(d, 'kept', RESUMED) : apply(d, latest, ports, git, confirmed))).result;
+    return ports.runs.update(id, (latest) => {
+      return resumedSince(asRead, latest) ? entry(d, 'kept', RESUMED) : apply(d, latest, ports, git, confirmed);
+    }).result;
   } catch (err) {
     // Busy lock, a record that changed under us: the worktree is as it was.
     return entry(d, 'kept', err instanceof Error ? err.message : String(err));
@@ -444,7 +451,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
 
   const entries: SweepEntry[] = [];
   for (const d of decisions) {
-    const done = carryOut(d, id, run, ports, git, opts.confirmed);
+    const done = carryOut(d, id, run, ports, git, opts);
     entries.push(done);
     const line = describeEntry(done, d.spec.base);
     if (done.outcome === 'kept' && (done.leaving || done.note)) ports.out.warn(`rein: ${line}`);
