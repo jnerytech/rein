@@ -117,10 +117,10 @@ async function ask(api: Api, session: string): Promise<SessionAnswers> {
   };
 }
 
-/** Every item of a list the server pages, oldest first, and whether that is all of them. */
-async function listAll(api: Api, route: string): Promise<{ items: unknown[]; whole: boolean }> {
+/** Every item of a list the server pages, oldest first, and whether that is all of them. `filter` narrows it: `name=value&`. */
+async function listAll(api: Api, route: string, filter = ''): Promise<{ items: unknown[]; whole: boolean }> {
   const items: unknown[] = [];
-  let query = `order=asc&limit=${PAGE}`;
+  let query = `${filter}order=asc&limit=${PAGE}`;
   for (let page = 0; page < PAGES; page++) {
     const reply = (await api.call('GET', `${route}?${query}`)) as { data?: unknown; cursor?: { next?: unknown } };
     const found = array(reply.data);
@@ -134,6 +134,24 @@ async function listAll(api: Api, route: string): Promise<{ items: unknown[]; who
 
 /** Every message of the session, oldest first. */
 const messages = async (api: Api, session: string): Promise<unknown[]> => (await listAll(api, `/api/session/${session}/message`)).items;
+
+/** The sessions of the helpers `session` started, and of theirs, at every depth: each is a session of its own. */
+async function helpersOf(api: Api, session: string): Promise<unknown[]> {
+  const seen = new Set([session]);
+  const found: unknown[] = [];
+  const parents = [session];
+  for (let parent = parents.pop(); parent !== undefined; parent = parents.pop()) {
+    const { items } = await listAll(api, '/api/session', `parentID=${encodeURIComponent(parent)}&`);
+    for (const item of items as { id?: unknown; parentID?: unknown }[]) {
+      // Looked at here too: the page after the first is asked by its cursor alone.
+      if (item.parentID !== parent || typeof item.id !== 'string' || seen.has(item.id)) continue;
+      seen.add(item.id);
+      found.push(item);
+      parents.push(item.id);
+    }
+  }
+  return found;
+}
 
 /**
  * Takes the permissions off every session of the database that has its own: they win over the ones rein gives, and any
@@ -349,6 +367,11 @@ function follow(
         watch.models(data(await server.api.call('GET', '/api/model')));
       } catch {
         // The window of the model is only shown: what was known stays.
+      }
+      try {
+        watch.helpers(await helpersOf(server.api, session));
+      } catch {
+        // Their cost is only shown: what was known stays.
       }
       try {
         await watch.tell(ends, ports.notify);
