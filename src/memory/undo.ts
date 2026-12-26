@@ -113,6 +113,7 @@ export function undoReview(folder: string, key: string, who: Personal, id?: stri
     recordAccepted(key, accepted, env);
     writeFactIndex(folder, who);
   }
-  save(key, env, { ...review, undone: true });
+  // With nothing restored it can still be taken back, once the files are as it left them.
+  if (undone.restored.length) save(key, env, { ...review, undone: true });
   return undone;
 }

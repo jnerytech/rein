@@ -50,6 +50,15 @@ describe('rein memory review', () => {
     expect(() => r.run('undo')).toThrow('No review to take back');
   });
 
+  it('says that nothing was taken back when every file changed since, and does not count it', async () => {
+    const r = project([{ id: 'build', outcome: 'create' }]);
+    r.put('inbox', 'build', 'npm run build');
+    await r.review();
+    r.put('facts', 'build', 'edited by hand');
+    expect(r.run('undo')).toBe('Nothing of review 2026-12-25 was taken back. Changed since, so they stay: facts/build.md.');
+    expect(r.run('status')).toContain('undone: 0');
+  });
+
   it('starts nothing when there is nothing to send', async () => {
     const r = project([]);
     expect(await r.review(['--auto'])).toMatch(/^No memory review: fewer than 10/);
