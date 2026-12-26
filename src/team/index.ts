@@ -252,7 +252,7 @@ export async function runNote(argv: readonly string[]): Promise<void> {
   const text = body.join('\n').trim();
   // An empty file deletes the note; one with a first line alone is more likely a mistake than a wish to delete.
   if (!text && input.trim()) throw new UsageError('There is no text after the first line, which is the description. An empty file deletes the note.');
-  printOut(writeNote({ description: description.trim(), text, subject: subject || undefined, ...origin }));
+  printOut(writeNote({ description: description.trim(), text, ...(subject ? { subject } : {}), ...origin }));
 }
 
 /** What a member's session is told happened to it, if anything. */
