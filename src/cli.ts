@@ -408,7 +408,7 @@ async function main(): Promise<void> {
   }
 }
 
-/** Says that the input ended at a question and nothing was done, on a line of its own. */
+/** Says that the input ended at a question, on a line of its own. What was done before that question stays done. */
 function sayInputClosed(): void {
   process.stdout.write(`\n${menuLanguage(languageFlag(process.argv.slice(2))).texts.inputClosed}\n`);
 }

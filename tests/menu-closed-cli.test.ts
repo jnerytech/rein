@@ -14,13 +14,13 @@ const terminal = `data:text/javascript,${encodeURIComponent(
 )}`;
 
 describe.skipIf(!existsSync(cli))('a menu closed by Ctrl+D', () => {
-  it.each([[[]], [['team']]])('cancels rein %j, says nothing was done, shows the cursor again and warns of nothing', (args) => {
+  it.each([[[]], [['team']]])('cancels rein %j, says so, shows the cursor again and warns of nothing', (args) => {
     const base = tmpDir('rein-menu-closed-');
     const env = { PATH: process.env.PATH!, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: base, XDG_STATE_HOME: base, REIN_LANG: 'en', REIN_CLAUDE_BIN: process.execPath };
     const run = spawnSync(process.execPath, ['--import', terminal, cli, ...args], { cwd: base, env, input: '\x04', encoding: 'utf8', timeout: 30_000 });
     expect(run.stdout).toContain('rein');
     expect(run.stderr).not.toContain('top-level await');
-    expect(run.stdout).toContain('Cancelled at the end of input (Ctrl+D): nothing was done.');
+    expect(run.stdout).toContain('Cancelled at the end of input (Ctrl+D).');
     expect(run.stdout.lastIndexOf('\u001b[?25h')).toBeGreaterThan(run.stdout.lastIndexOf('\u001b[?25l'));
     expect(run.status).toBe(130);
   });
