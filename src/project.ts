@@ -411,7 +411,18 @@ export function filesPlace(root: string, mode: StorageMode, tracking: boolean): 
  * folder that holds the `.rein/`. True when this call wrote the file.
  */
 export function ignoreReinDir(root: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return inWorkTree(root) && !choseToTrack(env, lookupProject(root, env).key) && writeReinIgnore(root, specsTracked(root, env));
+  return askReinIgnore(root, env)();
+}
+
+/**
+ * `ignoreReinDir` in two, for a caller that asks git before it takes the project's lock: this asks, and what it returns
+ * writes, reading again what this machine chose to track.
+ */
+export function askReinIgnore(root: string, env: NodeJS.ProcessEnv): () => boolean {
+  if (!inWorkTree(root)) return () => false;
+  const { key } = lookupProject(root, env);
+  const specs = specsTracked(root, env);
+  return () => !choseToTrack(env, key) && writeReinIgnore(root, specs);
 }
 
 /** Where a project's storage stands on this machine (ADR 0007, section 2; ADR 0011, section 1). */

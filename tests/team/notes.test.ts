@@ -20,6 +20,17 @@ import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
+/** Told of each program rein runs: git, which it asks synchronously. */
+const programs = vi.hoisted(() => ({ ran: (_args: readonly string[]): void => {} }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>();
+  const spawnSync = (...call: Parameters<typeof real.spawnSync>): ReturnType<typeof real.spawnSync> => {
+    programs.ran((call[1] ?? []) as string[]);
+    return real.spawnSync(...call);
+  };
+  return { ...real, spawnSync: spawnSync as typeof real.spawnSync };
+});
+
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const NOW = new Date('2026-12-23T12:00:00Z');
 const RUN = 'shop-team-01';
@@ -320,6 +331,24 @@ describe('writing a note', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  // git is slow to start on Windows, and every writer of a team waits for the one that holds the lock.
+  it('asks git nothing while it holds the project\'s lock', () => {
+    const w = world();
+    const lock = join(projectKeyDir(projectKey(w.cwd), w.env), 'store.lock');
+    const asked: string[] = [];
+    const locked: string[] = [];
+    programs.ran = (args) => void (existsSync(lock) ? locked : asked).push(args.join(' '));
+    try {
+      w.as('developer-01', { text: 'x' });
+      w.as('developer-01', { subject: 'build', description: 'd', text: 't', source: 'x', check_file: 'a.txt', check_text: 'b', paths: 'src' });
+      w.as('developer-01', { subject: 'build', text: '' });
+    } finally {
+      programs.ran = () => {};
+    }
+    expect(asked.length).toBeGreaterThan(0);
+    expect(locked).toEqual([]);
   });
 
   it('waits for its turn in a long line of writers', () => {
