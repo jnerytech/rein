@@ -181,12 +181,16 @@ function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefine
   return `the project folder ${plain(run.cwd)} is not found, and its disk may only be away; ${deletes}${byHand(run, ports)}`;
 }
 
-/** What prune leaves of a run from an older rein, whose record says nothing of worktrees (ADR 0008): the user removes it by hand. */
+/**
+ * What prune leaves of a run from an older rein, whose record says nothing of its folders (ADR 0008): the user removes
+ * it by hand. A new team does not take the run's name while its board folder is there.
+ */
 function leftByOlder(run: TeamRun, ports: TeamPorts): string | undefined {
-  const folder = worktreesDir(run.run, ports.env);
-  const branches = run.cwd ? ports.git(repoRootOf(run.cwd, ports), ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]) : undefined;
-  const left = [...(ports.folderExists(folder) ? [plain(folder)] : []), ...(branches?.ok && branches.out.trim() !== '' ? [`the branches rein/${run.run}/*`] : [])];
-  return left.length ? `${run.run} left ${left.join(' and ')}: remove them by hand (git worktree list, git worktree remove, git branch -D)` : undefined;
+  const repo = run.cwd ? repoRootOf(run.cwd, ports) : undefined;
+  const folders = [worktreesDir(run.run, ports.env), ...(repo === undefined ? [] : [join(repo, REIN_DIR, 'runs', run.run)])];
+  const branches = repo === undefined ? undefined : ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]);
+  const left = [...folders.filter((folder) => ports.folderExists(folder)).map(plain), ...(branches?.ok && branches.out.trim() !== '' ? [`the branches rein/${run.run}/*`] : [])];
+  return left.length ? `${run.run} left ${left.join(' and ')}: remove by hand what you no longer need (git worktree list, git worktree remove, git branch -D)` : undefined;
 }
 
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */

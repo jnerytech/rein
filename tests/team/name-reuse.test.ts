@@ -39,6 +39,7 @@ describe('the name of a new run', () => {
   it.each([
     ['its notes, in the repository', (p: ReturnType<typeof project>) => write(join(p.root, '.rein', 'memory', 'shop-team-01_handoff.md'), 'x')],
     ['its notes, in the private folder', (p: ReturnType<typeof project>) => write(join(p.kept(), 'memory', 'shop-team-01_developer-01.md'), 'x')],
+    ['the folder of its board', (p: ReturnType<typeof project>) => write(join(p.root, '.rein', 'runs', 'shop-team-01', 'board.md'), 'x')],
     ['its archived board', (p: ReturnType<typeof project>) => write(join(p.root, '.rein', 'boards', 'shop-team-01.md'), 'x')],
     ['a second archived board, kept in private', (p: ReturnType<typeof project>) => write(join(p.kept(), 'boards', 'shop-team-01.2.md'), 'x')],
     ['a note under other capitals', (p: ReturnType<typeof project>) => write(join(p.root, '.rein', 'memory', 'Shop-Team-01_lead-01.md'), 'x')],

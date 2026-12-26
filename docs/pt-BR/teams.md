@@ -166,7 +166,7 @@ assim: `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02`
 `imgx-design-review-01-lead-01`. O nome da equipe vem do menu, da equipe salva ou de `--name`
 (padrão `team`, ou `dynamic` com `--dynamic`). Um número não é usado de novo enquanto resta no projeto algo de uma run
 antiga com esse nome: para uma equipe com worktrees, um branch ou pasta de worktrees; para qualquer equipe, uma [cópia de segurança](team-lifecycle.md#uma-cópia-do-que-não-está-em-commit),
-uma nota da equipe ou um board arquivado. Assim uma equipe nova nunca toma por suas as notas, as cópias ou o board de uma antiga.
+uma nota da equipe, um board arquivado ou a pasta da run em `.rein/runs/`. Assim uma equipe nova nunca toma por suas as notas, as cópias ou o board de uma antiga.
 
 **Várias equipes num projeto** ganham, cada uma, o seu número de run e as suas sessões. Os comandos rodados dentro da
 sessão de uma equipe (o `rein team add` da líder, por exemplo) agem sobre essa equipe, por meio de
@@ -612,7 +612,7 @@ Esses registros ficam depois que uma equipe para, para que o `resume` possa traz
 a versão que ele escreve, 7. Uma run com versão menor é de um rein mais antigo: `status` e `list` a citam, o [`rein
 team prune`](team-lifecycle.md#apagar-runs-antigas) a apaga, e todos os outros comandos a recusam com `run <run> is
 from an older rein (record version N): close any tmux session it left by hand (tmux ls), then rein team prune <run>`.
-O `prune` deixa as worktrees e os branches de uma run assim, e diz o que há lá. Termine ou pare as equipes em
+O `prune` deixa as worktrees, os branches e a pasta em `.rein/runs/` de uma run assim, e diz o que há lá. Termine ou pare as equipes em
 execução antes de atualizar. Um registro escrito por um rein mais novo é somente leitura: `status` e `list` o
 mostram, `stop` para as sessões dele sem mudar o registro e diz `rein: run <run> was written by a newer rein;
 stopped its sessions without updating the record`, e os comandos que o mudam (`add`, `remove`, `resume`) falham com

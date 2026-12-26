@@ -37,8 +37,8 @@ function namesIn(folder: string): string[] {
 
 /**
  * Whether a run of this project left work that a new run of the same name would take for its own, overwrite or delete:
- * a safe copy (ADR 0023, section 3a), a note or an archived board, with or without git and worktrees. Both places the
- * project may keep its files are looked at. In small letters on both sides: some disks do not tell capitals apart.
+ * a safe copy (ADR 0023, section 3a), a note, an archived board or a folder of its own with its board, with or without
+ * git and worktrees. Both places the project may keep its files are looked at. In small letters on both sides: some disks do not tell capitals apart.
  */
 function leftWork(cwd: string, env: NodeJS.ProcessEnv): (run: string) => boolean {
   const { root, key } = lookupProject(cwd, env);
@@ -46,10 +46,12 @@ function leftWork(cwd: string, env: NodeJS.ProcessEnv): (run: string) => boolean
     .flatMap((dir) => [...namesIn(join(dir, 'memory')), ...namesIn(join(dir, 'boards'))])
     .map((name) => name.toLowerCase());
   const copies = copiedRuns(cwd);
+  // What `prune` leaves of a run from an older rein (ADR 0008): the new lead would read its board as its own.
+  const folders = new Set(namesIn(join(root, REIN_DIR, 'runs')).map((name) => name.toLowerCase()));
   return (run) => {
     const id = run.toLowerCase();
     // `<run>_<name>.md` is a note, `<run>.md` and `<run>.<n>.md` are boards.
-    return copies.has(id) || files.some((name) => name.startsWith(`${id}_`) || name.startsWith(`${id}.`));
+    return copies.has(id) || folders.has(id) || files.some((name) => name.startsWith(`${id}_`) || name.startsWith(`${id}.`));
   };
 }
 

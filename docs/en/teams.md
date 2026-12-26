@@ -165,7 +165,7 @@ like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` a
 `imgx-design-review-01-lead-01`. The team name comes from the menu, the saved team or `--name`
 (default `team`, or `dynamic` with `--dynamic`). A number is not used again while something of an older run of that
 name is left in the project: for a team with worktrees, a branch or worktrees folder; for any team, a [safe copy](team-lifecycle.md#a-copy-of-what-is-in-no-commit), a team
-note or an archived board. So a new team never takes an older team's notes, copies or board for its own.
+note, an archived board or the run's folder in `.rein/runs/`. So a new team never takes an older team's notes, copies or board for its own.
 
 **Several teams in one project** each get their own run number and sessions. Commands run inside a
 team's session (the lead's `rein team add`, for example) act on that team, through
@@ -608,7 +608,7 @@ These records stay after a team stops, so `resume` can bring it back. To delete 
 version it writes, 7. A run with a lower one is from an older rein: `status` and `list` name it, [`rein team
 prune`](team-lifecycle.md#deleting-old-runs) deletes it, and every other command refuses it with `run <run> is from
 an older rein (record version N): close any tmux session it left by hand (tmux ls), then rein team prune <run>`.
-`prune` leaves such a run's worktrees and branches, and names what is there. Finish or stop running teams before
+`prune` leaves such a run's worktrees, branches and folder in `.rein/runs/`, and names what is there. Finish or stop running teams before
 upgrading. A record written by a newer rein is read-only: `status` and `list` show it, `stop` stops its sessions
 without changing the record and says `rein: run <run> was written by a newer rein; stopped its sessions without
 updating the record`, and commands that change it (`add`, `remove`, `resume`) fail with `run <run> was written by a
