@@ -161,7 +161,7 @@ describe('the creator session', () => {
     // The session's guard allows exactly those files and no other context file.
     const texts = textsFor('en');
     const bin = '/nonexistent/claude';
-    const session = contextNewSession(targets, personas, bin, texts, undefined, repo, env);
+    const session = contextNewSession(targets, personas, bin, texts, { cwd: repo, env });
     expect(JSON.parse(session.env[FILES_ENV]!)).toEqual(targets.map((t) => realish(t.path)));
     const deny = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
     expect(deny.some((rule) => rule.endsWith('/.rein/personas/en/developer.md)'))).toBe(false);
@@ -172,7 +172,7 @@ describe('the creator session', () => {
     const { repo, env } = sandbox();
     const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
     const copy = join(env.XDG_CONFIG_HOME, 'rein', 'copies', 'pt-BR', 'developer.md');
-    const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), undefined, repo, env, [copy]);
+    const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), { cwd: repo, env, copies: [copy] });
     expect(JSON.parse(session.env[FILES_ENV]!)).toEqual([targets[0]!.path, copy].map((file) => realish(file)));
   });
 
@@ -367,7 +367,7 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     const texts = textsFor('en');
     const { targets } = contextNewLaunch({ names: ['developer'], layer: 'repo' }, personas, 'en', repo, env);
     const target = targets[0]!;
-    const session = (e: NodeJS.ProcessEnv) => contextNewSession([target], personas, bin, texts, undefined, repo, e);
+    const session = (e: NodeJS.ProcessEnv) => contextNewSession([target], personas, bin, texts, { cwd: repo, env: e });
     const sessionEnv = { ...env, CLAUDE_CONFIG_DIR: claude };
     expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl]);
     // Newer than the one the guard needs: on Windows an older claude is refused (ADR 0004).
@@ -385,14 +385,14 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     expect(noted).toContain('Bash(echo:* [2J)');
     expect(noted).not.toContain('\u001b');
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
-    expect(contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes[0]).toBe(texts.contextNew.acceptEdits);
-    expect(contextNewSession([target], personas, bin, texts, 'auto', repo, sessionEnv).notes[0]).toBe(texts.contextNew.auto);
-    expect(contextNewSession([target], personas, bin, texts, 'yolo', repo, sessionEnv).notes).toContain(texts.contextNew.yolo);
-    expect(contextNewSession([target], personas, bin, texts, 'default', repo, sessionEnv).notes).not.toContain(texts.contextNew.yolo);
+    expect(contextNewSession([target], personas, bin, texts, { permission: 'acceptEdits', cwd: repo, env: sessionEnv }).notes[0]).toBe(texts.contextNew.acceptEdits);
+    expect(contextNewSession([target], personas, bin, texts, { permission: 'auto', cwd: repo, env: sessionEnv }).notes[0]).toBe(texts.contextNew.auto);
+    expect(contextNewSession([target], personas, bin, texts, { permission: 'yolo', cwd: repo, env: sessionEnv }).notes).toContain(texts.contextNew.yolo);
+    expect(contextNewSession([target], personas, bin, texts, { permission: 'default', cwd: repo, env: sessionEnv }).notes).not.toContain(texts.contextNew.yolo);
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ disableAllHooks: true }));
     expect(session(sessionEnv).notes[0]).toBe(texts.contextNew.hooksOff(join(claude, 'settings.json')));
     // The mode the user chose stands: a notice, not a refusal.
-    expect(contextNewSession([target], personas, bin, texts, 'acceptEdits', repo, sessionEnv).notes).toContain(texts.contextNew.hooksOff(join(claude, 'settings.json')));
+    expect(contextNewSession([target], personas, bin, texts, { permission: 'acceptEdits', cwd: repo, env: sessionEnv }).notes).toContain(texts.contextNew.hooksOff(join(claude, 'settings.json')));
     writeFileSync(join(claude, 'settings.json'), JSON.stringify({ permissions: { allow: ['Bash(*)'] } }));
     // The guard lists only the file this session writes.
     expect(session(sessionEnv).env[FILES_ENV]).toBe(JSON.stringify([realish(target.path)]));
@@ -412,7 +412,7 @@ describe('the guard when a folder above the file is a link (dotfiles)', () => {
       const target = targets[0]!;
       expect(target.path.startsWith(join(base, 'config'))).toBe(true);
       prepareContextFile(repo, target, env);
-      const session = contextNewSession([target], personas, bin, textsFor('en'), undefined, repo, env);
+      const session = contextNewSession([target], personas, bin, textsFor('en'), { cwd: repo, env });
       const list = session.env[FILES_ENV];
       expect(JSON.parse(list!)).toEqual([join(real, target.path.slice(join(base, 'config').length + 1))]);
       const edit = (file_path: string) => ({ cwd: repo, tool_input: { file_path } });
@@ -474,7 +474,7 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     // Even handed an offer, the session lists the file and opens the folder only in default mode.
     const { targets } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env);
     const offer = maintainerOffer(repo, catalog)!;
-    const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), 'acceptEdits', repo, env, [], offer);
+    const session = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), { permission: 'acceptEdits', cwd: repo, env, maintainer: offer });
     expect(JSON.parse(session.env[FILES_ENV]!)).not.toContain(realish(offer.path));
     const rules = (session.settings as { permissions: { deny: string[] } }).permissions.deny;
     // The file of the list is in the project's folder, so that folder is not denied whole; the hook's list holds the other files, and the other layers' folders are denied.
@@ -504,8 +504,8 @@ describe('the maintainer suggestion (ADR 0015, section 7)', () => {
     const { repo, env } = sandbox();
     const { targets } = contextNewLaunch({ names: ['all'], layer: 'repo' }, personas, 'en', repo, env);
     const offer = maintainerOffer(repo, catalog)!;
-    const without = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), undefined, repo, env);
-    const withIt = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), undefined, repo, env, [], offer);
+    const without = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), { cwd: repo, env });
+    const withIt = contextNewSession(targets, personas, '/nonexistent/claude', textsFor('en'), { cwd: repo, env, maintainer: offer });
     expect(JSON.parse(without.env[FILES_ENV]!)).not.toContain(realish(offer.path));
     expect(JSON.parse(withIt.env[FILES_ENV]!)).toContain(realish(offer.path));
     expect(contextNewPrompt(['all'], targets)).not.toContain('maintainer');

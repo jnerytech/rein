@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { byCode } from './by-code.js';
 import { isBelow } from './file-place.js';
 import { RefusedError, UsageError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, projectKey, projectName } from './context.js';
@@ -145,16 +146,23 @@ export function normalizeRemote(url: string): string {
   let rest = url;
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url);
   if (scheme) {
-    const [authority = '', ...path] = url.slice(scheme[0].length).replace(/[?#].*$/, '').split('/');
+    const [authority = '', ...path] = url.slice(scheme[0].length).split(/[?#]/, 1)[0]!.split('/');
     let host = authority.replace(/^.*@/, '').toLowerCase();
     if (scheme[1]!.includes('ssh')) host = host.replace(/:\d+$/, '');
     rest = [host, ...path].join('/');
   } else {
     // scp-like, `[user@]host:path`: the colon comes before any slash.
-    const scp = /^(?:[^/@]*@)?([^/:]+):\/*(.*)$/.exec(url);
-    if (scp) rest = `${scp[1]!.toLowerCase()}/${scp[2]}`;
+    const scp = /^(?:[^/@]*@)?([^/:]+):(.*)$/s.exec(url);
+    if (scp) rest = `${scp[1]!.toLowerCase()}/${scp[2]!.replace(/^\/+/, '')}`;
   }
-  return rest.replace(/\/+$/, '').replace(/\.git$/, '').replace(/\/+$/, '');
+  return withoutSlashes(withoutSlashes(rest).replace(/\.git$/, ''));
+}
+
+/** `path` without the slashes that end it. By hand: a pattern anchored at the end would try every slash of a long URL. */
+function withoutSlashes(path: string): string {
+  let end = path.length;
+  while (path[end - 1] === '/') end--;
+  return path.slice(0, end);
 }
 
 export function originRemote(root: string): string | undefined {
@@ -208,7 +216,7 @@ export function readRecord(file: string): ProjectRecord | undefined {
 /** The names in `projects/`: one folder per key. */
 function projectKeys(env: NodeJS.ProcessEnv): string[] {
   try {
-    return readdirSync(projectsDir(env)).sort();
+    return readdirSync(projectsDir(env)).toSorted(byCode);
   } catch {
     return [];
   }
@@ -519,7 +527,8 @@ export function projectPaths(
   if (filesIn === 'external') {
     return { root, key, mode, context: contextFolder(keyDir), adr: hasOwn ? own : join(keyDir, 'adr'), specs, ...shared, runs };
   }
-  const adr = hasOwn ? own : reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr');
+  const inRein = () => (reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr'));
+  const adr = hasOwn ? own : inRein();
   return { root, key, mode, context: contextFolder(join(root, REIN_DIR)), adr, specs, ...shared, runs };
 }
 

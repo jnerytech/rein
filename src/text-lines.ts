@@ -58,6 +58,43 @@ export interface Op {
   at?: number;
 }
 
+/** The length of the longest common subsequence of `a` from `i` and `b` from `j`, at `i * (b.length + 1) + j`. */
+function commonTable(a: readonly string[], b: readonly string[]): Int32Array {
+  const width = b.length + 1;
+  const lcs = new Int32Array((a.length + 1) * width);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      lcs[i * width + j] = a[i] === b[j] ? lcs[(i + 1) * width + j + 1]! + 1 : Math.max(lcs[(i + 1) * width + j]!, lcs[i * width + j + 1]!);
+    }
+  }
+  return lcs;
+}
+
+/** The diff of the lines between the common start and end; `start` is the number of lines before them. */
+function diffMiddle(a: readonly string[], b: readonly string[], start: number): Op[] {
+  // Too big to match line by line: all of it counts as changed.
+  if (a.length * b.length > 4_000_000) return [...a.map((line): Op => ({ t: '-', line })), ...b.map((line, i): Op => ({ t: '+', line, at: start + i + 1 }))];
+  const width = b.length + 1;
+  const lcs = commonTable(a, b);
+  const ops: Op[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      ops.push({ t: ' ', line: a[i]!, at: start + j + 1 });
+      i++;
+      j++;
+    } else if (i < a.length && (j === b.length || lcs[(i + 1) * width + j]! >= lcs[i * width + j + 1]!)) {
+      ops.push({ t: '-', line: a[i]! });
+      i++;
+    } else {
+      ops.push({ t: '+', line: b[j]!, at: start + j + 1 });
+      j++;
+    }
+  }
+  return ops;
+}
+
 /** The line diff of `before` to `after`: the common start and end are cut, the rest is a longest common subsequence. */
 export function diffLines(before: string[], after: string[]): Op[] {
   let start = 0;
@@ -68,36 +105,9 @@ export function diffLines(before: string[], after: string[]): Op[] {
     endB--;
     endA--;
   }
-  const a = before.slice(start, endB);
-  const b = after.slice(start, endA);
-  const ops: Op[] = before.slice(0, start).map((line, i) => ({ t: ' ', line, at: i + 1 }));
-  if (a.length * b.length > 4_000_000) {
-    // Too big to match line by line: all of it counts as changed.
-    ops.push(...a.map((line): Op => ({ t: '-', line })), ...b.map((line, i): Op => ({ t: '+', line, at: start + i + 1 })));
-  } else {
-    const width = b.length + 1;
-    const lcs = new Int32Array((a.length + 1) * width);
-    for (let i = a.length - 1; i >= 0; i--) {
-      for (let j = b.length - 1; j >= 0; j--) {
-        lcs[i * width + j] = a[i] === b[j] ? lcs[(i + 1) * width + j + 1]! + 1 : Math.max(lcs[(i + 1) * width + j]!, lcs[i * width + j + 1]!);
-      }
-    }
-    let i = 0;
-    let j = 0;
-    while (i < a.length || j < b.length) {
-      if (i < a.length && j < b.length && a[i] === b[j]) {
-        ops.push({ t: ' ', line: a[i]!, at: start + j + 1 });
-        i++;
-        j++;
-      } else if (i < a.length && (j === b.length || lcs[(i + 1) * width + j]! >= lcs[i * width + j + 1]!)) {
-        ops.push({ t: '-', line: a[i]! });
-        i++;
-      } else {
-        ops.push({ t: '+', line: b[j]!, at: start + j + 1 });
-        j++;
-      }
-    }
-  }
-  ops.push(...before.slice(endB).map((line, i): Op => ({ t: ' ', line, at: endA + i + 1 })));
-  return ops;
+  return [
+    ...before.slice(0, start).map((line, i): Op => ({ t: ' ', line, at: i + 1 })),
+    ...diffMiddle(before.slice(start, endB), after.slice(start, endA), start),
+    ...before.slice(endB).map((line, i): Op => ({ t: ' ', line, at: endA + i + 1 })),
+  ];
 }

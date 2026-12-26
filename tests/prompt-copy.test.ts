@@ -428,7 +428,7 @@ describe('the session that makes the copy', () => {
   it('lets the guard edit the copy paths and nothing else beside the files', () => {
     const { env, repo } = sandbox();
     const launch = contextNewLaunch({ names: ['developer'], layer: 'project' }, personas, 'pt-BR', repo, env);
-    const session = contextNewSession(launch.targets, personas, 'claude', texts, 'default', repo, env, launch.copies);
+    const session = contextNewSession(launch.targets, personas, 'claude', texts, { permission: 'default', cwd: repo, env, copies: launch.copies });
     const list = session.env[FILES_ENV];
     const edit = (file: string) => ({ cwd: repo, tool_input: { file_path: file } });
     expect(filesRefusal(edit(launch.copies[0]!), list)).toBeUndefined();

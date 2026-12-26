@@ -25,7 +25,7 @@ function lockHolder(path: string): { pid?: number; start?: string; ageMs: number
   try {
     const [pid, start] = readFileSync(path, 'utf8').trim().split(' ');
     const holder = Number.parseInt(pid ?? '', 10);
-    return { pid: Number.isInteger(holder) ? holder : undefined, start: start || undefined, ageMs: Date.now() - statSync(path).mtimeMs };
+    return { pid: Number.isInteger(holder) ? holder : undefined, start: start === '' ? undefined : start, ageMs: Date.now() - statSync(path).mtimeMs };
   } catch {
     return undefined; // Released meanwhile.
   }
@@ -87,6 +87,17 @@ function takeOver(path: string, holder: { pid?: number; start?: string }, staleA
   return true;
 }
 
+/** Whether the lock file was made. False while another has it, which Windows may say with its own refusal until `deadline`. */
+function tryCreate(path: string, owner: string, deadline: number, ports: LockPorts | undefined): boolean {
+  try {
+    createLock(path, owner, ports);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(heldByWindows(err, ports?.platform) && Date.now() < deadline)) throw err;
+    return false;
+  }
+}
+
 /**
  * Takes the lock file `path`, waiting for a live holder up to `timeoutMs` (then `busy` makes the error), and returns what
  * releases it. A lock left by a process that died, or whose pid another process has since got (after a reboot, say), is
@@ -101,13 +112,7 @@ export function takeLock(path: string, busy: (holder: number | undefined) => Err
   const alive = opts.alive ?? ((pid: number, start?: string) => isSessionAlive(pid, start, startOf));
   const deadline = Date.now() + timeoutMs;
   const owner = [process.pid, startOf(process.pid)].filter((v) => v !== undefined).join(' ');
-  for (;;) {
-    try {
-      createLock(path, owner, opts.ports);
-      break;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST' && !(heldByWindows(err, opts.ports?.platform) && Date.now() < deadline)) throw err;
-    }
+  while (!tryCreate(path, owner, deadline, opts.ports)) {
     const holder = lockHolder(path);
     // A dead holder, or one that never wrote its pid and is long gone, leaves a stale lock.
     const stale = holder && (holder.pid !== undefined ? !alive(holder.pid, holder.start) : holder.ageMs > staleMs);

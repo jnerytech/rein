@@ -182,7 +182,7 @@ export function personaNewSession(
   };
   const keep = folders.flatMap(taken);
   const scope = target.name ? { files: folders.map((dir) => join(dir, `${target.name}.md`)), personaFolders: false, keep } : { files: [], dirs: folders, personaFolders: false, keep };
-  return creatorSession(scope, personas, bin, texts, permission, cwd, env);
+  return creatorSession(scope, personas, bin, texts, { permission, cwd, env });
 }
 
 /** Makes the folder ready, and git ignores `.rein/` until the user chooses; returns the lines to tell. */

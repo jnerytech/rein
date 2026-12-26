@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
+import { byCode } from './by-code.js';
 import { RefusedError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, MAX_CONTEXT_LINES } from './context.js';
 import { configPathProblem } from './rein-path.js';
@@ -76,7 +77,7 @@ function scan(dirs: readonly string[]): { tree: Map<string, Entry>; truncated: b
   const walk = (dir: string, depth: number): void => {
     let names: string[];
     try {
-      names = readdirSync(dir).sort();
+      names = readdirSync(dir).toSorted(byCode);
     } catch {
       return;
     }
@@ -503,8 +504,9 @@ function showGitChanges(before: readonly string[] | undefined, dirs: readonly st
   const added = now.filter((line) => {
     if (seen.has(line)) return false;
     // `resolve`, not `join`: git ends a folder's name with a slash, which `join` keeps as `\` on Windows.
-    const path = resolve(root, line.slice(3).replace(/^"|"$/g, ''));
-    return !dirs.some((dir) => isUnder(dir, path) || isBelow(path, dir));
+    const path = resolve(root, line.slice(3).replaceAll(/^"|"$/g, ''));
+    // Neither in a watched folder nor a folder that holds one.
+    return !dirs.some((watched) => isUnder(watched, path) || isBelow(path, watched));
   });
   if (!added.length) return;
   io.out(texts.gitChanged(added.length));
@@ -513,6 +515,23 @@ function showGitChanges(before: readonly string[] | undefined, dirs: readonly st
 }
 
 const MAX_GIT_LINES = 20;
+
+/** What the session changed: each target, then each file of the watched folders that changed, appeared or went away without being one. */
+function changedItems(snapshot: ContextSnapshot, after: ReturnType<typeof scan>): Item[] {
+  const { cwd, env } = snapshot;
+  const items: Item[] = [];
+  const targetPaths = new Set(snapshot.targets.map((target) => target.path));
+  for (const target of snapshot.targets) {
+    if (!same(entryAt(target.path), target.before)) items.push({ path: target.path, target: { layer: target.layer, name: target.name }, before: target.before });
+  }
+  for (const path of new Set([...snapshot.tree.keys(), ...after.tree.keys()])) {
+    if (targetPaths.has(path)) continue;
+    if (same(snapshot.tree.get(path), after.tree.get(path))) continue;
+    const expected = snapshot.expected.files.includes(path) || snapshot.expected.dirs.includes(dirname(path));
+    items.push({ path, before: snapshot.tree.get(path), ...(expected ? { expected } : {}), ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) });
+  }
+  return items;
+}
 
 /**
  * Reviews a session: each target that changed, and each file of the watched folders that changed, appeared or went away
@@ -524,18 +543,8 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
     io.out(texts.pendingLeft);
     return [];
   }
-  const items: Item[] = [];
-  const targetPaths = new Set(snapshot.targets.map((target) => target.path));
-  for (const target of snapshot.targets) {
-    if (!same(entryAt(target.path), target.before)) items.push({ path: target.path, target: { layer: target.layer, name: target.name }, before: target.before });
-  }
   const after = scan(snapshot.dirs);
-  for (const path of new Set([...snapshot.tree.keys(), ...after.tree.keys()])) {
-    if (targetPaths.has(path)) continue;
-    if (same(snapshot.tree.get(path), after.tree.get(path))) continue;
-    const expected = snapshot.expected.files.includes(path) || snapshot.expected.dirs.includes(dirname(path));
-    items.push({ path, before: snapshot.tree.get(path), ...(expected ? { expected } : {}), ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) });
-  }
+  const items = changedItems(snapshot, after);
   if (snapshot.truncated || after.truncated) io.out(texts.truncated(MAX_WATCHED));
   if (!items.length) io.out(texts.nothingChanged);
   const kept: { layer: ContextLayer; name: string }[] = [];
@@ -620,7 +629,7 @@ async function decidePendingFiles(manifest: Pending, dirs: readonly string[], di
   const targetPaths = new Set(manifest.targets.map((target) => target.path));
   const was = new Map(manifest.files.map((file) => [file.path, file]));
   const now = scan(dirs);
-  for (const path of [...new Set([...was.keys(), ...now.tree.keys()])].sort()) {
+  for (const path of [...new Set([...was.keys(), ...now.tree.keys()])].toSorted(byCode)) {
     if (targetPaths.has(path)) continue;
     const file = was.get(path);
     const entry = now.tree.get(path);

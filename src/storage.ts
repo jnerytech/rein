@@ -447,7 +447,7 @@ export function keepsOut(folder: string): boolean {
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT';
   }
-  if (basename(folder) === 'memory' && text.replace(/\r\n/g, '\n') === MEMORY_GITIGNORE) return true;
+  if (basename(folder) === 'memory' && text.replaceAll('\r\n', '\n') === MEMORY_GITIGNORE) return true;
   const rules = text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
   return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
 }
@@ -501,7 +501,7 @@ export function prepareSelfIgnored(root: string, folder: SelfIgnored): string {
 /** Whether the `.gitattributes` of a memory folder says something else than what rein writes there. */
 export function editedAttributes(folder: string): boolean {
   try {
-    return readRegular(join(folder, '.gitattributes')).toString('utf8').replace(/\r\n/g, '\n') !== MEMORY_GITATTRIBUTES;
+    return readRegular(join(folder, '.gitattributes')).toString('utf8').replaceAll('\r\n', '\n') !== MEMORY_GITATTRIBUTES;
   } catch {
     return false;
   }
@@ -510,7 +510,7 @@ export function editedAttributes(folder: string): boolean {
 function isOlderOwn(file: string): boolean {
   try {
     const text = readRegular(file).toString('utf8');
-    return text.startsWith(`${REIN_MARK}\n`) && text.replace(/\r\n/g, '\n') !== MEMORY_GITIGNORE;
+    return text.startsWith(`${REIN_MARK}\n`) && text.replaceAll('\r\n', '\n') !== MEMORY_GITIGNORE;
   } catch {
     return false;
   }

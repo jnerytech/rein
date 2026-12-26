@@ -3,7 +3,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
-import { memberState } from './run-state.js';
+import { memberState, shownState } from './run-state.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { teamProfileChoice } from '../project-answers.js';
 import { activeMembers, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
@@ -50,7 +50,7 @@ export function resolveAddTarget(
     if (opts.name) {
       throw new UsageError(`--name names a new member; pass a persona (rein team add ${exact.persona} --name ${opts.name}), not the member ${target}.`);
     }
-    if (!exact.removedAt) throw new UsageError(`${target} is already in team ${run.run} (${stateOf(exact)}).`);
+    if (!exact.removedAt) throw new UsageError(`${target} is already in team ${run.run} (${shownState(stateOf(exact))}).`);
     return { kind: 'revive', member: exact };
   }
   if (!personas.has(target)) {

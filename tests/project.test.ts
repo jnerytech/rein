@@ -117,6 +117,9 @@ describe('normalizeRemote', () => {
     ['/srv/Git/Shop.git', '/srv/Git/Shop'],
     ['/srv/git/shop.git', '/srv/git/shop'],
     ['file:///srv/git/shop.git', '/srv/git/shop'],
+    // Slashes after the colon of an scp-like address and at either side of `.git` are not part of the path.
+    ['git@github.com:///acme/shop///', 'github.com/acme/shop'],
+    ['https://github.com/acme/shop//.git//', 'github.com/acme/shop'],
   ])('%s is %s', (url, expected) => {
     expect(normalizeRemote(url)).toBe(expected);
   });
