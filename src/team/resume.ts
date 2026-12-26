@@ -8,6 +8,7 @@ import { quotedFolder } from '../command.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
+import { localDate } from '../session-name.js';
 import { boardHolder, isProjectBoard, refuseTakenBoard } from './project-board.js';
 import { isDown, isLeadInTmux, memberState, shownState } from './run-state.js';
 import type { SessionHost } from './host.js';
@@ -149,7 +150,8 @@ export function planResumeSteps(
     {
       kind: 'update-run',
       run: run.run,
-      describe: `team run ${run.run} resumed at ${resumedAt}`,
+      // A line of `--print-cmd`, which is in English.
+      describe: `team run ${run.run} resumed at ${localDate(resumedAt, 'en')}`,
       change: (latest) => {
         // Only the user undoes a stop (ADR 0013). The automatic resume leaves the record as it is, and its plan ends at the first start.
         if (automatic && latest.stoppedAt) return;

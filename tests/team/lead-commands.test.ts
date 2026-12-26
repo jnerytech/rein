@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -75,6 +75,21 @@ describe('attach lead', () => {
     ended.ports.host.exit(ended.lead);
     expect(() => attachMember(ended.run(), 'lead', ended.ports)).toThrow(UsageError);
     expect([...other.ports.host.attached, ...ended.ports.host.attached]).toEqual([]);
+  });
+});
+
+describe('status of a stopped team', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    { lang: 'en', head: '(stopped 12/26/2026, 8:08:22 PM)' },
+    { lang: 'pt-BR', head: '(parada em 26/12/2026, 20:08:22)' },
+  ])("says when in this machine's time zone and the form of $lang", ({ lang, head }) => {
+    vi.stubEnv('TZ', 'America/Sao_Paulo');
+    const f = fixture();
+    const run = f.run();
+    printStatus({ ...run, options: { ...run.options, lang }, stoppedAt: '2026-12-26T23:08:22.287Z' }, f.ports);
+    expect(said(f.ports)).toContain(head);
   });
 });
 
