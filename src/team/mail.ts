@@ -118,7 +118,9 @@ const lookAgain = new WeakMap<Map<string, number[]>, Map<string, number>>();
 export function nextForProgram(run: TeamRun, member: string, env: NodeJS.ProcessEnv, sent: Map<string, number[]>, now = Date.now()): { id: string; text: string } | undefined {
   const later = lookAgain.get(sent) ?? new Map<string, number>();
   lookAgain.set(sent, later);
-  const count = (key: string): void => void sent.set(key, [...lastHour(sent.get(key) ?? [], now), now]);
+  const count = (key: string): void => {
+    sent.set(key, [...lastHour(sent.get(key) ?? [], now), now]);
+  };
   const isFull = (key: string): boolean => lastHour(sent.get(key) ?? [], now).length >= MAIL_PER_HOUR;
   for (const id of waitingMail(run.run, member, env)) {
     if ((later.get(id) ?? 0) > now) continue;

@@ -162,8 +162,12 @@ export async function runSession(bin: string, args: string[], hooks: LaunchHooks
   if (!hooks.before) return runClaude(bin, args, hooks);
   // `claude` does not exist yet to pass a signal to: a termination or hang-up now ends the session once what `before` started is stopped.
   let signal: NodeJS.Signals | undefined;
-  const onTerm = (): void => void (signal ??= 'SIGTERM');
-  const onHup = (): void => void (signal ??= 'SIGHUP');
+  const onTerm = (): void => {
+    signal ??= 'SIGTERM';
+  };
+  const onHup = (): void => {
+    signal ??= 'SIGHUP';
+  };
   process.on('SIGTERM', onTerm);
   process.on('SIGHUP', onHup);
   let ready;

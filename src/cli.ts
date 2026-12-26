@@ -262,7 +262,11 @@ async function main(): Promise<void> {
       const ask = terminalAsk();
       const { contextEdit } = menuLanguage(parsed.lang).texts;
       // Any line answers: the question only waits for the person.
-      const done = ask && (() => void ask(contextEdit.finished, 'Enter', []));
+      const done =
+        ask &&
+        (() => {
+          ask(contextEdit.finished, 'Enter', []);
+        });
       runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY), done);
       return;
     case 'persona': {
