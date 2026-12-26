@@ -245,16 +245,16 @@ export function describeAdd(
 function unrecordMember(runId: string, result: Omit<AddResult, 'resumes'>, ports: TeamPorts): void {
   const { member, revived, removedAt } = result;
   ports.runs.update(runId, (latest) => {
-  if (!revived) {
-    latest.members = latest.members.filter((m) => m.name !== member.name);
-    return;
-  }
-  const back = latest.members.find((m) => m.name === member.name)!;
-  back.removedAt = removedAt;
-  if (result.lastMail) back.lastMail = result.lastMail;
-  delete back.revivedAt;
-  if (!result.windowChanged) return;
-  back.autocompact = result.replacedWindow!;
+    if (!revived) {
+      latest.members = latest.members.filter((m) => m.name !== member.name);
+      return;
+    }
+    const back = latest.members.find((m) => m.name === member.name)!;
+    back.removedAt = removedAt;
+    if (result.lastMail) back.lastMail = result.lastMail;
+    delete back.revivedAt;
+    if (!result.windowChanged) return;
+    back.autocompact = result.replacedWindow!;
   });
 }
 
