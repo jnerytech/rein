@@ -5,7 +5,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
-import { RunBusyError, takeLock, updateRun, withRunLock, writeRun, type TeamRun, readRun } from '../../src/team/registry.js';
+import { runDir, RunBusyError, takeLock, updateRun, withRunLock, writeRun, type TeamRun, readRun } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -374,7 +374,7 @@ describe('a record that names another run', () => {
       startedAt: '2026-01-01T00:00:00Z',
       lead: { persona: 'lead', autocompact: 'off', session: 's' },
       members: [],
-      options: { lang: 'en', permission: 'yolo', model: 'opus', effort: 'high' },
+      options: { lang: 'en', permission: 'yolo', workDir: runDir('a-team-01'), model: 'opus', effort: 'high' },
       stoppedAt: null,
     };
     writeRun(base, folder);

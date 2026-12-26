@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { leadStep, planResume, stillExited, type SessionStates } from '../../src/team/launch.js';
-import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
+import { runDir, sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
 
 function makeRun(memberNames: string[]): TeamRun {
   const id = 'imgx-team-01';
@@ -17,7 +17,7 @@ function makeRun(memberNames: string[]): TeamRun {
       host: { kind: 'tmux', id: tmuxNameFor(id, name) },
       addedAt: '2026-12-09T00:00:00Z', autocompact: 'off',
     })),
-    options: { lang: 'en', permission: 'yolo' },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir(id) },
     stoppedAt: null,
   };
 }

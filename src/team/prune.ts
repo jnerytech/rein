@@ -247,9 +247,9 @@ function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notCl
  * `<root>`; any other folder stays, and one line says which and why.
  */
 function removeWorkDir(run: TeamRun, ports: TeamPorts): void {
-  const dir = run.options.workDir;
+  const dir = runWorkDir(run, ports.env);
   // The run's own folder next to its record goes with the run, so there is nothing more to do.
-  if (dir === undefined || dir === runDir(run.run, ports.env)) return;
+  if (dir === runDir(run.run, ports.env)) return;
   try {
     if (!isAbsolute(dir) || !isRepoRunDir(dir) || basename(dir) !== run.run) {
       throw new Error(`it is not <project>/.rein/runs/${run.run}`);

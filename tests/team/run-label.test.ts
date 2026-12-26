@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { runLabels, runProfiles, shortRunName } from '../../src/team/commands.js';
-import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
+import { runDir, sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
 
 /** A run in a folder named `agent-runtime`, whose lead and members use the profiles given (undefined: none). */
 function makeRun(lead: string | undefined, members: Array<string | undefined>): TeamRun {
@@ -20,7 +20,7 @@ function makeRun(lead: string | undefined, members: Array<string | undefined>): 
       addedAt: '2026-12-09T00:00:00Z', autocompact: 'off',
       ...(gateway ? { gateway } : {}),
     })),
-    options: { lang: 'en', permission: 'yolo' },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir(id) },
     stoppedAt: null,
   };
 }

@@ -3,7 +3,7 @@ import { profileLabel, sessionCostKnown } from '../../src/shared/run-record.js';
 import { quotaLevel, normalizeQuota, type QuotaReading } from '../../src/shared/quota.js';
 import { printList, printStatus } from '../../src/team/commands.js';
 import { quotaStatus } from '../../src/team/quota.js';
-import { sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { runDir, sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -33,7 +33,7 @@ function run(lang = 'en'): TeamRun {
     members: [member('developer-01', 'empresa-b'), member('developer-02')],
     options: {
       lang,
-      permission: 'yolo',
+      permission: 'yolo', workDir: runDir(RUN),
       gateway: 'empresa-a',
       gateways: { 'empresa-a': { host: 'https://gateway.example.com:443' }, 'empresa-b': { host: 'http://127.0.0.1:4000' } },
     },

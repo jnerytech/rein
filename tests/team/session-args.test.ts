@@ -78,7 +78,7 @@ describe('the tools of the team in a session', () => {
   const without = { server: [], tools: ['team_status', 'read_board', 'write_note'] };
   const withIt = { server: ['--send'], tools: ['send_message', 'team_status', 'read_board', 'write_note'] };
   const onAnother = (more: object = {}) => (run: TeamRun) =>
-    void run.members.push({ name: 'reviewer-01', persona: 'reviewer', session: 'shop-team-01-reviewer-01', program: { name: 'opencode', session: 'ses_1' }, ...more } as RunMember);
+    void run.members.push({ name: 'reviewer-01', persona: 'reviewer', session: 'shop-team-01-reviewer-01', host: { kind: 'tmux', id: 'rein-shop-team-01-reviewer-01' }, program: { name: 'opencode', session: 'ses_1' }, ...more } as RunMember);
 
   // ADR 0025, section 3.
   it('offers send_message to no session while no other program is set up', () => {

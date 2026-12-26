@@ -42,7 +42,7 @@ function makeRun(members: [string, string][], dynamic?: TeamRun['options']['dyna
       host: { kind: 'tmux', id: tmuxNameFor(id, name) },
       addedAt: '2026-12-09T00:00:00Z', autocompact: 'off',
     })),
-    options: { lang: 'en', permission: 'yolo', model: 'opus', effort: 'high', ...(dynamic ? { dynamic } : {}) },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir(id), model: 'opus', effort: 'high', ...(dynamic ? { dynamic } : {}) },
     stoppedAt: null,
   };
 }

@@ -31,9 +31,9 @@ export function runDir(run: string, env: NodeJS.ProcessEnv = process.env): strin
   return join(stateDir(env), run);
 }
 
-/** A run's work folder: the one it recorded at its start (ADR 0007), else `runDir`. */
+/** A run's work folder: the one it recorded at its start (ADR 0007). An older record is not read for it (ADR 0008): its folder is `runDir`. */
 export function runWorkDir(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.ProcessEnv = process.env): string {
-  return run.options.workDir ?? runDir(run.run, env);
+  return (run as Partial<ReadRun>).older ? runDir(run.run, env) : run.options.workDir;
 }
 
 /** The run's task board, kept by its pm, read by its lead (ADR 0004). */

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { printStatus, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
-import { fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { runDir, fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
 import { describeEntry, keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { create, realGit, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
@@ -79,7 +79,7 @@ function team(names: string[] = ['developer-01', 'developer-02']): Team {
         worktree: { root: wt(name), cwd: wt(name), branch: branch(name) },
       };
     }),
-    options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main', dir: worktreesDir(RUN, env) } },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir(RUN), worktrees: { base: 'main', dir: worktreesDir(RUN, env) } },
     stoppedAt: null,
   };
   const ports = fakePorts(undefined, env);
@@ -217,7 +217,7 @@ describe('sweep: a member that stays', () => {
     t.run.members.push({ name: 'devops-01', persona: 'devops', session: sessionNameFor(RUN, 'devops-01'), host: { kind: 'tmux', id: 'x' }, addedAt: 'x', autocompact: 'off' });
     t.ports.runs.put(t.run);
     expect(Object.keys(outcomes(sweepRun(RUN, t.ports)))).toEqual(['developer-01']);
-    const plain = { ...t.run, run: 'plain-01', options: { lang: 'en', permission: 'yolo' as const } };
+    const plain = { ...t.run, run: 'plain-01', options: { lang: 'en', permission: 'yolo' as const, workDir: '/nowhere' } };
     t.ports.runs.put(plain);
     expect(sweepRun('plain-01', t.ports)).toEqual([]);
   });
@@ -520,7 +520,7 @@ describe('stop, prune and status', () => {
     const t = team();
     printStatus(t.ports.runs.read(RUN), t.ports);
     expect(t.ports.info).toContain('  worktrees: 2 (base main)');
-    const plain = { ...t.run, options: { lang: 'en', permission: 'yolo' as const } };
+    const plain = { ...t.run, options: { lang: 'en', permission: 'yolo' as const, workDir: '/nowhere' } };
     t.ports.info.length = 0;
     printStatus(plain, t.ports);
     expect(t.ports.info.join('\n')).not.toContain('worktrees');

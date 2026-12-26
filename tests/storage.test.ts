@@ -423,9 +423,9 @@ describe('a team, by the storage mode', () => {
     expect(ports.runs.read(run.run).options.specs).toBe(join(root, '.rein', 'specs'));
   });
 
-  it('uses the state folder for a record without workDir', () => {
+  it('uses the state folder for a record from an older rein, which is not read for one', () => {
     const { env } = project();
-    const old = { run: 'shop-team-01', options: { lang: 'en', permission: 'yolo' as const } };
+    const old = { run: 'shop-team-01', older: true, options: { lang: 'en', permission: 'default' as const, workDir: '' } };
     expect(boardPath(old, env)).toBe(join(runDir('shop-team-01', env), 'board.md'));
   });
 

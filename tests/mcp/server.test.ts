@@ -36,7 +36,7 @@ function world() {
   for (const name of ['shop', 'bank']) {
     mkdirSync(join(base, name));
     const run = `${name}-team-01`;
-    writeFileSync(join(teams, `${run}.json`), JSON.stringify({ schemaVersion: 7, run, team: 'team', cwd: join(base, name), startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: null }));
+    writeFileSync(join(teams, `${run}.json`), JSON.stringify({ schemaVersion: 7, run, team: 'team', cwd: join(base, name), startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en', workDir: join(teams, run) }, stoppedAt: null }));
   }
   return { base, env, teams };
 }

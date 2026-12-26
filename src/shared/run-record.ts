@@ -145,10 +145,9 @@ export interface TeamRun {
     worktrees?: { base: string; newMembers?: false; dir?: string; mount?: string; copyIgnored?: true };
     /**
      * The run's work folder, absolute, which prune deletes (ADR 0007). Fixed at the team's start, so
-     * switching the project's storage mode later does not move a running team's files. A run without
-     * it uses `<stateDir>/<run>/`.
+     * switching the project's storage mode later does not move a running team's files.
      */
-    workDir?: string;
+    workDir: string;
     /**
      * The Claude Code folder every session of the team runs in, as the real path (`dir`); `name` is `default` for `~/.claude` (ADR 0012,
      * section 10). Written when the team starts. Absent in a record from before it, which `rein team resume` asks about.
@@ -280,7 +279,7 @@ function olderStub(run: string, startedAt: string, cwd: unknown, stoppedAt: unkn
     stoppedAt: typeof stoppedAt === 'string' ? stoppedAt : null,
     lead: { persona: '', session: '', autocompact: 'off' },
     members: [],
-    options: { lang: 'en', permission: 'default' },
+    options: { lang: 'en', permission: 'default', workDir: '' },
     schemaVersion,
     older: true,
   };

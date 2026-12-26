@@ -10,7 +10,7 @@ import { projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { realPorts } from '../../src/team/ports.js';
 import { prune, pruneCandidates, pruneRuns, STAYS_NOTE } from '../../src/team/prune.js';
-import { boardPath, deleteRun, fsRunStore, listRuns, readRun, RUN_SCHEMA_VERSION, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { boardPath, deleteRun, fsRunStore, listRuns, readRun, runDir, RUN_SCHEMA_VERSION, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { renderBoard } from '../../src/templates.js';
 import { sh, write } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -535,10 +535,10 @@ describe('rein team prune: the run folder in the repository', () => {
     expect(ports.warnings.filter((w) => w.includes('left'))).toEqual([]);
   });
 
-  it('does nothing about a folder when the run recorded none, or it is already gone', async () => {
+  it('does nothing about a folder when the run\'s is the one next to its record, or it is already gone', async () => {
     const none = withBoard(() => '');
     none.ports.runs.update(none.run, (r) => {
-      delete r.options.workDir;
+      r.options.workDir = runDir(r.run, none.ports.env);
     });
     expect(await none.go()).toEqual([none.run]);
     const gone = withBoard((r, id) => join(r, '.rein', 'runs', id));

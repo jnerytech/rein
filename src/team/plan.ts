@@ -168,8 +168,8 @@ function leadFolders(run: TeamRun, env: NodeJS.ProcessEnv): LeadFolders {
   const shared = isProjectBoard(run.options.board) ? dirname(run.options.board!) : undefined;
   const repoBoard = shared !== undefined && isRepoBoardDir(shared);
   return {
-    dirs: [runDir(run.run, env), ...(work !== undefined && !isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
-    workDir: work !== undefined && isRepoRunDir(work) ? work : undefined,
+    dirs: [runDir(run.run, env), ...(!isRepoRunDir(work) && work !== runDir(run.run, env) ? [work] : []), ...(specs !== undefined && !repoSpecs ? [specs] : []), ...(shared !== undefined && !repoBoard ? [shared] : [])],
+    workDir: isRepoRunDir(work) ? work : undefined,
     specsDir: repoSpecs ? specs : undefined,
     specsTracked: repoSpecs && specsTracked(contextRoot(run.cwd), env),
     boardDir: repoBoard ? shared : undefined,

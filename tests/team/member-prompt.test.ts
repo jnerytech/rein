@@ -1,4 +1,5 @@
 /** The prompt of a member on opencode (ADR 0021, section 4): none of Claude Code's words, the project's text and not the person's. */
+import { runDir } from '../../src/team/registry.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,7 +37,7 @@ function setup(extra: Partial<TeamRun['options']> = {}) {
     startedAt: '2026-12-23T11:00:00.000Z',
     lead: { persona: 'lead', autocompact: 'off', session: 'shop-01-lead-01' },
     members: [member('devops-01', 'devops'), other],
-    options: { lang: 'en', permission: 'yolo', ...extra },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir('shop-01'), ...extra },
     stoppedAt: null,
   };
   const warnings: string[] = [];

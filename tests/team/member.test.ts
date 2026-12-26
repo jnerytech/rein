@@ -11,7 +11,7 @@ import {
   memberRevivalNotice,
   teamDescription,
 } from '../../src/team/member.js';
-import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
+import { runDir, sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
 import { PERMISSION_MODES } from '../../src/options.js';
 
 const BOARD = '/state/rein/teams/imgx-team-01/board.md';
@@ -35,7 +35,7 @@ function makeRun(lang = 'en'): TeamRun {
     startedAt: '2026-12-09T00:00:00Z',
     lead: { persona: 'lead', autocompact: '400000', session: sessionNameFor(id, 'lead') },
     members: [member('reviewer', 'reviewer'), member('debugger', 'debugger', { model: 'sonnet' })],
-    options: { lang, permission: 'yolo', model: 'opus', effort: 'high' },
+    options: { lang, permission: 'yolo', workDir: runDir(id), model: 'opus', effort: 'high' },
     stoppedAt: null,
   };
 }

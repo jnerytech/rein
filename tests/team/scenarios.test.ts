@@ -469,7 +469,7 @@ describe('scenarios', () => {
     const ports = fakePorts(LATER);
     // The record has no Claude Code folder (ADR 0012): `resume` asks once, and the "yes" records it before any session starts.
     ports.ask = () => true;
-    ports.runs.put(migrateRun(fixture));
+    ports.runs.put(migrateRun({ ...fixture, options: { ...fixture.options, workDir: runDir('app-dynamic-01', ports.env) } }));
     const run = ports.runs.read('app-dynamic-01');
     const cwd = '/home/user/projects/app';
     const after = new Date('2026-12-10T23:00:00Z');

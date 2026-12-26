@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { runDir } from '../../src/team/registry.js';
 import { describe, expect, it } from 'vitest';
 import type { Persona, PersonaCatalog } from '../../src/personas.js';
 import { memberKickoff, memberPreamble, memberRevivalNotice, teamDescription, type ResumeNote } from '../../src/team/member.js';
@@ -50,7 +51,7 @@ function makeRun(lang: string, extra: Partial<TeamRun['options']> = {}, members?
       member('developer', 'developer'),
       member('gone', 'reviewer', { removedAt: '2026-12-09T01:00:00Z' }),
     ],
-    options: { lang, permission: 'yolo', model: 'opus', effort: 'high', ...extra },
+    options: { lang, permission: 'yolo', workDir: runDir('golden-01'), model: 'opus', effort: 'high', ...extra },
     stoppedAt: null,
   };
 }

@@ -39,9 +39,9 @@ const stub = (record: Record<string, unknown>, schemaVersion: number) => ({
   cwd: record.cwd,
   startedAt: record.startedAt,
   stoppedAt: record.stoppedAt ?? null,
-  lead: { persona: '', session: '' },
+  lead: { persona: '', session: '', autocompact: 'off' },
   members: [],
-  options: { lang: 'en', permission: 'default' },
+  options: { lang: 'en', permission: 'default', workDir: '' },
   schemaVersion,
   older: true,
 });

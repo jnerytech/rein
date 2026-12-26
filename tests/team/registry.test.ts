@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { runDir } from '../../src/team/registry.js';
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -29,7 +30,7 @@ function run(id: string, cwd: string, startedAt: string, stoppedAt: string | nul
     startedAt,
     lead: { persona: 'lead', autocompact: 'off', session: sessionNameFor(id, 'lead') },
     members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), host: { kind: 'tmux', id: tmuxNameFor(id, 'tester') }, addedAt: startedAt, autocompact: 'off' }],
-    options: { lang: 'en', permission: 'yolo' },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir(id) },
     stoppedAt,
   };
 }

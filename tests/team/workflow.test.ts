@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { runDir } from '../../src/team/registry.js';
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -36,7 +37,7 @@ function makeRun(lang: string, options: Partial<TeamRun['options']> = {}): TeamR
       ...member(name),
       ...(options.worktrees ? { worktree: { root: `/wt/${name}`, cwd: `/wt/${name}`, branch: `rein/t-01/${name}` } } : {}),
     })),
-    options: { lang, permission: 'yolo', ...options },
+    options: { lang, permission: 'yolo', workDir: runDir('t-01'), ...options },
     stoppedAt: null,
   };
 }

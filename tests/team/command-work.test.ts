@@ -2,7 +2,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { printList, printStatus, stopRun } from '../../src/team/commands.js';
-import { sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
+import { runDir, sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { sweepRun } from '../../src/team/sweep.js';
 import { create, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -58,7 +58,7 @@ function team(count: number) {
     startedAt: '2026-12-11T00:00:00Z',
     lead: { persona: 'lead', autocompact: 'off', session: sessionNameFor(RUN, 'lead-01') },
     members,
-    options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main', dir: join(base, 'worktrees', RUN) } },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir(RUN), worktrees: { base: 'main', dir: join(base, 'worktrees', RUN) } },
     stoppedAt: null,
   };
   const ports: FakePorts = fakePorts(undefined, GIT_ENV);

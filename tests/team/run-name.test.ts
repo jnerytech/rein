@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fullRunName, printList, resolveActiveRun, resolveResumable } from '../../src/team/commands.js';
-import { writeRun } from '../../src/team/registry.js';
+import { runDir, writeRun } from '../../src/team/registry.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -17,7 +17,7 @@ function run(id: string, team: string, cwd: string): TeamRun {
     startedAt: '2026-01-01T00:00:00Z',
     lead: { persona: 'lead', autocompact: 'off', session: sessionNameFor(id, 'lead') },
     members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), host: { kind: 'tmux', id: tmuxNameFor(id, 'tester') }, addedAt: '2026-01-01T00:00:00Z', autocompact: 'off' }],
-    options: { lang: 'en', permission: 'yolo' },
+    options: { lang: 'en', permission: 'yolo', workDir: runDir(id) },
     stoppedAt: null,
   };
 }

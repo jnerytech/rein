@@ -49,7 +49,7 @@ function world() {
   mkdirSync(teams, { recursive: true });
   for (const name of ['shop', 'bank']) {
     const run = `${name}-team-01`;
-    const member = (role: string) => ({ name: `${role}-01`, persona: role, session: `${run}-${role}-01` });
+    const member = (role: string) => ({ name: `${role}-01`, persona: role, session: `${run}-${role}-01`, host: { kind: 'tmux', id: `rein-${run}-${role}-01` }, autocompact: 'off', addedAt: '2026-12-22T09:00:00.000Z' });
     mkdirSync(join(base, name));
     writeFileSync(
       join(teams, `${run}.json`),
@@ -59,9 +59,9 @@ function world() {
         team: 'team',
         cwd: join(base, name),
         startedAt: '2026-12-22T09:00:00.000Z',
-        lead: { persona: 'lead', session: `${run}-lead-01` },
+        lead: { persona: 'lead', session: `${run}-lead-01`, autocompact: 'off' },
         members: [member('developer'), { ...member(name === 'shop' ? 'reviewer' : 'auditor'), program: { name: 'opencode', session: 'ses_1' } }],
-        options: { lang: 'en' },
+        options: { lang: 'en', workDir: join(teams, run) },
         stoppedAt: null,
       }),
     );

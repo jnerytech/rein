@@ -1,4 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { runDir } from '../../src/team/registry.js';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas, type PersonaCatalog } from '../../src/personas.js';
@@ -27,7 +28,7 @@ function makeRun(lang: string, options: Partial<TeamRun['options']> = {}, member
     startedAt: '2026-12-09T00:00:00Z',
     lead: { persona: 'lead', autocompact: 'off', session: 't-01-lead' },
     members,
-    options: { lang, permission: 'yolo', ...options },
+    options: { lang, permission: 'yolo', workDir: runDir('t-01'), ...options },
     stoppedAt: null,
   };
 }
