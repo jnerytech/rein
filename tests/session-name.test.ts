@@ -230,6 +230,11 @@ describe('timeAgo', () => {
 });
 
 describe('localDate', () => {
+  it('takes a language written with an underscore', () => {
+    expect(() => localDate('2026-12-26T23:08:22.287Z', 'es_MX')).not.toThrow();
+    expect(localDate('2026-12-26T23:08:22.287Z', 'pt_BR')).toBe(localDate('2026-12-26T23:08:22.287Z', 'pt-BR'));
+  });
+
   it('leaves what is no time as it is written', () => {
     expect(localDate('yesterday', 'en')).toBe('yesterday');
   });

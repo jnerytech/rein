@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
+import { normalizeLang } from '../lang.js';
 import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
@@ -415,7 +416,7 @@ function noticeLine(notice: Notice, latest: TeamRun, quota: QuotaOptions, who: s
   const { lang } = latest.options;
   const words = textsFor(lang).quota;
   const t = words.notice;
-  const when = (at: number | undefined): string => (at === undefined ? '?' : new Date(at).toLocaleString(lang));
+  const when = (at: number | undefined): string => (at === undefined ? '?' : new Date(at).toLocaleString(normalizeLang(lang)));
   switch (notice.kind) {
     case 'silent':
       return t.silent;
@@ -499,10 +500,10 @@ function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof texts
   if (level === 'warn') return t.warn(w.window, w.pct, w.limit);
   if (level === 'checkpoint') return t.checkpoint(w.window, w.pct, w.limit);
   if (level === 'checkpointed') {
-    const resets = w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(lang);
+    const resets = w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(normalizeLang(lang));
     return othersGoOn ? t.claudeCheckpointed(resets) : t.checkpointed(resets);
   }
-  return t.stopped(w.window, w.pct, w.limit, w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(lang));
+  return t.stopped(w.window, w.pct, w.limit, w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(normalizeLang(lang)));
 }
 
 /**

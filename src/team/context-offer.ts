@@ -2,6 +2,7 @@
  * The offers of a guided context session around a team's start and resume (ADR 0015, sections 3 and 5): the one for a
  * project with no context, and `resume --context`. The session itself is passed in, so a test runs these without Claude.
  */
+import { normalizeLang } from '../lang.js';
 import { comparable } from '../locations.js';
 import { insideSession } from '../connection.js';
 import { existsSync, realpathSync } from 'node:fs';
@@ -125,6 +126,6 @@ export async function offerUpdate(run: TeamRun, deps: OfferDeps, ports: TeamPort
     if (rest.length) out.warn(t.notTried(rest.join(', ')));
   }
   if (decision.lead.action === 'alive') out.info(t.leadOpen);
-  else if (!up.length) out.info(t.keptDown(new Intl.ListFormat(deps.lang, { style: 'long', type: 'conjunction' }).format(names), run.run));
+  else if (!up.length) out.info(t.keptDown(new Intl.ListFormat(normalizeLang(deps.lang), { style: 'long', type: 'conjunction' }).format(names), run.run));
   return undefined;
 }

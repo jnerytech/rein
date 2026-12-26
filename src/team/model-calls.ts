@@ -11,6 +11,7 @@ import { byCode } from '../by-code.js';
 import { RefusedError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { replaceFile, safeRead, writeNewFile } from '../fs-util.js';
+import { normalizeLang } from '../lang.js';
 import { textsFor } from '../menu-texts.js';
 import {
   cleanOver,
@@ -126,7 +127,7 @@ export function modelCallsLines(run: TeamRun, ports: Pick<TeamPorts, 'env'>): st
   const t = textsFor(run.options.lang).modelCalls;
   const limits = modelCallsOf(run);
   const lines = [limits ? t.limitLine(limits.warn, limits.stop) : t.limitOff];
-  for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(run.options.lang), entry.paused === true));
+  for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang)), entry.paused === true));
   return lines;
 }
 
