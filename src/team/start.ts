@@ -119,8 +119,7 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
   if (run.options.worktrees?.dir) lines.push(`   ${t.worktreesFolder(plain(run.options.worktrees.dir))}`);
   const note = boardNote(run, ports);
   if (note) lines.push(`   ${note}`);
-  lines.push(`   ${t.statusAndStop(run.run)}\n`);
-  lines.push(`└  ${t.startingLead}\n`);
+  lines.push(`   ${t.statusAndStop(run.run)}\n`, `└  ${t.startingLead}\n`);
   return lines;
 }
 
