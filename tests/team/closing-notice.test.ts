@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { noticeText, type Notice } from '../../src/team/closing-notice.js';
 import { realPorts } from '../../src/team/ports.js';
 
-const RUN = 'ws-termix-plugin-rein-team-01';
+const RUN = 'web-store-plugin-rein-team-01';
 const notice: Notice = {
   title: `Team ${RUN}`,
   line: '3 members are still running in the background.',
