@@ -187,7 +187,7 @@ function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefine
  */
 function leftByOlder(run: TeamRun, ports: TeamPorts): string | undefined {
   const repo = run.cwd ? repoRootOf(run.cwd, ports) : undefined;
-  const folders = repo === undefined ? [worktreesDir(run.run, ports.env)] : [...leftFolders(run.run, repo, ports.env, run.cwd), join(repo, REIN_DIR, 'runs', run.run)];
+  const folders = repo === undefined ? [worktreesDir(run.run, ports.env)] : [...leftFolders(run.run, repo, ports.env, run.cwd, (why) => ports.out.warn(`rein: ${why}`)), join(repo, REIN_DIR, 'runs', run.run)];
   const branches = repo === undefined ? undefined : ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]);
   const left = [...folders.filter((folder) => ports.folderExists(folder)).map(plain), ...(branches?.ok && branches.out.trim() !== '' ? [`the branches rein/${run.run}/*`] : [])];
   return left.length ? `${run.run} left ${left.join(', ')}: remove by hand what you no longer need (git worktree list, git worktree remove, git branch -D)` : undefined;

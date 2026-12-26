@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { reinConfigDir } from '../../src/locations.js';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -184,6 +185,26 @@ describe('a run from an older rein', () => {
     expect(existsSync(join(root, 'a.txt'))).toBe(true);
     expect(sh(f.repo, 'branch', '--format=%(refname:short)')).toContain(branch);
     expect(f.ports.warnings).toEqual([`rein: ${run} left ${inProject}, ${dirname(root)}, ${boards}, the branches rein/${run}/*: remove by hand what you no longer need (git worktree list, git worktree remove, git branch -D)`]);
+  });
+});
+
+describe('runs from an older rein, with a worktrees choice that cannot be read', () => {
+  it('are all pruned, the other places named and the choice said', () => {
+    const f = fixture();
+    start(f);
+    start(f);
+    const runs = f.ports.runs.list();
+    for (const run of runs) writeFileSync(join(stateDir(f.env), `${run.run}.json`), JSON.stringify({ ...run, schemaVersion: 6 }));
+    write(join(reinConfigDir(f.env), 'config.json'), '{"worktrees":"bad"}');
+    f.ports.folderExists = existsSync;
+    f.ports.warnings.length = 0;
+
+    expect(pruneRuns(f.ports.runs.list(), f.ports).toSorted()).toEqual(runs.map((run) => run.run).toSorted());
+
+    for (const { run } of runs) {
+      expect(f.ports.warnings.filter((line) => line.includes(`${run} left `) && line.includes(`the branches rein/${run}/*`))).toHaveLength(1);
+    }
+    expect(f.ports.warnings.filter((line) => line.includes('"worktrees" is not a folder rein wrote'))).toHaveLength(2);
   });
 });
 

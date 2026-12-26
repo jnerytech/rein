@@ -289,9 +289,17 @@ function isPresent(path: string): boolean {
  * The worktrees folders of `run` that are there: under the state folder, in the project, or where a run started in `cwd`
  * would get one now. A link left there takes the folder too, also when it leads nowhere. rein's own places and the state
  * folder are looked at whatever the choice is now: an older run of this id may have left something there.
+ *
+ * A choice that cannot be read throws, unless `unread` takes what is wrong with it: then the other places are looked at.
  */
-export function leftFolders(run: string, repo: string, env: NodeJS.ProcessEnv, cwd: string): string[] {
-  const folders = [worktreesDir(run, env), join(repoPlace(repo), run), chosenRunFolder(undefined, 'default', run, repo), namedRunFolder(run, cwd, repo, env).folder];
+export function leftFolders(run: string, repo: string, env: NodeJS.ProcessEnv, cwd: string, unread?: (why: string) => void): string[] {
+  const folders = [worktreesDir(run, env), join(repoPlace(repo), run), chosenRunFolder(undefined, 'default', run, repo)];
+  try {
+    folders.push(namedRunFolder(run, cwd, repo, env).folder);
+  } catch (err) {
+    if (!unread || !(err instanceof RefusedError)) throw err;
+    unread(err.message);
+  }
   // One folder under two spellings, through a link, is said once.
   return [...new Map(folders.filter(isPresent).map((folder) => [realFolder(folder), folder])).values()];
 }
