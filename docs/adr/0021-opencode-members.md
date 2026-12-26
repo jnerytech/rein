@@ -287,7 +287,19 @@ careful with instructions, and rein has not measured it; and the code goes to an
    reads `~/.profile`, and through the tmux server the user has open. So the server, the screen and the login of opencode each run inside an isolation made with `unshare` (util-linux), with no root and nothing to install: a mount, a process, an IPC
    and a user namespace, and a second user namespace on top, which gives back the plain user and locks the mounts.
 
-   **State on 2026-12-23: nobody independent has attacked the isolation yet.** security-01 reviewed this design, and the build was tested by its author; neither is an attack from inside on the build. The user chose on that day to have it done. Until its result is written here, nothing below is proved.
+   **Independent attack, part one (security-01, 2026-12-23, on 484d81d, WSL with Ubuntu 24.04): no way through was found in what was tried.** An isolation made for real, with a home made for the test:
+   - No planted secret could be read: the known login files, others that are on no list, and the marker. The processes outside, and their environment, were not seen. The keys planted in the environment are dropped.
+   - A Windows program that the member brings into its own folder does not run. Nothing was written outside its folders. Sockets that are files do not reach out.
+
+   **Not attacked yet:** a real member opened by rein from start to end, and its own repository, the sync and the channel (step 1g, part 2). The gate of step 1f stays closed until they are.
+
+   **What the member can read:** the login of its own provider, in the project's opencode database, as opencode needs it. So no text of rein's says "no secret".
+
+   **Open by design,** and said to the user in the guide:
+   1. **Services of this machine.** In the attacked build the network is the user's, so the member reaches what listens on `127.0.0.1`, and on the local network. One without a password, such as a development database, is open to it: it can read it, change it, or use it to act outside. "A network of its own" below closes this, except for the addresses that the user opens.
+   2. **What it leaves in its work.** A script, a hook of a package or a test that it writes runs with the user's logins once somebody runs it outside. No isolation of the member changes that. Another member reads the branch before anything runs it.
+
+   **It changes one thing in the design:** the variables of a proxy pass to the member as they are, and one may hold a user and a password. Today a team does not start from a terminal with such a proxy (`src/team/account.ts`), so nothing leaks. But that check is in another place, and a new way to start a member could miss it. So `memberEnvironment` checks it, too, and refuses to start the member. It does not cut the login out: the proxy would then refuse the model with an error that says nothing of the cause.
 
    **Only what is listed is there.** The isolation starts from an empty, read-only root and mounts a list into it; it does not hide known places, since a list of those is never complete.
 
@@ -305,11 +317,42 @@ careful with instructions, and rein has not measured it; and the code goes to an
    | Tools | the folders of the PATH, rein's `node` and `rein`, read-only. The user adds others for the project; a folder that is the home, holds it, or holds a known login, npm's `etc/npmrc` among them, is refused. Of Node's own folder only `bin` and `lib` are shown. A folder that holds the project or a `.git` is not |
    | `$HOME` | a folder of rein's, kept for the project so that caches last. What is shown of the real home keeps its real path, and a link made from inside leads there, so tools that look under `$HOME` find it |
 
+   **A network of its own** (step 1h; the lead's decision, 2026-12-23: it goes in before the first release with opencode members). The isolation also gets a network namespace, which has nothing in it but its own `127.0.0.1`. One way out is left: a relay inside, which leads by a socket file to a proxy in the supervisor. The supervisor reaches the opencode server by a second socket file.
+   - **The proxy decides by address, not by name.** It refuses this machine and the local network. The refusal says which address, and the command with which the user opens it. Conditions (security-01):
+     - It looks a name up once, checks every address of the answer, and refuses if one of them is refused. Then it connects to an address it checked, and never looks the name up again.
+     - An address is parsed to its bytes before it is compared, never compared as text. Other spellings (`127.1`, `2130706433`, `0x7f000001`, `0177.0.0.1`, a dot at the end) are read as the system reads them, or refused.
+     - Refused in IPv4: `0/8`, `10/8`, `100.64/10`, `127/8`, `169.254/16`, `172.16/12`, `192.168/16`, `224/4`, `240/4`. In IPv6: `::`, `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`. And every address of this machine's interfaces, read at the moment of the call.
+     - IPv4 inside IPv6 (`::ffff:0:0/96`, `::/96`, `64:ff9b::/96`, `2002::/16`) is taken out and checked as IPv4. In Node, a `net.BlockList` rule for `::ffff:0:0/96` matches every IPv4 address, so it cannot do this (tried).
+     - Every request is checked, also on a connection that is kept open. The proxy follows no redirect: the program does, with a new request.
+     - It listens only on the socket file of its member, never on a port.
+     - The ports of the internet are not limited: that would break tools, and stop no one from sending data out by 443.
+   - **Opening one address,** `host:port`, for a local or a company's model, or for a test database. It is kept for the project beside the consent, where no member sees it, and nothing in the repository can add one.
+     - A provider whose address is on this machine or in a private network needs no second step: the consent's question says that this address is opened, and the yes opens it.
+     - For anything else, `rein opencode allow <host:port>`, with a yes in a terminal outside any session, as for the consent. With no address it lists them, and `--remove` takes one out. It counts for members added from then on; a member that runs keeps what it had, an address taken out included, until it is removed and added again (opencode members are not started again).
+     - Only that port is opened. A name that is opened may lead to a private address. No range and no `*` is accepted. Link-local addresses and `fd00:ec2::254` are never opened: in a cloud they give logins of the machine.
+     - For an address of `127.0.0.1` the relay listens on the same port inside, as programs do not use a proxy for it. So a database works too, not only HTTP. The relay takes its own ports from those that are free after that.
+   - **The screen** has a network of its own as well, in which only the port of the opencode server exists.
+   - **The login** (`rein opencode login`) stays on the user's network, with the view of files of item 6 (developer-02's proposal). No model and no member runs there, and a login that ends in a page of the browser can call back to `127.0.0.1`. It runs in its empty folder, so nothing of the project is loaded, and under the filter below. What a member can leave in the project's opencode database that acts during a login is still to be attacked (security-01).
+   - **Only four kinds of socket.** A network namespace does not hold every kind. In WSL a member could open connections by `AF_VSOCK` to four ports of the Windows host, where WSL's own services listen, also from a network of its own (tried on 2026-12-23: opened only, nothing sent; what could be done there is not known). So before the member's programs start, a filter of the kernel (seccomp) allows sockets of the kinds UNIX, INET, INET6 and NETLINK, and refuses the others.
+     - It refuses the calls of another processor mode (32 bits, and x32, which got past a simpler filter) and `io_uring`, which can open sockets with no call that the filter sees.
+     - It is a list of what is allowed, as in the view of files, and holds for every child, also in a new namespace.
+     - `perl` installs it, which Debian and Ubuntu always have (`perl-base`); node and the `unshare` of Ubuntu 24.04 cannot. Without `perl`, or on a processor that is not x86-64 or ARM 64, item 7 applies.
+     - An open socket can be handed over a UNIX socket, past the filter (security-01). So everything inside runs under the filter: the relay, the opencode server, the screen, and the login's processes too. The filter comes before any of them, and no open file but the standard ones passes to it. What stays outside, the supervisor and its proxy, hands no open file to anybody.
+     - The check at the start tries a refused kind from inside. Tried on x86-64 only: the real opencode worked under the filter, and its shell could not open such a socket.
+   - **The socket files are not the member's to change.** The relay makes its socket before the view is closed, and then the folder is read-only inside. The supervisor connects only to what is a socket and no link: otherwise a member could lead rein's calls to another service of the user.
+   - **The user's own proxy:** rein's proxy goes through it, and the user's exceptions count there. The member gets only rein's address, so no login of a proxy goes in. rein checks the name first, but the user's proxy looks it up again, so what that proxy lets through in the company's network is its own rule.
+   - **No network namespace, or no `ip` command to start its `127.0.0.1`: no isolation.** Item 7 applies, and the reason is the network.
+   - **Tried with opencode 2.6.7 and a fake model,** with node alone and nothing to install: the model answered, a tool ran and the events arrived; `git` over HTTPS, `npm`, `curl` and Python reached the internet; a service on the user's `127.0.0.1` was not reached directly, by the proxy, or by a public name that points to it. No abstract socket of the user was seen. The screen, in a second network, showed a prompt from outside and took a typed one. A model on an opened port of `127.0.0.1` answered, and another port did not.
+   - **What it costs:** one more small process for each member. Programs that do not use a proxy lose the network: `fetch` of Node needs `NODE_USE_ENV_PROXY=1`, which rein sets.
+   - **What it does not do:** the internet stays open, so the member can still send away what it reads, the login of its own provider included. No text of rein's says that data cannot leave.
+   - **Not tried:** a company's proxy, a long answer of a real provider, other Linux systems, and all this together with the mounts of item 6.
+   - **Put aside:** `pasta` and `slirp4netns` (one more program to install), and firewall rules (they need root).
+
    **Its own complete repository.** An isolated member does not get a git worktree of the project. It gets a folder of its own, with a repository that shares nothing with the project's: no hard link, no `alternates`. The project's `.git` is not shown at all.
    - **Where it is:** rein keeps the repository outside the member's folder, and mounts it at `/rein-git`, a path that exists only inside. The folder's `.git` is a file that names that path, and the member cannot change it. So git run by anybody else in that folder stops with "not a git repository", and never reads what the member wrote there.
    - **What the member can do in it:** everything. Commit, stash, tag, any branch, its own settings; if it moves its own `main`, nobody else sees it.
    - **Bringing its branch over ("sync").** Outside, `git fetch` in the project's repository, with `git upload-pack` on the member's side run inside the isolation. It takes only the member's branch, into a name of rein's, with `fetch.fsckObjects`, no tags, no submodules, and a limit of size on the stream.
-     Then the real branch moves, only if it is still where the last sync left it. git computes every hash again, so content swapped behind a hash stays inside, or the sync is refused (tried, both). Outside, no git command ever runs in the member's folder or repository.
+     Then the real branch moves, only if it is still where the last sync left it. git computes every hash again, so content swapped behind a hash stays inside, or the sync is refused (tried, both). Outside, no git command ever runs in the member's folder or repository: `sweep`, `rein team copy`, status and the hub included. A content filter that the project's settings name can be a script in the folder, which the member can change.
      Conditions of the sync (security-01):
      - git gives the `--upload-pack` command to a shell, so it is a script of rein's with a fixed name on a path without special characters, or every part is quoted; the rest goes by environment.
      - git can end well and bring nothing. The incoming name is deleted before each fetch, has to exist after it, and has to be the commit that the member's side says its branch is.
@@ -327,7 +370,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
      - The record is read again for each request: a removed member or a stopped team is refused. The receiver is looked up among the names of the record before it becomes part of a path.
      - Status and board go through the view of `read_board` (ADR 0020), which refuses links. The member can write the board's folder, and the supervisor reads it with the user's rights, so there is no second reader.
      - A member that is not isolated writes in the mail folder, as in section 2, and its name stays a claim.
-   - **A newer `main`:** rein writes the base branch, the branches of this run and the tags to a file that the member can only read (`git bundle`), and a fetch inside takes them, all but the member's own branch. No other branch of the project is there: one never pushed may hold a secret. It happens before a message is delivered to the member, in each sync, and every few seconds while a turn runs if a branch moved.
+   - **A newer `main`:** rein writes the base branch, the branches of this run and the tags to a file that the member can only read (`git bundle`), and a fetch inside takes them. The member's own branch is in that file, too: its repository starts from it. A later fetch leaves that branch out, because from then on only the member moves it. No other branch of the project is there: one never pushed may hold a secret. It happens before a message is delivered to the member, in each sync, and every few seconds while a turn runs if a branch moved.
      The project's remotes stay as addresses without logins, so a public one can be fetched as well.
    - **`rein team sweep`, `remove`, `prune`:** the same rules as for a worktree. What today is asked of git in the member's folder is asked inside the isolation, after a sync, and the answer is only data. After a merge, the reset is made inside and then synced.
      The member has work that would be lost if there is an uncommitted change, a commit of any of its branches that the project does not have, a stash, or a refused sync. Then rein keeps the folder and the repository and says where they are. Only `--discard` deletes them. Deleting waits for the inside to be dead and follows no link.
@@ -339,8 +382,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
 
    - **A path is shown only if the member cannot write the folder it is in,** and never through a link: the path is resolved right before the mount, and must be the one asked for. Paths go to the script one by one, not as text to split.
    - **It checks itself before opencode starts:** a marker in the user's home is not seen, the root holds only the list, no terminal of the user is there, the read-only paths refuse a write. Each mount is made read-only by itself, and checked in the kernel's table: the recursive option of `mount` did nothing on Ubuntu 24.04. One failure and nothing starts, and no acceptance changes that.
-   - **Sockets that are not files** ("abstract" ones, `/proc/net/unix`) belong to the network, which stays open for the model, so no mount hides them. The check looks for a desktop (X) that lets the member in, a D-Bus and an agent for SSH or GPG among them. One that answers counts as less protected (item 7).
-     One that starts later is not seen until the next start.
+   - **Sockets that are not files** ("abstract" ones, `/proc/net/unix`) belong to the network, so with a network of its own (above) the member sees none of the user's. The check at the start confirms it: only `lo` is there, and no such socket. Looking for a desktop (X), a D-Bus or an agent among them is not needed any more, and those reasons leave item 7.
    - **The end:** killing the outer process with KILL ends everything inside; TERM is not enough. The pid that opencode gives is of the inside, so rein keeps and checks the outer one.
    - **A publishing login in the project** (`.npmrc`, `.yarnrc.yml`, `.pypirc`, `.cargo/credentials.toml`, in any folder but `node_modules`): a file git does not track is only in the member's folder when rein copies it there (`.worktreeinclude`), and it is copied without the login lines. In a tracked one, the login is in the
      history too, and hiding it would show as a change to commit, so rein refuses and names the file and line. A reference such as `${NPM_TOKEN}` is no login and stays.
@@ -355,9 +397,9 @@ careful with instructions, and rein has not measured it; and the code goes to an
 
 - reading what is in the project, a password or a `.env` included, and sending it over the network, which stays open for the model;
 - using opencode's login of this project, and calling its own server;
-- a service on this machine that listens on a port and asks for no login;
+- a service with no login at an address that the user opened (step 1h);
 - **code on its branch that runs when somebody else tests it,** with that person's logins. That is what the review by a Claude member is for, before anything runs;
-- reading a password in the proxy's address, or in a variable the user added for the project;
+- reading a password in a variable the user added for the project;
 - reading what every user of the machine can read, such as a token in `/etc/environment` or `/etc/profile.d`;
 - a fault in the Linux kernel. It is a strong fence, not another machine.
 
@@ -470,11 +512,23 @@ What the user can be told is: isolated, it cannot push or publish **with the use
 - **1d.** The prompt and the texts.
 - **1e.** The hub row: name, program, model, state, and context and cost where given; `rein team status`.
 - **1g.** The isolation of section 5, items 6 and 7, in two parts that each ship alone: the isolation with its self-check and the acceptance; then the member's own repository, with the channel, sync, sweep and removal. The second waits for `git-file`, since both change the clean-up and the removal of members, and is built on it. It lands **before 1f**. So does the item `git-file`, a fix of its own in how rein and the team use git in worktrees: 1f opens no member until both are on main.
+- **1h.** The network of section 5, item 6: the filter of sockets, the relay, the proxy, the socket files, `rein opencode allow` and the consent's new sentence. It comes after the second part of 1g and before 1f. *Verify,* in the real isolation with the real opencode and the fake model:
+  - a listener on the user's `127.0.0.1`, on another address of the machine, on `::1`, and one behind a public name that leads there: none is reached, directly or by the proxy; the same for a redirect to one of them, for the other spellings and for IPv4 inside IPv6; and a name that answers a public address first and a local one after it, or both at once;
+  - after a yes, exactly that port is reached, in HTTP and in plain TCP; without a terminal, or inside a session, the command refuses; a file in the repository that names an address changes nothing;
+  - the member can neither delete nor replace the socket files, and a link in the place of one is refused;
+  - the screen shows a prompt sent from outside, takes a typed one, and follows a change of size;
+  - an answer that streams for ten minutes is not cut, and after a KILL of the outer process no relay is left;
+  - with a proxy in the user's environment, the calls go through it;
+  - from the member's shell, no socket of `AF_VSOCK` opens: by the plain call, by x32, by 32 bits, by `io_uring`, and in a new user namespace; git, npm, Python and node still work;
+  - without `perl` or `ip`, it is refused, with the reason;
+  - no process inside runs without the filter, and none has an open file that rein did not mean to give; the login the same;
+  - after a normal `rein team stop`, and not only after a KILL, nothing of the member is left running;
+  - with a content filter in the project's settings that points to a script in the folder, changed by the member, no command of rein's outside runs it.
 - **1f.** The commands: `rein team add --program` with the lead's mark (section 1), `rein opencode login`, `stop` and `remove`; documentation in both languages, with the plain line "a trial key is not for private projects"; and the guide
   of the first real test. `resume` leaves this member down and says so.
-  **This is the first commit with which anybody can open an opencode member,** so it lands only after 1c and 1g are verified, with the independent attack on the isolation done and its findings closed.
+  **This is the first commit with which anybody can open an opencode member,** so it lands only after 1c, 1g and 1h are verified, with the independent attack on the isolation done and its findings closed.
 
-**Order:** 1a and 1b together; then 1c, 1d and 1e together; then the first part of 1g; `git-file`; the second part of 1g; then 1f, which can be written at the same time as 1g. 1d and 1e wait for 1a because it changes the prompts and the hub.
+**Order:** 1a and 1b together; then 1c, 1d and 1e together; then the first part of 1g; `git-file`; the second part of 1g; then 1h; then 1f, which can be written at the same time as 1g. 1d and 1e wait for 1a because it changes the prompts and the hub.
 
 *The user tries:* add a reviewer on opencode to a running team, see it in the hub, and have it review one branch, on NVIDIA's model.
 
