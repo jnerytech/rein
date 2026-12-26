@@ -2,7 +2,7 @@
 id: "0027"
 title: "The lead of a team opens in tmux, so a closed terminal does not end it"
 status: accepted
-implementation: done
+implementation: partial
 date: 2026-12-25
 related: ["0002", "0005", "0012", "0013", "0018", "0019", "0021", "0025", "0026"]
 supersedes: []
@@ -132,6 +132,20 @@ The mouse is on because the wheel would otherwise reach Claude Code as arrow key
 
 ADR 0013's message in the lead's pane now works for every lead in tmux, with its fixed text.
 
+**A command that closes the whole team.** On 2026-12-25 a member ran `TMUX_TMPDIR=<its folder> tmux kill-server` to close a tmux of its own. `$TMUX` wins over `TMUX_TMPDIR`, so it closed the team, the lead included. Decided the same day by the team's lead: more deny rules, in Bash and PowerShell forms.
+
+| Rule | Members | Lead |
+|---|---|---|
+| `tmux kill-server:*` | yes | yes |
+| `tmux kill-session` with no target, `tmux kill-session -a*`, `tmux kill-session * -a*` | yes | yes |
+| `tmux kill-*rein-<run>-*` | yes | no: rein's own messages tell the lead to close a session of that name |
+
+- The refusal gives no reason, so the prompts of members and lead say what to do: name the server of one's own in every command, `tmux -L <name> …`.
+- Tried in the real Claude Code 2.1.358, with a fake model and a fake `tmux`: that command is refused, also after `cd … &&` and `unset TMUX;`. `-L` and `-S`, a session of one's own by name, `list-sessions` and `rein team stop` run. The PowerShell form was not tried.
+- It stops a mistake typed as a command. It does not see one inside a script, `bash -c` or `trap`, nor `tmux -f <file> kill-server`, nor `kill-server` after `\;`, nor a pane by number.
+- It also refuses `env -u TMUX TMUX_TMPDIR=<folder> tmux kill-server`, which is legitimate. `-L` is the way.
+- An opencode member does not get these rules.
+
 ### 6. Not in scope
 
 **A single session (`rein`) stays in the terminal.** Nobody depends on it while it is closed, and `--resume` brings it back. It also uses the account the terminal exports, which must not go through tmux (ADR 0012).
@@ -141,6 +155,9 @@ ADR 0013's message in the lead's pane now works for every lead in tmux, with its
 - **Always `switch-client` to a new session when inside tmux:** the user asked for nothing to be nested or to surprise, and the pane they are in already survives.
 - **Record the lead's host in the run:** a second source of truth that goes stale when the lead moves to a terminal.
 - **Close the session with the lead (no `remain-on-exit`):** simpler, but an error that ends the lead at once would never be seen.
+- **Against `kill-server`, a hook in `src/hooks`:** it could give the reason, but rein would read shell by itself, and it misses scripts just the same.
+- **Against `kill-server`, `$TMUX` not passed to the member:** alone it is worse, as a bare `tmux` then goes to the default server, which is the team's. With a private `TMUX_TMPDIR` it covers scripts too, but every tmux call of rein would need the real server from another variable. It is the next step if a script ever closes a team.
+- **Against `kill-server`, a tmux server for the team:** `$TMUX` would name that one, and the team closes just the same.
 - **Pass the whole environment of the terminal:** it would put keys in tmux's arguments and environment.
 
 ## Consequences
@@ -171,6 +188,8 @@ Each step ships alone. **Steps 1 to 4 can start now on 62dc1e8:** they do not to
    security-01 saw `Bash(tmux *rein-shop-team-01-lead-01*)` work in the real Claude Code 2.1.358, in `bypassPermissions`: `send-keys` and `capture-pane` were refused, also after `cd /tmp &&` and through `/usr/bin/env`; another server, another member's session and `-t %3` ran.
    *Verify:* the same with the shorter form that ends at `-lead`, and the PowerShell form.
 7. **Docs,** in both languages: `teams.md`, `team-lifecycle.md`, `README.md`, and the lead's manual where it says "this terminal". Leaving, coming back, copying text, Ctrl+B twice, the environment, and the two lines for a user with a tmux configuration (`mouse`, `extended-keys`).
+8. **The guard against closing the team** (section 5, last part). `src/team/lead-place.ts`, `src/team/lead-settings.ts`, the prompts of members and lead in both languages, and `teams.md` in both. In the same release as step 5. Its commit sets `implementation: done`.
+   *Verify:* the exact rules of a member and of the lead in `tests/team/quota.test.ts`, and the prompts' snapshots.
 
 **Later, if asked for:** `attach lead` that finds a lead in the user's own tmux pane; the same settings for members; a server of rein's own.
 

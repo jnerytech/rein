@@ -23,7 +23,7 @@ translations:
 - **Two ways to localize an error.** `LocalizedError(message, localized)` (`src/args.ts:7-15`) carries
   both an English text and a function of the catalog. Only two places use it (`src/command.ts:75`,
   `src/project.ts:993`). Everything else is English.
-- **The language is chosen in several places.** `menuLanguage(flag, env)` (`src/interactive.ts:254`)
+- **The language is chosen in several places.** `menuLanguage(flag, env)` (`src/menu-language.ts:22`)
   reads `--lang`, then `REIN_LANG`, then the last choice, then `en`. `languageFlag` (`src/args.ts:41`)
   reads the flag again for errors (`src/cli.ts:121`). A team uses `run.options.lang`, and
   `rein context` has no language at all (A3).
