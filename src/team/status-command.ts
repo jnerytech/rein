@@ -1,5 +1,5 @@
 /**
- * `rein team status`. A module of its own: it is asked often, and loads no other command of `rein team` (ADR 0027).
+ * `rein team status`. A module of its own: it is asked often, and loads no other command of `rein team`.
  */
 import { dropGitRepositoryEnv } from '../locations.js';
 import { teamView } from '../mcp/view.js';
