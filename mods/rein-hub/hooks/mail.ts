@@ -228,15 +228,101 @@ async function sweep($: EngineInterface, root: string, run: () => Promise<TeamRu
   }
 }
 
-/** Delivers what waits in the run's mail folder for the lead and its Claude members, oldest first for each. Only the lead does. */
-export async function deliverMail($: EngineInterface, stateDir: string, runId: string, rows: readonly HubRow[], room: Mailroom): Promise<void> {
-  // A member that has the hub too delivers nothing.
-  if (!room.isLead) {
-    const isNamed = rows.some(r => r.isLead && r.isLeadHere)
-    if (!isNamed && !(await read($, wasLead))) return
-    room.isLead = true
-    if (isNamed) await update($, wasLead, () => true)
+/** What one pass of delivery works with. */
+type Round = { root: string; run: () => Promise<TeamRun>; rows: readonly HubRow[]; room: Mailroom }
+
+type Target = Exclude<ReturnType<typeof target>, 'leave'>
+
+/** Whether this session is the lead, which alone delivers: a member that has the hub too delivers nothing. */
+async function isDeliverer($: EngineInterface, rows: readonly HubRow[], room: Mailroom): Promise<boolean> {
+  if (room.isLead) return true
+  const isNamed = rows.some(r => r.isLead && r.isLeadHere)
+  if (!isNamed && !(await read($, wasLead))) return false
+  room.isLead = true
+  if (isNamed) await update($, wasLead, () => true)
+  return true
+}
+
+/** Whether nothing can be sent there now: a member that is starting or closed, or a lead that is busy or was interrupted. */
+function isNotReady(to: Target, { rows, room }: Round): boolean {
+  if ('why' in to) return false
+  const { member } = to
+  if (!member) return room.isBusy || room.isHeld
+  // Starting or closed: the message waits for the session.
+  const state = rows.find(r => r.name === member.name)?.state
+  return state !== 'busy' && state !== 'idle' && state !== 'unknown'
+}
+
+/** Whether a message has to wait: it is not touched then, and not read again for a while. */
+async function mustWait($: EngineInterface, { run, room }: Round, dir: string, receiver: string, id: string, toLead: boolean, now: number): Promise<boolean> {
+  const key = `${dir}/${id}`
+  if ((room.later.get(key) ?? 0) > now) return true
+  const seen = await readMail($, `${key}.json`, id)
+  if (!seen || words(await run(), seen, receiver, toLead, room, now) !== 'wait') return false
+  room.later.set(key, now + LOOK_AGAIN_MS)
+  return true
+}
+
+/** Sends a message this pass has taken, or says why not. False when it did not enter: the receiver takes nothing more now. */
+async function deliverTaken($: EngineInterface, { root, run, room }: Round, receiver: string, id: string, to: Target, now: number): Promise<boolean> {
+  const dir = `${root}/${receiver}`
+  const taken = `${dir}/${id}.taken`
+  const member = 'why' in to ? undefined : to.member
+  const mail = await readMail($, taken, id)
+  const end = (result: MailResult | 'unclear') => run().then(r => ended($, root, r, receiver, id, mail, result))
+  const wording = async () => (mail ? words(await run(), mail, receiver, !member, room, now) : { why: 'the file holds no message rein can read' })
+  const out = 'why' in to ? to : await wording()
+  if (out === 'wait') await $.fs.rename(taken, `${dir}/${id}.json`)
+  else if ('why' in out) await end(refused(out.why))
+  else {
+    const result = await send($, member, out.text)
+    if (result === 'dropped') {
+      // It did not enter: it waits for the lead's next turn, as an interrupted lead's does.
+      room.isHeld = true
+      await $.fs.rename(taken, `${dir}/${id}.json`)
+      return false
+    }
+    // What may have gone in counts too.
+    if (result === 'unclear' || result.status === 'delivered') out.count()
+    await end(result)
+    if (result === 'unclear' && !member && mail && 'notice' in mail) await failed($, dir, id, room)
   }
+  return true
+}
+
+/**
+ * Takes the message `id` and delivers it; one that has to wait is left as it is. False when the receiver takes nothing
+ * more in this pass.
+ */
+async function deliverOne($: EngineInterface, round: Round, receiver: string, id: string): Promise<boolean> {
+  const dir = `${round.root}/${receiver}`
+  const to = target(await round.run(), receiver)
+  if (to === 'leave' || isNotReady(to, round)) return false
+  const now = await $.clock.now()
+  if (!('why' in to) && (await mustWait($, round, dir, receiver, id, !to.member, now))) return true
+  try {
+    await $.fs.rename(`${dir}/${id}.json`, `${dir}/${id}.taken`)
+  } catch {
+    return true
+  }
+  return deliverTaken($, round, receiver, id, to, now)
+}
+
+/** Delivers what waits for one receiver, oldest first. */
+async function deliverTo($: EngineInterface, round: Round, receiver: string): Promise<void> {
+  const dir = `${round.root}/${receiver}`
+  const files = (await entries($, dir)).filter(e => e.kind === 'file' && !e.isLink)
+  await sweep($, round.root, round.run, receiver, new Set(files.map(e => e.name)), round.room)
+  const waiting = files
+    .filter(e => e.name.endsWith('.json') && isMailId(e.name.slice(0, -5)))
+    .map(e => e.name.slice(0, -5))
+    .sort()
+  for (const id of waiting) if (!(await deliverOne($, round, receiver, id))) break
+}
+
+/** Delivers what waits in the run's mail folder for the lead and its Claude members. Only the lead does. */
+export async function deliverMail($: EngineInterface, stateDir: string, runId: string, rows: readonly HubRow[], room: Mailroom): Promise<void> {
+  if (!(await isDeliverer($, rows, room))) return
   const root = mailRoot(`${stateDir}/${runId}`)
   let record: TeamRun | undefined
   const run = async (): Promise<TeamRun> => (record ??= migrateRun(JSON.parse(await $.fs.read(`${stateDir}/${runId}.json`))))
@@ -247,58 +333,7 @@ export async function deliverMail($: EngineInterface, stateDir: string, runId: s
     if (folder.kind !== 'dir' || folder.isLink || !isMailName(receiver) || room.delivering.has(receiver)) continue
     room.delivering.add(receiver)
     try {
-      const dir = `${root}/${receiver}`
-      const files = (await entries($, dir)).filter(e => e.kind === 'file' && !e.isLink)
-      await sweep($, root, run, receiver, new Set(files.map(e => e.name)), room)
-      const waiting = files
-        .filter(e => e.name.endsWith('.json') && isMailId(e.name.slice(0, -5)))
-        .map(e => e.name.slice(0, -5))
-        .sort()
-      for (const id of waiting) {
-        const to = target(await run(), receiver)
-        if (to === 'leave') break
-        const member = 'why' in to ? undefined : to.member
-        if (member) {
-          // Starting or closed: the message waits for the session.
-          const state = rows.find(r => r.name === member.name)?.state
-          if (state !== 'busy' && state !== 'idle' && state !== 'unknown') break
-        } else if (!('why' in to) && (room.isBusy || room.isHeld)) break
-        const now = await $.clock.now()
-        if (!('why' in to)) {
-          // What has to wait is not touched, and not read again for a while.
-          if ((room.later.get(`${dir}/${id}`) ?? 0) > now) continue
-          const seen = await readMail($, `${dir}/${id}.json`, id)
-          if (seen && words(await run(), seen, receiver, !member, room, now) === 'wait') {
-            room.later.set(`${dir}/${id}`, now + LOOK_AGAIN_MS)
-            continue
-          }
-        }
-        const taken = `${dir}/${id}.taken`
-        try {
-          await $.fs.rename(`${dir}/${id}.json`, taken)
-        } catch {
-          continue
-        }
-        const mail = await readMail($, taken, id)
-        const end = (result: MailResult | 'unclear') => run().then(r => ended($, root, r, receiver, id, mail, result))
-        const wording = async () => (mail ? words(await run(), mail, receiver, !member, room, now) : { why: 'the file holds no message rein can read' })
-        const out = 'why' in to ? to : await wording()
-        if (out === 'wait') await $.fs.rename(taken, `${dir}/${id}.json`)
-        else if ('why' in out) await end(refused(out.why))
-        else {
-          const result = await send($, member, out.text)
-          if (result === 'dropped') {
-            // It did not enter: it waits for the lead's next turn, as an interrupted lead's does.
-            room.isHeld = true
-            await $.fs.rename(taken, `${dir}/${id}.json`)
-            break
-          }
-          // What may have gone in counts too.
-          if (result === 'unclear' || result.status === 'delivered') out.count()
-          await end(result)
-          if (result === 'unclear' && !member && mail && 'notice' in mail) await failed($, dir, id, room)
-        }
-      }
+      await deliverTo($, { root, run, rows, room }, receiver)
     } finally {
       room.delivering.delete(receiver)
     }
