@@ -195,6 +195,14 @@ function parseHelp(after: string[], lang: string | undefined): ParsedArgs | unde
   return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help' };
 }
 
+/** `rein team …`: a subcommand takes the language flags after its word too; a start reads its own, with its other options. */
+function parseTeam(after: string[], lang: string | undefined): ParsedArgs {
+  const [word, ...more] = after;
+  if (word === undefined || !COMMANDS.team!.includes(word)) return { action: 'team', argv: after, ...(lang !== undefined ? { lang } : {}) };
+  const taken = takeLanguage(more, lang);
+  return { action: 'team', ...taken, argv: [word, ...taken.argv] };
+}
+
 /** A subcommand of rein, with the arguments after it; undefined when there is none. */
 function parseSubcommand(argv: string[]): ParsedArgs | undefined {
   // Only a leading "team" is the subcommand (after any language flags), so `rein --architect team` still sends "team" to claude.
@@ -208,7 +216,7 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
       // With more words than a language it is a prompt.
       return takeLanguage(after, lang).argv.length ? undefined : { action: 'version' };
     case 'team':
-      return { action: command, argv: after, ...withLang };
+      return parseTeam(after, lang);
     case 'note':
     case 'memory':
       return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: command, argv: after };
