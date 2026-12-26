@@ -23,7 +23,7 @@ const WORDS = {
     main: ['your branch (main)'],
   },
   'pt-BR': {
-    title: 'Como um time funciona: você fala com a líder; um developer trabalha na própria git worktree, um reviewer confere o commit e o devops faz o merge',
+    title: 'Como uma equipe funciona: você fala com a líder; um developer trabalha na própria git worktree, um reviewer confere o commit e o devops faz o merge',
     you: ['Você'],
     ask: 'o que você quer',
     report: 'relato, perguntas',

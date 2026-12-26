@@ -384,7 +384,7 @@ seguinte. O rein não usa proxy para isso e, sem rede, não diz nada.
 
 O próprio rein inicia `tmux`, `git` e `claude`. Com `.` ou outra pasta relativa no seu `PATH`, um nome sem caminho
 poderia iniciar um arquivo que veio com um projeto baixado. Por isso o rein só procura nas pastas do `PATH` que são
-caminhos completos. Sem um `tmux` nelas, o rein não vê nenhuma sessão de time, e um início diz o que falta. Um
+caminhos completos. Sem um `tmux` nelas, o rein não vê nenhuma sessão de equipe, e um início diz o que falta. Um
 `REIN_CLAUDE_BIN` com uma pasta no nome é executado como você o escreveu. O `PATH` não deve conter `.` nem outras
 pastas relativas, porque os programas que o rein inicia podem procurar outros ali.
 
