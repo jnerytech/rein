@@ -31,8 +31,9 @@ export function givesLogin(line: string): boolean {
   const trimmed = line.trim();
   if (trimmed === '' || trimmed.startsWith('#') || trimmed.startsWith(';')) return false;
   if (USER_IN_ADDRESS.test(trimmed)) return true;
-  const found = /^([^=:]*(?::(?:[^=:]*:)+[^=:]*)?)[=:](.*)$/.exec(trimmed.replace(/^\/\/[^=]*:(?=_)/, ''));
-  if (!found) return false;
+  // `.` with the `s` flag takes any rest at once; a value across a line break of another kind is no setting.
+  const found = /^([^=:]*(?::(?:[^=:]*:)+[^=:]*)?)[=:](.*)/s.exec(trimmed.replace(/^\/\/[^=]*:(?=_)/, ''));
+  if (!found || /[\r\n\u2028\u2029]/.test(found[2]!)) return false;
   const key = found[1]!.trim().replaceAll(/^["']|["']$/g, '');
   const value = found[2]!.trim().replaceAll(/^["']|["']$/g, '');
   return KEY.test(key) && value !== '' && !REFERENCES.test(value);
