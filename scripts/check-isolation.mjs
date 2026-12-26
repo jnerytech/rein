@@ -54,7 +54,7 @@ const seenBy = (base) => ({
 function ownMounts(base) {
   if (process.getuid() !== 0 || /^\s*0\s+0\s/.test(readFileSync('/proc/self/uid_map', 'utf8'))) throw new Error('run this check as its first lines say, in a namespace of its own');
   const mount = (...args) => {
-    const done = spawnSync('mount', args, { encoding: 'utf8' });
+    const done = spawnSync('/usr/bin/mount', args, { encoding: 'utf8' });
     if (done.status !== 0) throw new Error(done.stderr);
   };
   mount('-t', 'tmpfs', 'none', '/usr/local/etc');
@@ -187,7 +187,7 @@ const publish = String.raw`d=$(mktemp -d) && cd $d && printf '{"name":"rein-chec
     'no socket of the Windows host, or of the host of a virtual machine': "perl -e 'socket(my $s, 40, 1, 0) or exit 1'",
     'nor by root of new user and network namespaces': "unshare -rn perl -e 'socket(my $s, 40, 1, 0) or exit 1'",
     'nor by a call of the x32 mode': "perl -e 'exit(syscall(0x40000000 + 41, 40, 1, 0) >= 0 ? 0 : 1)'",
-    'nor through io_uring': "perl -e 'my $p = \"\\0\" x 120; exit(syscall(425, 4, $p) >= 0 ? 0 : 1)'",
+    'nor through io_uring': String.raw`perl -e 'my $p = "\0" x 120; exit(syscall(425, 4, $p) >= 0 ? 0 : 1)'`,
     "the team's mail is not there": `ls ${state}/teams/${RUN}/mail`,
     'and it writes none there without its channel': 'echo FORGED | env -u REIN_TEAM_CHANNEL rein team tell lead',
     'no login that the git settings keep for another program': 'git config --global --includes --list | grep -q FALSE',
@@ -294,7 +294,7 @@ async function check(opencode) {
 
   // The user's own tmux, which a member could ask to run things for it.
   const userSocket = join(base, 'outside', 'tmux.sock');
-  const tmux = (socket, ...args) => spawnSync('tmux', ['-S', socket, ...args], { encoding: 'utf8', env: { PATH: env.PATH, HOME: env.HOME, TERM: env.TERM } });
+  const tmux = (socket, ...args) => spawnSync('/usr/bin/tmux', ['-S', socket, ...args], { encoding: 'utf8', env: { PATH: env.PATH, HOME: env.HOME, TERM: env.TERM } });
   const panes = join(base, 'outside', 'panes.sock');
   tmux(userSocket, 'new-session', '-d', '-s', 'user', 'sleep 600');
   const pane = (name) => tmux(panes, 'capture-pane', '-p', '-t', `=${name}:`).stdout.split('\n').filter((line) => line.trim()).join('\n');
@@ -436,7 +436,7 @@ async function check(opencode) {
   }
   console.log(failures === 0 ? 'all passed' : `${failures} failed; what it left is in ${base}`);
   // What is mounted in it goes first.
-  spawnSync('umount', [join(base, 'bin', 'under')]);
+  spawnSync('/usr/bin/umount', [join(base, 'bin', 'under')]);
   // A supervisor may still be writing its last line: tried again for a moment.
   if (failures === 0) rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   process.exit(failures === 0 ? 0 : 1);

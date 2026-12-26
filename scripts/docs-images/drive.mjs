@@ -4,14 +4,16 @@
  * rein starts its sessions in another one, both inside the sandbox.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SCENE, startModel } from './model.mjs';
 
 const [lang] = process.argv.slice(2);
 const words = SCENE[lang];
 const flag = lang === 'en' ? '' : ' --pt';
-const SOCKET = '/tmp/terminal.sock';
+const SOCKET = join(mkdtempSync(join(tmpdir(), 'rein-docs-')), 'terminal.sock');
 const PROJECT = '/home/ana/code/acme-shop';
 const GATE = '/out/go';
 // Claude Code asks for 110 columns to show its diff panel.
