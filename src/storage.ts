@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { RefusedError } from './errors.js';
 import { reinPathProblem } from './rein-path.js';
 import { isUnder } from './file-place.js';
-import { git, runGit } from './locations.js';
+import { git, gitPlace, runGit } from './locations.js';
 import { readRegular, removeFile, tempPathOf, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
@@ -78,7 +78,7 @@ function readConfig(file: string): { data?: Record<string, unknown>; error?: str
 
 /** Whether `root` is in a git work tree: not outside git, and not a bare repository. */
 export function inWorkTree(root: string): boolean {
-  return git(root, 'rev-parse', '--is-inside-work-tree') === 'true';
+  return gitPlace(root, 'rev-parse', '--is-inside-work-tree') === 'true';
 }
 
 /** The storage mode of the project whose main checkout is `root`, as `<root>/.rein/config.json` has it. Writes nothing. */

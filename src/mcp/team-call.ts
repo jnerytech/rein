@@ -5,6 +5,7 @@
  * else the one `CLAUDE_CODE_SESSION_ID` names; like every sender of `tell`, it is a claim.
  */
 import { readFileSync } from 'node:fs';
+import { keepGitPlaces } from '../locations.js';
 import { realPorts, type TeamPorts } from '../team/ports.js';
 import { NoteRefusal, writeNote, type NoteRequest } from '../team/notes.js';
 import { tell, TellRefusal, UseSendMessage } from '../team/tell.js';
@@ -36,6 +37,8 @@ function sendMessage(to: string, text: string, pid: number): TeamAnswer {
 }
 
 function note(request: NoteRequest, pid: number): TeamAnswer {
+  // This process writes one note and ends.
+  keepGitPlaces();
   try {
     return { text: clean(writeNote(request, ports(pid))) };
   } catch (err) {

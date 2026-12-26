@@ -155,6 +155,37 @@ export function git(cwd: string, ...args: string[]): string {
 }
 
 /**
+ * What git said, in this command, of which repository a folder is in, by folder and question; undefined while nothing is
+ * kept. Only these questions, which no command of rein changes the answer of: what git ignores or tracks guards what rein
+ * writes, and is asked each time.
+ */
+let places: Map<string, string> | undefined;
+
+/**
+ * From here to `forgetGitPlaces`, git is asked once for each folder where its repository is: for a command that soon
+ * ends or hands over, such as `rein note` and the start of a session. git is slow to start on Windows.
+ */
+export function keepGitPlaces(): void {
+  places = new Map();
+}
+
+/** What a long-lived process calls before it goes on: a repository changes meanwhile. */
+export function forgetGitPlaces(): void {
+  places = undefined;
+}
+
+/** `git`, for a question about which repository `cwd` is in (`keepGitPlaces`). */
+export function gitPlace(cwd: string, ...args: string[]): string {
+  const question = [cwd, ...args].join('\0');
+  let answer = places?.get(question);
+  if (answer === undefined) {
+    answer = git(cwd, ...args);
+    places?.set(question, answer);
+  }
+  return answer;
+}
+
+/**
  * `path` as the disk names it on Windows, where one folder is written many ways: the drive letter and the capitals as
  * typed, a short name (`LONGNA~1`). Links resolved, as `realRoot` does, which is what it is elsewhere.
  */
@@ -217,7 +248,7 @@ export function findProjectRoot(cwd: string): string {
  * this is the system's form, so it compares with the paths rein builds.
  */
 export function worktreeTop(cwd: string): string {
-  const top = git(cwd, 'rev-parse', '--show-toplevel');
+  const top = gitPlace(cwd, 'rev-parse', '--show-toplevel');
   return top && resolve(top);
 }
 
@@ -234,7 +265,7 @@ export function checkoutRoot(cwd: string): string {
  * has the same one. `undefined` outside git.
  */
 export function repositoryRoot(cwd: string): string | undefined {
-  const out = git(cwd, 'rev-parse', '--git-common-dir');
+  const out = gitPlace(cwd, 'rev-parse', '--git-common-dir');
   if (!out) return undefined;
   const common = resolve(realRoot(cwd), out);
   if (basename(common) === '.git') return dirname(common);
