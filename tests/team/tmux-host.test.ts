@@ -59,6 +59,26 @@ describe('TmuxHost', () => {
     expect(panes).toEqual([{ session: '$0', command: '/usr/bin/node /opt/rein/cli.js team member run-x mem' }]);
   });
 
+  it('stopMine leaves a session as other, not absent, when the pane read fails but the session is there', () => {
+    // A failed read must not look like a session that is gone, or a caller would act as if nothing needed stopping.
+    // has-session (spawnSync) still answers that the session is there (beforeEach `up`), so the read failure is 'other'.
+    exec.mockImplementation((() => {
+      throw new Error('tmux read failed');
+    }) as never);
+    expect(new TmuxHost().stopMine('rein-run-x-mem', () => true)).toBe('other');
+  });
+
+  it('stopMine reports a gone session as absent, told apart from a read failure by has-session', () => {
+    // list-panes exits non-zero both when the session is gone and when a read glitches: sessionPanes is undefined
+    // for both. Here has-session (spawnSync status 1) says the session is not there, so stopMine answers 'absent',
+    // not 'other' — a caller that stops a gone session must learn there is nothing to stop.
+    exec.mockImplementation((() => {
+      throw new Error('no such session');
+    }) as never);
+    spawn.mockImplementation(() => ({ status: 1 }) as ReturnType<typeof spawnSync>);
+    expect(new TmuxHost().stopMine('rein-run-x-mem', () => true)).toBe('absent');
+  });
+
   it('describeStart is exactly the commands start runs', () => {
     exec.mockImplementation(() => '');
     expect(new TmuxHost().start('rein-x', spec)).toBe('started');

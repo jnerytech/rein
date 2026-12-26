@@ -322,7 +322,7 @@ export const SESSION_PANES_FORMAT = '#{session_id} #{pane_start_command}';
  * empty when there is no such session. `pane_start_command` is read with `list-panes` on purpose: tmux
  * leaves it empty in the `display-message`/`if-shell -F` context, so the identity cannot be checked there.
  */
-export function sessionPanes(name: string): { session: string; command: string }[] {
+export function sessionPanes(name: string): { session: string; command: string }[] | undefined {
   try {
     return execTmux(['list-panes', '-s', '-t', paneTarget(name), '-F', SESSION_PANES_FORMAT])
       .split('\n')
@@ -332,7 +332,8 @@ export function sessionPanes(name: string): { session: string; command: string }
         return space < 0 ? { session: line, command: '' } : { session: line.slice(0, space), command: line.slice(space + 1) };
       });
   } catch {
-    return [];
+    // The read itself failed: undefined, not [], so a caller does not take a failed read for a session that is gone.
+    return undefined;
   }
 }
 
