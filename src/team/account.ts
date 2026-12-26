@@ -32,7 +32,7 @@ import {
 import { home, realRoot } from '../locations.js';
 import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
 import { acceptAccount, acceptedAccounts } from '../project-answers.js';
-import type { RunProfile } from '../shared/run-record.js';
+import type { AccountMark, RunProfile } from '../shared/run-record.js';
 import type { TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';
 
@@ -72,7 +72,7 @@ function recordedFolder(run: TeamRun): RunProfile {
  * server holds (ADR 0012, section 10). Stops when the record has no folder or network, or the folder cannot be the
  * team's.
  */
-export function sessionEnv(run: TeamRun, env: NodeJS.ProcessEnv): { folder: RunProfile; env: NodeJS.ProcessEnv } {
+export function sessionEnv(run: TeamRun, env: NodeJS.ProcessEnv, session: { gateway?: string }): { folder: RunProfile; env: NodeJS.ProcessEnv } {
   const folder = recordedFolder(run);
   const own = folderEnv(env, folder);
   // `default` is `~/.claude` of whoever runs this: the path the record has must be the one this process sees.
@@ -81,7 +81,14 @@ export function sessionEnv(run: TeamRun, env: NodeJS.ProcessEnv): { folder: RunP
     throw new LocalizedError(`The ~/.claude of this process is not the recorded folder ${folder.dir}.`, (t) => t.connection.sessionHome(folder.dir, seen.dir));
   }
   // Read again here: the folder can change between the command and the start. `claude auth status` is not asked again.
-  checkFolder(folder, undefined);
+  const { mark } = checkFolder(folder, undefined);
+  // A session with a profile takes nothing of the folder's account.
+  const change = session.gateway === undefined ? changeSince(folder, mark) : 'none';
+  if (change === 'other') failOtherAccount(mark, folder);
+  if (change === 'moved') {
+    const label = folderLabel(folder);
+    fail(`The gateway of ${label} moved to ${mark.origin}.`, (x) => x.connection.memberGatewayMoved(label, folder.origin!, mark.origin));
+  }
   return { folder, env: own };
 }
 
@@ -104,10 +111,31 @@ export function runFolder(run: Pick<TeamRun, 'options'>, env: NodeJS.ProcessEnv)
 /** A folder as the person reads it. */
 export const folderLabel = (folder: RunProfile): string => (folder.name === 'default' ? '~/.claude' : folder.dir);
 
-/** What a folder gives a team: its gateway's host (empty without one) and where the credential comes from. */
+/** What a folder gives a team: its gateway's host (empty without one), where the credential comes from, and what is kept of both. */
 export interface FolderAccount {
   host: string;
   source: AccountSource;
+  mark: AccountMark;
+}
+
+/** `scheme://host:port` of an address: never its user, password, path or query. `?` for one that is no address. */
+function addressOrigin(address: string): string {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return '?';
+  }
+  return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'http:' ? '80' : '443')}`;
+}
+
+/** What the folder sets as the address of its cloud providers, in the order of the names; a Foundry resource by its name. */
+function providerAddresses(env: Record<string, string>): string {
+  return Object.keys(env)
+    .filter((name) => /^ANTHROPIC_\w+_(BASE_URL|RESOURCE)$/.test(name) && filled(env[name]))
+    .toSorted(byCode)
+    .map((name) => (name.endsWith('_RESOURCE') ? env[name]! : addressOrigin(env[name]!)))
+    .join(', ');
 }
 
 const filled = (value: string | undefined): boolean => value !== undefined && value !== '';
@@ -165,13 +193,73 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
   // A gateway comes first: only an apiKeyHelper gives its key, whatever else the folder sets, or the claude.ai login would go to it.
   if (gateway) {
     if (!helper) throw new LocalizedError(`The gateway ${host} of ${file} has no apiKeyHelper.`, (t) => t.connection.folderNoKey(dir, host));
-    return { host, source: 'apiKeyHelper' };
+    return { host, source: 'apiKeyHelper', mark: { kind: 'gateway', origin: addressOrigin(gateway) } };
   }
-  if (PROVIDER_SWITCHES.some((name) => switchedOn(settings, name))) return { host, source: 'provider' };
-  if (helper) return { host, source: 'apiKeyHelper' };
-  if (filled(env.CLAUDE_CODE_OAUTH_TOKEN)) return { host, source: 'oauth-token' };
+  const switches = PROVIDER_SWITCHES.filter((name) => switchedOn(settings, name));
+  if (switches.length) return { host, source: 'provider', mark: { kind: switches.join(', '), origin: providerAddresses(env) } };
+  if (helper) return { host, source: 'apiKeyHelper', mark: { kind: 'apiKeyHelper', origin: '' } };
+  // The sign-in and its token are one kind: a change between them goes on.
+  const mark = { kind: 'claude.ai', origin: '' };
+  if (filled(env.CLAUDE_CODE_OAUTH_TOKEN)) return { host, source: 'oauth-token', mark };
   if (signedIn?.(dir) === false) throw new LocalizedError(`${dir} has no account a team can use.`, (t) => t.connection.folderNoAccount(dir, folder.name !== 'default'));
-  return { host, source: 'claude.ai' };
+  return { host, source: 'claude.ai', mark };
+}
+
+/** The folder's account that a `resume` is to keep; `unasked` when the record had none and nobody could be asked. */
+export interface Accepted {
+  mark: AccountMark;
+  unasked: boolean;
+}
+
+/** Whether some session of the team takes its account from the folder: one with a profile takes it from the profile. */
+const usesFolder = (run: TeamRun): boolean => [run.lead, ...run.members.filter((m) => !m.removedAt)].some((s) => s.gateway === undefined);
+
+/**
+ * How the folder's account differs from the one the team keeps: `moved` is a gateway at another address, which may be the
+ * same one; `other` is another account, or a gateway that lost its encryption.
+ */
+function changeSince({ kind, origin = '' }: RunProfile, now: AccountMark): 'none' | 'unrecorded' | 'moved' | 'other' {
+  if (kind === undefined) return 'unrecorded';
+  if (kind === now.kind && origin === now.origin) return 'none';
+  const moved = kind === 'gateway' && now.kind === 'gateway' && !(origin.startsWith('https:') && now.origin.startsWith('http:'));
+  return moved ? 'moved' : 'other';
+}
+
+/** Stops unless the team's account is the folder's still (ADR 0012, decision 13). */
+function failOtherAccount(now: AccountMark, folder: RunProfile): never {
+  const label = folderLabel(folder);
+  return fail(`The account of ${label} is not the one the team started in.`, (x) => x.connection.accountOther(label, x.connection.accountOf(folder.kind!, folder.origin ?? ''), x.connection.accountOf(now.kind, now.origin)));
+}
+
+/**
+ * The account check of a command. Only `resume` asks: whether a gateway that moved is the same one, and, once, about a
+ * record from before rein kept the account. Returns what `resume` writes, after its last question.
+ */
+function checkAccountKept(ports: TeamPorts, start: TeamStart, folder: RunProfile, mark: AccountMark): Accepted | undefined {
+  const { run } = start;
+  if (!run || !usesFolder(run)) return undefined;
+  const change = changeSince(folder, mark);
+  if (change === 'none') return undefined;
+  if (change === 'other') failOtherAccount(mark, folder);
+  const label = folderLabel(folder);
+  const { origin = '' } = folder;
+  if (start.kind !== 'resume') {
+    // A record without the account is left to the next resume, which says what it finds.
+    if (change === 'unrecorded') return undefined;
+    fail(`The gateway of ${label} moved to ${mark.origin}.`, (x) => x.connection.gatewayMoved(label, origin, mark.origin));
+  }
+  const t = textsFor(start.lang).connection;
+  const question = change === 'moved' ? t.movedQuestion(label, origin, mark.origin) : t.unrecordedQuestion(run.run, label, t.accountOf(mark.kind, mark.origin));
+  if (start.dry) throw new WouldAskAccount(question);
+  if (!ports.ask || insideSession(ports.env)) {
+    if (change === 'moved') fail(`The gateway of ${label} moved to ${mark.origin}.`, (x) => x.connection.gatewayMoved(label, origin, mark.origin));
+    // Nobody to ask: the resume goes on as before this check, keeps what it finds and says so when it writes.
+    return { mark, unasked: true };
+  } else if (!ports.ask(question, t.answerHint, t.yesAnswers)) {
+    if (change === 'moved') fail('Stopped, as you answered no.', (x) => x.connection.movedDeclined(label, origin));
+    fail('Stopped, as you answered no.', (x) => x.connection.unrecordedDeclined);
+  }
+  return { mark, unasked: false };
 }
 
 /** The account variables of `env` that a team does not use, with a value and not set by the folder (inside a session, not with the same value either). */
@@ -258,6 +346,13 @@ export class WouldAsk extends Error {
   }
 }
 
+/** Thrown in a dry run where the check would ask about the folder's account. */
+class WouldAskAccount extends Error {
+  constructor(readonly question: string) {
+    super('rein would ask');
+  }
+}
+
 function fail(message: string, localized: (t: MenuTexts) => string): never {
   throw new LocalizedError(message, localized);
 }
@@ -327,7 +422,15 @@ function changedNetwork(ports: TeamPorts, run: TeamRun, now: Record<string, stri
  * Everything a team's command checks before a session starts or anything changes. Returns the folder and the run
  * (the same one, or with the new network of a `resume`). Throws `LocalizedError` where rein must not go on.
  */
-export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: RunProfile; account: FolderAccount; run?: TeamRun; /** The new network of a `resume`, in `run` but not yet in the record. */ network?: Record<string, string> } {
+export function checkTeamAccount(ports: TeamPorts, start: TeamStart): {
+  folder: RunProfile;
+  account: FolderAccount;
+  run?: TeamRun;
+  /** The new network of a `resume`, in `run` but not yet in the record. */
+  network?: Record<string, string>;
+  /** The account a `resume` accepted, not yet in the record either. */
+  accepted?: Accepted;
+} {
   // First: without it nothing is made, and no account is asked for.
   ports.requireClaude();
   const t = textsFor(start.lang).connection;
@@ -344,10 +447,12 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: 
   const fromTerminal = takenNetwork(ports, start, folder, inside);
   if (names.length && start.kind === 'new' && inside) failExported('inside', `A new team started inside a session does not go on with ${names.join(', ')}.`, names, folder);
   if (holds && !start.dry) ports.out.warn(`rein: ${t.accountKept(folderLabel(folder), t.account(account.host, account.source), names)}`);
+  // Before the exported account, whose "yes" is kept at once: a "no" here must leave nothing written.
+  const accepted = checkAccountKept(ports, start, folder, account.mark);
   askAccount(ports, start, { folder, account, names, holds, inside });
   const { run } = start;
-  if (start.kind !== 'resume' || !fromTerminal || !run || start.dry) return { folder, account, run, network: undefined };
-  return { folder, account, network: undefined, ...changedNetwork(ports, run, fromTerminal.network, start.lang) };
+  if (start.kind !== 'resume' || !fromTerminal || !run || start.dry) return { folder, account, run, network: undefined, accepted };
+  return { folder, account, network: undefined, accepted, ...changedNetwork(ports, run, fromTerminal.network, start.lang) };
 }
 
 /** The line `--print-cmd` shows when a command would ask or stop for the account; undefined when it would do neither. */
@@ -358,6 +463,7 @@ export function describeTeamAccount(ports: TeamPorts, start: Omit<TeamStart, 'dr
     return undefined;
   } catch (err) {
     if (err instanceof WouldAsk) return texts.connection.willAskExported(err.names);
+    if (err instanceof WouldAskAccount) return texts.connection.willAskAccount(err.question);
     if (err instanceof LocalizedError) return texts.connection.willStop(err.localized(texts));
     throw err;
   }

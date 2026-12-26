@@ -107,7 +107,7 @@ export function runMemberSession(
   if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
   // A member on another program is kept by rein's own process, and never starts `claude` (ADR 0021, section 1).
   if (member.program !== undefined) return runProgramMember(run, member, catalog, given ?? first);
-  const { folder, env } = sessionEnv(run, first.env);
+  const { folder, env } = sessionEnv(run, first.env, member);
   const ports = given ? { ...given, env } : realPorts(env);
   // Before this process changes folder: a disk that is not mounted is said as that (ADR 0005, section 9.4).
   requirePlaces(run, [member], ports);

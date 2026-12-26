@@ -126,6 +126,28 @@ export const accountEn = {
     willAsk: (what: 'gateway' | 'credential' | 'network'): string =>
       `rein will ask, when it starts, whether to go on without this project's own ${what === 'network' ? 'proxy or certificate' : what} (it stops when there is no terminal).`,
     willStop: (message: string): string => `rein will stop here: ${message}`,
+    /** An account as the record keeps it: its kind and address (ADR 0012, decision 13). */
+    accountOf: (kind: string, origin: string): string => {
+      if (kind === 'gateway') return `the gateway ${origin}`;
+      if (kind === 'claude.ai') return 'a claude.ai account';
+      if (kind === 'apiKeyHelper') return 'an API key at Anthropic';
+      return origin ? `${kind} (${origin})` : kind;
+    },
+    accountOther: (dir: string, was: string, now: string): string =>
+      `This team started with ${was}, and the Claude Code folder ${dir} now has ${now}. A team does not change its account. Put the settings.json of ${dir} back, or start a new team.`,
+    gatewayMoved: (dir: string, was: string, now: string): string =>
+      `The Claude Code folder ${dir} sent this team's sessions to ${was}, and its settings.json now says ${now}: the key would go to ${now}, so nothing was started or changed. Run rein team resume in a terminal outside a session: it asks first.`,
+    memberGatewayMoved: (dir: string, was: string, now: string): string =>
+      `The Claude Code folder ${dir} sent this team's sessions to ${was}, and its settings.json now says ${now}, so the member did not start. Run rein team resume in a terminal: it asks before the key goes to ${now}.`,
+    movedQuestion: (dir: string, was: string, now: string): string =>
+      `The Claude Code folder ${dir} sent this team's sessions to ${was}, and its settings.json now says ${now}. If this is the same gateway at a new address and you go on, the folder's key goes to ${now}, and that server decides the commands the agents run. Go on?`,
+    movedDeclined: (dir: string, was: string): string => `Stopped, as you answered no: this team stays with ${was}. Put the old address back in the settings.json of ${dir}, or start a new team.`,
+    unrecordedQuestion: (run: string, dir: string, now: string): string => `The record of team ${run} does not say which account it started in. The Claude Code folder ${dir} now has ${now}. Go on with it, and keep it for this team?`,
+    unrecordedDeclined: 'Stopped, as you answered no: nothing was changed.',
+    unrecordedNote: (run: string, now: string): string => `The record of team ${run} does not say which account it started in; going on with ${now}, and keeping it.`,
+    openKeepOld: (run: string, names: string): string => `Sessions still open keep the old address, where they get no key: rein team refresh ${run} ${names}`,
+    leadKeepsOld: (run: string): string => `The lead is still open with the old address: close it, then rein team resume ${run}`,
+    willAskAccount: (question: string): string => `rein will ask, when it resumes: ${question}`,
   },
 };
 
@@ -255,5 +277,26 @@ export const accountPt: typeof accountEn = {
       return `O rein vai perguntar, ao começar, se segue sem ${own} deste projeto (sem terminal para perguntar, ele não inicia).`;
     },
     willStop: (message) => `O rein vai parar aqui: ${message}`,
+    accountOf: (kind, origin) => {
+      if (kind === 'gateway') return `o gateway ${origin}`;
+      if (kind === 'claude.ai') return 'uma conta claude.ai';
+      if (kind === 'apiKeyHelper') return 'uma chave de API na Anthropic';
+      return origin ? `${kind} (${origin})` : kind;
+    },
+    accountOther: (dir, was, now) =>
+      `Esta equipe começou com ${was}, e a pasta do Claude Code ${dir} tem agora ${now}. Uma equipe não troca de conta. Volte o settings.json de ${dir}, ou comece uma equipe nova.`,
+    gatewayMoved: (dir, was, now) =>
+      `A pasta do Claude Code ${dir} mandava as sessões desta equipe para ${was}, e o settings.json dela agora diz ${now}: a chave iria para ${now}, então nada foi iniciado nem mudado. Rode rein team resume num terminal fora de uma sessão: ele pergunta antes.`,
+    memberGatewayMoved: (dir, was, now) =>
+      `A pasta do Claude Code ${dir} mandava as sessões desta equipe para ${was}, e o settings.json dela agora diz ${now}, então o membro não começou. Rode rein team resume num terminal: ele pergunta antes de a chave ir para ${now}.`,
+    movedQuestion: (dir, was, now) =>
+      `A pasta do Claude Code ${dir} mandava as sessões desta equipe para ${was}, e o settings.json dela agora diz ${now}. Se for o mesmo gateway em um endereço novo e você seguir, a chave da pasta vai para ${now}, e esse servidor decide os comandos que os agentes rodam. Seguir?`,
+    movedDeclined: (dir, was) => `Parei, como você respondeu não: esta equipe fica em ${was}. Ponha o endereço antigo de volta no settings.json de ${dir}, ou comece uma equipe nova.`,
+    unrecordedQuestion: (run, dir, now) => `O registro da equipe ${run} não diz em qual conta ela começou. A pasta do Claude Code ${dir} tem agora ${now}. Seguir com ela, e guardá-la para esta equipe?`,
+    unrecordedDeclined: 'Parei, como você respondeu não: nada foi mudado.',
+    unrecordedNote: (run, now) => `O registro da equipe ${run} não diz em qual conta ela começou; seguindo com ${now}, e guardando.`,
+    openKeepOld: (run, names) => `As sessões ainda abertas seguem no endereço antigo, onde não recebem chave: rein team refresh ${run} ${names}`,
+    leadKeepsOld: (run) => `A sessão do líder segue aberta no endereço antigo: feche e rode rein team resume ${run}`,
+    willAskAccount: (question) => `O rein vai perguntar, ao retomar: ${question}`,
   },
 };

@@ -48,6 +48,15 @@ arquivo que só você lê. A mensagem mostra as linhas para a sua pasta; são es
 O `apiKeyHelper` que o rein inicia lê o arquivo de novo a cada chamada, e não dá chave quando o endereço nele já não é
 o da partida da sessão: abra a sessão de novo. Mudar só a chave não derruba a sessão.
 
+**Uma equipe não troca de conta.** Ao começar, o registro guarda o tipo de conta da pasta (um gateway, um provedor de
+nuvem, uma chave de API ou o claude.ai) e, do endereço, o esquema, o host e a porta: nunca uma chave. Quando esse
+`settings.json` passa a dizer outra coisa, `resume`, `add`, `refresh`, `set --tier` e a partida de cada membro param e
+dizem o que mudou: volte o arquivo, ou comece uma equipe nova. Uma chave, um modelo ou uma opção nova não muda nada. Um
+gateway em outro endereço é a exceção: o `rein team resume`, em um terminal fora de uma sessão, pergunta uma vez se a
+equipe segue lá, com **não** como padrão; as sessões ainda abertas ficam no endereço antigo, e o rein diz quais
+reiniciar. Uma equipe iniciada por um rein que não guardava isso é perguntada uma vez no próximo `resume`; quando
+ninguém pode responder, ela segue, avisa e guarda o que encontrar.
+
 **Uma conta que o seu terminal exporta.** Se o terminal exporta um endereço ou uma credencial que o `settings.json` da
 pasta não define (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK`…), a equipe não os usa. O rein
 pergunta uma vez, com **não** como padrão, dizendo a pasta, a conta dela (o host para onde ela envia, ou o claude.ai) e as

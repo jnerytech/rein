@@ -124,15 +124,15 @@ describe('the folder of a team has the whole account, or the team does not start
 
   it('goes on with a claude.ai sign-in, a helper, a token in env, or a provider', () => {
     const dir = dirOf();
-    expect(check(dir)).toEqual({ host: '', source: 'claude.ai' });
+    expect(check(dir)).toMatchObject({ host: '', source: 'claude.ai' });
     settings(dir, { apiKeyHelper: 'cat /secret' });
-    expect(check(dir, false)).toEqual({ host: '', source: 'apiKeyHelper' });
+    expect(check(dir, false)).toMatchObject({ host: '', source: 'apiKeyHelper' });
     settings(dir, { env: { CLAUDE_CODE_OAUTH_TOKEN: 'fake-token' } });
     expect(check(dir, false).source).toBe('oauth-token');
     settings(dir, { env: { CLAUDE_CODE_USE_BEDROCK: '1' } });
     expect(check(dir, false).source).toBe('provider');
     settings(dir, gatewayWithHelper);
-    expect(check(dir, false)).toEqual({ host: 'gateway.example.com', source: 'apiKeyHelper' });
+    expect(check(dir, false)).toMatchObject({ host: 'gateway.example.com', source: 'apiKeyHelper' });
   });
 
   it('knows every cloud provider of Claude Code, and the account of a folder that switches one on is that provider', () => {
@@ -141,7 +141,7 @@ describe('the folder of a team has the whole account, or the team does not start
       for (const value of ['1', 'true', 'YES', ' on ']) {
         settings(dir, { env: { [`CLAUDE_CODE_USE_${name}`]: value } });
         // A provider is no claude.ai sign-in, with a login or without one.
-        for (const signedIn of [true, false]) expect(check(dir, signedIn)).toEqual({ host: '', source: 'provider' });
+        for (const signedIn of [true, false]) expect(check(dir, signedIn)).toMatchObject({ host: '', source: 'provider' });
       }
       settings(dir, { env: { [`CLAUDE_CODE_USE_${name}`]: '0' } });
       expect(check(dir, true).source).toBe('claude.ai');
@@ -274,14 +274,14 @@ describe('the folder of a team has the whole account, or the team does not start
 });
 
 describe('a new team', () => {
-  it('records the folder and the schema version, and no address and no credential', () => {
+  it('records the folder, the schema version and what account the folder has, and no credential', () => {
     const f = fixture();
     settings(f.folder, gatewayWithHelper);
     start(f);
     const run = f.ports.runs.list()[0]!;
-    expect(run.options.profile).toEqual({ dir: f.folder });
-    const text = JSON.stringify(run);
-    for (const secret of [KEY, GATEWAY]) expect(text).not.toContain(secret);
+    // Of the address, only what a change is compared by: scheme, host and port.
+    expect(run.options.profile).toEqual({ dir: f.folder, kind: 'gateway', origin: `${GATEWAY}:443` });
+    expect(JSON.stringify(run)).not.toContain(KEY);
     // The hub shows the account in a few words: the host, no scheme, no path.
     expect(run.options.account).toBe('gateway gateway.example.com');
     expect(f.ports.runs.list()).toHaveLength(1);
@@ -290,7 +290,7 @@ describe('a new team', () => {
   it('records `default` for ~/.claude', () => {
     const f = fixture({ CLAUDE_CONFIG_DIR: undefined });
     start(f);
-    expect(f.ports.runs.list()[0]!.options.profile).toEqual(teamFolder(f.env));
+    expect(f.ports.runs.list()[0]!.options.profile).toMatchObject(teamFolder(f.env));
     expect(f.ports.runs.list()[0]!.options.profile?.name).toBe('default');
   });
 
@@ -694,10 +694,10 @@ describe("a member's own process", () => {
     settings(f.folder, { env: { CLAUDE_CODE_USE_GATEWAY: '1' } });
     expect(stopped(() => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports))).toContain('CLAUDE_CODE_USE_GATEWAY');
     expect(f.ports.execs).toEqual([]);
-    // A known provider is the folder's account, and the member goes on.
+    // A known provider is another account than the sign-in the team started in (tests/team/account-change.test.ts).
     settings(f.folder, { env: { CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1' } });
-    runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports);
-    expect(f.ports.execs).toHaveLength(1);
+    expect(stopped(() => runMemberSession(RUN, 'reviewer-01', catalog, undefined, f.ports))).toContain('does not change its account');
+    expect(f.ports.execs).toEqual([]);
   });
 
   it('starts claude with the account variables removed and the folder set, whatever the tmux server held', () => {

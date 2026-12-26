@@ -48,6 +48,15 @@ file only you can read. The message prints the lines for your folder; they are t
 The `apiKeyHelper` rein starts reads the file again at each call, and gives no key when the address in it is no longer
 the one the session started with: open the session again. Changing only the key does not stop a session.
 
+**A team does not change its account.** At its start the run keeps the kind of account of the folder (a gateway, a
+cloud provider, an API key or claude.ai) and, of its address, the scheme, host and port: never a key. When that
+`settings.json` later says something else, `resume`, `add`, `refresh`, `set --tier` and each member's start stop and
+say what changed: put the file back, or start a new team. A new key, model or option changes nothing. A gateway at
+another address is the exception: `rein team resume`, in a terminal outside a session, asks once if the team goes on
+there, with **no** as the default; the sessions still open keep the old address, and rein says which to restart. A
+team started by a rein that did not keep this is asked about once at its next `resume`; where nobody can answer, it
+goes on, says so and keeps what it finds.
+
 **An account your terminal exports.** If your terminal exports an address or a credential that the folder's
 `settings.json` does not set (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK`…), the team does
 not use it. rein asks once, with **no** as the default, naming the folder, its account (the host it sends to, or
