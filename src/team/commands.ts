@@ -326,6 +326,17 @@ export function stoppedLines(run: TeamRun & { readonly newer?: true }, stopped: 
   return [t.stopped(stopped, run.run), ...(run.newer ? [] : [t.comeBack(run.run)])];
 }
 
+/** Whether a stop has nothing to do: the team was stopped, and none of its sessions runs. Its worktrees were swept then; `rein team sweep` does it again. */
+export function isAlreadyStopped(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): boolean {
+  return Boolean(run.stoppedAt) && !run.newer && !isOlder(run) && !isRunActive({ ...run, stoppedAt: null }, ports, ports.claude.liveStates());
+}
+
+/** What `rein team stop` says of a team that was already stopped. */
+export function alreadyStoppedLines(run: TeamRun): string[] {
+  const t = textsFor(run.options.lang).stopTeam;
+  return [t.already(run.run), t.comeBack(run.run)];
+}
+
 function single<T>(items: T[]): T | undefined {
   return items.length === 1 ? items[0] : undefined;
 }

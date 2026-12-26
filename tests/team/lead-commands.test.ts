@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { attachMember, printList, printStatus, resumeHint, stoppedLines, stopRun } from '../../src/team/commands.js';
+import { alreadyStoppedLines, attachMember, isAlreadyStopped, printList, printStatus, resumeHint, stoppedLines, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { launchLead } from '../../src/team/start.js';
@@ -107,6 +107,16 @@ describe('stop', () => {
     expect(stoppedLines(run, 1)).toEqual([`Stopped 1 member session of team ${run.run}.`, `To come back to it, with its conversations: rein team resume ${run.run}`]);
     expect(stoppedLines({ ...run, options: { ...run.options, lang: 'pt-BR' } }, 2)[1]).toBe(`Para voltar a ela, com as conversas: rein team resume ${run.run}`);
     expect(stoppedLines({ ...run, newer: true }, 1)).toHaveLength(1);
+  });
+
+  it('has nothing to do for a team already stopped, unless a session of it still runs', () => {
+    const f = fixture();
+    expect(isAlreadyStopped(f.run(), f.ports)).toBe(false);
+    stopRun(f.run(), f.ports);
+    expect(isAlreadyStopped(f.run(), f.ports)).toBe(true);
+    expect(alreadyStoppedLines(f.run())).toEqual([`Team ${f.id} is already stopped.`, `To come back to it, with its conversations: rein team resume ${f.id}`]);
+    f.ports.host.start(f.member, { cwd: f.cwd, argv: ['claude'], env: {} });
+    expect(isAlreadyStopped(f.run(), f.ports)).toBe(false);
   });
 
   it('leaves the team in the list with that command, the newest first and the older ones counted', () => {

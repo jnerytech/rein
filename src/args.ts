@@ -185,6 +185,14 @@ function takeLanguage(argv: string[], given: string | undefined): { argv: string
   return { argv: rest, ...(lang !== undefined ? { lang } : {}) };
 }
 
+/** `rein help`, and `rein help <command>`: the help of a command that has its own, else the general one. Other words after `help` are a prompt. */
+function parseHelp(after: string[], withLang: { lang?: string }): ParsedArgs | undefined {
+  const [command, ...more] = after;
+  if (command === undefined) return { action: 'help' };
+  if (more.length || !Object.hasOwn(COMMANDS, command)) return undefined;
+  return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help' };
+}
+
 /** A subcommand of rein, with the arguments after it; undefined when there is none. */
 function parseSubcommand(argv: string[]): ParsedArgs | undefined {
   // Only a leading "team" is the subcommand (after any language flags), so `rein --architect team` still sends "team" to claude.
@@ -192,6 +200,11 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
   const [command, ...after] = rest;
   const withLang = lang !== undefined ? { lang } : {};
   switch (command) {
+    case 'help':
+      return parseHelp(after, withLang);
+    case 'version':
+      // With more words it is a prompt.
+      return after.length ? undefined : { action: 'version' };
     case 'team':
       return { action: command, argv: after, ...withLang };
     case 'note':
@@ -314,7 +327,7 @@ function parseCommand(
   const lang = flags.lang ?? (env.REIN_LANG || DEFAULT_LANG);
   if (flags.list) return { action: 'list', lang };
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
-  if (!persona && passthrough.length === 1) refuseMistyped(passthrough[0]!);
+  if (!persona) refuseMistyped(passthrough);
   if (last && !persona) throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
 
   return {
@@ -325,13 +338,28 @@ function parseCommand(
   };
 }
 
-/** The commands of rein, for a word that is almost one of them. */
-const COMMANDS = ['team', 'context', 'persona', 'profile', 'project', 'memory', 'note', 'opencode', 'mcp'];
+/** The commands of rein with their subcommands, for a word that is almost one of them. */
+export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
+  team: ['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'prune', 'sweep', 'edit', 'set', 'help', 'tell', 'copy'],
+  context: ['status', 'new', 'review', 'edit', 'promote', 'link', 'decline'],
+  persona: ['new', 'copy'],
+  profile: ['list', 'add', 'edit', 'key', 'remove', 'use', 'import', 'test'],
+  project: ['store'],
+  memory: ['status', 'review', 'undo', 'install', 'uninstall'],
+  note: [],
+  opencode: ['login', 'logout', 'allow'],
+  mcp: ['config'],
+};
 
-/** Stops at a lone word that is almost a command, which would open claude with it as the prompt. After `--` it is a prompt. */
-function refuseMistyped(word: string): void {
-  const command = nearCommand(word, COMMANDS);
-  if (command) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, command));
+/**
+ * Stops at a word that is almost a command, alone or before a subcommand of it, which would open claude with it as the prompt.
+ * Any other words after it are a prompt, and so is what comes after `--`.
+ */
+function refuseMistyped([word, next]: readonly string[]): void {
+  const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
+  if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;
+  const [meant, typed] = next === undefined ? [command, word!] : [`${command} ${next}`, `${word} ${next}`];
+  throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, meant));
 }
 
 export function unknownPersona(name: string, personaNames: ReadonlySet<string>): UsageError {

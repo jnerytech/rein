@@ -80,8 +80,8 @@ Options:
   --last             With a persona: resume this folder's latest saved session of it
                      (starts a new one if there is none)
   --print-cmd        Print the claude command instead of running it
-  -h, --help         Show this help
-  --version          Show rein's version
+  -h, --help         Show this help; so do rein help and rein help <command>
+  --version          Show rein's version; so does rein version
 
 Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
 A persona can set a default --model and --effort (see --list); passing either replaces it.
