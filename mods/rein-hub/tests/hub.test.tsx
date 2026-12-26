@@ -933,6 +933,14 @@ test("a run that cannot be read is said in the table's place; the one line leave
   expect(await hubDrawn($, ROOMY)).toBe('engine')
 })
 
+test('a relative XDG_STATE_HOME does not count: the run is read from the default folder, as rein does', async ($, on) => {
+  world(on, { ...TEAM_ENV, XDG_STATE_HOME: 'state' })
+  reads.length = 0
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  expect(reads).toContain(`${STATE}/rein-forge-01.json`)
+  expect(reads.filter(path => path.startsWith('state/'))).toEqual([])
+})
+
 test('without REIN_TEAM_RUN there is no band and /team says why', async ($, on) => {
   world(on, { HOME })
   on('ui.render', ($, e) => {

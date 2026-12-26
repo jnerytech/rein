@@ -833,6 +833,7 @@ const en = {
     movedProject: (path: string): string => `Is this the project formerly at ${path}?`,
     movedNotice: (path: string, command: string): string =>
       `this looks like the project formerly at ${path}; to keep its context, run: ${command}`,
+    relativeFolders: (names: string): string => `not using ${names}: a relative path. The default folder is used.`,
   },
   problems: {
     unknownPersona: (persona: string, who: string, known: string): string =>
@@ -2034,6 +2035,7 @@ const ptBR: MenuTexts = {
     whichTeam: 'Qual equipe?',
     movedProject: (path) => `Este é o projeto que ficava em ${path}?`,
     movedNotice: (path, command) => `este parece ser o projeto que ficava em ${path}; para manter o contexto dele, rode: ${command}`,
+    relativeFolders: (names) => `sem usar ${names}: é um caminho relativo. Vale a pasta padrão.`,
   },
   problems: {
     unknownPersona: (persona, who, known) => `Persona desconhecida "${persona}" para ${who}. Disponíveis: ${known}.`,

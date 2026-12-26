@@ -17,6 +17,12 @@ import { startTeam } from '../src/team/start.js';
 import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
 
+// The Windows paths below are full ones on the machine they describe, which need not be this one.
+vi.mock('../src/shared/xdg-folder.js', async (original) => {
+  const actual = await original<typeof import('../src/shared/xdg-folder.js')>();
+  return { xdgFolder: (value: string | undefined) => actual.xdgFolder(value, true) };
+});
+
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
 function sandbox() {

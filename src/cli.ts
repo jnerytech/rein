@@ -9,6 +9,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
+import { ignoredFolderVariables } from './locations.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive } from './interactive.js';
@@ -197,7 +198,14 @@ async function runMcpConfig(client: McpClient, only: readonly string[] | undefin
   console.log(result.text);
 }
 
+/** Said once, before anything reads a folder of rein's. The names alone: a value may hold anything. */
+function warnRelativeFolders(): void {
+  const names = ignoredFolderVariables();
+  if (names.length) printErr(`rein: ${menuLanguage(languageFlag(process.argv.slice(2))).texts.launch.relativeFolders(names.join(', '))}`);
+}
+
 async function main(): Promise<void> {
+  warnRelativeFolders();
   const mcp = mcpArgv(process.argv.slice(2));
   if (mcp) return runMcp(mcp);
   const bin = claudeBin();

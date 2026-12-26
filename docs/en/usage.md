@@ -342,6 +342,9 @@ Your last choices, including Persona or Team at the Start step, are saved in `~/
 link, rein reads it, does not write it, and says so. A `last.json` that is not a plain
 JSON object is ignored, as if it were missing.
 
+`XDG_CONFIG_HOME` and `XDG_STATE_HOME` count only as full paths. rein does not use a relative one: it says so once and
+uses the default folder, so that the folder you happen to be in cannot supply your configuration.
+
 ## Session names
 
 New persona sessions are named `<folder>-<persona>-<NN>`, e.g. `imgx-architect-03`. `NN` is one past the

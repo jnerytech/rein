@@ -58,7 +58,7 @@ export const report = (code: 'refused' | 'unreadable' | 'no_prompt'): void => {
 
 function catalogOf(env: NodeJS.ProcessEnv): PersonaCatalog {
   const folder = userPersonaDir(env);
-  // A relative XDG_CONFIG_HOME would be read from the current folder, which the other program chose.
+  // A folder under a relative HOME would be read from the current folder, which the other program chose.
   const catalog = loadPersonas(builtinPersonaDir(), isAbsolute(folder) ? folder : '');
   if (catalog.unreadable) report('unreadable');
   if ((catalog.refused?.length ?? 0) > (catalog.unreadable ?? 0)) report('refused');

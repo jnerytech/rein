@@ -11,6 +11,7 @@ import { effectiveTuning, probeWithoutHost } from '../shared/member-state.js'
 import { programName, programRow } from '../shared/program-row.js'
 import { memberCwd, migrateRun, sessionAccount, sessionCostKnown, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
+import { xdgFolder } from '../shared/xdg-folder.js'
 import type { HubModelUse, HubRow, HubSnapshot } from '../types'
 import { callsOverOf } from './calls'
 import { quotaOf } from './quota'
@@ -38,14 +39,14 @@ export type Paths = {
 
 /**
  * Where a run's data lives: the two folders rein resolved and put in the lead's environment (`hubFolders` in
- * `src/team/hub.ts`). Without them, from the environment as rein resolves them where HOME is set: `XDG_STATE_HOME`, else
+ * `src/team/hub.ts`). Without them, from the environment as rein resolves them where HOME is set: a full `XDG_STATE_HOME`, else
  * `$HOME/.local/state`, and `CLAUDE_CONFIG_DIR`, else `$HOME/.claude`. Windows sets no HOME.
  */
 export async function resolvePaths($: EngineInterface): Promise<Paths> {
   const teams = await $.env.get('REIN_HUB_TEAMS_DIR')
   const claude = await $.env.get('REIN_HUB_CLAUDE_DIR')
   const home = (await $.env.get('HOME')) ?? ''
-  const stateHome = (await $.env.get('XDG_STATE_HOME')) || `${home}/.local/state`
+  const stateHome = xdgFolder(await $.env.get('XDG_STATE_HOME')) ?? `${home}/.local/state`
   return { stateDir: teams || `${stateHome}/rein/teams`, claudeDir: claude || (await $.env.get('CLAUDE_CONFIG_DIR')) || `${home}/.claude` }
 }
 

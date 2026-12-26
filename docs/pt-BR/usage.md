@@ -342,6 +342,9 @@ As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são g
 simbólico, o rein o lê, não escreve nele e avisa. Um `last.json` que não seja um objeto
 JSON simples é ignorado, como se não existisse.
 
+`XDG_CONFIG_HOME` e `XDG_STATE_HOME` só valem como caminho completo. O rein não usa um caminho relativo: avisa uma vez
+e usa a pasta padrão, para que a pasta em que você está não forneça a sua configuração.
+
 ## Nomes de sessão
 
 As sessões de persona novas se chamam `<folder>-<persona>-<NN>`, por exemplo `imgx-architect-03`. `NN` é o número seguinte ao

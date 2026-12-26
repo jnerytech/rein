@@ -114,8 +114,8 @@ describe('the paths of a copy', () => {
     expect(existsSync(join(base, 'elsewhere', 'pt-BR'))).toBe(false);
   });
 
-  it('takes a path in a config folder that XDG_CONFIG_HOME names as a relative one', () => {
-    expect(() => assertCopyPath(join('no-such-config', 'rein', 'x.md'), { XDG_CONFIG_HOME: 'no-such-config' })).not.toThrow();
+  it('takes no path in the folder a relative XDG_CONFIG_HOME would name, which rein ignores', () => {
+    expect(() => assertCopyPath(join('no-such-config', 'rein', 'x.md'), { XDG_CONFIG_HOME: 'no-such-config' })).toThrow(/outside/);
   });
 
   it.skipIf(!FILE_LINKS)('refuses a link at the file itself', () => {

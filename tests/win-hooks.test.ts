@@ -22,6 +22,12 @@ import { leadArgs } from '../src/team/session-args.js';
 import { fakePorts, type FakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
 
+// The Windows paths below are full ones on the machine they describe, which need not be this one.
+vi.mock('../src/shared/xdg-folder.js', async (original) => {
+  const actual = await original<typeof import('../src/shared/xdg-folder.js')>();
+  return { xdgFolder: (value: string | undefined) => actual.xdgFolder(value, true) };
+});
+
 // ADR 0004 and 0013 on native Windows: the hooks of the sessions run where there is no `sh`, and a guard that cannot run
 // refuses the tool. The platform is passed in, so these run everywhere.
 

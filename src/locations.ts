@@ -1,7 +1,8 @@
 /**
  * Where things live: rein's folders in the user's configuration and state, the project root of a
  * folder, and the one way rein asks git about a repository (ADR 0003, notes of 2026-12-11).
- * `XDG_CONFIG_HOME` and `XDG_STATE_HOME` win when set; otherwise the folders sit under `home()`.
+ * `XDG_CONFIG_HOME` and `XDG_STATE_HOME` win when they hold a full path (`xdgFolder`); otherwise the folders sit under
+ * `home()`.
  * Every other module builds its own paths from these roots.
  */
 import { spawnSync } from 'node:child_process';
@@ -10,6 +11,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, join, posix, resolve } from 'node:path';
 import { isFull, programPath } from './program-path.js';
+import { xdgFolder } from './shared/xdg-folder.js';
 
 /**
  * The platform this process really runs on, read from `node:path` (its `delimiter` is `;` only on Windows) rather than
@@ -23,14 +25,20 @@ export function home(): string {
   return homedir();
 }
 
+const folderOf = (env: NodeJS.ProcessEnv, name: string): string | undefined => xdgFolder(env[name], OS_PLATFORM === 'win32');
+
+/** The variables of rein's folders that are set and do not count, for the one warning a command gives. */
+export const ignoredFolderVariables = (env: NodeJS.ProcessEnv = process.env): string[] =>
+  ['XDG_CONFIG_HOME', 'XDG_STATE_HOME'].filter((name) => env[name] && !folderOf(env, name));
+
 /** rein's folder in the user's configuration. */
 export function reinConfigDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_CONFIG_HOME || join(home(), '.config'), 'rein');
+  return join(folderOf(env, 'XDG_CONFIG_HOME') ?? join(home(), '.config'), 'rein');
 }
 
 /** rein's folder in the user's state: `teams/` below it holds the team runs (`stateDir` in `team/registry.ts`). */
 export function reinStateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(env.XDG_STATE_HOME || join(home(), '.local', 'state'), 'rein');
+  return join(folderOf(env, 'XDG_STATE_HOME') ?? join(home(), '.local', 'state'), 'rein');
 }
 
 /**
