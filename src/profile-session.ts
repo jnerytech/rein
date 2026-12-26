@@ -22,7 +22,7 @@ import type { MenuTexts } from './menu-texts.js';
 import { acceptedProfiles, acceptProfile, projectRecordPath } from './project-answers.js';
 import type { Ask } from './project-connection.js';
 import { MODEL_IDS } from './shared/model-ids.js';
-import { absoluteRulePath } from './claude-settings.js';
+import { denyRules } from './claude-settings.js';
 
 type Json = Record<string, unknown>;
 
@@ -88,7 +88,7 @@ function defaultFamily(profile: Profile): Family | undefined {
  */
 export function profileDenies(root: string, userFile: string, keyFiles: readonly string[], record: string): string[] {
   const edit = [userFile, join(root, '.env'), join(root, '.env.local'), record];
-  return [...[...new Set([userFile, ...keyFiles])].map((file) => `Read(${absoluteRulePath(file)})`), ...edit.map((file) => `Edit(${absoluteRulePath(file)})`)];
+  return [...[...new Set([userFile, ...keyFiles])].flatMap((file) => denyRules('Read', file)), ...edit.flatMap((file) => denyRules('Edit', file))];
 }
 
 /**

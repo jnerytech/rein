@@ -22,7 +22,7 @@ import {
   type ModelCallsOver,
 } from '../shared/model-calls.js';
 import { COUNTER_PREFIX, LIMITS_FILE, readCounter } from '../hooks/model-calls-guard.js';
-import { absoluteRulePath, scriptHook } from '../claude-settings.js';
+import { denyRules, scriptHook } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
 import { displayInPane, paneOf } from './quota-watch.js';
 import { runDir, type TeamRun } from './registry.js';
@@ -73,7 +73,7 @@ export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.Pro
   const commands = ['Bash(rein team calls*)', 'PowerShell(rein team calls*)'];
   return {
     hooks: { PostToolBatch: [{ hooks: [scriptHook([script, dir, member], { platform })] }] },
-    permissions: { deny: [`Edit(${absoluteRulePath(dir)}/**)`, ...(member === 'lead' ? [] : commands)] },
+    permissions: { deny: [...denyRules('Edit', dir, '/**'), ...(member === 'lead' ? [] : commands)] },
   };
 }
 

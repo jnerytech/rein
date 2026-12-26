@@ -34,7 +34,7 @@ import {
   type QuotaOptions,
   type QuotaState,
 } from '../shared/quota.js';
-import { absoluteRulePath, scriptHook, shWord } from '../claude-settings.js';
+import { denyRules, scriptHook, shWord } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
 import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
@@ -114,13 +114,12 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
   const values = { flag: flagFile(run.run, env), member, checkpoint: join(checkpointsDir(run.run, env), `${member}.md`) };
   // The hook fails open, as the flag it reads does: it is no guard (which would stop a team for a missing file).
   const hook = scriptHook([script, values.flag, values.member, values.checkpoint], { platform });
-  const deny = (path: string, below = ''): string => `Edit(${absoluteRulePath(path)}${below})`;
   const commands = ['Bash(rein team quota*)', 'PowerShell(rein team quota*)'];
   return {
     hooks: { PostToolBatch: [{ hooks: [hook] }] },
     env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },
     ...(member === 'lead' ? {} : { promptSuggestionEnabled: false }),
-    permissions: { deny: [deny(values.flag), deny(dir, '/*.json'), deny(dir, '/watch/**'), deny(dir, '/seen/**'), ...(member === 'lead' ? [] : commands)] },
+    permissions: { deny: [...denyRules('Edit', values.flag), ...['/*.json', '/watch/**', '/seen/**'].flatMap((below) => denyRules('Edit', dir, below)), ...(member === 'lead' ? [] : commands)] },
   };
 }
 

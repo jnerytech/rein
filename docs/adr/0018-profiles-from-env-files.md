@@ -689,3 +689,8 @@ A removed profile left every project that had it saved with no way to start a se
 - When the project's own profile goes and the user's file has one of the same name, the sessions find that one: the removal says
   its address before the question.
 - The error of a profile that is gone says the way out for where the choice is: the project, a team, or `REIN_PROFILE` in a file.
+
+## Note (2026-12-26): the spelling of a path in a rule
+
+Measured on Claude Code 2.1.358, on Linux, with a fake model: a deny rule holds when the file is asked through a link, by its real path or in other capitals. It does not hold for the other spelling of an accent (`ó` as one character, or as `o` and an accent). On Linux these are two files; a Mac's disk opens
+the same one. So every deny rule of rein is written for the path as it is and for both spellings (`denyRules` in `claude-settings.ts`), on every system. A path that mixes both spellings in another way is not covered: it is not written by accident (section 6). Nobody has run the measure on a Mac yet.

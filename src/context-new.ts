@@ -23,7 +23,7 @@ import type { MenuTexts } from './menu-texts.js';
 import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
 import { contextFiles, isProject, privatePersonasOf } from './project.js';
 import { contextTarget, type ContextTarget } from './context-command.js';
-import { absoluteRulePath, broadAllow, commandDenies, EDIT_TOOLS, hooksBlock, scriptHook } from './claude-settings.js';
+import { broadAllow, commandDenies, denyRules, EDIT_TOOLS, hooksBlock, scriptHook } from './claude-settings.js';
 import { usage } from './say.js';
 
 export const CREATOR = 'persona-creator';
@@ -238,10 +238,10 @@ export function deniedEdits(cwd: string, personas: ReadonlySet<string>, listed: 
   // A path as written and as resolved: a folder above it may be a link (dotfiles), and which of the two Claude Code compares is not known.
   const forms = (path: string): string[] => [...new Set([path, realish(path)])];
   const files = ['all', ...personas].flatMap((name) => Object.values(contextFiles(cwd, name, env).paths));
-  const rules = files.flatMap(forms).filter((file) => !listed.includes(file)).map((file) => `Edit(${absoluteRulePath(file)})`);
+  const rules = files.flatMap(forms).filter((file) => !listed.includes(file)).flatMap((file) => denyRules('Edit', file));
   // A folder with a listed file in it (the maintainer's) is not denied as a whole: the guard's list still holds every other file out.
   const open = (dir: string): boolean => listed.some((file) => isBelow(dir, file));
-  const folders = (personaFolders ? [projectPersonaDir(cwd), privatePersonasOf(cwd, env), userPersonaDir(env)].filter((dir): dir is string => dir !== undefined) : []).filter((dir) => !open(dir)).flatMap(forms).map((dir) => `Edit(${absoluteRulePath(dir)}/**)`);
+  const folders = (personaFolders ? [projectPersonaDir(cwd), privatePersonasOf(cwd, env), userPersonaDir(env)].filter((dir): dir is string => dir !== undefined) : []).filter((dir) => !open(dir)).flatMap(forms).flatMap((dir) => denyRules('Edit', dir, '/**'));
   return [...new Set([...rules, ...folders])];
 }
 

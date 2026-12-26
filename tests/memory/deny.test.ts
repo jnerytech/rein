@@ -5,7 +5,7 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { absoluteRulePath } from '../../src/claude-settings.js';
+import { absoluteRulePath, denyRules } from '../../src/claude-settings.js';
 import { prepare } from '../../src/launch.js';
 import type { LaunchOptions } from '../../src/options.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -44,6 +44,13 @@ const single = (persona: string | undefined, cwd: string, env: NodeJS.ProcessEnv
   const options: LaunchOptions = { ...(persona ? { persona } : {}), lang: 'en', permission: 'yolo', session: 'new', passthrough: [] };
   return denies(prepare(catalog, options, { cwd, env }));
 };
+
+it('a deny rule is written for the path as it is and for each spelling of its accents, once each', () => {
+  expect(denyRules('Edit', '/home/ana/shop', '/**')).toEqual(['Edit(//home/ana/shop/**)']);
+  expect(denyRules('Read', '/c\u00f3digo/k')).toEqual(['Read(//c\u00f3digo/k)', 'Read(//co\u0301digo/k)']);
+  expect(denyRules('Read', '/co\u0301digo/k')).toEqual(['Read(//co\u0301digo/k)', 'Read(//c\u00f3digo/k)']);
+  expect(denyRules('Read', '/c\u00f3digo/a\u0301rea')).toHaveLength(3);
+});
 
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());

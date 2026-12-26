@@ -184,6 +184,21 @@ describe('the settings a profile session carries', () => {
     expect(settings.permissions.deny).not.toContain(rule('Read', join(w.root, '.env')));
   });
 
+  it('hides them under both spellings of an accent, which a Mac opens as one file and Linux as two', () => {
+    const w = world();
+    w.user(profile());
+    const composed = join(w.base, 'c\u00f3digo');
+    const decomposed = join(w.base, 'co\u0301digo');
+    mkdirSync(composed);
+    sh(composed, 'init', '-q');
+    write(join(composed, '.env.local'), profile(URL_B, 'sk-FAKE-project').replaceAll('REIN_', 'REIN_P_'));
+    chmodSync(join(composed, '.env.local'), 0o600);
+    const { settings } = settingsOf(startProfileSession({ cwd: composed, env: w.env, flags: { name: 'p' }, passthrough: [], texts, ask: () => true, say: () => {} })!, [], { env: w.env });
+    for (const root of [composed, decomposed]) for (const tool of ['Read', 'Edit']) expect(settings.permissions.deny).toContain(`${tool}(${absoluteRulePath(join(root, '.env.local'))})`);
+    // Without an accent, one rule for each file.
+    expect(settings.permissions.deny.filter((rule: string) => rule.includes('profiles.env'))).toHaveLength(2);
+  });
+
   it('profileSettings is the one function that builds a profile settings, for the callers that come later', () => {
     const w = world();
     w.user(profile(URL_A, KEY, MODELS));

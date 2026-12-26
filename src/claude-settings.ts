@@ -19,6 +19,16 @@ export function absoluteRulePath(path: string): string {
 }
 
 /**
+ * The deny rules of `tool` for `path`, with `below` after it (`/**`). An accented letter is written in two ways, as one
+ * character or as a letter and its accent. Claude Code tells them apart in a rule, and a Mac's disk does not: with one
+ * rule the same file would be open under the other spelling. So there is a rule for the path as it is and for each
+ * spelling; one alone for a path with no accents. A path that mixes both in a way of its own is not covered.
+ */
+export function denyRules(tool: 'Read' | 'Edit', path: string, below = ''): string[] {
+  return [...new Set([path, path.normalize('NFC'), path.normalize('NFD')])].map((spelled) => `${tool}(${absoluteRulePath(spelled)}${below})`);
+}
+
+/**
  * A drive or network path of Windows as Claude Code matches it in a rule (`c/Users/…`, `//server/share/…`), the long
  * forms (`\\?\…`) included. Any other path as it is: on Linux a backslash is part of a name.
  */
@@ -238,5 +248,5 @@ export function personaSettings(persona: string | undefined, cwd: string, env: N
   // The private script runs at each start of a session, and beside it is what the user accepted to run (ADR 0026, section 5).
   const files = [SCRIPT_NAME, ACCEPTED_SCRIPTS].flatMap((name) => [`${config}/projects/*/${name}`, `${config}/projects/${key}/${name}`]);
   // One Edit rule covers every file-editing tool; Claude Code warns about Write(path) and NotebookEdit(path) rules.
-  return { permissions: { deny: [...folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`), ...files.map((file) => `Edit(${absoluteRulePath(file)})`)] } };
+  return { permissions: { deny: [...folders.flatMap((folder) => denyRules('Edit', folder, '/**')), ...files.flatMap((file) => denyRules('Edit', file))] } };
 }

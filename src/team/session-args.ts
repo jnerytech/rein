@@ -15,7 +15,7 @@ import { hubPluginArgs } from './hub.js';
 import { memberTmuxSettings } from './lead-place.js';
 import { usesOtherProgram } from './opencode/consent.js';
 import { leadSettings } from './lead-settings.js';
-import { absoluteRulePath, mergeSettings, scriptHook } from '../claude-settings.js';
+import { absoluteRulePath, denyRules, mergeSettings, scriptHook } from '../claude-settings.js';
 import {
   leadLaunchOptions,
   memberLaunchOptions,
@@ -193,8 +193,7 @@ export function teamNotes(
   const { key } = lookupProject(run.cwd, ports.env);
   const hooks = { SessionStart: [{ hooks: [scriptHook([hook, folder, 'team', key], { node, platform: ports.platform })] }] };
   if (notesProblem(folder)) return { settings: { hooks } };
-  const rule = `${absoluteRulePath(folder)}/**`;
-  return { folder, settings: { hooks, permissions: { allow: [`Read(${rule})`], deny: [`Edit(${rule})`] } } };
+  return { folder, settings: { hooks, permissions: { allow: [`Read(${absoluteRulePath(folder)}/**)`], deny: denyRules('Edit', folder, '/**') } } };
 }
 
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
