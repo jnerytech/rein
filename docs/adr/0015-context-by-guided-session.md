@@ -2,7 +2,7 @@
 id: "0015"
 title: "Project context changes only by a guided session the user starts"
 status: accepted
-implementation: partial
+implementation: done
 date: 2026-12-16
 related: ["0003", "0004", "0007", "0013", "0016"]
 supersedes: []
@@ -568,3 +568,14 @@ The user answered these, through the lead, on 2026-12-16. They stand as decision
 
 In a session in Portuguese, "Keep it?" also takes `s` and `sim`, and shows `[s/N]`. `y` and `yes`
 work in both languages, and the default still undoes. The user's choice.
+
+## Note (2026-12-26): what is built
+
+Checked in the code at `284ab48f`: steps 0 to 8 are built, so `implementation` is `done`. One thing changed since:
+
+- **The lead's edit lock is gone** (the note of 2026-12-25 in ADR 0004). `src/hooks/lead-guard.ts` now guards only the
+  guided sessions. What keeps a session's file tools off the context is a set of deny rules (`personaSettings`,
+  `src/claude-settings.ts`), and rein's commands still refuse inside a session (section 1).
+
+Those deny rules also answer the open question about the members: every Claude Code session of a team has them, not only
+the lead's. A shell gets around them, and the detection of step 7 still stands behind.
