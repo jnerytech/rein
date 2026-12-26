@@ -81,6 +81,14 @@ export function recordLogin(cwd: string, provider: string, env: NodeJS.ProcessEn
   write(cwd, env, { ...allowed, logins: [...new Set([...allowed.logins, provider])] });
 }
 
+/** Takes `provider` out of the logins of this project; false when none was recorded. */
+export function forgetLogin(cwd: string, provider: string, env: NodeJS.ProcessEnv): boolean {
+  const allowed = read(cwd, env);
+  if (!allowed.logins.includes(provider)) return false;
+  write(cwd, env, { ...allowed, logins: allowed.logins.filter((one) => one !== provider) });
+  return true;
+}
+
 /** Whether the user set up another program for this project: a login, or a yes to a provider (ADR 0025, section 3). */
 export function usesOtherProgram(cwd: string, env: NodeJS.ProcessEnv): boolean {
   const { providers, logins } = read(cwd, env);

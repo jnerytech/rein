@@ -45,6 +45,17 @@ rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra
 O rein nunca lê, copia ou exporta a sua chave. O login vai para um banco só deste projeto e deste provedor,
 então cada projeto precisa do seu, e um membro em um provedor não vê a chave de outro.
 
+Para retirar uma chave:
+
+```sh
+rein opencode logout nvidia    # pergunta e então apaga; sem um terminal para perguntar, some --yes
+```
+
+Apaga o login salvo e as conversas dos membros deste projeto nesse provedor, inclusive as de membros removidos:
+`db/nvidia/` e `data/nvidia/` em `~/.local/state/rein/opencode/<key>/` (`<key>` é o nome da pasta do projeto e
+um código). Antes, remova os membros desse provedor ou pare a equipe deles. Rode você mesmo, fora de qualquer
+sessão. A chave em si continua valendo: revogue no provedor se outra pessoa pode tê-la.
+
 ## O que o provedor recebe
 
 O código que o membro lê, o contexto deste projeto (incluindo as suas notas privadas sobre ele) e as mensagens
@@ -149,7 +160,8 @@ O que ele não protege:
   opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Não há limite em dinheiro: o
   hub mostra o custo.
 - Um membro no opencode não é retomado depois de parar.
-- **Ninguém testou se um membro consegue deixar no banco do opencode dele algo que aja quando você digitar uma chave
-  da próxima vez,** então só rode `rein opencode login` de novo num projeto em cujos membros opencode você confia, ou
-  antes remova esses membros e apague `db/<provider>/` e `data/<provider>/` em `~/.local/state/rein/opencode/<key>/`.
+- **O seu próximo `rein opencode login` abre o banco em que um membro escreveu.** Linhas que um membro hostil
+  poderia deixar lá foram testadas no Linux com o isolamento, e nada rodou. Sem o isolamento isso não foi testado, e
+  lá nada segura um membro. Para começar limpo, antes remova os membros desse provedor e rode
+  `rein opencode logout <provider>`; isso também apaga o login salvo e as conversas deles.
 - Um arquivo de equipe não pode nomear um membro no opencode: adicione-o à equipe em execução.

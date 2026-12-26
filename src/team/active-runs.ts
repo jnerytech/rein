@@ -1,8 +1,12 @@
 /**
- * Which of a project's teams are running, for `rein project store` (ADR 0007, section 7). It lives
- * here, not in project.ts, because the team modules import project.ts.
+ * Which of a project's teams are running, for `rein project store` (ADR 0007, section 7), and which of their members on
+ * a provider, for `rein opencode logout` (ADR 0021). It lives here, not in project.ts, because the team modules import
+ * project.ts.
  */
+import { plain } from '../fs-util.js';
 import { realRoot } from '../locations.js';
+import { lookupProject } from '../project.js';
+import { openState } from './member-row.js';
 import { isRunActive } from './run-state.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, sameProject } from './registry.js';
@@ -23,4 +27,18 @@ export function activeMemberCount(id: string, ports: TeamPorts = realPorts()): n
   } catch {
     return 0;
   }
+}
+
+/**
+ * The open members of this project's teams that run on `provider` in another program, each as `name (run)`: what they keep
+ * of that provider is in use. The project is the one rein keeps their files under, wherever its folder was typed from.
+ */
+export function openMembersOn(provider: string, cwd: string, ports: TeamPorts = realPorts()): string[] {
+  const { key } = lookupProject(cwd, ports.env);
+  // As a disk that takes either case for one name would have it.
+  const on = `${provider}/`.toLowerCase();
+  return ports.runs.list().flatMap((run) => {
+    const open = run.members.filter((member) => member.program !== undefined && String(member.model).toLowerCase().startsWith(on) && openState(run, member, ports) !== undefined);
+    return open.length > 0 && lookupProject(run.cwd, ports.env).key === key ? open.map((member) => `${plain(member.name)} (${plain(run.run)})`) : [];
+  });
 }

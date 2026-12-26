@@ -45,6 +45,17 @@ rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra
 rein never reads, copies or exports your key. The login goes to a database of this project and this provider
 alone, so each project needs its own, and a member on one provider does not see the key of another.
 
+To take a key back:
+
+```sh
+rein opencode logout nvidia    # asks, then deletes; where there is no terminal to ask in, add --yes
+```
+
+It deletes the saved login and the conversations of this project's members on that provider, removed members
+included: `db/nvidia/` and `data/nvidia/` in `~/.local/state/rein/opencode/<key>/` (`<key>` is the project's
+folder name and a code). Remove the members on that provider first, or stop their team. Run it yourself, outside
+any session. The key itself still works: revoke it at the provider if someone else may have it.
+
 ## What the provider receives
 
 The code the member reads, this project's context (your private notes about it included) and the team's
@@ -146,7 +157,8 @@ What it does not protect:
   opencode go on, and their messages to Claude sessions wait. There is no limit in money: the hub shows the
   cost.
 - A member on opencode is not brought back after it stops.
-- **Nobody has tested whether a member can leave something in its opencode database that acts while you type a key
-  the next time,** so run `rein opencode login` again only in a project whose opencode members you trust, or first
-  remove those members and delete `db/<provider>/` and `data/<provider>/` in `~/.local/state/rein/opencode/<key>/`.
+- **Your next `rein opencode login` opens the database a member wrote to.** Rows that a hostile member could leave
+  there were tried on Linux with the isolation, and nothing ran. Without the isolation this was not tried, and
+  nothing holds a member back there. To start clean, remove the members on that provider and run
+  `rein opencode logout <provider>` first; it also deletes the saved login and their conversations.
 - A team file cannot name a member on opencode: add it to the running team.

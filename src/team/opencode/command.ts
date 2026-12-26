@@ -4,14 +4,17 @@ import { terminalAsk } from '../../ask-sync.js';
 import type { Ask } from '../../project-connection.js';
 import { closeAddress, openAddress, openedAddresses, writtenAddress } from './consent.js';
 import { loginOpencode, type LoginOptions } from './login.js';
+import { logoutOpencode, type LogoutOptions } from './logout.js';
 import { textsFor } from './texts.js';
 
-export const OPENCODE_USAGE = 'Usage: rein opencode login <provider> | allow [<host:port> | --remove <host:port>]';
+export const OPENCODE_USAGE = 'Usage: rein opencode login <provider> | logout <provider> [--yes] | allow [<host:port> | --remove <host:port>]';
 
 interface Here {
   cwd: string;
   env: NodeJS.ProcessEnv;
   terminal: boolean;
+  /** For `logout`: the open members of this project on a provider. */
+  openMembers: (provider: string) => string[];
 }
 
 export interface CommandPorts {
@@ -19,6 +22,7 @@ export interface CommandPorts {
   /** Asks a yes or no question; undefined without a terminal. */
   ask?: Ask;
   login?: (options: LoginOptions) => Promise<void>;
+  logout?: (options: LogoutOptions) => void;
 }
 
 export async function runOpencode(argv: readonly string[], lang: string | undefined, here: Here, ports: CommandPorts = {}): Promise<void> {
@@ -27,6 +31,13 @@ export async function runOpencode(argv: readonly string[], lang: string | undefi
     const [provider, ...more] = rest;
     if (provider === undefined || more.length > 0) throw new UsageError(OPENCODE_USAGE);
     await (ports.login ?? loginOpencode)({ ...here, provider, lang });
+    return;
+  }
+  if (command === 'logout') {
+    const [provider, ...more] = rest.filter((word) => word !== '--yes');
+    if (provider === undefined || more.length > 0) throw new UsageError(OPENCODE_USAGE);
+    const { out, ask = here.terminal ? terminalAsk() : undefined } = ports;
+    (ports.logout ?? logoutOpencode)({ ...here, provider, yes: rest.includes('--yes'), lang, ask, out });
     return;
   }
   if (command !== 'allow') throw new UsageError(OPENCODE_USAGE);

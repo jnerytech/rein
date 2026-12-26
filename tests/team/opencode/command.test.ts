@@ -1,19 +1,20 @@
-/** `rein opencode login` and `rein opencode allow` (ADR 0021, sections 5 and 6). */
+/** `rein opencode login`, `logout` and `allow` (ADR 0021, sections 5 and 6). */
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../../../src/args.js';
 import { OPENCODE_USAGE, runOpencode } from '../../../src/team/opencode/command.js';
 import type { LoginOptions } from '../../../src/team/opencode/login.js';
+import type { LogoutOptions } from '../../../src/team/opencode/logout.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
 function setup() {
-  const here = { cwd: tmpDir('rein-project-'), env: { XDG_STATE_HOME: tmpDir('rein-state-') } as NodeJS.ProcessEnv, terminal: true };
+  const here = { cwd: tmpDir('rein-project-'), env: { XDG_STATE_HOME: tmpDir('rein-state-') } as NodeJS.ProcessEnv, terminal: true, openMembers: () => [] };
   const said: string[] = [];
   const run = (...argv: string[]) => runOpencode(argv, 'en', here, { out: (line) => said.push(line), ask: () => true });
   return { here, said, run };
 }
 
 describe('rein opencode login', () => {
-  const here = { cwd: '/repos/shop', env: {}, terminal: true };
+  const here = { cwd: '/repos/shop', env: {}, terminal: true, openMembers: () => [] };
 
   it('logs in to the provider for the project it is run in', async () => {
     const asked: LoginOptions[] = [];
@@ -21,11 +22,34 @@ describe('rein opencode login', () => {
     expect(asked).toEqual([{ ...here, provider: 'nvidia', lang: 'pt-BR' }]);
   });
 
-  it.each([[[]], [['login']], [['logout', 'nvidia']], [['login', 'nvidia', 'sk-a-key']]])('takes nothing else, a key least of all: %j', async (argv) => {
+  it.each([[[]], [['login']], [['sign-out', 'nvidia']], [['login', 'nvidia', 'sk-a-key']]])('takes nothing else, a key least of all: %j', async (argv) => {
     const login = async (): Promise<void> => {
       throw new Error('called');
     };
     await expect(runOpencode(argv, undefined, here, { login })).rejects.toThrow(OPENCODE_USAGE);
+  });
+});
+
+describe('rein opencode logout', () => {
+  const here = { cwd: '/repos/shop', env: {}, terminal: false, openMembers: () => [] };
+
+  it('logs out of the provider for the project it is run in, with --yes in either place', async () => {
+    const asked: LogoutOptions[] = [];
+    for (const argv of [['logout', 'nvidia'], ['logout', 'nvidia', '--yes'], ['logout', '--yes', 'nvidia']]) {
+      await runOpencode(argv, 'pt-BR', here, { logout: (options) => void asked.push(options) });
+    }
+    expect(asked.map(({ provider, yes, lang, ask }) => [provider, yes, lang, ask])).toEqual([
+      ['nvidia', false, 'pt-BR', undefined],
+      ['nvidia', true, 'pt-BR', undefined],
+      ['nvidia', true, 'pt-BR', undefined],
+    ]);
+  });
+
+  it.each([[['logout']], [['logout', '--yes']], [['logout', 'nvidia', 'openai']]])('takes one provider: %j', async (argv) => {
+    const logout = (): void => {
+      throw new Error('called');
+    };
+    await expect(runOpencode(argv, undefined, here, { logout })).rejects.toThrow(OPENCODE_USAGE);
   });
 });
 

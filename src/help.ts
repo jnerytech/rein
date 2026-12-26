@@ -112,6 +112,9 @@ Advanced:
   rein opencode login <provider>
                               Log in to a model provider for the opencode members of this project's
                               teams; run it in the project, in a terminal of your own
+  rein opencode logout <provider> [--yes]
+                              Delete the key saved for a provider and the members' conversations on it, in this
+                              project; --yes where there is no terminal to ask in
   rein opencode allow [<host:port> | --remove <host:port>]
                               Let the opencode members of this project reach an address of this machine or
                               of your network, or list and close them; in a terminal of your own
