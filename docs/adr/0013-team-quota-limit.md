@@ -4,7 +4,7 @@ title: "A team's quota limit: measure it, stop at a checkpoint, resume when the 
 status: accepted
 implementation: partial
 date: 2026-12-15
-related: ["0001", "0002", "0004", "0005", "0010", "0012"]
+related: ["0001", "0002", "0004", "0005", "0010", "0012", "0021", "0025"]
 supersedes: []
 superseded-by: null
 refs: ["mods/rein-hub/hooks/register.tsx", "mods/rein-hub/hooks/format.ts", "src/hooks/lead-guard.ts", "src/launch.ts", "src/team/host.ts", "src/team/member.ts", "src/team/ports.ts", "src/team/resume.ts", "src/team/registry.ts", "src/connection.ts", "https://code.claude.com/docs/en/statusline.md"]
@@ -390,7 +390,8 @@ this stops a confused agent, not a hostile one that has the user's account.
 
 **Not built yet (2026-12-24).** The meter reads `cost.total_cost_usd` and writes the team's sum in the samples
 file (decision 9), but neither the `usd` ceiling nor the `spend` window exists: `limits` takes `5h` and `7d`
-only. This is what keeps the ADR `partial`; it is delivery 4 of the plan.
+only. This is what keeps the ADR `partial`; it is delivery 4 of the plan. The dollars in detail, with members on
+opencode: the note of 2026-12-26 at the end.
 
 The meter has no `rate_limits` for an API key, a gateway or a cloud provider. Two sources, none of which
 needs a key:
@@ -601,3 +602,95 @@ A status line has no such form, so it has to read the same in Git Bash and in Po
 bare `node`, puts every other word in single quotes and writes `-` for an empty one. A path with a quote or
 a control character stops the start of a team with a limit. Without Git Bash the user's own status line is
 not chained, since the meter runs it with `sh`.
+
+## Note (2026-12-26): the dollar limit in detail
+
+Proposed, not built. It completes section 8 for a team that also has members on opencode (ADR 0021), which cost money
+and which the first design did not count. The `usd` ceiling, its margins in % and "only the user lifts it" stay as accepted.
+It is off by default and advanced (ADR 0025): a team without it gets no file, no setting and no line.
+
+**What it promises.** rein warns, then stops the team, near an amount **as rein can count it**. It is an estimate, not a bill,
+and not a wall: the calls already running end and are paid. A hard cap is the provider's own spend limit, and the docs say so first.
+
+### Where each number comes from
+
+Tried on 2026-12-26 with Claude Code 2.1.358 and opencode 2.6.7, fake models and no network, except where a source is named.
+
+| | Claude Code | opencode |
+|---|---|---|
+| The number | `cost.total_cost_usd` of the status line, which the meter already reads | `cost` of the session, which the supervisor already reads |
+| Helper agents | Included | **Not included.** Each is a session of its own (`GET /api/session?parentID=`), so rein adds them, at every depth. Today's hub shows too little for such a member |
+| Prices | List prices, unless the company sets `modelPricing`; "may differ from your actual bill" (its docs) | The prices opencode has for the model, by provider |
+| A stop and a resume | The same session goes on from its amount, also after a kill | The amount is in its database (ADR 0021) |
+| `/clear` | A new session id, from zero | Not tried |
+| A model with no known price | **A number all the same**: an unknown name was charged at some other model's price | Zero, with tokens used |
+| How sure | Good on Anthropic's API at list price; too high with a discount; no meaning for another company's model | Good when the provider's price is known and current; else unknown |
+
+### What counts
+
+1. **Each session keeps its highest amount,** in `<run>/quota/spend/<member>.json`: by session id, the dollars and one mark, `subscription` or
+   `unpriced`. The meter writes it for a Claude session, the supervisor for an opencode one. The meter's own file holds one session, so without
+   this a `/clear` would forget what was spent. The team's sum is over every file, removed members included. A spent dollar does not get
+   old: the ten-minute rule of the readings does not apply to it.
+2. **A Claude session on a claude.ai account counts nothing.** Claude Code gives it a dollar amount too, which nobody pays. The sign is in the
+   reading: `five_hour` or `seven_day` was seen in that session; the docs give them to Pro, Max and Ultra only. Use bought beyond the plan is not
+   seen. When no session of the team counts, the user is told once that the limit has nothing to measure, and to use `--quota 5h=80`.
+3. **A session with no known price does not count, and rein says so.** These are an opencode session with tokens and zero cost, and a Claude session
+   on an OpenAI gateway (`sessionCostKnown`). The member works; the user is told once, by its name; every place that shows the sum
+   adds a `+` ("$4.10+ of $20"), as the hub does today. Refusing it would shut out local models, which are free. rein asks for no price.
+4. **A gateway with the Anthropic API counts** at Claude's list prices. For a model name that is not Claude's the number means little; the docs say so.
+5. **The sum never goes down.** The record keeps the highest seen, so a deleted file frees nobody. Like the other files, this stops
+   an accident, not a member that set out to cheat (decision 5). An isolated opencode member cannot reach them.
+
+### When it warns and stops
+
+- **The same levels and margins:** with 20 dollars and 10, 5, 2, the warning is at 18, the checkpoint at 19 and the stop at 19.60. The climb
+  rule (decision 4) is on the team's sum here; the amount a session has when first seen is not a climb.
+- **It can pass the ceiling** by what the running calls cost: one for each busy session and helper agent. With a ceiling of a few dollars, 2% is less than
+  one long call, so the docs advise wider margins (`usd=30,20,10`) below 10 dollars.
+- **It stops the whole team,** Claude members on an account included: one level, one flag, and a team half stopped sends messages to
+  nobody.
+- **Claude sessions** stop as today, by the hook, with the two-minute brake.
+- **opencode members** have no such hook; their supervisor reads the level in the record at each beat. This is for `usd` only: at the stop of
+  `5h` or `7d` they go on, as ADR 0021 says.
+  - `checkpoint`: one message of rein asks it to commit and stop. It counts as saved when it is idle; it writes no checkpoint file.
+  - `stopped`: no message is delivered (they wait in rein's folder), and the supervisor interrupts **every session its server runs, again at each
+    beat until none runs**. Once is not enough (tried): interrupting the member leaves its helper running, and interrupting the helper
+    wakes the member for one more call. In the trial two rounds ended all, with one extra call. The brake closes it after two minutes, and it comes back
+    by ADR 0021, step 2a.
+- **Money has no reset,** so nothing resumes by itself: `--usd 40 --continue`, by a person outside a session. `--usd` alone below the sum is
+  refused with the sum. The held reason `spent` is new beside `manual`, `resumes`, `recent` and `wait`.
+- **No reading:** the "no quota reading" notice also comes for a busy session that should count and has shown no amount for ten minutes.
+
+### The option
+
+`options.quota.usd`, a number of dollars from 1 to 100,000 with at most two decimals, alone or with `limits`. `--quota-usd 20` at the start,
+`rein team quota <run> --usd 40`, `--margins usd=30,20,10`, and the same field in a saved team. In the menu it is inside the quota entry, not a new
+step. Raising it, taking it away or wider steps is a loosening, refused inside a session (decision 7). In `quotaState` it is `windows.usd`: limit
+100, `pct`, `spent`, `ceiling`, and no `resetsAt`; a held level is kept while the ceiling is the same.
+
+### Steps
+
+Each fits one commit. The option comes last, so no version has a limit that does not stop everybody.
+
+1. **Two faults of today, useful alone.** An opencode member's cost includes its helpers' (`team/opencode/watch.ts`, `supervisor.ts`). And with an
+   opencode member a team at `checkpoint` never becomes `checkpointed`, since the watcher asks Claude Code how that member is: leave it out for `5h` and `7d`
+   (`stretchOf` in `team/quota-watch.ts`). Verify: a session with a helper and a helper of that one; a mixed team whose Claude members have all saved.
+2. **Count.** `shared/quota.ts` (`usd` in the options and the state, the sum, the marks), `hooks/quota-meter.ts`, `team/quota-files.ts` (the `spend`
+   files and their deny rule in `team/quota.ts`), `team/opencode/supervisor.ts`. Verify: `/clear`, a resume, a removed member, an account session, an
+   unpriced one, a deleted file.
+3. **Hold an opencode member.** `team/opencode/supervisor.ts`, `delivery.ts`, `api.ts` (the `interrupt` route), `team/tell.ts`, and the hub's `mail.ts` and `waits.ts`, which
+   know only Claude's stop. Verify with the real opencode and the fake model: a helper that runs, two rounds, no request after; a message sent
+   during the stop arrives after `--continue`. security-01 reads this one.
+4. **The option and what the user sees.** `team/quota-flags.ts`, `args.ts`, `menu.ts`, `definition.ts`, `quota.ts`, `quota-watch.ts`, `quota-verdict.ts`, the texts in both
+   languages, `mcp/view.ts`, the hub's `quota.ts`, and `docs/en` and `docs/pt-BR`. Verify: the levels at 18, 19 and 19.60; a loosening refused in a session; a team without the option has the
+   same settings and files as before.
+
+The gateway's own limit (`spend`, section 8) stays accepted and unbuilt until somebody with such a gateway asks: nobody here can try it.
+
+### Open questions
+
+- Stop the whole team, or only the sessions that cost money? Proposed answer: the whole team.
+- Let a member with no known price work? Proposed answer: yes, told once and with the `+`.
+- What does `/new`, typed by a person on an opencode member's screen, do to the count? Proposed answer: developer tries it in step 2; if it is a session
+  with no parent, the supervisor counts every session its server ran.

@@ -451,7 +451,7 @@ What the user can be told is: isolated, it cannot push or publish **with the use
 - **A devops on opencode does not push,** and isolated it does not merge into `main` either: a Claude member or the user does both. No option turns the push on in the first version.
 - **opencode cannot be the lead.**
 - **The quota limit (ADR 0013) does not apply:** it measures the Claude account. At its stop level opencode members go on, and their messages wait. There
-  is no limit in money; the hub shows the cost.
+  is no limit in money; the hub shows the cost. A limit in money that covers them is designed in ADR 0013, note of 2026-12-26.
 
 ### 6. Choosing the program and the model; accounts
 
