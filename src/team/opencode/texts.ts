@@ -4,6 +4,14 @@
  */
 
 const en = {
+  leadWithoutMark: (run: string) => `The lead of ${run} was opened by an older rein, or without the hub, and cannot lead a member on opencode. Close the lead, run \`rein team resume ${run}\`, and add the member again.`,
+  membersWithoutMark: (names: string) => `These members were started before rein could work with opencode: ${names}. Run \`rein team refresh --all\`, and add the member again.`,
+  leftDown: (name: string) => `${name} stays down: a member on opencode is not brought back yet. Remove it (\`rein team remove ${name}\`) and add a new one.`,
+  messagesWait: 'The hub is off: what a member on opencode writes waits until the lead runs with it.',
+  failedNotices: (count: number, folder: string) => `notices that could not be sent to the lead: ${count}, in ${folder} (files ending in .failed; delete them once read)`,
+  devopsWarning: 'This member can build and run checks, but cannot merge into main. Keep a Claude member, or yourself, for that.',
+  added: (lead: string, name: string) => `write to it with \`rein team tell ${name}\`, not SendMessage; it will introduce itself to ${lead}`,
+  claudeTooOld: 'This Claude Code cannot give an open session the current prompt, so a member on opencode cannot join this team. Update Claude Code, then add the member again.',
   settingsOther: (path: string) => `rein takes only providers from its opencode settings folder. Move ${path} away.`,
   settingsUnreadable: (path: string, why: string) => `${path} could not be read as opencode settings: ${why}`,
   settingsKey: (path: string, key: string) => `rein takes only providers from ${path}. Remove "${key}" from it.`,
@@ -36,7 +44,7 @@ const en = {
   loginNeedsTerminal: (command: string) => `A login is typed by a person: run \`${command}\` in a terminal outside any session.`,
   variableHoldsSecret: (name: string) => `${name} holds a password or a login, and every command of an opencode member would read it, so rein does not start one with it. Give ${name} a value without it, or unset it for this command.`,
   badProvider: (provider: string) => `"${provider}" is not the name of a provider.`,
-  loginFailed: (provider: string) => `${provider} is not logged in: opencode saved nothing.`,
+  loginFailed: (provider: string) => `opencode saved no new login for ${provider}.`,
   folderNeedsTerminal: 'Only a person can show the members another folder, from a terminal outside any session.',
   folderMissing: (folder: string) => `${folder} is not a folder.`,
   folderGivesAway: (folder: string, holds: string) => `${folder} is not shown to a member: it would give away ${holds}.`,
@@ -77,6 +85,14 @@ const en = {
 export type OpencodeTexts = typeof en;
 
 const ptBR: OpencodeTexts = {
+  leadWithoutMark: (run) => `O lead de ${run} foi aberto por um rein mais antigo, ou sem o hub, e não consegue conduzir um membro no opencode. Feche o lead, rode \`rein team resume ${run}\` e adicione o membro de novo.`,
+  membersWithoutMark: (names) => `Estes membros foram iniciados antes de o rein saber trabalhar com o opencode: ${names}. Rode \`rein team refresh --all\` e adicione o membro de novo.`,
+  leftDown: (name) => `${name} continua parado: um membro no opencode ainda não é retomado. Remova-o (\`rein team remove ${name}\`) e adicione um novo.`,
+  messagesWait: 'O hub está desligado: o que um membro no opencode escrever fica esperando até o lead rodar com ele.',
+  failedNotices: (count, folder) => `avisos que não puderam ser enviados ao lead: ${count}, em ${folder} (arquivos terminados em .failed; apague depois de ler)`,
+  devopsWarning: 'Este membro pode compilar e rodar as checagens, mas não pode fazer merge na main. Deixe um membro Claude, ou você, para isso.',
+  added: (lead, name) => `escreva para ele com \`rein team tell ${name}\`, não com SendMessage; ele vai se apresentar a ${lead}`,
+  claudeTooOld: 'Este Claude Code não consegue dar o prompt atual a uma sessão aberta, então um membro no opencode não pode entrar nesta equipe. Atualize o Claude Code e adicione o membro de novo.',
   settingsOther: (path) => `O rein só aceita provedores na pasta de configurações do opencode dele. Tire ${path} de lá.`,
   settingsUnreadable: (path, why) => `Não foi possível ler ${path} como configurações do opencode: ${why}`,
   settingsKey: (path, key) => `O rein só aceita provedores em ${path}. Remova "${key}" desse arquivo.`,
@@ -109,7 +125,7 @@ const ptBR: OpencodeTexts = {
   loginNeedsTerminal: (command) => `O login é digitado por uma pessoa: rode \`${command}\` num terminal fora de qualquer sessão.`,
   variableHoldsSecret: (name) => `${name} tem uma senha ou um login, e todo comando de um membro opencode leria esse valor, então o rein não inicia um membro com ela. Dê a ${name} um valor sem isso, ou remova a variável para este comando.`,
   badProvider: (provider) => `"${provider}" não é o nome de um provedor.`,
-  loginFailed: (provider) => `${provider} não está conectado: o opencode não gravou nada.`,
+  loginFailed: (provider) => `o opencode não gravou um login novo para ${provider}.`,
   folderNeedsTerminal: 'Só uma pessoa pode mostrar outra pasta aos membros, por um terminal fora de qualquer sessão.',
   folderMissing: (folder) => `${folder} não é uma pasta.`,
   folderGivesAway: (folder, holds) => `${folder} não é mostrada a um membro: ela entregaria ${holds}.`,

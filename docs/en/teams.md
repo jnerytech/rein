@@ -297,6 +297,8 @@ themselves to the lead when they start.
 session's own team and its board, and `write_note` writes one of the [team notes](team-notes.md). There is nothing to set
 up, and Claude Code asks no permission for them.
 
+A member can also run on another coding agent: see [Members on opencode](opencode.md).
+
 **Session defaults.** The lead and every member start with
 [compaction at 400K](usage.md#context-window-compaction-at-400k) (a team can choose
 other [windows](#compaction-window-per-session)). Only the lead starts with

@@ -1,10 +1,14 @@
+import { randomBytes } from 'node:crypto';
 import { UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState, shownState } from './run-state.js';
+import { requireProgramPersona } from './member-prompt.js';
+import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
+import type { ProgramChoice } from './program.js';
 import { teamProfileChoice } from '../project-answers.js';
 import { activeMembers, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
@@ -27,6 +31,10 @@ export interface AddOptions {
   autocompact?: string;
   /** `--profile`: the `.env` profile of a new member (ADR 0018, item 8); one brought back keeps its own. */
   profile?: string;
+  /** `--program`: a new member on opencode (ADR 0021), which is never one brought back. */
+  program?: ProgramChoice;
+  /** The member on another program gets a folder with a repository of its own (ADR 0021, section 5). */
+  ownRepository?: boolean;
 }
 
 /**
@@ -44,6 +52,9 @@ export function resolveAddTarget(
 ): AddTarget {
   const exact = run.members.find((m) => m.name === target);
   if (exact) {
+    if (opts.program) {
+      throw new UsageError(`--program starts a new member; pass a persona (rein team add ${exact.persona} --program opencode), not the member ${target}.`);
+    }
     if (opts.fresh) {
       throw new UsageError(`--new starts a new member; pass a persona (rein team add ${exact.persona} --new), not the member ${target}.`);
     }
@@ -56,8 +67,9 @@ export function resolveAddTarget(
   if (!personas.has(target)) {
     throw new UsageError(`Unknown persona or member "${target}". Personas: ${[...personas].join(', ')}.`);
   }
-  if (opts.fresh || opts.name) return { kind: 'new', persona: target };
-  const removed = run.members.filter((m) => m.persona === target && m.removedAt);
+  if (opts.fresh || opts.name || opts.program) return { kind: 'new', persona: target };
+  // One on another program is not brought back yet.
+  const removed = run.members.filter((m) => m.persona === target && m.removedAt && m.program === undefined);
   if (removed.length === 0) return { kind: 'new', persona: target };
   if (removed.length === 1) return { kind: 'revive', member: removed[0]! };
   const list = removed.map((m) => `${m.name} (removed ${timeAgo(new Date(m.removedAt!), now)})`).join(', ');
@@ -108,6 +120,19 @@ function worktreeOnReturn(run: TeamRun, member: RunMember, ports: TeamPorts): Ru
   return memberWorktree(runWorktreesDir(run, ports.env), run.run, member.name, run.cwd, repoRootOf(run.cwd, ports));
 }
 
+/** Makes a new member one on opencode: its own model and session there, and nothing that is Claude Code's (ADR 0021, section 6). */
+function onOpencode(member: RunMember, choice: ProgramChoice, ownRepository: boolean): void {
+  member.program = { name: 'opencode', session: `ses_${randomBytes(12).toString('hex')}` };
+  member.model = choice.model;
+  if (choice.effort === undefined) delete member.effort;
+  else member.effort = choice.effort as RunMember['effort'];
+  delete member.pinned;
+  member.autocompact = 'off';
+  delete member.gateway;
+  // Isolated, it is not given a worktree of the project: its folder has a repository of its own.
+  if (ownRepository && member.worktree) member.worktree.own = true;
+}
+
 /** What `recordAdd` reads besides the record; each has the default a test needs. */
 interface RecordContext {
   tuningOf?: TuningOf;
@@ -138,7 +163,10 @@ export function recordAdd(
     // Where the profile sends its key is recorded with the member that first uses it. (Another process that recorded an address for
     // the same profile between the check and this lock is overwritten: a rare race, and the next start compares with this one.)
     if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf, repoOf, gateway: profile.gateway });
+    const own = opts.program !== undefined && opts.ownRepository === true;
+    // A repository of its own takes the place of a worktree, whatever its persona works in.
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf: own ? ALL_WORKTREES : workspaceOf, repoOf, gateway: profile.gateway });
+    if (opts.program) onOpencode(added, opts.program, own);
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -183,6 +211,8 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
     recordHosts(run, checkTeamProfiles(run, profileNames(run, [resolved.member]), ports, printCmd), ports, printCmd);
     return {};
   }
+  // A gateway profile is Claude Code's.
+  if (opts.program) return {};
   const gateway = addMemberProfile(run, resolved.persona, opts.name, opts.profile, teamProfileChoice(run.cwd, run.team, ports.env));
   const hosts = checkTeamProfiles(run, gateway === undefined ? [] : [gateway], ports, printCmd);
   return { gateway, hosts };
@@ -212,11 +242,10 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
     hostId,
     spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
-    shows: () => ({
-      bin: claudeBin(ports.env),
-      args: memberArgs(run, member, catalog, undefined, revival, ports),
-      label: `${member.persona} persona + team preamble`,
-    }),
+    shows: () =>
+      member.program !== undefined
+        ? { bin: 'opencode', args: ['--model', member.model!], label: `${member.persona} persona on opencode` }
+        : { bin: claudeBin(ports.env), args: memberArgs(run, member, catalog, undefined, revival, ports), label: `${member.persona} persona + team preamble` },
   });
   return { steps };
 }
@@ -273,6 +302,14 @@ function startRecorded(run: TeamRun, result: Omit<AddResult, 'resumes'>, unrecor
   }
 }
 
+/** What a new member on opencode needs of the team and the persona, before anything is recorded. */
+export function requireOpencodeMember(run: TeamRun, persona: string, ports: TeamPorts): void {
+  if (run.stoppedAt) throw new UsageError(stoppedMessage(run.run));
+  // A member's name instead of a persona is refused when it is resolved.
+  requireProgramPersona(persona);
+  requireSessionsForOtherPrograms(run, ports);
+}
+
 /**
  * `rein team add`: a new member, or a removed one brought back with its conversation. Resolved,
  * checked and recorded under the run's lock against the record on disk, so concurrent adds cannot
@@ -292,13 +329,18 @@ export function addMember(
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   ports.host.check?.();
   const tuningOf = catalogTuning(catalog, ports);
+  // Before anything changes.
+  if (opts.program) requireOpencodeMember(ports.runs.read(run.run), target, ports);
   const profile = addProfile(ports.runs.read(run.run), target, opts, new Set(catalog.keys()), ports);
   const { result } = ports.runs.update(run.run, (latest) => {
     if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
+    // Again, under the lock: a session may have opened or closed since.
+    if (opts.program) requireSessionsForOtherPrograms(latest, ports);
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, { tuningOf, ports, workspaceOf: catalogWorkspace(catalog), profile });
     // Before the record is written: a member that could not start is not recorded.
-    // The host was asked before the lock: nothing slow runs while it is held.
-    requireCanStart(latest, [added.member], ports, ['host']);
+    // The host was asked before the lock: nothing slow runs while it is held. A new member on another program is what
+    // `--program` asks for, the only way one is started.
+    requireCanStart(latest, [added.member], ports, opts.program ? ['program', 'host'] : ['host']);
     return added;
   });
   const { member, revived, removedAt } = result;

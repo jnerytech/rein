@@ -7,6 +7,12 @@ import type { Api } from './opencode/api.js';
 import type { Isolation } from './opencode/member-view.js';
 import type { RunMember, TeamRun } from './registry.js';
 
+/** What `rein team add --program` asked for: the model, as `provider/model`, and its variant. */
+export interface ProgramChoice {
+  model: string;
+  effort?: string;
+}
+
 /** One rule of the program's permissions: the last one that matches wins. */
 export interface PermissionRule {
   action: string;

@@ -68,6 +68,19 @@ describe('rein team arguments', () => {
     expect(parseTeamArgs(['add', 'tester', '--print-cmd'], {})).toMatchObject({ target: 'tester', printCmd: true });
     expect(parseTeamArgs(['add', 'tester-01'], {})).toMatchObject({ target: 'tester-01', fresh: false });
     expect(parseTeamArgs(['add', 'tester', '--new'], {})).toMatchObject({ target: 'tester', fresh: true });
+    expect(parseTeamArgs(['add', 'tester', '--program', 'opencode', '--model=nvidia/nvidia/nemotron', '--effort', 'high'], {})).toMatchObject({ program: { model: 'nvidia/nvidia/nemotron', effort: 'high' } });
+    for (const [argv, why] of [
+      [['--program', 'codex', '--model', 'a/b'], /--program takes opencode/],
+      [['--program', 'opencode'], /needs a model/],
+      [['--model', 'a/b'], /go with --program/],
+      [['--effort', 'high'], /go with --program/],
+      [['--program', 'opencode', '--model', 'nemotron'], /names no provider/],
+      [['--program', 'opencode', '--model', 'a/b', '--effort', 'very high'], /--effort takes a variant/],
+      [['--program', 'opencode', '--model', 'a/b', '--profile', 'work'], /--profile is Claude Code's/],
+      [['--program', 'opencode', '--model', 'a/b', '--autocompact', '200k'], /--autocompact is Claude Code's/],
+    ] as const) {
+      expect(() => parseTeamArgs(['add', 'tester', ...argv], {})).toThrow(why);
+    }
     expect(parseTeamArgs(['add', 'tester', '--new', '--name', 'x'], {})).toMatchObject({ target: 'tester', fresh: true, name: 'x' });
     expect(() => parseTeamArgs(['status', '--new'], {})).toThrow(/Unknown option --new/);
     expect(parseTeamArgs(['attach', 'tester'], {})).toEqual({ kind: 'attach', member: 'tester', run: undefined });

@@ -369,8 +369,9 @@ export function unblockedPush(cwd: string, env: NodeJS.ProcessEnv, t: OpencodeTe
     if (!urls.ok) {
       if (!urls.err.includes('No such remote')) return t.remotesUnread(plain(urls.err));
       // One that only the user's own settings name. Without a push address, what it pushes to is rewritten as any address
-      // is; an explicit one is not.
-      if (git('config', '--get-all', `remote.${remote}.pushurl`).out.split('\n').some((url) => url && !goesNowhere(url))) return t.pushOpen(plain(remote));
+      // is; an explicit one is not, and `insteadOf` can turn a word of it into an address.
+      const written = git('config', '--get-all', `remote.${remote}.pushurl`).out.split('\n').filter(Boolean);
+      if (written.some((url) => !goesNowhere(git('ls-remote', '--get-url', '--', url).out.trim() || url))) return t.pushOpen(plain(remote));
       continue;
     }
     // The address is not said: it may hold a password.

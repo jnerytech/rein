@@ -38,7 +38,7 @@ export function isContextOutOfDate(context: SessionContext | undefined): boolean
 export function writeSessionRecord(
   run: string,
   session: string,
-  fields: { autocompact: string; context?: SessionContext },
+  fields: { autocompact: string; context?: SessionContext; otherPrograms?: true },
   dir: string = stateDir(),
   now: Date = new Date(),
 ): SessionRecord {

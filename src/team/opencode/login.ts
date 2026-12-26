@@ -14,23 +14,27 @@ import { checkVersion, findOpencode } from './binary.js';
 import { listed, projectStateDir, recordLogin } from './consent.js';
 import { checkSettingsFolder, memberEnvironment, memberPolicies, screenFolder, settingsDir } from './guards.js';
 import { canIsolate, isolationReasons, type Reason } from './isolation.js';
-import { isolate } from './member-view.js';
+import { isolate, type Isolation } from './member-view.js';
 import { startServer, type OpencodeServer } from './server.js';
 import { textsFor } from './texts.js';
 
 const PROVIDER = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-export interface LoginOptions {
+/** What a server for a project's members is started with: a member's settings, and nothing of the repository's. */
+export interface SettingsOptions {
   cwd: string;
   provider: string;
   env: NodeJS.ProcessEnv;
-  /** Whether a person is at a terminal. */
-  terminal: boolean;
   lang?: string;
-  say?: (line: string) => void;
-  startMs?: number;
   /** Why this system cannot hide the user's logins whole, instead of looking. */
   reasons?: () => Reason[];
+}
+
+export interface LoginOptions extends SettingsOptions {
+  /** Whether a person is at a terminal. */
+  terminal: boolean;
+  say?: (line: string) => void;
+  startMs?: number;
 }
 
 type Integration = { id?: unknown; connections?: { type?: unknown; id?: unknown }[] };
@@ -38,24 +42,50 @@ type Integration = { id?: unknown; connections?: { type?: unknown; id?: unknown 
 /** The ids of the logins the server's database holds for the provider, a key in the environment not among them. Nothing else is read. */
 const saved = (one: Integration | undefined): string[] => (one?.connections ?? []).filter((connection) => connection.type === 'credential').map((connection) => String(connection.id));
 
-export async function loginOpencode(options: LoginOptions): Promise<void> {
-  const { cwd, provider, env: seen, lang } = options;
-  const say = options.say ?? ((line: string) => console.error(line));
+export interface ServerHere {
+  bin: string;
+  /** The folder the server starts in, and is asked about. */
+  from: string;
+  /** The folder opencode's screen and its login start in. */
+  screen: string;
+  isolation?: Isolation;
+  start(startMs?: number): Promise<OpencodeServer>;
+}
+
+/**
+ * The program and the settings of such a server, checked: the login and the consent each start one. Where this system can
+ * hide the user's logins, it runs there too, and sees no project. Nothing of a model runs here, so a system that cannot
+ * asks nothing.
+ */
+export function serverHere({ cwd, provider, env: seen, lang, reasons = isolationReasons }: SettingsOptions): ServerHere {
   const t = textsFor(lang);
-  if (!options.terminal || insideSession(seen)) throw new RefusedError(t.loginNeedsTerminal(`rein opencode login ${plain(provider)}`));
   if (!PROVIDER.test(provider)) throw new RefusedError(t.badProvider(plain(provider)));
   checkSettingsFolder(settingsDir(seen), t);
   const guarded = memberEnvironment({ cwd, env: seen, lang, provider, folders: [] });
   const bin = findOpencode(guarded);
   checkVersion(bin, guarded);
-  // Where this system can hide the user's logins, the login runs there too, and sees no project. Nothing of a model runs
-  // here, so a system that cannot asks nothing.
   const screen = screenFolder(cwd, seen);
-  const isolation = canIsolate((options.reasons ?? isolationReasons)())
-    ? isolate({ env: guarded, seen, state: projectStateDir(cwd, seen), settings: settingsDir(seen), screen, bin, lang })
-    : undefined;
+  const isolation = canIsolate(reasons()) ? isolate({ env: guarded, seen, state: projectStateDir(cwd, seen), settings: settingsDir(seen), screen, bin, lang }) : undefined;
   const env = { ...(isolation?.env ?? guarded), OPENCODE_CONFIG_CONTENT: JSON.stringify(memberPolicies(provider)) };
   const from = isolation ? screen : cwd;
+  const start = (startMs?: number): Promise<OpencodeServer> =>
+    startServer({
+      bin,
+      cwd: from,
+      env,
+      lockDir: join(reinStateDir(seen), 'opencode'),
+      startMs,
+      ...(isolation ? { wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd: from, detached: true }) } : {}),
+    });
+  return { bin, from, screen, isolation, start };
+}
+
+export async function loginOpencode(options: LoginOptions): Promise<void> {
+  const { cwd, provider, env: seen, lang } = options;
+  const say = options.say ?? ((line: string) => console.error(line));
+  const t = textsFor(lang);
+  if (!options.terminal || insideSession(seen)) throw new RefusedError(t.loginNeedsTerminal(`rein opencode login ${plain(provider)}`));
+  const { bin, from, screen, isolation, start } = serverHere(options);
 
   let server: OpencodeServer | undefined;
   let login: ChildProcess | undefined;
@@ -72,14 +102,7 @@ export async function loginOpencode(options: LoginOptions): Promise<void> {
   process.on('SIGINT', stay);
   for (const signal of ['SIGTERM', 'SIGHUP'] as const) process.on(signal, end);
   try {
-    server = await startServer({
-      bin,
-      cwd: from,
-      env,
-      lockDir: join(reinStateDir(seen), 'opencode'),
-      startMs: options.startMs,
-      ...(isolation ? { wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd: from, detached: true }) } : {}),
-    });
+    server = await start(options.startMs);
     const [known] = await listed<Integration>(server.api, '/api/integration', from, (one) => one.id === provider);
     const before = saved(known);
     if (cancelled) throw new RefusedError(t.loginFailed(provider));

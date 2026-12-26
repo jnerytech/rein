@@ -20,7 +20,7 @@ export type ParsedArgs =
   | { action: 'profile'; argv: string[]; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
-  /** `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
+  /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
   | { action: 'opencode'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; profile?: ProfileFlags };
 

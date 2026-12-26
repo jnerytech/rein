@@ -299,6 +299,8 @@ líder. Uma sessão cujo turno terminou enquanto um comando dela ainda roda em s
 mostram a equipe da própria sessão e o quadro dela, e a `write_note` escreve uma das [notas da equipe](team-notes.md). Não há
 nada a configurar, e o Claude Code não pede permissão para elas.
 
+Um membro também pode rodar em outro agente de programação: veja [Membros no opencode](opencode.md).
+
 **Padrões das sessões.** A líder e cada membro começam com
 [compactação em 400K](usage.md#janela-de-contexto-compactação-em-400k) (uma equipe pode escolher
 outras [janelas](#janela-de-compactação-por-sessão)). Só a líder começa com

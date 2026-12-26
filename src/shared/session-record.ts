@@ -16,6 +16,8 @@ export interface SessionRecord {
   autocompact: string;
   /** The project context it started with; absent in records from before rein 0.23. */
   context?: SessionContext;
+  /** It can work with a member on another program: it started with that prompt, the lead with the hub too (ADR 0021, section 1). */
+  otherPrograms?: true;
 }
 
 export function sessionRecordPath(stateDir: string, run: string, session: string): string {
@@ -33,7 +35,8 @@ export function parseSessionRecord(raw: unknown): SessionRecord | undefined {
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return undefined;
   if (typeof r.session !== 'string' || typeof r.startedAt !== 'string' || typeof r.autocompact !== 'string') return undefined;
   const context = parseContext(r.context);
-  return { schemaVersion: version, session: r.session, startedAt: r.startedAt, autocompact: r.autocompact, ...(context ? { context } : {}) };
+  const otherPrograms = r.otherPrograms === true ? { otherPrograms: true as const } : {};
+  return { schemaVersion: version, session: r.session, startedAt: r.startedAt, autocompact: r.autocompact, ...(context ? { context } : {}), ...otherPrograms };
 }
 
 function parseContext(raw: unknown): SessionContext | undefined {

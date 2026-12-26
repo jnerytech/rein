@@ -65,6 +65,14 @@ function projectInstructions(checkout: string, warn: (line: string) => void): st
   return '';
 }
 
+/** Throws unless a member on another program can have the persona. A built-in's name is taken by no other persona. */
+export function requireProgramPersona(persona: string): void {
+  if (!CLAUDE_CODE_ONLY.has(persona)) return;
+  throw new UsageError(
+    `The persona "${persona}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
+  );
+}
+
 /**
  * The system prompt of a member on another program: rein's own text, the repository's instructions, the context files
  * and the team's text. What does not fit is left out whole: the context files from the last one, then the instructions.
@@ -103,12 +111,7 @@ export function programMemberPrompt(
   if (!persona) throw unknownPersona(member.persona, new Set(catalog.keys()));
   const { lang } = run.options;
   const { variant } = resolveVariant(persona, lang);
-  // A built-in's name is taken by no other persona.
-  if (CLAUDE_CODE_ONLY.has(persona.name)) {
-    throw new UsageError(
-      `The persona "${persona.name}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
-    );
-  }
+  requireProgramPersona(persona.name);
   const cwd = memberCwd(run, member);
   const paths = projectPaths(cwd, env, warn);
   const board = boardPath(run, env);

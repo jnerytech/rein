@@ -109,6 +109,9 @@ Advanced:
   rein profile <list|add|edit|key|remove|use|import|test>
                               Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
                               field in a terminal (rein profile --help)
+  rein opencode login <provider>
+                              Log in to a model provider for the opencode members of this project's
+                              teams; run it in the project, in a terminal of your own
   rein opencode allow [<host:port> | --remove <host:port>]
                               Let the opencode members of this project reach an address of this machine or
                               of your network, or list and close them; in a terminal of your own

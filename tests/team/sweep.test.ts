@@ -621,3 +621,39 @@ describe('sweep and prune: what the review of worktrees found (SP-10)', () => {
     expect(folderWhenRecordWent).toBe(false);
   });
 });
+
+describe('sweep: a member on another program, of which Claude knows nothing', () => {
+  /** developer-01 runs on opencode, its worktree merged and clean. Its host is up unless stopped. */
+  function onOpencode(): Team {
+    const t = team(['developer-01']);
+    t.ports.runs.update(RUN, (latest) => {
+      latest.members[0]!.program = { name: 'opencode', session: 'ses_1' };
+    });
+    mergeIn(t, 'developer-01');
+    t.ports.host.start(tmuxNameFor(RUN, 'developer-01'), { cwd: t.wt('developer-01'), argv: ['rein'], env: {} });
+    return t;
+  }
+
+  it('is not reset while its host runs and nothing says it is idle', () => {
+    const t = onOpencode();
+    const before = tip(t.repo, t.branch('developer-01'));
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'busy' });
+    expect(tip(t.repo, t.branch('developer-01'))).toBe(before);
+  });
+
+  it('keeps its worktree while its host runs, also when it is removed or discarded', () => {
+    const t = onOpencode();
+    t.ports.runs.update(RUN, (latest) => {
+      latest.members[0]!.removedAt = '2026-12-11T01:00:00Z';
+    });
+    expect(sweepRun(RUN, t.ports)).toMatchObject([{ outcome: 'kept', note: 'its session is still open' }]);
+    expect(sweepRun(RUN, t.ports, { discard: true })).toMatchObject([{ outcome: 'kept', note: 'its session is still open' }]);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+  });
+
+  it('is swept as any member once its host is gone', () => {
+    const t = onOpencode();
+    t.ports.host.stop(tmuxNameFor(RUN, 'developer-01'));
+    expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'reset' });
+  });
+});
