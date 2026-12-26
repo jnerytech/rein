@@ -21,11 +21,11 @@ function run(id: string, team: string, cwd: string): TeamRun {
   };
 }
 
-const HERE = '/repos/agent-runtime';
+const HERE = '/repos/storefront';
 const runs = [
-  run('agent-runtime-web-shop-ui-01', 'web-shop-ui', HERE),
-  run('agent-runtime-review-01', 'review', HERE),
-  run('agent-runtime-review-02', 'review', HERE),
+  run('storefront-web-shop-ui-01', 'web-shop-ui', HERE),
+  run('storefront-review-01', 'review', HERE),
+  run('storefront-review-02', 'review', HERE),
   run('other-docs-01', 'docs', '/repos/other'),
 ];
 const resolve = (name: string, all = runs, isSaved?: (team: string) => boolean) =>
@@ -33,27 +33,27 @@ const resolve = (name: string, all = runs, isSaved?: (team: string) => boolean) 
 
 describe('resolveRunName', () => {
   it('takes the exact name of a run, first', () => {
-    expect(resolve('agent-runtime-review-02')).toBe('agent-runtime-review-02');
+    expect(resolve('storefront-review-02')).toBe('storefront-review-02');
     // A run named like another's team still wins by its own name.
     const all = [...runs, run('docs', 'x', HERE), run('x-docs-01', 'docs', HERE)];
     expect(resolve('docs', all)).toBe('docs');
   });
 
   it("takes the team's name when this folder has one run of it", () => {
-    expect(resolve('web-shop-ui')).toBe('agent-runtime-web-shop-ui-01');
+    expect(resolve('web-shop-ui')).toBe('storefront-web-shop-ui-01');
   });
 
   it("takes the team's name with the run's number", () => {
-    expect(resolve('web-shop-ui-01')).toBe('agent-runtime-web-shop-ui-01');
-    expect(resolve('review-02')).toBe('agent-runtime-review-02');
+    expect(resolve('web-shop-ui-01')).toBe('storefront-web-shop-ui-01');
+    expect(resolve('review-02')).toBe('storefront-review-02');
   });
 
   it('refuses a team of two runs, with the command of each', () => {
     expect(() => resolve('review')).toThrow(
       [
         '"review" is the team of several runs in this project; name the one you mean:',
-        '  rein team stop --run agent-runtime-review-01  (/repos/agent-runtime)',
-        '  rein team stop --run agent-runtime-review-02  (/repos/agent-runtime)',
+        '  rein team stop --run storefront-review-01  (/repos/storefront)',
+        '  rein team stop --run storefront-review-02  (/repos/storefront)',
       ].join('\n'),
     );
   });
@@ -68,7 +68,7 @@ describe('resolveRunName', () => {
   });
 
   it('says what it may have meant when a run name contains it', () => {
-    expect(() => resolve('web-shop')).toThrow('No team run "web-shop". See rein team list.\nDid you mean agent-runtime-web-shop-ui-01?');
+    expect(() => resolve('web-shop')).toThrow('No team run "web-shop". See rein team list.\nDid you mean storefront-web-shop-ui-01?');
   });
 
   it('says a saved team of that name is not running, and how to start it', () => {
@@ -92,14 +92,14 @@ describe('the commands that take a run', () => {
 
   it('--run and the team of the session take the short name', () => {
     stored();
-    expect(resolveActiveRun('web-shop-ui', false, HERE).run).toBe('agent-runtime-web-shop-ui-01');
-    expect(resolveActiveRun('review-02', false, HERE).run).toBe('agent-runtime-review-02');
-    expect(() => resolveActiveRun('review', false, HERE)).toThrow(/rein team status --run agent-runtime-review-01/);
+    expect(resolveActiveRun('web-shop-ui', false, HERE).run).toBe('storefront-web-shop-ui-01');
+    expect(resolveActiveRun('review-02', false, HERE).run).toBe('storefront-review-02');
+    expect(() => resolveActiveRun('review', false, HERE)).toThrow(/rein team status --run storefront-review-01/);
   });
 
   it('resume takes it, also a stopped run, and refuses a name that is not here', () => {
     stored();
-    expect(resolveResumable('web-shop-ui', undefined, HERE).run).toBe('agent-runtime-web-shop-ui-01');
+    expect(resolveResumable('web-shop-ui', undefined, HERE).run).toBe('storefront-web-shop-ui-01');
     expect(() => resolveResumable('docs', undefined, HERE)).toThrow(/other folders/);
   });
 
@@ -107,17 +107,17 @@ describe('the commands that take a run', () => {
     vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-run-name-'));
     writeRun({ ...runs[1]!, stoppedAt: '2026-01-02T00:00:00Z' });
     writeRun(runs[2]!);
-    expect(resolveResumable('review', undefined, HERE).run).toBe('agent-runtime-review-02');
-    expect(resolveResumable('review-01', undefined, HERE).run).toBe('agent-runtime-review-01');
+    expect(resolveResumable('review', undefined, HERE).run).toBe('storefront-review-02');
+    expect(resolveResumable('review-01', undefined, HERE).run).toBe('storefront-review-01');
     vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-run-name-'));
     writeRun({ ...runs[1]!, stoppedAt: '2026-01-02T00:00:00Z' });
-    expect(resolveResumable('review', undefined, HERE).run).toBe('agent-runtime-review-01');
+    expect(resolveResumable('review', undefined, HERE).run).toBe('storefront-review-01');
   });
 
   it('with no name, the rule of the session stays: the team that runs in this folder', () => {
     stored();
     expect(fullRunName(undefined, HERE, { command: 'x' })).toBeUndefined();
-    expect(resolveResumable(undefined, 'agent-runtime-review-02', '/anywhere').run).toBe('agent-runtime-review-02');
+    expect(resolveResumable(undefined, 'storefront-review-02', '/anywhere').run).toBe('storefront-review-02');
   });
 
   it('list shows the team beside each run', () => {
@@ -125,7 +125,7 @@ describe('the commands that take a run', () => {
     const ports = fakePorts(new Date('2026-12-10T12:00:00Z'));
     printList(new Set(), HERE, ports);
     // Running or resumable, each run says its team.
-    const lines = ports.info.filter((line) => line.includes('agent-runtime-web-shop-ui-01'));
+    const lines = ports.info.filter((line) => line.includes('storefront-web-shop-ui-01'));
     expect(lines.length).toBeGreaterThan(0);
     for (const line of lines) expect(line).toContain('(team: web-shop-ui)');
   });
@@ -133,23 +133,23 @@ describe('the commands that take a run', () => {
 
 describe('a team started twice', () => {
   const stopped = (id: string): TeamRun => ({ ...run(id, 'review', HERE), stoppedAt: '2026-01-02T00:00:00Z' });
-  const both = [stopped('agent-runtime-review-01'), run('agent-runtime-review-02', 'review', HERE)];
+  const both = [stopped('storefront-review-01'), run('storefront-review-02', 'review', HERE)];
   const live = (r: TeamRun): boolean => !r.stoppedAt;
 
   it('takes the run the command can act on, not the stopped one beside it', () => {
-    expect(resolveRunName('review', both, HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-02');
-    expect(resolveRunName('review-02', both, HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-02');
+    expect(resolveRunName('review', both, HERE, 'rein team stop', texts, undefined, live)).toBe('storefront-review-02');
+    expect(resolveRunName('review-02', both, HERE, 'rein team stop', texts, undefined, live)).toBe('storefront-review-02');
   });
 
   it('still finds the stopped run when nothing else fits, and by its number', () => {
-    expect(resolveRunName('review-01', both, HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-01');
-    expect(resolveRunName('review', [both[0]!], HERE, 'rein team stop', texts, undefined, live)).toBe('agent-runtime-review-01');
+    expect(resolveRunName('review-01', both, HERE, 'rein team stop', texts, undefined, live)).toBe('storefront-review-01');
+    expect(resolveRunName('review', [both[0]!], HERE, 'rein team stop', texts, undefined, live)).toBe('storefront-review-01');
   });
 
   it('refuses two runs that both fit, live or stopped', () => {
-    const two = [run('agent-runtime-review-01', 'review', HERE), run('agent-runtime-review-02', 'review', HERE)];
+    const two = [run('storefront-review-01', 'review', HERE), run('storefront-review-02', 'review', HERE)];
     expect(() => resolveRunName('review', two, HERE, 'rein team stop', texts, undefined, live)).toThrow(/several runs in this project/);
-    const down = [stopped('agent-runtime-review-01'), stopped('agent-runtime-review-02')];
+    const down = [stopped('storefront-review-01'), stopped('storefront-review-02')];
     expect(() => resolveRunName('review', down, HERE, 'rein team resume', texts, undefined, live)).toThrow(/several runs in this project/);
   });
 
