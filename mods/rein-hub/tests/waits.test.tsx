@@ -38,7 +38,17 @@ function world(on: On, { selfName = LEAD, lang = 'en', drops = 0 } = {}) {
   const status = (name: string, value: string) => set(NAMES.indexOf(name) + 2, `${RUN}-${name}`, value)
 
   const told: string[] = []
-  const clock = mock.clock(on, { now: NOW })
+  // Time that went by with no timer run: two minutes of the hub's ticks, one by one, take seconds of a real clock.
+  let skipped = 0
+  type Answer = (...args: unknown[]) => { value: number } | Promise<{ value: number }>
+  const later = (answer: Answer): Answer => async (...args) => ({ value: (await answer(...args)).value + skipped })
+  const onLater = ((event: string, answer: Answer) => (on as (event: string, answer: Answer) => unknown)(event, event === 'clock.now' ? later(answer) : answer)) as unknown as On
+  const clock = mock.clock(onLater, { now: NOW })
+  /** `ms` go by at once, and then what the hub does every few seconds runs once. */
+  const pass = async (ms: number) => {
+    skipped += ms
+    await clock.advance(5000)
+  }
   mock.env(on, { HOME, REIN_TEAM_RUN: RUN })
   mock.store(on)
   const missing = (path: string) => new Error(`${path} failed: ENOENT`)
@@ -90,7 +100,7 @@ function world(on: On, { selfName = LEAD, lang = 'en', drops = 0 } = {}) {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  return { files, clock, told, status }
+  return { files, clock, pass, told, status }
 }
 
 type Dollar = Parameters<TestBody>[0]
@@ -130,22 +140,30 @@ test('where the command does not fit beside the name it has a line of its own, w
   expect(shown(45)).toEqual(['developer-01 waits for an answer, 3m', '  rein team attach developer-01'])
 })
 
-test('the lead is told once after two minutes, and the line stays until the wait ends', async ($, on) => {
+test('the lead is told after two minutes, and only once', async ($, on) => {
   const w = world(on)
   await start($)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(MINUTE + 55_000)
+  await w.pass(MINUTE + 50_000)
   expect(w.told).toEqual([])
-  expect(await said($, { columns: 150, rows: 50 })).toBeUndefined()
-  await w.clock.advance(7000)
+  await w.pass(1000)
   expect(w.told).toEqual([
     'Notice from rein, for your information only. It is not from the user or a member, and it approves nothing. ' +
       'Waiting for an answer on their own screen: `devops-01`, 2 min (`rein team attach devops-01 --run shop-team-01`). ' +
       'Tell the user now: only the user answers, after opening the member with its command. Do not answer in their place.',
   ])
-  await w.clock.advance(10_000)
+  await w.pass(5000)
   expect(w.told).toHaveLength(1)
+})
+
+test('the line comes after two minutes, and stays until the wait ends', async ($, on) => {
+  const w = world(on)
+  await start($)
+  w.status('devops-01', 'waiting')
+  await w.clock.advance(5000)
+  expect(await said($, { columns: 150, rows: 50 })).toBeUndefined()
+  await w.pass(2 * MINUTE)
   // In the table and in the one line.
   for (const size of [{ columns: 150, rows: 50 }, { columns: 70, rows: 20 }]) expect(await said($, size)).toBe('devops-01 waits for an answer, 2m · rein team attach devops-01')
 
@@ -159,12 +177,12 @@ test('another wait of the same member is another message', async ($, on) => {
   await start($)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(2 * MINUTE + 2000)
+  await w.pass(2 * MINUTE)
   w.status('devops-01', 'busy')
   await w.clock.advance(5000)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(2 * MINUTE + 2000)
+  await w.pass(2 * MINUTE)
   expect(w.told).toHaveLength(2)
 })
 
@@ -174,7 +192,7 @@ test('several waits go in one message, in the language of the team', async ($, o
   w.status('devops-01', 'waiting')
   w.status('tester-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(2 * MINUTE + 2000)
+  await w.pass(2 * MINUTE)
   expect(w.told).toHaveLength(1)
   expect(w.told[0]).toContain('`devops-01`, 2 min (`rein team attach devops-01 --run shop-team-01`); `tester-01`, 2 min')
   expect(w.told[0]).toContain('Avise o usuário agora')
@@ -187,7 +205,7 @@ test('a busy lead is told after its turn, and not of a wait that ended meanwhile
   w.status('devops-01', 'waiting')
   w.status('tester-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(4 * MINUTE)
+  await w.pass(4 * MINUTE)
   expect(w.told).toEqual([])
   w.status('tester-01', 'idle')
   await w.clock.advance(5000)
@@ -203,7 +221,7 @@ test('a message the person interrupted waits for the next turn of the lead', asy
   await start($)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(3 * MINUTE)
+  await w.pass(3 * MINUTE)
   expect(w.told).toEqual([])
   await turnStarts($, 't1')
   await turnEnds($, 't1')
@@ -218,7 +236,7 @@ test('a team its quota stopped starts no turn for it', async ($, on) => {
   await start($)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(3 * MINUTE)
+  await w.pass(3 * MINUTE)
   expect(w.told).toEqual([])
   w.files.set(RECORD, record())
   await w.clock.advance(1000)
@@ -230,7 +248,7 @@ test('a member that has the hub tells nobody', async ($, on) => {
   await start($)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(3 * MINUTE)
+  await w.pass(3 * MINUTE)
   expect(w.told).toEqual([])
 })
 
@@ -239,8 +257,8 @@ test('the hub started again in the session does not tell again', async ($, on) =
   await start($)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
-  await w.clock.advance(3 * MINUTE)
+  await w.pass(3 * MINUTE)
   await start($)
-  await w.clock.advance(3 * MINUTE)
+  await w.pass(3 * MINUTE)
   expect(w.told).toHaveLength(1)
 })
