@@ -607,7 +607,8 @@ inside the isolation, where this system has one, as on the first day.
 **Agent, model, folder and permissions of the session are set by rein, never taken from the database.** `openSession` reads what is there only to know whether the session exists and what to put back; the session's own permissions are removed. A change of that code keeps this.
 
 **Before that, the permissions of every other session in the database are removed too** (new). A session's own permissions win over the ones rein gives: security-01 (2.6.7, fake model) left a child session with `allow *`, and after the member's session was put back the child ran a command that rein denies. Rules saved for the whole project (the `permission` table) did not win.
-This closes what lasts from one run to the next. It is not a boundary while the member runs: it writes its own database, so it can give itself a denied tool back then. **The list of denied tools tells the member what not to do; what holds it is the isolation and the environment** (section 5).
+The server lists child and archived sessions and those of other folders, in pages (developer-02, 2.6.7); when they cannot all be read, the member does not start. A normal subagent's session has no permissions of its own and rein gives none, so nobody loses any.
+This closes what lasts from one run to the next. It is not a boundary while the member runs: it writes its own database, so it can give itself a denied tool back then, and so could another member on the same provider that runs at the same time (not tried). **The list of denied tools tells the member what not to do; what holds it is the isolation and the environment** (section 5).
 
 **The order in the supervisor, up to the first call to a model:** settings folder and isolation → take the member (`claim`) → bring out what was not synced → start the server, inside → address and login → remove the permissions of every session → put the member's back → follow it → the first message, only for a new session → deliver the mail, with the guards asked before each message.
 Only the last two can start a turn, so every check comes before the first call. One moment comes before the address check: the server is up, with a database that holds unfinished work. **The way out stays shut there.** All the traffic of an isolated member goes through rein's own proxy (section 5, item 6), which refuses every address until the guards' `ready` has passed.
@@ -662,7 +663,8 @@ Naming such a member in a saved team is step 2c and keeps its own design: there 
 
 - Is the server start in `resume` acceptable, once for each provider? Proposed answer: yes; it is what `add` does. Step 3 measures it.
 - When an address changed, a "yes" also sends the old conversation there. Should the question say so? Proposed answer: yes, one sentence, when the project has conversations on that provider.
-- Does putting back the agent, the model or the folder wake a prompt that waits in the inbox? Not tried. Proposed answer: step 2 tries it; it comes after every check, so what runs has the session's permissions and a checked address. It need not be a message of rein's: another member on that provider can write the inbox too. The inbox is not emptied, since that would lose real messages.
+- Does putting back the agent, the model or the folder wake a prompt that waits in the inbox? **Answered** (developer-02, 2.6.7, fake model): only the folder does, with one call to the model; the agent, the model and the removal of permissions do not. The folder is put back last, after every check, and only when it differs from the record, so what runs has rein's agent and model, no permissions of its own and a checked address.
+  It need not be a message of rein's: another member on that provider can write the inbox too. The inbox is not emptied, since that would lose real messages.
 
 ### Step 3: company gateways
 
