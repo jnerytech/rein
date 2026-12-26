@@ -1309,8 +1309,9 @@ Checked in the code at `284ab48f`. `implementation` stays `partial`.
 
 **Decision 13 does not hold yet for a team with no profile.** If the `settings.json` of its folder changes to another
 gateway or another kind of account, `resume`, `add`, `refresh` and `set` go on in the new one and say nothing:
-`checkFolder` works out the account, and nothing compares it with the one the team started in. The record has only
-its label for the hub (`options.account`). A team on profiles of ADR 0018 is covered: its hosts are recorded and compared
+`checkFolder` works out the account, and nothing compares it with the one the team started in. Neither do the resume
+that runs by itself after a quota stop (`src/team/quota-resume.ts`) and a member's own start (`sessionEnv`), so the
+check belongs in all of them. The record has only its label for the hub (`options.account`). A team on profiles of ADR 0018 is covered: its hosts are recorded and compared
 (`src/team/profiles.ts`).
 
 What is left, in this order:
