@@ -187,8 +187,9 @@ function takeLanguage(argv: string[], given: string | undefined): { argv: string
 }
 
 /** `rein help`, and `rein help <command>`: the help of a command that has its own, else the general one. Other words after `help` are a prompt. */
-function parseHelp(after: string[], withLang: { lang?: string }): ParsedArgs | undefined {
-  const [command, ...more] = after;
+function parseHelp(after: string[], lang: string | undefined): ParsedArgs | undefined {
+  // The language flags count after the word as before it.
+  const { argv: [command, ...more], ...withLang } = takeLanguage(after, lang);
   if (command === undefined) return { action: 'help' };
   if (more.length || !Object.hasOwn(COMMANDS, command)) return undefined;
   return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help' };
@@ -202,10 +203,10 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
   const withLang = lang !== undefined ? { lang } : {};
   switch (command) {
     case 'help':
-      return parseHelp(after, withLang);
+      return parseHelp(after, lang);
     case 'version':
-      // With more words it is a prompt.
-      return after.length ? undefined : { action: 'version' };
+      // With more words than a language it is a prompt.
+      return takeLanguage(after, lang).argv.length ? undefined : { action: 'version' };
     case 'team':
       return { action: command, argv: after, ...withLang };
     case 'note':
