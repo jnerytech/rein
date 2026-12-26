@@ -17,6 +17,9 @@ export interface ProcessInfo {
   args: string[];
 }
 
+/** What could be read of a process. */
+type Inspected = ProcessInfo | 'gone' | 'unknown';
+
 export interface ProcessPorts {
   /** This user. */
   uid: number | undefined;
@@ -24,7 +27,7 @@ export interface ProcessPorts {
   /** When the process started; undefined when the system does not tell. */
   startOf(pid: number): string | undefined;
   /** `gone` when there is no such process, or only its remains (a zombie); `unknown` where rein cannot look. */
-  inspect(pid: number): ProcessInfo | 'gone' | 'unknown';
+  inspect(pid: number): Inspected;
   /** Whether it, or a process under it, listens on this TCP port of this machine. */
   listens(pid: number, port: number): boolean;
   signal(pid: number, signal: NodeJS.Signals): void;
@@ -39,7 +42,7 @@ const command = (file: string, args: string[]): string | undefined => {
 /** A file of `/proc/<pid>`. */
 const procFile = (pid: number) => (name: string): string => readFileSync(`/proc/${pid}/${name}`, 'utf8');
 
-export function procInspect(pid: number, read = procFile(pid)): ProcessInfo | 'gone' | 'unknown' {
+export function procInspect(pid: number, read = procFile(pid)): Inspected {
   try {
     const args = read('cmdline').split('\0');
     args.pop();
@@ -108,7 +111,7 @@ function procListens(pid: number, port: number): boolean {
   });
 }
 
-function psInspect(pid: number): ProcessInfo | 'gone' | 'unknown' {
+function psInspect(pid: number): Inspected {
   const found = /^\s*(\d+)\s+(.+)$/.exec(command('ps', ['-o', 'uid=,command=', '-p', String(pid)]) ?? '');
   if (found) return { uid: Number(found[1]), args: found[2]!.split(' ') };
   return isProcessAlive(pid) ? 'unknown' : 'gone';

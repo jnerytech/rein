@@ -27,7 +27,7 @@ const TERMS: Record<string, string> = {
   nvidia: 'https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf',
 };
 
-const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const NAME = /^[A-Za-z_]\w*$/;
 
 interface Allowed {
   version: 1;
