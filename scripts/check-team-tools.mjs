@@ -168,6 +168,13 @@ const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1'
 async function checkOpencode(bin) {
   const version = versionOf(bin);
   if (!version) return skip(`opencode is not installed (${bin}); name it with --opencode`);
+  // Which opencode rein runs is rein's to say, with the minimum: one it refuses has nothing to check.
+  const { checkVersion } = await import('../dist/team/opencode/binary.js');
+  try {
+    checkVersion(bin, process.env);
+  } catch (err) {
+    return skip(err.message);
+  }
   console.log(`\n${version}`);
   const team = madeUpTeam();
   const requests = [];
