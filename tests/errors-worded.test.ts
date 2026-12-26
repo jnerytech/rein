@@ -45,11 +45,10 @@ const KNOWN: Record<string, number> = {
   'team/model-calls.ts': 1,
   'team/quota.ts': 5,
   // Delivery 2: a team.
-  'project-worktrees.ts': 2,
+  'project-worktrees.ts': 1,
   'team/add.ts': 3,
   'team/commands.ts': 3,
   'team/context-offer.ts': 2,
-  'team/copy.ts': 5,
   'team/edit.ts': 2,
   'team/hooks-check.ts': 1,
   'team/mail.ts': 2,
@@ -64,7 +63,6 @@ const KNOWN: Record<string, number> = {
   'team/set.ts': 4,
   'team/tell.ts': 8,
   'team/workspace.ts': 18,
-  'worktrees-choice.ts': 3,
   // Delivery 2, last: opencode.
   'team/opencode/allow.ts': 1,
   'team/opencode/binary.ts': 3,

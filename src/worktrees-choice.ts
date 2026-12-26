@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { writeJsonAtomic } from './fs-util.js';
 import { home, reinConfigDir } from './locations.js';
-import { RefusedError } from './errors.js';
 import { runFolderName } from './place-rules.js';
+import { refused } from './say.js';
 
 /** A folder the user chose: its real path and the mount point of its disk, found when it was chosen. */
 export interface ChosenFolder {
@@ -50,16 +50,16 @@ function readUserConfig(env: NodeJS.ProcessEnv): { worktrees?: unknown } {
     data = JSON.parse(readFileSync(file, 'utf8'));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    throw new RefusedError(`${file}: rein cannot read it (${(err as Error).message}); fix or delete it`);
+    throw refused((t) => t.teamErrors.choiceUnreadable(file, (err as Error).message));
   }
-  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw new RefusedError(`${file}: not rein's settings; fix or delete it`);
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) throw refused((t) => t.teamErrors.notSettings(file));
   return data;
 }
 
 export function allProjectsChoice(env: NodeJS.ProcessEnv): ChosenFolder | undefined {
   const { worktrees } = readUserConfig(env);
   if (worktrees === undefined || isChosenFolder(worktrees)) return worktrees;
-  throw new RefusedError(`${userConfigFile(env)}: "worktrees" is not a folder rein wrote; fix or delete it`);
+  throw refused((t) => t.teamErrors.notAFolder(userConfigFile(env)));
 }
 
 /** Keeps the choice for all projects, or removes it, leaving what else the file has. */
