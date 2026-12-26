@@ -494,6 +494,18 @@ export function mayReadFolder(run: TeamRun, member: RunMember, ports: TeamPorts)
   return !spec || (!spec.own && (!existsSync(spec.path) || !gitRefusal(ports.git, spec)));
 }
 
+/** Refuses to copy from a member's worktree, at `root`, where git may not run or has nothing to take. */
+function requireCopyable(run: TeamRun, root: string, spec: WorktreeSpec | undefined, ports: TeamPorts): void {
+  // Its repository opens only inside its isolation, so there is nothing for git to take here.
+  if (spec?.own) throw new WorktreeError(opencodeTextsFor(run.options.lang).noCopyOfOwnFolder(plain(root), spec.branch));
+  const refused = spec && gitRefusal(ports.git, spec);
+  if (refused) {
+    const texts = textsFor(run.options.lang).place;
+    const folder = plain(root);
+    throw new WorktreeError(refused.kind === 'files' ? texts.changed(folder) : texts.ownSettings(folder, plain(refused.file), refused.keys.map(plain).join(', ')));
+  }
+}
+
 /**
  * The folder `rein team copy` starts from when run in `cwd`. Inside a member's worktree it is that worktree,
  * and only when rein may run git there: not a repository the member made below it.
@@ -503,15 +515,7 @@ export function copyStart(cwd: string, ports: TeamPorts): string {
   for (const run of ports.runs.list()) {
     for (const member of run.members) {
       if (!member.worktree || !isUnder(realFolder(member.worktree.root), at)) continue;
-      const spec = worktreeSpec(run, member, ports);
-      // Its repository opens only inside its isolation, so there is nothing for git to take here.
-      if (spec?.own) throw new WorktreeError(opencodeTextsFor(run.options.lang).noCopyOfOwnFolder(plain(member.worktree.root), spec.branch));
-      const refused = spec && gitRefusal(ports.git, spec);
-      if (refused) {
-        const texts = textsFor(run.options.lang).place;
-        const folder = plain(member.worktree.root);
-        throw new WorktreeError(refused.kind === 'files' ? texts.changed(folder) : texts.ownSettings(folder, plain(refused.file), refused.keys.map(plain).join(', ')));
-      }
+      requireCopyable(run, member.worktree.root, worktreeSpec(run, member, ports), ports);
       return member.worktree.root;
     }
   }
@@ -539,6 +543,26 @@ export function requireWorktreeStillThere(run: TeamRun, member: RunMember, ports
 /** `new`: a member's first worktree, which must not exist. `again`: made again from the member's branch, else from the base. */
 export type EnsureMode = 'new' | 'again';
 
+/** Says which ignored files were not copied into a member's folder, or were into one that others could read. */
+function warnOfFiles(run: TeamRun, member: string, { copied, skipped }: { copied: string[]; skipped: string[] }, at: { exposed: boolean; windowsDrive: boolean; folder: string }, ports: TeamPorts): void {
+  const texts = textsFor(run.options.lang).place;
+  const where: [folder: string, why: string] = [plain(at.folder), at.windowsDrive ? texts.onWindowsDrive : texts.keepsNoModes];
+  const named = (files: string[]): string => files.map(plain).join(', ');
+  if (skipped.length) ports.out.warn(`rein: ${texts.ignoredSkipped(member, named(skipped), ...where)}`);
+  if (at.exposed && copied.length) ports.out.warn(`rein: ${texts.ignoredExposed(member, named(copied), ...where)}`);
+}
+
+/** Drops what git still lists of a worktree whose folder was deleted by hand, so it can be made again. */
+function forgetDeleted(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts): void {
+  const why = ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
+  if (why) throw new WorktreeError(`${member.name}: ${why}`);
+  if (!spec.own) {
+    // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
+    ports.git(spec.repo, ['worktree', 'unlock', spec.path]); // Fails when it is not locked, which is fine.
+    ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
+  }
+}
+
 /**
  * Makes the member's worktree when it is not there, and says whether it did. Run under the run's
  * lock (ADR 0005, N2), so a sweep is never removing it meanwhile. `again` first drops what git still
@@ -554,15 +578,7 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   // Again, under the lock: the disk may have gone since the command's own check (ADR 0005, section 9.4).
   requireFolder(run, spec.path, ports, member.name);
   // A folder that is there is not ours to delete: `create` refuses it.
-  if (mode === 'again' && !existsSync(spec.path)) {
-    const why = ownWorktree(run, member.name, spec, ports, ports.git, run.options.lang);
-    if (why) throw new WorktreeError(`${member.name}: ${why}`);
-    if (!spec.own) {
-      // Only this member's entry: `git worktree prune` would drop the user's own worktrees with a missing folder too.
-      ports.git(spec.repo, ['worktree', 'unlock', spec.path]); // Fails when it is not locked, which is fine.
-      ports.git(spec.repo, ['worktree', 'remove', '--force', spec.path]); // Fails when git has no entry for it, which is fine.
-    }
-  }
+  if (mode === 'again' && !existsSync(spec.path)) forgetDeleted(run, member, spec, ports);
   const existingBranch = mode === 'again' && ports.git(spec.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`]).ok;
   const judged = makingRefusal(run, member, spec, ports);
   if (judged.refusal) throw new WorktreeError(`${member.name}: ${judged.refusal}`);
@@ -576,14 +592,10 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
   }
   // An ignored file is often a secret: not where others could read it, unless the user said so.
   const skipIgnored = exposed && run.options.worktrees?.copyIgnored !== true;
-  const texts = textsFor(run.options.lang).place;
-  const where = (): [folder: string, why: string] => [plain(dirname(spec.path)), windowsDrive ? texts.onWindowsDrive : texts.keepsNoModes];
-  const named = (files: string[]): string => files.map(plain).join(', ');
   try {
     const options = { lockReason: lockReasonFor(run), cwd: realRoot(run.cwd), existingBranch, skipIgnored };
     const made = spec.own ? spec.own.make(ports.git, options) : create(ports.git, spec, options);
-    if (made.skipped.length) ports.out.warn(`rein: ${texts.ignoredSkipped(member.name, named(made.skipped), ...where())}`);
-    if (exposed && made.copied.length) ports.out.warn(`rein: ${texts.ignoredExposed(member.name, named(made.copied), ...where())}`);
+    warnOfFiles(run, member.name, made, { exposed, windowsDrive, folder: dirname(spec.path) }, ports);
   } catch (err) {
     const why = (err as Error).message;
     // The folder made for this worktree does not stay behind with nothing in it (ADR 0005, section 9.10).

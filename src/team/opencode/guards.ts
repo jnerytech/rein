@@ -243,6 +243,21 @@ export function screenFolder(cwd: string, env: NodeJS.ProcessEnv): string {
   return dir;
 }
 
+/** The variables of the user's that reach a member: the known names, those the project accepts, and npm's without logins. */
+function takenVariables(seen: NodeJS.ProcessEnv, added: readonly string[], lang: string | undefined): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(seen)) {
+    if (value === undefined) continue;
+    if (ALLOWED.has(name) || added.includes(name) || name.startsWith('LC_')) {
+      // Every command of the member would read it. Not cut out: the proxy would then refuse the model, and nothing would say why.
+      if (hasSecret(name, value)) throw new RefusedError(textsFor(lang).variableHoldsSecret(name));
+      env[name] = value;
+    }
+    else if (NPM_VARIABLE.test(name)) env[name] = withoutUser(value);
+  }
+  return env;
+}
+
 /**
  * The whole environment of a member's opencode, and so of every command it runs. Writes what it points to into the
  * project's private folder.
@@ -252,17 +267,7 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
   const platform = options.platform ?? process.platform;
   const project = options.project ?? cwd;
   const dir = projectStateDir(project, seen);
-  const added = acceptedNames(project, seen);
-  const env: NodeJS.ProcessEnv = {};
-  for (const [name, value] of Object.entries(seen)) {
-    if (value === undefined) continue;
-    if (ALLOWED.has(name) || added.includes(name) || name.startsWith('LC_')) {
-      // Every command of the member would read it. Not cut out: the proxy would then refuse the model, and nothing would say why.
-      if (hasSecret(name, value)) throw new RefusedError(textsFor(options.lang).variableHoldsSecret(name));
-      env[name] = value;
-    }
-    else if (NPM_VARIABLE.test(name)) env[name] = withoutUser(value);
-  }
+  const env = takenVariables(seen, acceptedNames(project, seen), options.lang);
   const at = (...parts: string[]): string => join(dir, ...parts);
   // One database and one data folder for each provider: a member reads the key it works with, and no other (section 6).
   // The name becomes part of a path, and the record that gives it can be written by a member.
@@ -434,6 +439,32 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
       say: (line) => console.error(line),
     });
   };
+  /** The view the member is contained in, with the way out it gives. */
+  const contain = (env: NodeJS.ProcessEnv, screenCwd: string): Isolation => {
+    const state = projectStateDir(project, options.env);
+    const mounts = options.mounts ?? (existsSync('/proc/mounts') ? readFileSync('/proc/mounts', 'utf8') : '');
+    const folder = own ? channelFolder() : undefined;
+    const channel = folder === undefined ? undefined : { folder, serve: () => serve(folder) };
+    const opened = openedFor(project, options.provider, options.env);
+    const made = memberNetwork(opened);
+    const refusal = (target: string, address: string, canOpen: boolean): string => (canOpen ? t.refusedLocal(target, address) : t.refusedForGood(target, address));
+    const network = {
+      ...made,
+      serve: () => {
+        const stop = serveProxy(made.way, { opened, env: options.env, refusal, say: (line) => console.error(line) });
+        return () => {
+          stop();
+          made.remove();
+        };
+      },
+    };
+    try {
+      return isolate({ env, seen: options.env, state, settings: settingsDir(options.env), screen: screenCwd, bin: findOpencode(env), member: options.member, mounts, lang: options.lang, channel, network });
+    } catch (err) {
+      made.remove();
+      throw err;
+    }
+  };
   return {
     prepare(): GuardedSettings {
       checkSettingsFolder(settingsDir(options.env), t);
@@ -448,32 +479,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
       // With no folder of its own at all, building the view says so.
       if (member.worktree && own !== canIsolate(reasons)) throw new RefusedError(own ? t.repositoryNeedsIsolation(plain(member.name)) : t.needsRepository(plain(member.name)));
       const screenCwd = screenFolder(project, options.env);
-      let isolation: Isolation | undefined;
-      if (canIsolate(reasons)) {
-        const state = projectStateDir(project, options.env);
-        const mounts = options.mounts ?? (existsSync('/proc/mounts') ? readFileSync('/proc/mounts', 'utf8') : '');
-        const folder = own ? channelFolder() : undefined;
-        const channel = folder === undefined ? undefined : { folder, serve: () => serve(folder) };
-        const opened = openedFor(project, options.provider, options.env);
-        const made = memberNetwork(opened);
-        const refusal = (target: string, address: string, canOpen: boolean): string => (canOpen ? t.refusedLocal(target, address) : t.refusedForGood(target, address));
-        const network = {
-          ...made,
-          serve: () => {
-            const stop = serveProxy(made.way, { opened, env: options.env, refusal, say: (line) => console.error(line) });
-            return () => {
-              stop();
-              made.remove();
-            };
-          },
-        };
-        try {
-          isolation = isolate({ env, seen: options.env, state, settings: settingsDir(options.env), screen: screenCwd, bin: findOpencode(env), member: options.member, mounts, lang: options.lang, channel, network });
-        } catch (err) {
-          made.remove();
-          throw err;
-        }
-      }
+      const isolation = canIsolate(reasons) ? contain(env, screenCwd) : undefined;
       return {
         env: isolation?.env ?? env,
         screenCwd,

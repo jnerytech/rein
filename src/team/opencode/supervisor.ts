@@ -22,7 +22,7 @@ import { checkVersion, findOpencode } from './binary.js';
 import { startDelivery } from './delivery.js';
 import { lockMember, readAgentState, removeState, statePathOf, writeState } from './member-state.js';
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
-import { startServer, type OpencodeServer } from './server.js';
+import { startServer, type OpencodeServer, type ServerOptions } from './server.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
 
 /** The agent a member's session runs as. opencode has others of its own, which its subagents and a person can use. */
@@ -308,6 +308,64 @@ function follow(
   };
 }
 
+/** Takes the member for this process: what a supervisor that ended badly left is ended, and the state file names this one. */
+async function claim(launch: MemberLaunch, ports: SupervisorPorts, { path, name, say, write }: { path: string; name: string; say: (line: string) => void; write: () => void }): Promise<void> {
+  // Two processes for one member would end each other's server and write over each other's state.
+  const release = lockMember(path, name);
+  try {
+    const left = await opencodeProgram(ports).endLeftover(launch.run, launch.member, launch.env);
+    if (left.running) throw new RefusedError(`${launch.member.name} is not started: ${left.kept}. If that process is not rein's, delete ${path}.`);
+    if (left.kept) say(`rein: ${left.kept}`);
+    write();
+  } finally {
+    release();
+  }
+}
+
+/** Ends the screen of a member whose server ended, says why, and gives the exit code. */
+async function stopAfterServer(ended: { screen?: ChildProcess; screenExit?: Promise<End>; isolated: boolean; output: () => string | undefined; name: string; say: (line: string) => void }): Promise<number> {
+  const { screen, screenExit, say } = ended;
+  if (screen && screenExit) await stopProcess(screen, screenExit, ended.isolated);
+  // The screen is gone in the middle of a frame: back to the pane's own screen and cursor, to read why.
+  if (screen && process.stdout.isTTY) process.stdout.write('\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1006l\x1b[0m\n');
+  const said = ended.output();
+  const rest = said ? `\n${said}` : '';
+  say(`rein: opencode's server ended, so ${ended.name} stops.${rest}`);
+  return 1;
+}
+
+/** The settings and the program of a member, refused before anything starts. */
+function prepared(member: RunMember, guarded: GuardedSettings, system: string): { config: string; bin: string } {
+  const config = memberConfig(guarded, guarded.note === undefined ? system : `${system}\n\n${guarded.note}`, member.model!);
+  // Linux takes no longer variable: spawning would fail with a bare E2BIG.
+  if (Buffer.byteLength(config) > MAX_CONFIG_BYTES) throw new RefusedError(`${member.name} is not started: its system text is too long for opencode (${Buffer.byteLength(config)} of ${MAX_CONFIG_BYTES} bytes). Shorten the persona or the project's instructions.`);
+  const bin = findOpencode(guarded.env);
+  checkVersion(bin, guarded.env);
+  return { config, bin };
+}
+
+/** How the server is started inside the member's isolation, where it has one. */
+function confined(isolation: GuardedSettings['isolation'], cwd: string): Pick<ServerOptions, 'reach' | 'wrap'> {
+  if (!isolation) return {};
+  return {
+    ...(isolation.server ? { reach: isolation.server } : {}),
+    wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd, detached: true }),
+  };
+}
+
+/** A server as the state file names it, so a later start can end one that was left. */
+function namedServer({ pid, port }: OpencodeServer, processes: ProcessPorts): NonNullable<AgentState['server']> {
+  const start = processes.startOf(pid);
+  return { pid, ...(start === undefined ? {} : { start }), port };
+}
+
+/** Says what could not be ended of a server, and what was not brought over: what it committed last, after a turn that never ended too. */
+function sayWhatIsLeft(started: boolean, left: string | undefined, guards: MemberGuards, say: (line: string) => void): void {
+  if (left) say(`rein: ${left}`);
+  const unsynced = started ? guards.sync?.({ out: true, closed: !left }) : undefined;
+  if (unsynced !== undefined) say(`rein: ${unsynced}`);
+}
+
 async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<number> {
   const { run, member, cwd, env, guards, prompt } = launch;
   // Both or nothing: with no prompt opencode would run with its own, and with no guards with the user's accounts.
@@ -319,11 +377,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
 
   const guarded = guards.prepare();
-  const config = memberConfig(guarded, guarded.note === undefined ? prompt.system : `${prompt.system}\n\n${guarded.note}`, member.model!);
-  // Linux takes no longer variable: spawning would fail with a bare E2BIG.
-  if (Buffer.byteLength(config) > MAX_CONFIG_BYTES) throw new RefusedError(`${member.name} is not started: its system text is too long for opencode (${Buffer.byteLength(config)} of ${MAX_CONFIG_BYTES} bytes). Shorten the persona or the project's instructions.`);
-  const bin = findOpencode(guarded.env);
-  checkVersion(bin, guarded.env);
+  const { config, bin } = prepared(member, guarded, prompt.system);
 
   const path = statePathOf(run.run, settings.name, env);
   const supervisor: AgentProcess = ownProcess(processes);
@@ -339,16 +393,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     stopping = true;
     signalled();
   };
-  // Two processes for one member would end each other's server and write over each other's state.
-  const release = lockMember(path, settings.name);
-  try {
-    const left = await opencodeProgram(ports).endLeftover(run, member, env);
-    if (left.running) throw new RefusedError(`${member.name} is not started: ${left.kept}. If that process is not rein's, delete ${path}.`);
-    if (left.kept) say(`rein: ${left.kept}`);
-    write();
-  } finally {
-    release();
-  }
+  await claim(launch, ports, { path, name: settings.name, say, write });
   for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(name, onSignal);
 
   let server: OpencodeServer | undefined;
@@ -358,15 +403,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   let delivery: ReturnType<typeof startDelivery> | undefined;
   const { isolation } = guarded;
   let stopKeeping: (() => void) | undefined;
-  const serverEnded = async (): Promise<number> => {
-    if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);
-    // The screen is gone in the middle of a frame: back to the pane's own screen and cursor, to read why.
-    if (screen && process.stdout.isTTY) process.stdout.write('\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1006l\x1b[0m\n');
-    const said = server?.output();
-    const rest = said ? `\n${said}` : '';
-    say(`rein: opencode's server ended, so ${settings.name} stops.${rest}`);
-    return 1;
-  };
+  const serverEnded = (): Promise<number> => stopAfterServer({ screen, screenExit, isolated: isolation !== undefined, output: () => server?.output(), name: settings.name, say });
   try {
     stopKeeping = isolation?.keep();
     server = await startServer({
@@ -376,11 +413,9 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
       lockDir: join(reinStateDir(env), 'opencode'),
       startMs: ports.startMs,
       processes,
-      ...(isolation?.server ? { reach: isolation.server } : {}),
-      ...(isolation ? { wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd, detached: true }) } : {}),
+      ...confined(isolation, cwd),
     });
-    const start = processes.startOf(server.pid);
-    named = { pid: server.pid, ...(start === undefined ? {} : { start }), port: server.port };
+    named = namedServer(server, processes);
     // Written at once: from here on a killed supervisor leaves a server that the file must name.
     write();
     await guards.ready(server.api);
@@ -419,10 +454,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);
     const left = await server?.stop();
     stopKeeping?.();
-    if (left) say(`rein: ${left}`);
-    // What it committed last: with a turn that never ended, and after the pane was closed.
-    const unsynced = server ? guards.sync?.({ out: true, closed: !left }) : undefined;
-    if (unsynced !== undefined) say(`rein: ${unsynced}`);
+    sayWhatIsLeft(server !== undefined, left, guards, say);
     // With its server ended there is nothing left to say: with no file the member reads as its session does.
     if (readAgentState(run.run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);
     for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.off(name, onSignal);

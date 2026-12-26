@@ -431,6 +431,18 @@ function refuseStart(start: StartArgs): void {
   if (start.project && start.user) throw new UsageError('Use either --project or --user, not both.');
 }
 
+/** `rein team add`. */
+function parseAdd(rest: string[]): TeamArgs {
+  const usage = 'rein team add <persona|member> [--new] [--name <member>] [--profile <name>] [--autocompact <window>] [--program opencode --model <provider/model> [--effort <variant>]] [--run <run>] [--print-cmd]';
+  const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact', '--profile', '--program', '--model', '--effort']);
+  if (!positionals[0]) throw new UsageError(`Which persona? Usage: ${usage}`);
+  const window = values.get('--autocompact');
+  const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact');
+  const profile = values.get('--profile');
+  const program = readProgram(values, usage);
+  return { kind: 'add', target: positionals[0], name, run, autocompact, ...(profile !== undefined ? { profile } : {}), ...(program ? { program } : {}), fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
+}
+
 /** Parses the arguments after `rein team`. */
 export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, lang?: string): TeamArgs {
   const [first, ...rest] = argv;
@@ -445,16 +457,8 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     case 'list':
       readSimple(rest, 0, 'rein team list');
       return { kind: 'list' };
-    case 'add': {
-      const usage = 'rein team add <persona|member> [--new] [--name <member>] [--profile <name>] [--autocompact <window>] [--program opencode --model <provider/model> [--effort <variant>]] [--run <run>] [--print-cmd]';
-      const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact', '--profile', '--program', '--model', '--effort']);
-      if (!positionals[0]) throw new UsageError(`Which persona? Usage: ${usage}`);
-      const window = values.get('--autocompact');
-      const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact');
-      const profile = values.get('--profile');
-      const program = readProgram(values, usage);
-      return { kind: 'add', target: positionals[0], name, run, autocompact, ...(profile !== undefined ? { profile } : {}), ...(program ? { program } : {}), fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
-    }
+    case 'add':
+      return parseAdd(rest);
     case 'attach': {
       const usage = 'rein team attach <member> [--run <run>]';
       const { positionals, run } = readSimple(rest, 1, usage);

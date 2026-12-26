@@ -143,6 +143,22 @@ interface RecordContext {
   profile?: AddProfile;
 }
 
+/** The member `recordAdd` pushes into the run for a persona. */
+function recordNew(run: TeamRun, persona: string, opts: AddOptions, now: Date, { tuningOf, ports, workspaceOf, profile }: Required<RecordContext>): RunMember {
+  // Where the profile sends its key is recorded with the member that first uses it. (Another process that recorded an address for
+  // the same profile between the check and this lock is overwritten: a rare race, and the next start compares with this one.)
+  if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
+  const own = opts.program !== undefined && opts.ownRepository === true;
+  const repoOf = (cwd: string) => repoRootOf(cwd, ports);
+  // A repository of its own takes the place of a worktree, whatever its persona works in.
+  const added = newMember(run, persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf: own ? ALL_WORKTREES : workspaceOf, repoOf, gateway: profile.gateway });
+  if (opts.program) onOpencode(added, opts.program, own);
+  // Worktrees may have been switched off since it was asked for: it would be recorded with no folder to start in.
+  if (own && !added.worktree) throw new RefusedError(textsFor(run.options.lang).worktreesOff(persona, run.run));
+  run.members.push(added);
+  return added;
+}
+
 /**
  * Resolves `rein team add` against `run` and records the result in it: a new member pushed, or a
  * removed one active again. Bringing back ignores the allowed personas (it joined legitimately)
@@ -157,23 +173,10 @@ export function recordAdd(
   { tuningOf = NO_TUNING, ports = realPorts(), workspaceOf = ALL_WORKTREES, profile = {} }: RecordContext = {},
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
-  const repoOf = (cwd: string) => repoRootOf(cwd, ports);
   if (resolved.kind === 'revive' && opts.profile !== undefined) {
     throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
   }
-  if (resolved.kind === 'new') {
-    // Where the profile sends its key is recorded with the member that first uses it. (Another process that recorded an address for
-    // the same profile between the check and this lock is overwritten: a rare race, and the next start compares with this one.)
-    if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
-    const own = opts.program !== undefined && opts.ownRepository === true;
-    // A repository of its own takes the place of a worktree, whatever its persona works in.
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf: own ? ALL_WORKTREES : workspaceOf, repoOf, gateway: profile.gateway });
-    if (opts.program) onOpencode(added, opts.program, own);
-    // Worktrees may have been switched off since it was asked for: it would be recorded with no folder to start in.
-    if (own && !added.worktree) throw new RefusedError(textsFor(run.options.lang).worktreesOff(resolved.persona, run.run));
-    run.members.push(added);
-    return { member: added, revived: false };
-  }
+  if (resolved.kind === 'new') return { member: recordNew(run, resolved.persona, opts, now, { tuningOf, ports, workspaceOf, profile }), revived: false };
   const member = resolved.member;
   refuseProgram(member);
   if (!personas.has(member.persona)) {

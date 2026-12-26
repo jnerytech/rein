@@ -371,6 +371,13 @@ async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {
   if (copies.some((copy) => copy.failed)) process.exitCode = 1;
 }
 
+async function callsCommand(args: ArgsOf<'calls'>): Promise<void> {
+  const run = await pickRun(args.run, 'rein team calls');
+  const ports = realPorts();
+  if (args.limit === undefined) for (const line of modelCallsLines(run, ports)) printOut(line);
+  else setModelCalls(run, args.limit, ports);
+}
+
 /** Entry point for `rein team ...`. */
 export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: string): Promise<void> {
   const args = parseTeamArgs(argv, process.env, lang);
@@ -420,13 +427,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       else setQuota(run, args.change, realPorts());
       return;
     }
-    case 'calls': {
-      const run = await pickRun(args.run, 'rein team calls');
-      const ports = realPorts();
-      if (args.limit === undefined) for (const line of modelCallsLines(run, ports)) printOut(line);
-      else setModelCalls(run, args.limit, ports);
+    case 'calls':
+      await callsCommand(args);
       return;
-    }
     case 'set': {
       const run = await pickRun(args.run, 'rein team set');
       setTeam(run, args, catalog);

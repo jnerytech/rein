@@ -172,6 +172,16 @@ function placeOf(entry: JailEntry): string {
   }
 }
 
+/** Where Node finds the package `name` from the folder `from`: the path it is found at, and the folder that is. */
+function installed(from: string, name: string): { at: string; target: string } | undefined {
+  for (let dir = from; ; dir = dirname(dir)) {
+    const at = join(dir, 'node_modules', name);
+    const target = real(at);
+    if (target !== undefined) return { at, target };
+    if (dir === dirname(dir)) return undefined;
+  }
+}
+
 /**
  * What a member runs rein with: its own files, and the packages it needs, found from each as Node finds them, so that
  * no other package of a `node_modules` they share is shown. Where a package manager links to them, so do `links`.
@@ -182,18 +192,13 @@ export function reinFiles(root = fileURLToPath(new URL('../../../', import.meta.
   const needed = (from: string): void => {
     const { dependencies = {} } = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };
     for (const name of Object.keys(dependencies)) {
-      for (let dir = from; ; dir = dirname(dir)) {
-        const at = join(dir, 'node_modules', name);
-        const target = real(at);
-        if (target !== undefined) {
-          if (target !== at) links.set(at, target);
-          if (!found.has(target)) {
-            found.add(target);
-            needed(target);
-          }
-          break;
-        }
-        if (dir === dirname(dir)) break;
+      const place = installed(from, name);
+      if (!place) continue;
+      const { at, target } = place;
+      if (target !== at) links.set(at, target);
+      if (!found.has(target)) {
+        found.add(target);
+        needed(target);
       }
     }
   };
@@ -203,9 +208,8 @@ export function reinFiles(root = fileURLToPath(new URL('../../../', import.meta.
   return { folders: [...own, ...found], links: [...links].map(([at, target]) => ({ at, target })) };
 }
 
-/** The list of what the member sees, how it starts, and what it checks before it does. */
-export function memberView(options: ViewOptions): View {
-  const user = userHome(options.seen);
+/** The system's own folders, read only, with an empty temporary folder, devices and processes of the view's own. */
+function systemEntries(): JailEntry[] {
   const entries: JailEntry[] = [];
   for (const path of SYSTEM) {
     const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -219,6 +223,13 @@ export function memberView(options: ViewOptions): View {
   for (const [name, to] of [['ptmx', 'pts/ptmx'], ['fd', '/proc/self/fd'], ['stdin', '/proc/self/fd/0'], ['stdout', '/proc/self/fd/1'], ['stderr', '/proc/self/fd/2']] as const) {
     entries.push({ kind: 'link', dst: `/dev/${name}`, target: to });
   }
+  return entries;
+}
+
+/** The list of what the member sees, how it starts, and what it checks before it does. */
+export function memberView(options: ViewOptions): View {
+  const user = userHome(options.seen);
+  const entries = systemEntries();
   // In WSL it leads into /mnt, which is not there.
   const resolv = real('/etc/resolv.conf');
   if (resolv !== undefined && !within(resolv, '/etc') && !within(resolv, '/usr')) entries.push({ kind: 'copy', src: resolv, dst: resolv });

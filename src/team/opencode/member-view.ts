@@ -160,8 +160,29 @@ function mountPoints(shown: readonly Shown[], teams: string, mirror: string, own
   }
 }
 
+/** Adds to `shown` what a member sees of its run and its folder, and says what keeps that current while it runs. */
+function showMember(request: IsolationRequest, member: NonNullable<IsolationRequest['member']>, own: string, shown: Shown[]): () => () => void {
+  const { seen, state, lang } = request;
+  const { run } = member;
+  const folder = memberFolder(run, member.member, seen, lang);
+  removeProjectLogins({ folder: folder.root, repository: run.cwd, branch: folder.branch, lang });
+  const view = runView(run, member.member.name, request, own);
+  let keep = view.keep;
+  shown.push({ path: folder.root, write: true }, { path: join(folder.root, '.git') }, ...view.shown);
+  if (member.member.worktree!.own) shown.push(...repositoryShown({ state, run: run.run, member: member.member.name, path: folder.root }, lang));
+  const { channel } = request;
+  if (channel) {
+    shown.push({ path: channel.folder, dst: CHANNEL_INSIDE });
+    keep = () => {
+      const stops = [view.keep(), channel.serve()];
+      return () => stops.forEach((stop) => stop());
+    };
+  }
+  return keep;
+}
+
 export function isolate(request: IsolationRequest): Isolation {
-  const { env, seen, state, member, network, lang } = request;
+  const { env, seen, state, member, network } = request;
   const own = join(state, 'isolation', ...(member ? [member.run.run, member.member.name] : ['login']));
   const at = (...parts: string[]): string => join(state, ...parts);
   for (const folder of [join(own, 'root'), at('home')]) mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -187,24 +208,7 @@ export function isolate(request: IsolationRequest): Isolation {
 
   // The calls to the server are the screen's too; the way out is added for the server alone.
   if (network) shown.push({ path: network.folders.calls, dst: `${NETWORK_INSIDE}/calls`, write: true });
-  let keep = (): (() => void) => () => {};
-  if (member) {
-    const { run } = member;
-    const folder = memberFolder(run, member.member, seen, lang);
-    removeProjectLogins({ folder: folder.root, repository: run.cwd, branch: folder.branch, lang });
-    const view = runView(run, member.member.name, request, own);
-    keep = view.keep;
-    shown.push({ path: folder.root, write: true }, { path: join(folder.root, '.git') }, ...view.shown);
-    if (member.member.worktree!.own) shown.push(...repositoryShown({ state, run: run.run, member: member.member.name, path: folder.root }, lang));
-    const { channel } = request;
-    if (channel) {
-      shown.push({ path: channel.folder, dst: CHANNEL_INSIDE });
-      keep = () => {
-        const stops = [view.keep(), channel.serve()];
-        return () => stops.forEach((stop) => stop());
-      };
-    }
-  }
+  const keep = member ? showMember(request, member, own, shown) : (): (() => void) => () => {};
   const named = reached(reached(shown, reinStateDir(seen)), request.settings);
   // What is inside a folder that is itself shown needs no point of its own.
   if (member) mountPoints(named, stateDir(seen), join(own, 'teams'), request.channel ? undefined : runDir(member.run.run, seen));

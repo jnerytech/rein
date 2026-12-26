@@ -267,6 +267,16 @@ function restore(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, limits: Limits
   return copy(spec, git, skip);
 }
 
+/** `restore` for a folder this call makes: when it fails, the repository may hold work, so only that folder goes. */
+function restoreFolder(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, limits: Limits, skipIgnored: boolean): ReturnType<typeof restore> {
+  try {
+    return restore(spec, git, env, limits, skipIgnored);
+  } catch (err) {
+    rmSync(spec.path, { recursive: true, force: true });
+    throw err;
+  }
+}
+
 /**
  * Makes the member's folder, its repository and its branch off the base, or, with `existingBranch`, makes them again from
  * what is left. Nothing of this call is left when a step fails. Throws when the folder or a new branch exists, and for a
@@ -288,13 +298,7 @@ export function createOwn(
   if (existsSync(spec.path)) throw new RefusedError(t.folderTaken(plain(spec.path)));
   if (existsSync(repositoryOf(spec))) {
     if (!existingBranch) throw new RefusedError(t.folderTaken(plain(repositoryOf(spec))));
-    try {
-      return restore(spec, git, env, limits, skipIgnored);
-    } catch (err) {
-      // The repository may hold work: only the folder this call made goes.
-      rmSync(spec.path, { recursive: true, force: true });
-      throw err;
-    }
+    return restoreFolder(spec, git, env, limits, skipIgnored);
   }
   const from = `refs/heads/${existingBranch ? spec.branch : spec.base}`;
   const base = tipOf(git, spec.repo, from);
