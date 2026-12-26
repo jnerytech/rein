@@ -214,7 +214,7 @@ export const profilesEn = {
     asNeedsOne: '--as gives one name, and the file has several profiles: pick one with --name.',
     needsAs: (name: string, dest: string): string => {
       const what = name ? `Profile ${name}` : 'The unnamed keys and a settings.json';
-      return `${what} need a name of the new profile: use --as <name> (${dest} is not one rein accepts).`;
+      return `${what} ${name ? 'needs' : 'need'} a name of the new profile: use --as <name> (${dest} is not one rein accepts).`;
     },
     ignored: (name: string): string => `Not copied: ${name}.`,
     broken: (name: string, keys: string[]): string => `Profile ${name} is not copied: ${keys.join(', ')} missing or not accepted.`,
@@ -327,7 +327,7 @@ export const profilesPt: typeof profilesEn = {
         ? `O perfil ${name} não pode começar com ${flag}: o tradutor local do rein para quando o rein termina, então a sessão em segundo plano ficaria sem gateway. Comece sem ${flag}; só um perfil no modo helper, com um gateway da API da Anthropic, funciona em segundo plano.`
         : `O perfil ${name} não pode começar com ${flag}: no modo token a chave está só no ambiente, que uma sessão em segundo plano não recebe, ou guarda e passa para outras sessões. Comece sem ${flag}, ou use REIN_KEY_MODE=helper (o padrão), que funciona em segundo plano.`,
     keySet: (file, token) => `chave: definida, lida de ${file}${token ? ' (posta no ambiente do claude como ANTHROPIC_AUTH_TOKEN)' : ''}`,
-    willAsk: (file, origin) => `O rein vai perguntar, ao começar, se ${file} pode mandar o código deste projeto para ${origin} (e para quando não há terminal).`,
+    willAsk: (file, origin) => `O rein vai perguntar, ao começar, se ${file} pode mandar o código deste projeto para ${origin} (sem terminal para perguntar, ele não inicia).`,
     terminalIgnored: (names) => `${names.join(', ')} neste terminal não é fonte de perfil e é ignorado: os perfis vêm dos arquivos (.env.local, .env e o seu arquivo de usuário).`,
     flagsTogether: '--profile e --no-env não podem ser usados juntos.',
     unknown: (name, known) => `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}.`,
@@ -347,7 +347,7 @@ export const profilesPt: typeof profilesEn = {
     },
     syntax: (lines) => {
       const listed = lines.map((line) => `  ${line}`).join('\n');
-      return `Um arquivo de perfil tem uma linha quebrada, então a sessão para:\n${listed}`;
+      return `Um arquivo de perfil tem uma linha inválida, então a sessão não começa:\n${listed}`;
     },
     ownGateway: (name, yours, theirs) =>
       `As suas configurações mandam as sessões para ${yours}, e o perfil ${name} vai para ${theirs}. O rein não escolhe entre dois gateways: tire um deles, ou comece com --no-env.`,
@@ -451,15 +451,15 @@ export const profilesPt: typeof profilesEn = {
     equivalent: (command) => `O mesmo sem as perguntas (a chave é sempre perguntada, num terminal): ${command}`,
     qTest: 'Testar os modelos agora?',
     exists: (name) => `O perfil ${name} já existe: use rein profile edit ${name}.`,
-    noTerminalAdd: 'rein profile add faz as perguntas num terminal, e este não é um, então nada foi escrito. Use rein profile import <arquivo>, ou edite você mesmo o arquivo de perfis.',
-    noTerminalKey: 'rein profile key pede a chave num campo oculto, num terminal, e este não é um. Nada foi escrito.',
-    noTerminalRemove: 'rein profile remove pergunta antes de remover, num terminal, e este não é um. Nada foi removido.',
-    noTerminalImport: 'rein profile import pergunta antes de copiar uma chave para o seu arquivo de usuário, num terminal, e este não é um. Nada foi copiado.',
+    noTerminalAdd: 'rein profile add faz perguntas e só funciona num terminal. Nada foi escrito. Use rein profile import <arquivo>, ou edite você mesmo o arquivo de perfis.',
+    noTerminalKey: 'rein profile key pede a chave num campo oculto e só funciona num terminal. Nada foi escrito.',
+    noTerminalRemove: 'rein profile remove pergunta antes de remover e só funciona num terminal. Nada foi removido.',
+    noTerminalImport: 'rein profile import pergunta antes de copiar uma chave para o seu arquivo de usuário e só funciona num terminal. Nada foi copiado.',
     defaultNeedsModel: (family) => `O modelo padrão é ${family}, e essa família não tem nome de modelo.`,
     edited: (name, file) => `Perfil ${name} alterado em ${file}.`,
     willAsk: 'O endereço mudou, então o rein pergunta de novo antes da próxima sessão deste projeto mandar código para lá.',
-    nothingToChange: 'Nada a alterar: diga o que mudar com --url, --opus, --sonnet, --haiku, --fable, --default, --tool-search ou --key-mode, ou rode num terminal para ser perguntado.',
-    noTerminalUrl: 'Um endereço novo decide para onde a chave vai, então o rein pergunta antes de mudar, num terminal, e este não é um. Nada foi alterado.',
+    nothingToChange: 'Nada a alterar: diga o que mudar com --url, --opus, --sonnet, --haiku, --fable, --default, --tool-search ou --key-mode, ou rode num terminal, e o rein pergunta.',
+    noTerminalUrl: 'Um endereço novo decide para onde a chave vai, então o rein pergunta antes de mudar, e isso só funciona num terminal. Nada foi alterado.',
     qNewAddress: (name, newOrigin, oldOrigin) => `A chave de ${name} vai para ${newOrigin} (ia para ${oldOrigin || 'nenhum endereço'}), com o código de todo projeto que a usa. Mudar o endereço?`,
     nothingChanged: 'Nada foi alterado.',
     envByHand: 'O perfil sem nome (REIN_GATEWAY_URL e afins) não é mudado por estes comandos: edite o arquivo à mão, ou copie-o com rein profile import <arquivo> --as <nome>.',
@@ -511,7 +511,7 @@ export const profilesPt: typeof profilesEn = {
     asNeedsOne: '--as dá um nome, e o arquivo tem vários perfis: escolha um com --name.',
     needsAs: (name, dest) => {
       const what = name ? `O perfil ${name}` : 'As chaves sem nome e um settings.json';
-      return `${what} precisam de um nome para o perfil novo: use --as <nome> (${dest} não é um que o rein aceita).`;
+      return `${what} ${name ? 'precisa' : 'precisam'} de um nome para o perfil novo: use --as <nome> (${dest} não é um que o rein aceita).`;
     },
     ignored: (name) => `Não copiado: ${name}.`,
     broken: (name, keys) => `O perfil ${name} não foi copiado: ${keys.join(', ')} faltando ou não aceito.`,
@@ -520,7 +520,7 @@ export const profilesPt: typeof profilesEn = {
     qImport: (origins) => `Estes perfis valem em todos os seus projetos e mandam o código deles para ${origins.join(', ')}. Copiá-los para o seu arquivo de usuário?`,
     notImported: 'Nada foi copiado.',
     qOverwrite: (name, oldOrigin, newOrigin, changed) =>
-      `Sobrescrever ${name}? Ele vai para ${oldOrigin} agora, e a cópia vai para ${newOrigin}.${changed ? ' A chave e o código de todos os seus projetos vão para o endereço novo.' : ''}`,
+      `Substituir ${name}? Hoje ele aponta para ${oldOrigin}; a cópia aponta para ${newOrigin}.${changed ? ' A chave e o código de todos os seus projetos vão para o endereço novo.' : ''}`,
     skipped: (name) => `Perfil ${name} ficou como estava.`,
     imported: (name, file) => `Perfil ${name} copiado para ${file}.`,
     deleteWarning: 'Apagar não tira o arquivo do disco nem do histórico do git: uma chave que já foi commitada ou compartilhada tem de ser trocada no gateway.',
@@ -591,7 +591,7 @@ export const profilesPt: typeof profilesEn = {
       'unknown-name': (n) => `${n.file}, linha ${n.line}: ${n.name} não é um nome que o rein lê. Ignorado.`,
       'bad-profile-name': (n) => `${n.file}, linha ${n.line}: ${n.name} não dá um nome de perfil (letras minúsculas, dígitos e hífens; nada de env, default, gateway, model, tool, config ou profile). Ignorado.`,
       'config-dir-ignored': (n) => `${n.file}, linha ${n.line}: ${n.name} vale só no seu arquivo de usuário. Ignorado.`,
-      shadowed: (n) => `${n.file}, linha ${n.line}: ${n.name} é ignorado: o perfil ${n.profile} vem inteiro de um arquivo mais tardio.`,
+      shadowed: (n) => `${n.file}, linha ${n.line}: ${n.name} é ignorado: o perfil ${n.profile} vem inteiro de um arquivo lido depois deste.`,
       'bad-url': (n) => `${n.file}, linha ${n.line}: ${n.name} não é um endereço que o rein aceita (https, ou http só para localhost, 127.0.0.1 e ::1; sem usuário, senha, query ou fragmento).`,
       'bad-key': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ser ASCII imprimível sem espaço, até 4096 caracteres.`,
       'bad-model': (n) => `${n.file}, linha ${n.line}: ${n.name} deve ter de 1 a 128 de letras, dígitos e . _ : / @ -.`,

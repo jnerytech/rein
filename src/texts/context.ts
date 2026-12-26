@@ -127,8 +127,8 @@ export const contextPt: typeof contextEn = {
       const over = limit === undefined ? '' : ` (mais de ${limit}: pense em enxugar)`;
       return `${lines} linha${lines === 1 ? '' : 's'} depois da sessão${over}.`;
     },
-    refusedLine: (n: number, chars: string): string => `a linha ${n} tem um caractere que você não vê (${chars}). O texto anterior foi restaurado.`,
-    warnedLine: (n: number, chars: string): string => `a linha ${n} já tinha um caractere que você não vê (${chars}) antes da sessão; ela ficou como estava.`,
+    refusedLine: (n: number, chars: string): string => `a linha ${n} tem um caractere invisível (${chars}). O texto anterior foi restaurado.`,
+    warnedLine: (n: number, chars: string): string => `a linha ${n} já tinha um caractere invisível (${chars}) antes da sessão; ela ficou como estava.`,
     flagWord: (n: number, token: string): string => `linha ${n}: esta linha manda um agente fazer algo ("${token}").`,
     flagOther: (n: number, token: string): string => `linha ${n}: olhe "${token}" nesta linha.`,
     unusable: (path: string, why: string): string => `${path} não pode ser lido como contexto (${why}). O texto anterior foi restaurado.`,
@@ -151,7 +151,7 @@ export const contextPt: typeof contextEn = {
     gitUnlisted: 'O rein não conseguiu listar o que mais a sessão mudou neste repositório, porque o git status falhou: confira você mesmo.',
     changedMark: ' (mudou)',
     personaFields: (fields: string): string => `o rein lê esta persona assim: ${fields}.`,
-    workspaceToMain: 'O workspace mudou de worktree para main: esta persona agora trabalha no seu próprio checkout, não num worktree só dela.',
+    workspaceToMain: 'O workspace mudou de worktree para main: esta persona agora trabalha no seu próprio checkout, não numa worktree só dela.',
     personaInvalid: (problem: string): string => `Erro: ${problem}. O rein não usa este campo. Desfazer é o padrão.`,
     askBeforeTitle: 'Esta persona pergunta antes de:',
     askBeforeNote: 'Ela faz tudo o mais sem perguntar: o que não está nesta lista.',
@@ -172,7 +172,7 @@ export const contextPt: typeof contextEn = {
     git: 'O git deve acompanhar o .rein/, para a equipe compartilhar o contexto e os ADRs? Até você dizer sim, o rein os guarda só nesta máquina.',
     gitDone: 'rein: o git acompanha o .rein/ a partir de agora.',
     gitRefused: (why: string): string => `rein: o .rein/ ficou como estava: ${why}`,
-    declined: 'rein: agora não. Uma equipe começa aqui sem perguntar. Para voltar atrás: rein context decline --undo',
+    declined: 'rein: agora não. Daqui em diante, as equipes iniciam nesta pasta sem esta pergunta. Para voltar atrás: rein context decline --undo',
     nothingKept: 'rein: nada foi mantido, então o rein não pergunta de novo aqui. Para voltar atrás: rein context decline --undo',
     otherFolder: (run: string, cwd: string): string => `A equipe ${run} é de ${cwd}: rode rein team resume --context lá. Nada mudou.`,
     needsTerminal: 'rein team resume --context precisa de um terminal seu, fora de qualquer sessão do Claude Code, para perguntar o que manter.',
@@ -188,7 +188,7 @@ export const contextPt: typeof contextEn = {
   promptCopy: {
     note: 'rein: a cópia é uma tradução que um modelo fez para você ler o texto em inglês. Ela não prova o que é enviado: o arquivo em inglês é o que um modelo lê.',
     stamped: (path: string): string => `rein: cópia salva em ${path}.`,
-    refused: (path: string, chars: string): string => `rein: a cópia em ${path} tem um caractere que você não vê (${chars}), então o rein a apagou.`,
+    refused: (path: string, chars: string): string => `rein: a cópia em ${path} tem um caractere invisível (${chars}), então o rein a apagou.`,
     dropped: (path: string): string => `rein: você desfez o arquivo em inglês, então o rein apagou a cópia dele em ${path}.`,
     pending: (path: string): string => `rein: a revisão do arquivo em inglês ainda está pendente, então o rein não guardou a cópia em ${path}. Rode rein context review e peça a cópia de novo.`,
     unusable: (path: string): string => `rein: o que está em ${path} não é um arquivo comum, então o rein não o usou como cópia e o removeu, se pôde.`,
