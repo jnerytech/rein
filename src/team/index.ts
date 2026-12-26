@@ -145,7 +145,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   if (args.team && args.name) name = args.name;
   def = withOverrides(def, args);
   // A team that would not start stops here, before anything is saved or installed; startTeam prints the warnings.
-  validateTeam(def, new Set(catalog.keys()));
+  validateTeam(def, new Set(catalog.keys()), textsFor(def.lang ?? DEFAULT_LANG).problems);
   if (args.save) {
     const where = sourceAsked(args);
     const path = saveTeam(args.save, def, where);
