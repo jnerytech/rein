@@ -143,11 +143,16 @@ The lead runs in your terminal itself, not in tmux, in these cases:
   as `aws` can run with the login of whoever started that server.
 - **Your own tmux configuration** stays as it is. For the same behaviour, add `set -g mouse on` and
   `set -s extended-keys on` (the second lets `Shift+Enter` make a new line).
+- **A hint about `focus-events`.** Claude Code may say that tmux's `focus-events` is off: `set -g focus-events on` in
+  `~/.tmux.conf` ends it. rein sets nothing above once you have that file, so add the two lines there too.
 
 **Who can type in it.** Any program of your user, a member's shell included, can read the lead's screen and type in it,
 and what it types looks like yours. That is weaker than a plain terminal, and tmux cannot change it. Members get a rule
 that refuses tmux commands naming the lead's session: it stops a mistake, not an agent that sets out to get around it.
-A command that closes the tmux server (`tmux kill-server`) names no session: it ends the lead with the members.
+The sessions of a team also have rules that refuse the tmux commands that close it by a slip: `kill-server`,
+`kill-session` with no target or with `-a`, and, for a member, a kill that names a session of the team. They do not see
+the same command inside a script or `bash -c`, after `tmux -f`, or on a pane by its number; a tmux of its own, named
+with `tmux -L <name>`, stays free.
 Where that matters, set `REIN_LEAD_TMUX=off`.
 
 ## Names, several teams and the lock

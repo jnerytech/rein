@@ -2,6 +2,7 @@
  * Where the lead of a team runs, the name of its tmux session, how that session looks, and whether a session
  * of that name is the lead's (ADR 0027, sections 1, 3 and 5).
  */
+import { commandDenies } from '../claude-settings.js';
 import type { MenuTexts, AccountSource } from '../menu-texts.js';
 import { LEAD_NAME } from './definition.js';
 import type { SessionHost, SessionView } from './host.js';
@@ -10,14 +11,23 @@ import { tmuxNameFor } from './registry.js';
 /** The tmux session of a run's lead: from the run alone, so the record does not change with where the lead runs. */
 export const leadSessionId = (run: string): string => tmuxNameFor(run, LEAD_NAME);
 
+/** The same rules for each shell tool of Claude Code: `PowerShell` may be there beside `Bash`, on any system. */
+const inBothShells = (commands: readonly string[]): string[] => [...commands.map((command) => `Bash(${command})`), ...commands.map((command) => `PowerShell(${command})`)];
+
 /**
- * Deny rules that keep a member from the lead's tmux session: they stop a mistake, not an agent that sets out to get
- * around them (a pane number is enough). The name ends at `-lead`, as tmux takes the start of a name for it (ADR 0027,
- * section 5).
+ * Deny rules for the tmux commands that close more than one session, the whole team among them: the server, and a
+ * `kill-session` with no target (it ends the caller's) or with `-a` (every other). Every session of a team has them.
+ * A command in a script or in `bash -c` is not seen, and a private server named with `-L` or `-S` is not refused.
  */
-export function leadPaneSettings(run: string): object {
-  const command = `tmux *${tmuxNameFor(run, 'lead')}*`;
-  return { permissions: { deny: [`Bash(${command})`, `PowerShell(${command})`] } };
+export const tmuxServerDenies = (): string[] => [...commandDenies(['tmux kill-server']), ...inBothShells(['tmux kill-session', 'tmux kill-session -a*', 'tmux kill-session * -a*'])];
+
+/**
+ * The tmux deny rules of a member: those of every session, no kill that names a session of the team, and nothing at all
+ * on the lead's. They stop a mistake, not an agent that sets out to get around them (a pane number is enough). The
+ * lead's name ends at `-lead`, as tmux takes the start of a name for it (ADR 0027, section 5).
+ */
+export function memberTmuxSettings(run: string): object {
+  return { permissions: { deny: [...tmuxServerDenies(), ...inBothShells([`tmux kill-*${tmuxNameFor(run, '')}*`, `tmux *${tmuxNameFor(run, 'lead')}*`])] } };
 }
 
 /** How the lead's session looks. Only fixed text of rein's: a record can hold what tmux would run. */

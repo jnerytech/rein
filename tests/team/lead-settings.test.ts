@@ -10,10 +10,19 @@ describe('leadSettings', () => {
   const COMMANDS = ['git commit', 'git push', 'git merge', 'git rebase', 'git reset', 'git restore', 'git checkout', 'git stash', 'npm publish', 'npm version', 'gh pr merge', 'gh release'];
   const settings = leadSettings() as { hooks?: unknown; permissions: { deny: string[] } };
 
+  const TMUX = ['tmux kill-session', 'tmux kill-session -a*', 'tmux kill-session * -a*'];
+
   // The lead writes plans, handoffs and notes itself: no hook looks at its edits. The persona files are refused to it as to every session (tests/persona-files.test.ts).
   it('denies integration and destructive git commands, with no guard hook, and not git tag, whose rule would refuse listing the tags', () => {
     expect(settings.hooks).toBeUndefined();
-    expect(settings.permissions.deny).toEqual([...COMMANDS.map((cmd) => `Bash(${cmd}:*)`), ...COMMANDS.map((cmd) => `PowerShell(${cmd} *)`)]);
+    expect(settings.permissions.deny).toEqual([
+      ...COMMANDS.map((cmd) => `Bash(${cmd}:*)`),
+      ...COMMANDS.map((cmd) => `PowerShell(${cmd} *)`),
+      'Bash(tmux kill-server:*)',
+      'PowerShell(tmux kill-server *)',
+      ...TMUX.map((cmd) => `Bash(${cmd})`),
+      ...TMUX.map((cmd) => `PowerShell(${cmd})`),
+    ]);
   });
 });
 

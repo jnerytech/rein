@@ -147,7 +147,10 @@ describe('the deny rules', () => {
     const lead = (leadSettings() as Settings).permissions!.deny;
     const guided = (contextNewGuard([], [], [], NODE, GUARD, [], platform).settings as Settings).permissions!.deny;
     for (const rules of [lead, guided]) {
-      for (const bash of rules.filter((r) => r.startsWith('Bash('))) expect(rules).toContain(`PowerShell(${bash.slice('Bash('.length, -':*)'.length)} *)`);
+      for (const bash of rules.filter((r) => r.startsWith('Bash('))) {
+        const command = bash.slice('Bash('.length, -')'.length);
+        expect(rules).toContain(command.endsWith(':*') ? `PowerShell(${command.slice(0, -2)} *)` : `PowerShell(${command})`);
+      }
     }
     expect(lead).toContain('PowerShell(git push *)');
     for (const cmdlet of ['Remove-Item', 'Copy-Item', 'Move-Item', 'Rename-Item', 'New-Item', 'Set-Content', 'Add-Content', 'Clear-Content', 'Out-File', 'Tee-Object']) {

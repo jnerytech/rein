@@ -144,12 +144,17 @@ A líder roda no próprio terminal, e não no tmux, nestes casos:
   então um comando como `aws` pode rodar com o login de quem abriu esse servidor.
 - **A sua configuração do tmux** fica como está. Para o mesmo comportamento, acrescente `set -g mouse on` e
   `set -s extended-keys on` (a segunda faz `Shift+Enter` pular de linha).
+- **O aviso sobre `focus-events`.** O Claude Code pode dizer que o `focus-events` do tmux está desligado:
+  `set -g focus-events on` no `~/.tmux.conf` o encerra. Com esse arquivo, o rein não define nada do que está acima,
+  então ponha as duas linhas nele também.
 
 **Quem pode digitar nela.** Qualquer programa do seu usuário, o shell de um membro inclusive, pode ler a tela da líder
 e digitar nela, e o que ele digita parece seu. É mais fraco que um terminal comum, e o tmux não muda isso. Os membros
 recebem uma regra que recusa comandos do tmux que citam a sessão da líder: ela evita um engano, não um agente disposto
-a contorná-la. Um comando que fecha o servidor do tmux (`tmux kill-server`) não cita sessão nenhuma: ele encerra a líder
-junto com os membros. Onde isso importa, use `REIN_LEAD_TMUX=off`.
+a contorná-la. As sessões de uma equipe também têm regras que recusam os comandos do tmux que a fecham por engano:
+`kill-server`, `kill-session` sem alvo ou com `-a` e, para um membro, um kill que cita uma sessão da equipe. Elas não
+veem o mesmo comando dentro de um script ou de `bash -c`, depois de `tmux -f`, ou num painel pelo número; um tmux
+próprio, nomeado com `tmux -L <nome>`, continua livre. Onde isso importa, use `REIN_LEAD_TMUX=off`.
 
 ## Nomes, várias equipes e a trava
 
