@@ -265,6 +265,20 @@ describe('keeping and undoing', () => {
     expect(readFileSync(join(contextPrevDir(repo, env), '0-repo-developer.md'), 'utf8')).toBe('the only original\n');
   });
 
+  it.each([['at the end of the session', reviewSession], ['in a review left open', undefined]])('puts back the same bytes of a file that is not UTF-8, %s', async (_, atEnd) => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    const other = join(t.path, '..', 'notes.md');
+    const latin1 = Buffer.from('Instru\u00e7\u00f5es: n\u00e3o\n', 'latin1');
+    for (const path of [t.path, other]) writeFileSync(path, latin1);
+    const snapshot = takeSnapshot(repo, [t], env);
+    for (const path of [t.path, other]) writeFileSync(path, 'of the session\n');
+    const { io } = fakeIo([false, false]);
+    if (atEnd) await atEnd(snapshot, io, texts);
+    else await reviewPending(repo, personas, io, texts, env);
+    for (const path of [t.path, other]) expect(readFileSync(path).equals(latin1), path).toBe(true);
+  });
+
   it('leaves a file the session did not change alone, and asks nothing', async () => {
     const { repo, env, target } = sandbox();
     const t = target('developer');
