@@ -182,6 +182,9 @@ Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its convers
   open it: tmux attach -t rein-imgx-review-01-reviewer-01
 ```
 
+Numa equipe em português, as três linhas saem assim: `reviewer-01 (reviewer) voltou à equipe imgx-review-01,
+retomando a conversa dele (removido há 2 h).`, `sessão: …  (ele vai avisar … de que voltou)` e `para abrir: …`.
+
 A primeira mensagem nova do membro é um aviso único: ele foi trazido de volta (com a hora da remoção em
 UTC), a equipe pode ter mudado, os colegas atuais dele estão no prompt de sistema, e ele não deve
 retomar sozinho o trabalho anterior. Ele se apresenta à líder e espera uma tarefa. Um
@@ -387,10 +390,13 @@ ativa para a mais recente, e você marca com Espaço as que quer apagar:
 │  ◻ proj-team-02 · running · 1 d ago (rein team stop proj-team-02 first)
 ```
 
-Cada linha mostra a run, o estado dela (`stopped`, `resumable` ou `running`) e o tempo desde que ela
+Em português, o título é `Execuções a apagar (espaço marca, enter confirma)` e as linhas saem como
+`proj-team-01 · parada · há 9 d (1 membro)`.
+
+Cada linha mostra a run, o estado dela (`parada`, `retomável` ou `rodando`) e o tempo desde que ela
 foi iniciada, retomada ou parada pela última vez; com `--all`, a pasta vem depois da run
-(`other-team-01 · ~/other · stopped · 20 d ago`). Depois o rein lista as runs escolhidas e pergunta
-`Delete these team runs?`, dizendo `Deletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.`
+(`other-team-01 · ~/other · parada · há 20 d`). Depois o rein lista as runs escolhidas e pergunta
+`Apagar estas execuções?`, dizendo `Apaga os registros do rein. Os quadros de tarefas são arquivados; as specs e as conversas do Claude Code ficam.`
 Uma segunda linha diz que as notas da equipe e as cópias de segurança ficam, como trazer de volta um arquivo de uma
 cópia, e que o `rein team resume` deixa de valer para uma run apagada; com `--yes`, o rein a imprime depois de apagar.
 O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, nomeie as runs e adicione
@@ -400,9 +406,9 @@ O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, 
 | --- | --- |
 | `<run>...` | Apaga estas runs, de qualquer pasta. Dê o nome da run (`<folder>-<team>-NN`, como o `rein team list` o mostra) ou o [nome da equipe](#nomear-uma-run-pela-equipe); um caminho ou `..` é recusado. Num terminal, pergunta antes, a menos que você passe `--yes`; fora de um, falha com `sem terminal: acrescente --yes para apagar sem perguntar`. |
 | `--all` | Lista as runs de todas as pastas em vez de só as desta. |
-| `--dry-run` | Imprime uma linha por run e não apaga nada, num terminal ou não: `Would delete proj-team-01 · stopped · 9 d ago` (o estado é `stopped` ou `resumable`), com a pasta depois da run (`· ~/proj ·`) com `--all` ou com runs nomeadas. Uma run em execução aparece como `proj-team-02 is running: skipped`, e uma cujas worktrees têm trabalho não integrado como `proj-team-03 holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`. Nomear uma run em execução é um erro. |
+| `--dry-run` | Imprime uma linha por run e não apaga nada, num terminal ou não: `Apagaria proj-team-01 · parada · há 9 d` (o estado é `parada` ou `retomável`), com a pasta depois da run (`· ~/proj ·`) com `--all` ou com runs nomeadas. Uma run em execução aparece como `proj-team-02 está rodando: pulada`, e uma cujas worktrees têm trabalho não integrado como `proj-team-03 tem trabalho em worktrees: pulada (developer-01); rein team prune --discard o descarta`. Nomear uma run em execução é um erro. |
 | `--yes` | Apaga sem a confirmação. |
-| `--discard` | Apaga o board sem arquivá-lo, e remove as worktrees da run e as branches delas mesmo quando têm trabalho não integrado. Sem ele, uma run com esse trabalho é mantida e o rein nomeia os membros (`rein: <run> kept: its worktrees hold work (<members>); merge it, or run rein team prune --discard <run>`). Uma run com uma worktree num [disco que não está montado](worktrees.md#um-disco-que-não-está-montado) também é mantida, e o `--discard` deixa os arquivos naquele disco. Uma run cujo registro foi escrito por um rein mais novo é mantida, também com `--discard`. |
+| `--discard` | Apaga o board sem arquivá-lo, e remove as worktrees da run e as branches delas mesmo quando têm trabalho não integrado. Sem ele, uma run com esse trabalho é mantida e o rein nomeia os membros (`rein: <run> mantida: as worktrees dela têm trabalho (<members>); integre o trabalho, ou rode rein team prune --discard <run>`). Uma run com uma worktree num [disco que não está montado](worktrees.md#um-disco-que-não-está-montado) também é mantida, e o `--discard` deixa os arquivos naquele disco. Uma run cujo registro foi escrito por um rein mais novo é mantida, também com `--discard`. |
 
 O que ele apaga e o que mantém:
 
@@ -418,7 +424,7 @@ O que ele apaga e o que mantém:
 - **Worktrees.** Antes de apagar o registro, o `prune` faz a [varredura](worktrees.md#onde-os-membros-trabalham-git-worktrees) das
   worktrees da run: as já integradas vão com as branches delas, e uma run que ainda tem trabalho é mantida (o `--discard` a descarta).
 - **Uma pasta de projeto que não é encontrada mantém as suas runs**, já que o disco dela pode estar só ausente:
-  `rein: <run> kept: the project folder <path> is not found, …`. Quando o projeto realmente não existe mais,
+  `rein: <run> mantida: a pasta do projeto, <path>, não foi encontrada, …`. Quando o projeto realmente não existe mais,
   `rein team prune --discard <run>` apaga a run, com o trabalho não integrado. Uma worktree de membro que ainda está lá
   mantém a run, porque nenhum repositório confirma que ela é do rein: apague essa pasta à mão (o rein a cita, ou o membro dela quando a pasta não é uma que o rein escolhe) e rode
   o comando de novo. Quando só a pasta em que a equipe rodava sumiu e o repositório continua lá, o `prune` funciona
@@ -427,10 +433,10 @@ O que ele apaga e o que mantém:
   líder dela está aberta, ou o host de um membro (veja **Hosts de sessão** em [Onde as equipes ficam guardadas](teams.md#onde-as-equipes-ficam-guardadas)) é desconhecido para este rein, mesmo que a run
   tenha sido marcada como parada. Ela fica desabilitada na lista, e nomeá-la falha com `<run> está rodando: antes, rode rein team stop <run>`. Rode antes `rein team stop <run>`; o `prune` nunca para uma sessão viva.
 - **Sessões tmux mortas são fechadas.** Uma run que caiu pode deixar sessões tmux cujo programa
-  terminou. Elas não bloqueiam o `prune`: a lista acrescenta `· 1 dead session`, a confirmação diz
-  `Deletes rein's records, and closes 1 tmux session whose program has exited. Task boards are
-  archived; specs and Claude Code conversations are kept.`, e o rein as fecha junto com os arquivos
-  (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). O `--dry-run` as nomeia
-  (`… · 1 dead session, closing rein-proj-team-01-developer-01`).
+  terminou. Elas não bloqueiam o `prune`: a lista acrescenta `· 1 sessão encerrada`, a confirmação diz
+  `Apaga os registros do rein, e fecha 1 sessão tmux cujo programa saiu. Os quadros de tarefas são
+  arquivados; as specs e as conversas do Claude Code ficam.`, e o rein as fecha junto com os arquivos
+  (`Execução proj-team-01 apagada, fechando rein-proj-team-01-developer-01.`). O `--dry-run` as nomeia
+  (`… · 1 sessão encerrada, fechando rein-proj-team-01-developer-01`).
 - **Uma run ocupada é mantida.** Se outro rein segura a trava da run naquele momento, o rein avisa
-  `rein: <run> is busy (another rein holds its lock); try again` e segue com as outras.
+  `rein: <run> está ocupada (outro rein está com a trava); tente de novo` e segue com as outras.

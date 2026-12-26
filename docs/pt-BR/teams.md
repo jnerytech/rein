@@ -598,7 +598,7 @@ modelo e o effort da equipe, ou senão os da persona deles):
 }
 ```
 
-Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`, é inválido: `Uma equipe não escolhe a líder: quem lidera é sempre o lead. Deixe só lead: { model, effort, autocompact }.` (`rein team list` o mostra como
+Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`, é inválido: `Uma equipe não escolhe a líder: ela é sempre a persona lead. Deixe só lead: { model, effort, autocompact }.` (`rein team list` o mostra como
 `invalid`).
 
 ## Requisitos e limites
