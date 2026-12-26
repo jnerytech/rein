@@ -8,7 +8,7 @@ import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
 import { requireCanStart } from '../../src/team/start-checks.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { stubHome } from '../fakes/machine.js';
 import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';

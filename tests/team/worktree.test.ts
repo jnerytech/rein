@@ -1,7 +1,8 @@
 import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { create, remove, reset, state, type Git, type WorktreeSpec } from '../../src/team/worktree.js';
+import type { Git } from '../../src/git-port.js';
+import { create, remove, reset, state, type WorktreeSpec } from '../../src/team/worktree.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { command, git, sh, worktrees } from '../fakes/repo.js';
 import { POSIX_MODES } from '../fakes/machine.js';

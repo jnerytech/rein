@@ -12,7 +12,8 @@ import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../wor
 import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder, repoPlace, repoPlaceRefusal } from './place-rules.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
-import { create, gitRefusal, inWorktree, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type Git, type WorktreeSpec } from './worktree.js';
+import type { Git } from '../git-port.js';
+import { create, gitRefusal, inWorktree, isListed, listedWorktrees, lockOnDisk, realFolder, remove, type WorktreeSpec } from './worktree.js';
 
 /**
  * Where each team member works (ADR 0005, step 3): the main checkout, or a git worktree of its own

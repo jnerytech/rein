@@ -5,7 +5,8 @@ import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
 import { discardDoubt, keepWorktreesIgnored, ownWorktree, placeState, whyUnavailable, worktreeSpec, type Unavailable } from './workspace.js';
-import { discard, inWorktree, isForgotten, remove, reset, state, type Git, type WorktreeSpec, type WorktreeState } from './worktree.js';
+import type { Git } from '../git-port.js';
+import { discard, inWorktree, isForgotten, remove, reset, state, type WorktreeSpec, type WorktreeState } from './worktree.js';
 
 /**
  * The sweep (ADR 0005, section 4 and step 4): looks at each member's worktree and, without losing

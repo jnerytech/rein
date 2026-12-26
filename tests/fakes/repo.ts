@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { tmpDir } from './tmp.js';
 
 /** Writes `text` in `path`, made with the folders above it. */

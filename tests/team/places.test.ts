@@ -10,7 +10,7 @@ import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } fr
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';

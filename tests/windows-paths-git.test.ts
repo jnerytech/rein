@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkoutRoot, contextRoot, sameFolder } from '../src/locations.js';
 import { memberWorktree, worktreeBase } from '../src/team/workspace.js';
-import type { Git } from '../src/team/worktree.js';
+import type { Git } from '../src/git-port.js';
 import { git, sh } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 

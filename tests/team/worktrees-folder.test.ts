@@ -12,7 +12,7 @@ import { sessionResumeId } from '../../src/team/session-args.js';
 import { setTeam } from '../../src/team/set.js';
 import { confirmDiscard, sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers, runWorktreesDir } from '../../src/team/workspace.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { stubHome } from '../fakes/machine.js';
 import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';

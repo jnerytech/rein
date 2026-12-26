@@ -7,7 +7,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { acceptedConnections } from '../../src/project-answers.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { stubHome } from '../fakes/machine.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';

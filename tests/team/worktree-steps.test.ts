@@ -14,7 +14,7 @@ import { absoluteRulePath } from '../../src/claude-settings.js';
 import { stateDir, withRunLock } from '../../src/team/registry.js';
 import { realPorts } from '../../src/team/ports.js';
 import { worktreesDir } from '../../src/team/workspace.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import type { HostSpec } from '../../src/team/host.js';
 import { stubHome } from '../fakes/machine.js';
 import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';

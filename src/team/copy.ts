@@ -8,15 +8,10 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { RefusedError } from '../errors.js';
 import { SECRET_NAME } from '../fs-util.js';
+import { SWITCHED_OFF } from '../git-port.js';
 import { runGit, type GitResult } from '../locations.js';
 
 export const COPY_REFS = 'refs/rein/paused';
-
-/**
- * What rein switches off in every git it runs here: the programs that git's settings name for it to run. Clean filters
- * stay on by design, as for any `git add`: without them a copy would hold, say, the files git-lfs stores elsewhere.
- */
-const SWITCHED_OFF = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'submodule.recurse=false'];
 
 
 /** What a folder of one repository has in no copy. */
@@ -39,6 +34,10 @@ interface GitOptions {
   index?: string;
 }
 
+/**
+ * git here, with `SWITCHED_OFF`. Clean filters stay on by design, as for any `git add`: without them a copy would hold,
+ * say, the files git-lfs stores elsewhere.
+ */
 function git(folder: string, args: readonly string[], options: GitOptions = {}): GitResult {
   // The warnings are read, so git writes them in English.
   return runGit(folder, [...SWITCHED_OFF, ...args], { env: { ...process.env, LC_ALL: 'C' }, ...options });

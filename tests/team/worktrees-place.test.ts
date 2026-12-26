@@ -15,7 +15,7 @@ import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers } from '../../src/team/workspace.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { userConfigFile } from '../../src/worktrees-choice.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { POSIX_MODES, stubHome, WINDOWS } from '../fakes/machine.js';

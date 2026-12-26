@@ -8,7 +8,8 @@ import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } fr
 import { prune } from '../../src/team/prune.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { describeEntry, sweepRun } from '../../src/team/sweep.js';
-import { inWorktree, realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
+import { inWorktree } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { FILE_LINKS, stubHome } from '../fakes/machine.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';

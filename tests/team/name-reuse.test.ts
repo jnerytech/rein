@@ -6,7 +6,7 @@ import { lookupProject, projectKeyDir } from '../../src/project.js';
 import { copiedRuns, copyFolder, deleteCopies } from '../../src/team/copy.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { createRun } from '../../src/team/launch.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { stubHome } from '../fakes/machine.js';
 import { fakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';

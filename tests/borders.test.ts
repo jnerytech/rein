@@ -51,7 +51,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'project-storage',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'terminal', 'text-lines'],
+  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'terminal', 'text-lines'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
@@ -84,7 +84,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'profile-menu.ts -> team/profiles.ts',
   'project-worktrees.ts -> team/place-rules.ts',
   'project-worktrees.ts -> team/registry.ts',
-  'project-worktrees.ts -> team/worktree.ts',
   'solo-hub.ts -> team/hub.ts',
   'team/context-offer.ts -> context-session.ts',
   'team/index.ts -> context-session.ts',

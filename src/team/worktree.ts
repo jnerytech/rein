@@ -2,7 +2,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isUnder } from '../file-place.js';
 import { copyNewFile } from '../fs-util.js';
-import { runGit, type GitResult, onDiskName } from '../locations.js';
+import { SWITCHED_OFF, type Git } from '../git-port.js';
+import { type GitResult, onDiskName } from '../locations.js';
 
 /**
  * A git worktree per team member (ADR 0005, section 4 and step 2): create it, say what is in it, reset
@@ -15,20 +16,11 @@ import { runGit, type GitResult, onDiskName } from '../locations.js';
  * section 9.5).
  */
 
-/** Runs `git <args>` in `cwd`, with `input` on its standard input. Tests run real git in temporary repositories. */
-export type Git = (cwd: string, args: readonly string[], input?: string, options?: { fetch?: boolean }) => GitResult;
-
 /**
  * Asked by name for the calls that make or move a member's worktree, and need what a partial clone may not have yet
  * (`runGit`). They run where the user started or resumed a team.
  */
 const MAY_FETCH = { fetch: true } as const;
-
-/** The real git. Its messages are in English, since `remove` reads one. */
-export function realGit(env: NodeJS.ProcessEnv = process.env): Git {
-  const gitEnv: NodeJS.ProcessEnv = { ...env, LC_ALL: 'C' };
-  return (cwd, args, input, options) => runGit(cwd, args, { env: gitEnv, input, ...options });
-}
 
 /** One member's worktree. */
 export interface WorktreeSpec {
@@ -47,12 +39,6 @@ function read(git: Git, cwd: string, ...args: string[]): string | undefined {
   const { ok, out } = git(cwd, args);
   return ok ? out.trim() : undefined;
 }
-
-/**
- * What rein switches off in every git that reads a member's worktree (ADR 0005, section 9.5): the commands
- * that git's settings name for it to run, and going into submodules.
- */
-const SWITCHED_OFF = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'submodule.recurse=false'];
 
 /** The keys a worktree's own settings file may always have: the ones `git sparse-checkout` writes there. */
 const SPARSE_KEYS = new Set(['core.sparsecheckout', 'core.sparsecheckoutcone', 'index.sparse']);

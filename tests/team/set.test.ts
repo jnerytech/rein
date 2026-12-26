@@ -11,7 +11,7 @@ import { addMember, startTeam } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { setTeam, type TeamSetting } from '../../src/team/set.js';
-import { realGit } from '../../src/team/worktree.js';
+import { realGit } from '../../src/git-port.js';
 import { stubHome } from '../fakes/machine.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';

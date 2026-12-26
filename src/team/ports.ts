@@ -12,7 +12,7 @@ import type { Ask } from '../project-connection.js';
 import { writeNew } from '../storage.js';
 import { folderAt, folderEnv } from './account.js';
 import { hostForMember, type SessionHost } from './host.js';
-import { realGit, type Git } from './worktree.js';
+import { realGit, type Git } from '../git-port.js';
 import { fsRunStore, readRun, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';

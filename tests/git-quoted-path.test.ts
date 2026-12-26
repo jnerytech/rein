@@ -8,7 +8,8 @@ import { lookupProject, projectKeyDir, storageState } from '../src/project.js';
 import { setStorage } from '../src/project-storage.js';
 import { contextTarget } from '../src/context-command.js';
 import { specsIgnoreRule, trackedReinFiles, trackedSpecs } from '../src/storage.js';
-import { create as createWorktree, realGit, remove as removeWorktree } from '../src/team/worktree.js';
+import { realGit } from '../src/git-port.js';
+import { create as createWorktree, remove as removeWorktree } from '../src/team/worktree.js';
 import { GIT_ENV } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 

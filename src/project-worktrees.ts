@@ -9,7 +9,7 @@ import { plain } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { diskOf, isWindowsDrive, judgePlace, machineOf, repoPlace, repoPlaceRefusal, type Machine } from './team/place-rules.js';
 import { runFolderName } from './team/registry.js';
-import { realGit, type Git } from './team/worktree.js';
+import { realGit, type Git } from './git-port.js';
 import { allProjectsChoice, chosenRunFolder, isChosenFolder, saveAllProjectsChoice, type ChoiceSource, type WorktreesChoice } from './worktrees-choice.js';
 import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN_STORAGE_TEXTS, isProject, projectStorage } from './project.js';
 import { withProjectLock } from './project-storage.js';
