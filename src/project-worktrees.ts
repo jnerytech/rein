@@ -121,6 +121,47 @@ export interface WorktreesOptions {
   machine?: Partial<Machine>;
 }
 
+/** Why no choice of worktrees can be made at all, here and now; undefined when one can. */
+function cannotChoose({ value, allProjects = false }: WorktreesRequest, cwd: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, t: StorageTexts): string | undefined {
+  if (platform === 'win32') return t.worktreesNotOnWindows;
+  // The choice says where rein writes: only the user's own terminal makes it.
+  if (insideSession(env)) return t.worktreesInSession;
+  if (value === 'repo' && allProjects) return t.worktreesRepoOneProject;
+  return !allProjects && !isProject(cwd) ? t.notProject(cwd) : undefined;
+}
+
+function saveChoice(choice: WorktreesChoice | undefined, { cwd, env, t, allProjects, copyIgnored }: { cwd: string; env: NodeJS.ProcessEnv; t: StorageTexts; allProjects: boolean; copyIgnored: boolean }): void {
+  if (allProjects) saveAllProjectsChoice(env, choice === 'repo' ? undefined : choice);
+  else saveProjectWorktrees(cwd, env, choice, t, copyIgnored);
+}
+
+/** The line that says where the worktrees of `cwd` go, outside a project none. */
+function placeShown(cwd: string, env: NodeJS.ProcessEnv, t: StorageTexts, machine: WorktreesOptions['machine']): string[] {
+  return isProject(cwd) ? [worktreesLine(cwd, env, t, t.worktreesLine, machine)] : [];
+}
+
+/** The folder `value` names, with `~` expanded: it has to be a full path. */
+function fullPath(value: string, t: StorageTexts, refuse: (why: string) => never): string {
+  const named = value.startsWith('~/') ? join(home(), value.slice(2)) : value;
+  return isAbsolute(named) ? named : refuse(t.worktreesNotFull(value));
+}
+
+/** What is said after a choice is saved. */
+function followUp(allProjects: boolean, cwd: string, env: NodeJS.ProcessEnv, t: StorageTexts): string[] {
+  return [
+    ...(allProjects && isProject(cwd) && worktreesChoice(cwd, env).source === 'project' ? [t.worktreesOwnWins] : []),
+    t.worktreesNextTeam,
+  ];
+}
+
+/** The folder `dir` as it is kept: with the mount point of its disk, which rein must be able to read and write. */
+function folderChoice(dir: string, copyIgnored: boolean, place: MenuTexts['place'], refuse: (why: string) => never): WorktreesChoice {
+  const disk = diskOf(dir, (path) => statSync(path).dev);
+  if ('unreadable' in disk) return refuse(place.unreadable(plain(dir), disk.unreadable));
+  if ('unwritable' in disk) return refuse(place.unwritable(plain(dir)));
+  return { dir, mount: disk.mount, ...(copyIgnored ? { copyIgnored: true } : {}) };
+}
+
 /**
  * Sets where the worktrees of new teams go (ADR 0005, section 9.2), for the project of `cwd` or for all projects.
  * A folder is checked by the rules of section 9.6 with the folder an example run would have, and kept with its real
@@ -132,38 +173,24 @@ export function setWorktrees(cwd: string, request: WorktreesRequest, opts: Workt
   const refuse = (why: string): never => {
     throw new RefusedError(`${why} ${t.nothingChanged}`);
   };
-  if ((opts.platform ?? process.platform) === 'win32') refuse(t.worktreesNotOnWindows);
-  // The choice says where rein writes: only the user's own terminal makes it.
-  if (insideSession(env)) refuse(t.worktreesInSession);
-  if (value === 'repo' && allProjects) refuse(t.worktreesRepoOneProject);
-  if (!allProjects && !isProject(cwd)) refuse(t.notProject(cwd));
-  const save = (choice: WorktreesChoice | undefined): void => {
-    if (allProjects) saveAllProjectsChoice(env, choice === 'repo' ? undefined : choice);
-    else saveProjectWorktrees(cwd, env, choice, t, copyIgnored);
-  };
-  const after = (): string[] => [
-    ...(allProjects && isProject(cwd) && worktreesChoice(cwd, env).source === 'project' ? [t.worktreesOwnWins] : []),
-    t.worktreesNextTeam,
-  ];
+  const impossible = cannotChoose(request, cwd, env, opts.platform ?? process.platform, t);
+  if (impossible !== undefined) refuse(impossible);
+  const save = (choice: WorktreesChoice | undefined): void => saveChoice(choice, { cwd, env, t, allProjects, copyIgnored });
   if (value === 'default') {
     save(undefined);
-    return [...(isProject(cwd) ? [worktreesLine(cwd, env, t, t.worktreesLine, opts.machine)] : []), ...after()];
+    return [...placeShown(cwd, env, t, opts.machine), ...followUp(allProjects, cwd, env, t)];
   }
 
   const found = repositoryRoot(cwd);
   const repo = found === undefined ? undefined : realRoot(found);
   const root = repo ?? realRoot(cwd);
   if (value === 'repo' && repo === undefined) refuse(t.worktreesRepoNeedsGit);
-  const named = value.startsWith('~/') ? join(home(), value.slice(2)) : value;
-  if (value !== 'repo' && !isAbsolute(named)) refuse(t.worktreesNotFull(value));
 
   const run = `${runFolderName(root)}-team-01`;
   const source = allProjects ? 'all' : 'project';
-  if (value === 'repo') {
-    const why = repoPlaceRefusal(root, place);
-    if (why) refuse(why);
-  }
-  const dir = value === 'repo' ? undefined : physical(resolve(named));
+  const unignored = value === 'repo' ? repoPlaceRefusal(root, place) : undefined;
+  if (unignored) refuse(unignored);
+  const dir = value === 'repo' ? undefined : physical(resolve(fullPath(value, t, refuse)));
   const runFolder = (choice: WorktreesChoice): string => chosenRunFolder(choice, source, run, root);
   const folder = physical(runFolder(dir === undefined ? 'repo' : { dir, mount: dir }));
   const judged = judgePlace({
@@ -179,17 +206,12 @@ export function setWorktrees(cwd: string, request: WorktreesRequest, opts: Workt
   const [why] = [...judged.unsafe, ...judged.unfit];
   if (why !== undefined) refuse(why);
   let choice: WorktreesChoice = 'repo';
-  if (dir !== undefined) {
-    const disk = diskOf(dir, (path) => statSync(path).dev);
-    if ('unreadable' in disk) refuse(place.unreadable(plain(dir), disk.unreadable));
-    else if ('unwritable' in disk) refuse(place.unwritable(plain(dir)));
-    else choice = { dir, mount: disk.mount, ...(copyIgnored ? { copyIgnored: true } : {}) };
-  }
+  if (dir !== undefined) choice = folderChoice(dir, copyIgnored, place, refuse);
   save(choice);
   return [
     t.worktreesLine(plain(choice === 'repo' ? repoPlace(root) : dirname(runFolder(choice))), sourceShown(t, source, copyIgnored)),
     ...judged.warnings,
     ...(choice === 'repo' ? [t.worktreesRepoWarning] : []),
-    ...after(),
+    ...followUp(allProjects, cwd, env, t),
   ];
 }
