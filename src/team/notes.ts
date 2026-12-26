@@ -49,8 +49,11 @@ import { RUN_ENV } from './session-args.js';
 import { senderOf, TellRefusal } from './tell.js';
 import { teamReview } from './review.js';
 
-/** Longer than a project's lock is usually waited for: every member of a team may write at once. */
-const LOCK_MS = 20_000;
+/**
+ * Longer than a project's lock is usually waited for: every member of a team may write at once, each holds the lock
+ * through a few git calls, and those are slow on Windows. Under the two minutes a session gives a command.
+ */
+const LOCK_MS = 60_000;
 const MAX_SUBJECT = 64;
 const MAX_CHECK_TEXT = 200;
 /** `memory` is the index on a disk that does not tell capitals apart; the others are devices on Windows. */

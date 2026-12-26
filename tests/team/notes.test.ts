@@ -1,12 +1,13 @@
 /** Writing the team's notes (ADR 0023, section 1a): who may write and delete which, the limits and the refusals. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { takeLock } from '../../src/file-lock.js';
 import { MAX_HANDOFF_BYTES, MAX_NOTE_BYTES, MAX_NOTES, noteText } from '../../src/notes.js';
 import { TRIGGER_COUNT } from '../../src/memory/auto.js';
 import { listPreferences, preferencesDir } from '../../src/memory/preferences.js';
-import { lookupProject, notesFolder } from '../../src/project.js';
+import { lookupProject, notesFolder, projectKeyDir } from '../../src/project.js';
 import { withProjectLock } from '../../src/project-storage.js';
 import { projectKey } from '../../src/context.js';
 import { removeMember } from '../../src/team/commands.js';
@@ -302,10 +303,40 @@ describe('writing a note', () => {
     expect(notesFolder(w.runs.read(RUN), w.env)).toBe(folder);
   });
 
+  /** From here on a wait for the lock takes no time: only the clock it goes by moves. `then` runs once, `at` ms of it in. */
+  function waitsAtOnce(at = Infinity, then = (): void => {}): void {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    let due: number | undefined = Date.now() + at;
+    vi.spyOn(Atomics, 'wait').mockImplementation((_array: unknown, _index: number, _value: unknown, ms?: number) => {
+      vi.setSystemTime(Date.now() + ms!);
+      if (due !== undefined && Date.now() >= due) {
+        due = undefined;
+        then();
+      }
+      return 'timed-out';
+    });
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('waits for its turn in a long line of writers', () => {
+    const w = world();
+    const dir = projectKeyDir(projectKey(w.cwd), w.env);
+    mkdirSync(dir, { recursive: true });
+    const release = takeLock(join(dir, 'store.lock'), () => new Error('held'));
+    // What thirty sessions of a slow machine writing at once may hold it for.
+    waitsAtOnce(45_000, release);
+    expect(w.as('developer-01', { text: 'x' })).toContain('Saved ');
+  });
+
   it('says so when the project\'s lock is held', () => {
     const w = world();
+    waitsAtOnce();
     expect(withProjectLock(projectKey(w.cwd), w.env, () => w.code('developer-01', { text: 'x' }))).toBe('busy');
-  }, 60_000);
+  });
 });
 
 describe('the notes folder of a run', () => {

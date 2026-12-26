@@ -35,6 +35,8 @@ function world() {
     REIN_TEAM_RUN: RUN,
     CLAUDE_CODE_SESSION_ID: 'id-of-the-lead',
     REIN_LANG: 'en',
+    // Ten candidates make a review due: its process of its own would start a claude, and stay in the folder after the test.
+    CI: '1',
   };
   const teams = join(env.XDG_STATE_HOME!, 'rein', 'teams');
   mkdirSync(teams, { recursive: true });
