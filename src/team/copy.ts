@@ -246,7 +246,8 @@ export function copyFolder(cwd: string, run: string, now: Date): RepositoryCopy[
   const time = now.toISOString().replace(/[-:]|\.\d+/g, '');
   let ref = `${COPY_REFS}/${run}/${time}`;
   // One name for every repository, so that the date and time name the whole of one pause's copy.
-  for (let n = 2; all.some((r) => exists(r.folder, ref)); n++) ref = `${COPY_REFS}/${run}/${time}-${n}`;
+  let n = 2;
+  while (all.some((r) => exists(r.folder, ref))) ref = `${COPY_REFS}/${run}/${time}-${n++}`;
 
   return all.flatMap(({ folder, unopened, broken, brokenInside }, i) => {
     if (broken) return [{ folder, left: [], failed: broken }];
