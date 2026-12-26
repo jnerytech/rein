@@ -153,6 +153,17 @@ describe('create', () => {
     expect(() => create(git, { ...g.spec, branch: 'rein/run/other' }, { lockReason: 'rein team run' })).toThrow(/already exists/);
     expect(branches(g.repo)).not.toContain('rein/run/other');
   });
+
+  // rein neutralises merge drivers for state()'s read-only merge-tree, but leaves content filters on: turning a
+  // user's own filter off (git-lfs, git-crypt and the like) would check out the stored form and corrupt the file.
+  it('leaves a user\'s content filter on when it checks out the worktree', () => {
+    const f = fixture();
+    sh(f.repo, 'config', 'filter.enc.smudge', "sed 's/STORED/REAL/'");
+    commit(f.repo, '.gitattributes', 'secret.txt filter=enc\n');
+    commit(f.repo, 'secret.txt', 'STORED\n');
+    create(git, f.spec, { lockReason: 'rein team run' });
+    expect(readFileSync(join(f.spec.path, 'secret.txt'), 'utf8')).toBe('REAL\n');
+  });
 });
 
 describe('state', () => {
@@ -226,6 +237,79 @@ describe('state', () => {
       commit(f.wt, 'a.txt', 'member');
       commit(f.repo, 'a.txt', 'someone else');
       expect(state(git, f.spec).kind).toBe('commits');
+    });
+
+    /**
+     * A branch whose change is already in the base, plus a file both sides changed from their ancestor so that
+     * `merge-tree` must run that file's merge driver to resolve it. The branch changes line 1; the base takes that
+     * (squash) and then changes line 3; the three-way merge gives the base's own tree, so it reads as merged — and a
+     * marker shows whether the repository's driver ran. `setDriver(repo, marker)` writes the driver (and attributes).
+     */
+    function withDriverFile(setDriver: (repo: string, marker: string) => void): Fixture & { marker: string } {
+      const f = fixture();
+      const marker = join(f.root, 'DRIVER_RAN');
+      commit(f.repo, 'conflict.txt', 'L1\nL2\nL3\n');
+      setDriver(f.repo, marker);
+      create(git, f.spec, { lockReason: 'rein team run' });
+      writeFileSync(join(f.spec.path, 'conflict.txt'), 'X\nL2\nL3\n');
+      sh(f.spec.path, 'commit', '-qam', 'branch changes line 1');
+      sh(f.repo, 'merge', '-q', '--squash', f.spec.branch);
+      sh(f.repo, 'commit', '-qam', 'squash');
+      commit(f.repo, 'conflict.txt', 'X\nL2\nY\n'); // the base changes line 3 on top of the branch's line 1
+      return { ...f, marker };
+    }
+
+    it('runs rein\'s own text merge, not a driver the repository names by attribute, and still finds it merged', () => {
+      const f = withDriverFile((repo, marker) => {
+        commit(repo, '.gitattributes', 'conflict.txt merge=evil\n');
+        sh(repo, 'config', 'merge.evil.driver', `touch ${marker}; git merge-file -q %A %O %B`);
+      });
+      expect(state(git, f.spec).kind).toBe('merged');
+      expect(existsSync(f.marker)).toBe(false);
+    });
+
+    it('also overrides a driver the repository chooses with merge.default', () => {
+      const f = withDriverFile((repo, marker) => {
+        sh(repo, 'config', 'merge.evil.driver', `touch ${marker}; git merge-file -q %A %O %B`);
+        sh(repo, 'config', 'merge.default', 'evil');
+      });
+      expect(state(git, f.spec).kind).toBe('merged');
+      expect(existsSync(f.marker)).toBe(false);
+    });
+
+    it('also overrides a driver with an empty name ([merge ""], attribute merge=)', () => {
+      // git writes merge..driver for [merge ""] and runs it for a file whose attribute is `merge=` (nothing after it).
+      const f = withDriverFile((repo, marker) => {
+        commit(repo, '.gitattributes', 'conflict.txt merge=\n');
+        writeFileSync(join(repo, '.git', 'config'), `\n[merge ""]\n\tdriver = touch ${marker}; git merge-file -q %A %O %B\n`, { flag: 'a' });
+      });
+      expect(state(git, f.spec).kind).toBe('merged');
+      expect(existsSync(f.marker)).toBe(false);
+    });
+
+    it('reads a branch as not merged when a driver name holds = and cannot be neutralised', () => {
+      const f = made();
+      integrate(f, 'squash'); // would be merged
+      // A subsection name with = cannot be set over the CLI, so write it into the config directly.
+      writeFileSync(join(f.repo, '.git', 'config'), `\n[merge "ev=il"]\n\tdriver = git merge-file -q %A %O %B\n`, { flag: 'a' });
+      expect(state(git, f.spec).kind).toBe('commits');
+    });
+
+    it('reads a branch as not merged when a binary file cannot be three-way merged, and runs no driver', () => {
+      const f = fixture();
+      const marker = join(f.root, 'DRIVER_RAN');
+      commit(f.repo, '.gitattributes', 'blob.bin merge=evil\n');
+      writeFileSync(join(f.repo, 'blob.bin'), Buffer.from([0, 1, 2, 0, 3]));
+      sh(f.repo, 'add', 'blob.bin');
+      sh(f.repo, 'commit', '-qam', 'binary');
+      sh(f.repo, 'config', 'merge.evil.driver', `touch ${marker}; git merge-file -q %A %O %B`);
+      create(git, f.spec, { lockReason: 'rein team run' });
+      writeFileSync(join(f.spec.path, 'blob.bin'), Buffer.from([0, 9, 9, 0, 9]));
+      sh(f.spec.path, 'commit', '-qam', 'branch binary');
+      writeFileSync(join(f.repo, 'blob.bin'), Buffer.from([0, 7, 7, 0, 7]));
+      sh(f.repo, 'commit', '-qam', 'base binary');
+      expect(state(git, f.spec).kind).toBe('commits');
+      expect(existsSync(marker)).toBe(false);
     });
   });
 
