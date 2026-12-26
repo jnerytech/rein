@@ -24,6 +24,10 @@ import { fakeOpencode } from './opencode/fake.js';
 // Whether this machine can hide the user's logins is not the test's: where a test starts something, it cannot.
 vi.mock('../../src/team/opencode/isolation.js', async (original) => ({ ...(await original<typeof import('../../src/team/opencode/isolation.js')>()), isolationReasons: () => ['platform'] }));
 
+const isolation = await vi.importActual<typeof import('../../src/team/opencode/isolation.js')>('../../src/team/opencode/isolation.js');
+/** Whether this machine can make the view of an isolated member, which the tests that build one need. */
+const CAN = isolation.canIsolate(isolation.isolationReasons());
+
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
 const PROGRAM = { model: 'nvidia/nvidia/nemotron', effort: 'high' };
@@ -192,7 +196,7 @@ describe('before a member on opencode is recorded', () => {
     expect(t.run()).toEqual(before);
   });
 
-  it('gives an isolated member a folder with a repository of its own, whatever its persona works in', async () => {
+  it.skipIf(!CAN)('gives an isolated member a folder with a repository of its own, whatever its persona works in', async () => {
     const t = team({}, { git: true });
     const { ownRepository, asked } = await prepare(t, 'developer', []);
     expect(ownRepository).toBe(true);

@@ -151,7 +151,9 @@ describe('a session that opens from a terminal', () => {
   it('writes nothing when claude is not installed: the session cannot start', async () => {
     const t = sandbox();
     const env = { ...t.env, REIN_CLAUDE_BIN: join(t.base, 'no-claude') };
-    await expect(openSessionProject(t.root, new Map(), 'en', { env, tty: false })).rejects.toThrow('not found. Install Claude Code');
+    // Windows takes a path only of a claude.exe or of npm's .cmd, and says so before it looks for the file.
+    const said = process.platform === 'win32' ? 'rein cannot start REIN_CLAUDE_BIN' : 'not found. Install Claude Code';
+    await expect(openSessionProject(t.root, new Map(), 'en', { env, tty: false })).rejects.toThrow(said);
     expect(t.has('.claude')).toBe(false);
     expect(t.has('.rein')).toBe(false);
   });

@@ -373,7 +373,8 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     // A newer patch of the same minor version is every update: nothing to say.
     fake('2.1.999');
     expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl]);
-    for (const other of ['2.1.1', '2.2.0']) {
+    // Both stay above the version the guard needs, which Windows refuses to start without.
+    for (const other of ['2.1.300', '2.2.0']) {
       fake(other);
       expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl, texts.contextNew.versionDiffers(other, MEASURED_CLAUDE_VERSION)]);
     }
