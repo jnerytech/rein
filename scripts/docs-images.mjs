@@ -43,7 +43,7 @@ const TITLES = {
     status: 'rein team status',
     worktrees: 'git worktree list mostra a pasta e o branch do developer',
     animation: 'Do rein team à mudança verificada',
-    command: 'Inicie um time no seu terminal',
+    command: 'Inicie uma equipe no seu terminal',
     request: 'Diga à líder o que você quer',
   },
 };

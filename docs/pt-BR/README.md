@@ -111,6 +111,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | Documento | O que cobre |
 | --- | --- |
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
+| [Contas e gateways](accounts.md) | Que conta cada sessão usa, gateways, chaves, proxies e certificados |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |

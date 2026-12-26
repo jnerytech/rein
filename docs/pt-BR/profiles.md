@@ -19,7 +19,7 @@ Avançado: você não precisa desta página para usar uma equipe.
 
 Um **perfil** é o endereço de um gateway de modelos (um servidor que a sua empresa mantém na frente dos modelos), a chave dele e os nomes que o gateway dá a cada modelo. Você o escreve num arquivo de texto com nomes `REIN_`. Uma sessão iniciada com o perfil manda o trabalho para esse gateway, e não para o seu login do claude.ai.
 
-Use perfis quando você trabalha com um gateway da empresa, ou com mais de um. Para um só gateway definido na sua pasta do Claude Code, veja [Gateway e credencial](usage.md#gateway-e-credencial).
+Use perfis quando você trabalha com um gateway da empresa, ou com mais de um. Para um só gateway definido na sua pasta do Claude Code, veja [Contas e gateways](accounts.md#uma-sessão-solo).
 
 ## Crie um perfil
 
@@ -173,7 +173,7 @@ rein team --members developer,reviewer --profile empresa-a --profiles reviewer=e
 rein team add developer --profile empresa-b
 ```
 
-- **Uma equipe sem perfil** usa a conta da [pasta do Claude Code dela](usage.md#a-conta-de-uma-equipe). Um gateway definido no `settings.json` dessa pasta exige um `apiKeyHelper` ali, que dá a chave: então nem um login no claude.ai nem um provedor de nuvem ligado ali conta.
+- **Uma equipe sem perfil** usa a conta da [pasta do Claude Code dela](accounts.md#a-conta-de-uma-equipe). Um gateway definido no `settings.json` dessa pasta exige um `apiKeyHelper` ali, que dá a chave: então nem um login no claude.ai nem um provedor de nuvem ligado ali conta.
 - **O perfil da equipe** vem da ordem acima (`--profile`, o salvo, os arquivos).
 - **O perfil de um membro** é o primeiro de: `rein team add <persona> --profile <nome>`; `--profiles <persona|membro>=<nome>,...` no começo (o nome de um membro vale mais que o de uma persona); o perfil da equipe.
 - **Um membro nunca muda de perfil.** Para mudar, remova o membro e adicione outro. Assim o código de cada sessão vai para uma conta só.
@@ -227,7 +227,7 @@ Os outros arquivos que o rein escreve (prompts, configurações, cota) também s
 | gateway `openai` | Não disponível |
 
 No modo `helper`, uma sessão em segundo plano lê a chave dos seus arquivos a cada chamada, como qualquer outra. A
-exceção é uma sessão iniciada com `--settings <arquivo>`, com ou sem perfil, veja [Gateway e credencial](usage.md#gateway-e-credencial).
+exceção é uma sessão iniciada com `--settings <arquivo>`, com ou sem perfil, veja [Contas e gateways](accounts.md#uma-sessão-solo).
 
 No modo `token` a chave está só no ambiente da sessão. O serviço de segundo plano do Claude Code e um servidor tmux que já está rodando têm ambientes próprios. A sessão destacada não recebe a chave. Um token de outro gateway que esse servidor tmux guarde iria para o gateway do perfil. Um serviço de segundo plano que a sessão inicie fica com a chave e a empresta a sessões posteriores. Com um gateway `openai`, o tradutor do rein para quando o rein termina, então uma sessão destacada fica sem gateway.
 

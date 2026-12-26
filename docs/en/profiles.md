@@ -19,7 +19,7 @@ Advanced: you do not need this page to use a team.
 
 A **profile** is the address of a model gateway (a server your company runs in front of the models), the key to it, and the names the gateway gives to each model. You write it in a plain file with `REIN_` names. A session started with the profile sends its work to that gateway instead of your claude.ai login.
 
-Use profiles when you work with a company gateway, or with more than one. For one gateway set in your Claude Code folder, see [Gateway and credential](usage.md#gateway-and-credential).
+Use profiles when you work with a company gateway, or with more than one. For one gateway set in your Claude Code folder, see [Accounts and gateways](accounts.md#a-solo-session).
 
 ## Set up a profile
 
@@ -173,7 +173,7 @@ rein team --members developer,reviewer --profile empresa-a --profiles reviewer=e
 rein team add developer --profile empresa-b
 ```
 
-- **A team without a profile** uses the account of [its Claude Code folder](usage.md#a-teams-account). A gateway set in that folder's `settings.json` needs an `apiKeyHelper` there, which gives the key: then neither a claude.ai login nor a cloud provider switched on there counts.
+- **A team without a profile** uses the account of [its Claude Code folder](accounts.md#a-teams-account). A gateway set in that folder's `settings.json` needs an `apiKeyHelper` there, which gives the key: then neither a claude.ai login nor a cloud provider switched on there counts.
 - **The team's profile** comes from the order above (`--profile`, the saved one, the files).
 - **A member's profile** is the first of: `rein team add <persona> --profile <name>`; `--profiles <persona|member>=<name>,...` at the start (a member name wins over a persona name); the team's profile.
 - **A member never changes profile.** To change it, remove the member and add another. Each session's code then goes to one account only.
@@ -227,7 +227,7 @@ The other files rein writes (prompts, settings, quota) are protected by their fo
 | `openai` gateway | Not available |
 
 In `helper` mode a background session reads the key from your files at each call, like any other. The exception is a
-session started with `--settings <file>`, with or without a profile, see [Gateway and credential](usage.md#gateway-and-credential).
+session started with `--settings <file>`, with or without a profile, see [Accounts and gateways](accounts.md#a-solo-session).
 
 In `token` mode the key is only in the environment of the session. Claude Code's background service and a tmux server that is already running have environments of their own. The detached session does not get the key. A token of another gateway that such a tmux server holds would go to the profile's gateway. A background service that the session starts keeps the key and lends it to later sessions. With an `openai` gateway, rein's translator stops when rein ends, so a detached session has no gateway.
 

@@ -122,7 +122,7 @@ conexão SSH que caiu não a encerra.
   rein diz que a líder continua, e como voltar e como parar.
 - **Voltar:** `rein team attach lead` a abre de qualquer terminal, com ou sem `CLAUDE_CONFIG_DIR`.
   `rein team resume` também reinicia os membros parados, e precisa que o terminal use a pasta do Claude Code da equipe
-  (veja [A conta de uma equipe](usage.md#a-conta-de-uma-equipe)): em outra, ele para e diz os dois caminhos.
+  (veja [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe)): em outra, ele para e diz os dois caminhos.
 - **Dois terminais** na mesma líder mostram a mesma tela, e os dois podem digitar.
 - **Encerrar:** `/exit` na líder, ou `rein team stop <run>`, que encerra a equipe inteira. Rodado de uma sessão da
   equipe, o `stop` deixa a líder ativa, para que ela possa relatar, e diz como encerrá-la. Uma líder que falha deixa as
@@ -318,7 +318,7 @@ chegue ao terminal de um membro com `rein team attach`. O rein passa `REIN_AUTOC
 a equipe. A sessão da líder recebe também a conexão do editor (`CLAUDE_CODE_SSE_PORT` e `ENABLE_IDE_INTEGRATION`) e,
 num terminal que diz `COLORTERM=truecolor`, as cores completas dele. Uma variável que não está definida ali chega ao membro sem definição, não com o valor que o servidor tmux
 guarda. A conta é a exceção: nenhum endereço, chave ou pasta do Claude Code viaja no comando do tmux. Cada membro lê a
-pasta que a run gravou e tira toda variável de conta do próprio processo: veja [A conta de uma equipe](usage.md#a-conta-de-uma-equipe).
+pasta que a run gravou e tira toda variável de conta do próprio processo: veja [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe).
 O rein não passa nenhuma outra variável; qualquer outra coisa que um membro veja vem do próprio ambiente do servidor tmux.
 
 **Autonomia.** Toda sessão roda em modo yolo por padrão e recebe a ordem de trabalhar com independência: os membros
@@ -401,7 +401,7 @@ subshell que antes faz `cd` para a pasta em que a sessão começa (a worktree, o
 `claude` do membro; depois o comando da líder, com as configurações dela. As linhas que começam com `#` descrevem o que o rein registraria.
 As variáveis `-e` são as que o rein repassa, vazias quando não definidas no seu shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
 `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` e `PATH`. Nenhuma variável de conta
-está entre elas (veja "Padrões das sessões" acima e [A conta de uma equipe](usage.md#a-conta-de-uma-equipe)), então um
+está entre elas (veja "Padrões das sessões" acima e [A conta de uma equipe](accounts.md#a-conta-de-uma-equipe)), então um
 endereço, uma chave de API ou um token nunca aparece ali. Onde o rein perguntaria sobre uma conta que o seu terminal
 exporta, ou pararia, uma linha com `#` diz isso.
 Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `claude` abreviadas):

@@ -122,7 +122,7 @@ terminal or a dropped SSH connection does not end it.
   that the lead goes on, and how to come back and how to stop.
 - **Come back:** `rein team attach lead` opens it from any terminal, with or without `CLAUDE_CONFIG_DIR`.
   `rein team resume` also restarts the members that are down, and needs the terminal to use the team's Claude Code
-  folder (see [A team's account](usage.md#a-teams-account)): in another one it stops and says both ways.
+  folder (see [A team's account](accounts.md#a-teams-account)): in another one it stops and says both ways.
 - **Two terminals** on the same lead show the same screen, and both can type.
 - **End it:** `/exit` in the lead, or `rein team stop <run>`, which ends the whole team. Run from a session of the
   team, `stop` leaves the lead up, so that it can report, and says how to end it. A lead that fails leaves its last
@@ -317,7 +317,7 @@ the team from. The lead's session also gets the editor's connection (`CLAUDE_COD
 `ENABLE_IDE_INTEGRATION`) and, on a terminal that says `COLORTERM=truecolor`, its full colours. A
 variable that is not set there reaches the member unset, not with the value the tmux server holds. The account is the
 exception: no address, key or Claude Code folder travels in the tmux command. Every member reads the folder the run
-recorded, and takes every account variable out of its own process: see [A team's account](usage.md#a-teams-account).
+recorded, and takes every account variable out of its own process: see [A team's account](accounts.md#a-teams-account).
 rein passes no other variable; anything else a member sees comes from the tmux server's own environment.
 
 **Autonomy.** Every session runs in yolo mode by default and is told to work independently: members
@@ -400,7 +400,7 @@ subshell that first `cd`s to the folder the session starts in (the worktree, or 
 runs in the terminal shows its `claude` command). Lines starting with `#` describe what rein would record.
 The `-e` variables are the ones rein forwards, empty when not set in your shell: `XDG_STATE_HOME`, `XDG_CONFIG_HOME`,
 `REIN_CLAUDE_BIN`, `REIN_LANG`, `REIN_AUTOCOMPACT`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `PATH`. No account variable is
-among them (see "Session defaults" above and [A team's account](usage.md#a-teams-account)), so an address, an API key or a
+among them (see "Session defaults" above and [A team's account](accounts.md#a-teams-account)), so an address, an API key or a
 token never appears there. Where rein would ask about an account your terminal exports, or stop, a `#` line says so.
 For example, in a git repository (paths shortened, `-e` and `claude` flags abbreviated):
 

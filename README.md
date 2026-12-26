@@ -110,6 +110,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | Document | What it covers |
 | --- | --- |
 | [Usage](docs/en/usage.md) | Options, model and effort, cost tiers, Remote Control, compaction, the menu, session names, environment variables |
+| [Accounts and gateways](docs/en/accounts.md) | Which account each session uses, gateways, keys, proxies and certificates |
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |
