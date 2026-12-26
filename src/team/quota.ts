@@ -187,33 +187,13 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
   let continued = false;
   const { run: latest } = ports.runs.update(run.run, (current) => {
     const before = current.options.quota;
-    const prior = before === undefined ? undefined : quotaOf(current);
-    let next: QuotaOptions | undefined;
-    try {
-      next = applyQuotaChange(prior, change);
-    } catch (err) {
-      if (err instanceof QuotaError) throw new UsageError(err.message);
-      throw err;
-    }
-    if (before === undefined && next === undefined && !change.off) throw new UsageError(`Team ${run.run} has no quota limit: give one with --limit, such as --limit 5h=80,7d=60.`);
-    // A record that holds nonsense cannot be compared: from a session, it is not changed either.
-    const kind = before === undefined ? undefined : prior === undefined ? 'off' : loosening(prior, next);
-    if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
-    if (change.continue && confined) throw new RefusedError(t.refused(t.loosens.continue));
+    const next = changedQuota(current, change, confined);
     // A limit whose status line cannot be written would stop every later resume: refused here, with nothing written.
     if (next) meterSettings({ ...current, options: { ...current.options, quota: next } }, 'lead', ports);
     // Under the lock, with the new limits: what `--continue` makes of the state, or why it cannot.
     const resumed = next && change.continue ? continuedState(current, next, ports) : undefined;
-    if (next === undefined) {
-      delete current.options.quota;
-      // Off frees a held team like `--continue`: the flag says `ok` now, and the members are woken. Without it
-      // the hook would go on blocking every turn of a team that has no limit.
-      const held = cleanState(current.quotaState);
-      const now = ports.now().getTime();
-      const free: QuotaState = { level: 'ok', windows: {}, since: now, ...(held && isHeld(held.level) ? { wakeAt: now } : {}), ...(held?.pane ? { pane: held.pane } : {}) };
-      writeFlag(run.run, ports.env, free, held);
-      current.quotaState = free;
-    } else current.options.quota = next;
+    if (next === undefined) removeQuota(current, ports);
+    else current.options.quota = next;
     if (resumed) {
       // The flag too, now: a woken member must not meet the old level at its first tool batch.
       writeFlag(run.run, ports.env, resumed, cleanState(current.quotaState));
@@ -234,6 +214,39 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
   if (!continued || Object.keys(change).length > 1) ports.out.info(quota ? t.changed(run.run) : t.off(run.run));
   if (measured) ports.out.info(t.restart(run.run));
   return latest;
+}
+
+/** The limit the record should hold after `change`; throws, with nothing written, when the change is not to be made. */
+function changedQuota(current: TeamRun, change: QuotaChange, confined: boolean): QuotaOptions | undefined {
+  const t = textsFor(current.options.lang).quota;
+  const before = current.options.quota;
+  const prior = before === undefined ? undefined : quotaOf(current);
+  let next: QuotaOptions | undefined;
+  try {
+    next = applyQuotaChange(prior, change);
+  } catch (err) {
+    if (err instanceof QuotaError) throw new UsageError(err.message);
+    throw err;
+  }
+  if (before === undefined && next === undefined && !change.off) throw new UsageError(`Team ${current.run} has no quota limit: give one with --limit, such as --limit 5h=80,7d=60.`);
+  // A record that holds nonsense cannot be compared: from a session, it is not changed either.
+  const kind = before === undefined ? undefined : prior === undefined ? 'off' : loosening(prior, next);
+  if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
+  if (change.continue && confined) throw new RefusedError(t.refused(t.loosens.continue));
+  return next;
+}
+
+/**
+ * Off frees a held team like `--continue`: the flag says `ok` now, and the members are woken. Without it
+ * the hook would go on blocking every turn of a team that has no limit.
+ */
+function removeQuota(current: TeamRun, ports: TeamPorts): void {
+  delete current.options.quota;
+  const held = cleanState(current.quotaState);
+  const now = ports.now().getTime();
+  const free: QuotaState = { level: 'ok', windows: {}, since: now, ...(held && isHeld(held.level) ? { wakeAt: now } : {}), ...(held?.pane ? { pane: held.pane } : {}) };
+  writeFlag(current.run, ports.env, free, held);
+  current.quotaState = free;
 }
 
 /** What the readings and the record say together: the record's level when it is higher (it knows `checkpointed`). */
@@ -276,6 +289,30 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${why ? ` · ${why}` : ''}${asleep.join('')}`;
 }
 
+/** Each window's limit, share, level and steps. */
+function showWindows(run: TeamRun, state: QuotaState, out: TeamPorts['out']): void {
+  const t = textsFor(run.options.lang).quota;
+  for (const window of QUOTA_WINDOWS) {
+    const seen = state.windows[window];
+    if (!seen) continue;
+    const now = seen.pct === undefined ? t.noReading : `${Math.round(seen.pct * 10) / 10}%`;
+    const resets = seen.resetsAt === undefined ? '' : `, ${t.resets(new Date(seen.resetsAt).toLocaleString(run.options.lang))}`;
+    out.info(t.window(window, seen.limit, now, t.levels[seen.level]) + resets);
+    const [warn, checkpoint, stop] = thresholds(seen.limit, seen.margins);
+    out.info(t.steps(window, warn, checkpoint, stop));
+  }
+}
+
+/** What each member wrote when the checkpoint level came: shown here, never given to a model. */
+function showCheckpoints(run: TeamRun, level: QuotaState['level'], ports: TeamPorts): void {
+  if (level !== 'checkpoint' && level !== 'checkpointed' && level !== 'stopped') return;
+  const t = textsFor(run.options.lang).quota;
+  for (const member of activeMembers(run)) {
+    const note = readCheckpoint(run.run, ports.env, member.name);
+    if (note) ports.out.info(t.checkpointLine(member.name, note.text));
+  }
+}
+
 /** `rein team quota <run>` without a change: each window's limit, share, level and steps, and the files it ignored. */
 export function showQuota(run: TeamRun, ports: TeamPorts): void {
   const t = textsFor(run.options.lang).quota;
@@ -288,25 +325,11 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
   const meters = readMeters(quotaDir(run.run, ports.env));
   const state = shownState(run, quota, ports);
   out.info(t.header(run.run));
-  for (const window of QUOTA_WINDOWS) {
-    const seen = state.windows[window];
-    if (!seen) continue;
-    const now = seen.pct === undefined ? t.noReading : `${Math.round(seen.pct * 10) / 10}%`;
-    const resets = seen.resetsAt === undefined ? '' : `, ${t.resets(new Date(seen.resetsAt).toLocaleString(run.options.lang))}`;
-    out.info(t.window(window, seen.limit, now, t.levels[seen.level]) + resets);
-    const [warn, checkpoint, stop] = thresholds(seen.limit, seen.margins);
-    out.info(t.steps(window, warn, checkpoint, stop));
-  }
+  showWindows(run, state, out);
   const recorded = cleanState(run.quotaState);
   if (recorded?.since !== undefined) out.info(t.state(t.levels[state.level], new Date(recorded.since).toLocaleString(run.options.lang)));
   if (recorded?.tampered) out.warn(t.tampered);
-  // What each member wrote when the checkpoint level came: shown here, never given to a model.
-  if (state.level === 'checkpoint' || state.level === 'checkpointed' || state.level === 'stopped') {
-    for (const member of activeMembers(run)) {
-      const note = readCheckpoint(run.run, ports.env, member.name);
-      if (note) out.info(t.checkpointLine(member.name, note.text));
-    }
-  }
+  showCheckpoints(run, state.level, ports);
   out.info(t.options(quota.resume ?? DEFAULT_RESUME, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS));
   if (recorded && (recorded.resumes ?? 0) > 0) out.info(t.resumesLine(recorded.resumes!, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.resume ?? DEFAULT_RESUME));
   const why = stillHeld(run, quota, ports.now().getTime());
