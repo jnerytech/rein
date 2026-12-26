@@ -83,6 +83,25 @@ O hub é um mod do Claude Code distribuído dentro do pacote do rein (`mods/rein
 com `--plugin-dir`, quando inicia ou retoma uma equipe, e numa sessão avulsa (abaixo);
 os membros não o carregam. Defina `REIN_HUB=off` para iniciar uma ou outra sem ele; a equipe e a sessão funcionam do mesmo jeito.
 
+## Quando um membro espera uma resposta
+
+Um membro pode parar em algo que só você responde: um pedido de permissão, um diálogo do Claude Code ou uma pergunta do
+[opencode](opencode.md). Depois de dois minutos esperando, o hub da líder acrescenta uma linha amarela, abaixo da linha
+de cima da tabela ou acima do resumo de uma linha, e a mantém até a espera acabar:
+
+```text
+devops-01 waits for an answer, 2m · rein team attach devops-01
+```
+
+Ela nomeia dois membros e conta os outros (`+2 more`). A líder também recebe uma mensagem por espera, quando está
+ociosa, no idioma da equipe, para avisar você; ela não responde no seu lugar. Com o
+[Remote Control](usage.md#remote-control) você vê isso longe do terminal. Abra o membro com o comando da linha e
+responda lá.
+
+O rein não sabe dizer qual é a pergunta. Um membro que espera um provedor de modelo ou um limite de taxa não conta. Com
+a líder fechada, ninguém é avisado, e nenhuma mensagem é enviada enquanto a [cota](teams.md#o-limite-de-cota) mantém a
+equipe parada. Os dois minutos são fixos, e a linha some junto com o hub (`REIN_HUB=off`).
+
 ## `/pause`
 
 Na sessão da líder, o `/pause` para a equipe num ponto de onde dá para continuar depois, e o `/pause --share` também

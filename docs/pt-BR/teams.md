@@ -80,9 +80,10 @@ líder, de cada membro (por exemplo, opus para a líder, sonnet ou haiku para os
 recrutas; e **Worktrees do git**, que diz se cada membro que escreve código ganha o seu próprio
 [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier.
 Uma equipe dinâmica faz perguntas próprias antes disso, depois que os membros são escolhidos: quantos membros ativos de uma
-vez no máximo (2 a 12, padrão 8), se a líder pode recrutar qualquer persona ou só as que você escolher, e quais. Depois pergunta o **nome da equipe**: o Claude sugere alguns (uma chamada rápida ao haiku com a pasta, a branch e
-as personas; sem ferramentas, não salva como sessão) ao lado das ideias do próprio rein, ou você digita um, e onde salvar
-a equipe.
+vez no máximo (2 a 12, padrão 8), se a líder pode recrutar qualquer persona ou só as que você escolher, e quais. Depois pergunta o **nome da equipe**. Um nome aleatório de duas palavras, como `calm-otter`, vem primeiro e já
+marcado, e **Sortear outro nome** traz outro. A lista também tem ideias do Claude (uma chamada rápida ao haiku com a pasta,
+a branch e as personas; sem ferramentas, não salva como sessão), nomes feitos das personas e a opção de digitar o seu. Por
+fim pergunta onde salvar a equipe.
 
 Antes de iniciar, o rein mostra um resumo: uma tabela com a persona, o modelo·effort (`*` marca o valor da
 persona no tier da equipe) e a janela de compactação (`400k`; `do claude` quando o rein não passa nenhuma) de cada sessão, o
@@ -169,7 +170,8 @@ próprio, nomeado com `tmux -L <nome>`, continua livre.
 **Nomes.** Uma run é `<folder>-<team>-NN` e os membros são numerados por persona, então os nomes de sessão ficam
 assim: `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` e
 `imgx-design-review-01-lead-01`. O nome da equipe vem do menu, da equipe salva ou de `--name`
-(padrão `team`, ou `dynamic` com `--dynamic`). Um número não é usado de novo enquanto resta no projeto algo de uma run
+(sem um, o rein sorteia um nome de duas palavras, como `calm-otter`, e o mostra no início; ele evita os nomes das
+suas equipes salvas e das runs desta pasta). Um número não é usado de novo enquanto resta no projeto algo de uma run
 antiga com esse nome: para uma equipe com worktrees, um branch ou pasta de worktrees; para qualquer equipe, uma [cópia de segurança](team-lifecycle.md#uma-cópia-do-que-não-está-em-commit),
 uma nota da equipe, um board arquivado ou a pasta da run em `.rein/runs/`. Assim uma equipe nova nunca toma por suas as notas, as cópias ou o board de uma antiga.
 
@@ -327,7 +329,8 @@ do repositório (push, deploy, publicação). A líder pergunta a você com a fe
 os terminais deles e a pergunta os travaria: eles perguntam à líder com `SendMessage`, e ela
 pergunta a você quando a resposta é sua. Isso dá a várias sessões liberdade total sobre o repositório ao mesmo tempo; use `--safe`
 ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em repositórios em que você confia. Em um
-modo que pergunta, a sessão para em cada pedido de permissão até você responder no terminal dela.
+modo que pergunta, a sessão para em cada pedido de permissão até você responder no terminal dela. Depois de dois
+minutos a líder avisa: veja [Quando um membro espera uma resposta](hub.md#quando-um-membro-espera-uma-resposta).
 
 ## Iniciar uma equipe: opções e verificações
 
@@ -404,7 +407,7 @@ exporta, ou pararia, uma linha com `#` diz isso.
 Por exemplo, num repositório git (caminhos encurtados, flags de `-e` e de `claude` abreviadas):
 
 ```text
-$ rein team --members developer --print-cmd
+$ rein team --members developer --name team --print-cmd
 # record team run rein-team-01 in the team registry
 # developer-01: its own git worktree on branch rein/rein-team-01/developer-01 from main
 git -C ~/code/rein worktree add -b rein/rein-team-01/developer-01 ~/code/rein/.rein/worktrees/rein-team-01/developer-01 main

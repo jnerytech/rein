@@ -44,7 +44,8 @@ rein --version
 The package is scoped, but the command is just `rein`.
 
 - **Update:** `npm install -g @jnerytech/rein@latest`. This always moves to the latest version, including
-  across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip.
+  across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip. rein says when there is a
+  [newer version](docs/en/usage.md#new-versions).
 - **Remove:** `npm uninstall -g @jnerytech/rein`.
 - **nvm:** global packages belong to the active Node version. Install again after switching versions.
 - **Native Windows:** rein looks its programs up on your `PATH` only, never in the folder you start it in. One step

@@ -83,6 +83,25 @@ The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). 
 the lead, with `--plugin-dir`, when it starts or resumes a team, and into a single session (below);
 members don't load it. Set `REIN_HUB=off` to start either without it; the team and the session work the same.
 
+## When a member waits for an answer
+
+A member can stop on something only you can answer: a permission prompt, a dialog of Claude Code, or a question of
+[opencode](opencode.md). When it has waited two minutes, the lead's hub adds a yellow line, under the top line of the
+table or above the one-line summary, and keeps it until the wait ends:
+
+```text
+devops-01 waits for an answer, 2m · rein team attach devops-01
+```
+
+It names two members and counts the others (`+2 more`). The lead also gets one message for each wait, once it is idle,
+in the team's language, so that it tells you; it does not answer in your place. With
+[Remote Control](usage.md#remote-control) you see that away from the terminal. Open the member with the command in the
+line and answer there.
+
+rein cannot say what the question is. A member that waits for a model provider or a rate limit does not count. With the
+lead closed, nobody is told, and no message is sent while the [quota](teams.md#the-quota-limit) has the team stopped. The
+two minutes are fixed, and the line goes with the hub (`REIN_HUB=off`).
+
 ## `/pause`
 
 In the lead's session, `/pause` stops the team where it can go on later, and `/pause --share` also prepares a handoff

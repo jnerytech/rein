@@ -15,7 +15,7 @@ const SOCKET = '/tmp/terminal.sock';
 const PROJECT = '/home/ana/code/acme-shop';
 const GATE = '/out/go';
 // Claude Code asks for 110 columns to show its diff panel.
-const SIZE = { columns: 112, rows: 34 };
+const SIZE = { columns: 112, rows: 38 };
 
 const run = (command, args, options = {}) => execFileSync(command, args, { encoding: 'utf8', ...options });
 const tmux = (...args) => run('tmux', ['-S', SOCKET, '-f', '/dev/null', ...args]);
