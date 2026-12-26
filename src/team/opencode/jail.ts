@@ -242,10 +242,10 @@ export function jailCommand(plan: JailPlan, command: JailedCommand): { file: str
   return {
     file: UNSHARE,
     args: [
-      ...['--user', '--map-root-user', '--mount', '--pid', '--ipc', ...(command.offline || network ? ['--net'] : []), '--fork', '--kill-child', '--', ...filter, '/bin/sh', '-c', BUILD, JAIL_MARK],
-      ...[String(command.ids.uid), String(command.ids.gid), command.cwd, plan.root, VERIFY, ...relay],
-      ...[String(plan.entries.length), ...entries, String(plan.links.length), ...links, String(plan.checks.length), ...checks],
-      ...[command.detached ? '1' : '0', command.path, command.bin, ...command.args],
+      '--user', '--map-root-user', '--mount', '--pid', '--ipc', ...(command.offline || network ? ['--net'] : []), '--fork', '--kill-child', '--', ...filter, '/bin/sh', '-c', BUILD, JAIL_MARK,
+      String(command.ids.uid), String(command.ids.gid), command.cwd, plan.root, VERIFY, ...relay,
+      String(plan.entries.length), ...entries, String(plan.links.length), ...links, String(plan.checks.length), ...checks,
+      command.detached ? '1' : '0', command.path, command.bin, ...command.args,
     ],
   };
 }

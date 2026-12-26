@@ -30,7 +30,7 @@ function bytesOf(address: string): number[] | undefined {
   const groups = (part: string | undefined): number[] => (part ? part.split(':').map((group) => Number.parseInt(group, 16)) : []);
   const before = groups(head);
   const after = groups(tail);
-  const all = [...before, ...Array<number>(8 - before.length - after.length).fill(0), ...after];
+  const all = [...before, ...new Array<number>(8 - before.length - after.length).fill(0), ...after];
   return all.flatMap((group) => [group >> 8, group & 0xff]);
 }
 
