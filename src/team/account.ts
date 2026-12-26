@@ -114,7 +114,7 @@ const filled = (value: string | undefined): boolean => value !== undefined && va
 
 /** Whether an `ANTHROPIC_CUSTOM_HEADERS` value sets the header that carries a key. */
 function headerKey(value: string): boolean {
-  return value === NOT_TEXT || /^[^\S\n\r\u2028\u2029]*(authorization|x-api-key)\s*:/im.test(value);
+  return value === NOT_TEXT || /^(?:(?![\n\r\u2028\u2029])\s)*(authorization|x-api-key)\s*:/im.test(value);
 }
 
 /** A switch rein does not know (`CLAUDE_CODE_USE_GATEWAY` among them) may change the account: the team does not guess it is claude.ai. */

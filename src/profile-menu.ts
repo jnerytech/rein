@@ -162,7 +162,7 @@ export function envFilesWithKeys(root: string): string[] {
     try {
       const file = join(root, name);
       const stat = lstatSync(file);
-      return stat.isFile() && stat.size <= 65536 && /^[^\S\n\r\u2028\u2029]*(export\s+)?REIN_/m.test(readFileSync(file, 'utf8'));
+      return stat.isFile() && stat.size <= 65536 && /^(?:(?![\n\r\u2028\u2029])\s)*(export\s+)?REIN_/m.test(readFileSync(file, 'utf8'));
     } catch {
       return false;
     }

@@ -88,6 +88,11 @@ function world() {
 }
 
 describe('writing a note', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   it('writes the caller\'s own note in a folder git does not see, with its line in the index', () => {
     const w = world();
     expect(w.as('developer-01', { text: 'The build is slow.\r\n\u001b[2JSecond line.\n' })).toBe(`Saved ${join(w.folder, `${RUN}_developer-01.md`)}. The index has its line.`);
@@ -327,11 +332,6 @@ describe('writing a note', () => {
       return 'timed-out';
     });
   }
-
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
 
   // git is slow to start on Windows, and every writer of a team waits for the one that holds the lock.
   it('asks git nothing while it holds the project\'s lock', () => {
