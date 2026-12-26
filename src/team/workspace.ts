@@ -317,6 +317,17 @@ export function hasLeftovers(run: string, repo: string, ports: TeamPorts, cwd: s
 
 const lockReasonFor = (run: TeamRun): string => `rein team ${run.run}`;
 
+/** Why the folder git lists for the member is not to be used: what it holds is asked about before any git runs in it. */
+function openedFolderDenied(spec: WorktreeSpec, git: Git, path: string, texts: MenuTexts['place']): string | undefined {
+  // Before any git there. Without its `.git` file a worktree inside a repository would take git to that repository.
+  const refused = gitRefusal(git, spec);
+  // With no `.git` at all the folder is not a worktree any more: the message for that says so.
+  if (refused?.kind === 'files') return existsSync(join(spec.path, '.git')) ? texts.changed(plain(spec.path)) : texts.notWorktree(plain(spec.path));
+  if (refused) return texts.ownSettings(plain(spec.path), plain(refused.file), refused.keys.map(plain).join(', '));
+  const top = inWorktree(git, spec, ['rev-parse', '--show-toplevel']);
+  return top.ok && realFolder(top.out.trim()) === path ? undefined : texts.notWorktree(plain(spec.path));
+}
+
 /** Why what git says does not make `spec` this member's worktree (section 9.5, check 4), or undefined when it does. */
 function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): string | undefined {
   const texts = textsFor(lang).place;
@@ -336,14 +347,7 @@ function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): 
   // A folder that is gone and that git no longer lists leaves only the branch to clean.
   if (!own) return there ? texts.notWorktree(plain(spec.path)) : undefined;
   if (own.branch !== ref && (own.lock ?? lockOnDisk(git, spec.repo, path)) !== lockReasonFor(run)) return texts.notWorktree(plain(spec.path));
-  if (!there) return undefined;
-  // Before any git there. Without its `.git` file a worktree inside a repository would take git to that repository.
-  const refused = gitRefusal(git, spec);
-  // With no `.git` at all the folder is not a worktree any more: the message for that says so.
-  if (refused?.kind === 'files') return existsSync(join(spec.path, '.git')) ? texts.changed(plain(spec.path)) : texts.notWorktree(plain(spec.path));
-  if (refused) return texts.ownSettings(plain(spec.path), plain(refused.file), refused.keys.map(plain).join(', '));
-  const top = inWorktree(git, spec, ['rev-parse', '--show-toplevel']);
-  return top.ok && realFolder(top.out.trim()) === path ? undefined : texts.notWorktree(plain(spec.path));
+  return there ? openedFolderDenied(spec, git, path, texts) : undefined;
 }
 
 /**
