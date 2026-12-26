@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { UsageError } from '../errors.js';
+import { RefusedError, UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState, shownState } from './run-state.js';
 import { requireProgramPersona } from './member-prompt.js';
+import { canIsolate, isolationReasons, type Reason } from './opencode/isolation.js';
+import { textsFor } from './opencode/texts.js';
 import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import type { ProgramChoice } from './program.js';
@@ -167,6 +169,8 @@ export function recordAdd(
     // A repository of its own takes the place of a worktree, whatever its persona works in.
     const added = newMember(run, resolved.persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf: own ? ALL_WORKTREES : workspaceOf, repoOf, gateway: profile.gateway });
     if (opts.program) onOpencode(added, opts.program, own);
+    // Worktrees may have been switched off since it was asked for: it would be recorded with no folder to start in.
+    if (own && !added.worktree) throw new RefusedError(textsFor(run.options.lang).worktreesOff(resolved.persona, run.run));
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -251,6 +255,18 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
 }
 
 /**
+ * Whether a new member on another program gets a folder with a repository of its own: where this system can hide the
+ * user's logins (ADR 0021, section 5). Its work then comes back by its branch, so new members of the team need worktrees.
+ */
+export function ownRepositoryFor(run: TeamRun, persona: string, reasons: readonly Reason[]): boolean {
+  if (!canIsolate(reasons)) return false;
+  const { worktrees, lang } = run.options;
+  if (!worktrees) throw new RefusedError(textsFor(lang).needsWorktree(persona));
+  if (worktrees.newMembers === false) throw new RefusedError(textsFor(lang).worktreesOff(persona, run.run));
+  return true;
+}
+
+/**
  * `rein team add --print-cmd`: what `addMember` would run, resolved against a copy of the record
  * (the name a new member gets may still change if another add runs first). Writes nothing.
  */
@@ -261,8 +277,14 @@ export function describeAdd(
   catalog: PersonaCatalog,
   now?: Date,
   ports: TeamPorts = realPorts(),
+  reasons: () => Reason[] = isolationReasons,
 ): string[] {
   const latest = structuredClone(ports.runs.read(run.run));
+  // What the add refuses or settles without asking anything: the plan shown is the one it would follow.
+  if (opts.program) {
+    requireOpencodeMember(latest, target, ports);
+    opts = { ...opts, ownRepository: ownRepositoryFor(latest, target, reasons()) };
+  }
   const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
   const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
   const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), { tuningOf: catalogTuning(catalog, ports), ports, workspaceOf: catalogWorkspace(catalog), profile });

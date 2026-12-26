@@ -87,6 +87,11 @@ describe('rein team add --program opencode', () => {
     expect(addMember(t.run(), 'developer', {}, catalog, undefined, t.ports).member).toMatchObject({ name: 'developer-03' });
   });
 
+  it('shows no plan for a persona only Claude Code can run', () => {
+    const t = team();
+    expect(() => describeAdd(t.run(), 'persona-creator', { program: PROGRAM }, catalog, undefined, t.ports)).toThrow('runs on Claude Code only');
+  });
+
   it('shows what it would run, and writes nothing', () => {
     const t = team();
     const before = t.run();
@@ -163,6 +168,28 @@ describe('before a member on opencode is recorded', () => {
   it('needs a team with worktrees where the logins are hidden', async () => {
     const t = team();
     await expect(prepare(t, 'developer', [])).rejects.toThrow('needs a team with worktrees');
+  });
+
+  // `rein team set --no-worktrees` keeps the worktrees of who has one, and gives new members none.
+  it('refuses an isolated member when new members get no worktree, and records nothing', async () => {
+    const t = team({}, { git: true });
+    t.ports.runs.update(RUN, (latest) => void (latest.options.worktrees!.newMembers = false));
+    const before = t.run();
+    await expect(prepare(t, 'developer', [])).rejects.toThrow('rein team set --worktrees');
+    // Switched off after it was asked for.
+    expect(() => addMember(t.run(), 'developer', { program: PROGRAM, ownRepository: true }, catalog, undefined, t.ports)).toThrow('rein team set --worktrees');
+    expect(() => describeAdd(t.run(), 'developer', { program: PROGRAM }, catalog, undefined, t.ports, () => [])).toThrow('rein team set --worktrees');
+    expect(t.run()).toEqual(before);
+    expect(t.fake.host.starts).toEqual([]);
+  });
+
+  it.each(['developer', 'reviewer'])('shows the folder an isolated %s would get, and writes nothing', (persona) => {
+    const t = team({}, { git: true });
+    const before = t.run();
+    const lines = describeAdd(t.run(), persona, { program: PROGRAM }, catalog, undefined, t.ports, () => []).join('\n');
+    expect(lines).toContain('a folder with a repository of its own');
+    expect(lines).not.toContain('git worktree add');
+    expect(t.run()).toEqual(before);
   });
 
   it('gives an isolated member a folder with a repository of its own, whatever its persona works in', async () => {
