@@ -16,10 +16,9 @@ export { takeLock } from '../file-lock.js';
 
 // The record's permission and tier values must stay those of the CLI (src/options.ts).
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-const permissionsMatch: Same<PermissionMode, RunPermission> = true;
-const tiersMatch: Same<Tier, RunTier> = true;
-void permissionsMatch;
-void tiersMatch;
+type Holds<T extends true> = T;
+/** Fails the type check when one of them does not match. */
+export type RecordMatchesCli = [Holds<Same<PermissionMode, RunPermission>>, Holds<Same<Tier, RunTier>>];
 
 /** The folder of the team runs: `teams/` in rein's state folder (`reinStateDir`). */
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -67,7 +66,7 @@ export function tmuxNameFor(run: string, member: string): string {
 }
 
 function tmuxSafe(name: string): string {
-  return name.replace(/[.:]/g, '-');
+  return name.replaceAll(/[.:]/g, '-');
 }
 
 /**
@@ -263,10 +262,11 @@ export function listRuns(dir: string = stateDir()): ReadRun[] {
 export function runFolderName(cwd: string): string {
   const name = basename(cwd)
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '') // Accents dropped: "projeção" → "projecao".
+    .replaceAll(/[\u0300-\u036f]/g, '') // Accents dropped: "projeção" → "projecao".
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    // The line above left no two hyphens together.
+    .replaceAll(/^-|-$/g, '');
   return name || 'root';
 }
 
