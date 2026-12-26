@@ -336,7 +336,11 @@ who answers there. rein never accepts the bypass warning for the user.
 - **A repository can take the key** (T11, T24). Section 10 prevents it in every session. But then a
   project that has its own gateway changes account (T37). So before a session rein looks for the
   variables of section 10 and for `apiKeyHelper` in the project's files, and compares them with the
-  user's. Equal values need nothing. When they differ:
+  user's. Equal values need nothing. A variable's name counts in any capitals, since Windows reads them as
+  one. When they differ:
+  - **On native Windows, a name in other capitals than usual stops the start,** in either file: it may be
+    set after the value rein fixes, and win over it. rein says which spelling to write. On Linux and macOS
+    it is another variable, and it is treated as the usual one is.
   - **In `settings.local.json`, rein stops.** That file is usually the user's own, so it says which
     account they want for this project. rein names the file and the variables, never the values, and
     says where to move them: the settings of the Claude Code folder for that account, or, for a solo

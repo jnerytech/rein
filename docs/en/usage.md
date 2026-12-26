@@ -439,6 +439,9 @@ exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session 
   your claude.ai account. It shows the host only, and the default is no. A yes is kept in the project's
   private `project.json` (see [Project files](project-files.md)), for that Claude Code folder, until a host
   or a variable of the project changes, or the gateway or the key you use does. Where nobody can answer (a team member that restarts in the background, a script), rein stops.
+- **A variable a project writes in other capitals** (`Anthropic_Base_Url`) counts as the usual one, the proxies and
+  certificates below included. On native Windows, where capitals make no difference, rein stops and says which spelling
+  to write: that line may win over the value rein fixes.
 - **A gateway or a credential in `.claude/settings.local.json`**, or your own credential variable in either
   project file, stops rein without a question. Move it to the `settings.json` of your Claude Code folder, or pass
   `--settings <file>` in a solo session. For a key, use an `apiKeyHelper` there. An empty value counts too.

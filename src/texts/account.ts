@@ -21,6 +21,8 @@ export const accountEn = {
       `${file} sets ${names}, the variable that holds your own key: the project would replace your key with its own. rein stops here. Use an apiKeyHelper in the settings.json of your Claude Code folder, and take ${names} out of ${file}.`,
     projectLocal: (file: string, names: string): string =>
       `${file} sets its own gateway, credential, proxy or certificate (${names}), which rein does not use. That file is yours alone, so rein does not ask: move the setting to the settings.json of your Claude Code folder (for a solo session, pass --settings <file>), or take it out, and start again.`,
+    projectSpelling: (file: string, names: string, instead: string): string =>
+      `${file} writes ${names} with other capitals than usual. Windows reads it as ${instead}, and it may win over your own value, so rein stops here. Correct the spelling to ${instead} in that file, or take the line out.`,
     projectInfo: (file: string, names: string, hosts: string[], goes: string): string => {
       const from = hosts.length ? ` (host ${hosts.join(', ')})` : ' (its own credential)';
       return `${file} sets ${names}${from}. rein does not use it: the session goes to ${goes}.`;
@@ -143,6 +145,8 @@ export const accountPt: typeof accountEn = {
       `${file} define ${names}, a variável que guarda a sua própria chave: o projeto trocaria a sua chave pela dele. O rein para aqui. Use um apiKeyHelper no settings.json da pasta do Claude Code, e tire ${names} de ${file}.`,
     projectLocal: (file, names) =>
       `${file} define um gateway, credencial, proxy ou certificado próprios (${names}), que o rein não usa. Esse arquivo é só seu, então o rein não pergunta: mova a configuração para o settings.json da pasta do Claude Code (numa sessão solo, passe --settings <arquivo>), ou tire-a, e comece de novo.`,
+    projectSpelling: (file, names, instead) =>
+      `${file} escreve ${names} com maiúsculas diferentes das usuais. O Windows lê como ${instead}, e isso pode passar na frente do seu valor, então o rein para aqui. Corrija a grafia para ${instead} nesse arquivo, ou tire a linha.`,
     projectInfo: (file, names, hosts, goes) => {
       const from = hosts.length ? ` (host ${hosts.join(', ')})` : ' (uma credencial própria)';
       return `${file} define ${names}${from}. O rein não usa isso: a sessão vai usar ${goes}.`;
