@@ -321,11 +321,11 @@ sem eles; um membro adicionado depois com `rein team add` recebe o padrão da pe
 Qual equipe, sem `<run>`:
 
 1. A equipe da sessão em que você roda o comando (`$REIN_TEAM_RUN`), por exemplo o Bash de um membro, a menos que essa equipe
-   tenha sido parada: então ele diz `Nada para retomar aqui.` e a nomeia.
+   tenha sido parada: então ele diz que você a parou, com o comando que a traz de volta.
 2. Senão, a equipe desta pasta (ou de uma pasta acima ou abaixo dela) que não está parada e tem
    a líder fechada ou um membro parado. Havendo várias, o rein pergunta qual, ou, fora de um terminal
-   interativo, lista-as para o `--run`. Não havendo nenhuma, ele diz `Nada para retomar aqui.` e nomeia
-   as equipes paradas, se houver.
+   interativo, lista-as para o `--run`. Não havendo nenhuma, ele diz `Nada para retomar aqui.` ou, com
+   equipes paradas, que você as parou e como trazer uma de volta.
 
 Uma equipe parada com `rein team stop` só é retomada quando você a nomeia com `<run>` ou `--run`, e
 retomá-la a marca como em execução de novo. O `rein team stop` termina com esse comando, e o `rein team list` mostra até

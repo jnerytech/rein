@@ -337,7 +337,7 @@ export function resolveResumableRun(
   fromEnv?: string,
 ): TeamRun {
   if (id) return readRun(id, dir);
-  const nothing = (stopped: string[]): UsageError => usage((t) => t.teamErrors.nothingToResume(stopped.join(', ')));
+  const nothing = (stopped: string[]): UsageError => usage((t) => t.teamErrors.nothingToResume(stopped));
   if (fromEnv) {
     // A stop is an intent to end the team; only naming it reopens it.
     const own = readRun(fromEnv, dir);

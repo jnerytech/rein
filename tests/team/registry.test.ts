@@ -153,9 +153,11 @@ describe('team registry', () => {
     expect((error as AmbiguousRunError).runs.map((r) => r.run)).toEqual(['imgx-team-03', 'imgx-team-02']);
 
     expect(() => resolveResumableRun(undefined, '/repos/imgx', () => false, dir)).toThrow(
-      'Nothing to resume here. Stopped teams: imgx-team-01 — resume one with rein team resume <run>.',
+      'No team here is waiting to come back. You stopped imgx-team-01: to bring it back, run rein team resume imgx-team-01.',
     );
     expect(() => resolveResumableRun(undefined, '/repos/none', () => true, dir)).toThrow(/^Nothing to resume here\.$/);
+    writeRun(run('imgx-team-04', '/repos/imgx', '2026-04-01T00:00:00Z', '2026-04-02T00:00:00Z'), dir);
+    expect(() => resolveResumableRun(undefined, '/repos/imgx', () => false, dir)).toThrow(/You stopped .*, .*: to bring one back, run rein team resume <run>\./);
   });
 
   it('takes a team started at the root of the disk as one of that folder alone', () => {
@@ -175,7 +177,7 @@ describe('team registry', () => {
     expect(resolveResumableRun(undefined, '/anywhere', all, dir, 'imgx-team-02').run).toBe('imgx-team-02');
     // Only <run>/--run counts as naming a stopped team; the environment does not.
     expect(() => resolveResumableRun(undefined, '/repos/imgx', all, dir, 'imgx-team-01')).toThrow(
-      'Nothing to resume here. Stopped teams: imgx-team-01 — resume one with rein team resume <run>.',
+      'No team here is waiting to come back. You stopped imgx-team-01: to bring it back, run rein team resume imgx-team-01.',
     );
     expect(resolveResumableRun('imgx-team-01', '/repos/imgx', all, dir, 'imgx-team-02').run).toBe('imgx-team-01');
   });
