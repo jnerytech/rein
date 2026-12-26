@@ -244,7 +244,10 @@ function remotes(spec: OwnSpec, git: Git): [string, string][] {
 /** Whether writing `file` under `root` would go through a link, which the files of a branch can hold. */
 function throughLink(root: string, file: string): boolean {
   let at = root;
-  return file.split('/').some((part) => lstatSync((at = join(at, part)), { throwIfNoEntry: false })?.isSymbolicLink() === true);
+  return file.split('/').some((part) => {
+    at = join(at, part);
+    return lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+  });
 }
 
 /** The ignored files of `.worktreeinclude`, copied into the member's folder. */

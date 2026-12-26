@@ -426,7 +426,10 @@ async function check(opencode) {
     await api('POST', '/api/session/ses_one/model', { model: { providerID: 'fake', id: 'm2' } });
     await api('POST', '/api/session/ses_one/move', { directory: join(base, 'elsewhere') });
     let changed;
-    await settled(async () => (changed = await api('GET', '/api/session/ses_one')).model.id === 'm2' && changed.location.directory.endsWith('elsewhere'));
+    await settled(async () => {
+      changed = await api('GET', '/api/session/ses_one');
+      return changed.model.id === 'm2' && changed.location.directory.endsWith('elsewhere');
+    });
     report(changed.agent === 'build' && changed.model.id === 'm2' && changed.location.directory.endsWith('elsewhere') && changed.permissions?.length === 1, 'the session can be changed from a shell', JSON.stringify(changed));
 
     tmux('send-keys', '-t', '=one:', 'C-c');
