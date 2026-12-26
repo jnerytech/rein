@@ -3,7 +3,7 @@
 
 /** Claude Code stores a project's transcripts under its cwd with every non-alphanumeric char turned into `-`. */
 export function encodeProjectDir(cwd: string): string {
-  return cwd.replace(/[^a-zA-Z0-9]/g, '-');
+  return cwd.replaceAll(/[^a-zA-Z0-9]/g, '-');
 }
 
 /**

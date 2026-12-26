@@ -115,7 +115,7 @@ export function personaText(name: unknown, language: unknown, env: NodeJS.Proces
     adrDir: 'docs/adr',
   });
   // What was left out leaves a gap.
-  const text = clean(rendered).replace(/\n{3,}/g, '\n\n').trim();
+  const text = clean(rendered).replaceAll(/\n{3,}/g, '\n\n').trim();
   const guide = variant.body.includes('{{EARS_GUIDE}}') ? clean(readFileSync(guidePath('ears-specs'), 'utf8')).trim() : '';
   // The guide the persona reads, then as in rein's own sessions: the writing block, and the language to answer in (ADR 0016).
   const ending = [guide, readBlock('writing', DEFAULT_LANG), reply].filter(Boolean).join('\n\n');

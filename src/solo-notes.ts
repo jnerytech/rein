@@ -71,7 +71,7 @@ export function soloSession(
   if (notesProblem(folder)) return { solo: settings };
   const texts = persona === LEAD_PERSONA ? ['solo-notes'] : ['solo-notes', 'solo-notes-write'];
   const places: Record<string, string> = { FOLDER: folder, INDEX: join(folder, NOTES_INDEX) };
-  const appendix = texts.map((name) => readBlock(name, DEFAULT_LANG)).join('\n').replace(/\{\{(FOLDER|INDEX)\}\}/g, (_, key: string) => places[key]!);
+  const appendix = texts.map((name) => readBlock(name, DEFAULT_LANG)).join('\n').replaceAll(/\{\{(FOLDER|INDEX)\}\}/g, (_, key: string) => places[key]!);
   return { solo: { ...settings, permissions: { allow: [`Read(${absoluteRulePath(folder)}/**)`] } }, appendix };
 }
 

@@ -227,7 +227,7 @@ export function terminalShell(env: NodeJS.ProcessEnv = process.env, platform: No
 
 /** A literal string of PowerShell. The typographic single quotes end one as `'` does, so they are doubled as well. */
 function psString(text: string): string {
-  return `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
+  return `'${text.replaceAll(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
 }
 
 /**

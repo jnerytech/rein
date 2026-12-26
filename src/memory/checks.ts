@@ -133,7 +133,7 @@ export interface Personal {
   email?: string;
 }
 
-const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const literal = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PRIVATE_ADDRESS = /(?<![\d.])(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|169\.254(?:\.\d{1,3}){2})(?!\.?\d)|\bf[cd][0-9a-f]{2}:[0-9a-f:]*:[0-9a-f]+/i;
 // Not the middle of a file's name, as in `settings.local.json` or `.env.local`.
 const PRIVATE_HOST = /(?<![\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|internal|lan|corp)(?![\w-]|\.\w)/i;

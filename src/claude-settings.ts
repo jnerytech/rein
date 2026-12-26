@@ -5,7 +5,7 @@
  * Reading here writes nothing. No team in here.
  */
 import { realpathSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
 import { ACCEPTED_SCRIPTS, SCRIPT_NAME } from './memory/install.js';
@@ -25,12 +25,12 @@ export function absoluteRulePath(path: string): string {
 function forwardSlashed(path: string): string {
   const short = path.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc: string | undefined) => (unc ? '\\\\' : ''));
   if (!/^([A-Za-z]:[\\/]|\\\\)/.test(short)) return short;
-  return short.replace(/\\/g, '/').replace(/^([A-Za-z]):\//, (_, drive: string) => `${drive.toLowerCase()}/`);
+  return short.replaceAll(win32.sep, '/').replace(/^([A-Za-z]):\//, (_, drive: string) => `${drive.toLowerCase()}/`);
 }
 
 /** A word for `sh`, quoted only when it needs to be. */
 export function shWord(word: string): string {
-  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
+  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
 }
 
 /**

@@ -74,7 +74,7 @@ function origin(folder: string, fact: FactFile, texts: MenuTexts['memory']['fact
   // with no `--path` gets none. As the file is, or with the line ends a checkout may have given it.
   const committed = git(folder, 'rev-parse', `HEAD:./${path}`);
   const same = (text: string): boolean => runGit(folder, ['hash-object', '--stdin'], { input: text }).out.trim() === committed;
-  return same(fact.text) || same(fact.text.replace(/\r\n/g, '\n')) ? texts.committed(committer) : texts.edited(committer);
+  return same(fact.text) || same(fact.text.replaceAll('\r\n', '\n')) ? texts.committed(committer) : texts.edited(committer);
 }
 
 /** What was answered of a fact's text as it is now. */

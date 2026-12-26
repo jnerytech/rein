@@ -15,7 +15,7 @@ import { FACTS, filesOfFacts, writeFactIndex, type FactFile } from './facts.js';
 export const reviewDir = (key: string, env: NodeJS.ProcessEnv = process.env): string => join(projectKeyDir(key, env), 'review');
 
 /** The hash of a fact's whole file, front matter included, the same however git wrote its line ends here. */
-export const factHash = (text: string): string => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
+export const factHash = (text: string): string => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 
 const acceptedFile = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'accepted.json');
 

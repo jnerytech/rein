@@ -58,7 +58,7 @@ export function matchLang(lang: string, available: Iterable<string>): string | u
 
 /** The tag as text for a message: quoted, with control, separator and direction characters as \u escapes. */
 function quoted(tag: string): string {
-  return JSON.stringify(tag).replace(/[\p{C}\p{Z}]/gu, (c) => (c === ' ' ? c : String.raw`\u{${c.codePointAt(0)!.toString(16)}}`));
+  return JSON.stringify(tag).replaceAll(/[\p{C}\p{Z}]/gu, (c) => (c === ' ' ? c : String.raw`\u{${c.codePointAt(0)!.toString(16)}}`));
 }
 
 /** The refusal of a language tag that is not a plain, known one. */

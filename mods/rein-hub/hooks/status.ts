@@ -42,7 +42,7 @@ export async function writeStatus($: EngineInterface, stateDir: string, s: HubSn
   const dir = `${stateDir}/${s.run}/hub`
   const folder = await $.fs.stat(dir).catch(() => undefined)
   if (folder?.isLink) throw new Error('the hub folder of the run is a link')
-  const temporary = `${dir}/status.${sessionId.replace(/[^A-Za-z0-9-]/g, '')}.tmp`
+  const temporary = `${dir}/status.${sessionId.replaceAll(/[^A-Za-z0-9-]/g, '')}.tmp`
   // Left by a write that failed. Removing takes a link away, not what it leads to.
   await $.fs.remove(temporary).catch(() => {})
   // `ifVersion: 0`: only a file that is not there, and never through a link.

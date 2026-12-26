@@ -62,5 +62,5 @@ export type TeamTextName = (typeof TEAM_TEXT_NAMES)[number];
 export function teamText(name: TeamTextName, vars: Record<string, string> = {}, dir: string = builtinBlockDir()): string {
   const block = readBlock(name, DEFAULT_LANG, dir);
   if (!block) throw new Error(`Missing team text "${name}" (blocks/en/${name}.md).`);
-  return block.replace(/\{\{([A-Z_]+)\}\}/g, (placeholder, key: string) => vars[key] ?? placeholder);
+  return block.replaceAll(/\{\{([A-Z_]+)\}\}/g, (placeholder, key: string) => vars[key] ?? placeholder);
 }

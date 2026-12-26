@@ -60,7 +60,7 @@ export const isHandoff = (name: string): boolean => name.endsWith(`_${HANDOFF}`)
 export const noteFile = (folder: string, name: string): string => join(folder, `${name}.md`);
 
 /** One line, with no control or invisible character and nothing that could open or close a frame. */
-export const oneLine = (text: string): string => clean(text).replace(/\s+/g, ' ').replaceAll('<', '‹').replaceAll('>', '›').trim();
+export const oneLine = (text: string): string => clean(text).replaceAll(/\s+/g, ' ').replaceAll('<', '‹').replaceAll('>', '›').trim();
 
 /** Why rein neither reads nor writes notes in a folder. */
 export type NotesProblem = 'link' | 'tracked' | 'open';
@@ -110,7 +110,7 @@ function list(value: string): string[] {
 const TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
 
 /** What is under the frontmatter of a note's file, as `noteText` put it there. */
-export const noteBody = (text: string): string => text.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n\n?/, '').replace(/\n$/, '');
+export const noteBody = (text: string): string => text.replaceAll('\r\n', '\n').replace(/^---\n[\s\S]*?\n---\n\n?/, '').replace(/\n$/, '');
 
 /** A note as its file's text says it; what rein would not write is left out. */
 export function parsedNote(name: string, text: string): Note {

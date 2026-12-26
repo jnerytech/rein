@@ -58,7 +58,7 @@ interface Options {
 export const memorySource = (): string => fileURLToPath(new URL('../../mods/rein-memory/', import.meta.url));
 
 /** The SHA-256 of a file's text, the same however git wrote its line ends on this machine. */
-export const versionOf = (text: string): string => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
+export const versionOf = (text: string): string => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 
 const read = (file: string): string | undefined => {
   const got = safeRead(file, 1 << 20);

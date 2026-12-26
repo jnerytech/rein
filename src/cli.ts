@@ -71,7 +71,7 @@ function printCommand(bin: string, args: string[]): void {
   if (prompt !== undefined) {
     console.log('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
     const written = (char: string): string => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`;
-    for (const line of prompt.split(/\r\n|\r|\n/)) console.log(`#   ${line.replace(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
+    for (const line of prompt.split(/\r\n|\r|\n/)) console.log(`#   ${line.replaceAll(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
   }
   console.log(formatCommand(bin, args, undefined, undefined, terminalShell()));
 }
