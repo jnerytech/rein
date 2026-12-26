@@ -72,6 +72,7 @@ describe('looking programs up on PATH only', () => {
       'team/pane-resume.ts',
       'team/quota-watch.ts',
       'team/tmux.ts',
+      'update-notice.ts',
     ]);
   });
 });

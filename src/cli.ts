@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClient } from './args.js';
 import { LocalizedError, RefusedError, UsageError } from './errors.js';
 import { withPromptRefresh } from './claude-cli.js';
-import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
+import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, ignoredFolderVariables, keepGitPlaces } from './locations.js';
@@ -38,6 +38,7 @@ import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns, openMembersOn } from './team/active-runs.js';
 import { carryOutChoice, runNote, runTeam } from './team/index.js';
+import { newerVersion } from './update-notice.js';
 import { runMemory, runMemoryReview } from './memory/command.js';
 import { reviewerFor } from './memory/reviewer.js';
 import { reviewPreferences } from './memory/start.js';
@@ -47,6 +48,14 @@ import { runTeamMenu } from './team/menu.js';
 import { runOpencode } from './team/opencode/command.js';
 
 
+
+/** Says that a newer rein is out, in a terminal only, before the menu or a single session. */
+function sayNewer(texts: MenuTexts): void {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+  const installed = version();
+  const latest = newerVersion(installed);
+  if (latest !== undefined) printErr(texts.newerVersion(latest, installed));
+}
 
 function version(): string {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
@@ -292,6 +301,7 @@ async function interactiveCommand(parsed: ActionOf<'interactive'>, catalog: Pers
   }
   const language = menuLanguage(parsed.lang);
   if (language.notice) printErr(`rein: ${language.notice}`);
+  sayNewer(language.texts);
   let result = await runInteractive(catalog, bin, process.cwd(), { language, profile: parsed.profile });
   while (result.startTeam) {
     const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
@@ -319,6 +329,7 @@ async function launchCommand(parsed: ActionOf<'launch'>, catalog: PersonaCatalog
   const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), soloSession(parsed.options.persona, parsed.options.lang));
   if (parsed.printCmd) printCommand(bin, args);
   else {
+    if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);
     exportEffort(args);
     launch(bin, args, soloHooks(profile, undefined, parsed.options.passthrough));
   }

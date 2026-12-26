@@ -3,6 +3,7 @@ import { AUTOCOMPACT_FORMATS, FORMATS_PT } from './common.js';
 import type { PermissionMode } from '../options.js';
 
 export const launchEn = {
+  newerVersion: (latest: string, installed: string): string => `rein ${latest} is out (you have ${installed}). To update: npm install -g @jnerytech/rein@latest`,
   /** `rein mcp config` (ADR 0020, section 2): everything it says besides what is pasted. */
   mcpConfig: {
     windows: 'rein mcp config does not support native Windows yet. Run it inside WSL, with rein installed there.',
@@ -131,6 +132,7 @@ export const launchEn = {
 };
 
 export const launchPt: typeof launchEn = {
+  newerVersion: (latest: string, installed: string): string => `O rein ${latest} saiu (você tem o ${installed}). Para atualizar: npm install -g @jnerytech/rein@latest`,
   mcpConfig: {
     windows: 'o rein mcp config ainda não funciona no Windows nativo. Rode dentro do WSL, com o rein instalado lá.',
     noDistribution: 'WSL_DISTRO_NAME não está definida, então o wsl.exe poderia abrir outra distribuição. Rode este comando em um terminal normal do WSL.',

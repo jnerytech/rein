@@ -97,7 +97,8 @@ A persona file declares its file name as "name:" in its frontmatter; without it,
 Environment: REIN_LANG (default persona and menu language), REIN_CLAUDE_BIN (claude binary),
              REIN_AUTOCOMPACT (auto-compact window, default 400000; off = leave it to claude),
              REIN_REMOTE_CONTROL (off = no Remote Control),
-             REIN_HUB (off = no rein hub above the prompt of a team lead or a single session)
+             REIN_HUB (off = no rein hub above the prompt of a team lead or a single session),
+             REIN_UPDATE_NOTICE (off = never ask npm for a newer rein, nor say there is one)
 
 Advanced:
   rein mcp [--only <folder>]...

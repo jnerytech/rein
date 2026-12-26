@@ -44,7 +44,7 @@ const WHAT: Record<Layer, string> = {
 /** A new file at the root of src/ is added here; a folder's files take the folder's layer. */
 const ROOT: Partial<Record<Layer, string[]>> = {
   entry: ['cli', 'help', 'interactive', 'manual'],
-  single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub'],
+  single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
     'ask-sync', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
     'gateway-call', 'launch', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
@@ -64,7 +64,7 @@ const FOLDERS: [string, Layer][] = [
   ['texts/', 'base'],
   ['hooks/', 'hook'],
 ];
-const ALONE = ['hooks/api-key.ts', 'hooks/env-key.ts', 'hooks/lead-guard.ts'];
+const ALONE = ['hooks/api-key.ts', 'hooks/env-key.ts', 'hooks/lead-guard.ts', 'update-check.ts'];
 /** Programs Claude Code calls that read the project's notes: they are of the project's layer. */
 const WITH_NOTES = ['hooks/memory-start.ts', 'hooks/notes-index.ts'];
 
