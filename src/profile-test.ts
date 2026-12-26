@@ -123,6 +123,14 @@ async function postLocal(url: string, localKey: string, body: unknown, timeoutMs
   }
 }
 
+/** The outcome of a failure the translator itself says, by its fixed message. */
+function localOutcome(message: unknown): Outcome | undefined {
+  if (message === LOCAL.redirect.message) return 'redirect';
+  if (message === LOCAL.notChat.message) return 'not-chat';
+  if (message === LOCAL.unreachable.message) return 'unreachable';
+  return message === LOCAL.slow.message ? 'timeout' : undefined;
+}
+
 /** The class of a failure of the translator, from the type and the message it says (fixed texts of rein's, never the gateway's). */
 function classifyFailure(status: number, type: unknown, message: unknown): { outcome: Outcome; status?: number } {
   if (type === 'authentication_error') return { outcome: 'key-refused' };
@@ -130,10 +138,8 @@ function classifyFailure(status: number, type: unknown, message: unknown): { out
   if (type === 'not_found_error') return { outcome: 'wrong-address-or-model' };
   if (status === 405) return { outcome: 'not-openai' };
   if (type === 'api_error') {
-    if (message === LOCAL.redirect.message) return { outcome: 'redirect' };
-    if (message === LOCAL.notChat.message) return { outcome: 'not-chat' };
-    if (message === LOCAL.unreachable.message) return { outcome: 'unreachable' };
-    if (message === LOCAL.slow.message) return { outcome: 'timeout' };
+    const local = localOutcome(message);
+    if (local) return { outcome: local };
     // The gateway's own 5xx keeps its status (`failureOf`); every other `api_error` is the translator's, from an answer that broke.
     if (message !== GATEWAY_FAILED) return { outcome: 'broken' };
   }
