@@ -251,7 +251,7 @@ export interface SessionProject {
   network?: Record<string, string>;
   texts: MenuTexts;
   ask?: Ask;
-  unasked?: ProjectCheck['unasked'];
+  unasked?: NonNullable<ProjectCheck['unasked']>;
   say: (line: string) => void;
 }
 
