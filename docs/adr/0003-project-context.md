@@ -439,3 +439,9 @@ ADR 0017 changes where the context files live. The folders `context/` of this AD
 `projects/<key>/context/` and `.rein/context/`) are not read any more: `all.md` and `<persona>.md` now sit in
 `personas/en/` of the same three layers, as plain text complements, with `--repo`, `--project` and `--global` choosing
 the layer. The rest of this ADR (the order of the layers, the limits, the header in the prompt) stands.
+
+## Note (2026-12-26)
+
+A relative `XDG_CONFIG_HOME` or `XDG_STATE_HOME` does not count: rein warns once and uses the default folder. It would be
+read from the folder a command runs in, so a repository could supply rein's configuration. The rule is
+`src/shared/xdg-folder.ts`, which the hub uses too. `rein mcp config` refuses a relative one, as before. The user's choice.

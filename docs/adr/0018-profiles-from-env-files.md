@@ -668,3 +668,8 @@ Decided in the text, with the user's agreement to correct them:
 - **Another gateway that refuses `Authorization` and `x-api-key` together.** The user's gateway accepts both
   (Context). Proposed answer: for one that does not, ask its administrator to accept both, or set
   `REIN_KEY_MODE=token` for that profile.
+
+## Note (2026-12-26)
+
+`profile` and `no-env` are reserved persona names: `--profile` and `--no-env` are rein's own flags, so such a persona could
+never be opened by its flag. The user's choice.
