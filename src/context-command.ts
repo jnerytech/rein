@@ -12,7 +12,8 @@ import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextF
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
 import { copyNewFile, writeFileAtomic, writeNewFile } from './fs-util.js';
-import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import { MENU_TEXTS, type MenuTexts, textsFor } from './menu-texts.js';
+import { DEFAULT_LANG } from './options.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
 import { saidIn } from './say.js';
 import { printErr, printOut, shownPath } from './terminal.js';
@@ -59,10 +60,10 @@ function trySave(write: () => void, warn: (line: string) => void): boolean {
 }
 
 /** Records the folder of a project under its key. */
-function recordProject({ root, key, recorded }: ProjectLookup, env: NodeJS.ProcessEnv, warn: (line: string) => void): boolean {
+function recordProject({ root, key, recorded }: ProjectLookup, env: NodeJS.ProcessEnv, texts: MenuTexts, warn: (line: string) => void): boolean {
   const saved = trySave(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }), warn);
   if (!recorded && !git(root, 'rev-parse', '--git-dir')) {
-    warn(`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${shellQuote(key)}`);
+    warn(texts.launch.notInGit(root, `rein context link ${shellQuote(key)}`));
   }
   return saved;
 }
@@ -143,7 +144,7 @@ function keepEdited(cwd: string, layer: ContextLayer, path: string, env: NodeJS.
   // So the file is still found if the folder moves. A project that seems to have moved is left
   // unrecorded, or no session would ask about it again.
   const project = lookupProject(cwd, env);
-  if (!project.moved) recordProject(project, env, out);
+  if (!project.moved) recordProject(project, env, textsFor(env.REIN_LANG ?? DEFAULT_LANG), out);
 }
 
 function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, done?: EditorDone): void {
@@ -220,7 +221,7 @@ export function prepareContextFile(cwd: string, target: ContextTarget, env: Node
   if (layer === 'repo') ignoreReinDir(repoRootOf(path), env);
   if (layer === 'project') {
     const project = lookupProject(cwd, env);
-    if (!project.moved) recordProject(project, env, (line) => out.push(line));
+    if (!project.moved) recordProject(project, env, textsFor(env.REIN_LANG ?? DEFAULT_LANG), (line) => out.push(line));
   }
   out.push(`rein: ${path} (${layer} layer${target.exists ? ', exists' : ''})`);
   if (layer === 'repo' && isIgnored(path)) out.push('rein: git ignores .rein/, so this stays on this machine until you have git track it.');
@@ -682,5 +683,5 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
       return;
     }
   }
-  announce(recordProject(project, env, warn) ? key : undefined);
+  announce(recordProject(project, env, texts, warn) ? key : undefined);
 }

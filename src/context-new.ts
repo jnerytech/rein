@@ -43,8 +43,15 @@ export interface ContextNewRequest {
  */
 export const CONTEXT_NEW_PERMISSION: PermissionMode = 'default';
 
-/** The Claude Code version the guard of this session was measured on; the session says so when the installed one differs. */
+/** The Claude Code version the guard of this session was measured on. */
 export const MEASURED_CLAUDE_VERSION = '2.1.349';
+
+/** Whether to say so: an older one, or another minor or major version. A newer patch is every update, and says nothing. */
+const farFromMeasured = (installed: string): boolean => {
+  const [major, minor, patch = 0] = installed.split('.').map(Number);
+  const [testedMajor, testedMinor, testedPatch] = MEASURED_CLAUDE_VERSION.split('.').map(Number);
+  return major !== testedMajor || minor !== testedMinor || patch < testedPatch!;
+};
 
 /**
  * The flags that keep the project's own settings out of the session: its `permissions`, `hooks`, `env` and
@@ -299,7 +306,7 @@ export function creatorSession(
   if (permission === 'yolo') notes.push(texts.contextNew.yolo);
   notes.push(texts.contextNew.remoteControl);
   const installed = claudeVersion(bin);
-  if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
+  if (installed !== undefined && farFromMeasured(installed)) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
   const broad = broadAllow(claudeDir, watchedDirs(cwd, env), checkoutRoot(cwd));
   if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ').replaceAll(/\p{Cc}/gu, ' ')));
   return { ...guard, notes };

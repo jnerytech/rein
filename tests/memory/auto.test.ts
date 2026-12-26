@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { acceptFacts, factsOf, loadedFacts } from '../../src/memory/accepted.js';
 import { BATCH, runReview, setAutoReview, takeMessage, type ReviewOptions } from '../../src/memory/auto.js';
 import type { Decision } from '../../src/memory/apply.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { writeIndex } from '../../src/notes.js';
 import { memoryProject } from '../fakes/memory.js';
 import { fakeProgram } from '../fakes/program.js';
@@ -93,6 +94,14 @@ describe('a review that runs by itself', () => {
     expect(takeMessage(r.root, r.env)).toBe(line);
     expect(takeMessage(r.root, r.env)).toBe('');
     expect(r.held()).toBe(false);
+  });
+
+  it('says it in the language of whoever starts next', async () => {
+    const r = review();
+    r.candidates(10);
+    r.decide([{ id: 'fact-01', outcome: 'create' }, ...discards(2)]);
+    await r.run();
+    expect(takeMessage(r.root, r.env, MENU_TEXTS['pt-BR'].memory)).toBe('revisão da memória: 1 fato adicionado, 9 descartados, 0 deixados para você. Para desfazer: `rein memory undo 2026-12-25`');
   });
 
   it('says the files are not committed where git sees .rein/', async () => {

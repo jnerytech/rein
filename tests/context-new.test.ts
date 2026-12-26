@@ -370,6 +370,13 @@ describe('the guard of the creator session (ADR 0015, section 2)', () => {
     const session = (e: NodeJS.ProcessEnv) => contextNewSession([target], personas, bin, texts, { cwd: repo, env: e });
     const sessionEnv = { ...env, CLAUDE_CONFIG_DIR: claude };
     expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl]);
+    // A newer patch of the same minor version is every update: nothing to say.
+    fake('2.1.999');
+    expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl]);
+    for (const other of ['2.1.1', '2.2.0']) {
+      fake(other);
+      expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl, texts.contextNew.versionDiffers(other, MEASURED_CLAUDE_VERSION)]);
+    }
     // Newer than the one the guard needs: on Windows an older claude is refused (ADR 0004).
     fake('99.0.1');
     expect(session(sessionEnv).notes).toEqual([texts.contextNew.remoteControl, texts.contextNew.versionDiffers('99.0.1', MEASURED_CLAUDE_VERSION)]);

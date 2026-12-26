@@ -31,7 +31,7 @@ export const personasEn = {
   newPersona: {
     place: 'Where does the new persona live?',
     repo: 'This project, shared',
-    repoHint: 'through the repository, in .rein/personas (git ignores it by default)',
+    repoHint: 'in .rein/personas; the repository shares it only if git tracks .rein/ (by default git ignores it)',
     project: 'This project, only yours',
     projectHint: 'kept in your rein settings, for this project only',
     user: 'Yours',
@@ -66,7 +66,7 @@ export const personasPt: typeof personasEn = {
   newPersona: {
     place: 'Onde fica a persona nova?',
     repo: 'Este projeto, compartilhada',
-    repoHint: 'pelo repositório, em .rein/personas (o git ignora por padrão)',
+    repoHint: 'em .rein/personas; o repositório só a compartilha se o git versionar o .rein/ (por padrão o git o ignora)',
     project: 'Este projeto, só sua',
     projectHint: 'nas suas configurações do rein, só para este projeto',
     user: 'Sua',

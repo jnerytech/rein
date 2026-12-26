@@ -165,7 +165,7 @@ export async function startMemory(
   // Said once, so not where only a session would read it.
   if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
   // What the last review did, once, to a person.
-  const message = ask.person ? takeMessage(cwd, env) : undefined;
+  const message = ask.person ? takeMessage(cwd, env, texts) : undefined;
   if (message) say(message);
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
   // Not for a run that only prints, nor from inside a session.

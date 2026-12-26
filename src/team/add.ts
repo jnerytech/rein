@@ -4,6 +4,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { viewOfMember } from './lead-place.js';
 import { memberState, shownState } from './run-state.js';
 import { requireProgramPersona } from './member-prompt.js';
 import { canIsolate, isolationReasons, type Reason } from './opencode/isolation.js';
@@ -247,7 +248,7 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
     lang: run.options.lang,
     network: run.options.network,
     hostId,
-    spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env) },
+    spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env, revived ? (removedAt ?? '') : undefined), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
     shows: () =>
       member.program !== undefined

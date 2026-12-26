@@ -87,6 +87,7 @@ export const launchEn = {
     openWith: (command: string): string => `Open it in a terminal with: ${command}`,
     whichTeam: 'Which team?',
     movedProject: (path: string): string => `Is this the project formerly at ${path}?`,
+    notInGit: (root: string, command: string): string => `rein: ${root} is not in git, so a move is not noticed: after moving it, run: ${command}`,
     movedNotice: (path: string, command: string): string =>
       `this looks like the project formerly at ${path}; to keep its context, run: ${command}`,
     relativeFolders: (names: string): string => `not using ${names}: a relative path. The default folder is used.`,
@@ -215,6 +216,7 @@ export const launchPt: typeof launchEn = {
     openWith: (command) => `Abra-a em um terminal com: ${command}`,
     whichTeam: 'Qual equipe?',
     movedProject: (path) => `Este é o projeto que ficava em ${path}?`,
+    notInGit: (root, command) => `rein: ${root} não está no git, então o rein não percebe se ela for movida: depois de mover, rode: ${command}`,
     movedNotice: (path, command) => `este parece ser o projeto que ficava em ${path}; para manter o contexto dele, rode: ${command}`,
     relativeFolders: (names) => `sem usar ${names}: é um caminho relativo. Vale a pasta padrão.`,
   },

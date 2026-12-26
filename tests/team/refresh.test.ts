@@ -14,6 +14,7 @@ import { stateDir, withRunLock } from '../../src/team/registry.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { systemPrompt } from '../fakes/prompt.js';
+import { viewOfMember } from '../../src/team/lead-place.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
@@ -72,6 +73,7 @@ describe('rein team refresh', () => {
     const { spec } = fake.host.starts[0]!;
     expect(fake.host.starts[0]!.id).toBe(id('developer-01'));
     expect(spec.cwd).toBe(cwd);
+    expect(spec.view).toEqual(viewOfMember('en'));
     expect(spec.argv.slice(2)).toEqual(['team', 'member', RUN, 'developer-01', '--refreshed']);
 
     // What that command then runs.

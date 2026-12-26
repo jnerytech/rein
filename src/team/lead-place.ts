@@ -3,7 +3,7 @@
  * of that name is the lead's (ADR 0027, sections 1, 3 and 5).
  */
 import { commandDenies } from '../claude-settings.js';
-import type { MenuTexts, AccountSource } from '../menu-texts.js';
+import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
 import { LEAD_NAME } from './definition.js';
 import type { SessionHost, SessionView } from './host.js';
 import { tmuxNameFor } from './registry.js';
@@ -32,6 +32,9 @@ export function memberTmuxSettings(run: string): object {
 
 /** How the lead's session looks. Only fixed text of rein's: a record can hold what tmux would run. */
 export const leadView = (texts: MenuTexts): SessionView => ({ history: 50_000, mouse: true, status: texts.leadTmux.status });
+
+/** A member's looks the same: whoever attaches to it reads how to leave. */
+export const viewOfMember = (lang: string): SessionView => leadView(textsFor(lang));
 
 export interface LeadAsked {
   env: NodeJS.ProcessEnv;

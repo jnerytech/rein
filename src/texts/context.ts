@@ -64,7 +64,7 @@ export const contextEn = {
     git: 'Should git track .rein/, so the team shares the context and the ADRs? Until you say yes, rein keeps them on this machine only.',
     gitDone: 'rein: git tracks .rein/ from now on.',
     gitRefused: (why: string): string => `rein: .rein/ was left as it was: ${why}`,
-    declined: 'rein: not now. A team starts without asking here. Take it back with: rein context decline --undo',
+    declined: 'rein: not now. From now on, teams start in this folder without this question. Take it back with: rein context decline --undo',
     nothingKept: 'rein: nothing was kept, so rein will not ask again here. Take it back with: rein context decline --undo',
     otherFolder: (run: string, cwd: string): string => `Team ${run} belongs to ${cwd}: run rein team resume --context there. Nothing changed.`,
     needsTerminal: 'rein team resume --context needs a terminal of yours, outside any Claude Code session, to ask what to keep.',
@@ -98,7 +98,7 @@ export const contextEn = {
     auto: 'rein: in auto mode a classifier decides what asks: a redirection or a file command inside the project may pass without a question, and only the files of the context and the personas are covered by the review after the session.',
     remoteControl: 'rein: Remote Control is off in this session, so it is not offered to another device.',
     acceptEdits: 'rein: in acceptEdits mode, redirections and cp, sed -i, rm and touch inside the project pass without asking, and only the files of the context and the personas are covered by the review after the session.',
-    versionDiffers: (installed: string, measured: string): string => `rein: the guard of this session was measured on Claude Code ${measured}; yours is ${installed}. Look at each question it asks before you answer yes.`,
+    versionDiffers: (installed: string, measured: string): string => `rein: the guard that keeps this session to its own files was tested with Claude Code ${measured}, and you have ${installed}: read each question before you answer yes.`,
     broadAllow: (file: string, rules: string): string => `rein: ${file} allows ${rules} without asking, so this session will not ask for what those rules cover. rein's own deny rules still hold; the review after the session shows what changed.`,
   },
   /** The Claude Code that the guard of a lead or of a guided session needs on Windows (ADR 0004). */
@@ -205,7 +205,7 @@ export const contextPt: typeof contextEn = {
     auto: 'rein: no modo auto um classificador decide o que pergunta: uma redireção ou um comando de arquivo dentro do projeto pode passar sem pergunta, e só os arquivos de contexto e de persona são cobertos pela revisão depois da sessão.',
     remoteControl: 'rein: o Remote Control está desligado nesta sessão, então ela não é oferecida a outro aparelho.',
     acceptEdits: 'rein: no modo acceptEdits, redireções e cp, sed -i, rm e touch dentro do projeto passam sem perguntar, e só os arquivos de contexto e de persona são cobertos pela revisão depois da sessão.',
-    versionDiffers: (installed: string, measured: string): string => `rein: a proteção desta sessão foi medida no Claude Code ${measured}; o seu é ${installed}. Leia cada pergunta que ele fizer antes de responder sim.`,
+    versionDiffers: (installed: string, measured: string): string => `rein: a proteção que mantém esta sessão nos próprios arquivos foi testada com o Claude Code ${measured}, e o seu é ${installed}: leia cada pergunta antes de responder sim.`,
     broadAllow: (file: string, rules: string): string => `rein: ${file} permite ${rules} sem perguntar, então esta sessão não vai perguntar o que essas regras cobrem. As regras de bloqueio do próprio rein continuam valendo; a revisão depois da sessão mostra o que mudou.`,
   },
   guard: {
