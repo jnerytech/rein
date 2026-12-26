@@ -113,7 +113,7 @@ function words(run: TeamRun, mail: Mail, receiver: string, toLead: boolean, room
  * Puts `text` into the receiver's queue: the lead is this session, a member another one. `dropped`: the lead's prompt did
  * not enter, as when the person interrupts while it waits. `unclear`: the call failed, so it may have entered.
  */
-async function send($: EngineInterface, member: RunMember | undefined, text: string): Promise<MailResult | 'dropped' | 'unclear'> {
+export async function send($: EngineInterface, member: RunMember | undefined, text: string): Promise<MailResult | 'dropped' | 'unclear'> {
   try {
     if (member) {
       const sent = await $.session.send({ to: member.session, text })
@@ -234,7 +234,7 @@ type Round = { root: string; run: () => Promise<TeamRun>; rows: readonly HubRow[
 type Target = Exclude<ReturnType<typeof target>, 'leave'>
 
 /** Whether this session is the lead, which alone delivers: a member that has the hub too delivers nothing. */
-async function isDeliverer($: EngineInterface, rows: readonly HubRow[], room: Mailroom): Promise<boolean> {
+export async function isDeliverer($: EngineInterface, rows: readonly HubRow[], room: Mailroom): Promise<boolean> {
   if (room.isLead) return true
   const isNamed = rows.some(r => r.isLead && r.isLeadHere)
   if (!isNamed && !(await read($, wasLead))) return false

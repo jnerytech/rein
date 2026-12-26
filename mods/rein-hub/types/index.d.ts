@@ -108,6 +108,12 @@ export type HubQuota = {
 /** A session that passed the model-call stop of a turn (ADR 0014), and whether it is paused after three in a row. */
 export type HubCallsOver = { name: string; at: number; paused: boolean }
 
+/** A member that has waited for a person's answer longer than the hub lets pass, and since when. */
+export type HubWait = { name: string; since: number }
+
+/** The waits going on, by member: since when the hub sees each, and whether the lead was told. */
+export type HubWaits = Record<string, { since: number; isTold: boolean }>
+
 export type HubSnapshot = {
   run: string
   team: string
@@ -121,6 +127,8 @@ export type HubSnapshot = {
   quota?: HubQuota
   /** The sessions that passed the model-call stop, absent when none did. */
   callsOver?: HubCallsOver[]
+  /** The members that have waited too long for an answer, the longest first. */
+  waits?: HubWait[]
   /** The run's auto-compact in tokens, 'off', or absent (the registry does not say). */
   autocompact?: number | 'off'
   stoppedAt?: string
@@ -175,6 +183,8 @@ declare module 'claude-code' {
       isSoloOpen: boolean
       /** This session was seen as the team's lead: it stays it after a rename and a reload of the hub. */
       isLead: boolean
+      /** The members that wait for a person's answer: since when, and whether the lead was told. */
+      waits: Shaped<HubWaits>
       /** While the solo readings fail: when the last good one was, and when this failure was. */
       soloLost: { since: number; at: number } | null
     }

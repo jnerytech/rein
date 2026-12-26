@@ -207,6 +207,7 @@ const NOTICE_WORDS = {
     'receiver-removed': 'was not delivered: the receiver was removed from the team',
     refused: 'was not delivered: it was refused on delivery',
     unknown: 'may not have arrived: whoever was delivering it did not say how it ended',
+    waits: (who: string) => `Waiting for an answer on their own screen: ${who}. Tell the user now: only the user answers, after opening the member with its command. Do not answer in their place.`,
     dropped: (member: string, count: number) => `\`${member}\` was removed: ${count} of the messages it had waiting are not delivered.`,
   },
   'pt-BR': {
@@ -227,6 +228,7 @@ const NOTICE_WORDS = {
     'receiver-removed': 'não foi entregue: o destinatário foi removido da equipe',
     refused: 'não foi entregue: foi recusada na entrega',
     unknown: 'pode não ter chegado: quem a entregava não disse como terminou',
+    waits: (who: string) => `À espera de uma resposta na própria tela: ${who}. Avise o usuário agora: só o usuário responde, depois de abrir o membro com o comando dele. Não responda no lugar dele.`,
     dropped: (member: string, count: number) => `\`${member}\` foi removido: ${count} das mensagens que tinha à espera não serão entregues.`,
   },
 } as const;
@@ -239,6 +241,13 @@ export function noticeText(mail: { notice: Notice; member: string; reason: Notic
   const what = mail.sender === reader ? words.yours : `${words.theirs} \`${mail.sender}\` ${words.to}`;
   const when = `${new Date(mail.sentAt).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
   return `${words.head} ${what} \`${mail.member}\` ${words.of} ${when} ${words[mail.reason]}.`;
+}
+
+/** The notice that members wait for a person's answer, for the lead to pass on: each with its minutes and the command that opens it. */
+export function waitText(waits: readonly { name: string; minutes: number }[], runId: string, lang: string): string {
+  const words = NOTICE_WORDS[lang === 'pt-BR' ? 'pt-BR' : 'en'];
+  const who = waits.map(({ name, minutes }) => `\`${name}\`, ${minutes} min (\`rein team attach ${name} --run ${runId}\`)`);
+  return `${words.head} ${words.waits(who.join('; '))}`;
 }
 
 /** The times of `times` within the hour before `now`. */

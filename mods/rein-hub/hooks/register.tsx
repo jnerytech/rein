@@ -14,6 +14,7 @@ import { deliverMail, newMailroom } from './mail'
 import type { Mailroom } from './mail'
 import { writeStatus } from './status'
 import { registerPause } from './pause'
+import { readWaits, tellWaits, waitLines } from './waits'
 
 const REFRESH_MS = 5000
 /** Relative times ("idle 52s") move this often: a redraw from stored timestamps, no reading. */
@@ -26,7 +27,7 @@ const OPEN_ROWS = 30
 
 // Change the tag when HubSnapshot changes: a value an earlier version stored
 // outlives a reload and is declined instead of drawn wrong.
-const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-6' })
+const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-7' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
 /** What /team last asked for: the table or the one line. Null until then, when the terminal's size decides. */
 const isTableOpen = atom({ plugin: 'rein-hub', key: 'isTableOpen' } as const, null as boolean | null)
@@ -162,6 +163,7 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
     const next = await takeSnapshot($, ctx.hub, run, selfId)
     // This session's own figures come from the engine, as the session HUD shows them.
     applySelf(next, ctx, await $.session.usage())
+    if (!next.error) next.waits = await readWaits($, next.rows, next.at)
     await update($, snapshot, () => next)
     // A run that could not be read keeps the last file, with its time.
     if (!next.error) await writeStatus($, ctx.hub.paths.stateDir, next, selfId)
@@ -172,12 +174,18 @@ async function refresh($: EngineInterface, ctx: Ctx): Promise<void> {
   }
 }
 
-/** Delivers the waiting messages, when this is the lead's session. */
+/** Delivers the waiting messages and tells of the members that wait for an answer, when this is the lead's session. */
 async function post($: EngineInterface, ctx: Ctx): Promise<void> {
   try {
     const run = await teamRun($)
     const s = await read($, snapshot)
-    if (run && ctx.hub && s && !s.error) await deliverMail($, ctx.hub.paths.stateDir, run, s.rows, ctx.mail)
+    if (!run || !ctx.hub || !s || s.error) return
+    const { stateDir } = ctx.hub.paths
+    // Beside the mail and not before it: a message to the lead may take long to enter.
+    await Promise.all([
+      tellWaits($, stateDir, run, { rows: s.rows, over: s.waits ?? [] }, ctx.mail),
+      deliverMail($, stateDir, run, s.rows, ctx.mail),
+    ])
   } catch (err) {
     $.ui.log(`rein-hub: ${String(err)}`)
   }
@@ -257,7 +265,17 @@ export const register: Register = on => {
     if (!isOpen && s.error) return next(e)
     const { Box, Text } = $.ui.resolve(e)
 
-    if (!isOpen) return teamLine(Text, s, await $.clock.now())
+    if (!isOpen) {
+      const now = await $.clock.now()
+      const waiting = waitLines(s.waits, now)
+      if (waiting.length === 0) return teamLine(Text, s, now)
+      return (
+        <Box flexDirection="column">
+          {waiting.map(l => line(Text, l))}
+          {teamLine(Text, s, now)}
+        </Box>
+      )
+    }
 
     if (s.error) {
       return (
@@ -308,10 +326,11 @@ function openTable(
     ],
     columns,
   )
+  const waiting = waitLines(s.waits, now)
   // Short of room the table drops its blank lines, then the rule, the totals and members, and says
   // what it left out: never a silent cut.
   const totals = modelLines(s.models)
-  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1), totals)
+  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1) - waiting.length, totals)
   const t = table(fitted.rows, now, columns, w)
   const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
   const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
@@ -324,6 +343,7 @@ function openTable(
     // With no frame, the blank line above is what parts the table from the conversation.
     <Box flexDirection="column" marginTop={fitted.hasGaps ? 1 : 0}>
       {top.map(l => line(Text, l))}
+      {waiting.map(l => line(Text, l))}
       <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
         {line(Text, t.header)}
         {lines.map(l => line(Text, l))}
