@@ -256,7 +256,6 @@ export const register: Register = on => {
     ctx.tableUp.set(e.surface, isOpen)
     if (!isOpen && s.error) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const w = W
 
     if (!isOpen) return teamLine(Text, s, await $.clock.now())
 
@@ -272,69 +271,79 @@ export const register: Register = on => {
     // Read so the second's tick redraws the table; the engine's own time stands in before the first.
     const tickAt = await read($, clock)
     const now = Math.max(tickAt, await $.clock.now())
-    const columns = e.props.bodyColumns
-    const max = s.max !== undefined ? `/${s.max}` : ''
-    // A removed member has no line; its cost stays in the total, which the header says by counting it.
-    const removed = removedCount(s.rows)
-    const top = topLines(
-      [
-        [
-          { text: `${w.team} ${s.team}`, bold: true, color: 'claude' },
-          { text: ` · ${s.run}`, dim: true },
-          // Said beside the column it heads: nothing while every session is on the claude.ai login.
-          ...(s.profile && s.rows.some(r => r.state !== 'removed' && !isOwnLogin(r.profile)) ? [{ text: ` · ${s.profile}`, dim: true }] : []),
-          ...(s.stoppedAt ? [{ text: ` · ${w.stopped}`, color: 'warning' }] : []),
-        ],
-        [
-          { text: `${activeCount(s.rows)}${max} ${w.active}` },
-          ...(removed > 0 ? [{ text: ` · ${removed} ${w.removed}`, dim: true }] : []),
-          { text: ` · ${liveCount(s.rows)} ${w.up} · `, dim: true },
-          { text: `${w.total} ${totalCostText(s.rows)}`, bold: true },
-          { text: ` ${w.est}`, dim: true },
-        ],
-        limitParts(s.rateLimits, now, true),
-        quotaLine(s.quota, now),
-        callsLine(s.callsOver),
-      ],
-      columns,
-    )
-    // Short of room the table drops its blank lines, then the rule, the totals and members, and says
-    // what it left out: never a silent cut.
-    const totals = modelLines(s.models)
-    const fitted = fitBand(orderRows(shownRows(s)), roomFor(e.props.maxRows, e.viewport) - (top.length - 1), totals)
-    const t = table(fitted.rows, now, columns, w)
-    const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
-    const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
-    const perModel = fitted.hasModels ? modelTable(s.models, columns, w) : undefined
-    const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
-    // Never a silent cut: the totals that did not fit say so, as the members do.
-    const noTotals = totals > 0 && !fitted.hasModels ? `${w.totalsHidden} · ` : ''
-    const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
-    return (
-      // With no frame, the blank line above is what parts the table from the conversation.
-      <Box flexDirection="column" marginTop={fitted.hasGaps ? 1 : 0}>
-        {top.map(l => line(Text, l))}
-        <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
-          {line(Text, t.header)}
-          {lines.map(l => line(Text, l))}
-        </Box>
-        {perModel && (
-          <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
-            {line(Text, perModel.header)}
-            {perModel.lines.map(l => line(Text, l))}
-          </Box>
-        )}
-        <Box marginTop={fitted.hasGaps ? 1 : 0}>
-          <Text wrap="truncate-end">
-            {more && <Text color="warning">{more}</Text>}
-            {noTotals && <Text color="warning">{noTotals}</Text>}
-            {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
-            <Text dimColor>{`${w.updated} ${fmtDuration(Math.max(0, now - s.at))} · /team`}</Text>
-          </Text>
-        </Box>
-      </Box>
-    )
+    return openTable({ Box, Text }, s, now, { columns: e.props.bodyColumns, maxRows: e.props.maxRows, viewport: e.viewport })
   })
+}
+
+/** The table over the prompt: the totals of the team, a line for each member and one for each model. */
+function openTable(
+  { Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>,
+  s: HubSnapshot,
+  now: number,
+  { columns, maxRows, viewport }: { columns: number; maxRows: number; viewport?: RenderViewport },
+) {
+  const w = W
+  const max = s.max !== undefined ? `/${s.max}` : ''
+  // A removed member has no line; its cost stays in the total, which the header says by counting it.
+  const removed = removedCount(s.rows)
+  const top = topLines(
+    [
+      [
+        { text: `${w.team} ${s.team}`, bold: true, color: 'claude' },
+        { text: ` · ${s.run}`, dim: true },
+        // Said beside the column it heads: nothing while every session is on the claude.ai login.
+        ...(s.profile && s.rows.some(r => r.state !== 'removed' && !isOwnLogin(r.profile)) ? [{ text: ` · ${s.profile}`, dim: true }] : []),
+        ...(s.stoppedAt ? [{ text: ` · ${w.stopped}`, color: 'warning' }] : []),
+      ],
+      [
+        { text: `${activeCount(s.rows)}${max} ${w.active}` },
+        ...(removed > 0 ? [{ text: ` · ${removed} ${w.removed}`, dim: true }] : []),
+        { text: ` · ${liveCount(s.rows)} ${w.up} · `, dim: true },
+        { text: `${w.total} ${totalCostText(s.rows)}`, bold: true },
+        { text: ` ${w.est}`, dim: true },
+      ],
+      limitParts(s.rateLimits, now, true),
+      quotaLine(s.quota, now),
+      callsLine(s.callsOver),
+    ],
+    columns,
+  )
+  // Short of room the table drops its blank lines, then the rule, the totals and members, and says
+  // what it left out: never a silent cut.
+  const totals = modelLines(s.models)
+  const fitted = fitBand(orderRows(shownRows(s)), roomFor(maxRows, viewport) - (top.length - 1), totals)
+  const t = table(fitted.rows, now, columns, w)
+  const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
+  const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
+  const perModel = fitted.hasModels ? modelTable(s.models, columns, w) : undefined
+  const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
+  // Never a silent cut: the totals that did not fit say so, as the members do.
+  const noTotals = totals > 0 && !fitted.hasModels ? `${w.totalsHidden} · ` : ''
+  const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
+  return (
+    // With no frame, the blank line above is what parts the table from the conversation.
+    <Box flexDirection="column" marginTop={fitted.hasGaps ? 1 : 0}>
+      {top.map(l => line(Text, l))}
+      <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
+        {line(Text, t.header)}
+        {lines.map(l => line(Text, l))}
+      </Box>
+      {perModel && (
+        <Box marginTop={fitted.hasGaps ? 1 : 0} flexDirection="column">
+          {line(Text, perModel.header)}
+          {perModel.lines.map(l => line(Text, l))}
+        </Box>
+      )}
+      <Box marginTop={fitted.hasGaps ? 1 : 0}>
+        <Text wrap="truncate-end">
+          {more && <Text color="warning">{more}</Text>}
+          {noTotals && <Text color="warning">{noTotals}</Text>}
+          {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
+          <Text dimColor>{`${w.updated} ${fmtDuration(Math.max(0, now - s.at))} · /team`}</Text>
+        </Text>
+      </Box>
+    </Box>
+  )
 }
 
 /** The team in one line: what shows while the table is closed. */
