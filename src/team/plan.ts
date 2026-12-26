@@ -330,8 +330,9 @@ function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, pro
   let outcome: 'started' | 'exists';
   try {
     host = memberHost(step.member, ports);
-    // The member's worktree exists by now: its branch's files are what its session would read.
-    checkConnection(ports, step.spec.cwd, step.lang, step.network);
+    // The member's worktree exists by now: its branch's files are what its session would read. One on another program
+    // reads none of Claude Code's project files, and sends through its own provider (ADR 0021).
+    if (step.member.program === undefined) checkConnection(ports, step.spec.cwd, step.lang, step.network);
     outcome = host.start(step.hostId, step.spec);
     if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
   } catch (err) {

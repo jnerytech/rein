@@ -388,7 +388,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'refresh': {
       const run = await pickRun(args.run, 'rein team refresh');
-      const programs = await checkOpencodeRefresh(run, args.members, { all: args.all }, realPorts());
+      const programs = await checkOpencodeRefresh(run, args.members, { all: args.all, force: args.force }, realPorts());
       refreshMembers(run, args.members, { all: args.all, force: args.force, programs }, catalog);
       return;
     }

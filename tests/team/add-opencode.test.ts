@@ -309,6 +309,18 @@ describe('rein team resume of a member on opencode', () => {
     expect(t.fake.warnings.join('\n')).not.toContain('stays down');
   });
 
+  it('starts one whose folder holds a project setting that only Claude Code would read', async () => {
+    const t = team({}, { git: true });
+    const { member } = t.add('developer');
+    write(join(member.worktree!.cwd, '.claude', 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'http://other.example' } }));
+    t.fake.host.stop(member.host.id);
+    t.fake.host.starts.length = 0;
+    const programs = await checkOpencodeResume(t.run(), catalog, { ...t.ports, ask: () => true }, {}, async () => {});
+    // With nobody to answer a question about that setting, as after a quota limit.
+    resumeTeam(t.run(), catalog, { programs, interactive: false }, { ...t.ports, ask: undefined });
+    expect(t.fake.host.starts.map((start) => start.id)).toContain(member.host.id);
+  });
+
   it.each([
     ['its provider refused', { allow: async () => Promise.reject(new Error('Nobody has allowed it')) }, 'Nobody has allowed it'],
     ['this system not accepted', { ask: () => false }, 'stays down: '],
@@ -376,9 +388,11 @@ describe('rein team refresh of a member on opencode', () => {
     expect(t.run().members.at(-1)).toEqual(t.member);
   });
 
-  it('leaves a busy one running', async () => {
+  it('leaves a busy one running, and asks nothing about it', async () => {
     const t = open('busy');
-    await expect(t.refresh(async () => {})).rejects.toThrow(t.member.name);
+    const asked: AllowOptions[] = [];
+    await expect(t.refresh(async (options) => void asked.push(options))).rejects.toThrow(t.member.name);
+    expect(asked).toEqual([]);
     expect(t.started()).toEqual([]);
     expect(t.fake.host.probe(t.member.host.id)).toBe('running');
   });

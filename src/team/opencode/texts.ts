@@ -25,7 +25,7 @@ const en = {
   noLogin: (provider: string) => `the provider "${provider}" has no login here, and no key: run \`rein opencode login ${provider}\`.`,
   noAddress: (provider: string) => `opencode gives no address for the provider "${provider}": it is not logged in here (rein opencode login ${provider}), or rein cannot tell where it sends.`,
   settingsAddress: (provider: string) => `rein cannot tell where "${provider}" sends: a baseURL for it in rein's opencode settings folder is not a whole http or https address. A placeholder such as {env:NAME} is not read there: write the address itself.`,
-  notAllowed: (provider: string, host: string) => `Nobody has allowed ${provider} (${host}) in this project. Run \`rein team resume\` from a terminal outside any session, and answer the question.`,
+  notAllowed: (provider: string, host: string) => `Nobody has allowed ${provider} (${host}) in this project. Run \`rein team resume\`, or \`rein team refresh\` for a member that is running, from a terminal outside any session, and answer the question.`,
   consent: (provider: string, host: string, link: string | undefined) => {
     const terms = link ? `Read them first: ${link}.` : 'Read its terms first.';
     return `The members on opencode will send to ${provider} (${host}): the code they read, this project's context, its private notes included, and the team's messages. ` +
@@ -133,7 +133,7 @@ const ptBR: OpencodeTexts = {
   noLogin: (provider) => `o provedor "${provider}" não tem login aqui, nem chave: rode \`rein opencode login ${provider}\`.`,
   noAddress: (provider) => `o opencode não informa o endereço do provedor "${provider}": não há login dele aqui (rein opencode login ${provider}), ou o rein não consegue saber para onde ele envia.`,
   settingsAddress: (provider) => `o rein não consegue saber para onde "${provider}" envia: um baseURL dele na pasta de configurações do opencode do rein não é um endereço http ou https completo. Um marcador como {env:NOME} não é lido ali: escreva o próprio endereço.`,
-  notAllowed: (provider, host) => `Ninguém autorizou ${provider} (${host}) neste projeto. Rode \`rein team resume\` em um terminal fora de qualquer sessão e responda à pergunta.`,
+  notAllowed: (provider, host) => `Ninguém autorizou ${provider} (${host}) neste projeto. Rode \`rein team resume\`, ou \`rein team refresh\` para um membro que está rodando, em um terminal fora de qualquer sessão e responda à pergunta.`,
   consent: (provider, host, link) => {
     const terms = link ? `Leia os termos antes: ${link}.` : 'Leia os termos dele antes.';
     return `Os membros no opencode vão enviar para ${provider} (${host}): o código que lerem, o contexto deste projeto, notas privadas incluídas, e as mensagens da equipe. ` +

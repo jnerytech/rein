@@ -4,7 +4,7 @@ import { plain } from '../fs-util.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { openState } from './member-row.js';
 import type { TeamPorts } from './ports.js';
-import { type ReadRun, type RunMember, type TeamRun } from './registry.js';
+import type { ReadRun, RunMember, TeamRun } from './registry.js';
 import { discardDoubt, keepWorktreesIgnored, ownWorktree, placeState, worktreeSpec, type Unavailable } from './workspace.js';
 import type { Git } from '../git-port.js';
 import { discard, inWorktree, isForgotten, remove, reset, state, type WorktreeSpec, type WorktreeState } from './worktree.js';
@@ -138,7 +138,6 @@ function busy(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, st
   const pid = state === 'stuck' ? ports.claude.liveSessions().find((s) => s.name === member.session)?.pid : undefined;
   return { action: 'busy', ...(pid === undefined ? {} : { stuck: pid }) };
 }
-
 
 /** Said of a worktree the sweep keeps because it cannot tell that its folder was deleted. */
 function awayNote(why: Unavailable, t: MenuTexts['sweep']): string {

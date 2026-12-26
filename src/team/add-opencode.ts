@@ -10,6 +10,7 @@ import { allowProvider, type AllowOptions } from './opencode/allow.js';
 import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from './opencode/isolation.js';
 import { installedOpencode } from './opencode/login.js';
 import { textsFor } from './opencode/texts.js';
+import { openState } from './member-row.js';
 import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import type { ProgramChoice } from './program.js';
@@ -166,7 +167,7 @@ export async function prepareOpencodeRevival(
 export async function checkOpencodeRefresh(
   run: TeamRun,
   names: readonly string[],
-  { all = false }: { all?: boolean },
+  { all = false, force = false }: { all?: boolean; force?: boolean },
   ports: TeamPorts,
   allow: (options: AllowOptions) => Promise<void> = allowProvider,
   reasons: () => Reason[] = isolationReasons,
@@ -174,7 +175,13 @@ export async function checkOpencodeRefresh(
   refuseOlder(run);
   const latest = ports.runs.read(run.run);
   const named = latest.stoppedAt ? [] : activeMembers(latest).filter((member) => member.program !== undefined && (all || names.includes(member.name)));
-  const there = named.filter((member) => memberHost(member, ports).probe(member.host.id) !== 'absent');
+  // One that is down, or too busy to be restarted, is not asked about: the refresh says so itself.
+  const there = named.filter((member) => {
+    const probe = memberHost(member, ports).probe(member.host.id);
+    if (probe !== 'running' || force) return probe !== 'absent';
+    const state = openState(latest, member, ports);
+    return state === 'idle' || state === 'error';
+  });
   const command = `rein team refresh ${there.map((member) => member.name).join(' ')} --run ${latest.run}`;
   const checked = await checkStarts(latest, there, ports, { command, printCmd: false }, allow, reasons);
   for (const member of named) if (!there.includes(member)) checked.set(member.name, undefined);
