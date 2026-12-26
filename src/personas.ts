@@ -66,10 +66,10 @@ export type PersonaCatalog = Map<string, Persona> & {
 /** Persona names become CLI flags, so keep them flag-friendly. */
 export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
-/** A persona named like a flag would take it over: `--model` would pick the persona instead. */
+/** A persona named like a flag would take it over (`--model` would pick the persona), or never be opened by it (`--profile` is rein's). */
 export const RESERVED_PERSONA_NAMES = new Set([
   // rein's own
-  'help', 'interactive', 'lang', 'last', 'list', 'mode', 'persona', 'plain', 'print-cmd', 'pt', 'safe', 'version',
+  'help', 'interactive', 'lang', 'last', 'list', 'mode', 'no-env', 'persona', 'plain', 'print-cmd', 'profile', 'pt', 'safe', 'version',
   // claude's, which rein passes on
   'autocompact', 'continue', 'effort', 'model', 'name', 'print', 'rc', 'remote-control', 'resume', 'settings',
 ]);

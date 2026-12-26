@@ -294,16 +294,15 @@ describe('persona names', () => {
     const source = readFileSync(new URL('../src/args.ts', import.meta.url), 'utf8');
     const options = [...new Set([...source.matchAll(/'--([a-z][a-z-]*)=?'/g)].map((match) => match[1]!))];
     expect(options).toContain('print-cmd');
-    // `--only` and `--client` follow `rein mcp`, where no persona is read. `--profile` and `--no-env` are not reserved:
-    // a persona of either name loads, and its flag never reaches it.
-    const others = ['only', 'client', 'profile', 'no-env'];
+    // `--only` and `--client` follow `rein mcp`, where no persona is read.
+    const others = ['only', 'client'];
     expect(options.filter((option) => !RESERVED_PERSONA_NAMES.has(option) && !others.includes(option))).toEqual([]);
   });
 
   it('refuses the names of the flags rein reads or passes to claude, but not `lead`', () => {
     const dir = root();
     const flags = [
-      ...['help', 'interactive', 'lang', 'last', 'list', 'mode', 'persona', 'plain', 'print-cmd', 'pt', 'safe', 'version'],
+      ...['help', 'interactive', 'lang', 'last', 'list', 'mode', 'no-env', 'persona', 'plain', 'print-cmd', 'profile', 'pt', 'safe', 'version'],
       ...['autocompact', 'continue', 'effort', 'model', 'name', 'print', 'rc', 'remote-control', 'resume', 'settings'],
     ];
     for (const name of [...flags, 'lead']) write(dir, 'en', name, 'body');

@@ -156,8 +156,8 @@ stderr each time it runs, when:
 
 - `name:` is missing, or is not the file name;
 - the name is not lowercase letters, digits and hyphens, starting with a letter or digit;
-- the name is a flag of rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `persona`, `plain`,
-  `print-cmd`, `pt`, `safe`, `version`) or one it passes to claude (`autocompact`, `continue`, `effort`,
+- the name is a flag of rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `persona`,
+  `plain`, `print-cmd`, `profile`, `pt`, `safe`, `version`) or one it passes to claude (`autocompact`, `continue`, `effort`,
   `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `settings`);
 - there is no prompt after the frontmatter.
 

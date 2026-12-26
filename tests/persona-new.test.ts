@@ -50,6 +50,10 @@ describe('parsePersonaNew', () => {
       expect(() => parsePersonaNew([name]), name).toThrow(UsageError);
     }
   });
+
+  it.each(['profile', 'no-env'])('says why %s is no persona name: rein reads it as its own flag', (name) => {
+    expect(() => parsePersonaNew([name])).toThrow(`"${name}" is a command-line flag or a name rein uses, not a persona name`);
+  });
 });
 
 describe('personaTarget', () => {

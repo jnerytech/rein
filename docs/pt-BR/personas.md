@@ -155,8 +155,8 @@ stderr toda vez que roda, quando:
 
 - `name:` está ausente, ou não é o nome do arquivo;
 - o nome não são letras minúsculas, números e hífens, começando por uma letra ou um número;
-- o nome é uma flag do rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `persona`, `plain`,
-  `print-cmd`, `pt`, `safe`, `version`) ou uma que ele passa ao claude (`autocompact`, `continue`, `effort`,
+- o nome é uma flag do rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `persona`,
+  `plain`, `print-cmd`, `profile`, `pt`, `safe`, `version`) ou uma que ele passa ao claude (`autocompact`, `continue`, `effort`,
   `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `settings`);
 - não há prompt depois do frontmatter.
 
