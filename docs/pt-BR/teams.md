@@ -554,8 +554,8 @@ team prune`](team-lifecycle.md#apagar-runs-antigas) a apaga, e todos os outros c
 from an older rein (record version N): close any tmux session it left by hand (tmux ls), then rein team prune <run>`.
 O `prune` deixa as worktrees, os branches e a pasta em `.rein/runs/` de uma run assim, e diz o que há lá. Termine ou pare as equipes em
 execução antes de atualizar. Um registro escrito por um rein mais novo é somente leitura: `status` e `list` o
-mostram, `stop` para as sessões dele sem mudar o registro e diz `rein: run <run> was written by a newer rein;
-stopped its sessions without updating the record`, e os comandos que o mudam (`add`, `remove`, `resume`) falham com
+mostram, `stop` para as sessões dele sem mudar o registro e diz `rein: a equipe <run> foi gravada por um rein mais
+novo; as sessões dela foram paradas sem atualizar o registro`, e os comandos que o mudam (`add`, `remove`, `resume`) falham com
 `run <run> was written by a newer rein; upgrade rein`.
 
 **Hosts de sessão.** O registro de cada membro nomeia onde a sessão dele roda, como `host: {kind, id}`. Hoje o único

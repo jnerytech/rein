@@ -8,7 +8,7 @@ import { intro, select } from '@clack/prompts';
 import { openSessionProject } from '../interactive.js';
 import { menuLanguage } from '../menu-language.js';
 import { ask, BACK, wordKeyHints } from '../prompts.js';
-import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
+import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
@@ -150,8 +150,9 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   if (args.save) {
     const where = sourceAsked(args);
     const path = saveTeam(args.save, def, where);
-    printErr(`rein: saved team ${args.save} to ${path}`);
-    if (args.project && isIgnored(path)) printErr(MENU_TEXTS.en.storage.onlyHere);
+    const texts = textsFor(def.lang ?? DEFAULT_LANG);
+    printErr(`rein: ${texts.teamStart.saved(args.save, path)}`);
+    if (args.project && isIgnored(path)) printErr(texts.storage.onlyHere);
     name = args.save;
   }
   if (!args.printCmd) {

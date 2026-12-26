@@ -165,7 +165,7 @@ function printWorktreeLines(run: TeamRun, ports: TeamPorts): void {
   const t = textsFor(run.options.lang).teamStatus;
   const worktrees = places.filter((p) => p.state === 'there').length;
   const shared = run.options.worktrees.newMembers === false ? t.newShare : '';
-  const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p)})`] : []));
+  const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p, t)})`] : []));
   const missing = away.length ? t.unavailable(away.join(', ')) : '';
   ports.out.info(`${t.worktrees(worktrees, run.options.worktrees.base)}${shared}${missing}`);
   ports.out.info(t.folder(folderShown(run, ports)));
@@ -300,7 +300,7 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
   refuseOlder(run);
   let latest: TeamRun = run;
   if (run.newer) {
-    ports.out.warn(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
+    ports.out.warn(`rein: ${textsFor(run.options.lang).stopTeam.newer(run.run)}`);
   } else {
     // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
     try {
@@ -310,14 +310,15 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
     } catch (err) {
       // A stop must work: with the lock stuck, or Windows still refusing it or the record, the sessions end and the record stays as it is.
       if (!(err instanceof RunBusyError) && !heldByWindows(err, ports.platform)) throw err;
-      ports.out.warn(`rein: ${(err as Error).message.replace(/\.?$/, '.')} The sessions are being stopped, but ${run.run} is not marked stopped.`);
+      const texts = textsFor(run.options.lang);
+      ports.out.warn(`rein: ${texts.stopTeam.notMarked(saidIn(err, texts).replace(/\.?$/, '.'), run.run)}`);
     }
   }
   let stopped = 0;
   for (const m of latest.members) {
     const host = availableHost(m, ports);
     if (!host) {
-      ports.out.warn(`rein: ${m.name} was not stopped: ${hostMissing(m.host.kind)}`);
+      ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.notStopped(m.name, hostMissing(m.host.kind))}`);
       continue;
     }
     const closed = closeMemberSession(latest.run, m.name, m.host.id, host);

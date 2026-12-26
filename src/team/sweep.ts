@@ -413,7 +413,7 @@ function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: 
 export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}): SweepEntry[] {
   const run = ports.runs.read(id) as ReadRun;
   if (run.newer) {
-    if (!opts.dryRun) ports.out.warn(`rein: run ${run.run} was written by a newer rein; its worktrees were not swept`);
+    if (!opts.dryRun) ports.out.warn(`rein: ${words(run).newer(run.run)}`);
     return [];
   }
   if (!run.options.worktrees) return [];

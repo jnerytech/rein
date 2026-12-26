@@ -80,6 +80,8 @@ export const menuEn = {
     worktreesKept: (members: string): string => `${members} keep their worktrees until they leave the team.`,
     worktreesOn: (run: string, base: string): string =>
       `Team ${run}: new members get a worktree from ${base}. Current members stay where they are.`,
+    noClaude: (bin: string): string => `${bin} does not run, so no member was restarted.`,
+    notTried: (members: string): string => `not tried: ${members} (fix tmux and run rein team refresh again)`,
     noWorktrees: {
       'not-git': (cwd: string): string => `${cwd} is not in a git repository, so it cannot have worktrees.`,
       bare: (cwd: string): string => `${cwd} is in a bare repository, so it cannot have worktrees.`,
@@ -94,6 +96,8 @@ export const menuEn = {
     unmounted: (folder: string, mount: string): string =>
       `${folder} is not available: nothing is mounted at ${mount}. Mount that disk, then run the command again.`,
     badMount: (folder: string): string => `${folder} is not available: the mount point in the run record is not a path, so rein cannot tell whether its disk is there.`,
+    notMade: (member: string, why: string): string => `${member}: its worktree could not be created (${why})`,
+    notMadeAgain: (member: string, why: string): string => `${member}: its worktree could not be created again (${why}); run rein team resume after fixing it`,
     unreadable: (folder: string, code: string): string => `${folder} is not available: rein cannot look at it (${code}).`,
     unwritable: (folder: string): string => `rein cannot write to ${folder}, where the members' worktrees go.`,
     stale: (folder: string): string => `${folder} is left over from a worktree git no longer has: move the folder away, then run the command again.`,
@@ -249,6 +253,8 @@ export const menuPt: typeof menuEn = {
     worktreesOff: (run, cwd) => `Equipe ${run}: os membros novos dividem ${cwd}.`,
     worktreesKept: (members) => `${members} mantêm as worktrees até sair da equipe.`,
     worktreesOn: (run, base) => `Equipe ${run}: os membros novos ganham uma worktree a partir de ${base}. Os atuais continuam onde estão.`,
+    noClaude: (bin) => `${bin} não roda, então nenhum membro foi reiniciado.`,
+    notTried: (members) => `não tentados: ${members} (conserte o tmux e rode rein team refresh de novo)`,
     noWorktrees: {
       'not-git': (cwd) => `${cwd} não está num repositório git, então não pode ter worktrees.`,
       bare: (cwd) => `${cwd} está num repositório bare, então não pode ter worktrees.`,
@@ -261,6 +267,8 @@ export const menuPt: typeof menuEn = {
   place: {
     unmounted: (folder, mount) => `${folder} não está disponível: não há nada montado em ${mount}. Monte esse disco e rode o comando de novo.`,
     badMount: (folder) => `${folder} não está disponível: o ponto de montagem no registro da run não é um caminho, então o rein não sabe se o disco está lá.`,
+    notMade: (member, why) => `${member}: não foi possível criar a worktree dele (${why})`,
+    notMadeAgain: (member, why) => `${member}: não foi possível criar a worktree dele de novo (${why}); conserte isso e rode rein team resume`,
     unreadable: (folder, code) => `${folder} não está disponível: o rein não consegue acessar essa pasta (${code}).`,
     unwritable: (folder) => `O rein não consegue escrever em ${folder}, onde ficam as worktrees dos membros.`,
     stale: (folder) => `${folder} sobrou de uma worktree que o git não tem mais: mova essa pasta para outro lugar e rode o comando de novo.`,
