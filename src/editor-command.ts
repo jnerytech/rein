@@ -7,10 +7,10 @@
 import { statSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { byCode } from './by-code.js';
-import { RefusedError } from './errors.js';
 import { shown } from './claude-bin.js';
 import { lookUpOnPathOnly } from './program-lookup.js';
 import { isFull, pathFolders } from './program-path.js';
+import { refused } from './say.js';
 
 export interface EditorCommand {
   /** The editor as the user named it, for messages. */
@@ -43,13 +43,13 @@ function variable(env: NodeJS.ProcessEnv, name: string): string | undefined {
 /** Where Windows keeps `cmd.exe` and Notepad. Never a bare name: the system would search folders that rein does not. */
 function system32(env: NodeJS.ProcessEnv): string {
   const root = variable(env, 'SYSTEMROOT');
-  if (!root || !isFull(root)) throw new RefusedError('SystemRoot is not set to a full path, so rein cannot find cmd.exe or Notepad.');
+  if (!root || !isFull(root)) throw refused((t) => t.contextErrors.noSystemRoot);
   return win32.join(root, 'System32');
 }
 
 /** The words of `text`: split at spaces, except between double quotes, which go. A backslash is only a backslash. */
 function words(text: string): string[] {
-  if (text.split('"').length % 2 === 0) throw new RefusedError(`the editor "${text}" has a quote that is not closed; check VISUAL and EDITOR`);
+  if (text.split('"').length % 2 === 0) throw refused((t) => t.contextErrors.editorQuote(text));
   return (text.match(/(?:"[^"]*"|[^\s"])+/g) ?? []).map((word) => word.replaceAll('"', ''));
 }
 
@@ -73,22 +73,22 @@ const forCmd = (word: string): string => (/^[\w.:\\/+@-]+$/.test(word) ? word : 
 
 function windowsEditor(file: string, env: NodeJS.ProcessEnv, isFile: (path: string) => boolean): EditorCommand {
   // `cmd.exe` ends its line at a line break, so no control character gets near it.
-  if (/\p{Cc}/u.test(file)) throw new RefusedError(`the path of the file has a control character, so no editor is started: ${shown(file)}`);
+  if (/\p{Cc}/u.test(file)) throw refused((t) => t.contextErrors.editorFileControl(shown(file)));
   const child = { ...env };
   // A batch file that starts a bare `node` or `git` must not take one from the current folder.
   lookUpOnPathOnly('win32', child);
   const value = env.VISUAL?.trim() ? env.VISUAL : env.EDITOR;
   const editor = value?.trim();
   if (!value || !editor) return { name: 'notepad', command: win32.join(system32(env), 'notepad.exe'), args: [file], env: child };
-  if (/\p{Cc}/u.test(value)) throw new RefusedError(`the editor "${shown(value)}" has a control character; check VISUAL and EDITOR`);
+  if (/\p{Cc}/u.test(value)) throw refused((t) => t.contextErrors.editorControl(shown(value)));
   // People give a full path with spaces and no quotes.
   const whole = isFull(editor) && EXTENSIONS.includes(win32.extname(editor).toLowerCase()) && isFile(editor);
   const [name = '', ...args] = whole ? [editor] : words(editor);
   const program = findProgram(name, env, isFile);
-  if (!program) throw new RefusedError(`the editor "${editor}" was not found; in VISUAL or EDITOR, give a program in PATH or its full path, in double quotes if it has spaces`);
+  if (!program) throw refused((t) => t.contextErrors.editorMissing(editor));
   if (!/\.(bat|cmd)$/i.test(program)) return { name: editor, command: program, args: [...args, file], env: child };
   // A batch file that passes its arguments on with `call` reads `%NAME%` in them again.
-  if (file.includes('%')) throw new RefusedError(`the editor "${editor}" is a batch file, which could read the % in ${file} as a variable: set VISUAL to an editor that is an .exe.`);
+  if (file.includes('%')) throw refused((t) => t.contextErrors.editorBatch(editor, file));
   // Node starts no batch file itself. The two paths go as variables: `cmd.exe` puts each in once, between quotes, so
   // nothing in them is a command (a name in Windows cannot hold a quote). A variable of the same name in other letters
   // could win over these, so it goes.

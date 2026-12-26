@@ -3,12 +3,13 @@
  * runs a review now or as by itself, takes one back, and puts rein's files in the repository or takes them out (section 4).
  */
 import { join } from 'node:path';
-import { RefusedError, UsageError } from '../errors.js';
+import { UsageError } from '../errors.js';
 import { plain } from '../fs-util.js';
 import { git } from '../locations.js';
 import { MENU_TEXTS } from '../menu-texts.js';
-import { factRoot, listFacts, NOTES_PROBLEMS, notesProblem, UNSOURCED } from '../notes.js';
+import { factRoot, listFacts, notesProblem, UNSOURCED } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
+import { refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
@@ -55,7 +56,7 @@ function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv): strin
 function status({ cwd, env, now }: Context): string {
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
-  if (problem) throw new RefusedError(`rein reads no note in ${folder}: ${NOTES_PROBLEMS[problem]}.`);
+  if (problem) throw refused((t) => t.contextErrors.noteRead(folder, t.contextErrors.notesProblem[problem]));
   const { key } = lookupProject(cwd, env);
   // The notes with a subject from before there were reviews are facts until a review takes them as candidates.
   const facts = [...filesOfFacts(join(folder, FACTS)).map((fact) => fact.note), ...listFacts(folder)];
@@ -84,11 +85,11 @@ function undo(named: string | undefined, { cwd, env }: Context): string {
   const { root, key } = lookupProject(cwd, env);
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
-  if (problem) throw new RefusedError(`rein writes no note in ${folder}: ${NOTES_PROBLEMS[problem]}.`);
+  if (problem) throw refused((t) => t.contextErrors.noteWrite(folder, t.contextErrors.notesProblem[problem]));
   const done = undoReview(folder, key, thisMachine(root), named, env);
   if (!done) {
     const ids = listReviews(key, env).filter((review) => !review.undone && review.changes.length).map((review) => review.id);
-    throw new RefusedError(ids.length ? `No review ${named} to take back. There are: ${ids.join(', ')}.` : 'No review to take back.');
+    throw refused((t) => (ids.length ? t.contextErrors.noReviewNamed(String(named), ids.join(', ')) : t.contextErrors.noReview));
   }
   const kept = done.left.length ? ` Changed since, so they stay: ${done.left.join(', ')}.` : '';
   if (done.restored.length === 0) return `Nothing of review ${done.id} was taken back.${kept}`;
@@ -97,17 +98,11 @@ function undo(named: string | undefined, { cwd, env }: Context): string {
 }
 
 /** Why `rein memory install` writes nothing; the other reasons are only those of an installation by itself. */
-const NOT_INSTALLED: Partial<Record<MemorySkip, string>> = {
-  'not-git': 'this folder is in no git repository',
-  'user-folder': "the .claude folder here is your own, for every project",
-  external: "this project keeps rein's files outside the repository",
-};
-
 const leftLines = (left: readonly Left[]): string[] => left.map(({ path, why }) => `- ${plain(path)}: ${MENU_TEXTS.en.memory.install.why[why]}.`);
 
 function install({ cwd, env }: Context): string {
   const done = installMemory(cwd, { env, asked: true });
-  if ('skipped' in done) throw new RefusedError(`rein installs nothing here: ${NOT_INSTALLED[done.skipped]}.`);
+  if ('skipped' in done) throw refused((t) => t.contextErrors.notInstalled((t.contextErrors.memorySkip as Partial<Record<MemorySkip, string>>)[done.skipped] ?? done.skipped));
   const { hidden, written, left } = done;
   let wrote = left.length ? 'rein wrote nothing.' : "rein's memory is in this repository already.";
   if (written.length) wrote = `rein wrote ${written.join(', ')}. ${hidden ? 'git does not see them.' : 'Nothing is committed.'}`;

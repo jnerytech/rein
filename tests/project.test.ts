@@ -345,12 +345,16 @@ describe('the commands that change the context, inside a session and with no ter
     const root = repo('shop', '');
     const out: string[] = [];
     const before = readdirSync(root);
-    expect(() => runContext([command!, argument!], PERSONAS, root, { ...env, CLAUDECODE: '1', EDITOR: 'false' }, (line) => out.push(line), true)).toThrow(
-      new RefusedError(`rein context ${command} changes what later sessions read, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`),
-    );
-    expect(() => runContext([command!, argument!], PERSONAS, root, { ...env, EDITOR: 'false' }, (line) => out.push(line), false)).toThrow(
-      new RefusedError(`rein context ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`),
-    );
+    const refusal = (work: () => void): unknown => {
+      try {
+        work();
+      } catch (err) {
+        return [(err as Error).constructor, (err as Error).message];
+      }
+      return undefined;
+    };
+    expect(refusal(() => runContext([command!, argument!], PERSONAS, root, { ...env, CLAUDECODE: '1', EDITOR: 'false' }, (line) => out.push(line), true))).toEqual([RefusedError, `rein context ${command} changes what later sessions read, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`]);
+    expect(refusal(() => runContext([command!, argument!], PERSONAS, root, { ...env, EDITOR: 'false' }, (line) => out.push(line), false))).toEqual([RefusedError, `rein context ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`]);
     expect(out).toEqual([]);
     expect(readdirSync(root)).toEqual(before);
   });

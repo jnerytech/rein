@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, normalize, relative, sep } from 'node:path';
-import { RefusedError } from './errors.js';
+import { refused } from './say.js';
 import { copyHardChars, splitLines } from './text-lines.js';
 import { safeRead, writeFileAtomic } from './fs-util.js';
 import { languageName, normalizeLang } from './lang.js';
@@ -34,11 +34,11 @@ export function copyLang(tag: string | undefined): string | undefined {
 
 /** `all` is a context file's name as well as a persona's. */
 function assertName(kind: CopyKind, name: string): void {
-  if (!PERSONA_NAME.test(name)) throw new RefusedError(`${JSON.stringify(name)} is not the name of a ${kind === 'context' ? 'context file' : 'persona'}. Nothing changed.`);
+  if (!PERSONA_NAME.test(name)) throw refused((t) => t.contextErrors.copyName(JSON.stringify(name), kind));
 }
 
 function assertLang(lang: string): void {
-  if (copyLang(lang) !== lang) throw new RefusedError(`${JSON.stringify(lang)} is not a language a copy can be in. Nothing changed.`);
+  if (copyLang(lang) !== lang) throw refused((t) => t.contextErrors.copyLang(JSON.stringify(lang)));
 }
 
 /** Where the copy of the context file `name` goes, for the project `cwd` is in. */
@@ -73,15 +73,15 @@ export function assertCopyPath(path: string, env: NodeJS.ProcessEnv = process.en
   const root = reinConfigDir(env);
   const top = realRoot(root);
   // Written without `..` or `.`: the walk below looks at each folder the write will go through.
-  if (path !== normalize(path) || !isUnder(root, path)) throw new RefusedError(`${path} is outside ${root}, and rein does not write copies there. Nothing changed.`);
+  if (path !== normalize(path) || !isUnder(root, path)) throw refused((t) => t.contextErrors.copyOutside(path, root));
   let at = root;
   for (const part of relative(root, path).split(sep).filter(Boolean)) {
     at = join(at, part);
     const stat = lstatSync(at, { throwIfNoEntry: false });
     if (!stat) return; // Nothing below what is not there.
-    if (stat.isSymbolicLink()) throw new RefusedError(`${at} is a symbolic link, and rein does not write through one. Nothing changed.`);
+    if (stat.isSymbolicLink()) throw refused((t) => t.contextErrors.link(at));
     const real = realpathSync(at);
-    if (!isUnder(top, real)) throw new RefusedError(`${at} leaves ${root} (it is ${real}), and rein does not write there. Nothing changed.`);
+    if (!isUnder(top, real)) throw refused((t) => t.contextErrors.leaves(at, root, real));
   }
 }
 

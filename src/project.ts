@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { shellQuote } from './command.js';
 import { byCode } from './by-code.js';
 import { isBelow } from './file-place.js';
-import { RefusedError, UsageError } from './errors.js';
+import { RefusedError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, projectKey, projectName } from './context.js';
 import { reinPathProblem } from './rein-path.js';
 import { checkoutRoot, comparable, contextRoot, findProjectRoot, gitPlace, onDiskName, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
@@ -11,6 +11,7 @@ import { plain, readRegular, writeJsonAtomic } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { listNotes } from './notes.js';
+import { refused, usage } from './say.js';
 import { printErr, shortPath, terminalWidth } from './terminal.js';
 import {
   type ConfigProblem,
@@ -209,7 +210,7 @@ export function readRecord(file: string): ProjectRecord | undefined {
     !text(record.remote) ||
     (record.tracking !== undefined && (typeof record.tracking !== 'object' || record.tracking === null))
   ) {
-    throw new RefusedError(`${file}: not a project record; fix or delete it`);
+    throw refused((t) => t.contextErrors.notRecord(file));
   }
   return record;
 }
@@ -348,13 +349,13 @@ export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env)
 export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = process.env): string {
   // Only a name listed there, so never "", "." or a path.
   if (!projectKeys(env).includes(key) || !statSync(join(projectsDir(env), key)).isDirectory()) {
-    throw new UsageError(`No project "${key}" in ${projectsDir(env)}.`);
+    throw usage((t) => t.contextErrors.noProject(key, projectsDir(env)));
   }
   const typed = realRoot(contextRoot(cwd));
   const root = onDiskName(typed);
   const owner = readRecord(recordFile(env, key))?.path;
   if (owner !== undefined && !namesFolder(owner, root, typed) && existsSync(owner)) {
-    throw new UsageError(`${key} belongs to ${owner}, which still exists; run it there, or move that folder first`);
+    throw usage((t) => t.contextErrors.projectTaken(key, owner));
   }
   writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) });
   for (const [other, record] of readRecords(env)) {
@@ -618,8 +619,8 @@ export function storedFiles(dirs: Record<'context' | 'adr', string>, kind: 'cont
   return files.filter((file) => file.endsWith('.md') && names.has(file.slice(0, -3)));
 }
 
-export function movedHint(moved: NonNullable<ProjectLookup['moved']>): string {
-  return `This looks like the project formerly at ${plain(moved.path)}; to keep its context: rein context link ${shellQuote(moved.key)}`;
+export function movedHint(moved: NonNullable<ProjectLookup['moved']>, texts: MenuTexts = MENU_TEXTS.en): string {
+  return texts.contextErrors.movedProject(plain(moved.path), shellQuote(moved.key));
 }
 
 /**

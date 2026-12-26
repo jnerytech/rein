@@ -5,15 +5,15 @@
  */
 import { claudeBin, claudeProgram } from '../claude-bin.js';
 import { ADDRESS_VAR, fixedSettings, hostOf, isAccountVar, joinSettings, PROVIDER_SWITCHES, readUserSettings, resolveConnection, switchedOn, userSettingsFile } from '../connection.js';
-import { RefusedError } from '../errors.js';
 import { loopbackNoProxy, profileEnv, type ProfileSession } from '../profile-session.js';
+import { refused } from '../say.js';
 import type { Reviewer } from './review.js';
 
 /** `profile`, when there is one, is already started (`withTranslator`). */
 export function reviewerFor(profile: ProfileSession | undefined, env: NodeJS.ProcessEnv = process.env): Reviewer {
   // A gateway does not know a model its profile does not name, and the user's own account is never the way out.
   const model = (profile?.forced.env as Record<string, string> | undefined)?.ANTHROPIC_DEFAULT_SONNET_MODEL;
-  if (profile && !model) throw new RefusedError(`The review asks for Sonnet, and profile ${profile.name} names no model for it.`);
+  if (profile && !model) throw refused((t) => t.contextErrors.reviewModel(profile.name));
   const own = { ...env, ...profileEnv(profile, env), CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' };
   const user = readUserSettings(own);
   const keepsToken = profile?.mode === 'token' || profile?.mode === 'translator';
@@ -47,5 +47,5 @@ function checkKey(env: Record<string, string | undefined>, helper: unknown): voi
   const address = env[ADDRESS_VAR];
   if (!address || env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_API_KEY || helper) return;
   if (new URL(address).origin === 'https://api.anthropic.com' || PROVIDER_SWITCHES.some((name) => switchedOn({ env }, name))) return;
-  throw new RefusedError(`The review is not run: rein sees no key for ${hostOf(address)}, and claude would send your claude.ai login there.`);
+  throw refused((t) => t.contextErrors.reviewKey(hostOf(address)));
 }

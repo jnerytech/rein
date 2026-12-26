@@ -24,6 +24,7 @@ import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './person
 import { contextFiles, isProject, privatePersonasOf } from './project.js';
 import { contextTarget, type ContextTarget } from './context-command.js';
 import { absoluteRulePath, broadAllow, commandDenies, EDIT_TOOLS, hooksBlock, scriptHook } from './claude-settings.js';
+import { usage } from './say.js';
 
 export const CREATOR = 'persona-creator';
 
@@ -102,7 +103,7 @@ export function parseContextNew(args: string[], personas: ReadonlySet<string>): 
     if (arg === '--safe') permission = 'default';
     else if (arg === '--mode' || arg.startsWith('--mode=')) {
       const { value, used } = takeValue(args, i, '--mode');
-      if (!isPermissionMode(value)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+      if (!isPermissionMode(value)) throw usage((t) => t.contextErrors.modes(PERMISSION_MODES.join(', ')));
       permission = value;
       i += used;
     } else rest.push(arg);
@@ -215,7 +216,7 @@ export function contextNewLaunch(
   env: NodeJS.ProcessEnv = process.env,
   maintainer?: MaintainerOffer,
 ): { options: LaunchOptions; targets: ContextTarget[]; copies: string[] } {
-  if (!personas.has(CREATOR)) throw new UsageError(`The ${CREATOR} persona is not available.`);
+  if (!personas.has(CREATOR)) throw usage((t) => t.contextErrors.creatorMissing(CREATOR));
   const targets = request.names.map((name) => contextTarget(cwd, name, request.layer, env));
   const copies = copyPaths('context', request.names, lang, cwd, env);
   const options: LaunchOptions = {
