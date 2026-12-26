@@ -10,7 +10,7 @@ import { insideSession } from '../connection.js';
 import { claudeBin } from '../launch.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER, type Tier } from '../options.js';
-import { pickTuning, type PersonaCatalog } from '../personas.js';
+import { pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
 import { namesWorktreesDir } from '../shared/run-record.js';
 import { checkTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
@@ -70,6 +70,16 @@ export interface Retuned {
   missing: string[];
 }
 
+/** Writes the model and effort on a session; false when it already has them. */
+function writeTuning(session: { model?: string; effort?: string }, { model, effort }: Tuning): boolean {
+  if (model === session.model && effort === session.effort) return false;
+  if (model === undefined) delete session.model;
+  else session.model = model;
+  if (effort === undefined) delete session.effort;
+  else session.effort = effort;
+  return true;
+}
+
 /** Resolves every session of `run` in `tier` again, keeping what was set by hand. Changes `run`. */
 export function retune(run: TeamRun, tier: Tier, catalog: PersonaCatalog, tuningOf: TuningOf): Retuned {
   const was = run.options.tier ?? DEFAULT_TIER;
@@ -83,13 +93,7 @@ export function retune(run: TeamRun, tier: Tier, catalog: PersonaCatalog, tuning
       missing.push(s === run.lead ? 'lead' : (s as RunMember).name);
       continue;
     }
-    const { model, effort } = pickTuning(s.pinned, tuningOf(s.persona, run.options.lang, tier));
-    if (model === s.model && effort === s.effort) continue;
-    changed.add(s);
-    if (model === undefined) delete s.model;
-    else s.model = model;
-    if (effort === undefined) delete s.effort;
-    else s.effort = effort;
+    if (writeTuning(s, pickTuning(s.pinned, tuningOf(s.persona, run.options.lang, tier)))) changed.add(s);
   }
   return {
     was,
@@ -167,12 +171,7 @@ export function restartRetuned(
 export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
   // Before the tier is written, and before a member is stopped (ADR 0012, section 10).
-  if (change.tier !== undefined) {
-    checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
-    // The files of each member's folder too: a stop there must leave the record as it was.
-    // One whose worktree rein runs no git in is left out: the restart refuses it, and says why.
-    for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
-  }
+  if (change.tier !== undefined) checkRestarts(run, ports);
   const tuningOf = catalogTuning(catalog, ports);
   let maxBefore: number | undefined;
   // One write, so a change that is refused leaves the others unmade too.
@@ -195,32 +194,49 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
     return result;
   });
   const words = textsFor(latest.options.lang).change;
-  const say = (line: string) => ports.out.info(line);
-  let failed: string[] = [];
-  if (retuned) {
-    say(words.tier(latest.run, change.tier!, retuned.was));
-    if (retuned.missing.length) say(words.missingPersona(retuned.missing.join(', ')));
-    // Outside the lock: restarting a member takes seconds.
-    const restart = restartRetuned(latest.run, retuned.members, words, catalog, ports);
-    failed = restart.failed;
-    const later = new Set([...restart.down, ...retuned.removed]);
-    if (later.size) say(words.down(latest.members.map((m) => m.name).filter((name) => later.has(name)).join(', ')));
-    if (retuned.lead) say(words.leadTier);
-    if (retuned.unchanged) say(retuned.allPinned ? words.pinned : words.unchanged);
-  }
-  if (change.worktrees === false) {
-    const keep = activeMembers(latest).filter((m) => m.worktree).map((m) => m.name);
-    say([words.worktreesOff(latest.run, latest.cwd), ...(keep.length ? [words.worktreesKept(keep.join(', '))] : [])].join(' '));
-  }
-  if (change.worktrees === true) say(words.worktreesOn(latest.run, latest.options.worktrees!.base));
-  if (change.max !== undefined) {
-    say(words.max(latest.run, change.max, maxBefore!));
-    const active = activeMembers(latest).length;
-    if (active > change.max) say(words.maxBelow(active, change.max));
-    const warning = raisedLimitWarning(maxBefore!, change.max, textsFor(latest.options.lang).problems);
-    if (warning) ports.out.warn(warning);
-  }
+  const failed = retuned ? applyTier(latest, change.tier!, retuned, words, catalog, ports) : [];
+  sayFolders(latest, change.worktrees, words, ports);
+  if (change.max !== undefined) sayLimit(latest, change.max, maxBefore!, words, ports);
   // Its prompt and its settings were built when it started: rein does not tell it.
-  say(words.leadKeeps);
+  ports.out.info(words.leadKeeps);
   if (failed.length) throw new RefusedError(failed.join('\n'));
+}
+
+/** What a new tier asks of the account and of the folders, looked at before anything is written. */
+function checkRestarts(run: TeamRun, ports: TeamPorts): void {
+  checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
+  // The files of each member's folder too: a stop there must leave the record as it was.
+  // One whose worktree rein runs no git in is left out: the restart refuses it, and says why.
+  for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
+}
+
+/** Says what the new tier did and restarts the members it reached; returns why others could not restart. */
+function applyTier(run: TeamRun, tier: Tier, retuned: Retuned, words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts): string[] {
+  const say = (line: string) => ports.out.info(line);
+  say(words.tier(run.run, tier, retuned.was));
+  if (retuned.missing.length) say(words.missingPersona(retuned.missing.join(', ')));
+  // Outside the lock: restarting a member takes seconds.
+  const { down, failed } = restartRetuned(run.run, retuned.members, words, catalog, ports);
+  const later = new Set([...down, ...retuned.removed]);
+  if (later.size) say(words.down(run.members.map((m) => m.name).filter((name) => later.has(name)).join(', ')));
+  if (retuned.lead) say(words.leadTier);
+  if (retuned.unchanged) say(retuned.allPinned ? words.pinned : words.unchanged);
+  return failed;
+}
+
+/** What turning worktrees off or on for new members means for the team. */
+function sayFolders(run: TeamRun, on: boolean | undefined, words: MenuTexts['change'], ports: TeamPorts): void {
+  if (on === false) {
+    const keep = activeMembers(run).filter((m) => m.worktree).map((m) => m.name);
+    ports.out.info([words.worktreesOff(run.run, run.cwd), ...(keep.length ? [words.worktreesKept(keep.join(', '))] : [])].join(' '));
+  }
+  if (on === true) ports.out.info(words.worktreesOn(run.run, run.options.worktrees!.base));
+}
+
+function sayLimit(run: TeamRun, max: number, before: number, words: MenuTexts['change'], ports: TeamPorts): void {
+  ports.out.info(words.max(run.run, max, before));
+  const active = activeMembers(run).length;
+  if (active > max) ports.out.info(words.maxBelow(active, max));
+  const warning = raisedLimitWarning(before, max, textsFor(run.options.lang).problems);
+  if (warning) ports.out.warn(warning);
 }
