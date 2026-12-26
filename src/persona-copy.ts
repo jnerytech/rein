@@ -47,7 +47,8 @@ export function parsePersonaCopy(args: string[], builtins: ReadonlySet<string>, 
     else names.push(arg);
   }
   if (names.length === 0) throw new UsageError(texts.promptCopy.usage);
-  for (const name of names) if (!builtins.has(name)) throw new UsageError(texts.promptCopy.notBuiltIn(name));
+  const unknown = names.find((name) => !builtins.has(name));
+  if (unknown !== undefined) throw new UsageError(texts.promptCopy.notBuiltIn(unknown));
   return { names: [...new Set(names)], ...(lang !== undefined ? { lang } : {}), ...(permission ? { permission } : {}) };
 }
 
