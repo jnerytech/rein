@@ -375,7 +375,9 @@ function lookUnlimited(run: TeamRun, runId: string, who: string, ports: TeamPort
   const state = cleanState(run.quotaState);
   const text = safeRead(flagFile(runId, ports.env));
   const stale = 'text' in text && !/"level":"ok"/.test(text.text);
-  if (stale) ports.runs.update(runId, (current) => void writeFlag(runId, ports.env, { level: 'ok', windows: {} }, cleanState(current.quotaState)));
+  if (stale) ports.runs.update(runId, (current) => {
+    writeFlag(runId, ports.env, { level: 'ok', windows: {} }, cleanState(current.quotaState));
+  });
   wakeMember(run, who, state, memory, ports, (member) => ports.claude.liveState(member.session));
 }
 

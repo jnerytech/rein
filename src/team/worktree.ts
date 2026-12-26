@@ -513,7 +513,9 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
   const { repo, path, branch } = spec;
   // Locked again with its reason when git refuses to remove it.
   const reason = lockReason(git, repo, path);
-  const relock = () => void git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
+  const relock = (): void => {
+    git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
+  };
   if (read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`) === undefined) {
     // No branch: only a folder deleted by hand has nothing left to keep.
     if (existsSync(path)) return { removed: false, error: `the branch ${branch} does not exist` };
