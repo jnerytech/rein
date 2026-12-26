@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import type { HostProbe } from '../shared/host-probe.js';
 import { FolderError, LocalizedError, RefusedError } from '../errors.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
@@ -6,6 +7,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { checkTeamAccount } from './account.js';
 import { findMember, namesLead } from './commands.js';
 import { checkConnection } from './connection-check.js';
+import { closeMemberSession, isMemberThere } from './member-session.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
@@ -132,19 +134,35 @@ function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewh
   if (probe === 'absent') return { kind: 'down', done: `${name} is not running: rein team resume starts it with the current context.` };
   const noFolder = missingFolder(run, member, host);
   if (noFolder) return noFolder;
-  if (probe === 'exited') {
-    if (host.stopIfExited) {
-      if (!host.stopIfExited(id)) return elsewhere;
-    } else host.stop(id);
-  } else {
-    const busy = whyBusy(member, live, force, ports);
-    if (busy) return busy;
-    host.stop(id);
-  }
+  const stopped = stopForRestart(run, member, probe, live, force, elsewhere, ports);
+  if (stopped) return stopped;
   if (!waitUntilClosed(member.session, ports)) {
     return { kind: 'failed', refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
   }
   return undefined;
+}
+
+/**
+ * Stops the member's own session so it can be restarted, or the outcome when it must not be started again here: a
+ * session that only took the member's name is left untouched and refused (a look-alike, or one whose command rein
+ * cannot read - the unknown is never killed); a busy member without --force is kept; a session that stopIfExited
+ * finds running again is left to wherever that is.
+ */
+function stopForRestart(run: TeamRun, member: RunMember, probe: HostProbe, live: string | undefined, force: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
+  const { name } = member;
+  const host = memberHost(member, ports);
+  const { id } = member.host;
+  const lookAlike: RestartOutcome = { kind: 'failed', refused: `${name}'s ${host.kind} session ${id} is not its own (it runs another command, or none rein could read), so rein left it and did not restart over it. Close it there first.` };
+  if (probe === 'exited' && host.stopIfExited) {
+    // stopIfExited closes only while the session is still exited (a resume may have taken it): keep that race guard.
+    if (!isMemberThere(run.run, name, id, host)) return lookAlike;
+    return host.stopIfExited(id) ? undefined : elsewhere;
+  }
+  if (probe === 'running') {
+    const busy = whyBusy(member, live, force, ports);
+    if (busy) return busy;
+  }
+  return closeMemberSession(run.run, name, id, host) === 'other' ? lookAlike : undefined;
 }
 
 /** Before the stop: it could not start again. A worktree that is gone is made again after it; a folder missing from one that is there is not. */
