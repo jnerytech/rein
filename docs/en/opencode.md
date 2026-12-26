@@ -30,7 +30,7 @@ of the first, or to take work off your Claude quota.
 ## Add a member
 
 ```sh
-rein opencode login nvidia    # once for each project: you type the key into opencode
+rein opencode login nvidia    # once for each project and provider: you type the key into opencode
 rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra-550b-a55b
 ```
 
@@ -64,7 +64,8 @@ logins. This needs `ip` (from iproute2) and `perl`, on an x86-64 or ARM 64 proce
 - It can still read a password that is inside the project, a `.env` included, and send it anywhere on the
   internet.
 - It reaches the internet, but not this computer or your local network: see [its network](#its-network).
-- It can read one login of yours: the one you typed into opencode for this project, which opencode needs.
+- It can read one login of yours: the one you typed into opencode for its provider in this
+  project, which opencode needs.
 - rein treats only the known publishing files of npm, Yarn, Python and Rust.
 - It has no Docker, no `sudo`, and no private repository or package.
 - It cannot change its worktree's `.git` file.
@@ -145,4 +146,7 @@ What it does not protect:
   opencode go on, and their messages to Claude sessions wait. There is no limit in money: the hub shows the
   cost.
 - A member on opencode is not brought back after it stops.
+- **Nobody has tested whether a member can leave something in its opencode database that acts while you type a key
+  the next time,** so run `rein opencode login` again only in a project whose opencode members you trust, or first
+  remove those members and delete `db/<provider>/` and `data/<provider>/` in `~/.local/state/rein/opencode/<key>/`.
 - A team file cannot name a member on opencode: add it to the running team.
