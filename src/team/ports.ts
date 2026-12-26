@@ -18,7 +18,7 @@ import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionReco
 import { TmuxHost } from './tmux-host.js';
 import { printErr, printOut, terminalWidth } from '../terminal.js';
 import { noticeText, type Notice } from './closing-notice.js';
-import type { Machine } from './place-rules.js';
+import type { Machine } from '../place-rules.js';
 
 /** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
 export interface RunStore {

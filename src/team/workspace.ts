@@ -9,7 +9,7 @@ import { personaWorkspace, type PersonaCatalog, type Workspace } from '../person
 import { defaultRunFolder, worktreesChoice } from '../project-worktrees.js';
 import { ignoreWorktrees } from '../storage.js';
 import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../worktrees-choice.js';
-import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder, repoPlace, repoPlaceRefusal } from './place-rules.js';
+import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder, repoPlace, repoPlaceRefusal } from '../place-rules.js';
 import type { TeamPorts } from './ports.js';
 import { stateDir, type MemberWorktree, type RunMember, type TeamRun } from './registry.js';
 import type { Git } from '../git-port.js';

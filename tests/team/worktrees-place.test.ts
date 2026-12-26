@@ -10,7 +10,7 @@ import { printStatus, removeCommand, stopRun } from '../../src/team/commands.js'
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
-import { isWindowsDrive, type Machine } from '../../src/team/place-rules.js';
+import { isWindowsDrive, type Machine } from '../../src/place-rules.js';
 import { fsRunStore, stateDir, type TeamRun } from '../../src/team/registry.js';
 import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';

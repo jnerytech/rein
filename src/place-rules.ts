@@ -4,12 +4,12 @@
  */
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { delimiter, dirname, join, posix, resolve, sep } from 'node:path';
-import { isUnder } from '../file-place.js';
-import { plain } from '../fs-util.js';
-import { home, physical, realRoot, reinConfigDir, reinStateDir, sameFolder } from '../locations.js';
-import type { MenuTexts } from '../menu-texts.js';
-import { assertReinPath, keepsOut, PathRefusal, REIN_DIR } from '../storage.js';
-import type { Git } from '../git-port.js';
+import { isUnder } from './file-place.js';
+import { plain } from './fs-util.js';
+import { home, physical, realRoot, reinConfigDir, reinStateDir, sameFolder } from './locations.js';
+import type { MenuTexts } from './menu-texts.js';
+import { assertReinPath, keepsOut, PathRefusal, REIN_DIR } from './storage.js';
+import type { Git } from './git-port.js';
 
 /** What the rules ask of the machine; a test answers for another one. */
 export interface Machine {
