@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
@@ -558,7 +559,8 @@ describe.skipIf(WINDOWS)('ignored files', () => {
     expect(f.warnings).toContain(said(f, 'not copied', why));
   });
 
-  it('start on a Windows drive whose files show as another owner, who cannot be asked there', () => {
+  // The rest of the way to the folder has to be root's: a temporary folder of the user's own, as macOS's, belongs to that other owner too.
+  it.skipIf(!WINDOWS && statSync(tmpdir()).uid === process.getuid!())('start on a Windows drive whose files show as another owner, who cannot be asked there', () => {
     const f = fixture();
     choose(f, f.chosen);
     f.ports.machine = { ...windowsDrive(f.base), uid: process.getuid!() + 1 };

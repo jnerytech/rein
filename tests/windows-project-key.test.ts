@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectKey } from '../src/context.js';
 import { goneProjectKey, linkProject, lookupProject } from '../src/project.js';
+import { IGNORES_CAPITALS } from './fakes/machine.js';
 import { tmpDir } from './fakes/tmp.js';
 
 vi.mock('node:fs', async (original) => {
@@ -84,7 +85,7 @@ describe.skipIf(real === 'win32')('the key of a project on Windows', () => {
 
   it('links a key whose folder is this one under another spelling', () => {
     const { base, typed, disk, env, save, record } = world();
-    mkdirSync(join(base, 'Shop'));
+    mkdirSync(join(base, 'Shop'), { recursive: true });
     save('shop-other', { path: join(base, 'Shop') });
     linkProject(typed, 'shop-other', env);
     expect(record('shop-other').path).toBe(disk);
@@ -136,7 +137,7 @@ describe.skipIf(real === 'win32')('the key of a project on Windows', () => {
     expect(lookupProject(typed, env)).toMatchObject({ root: 'C:/code/LongName', key: 'long-short', recorded: true });
   });
 
-  it('keeps apart two folders that differ in capitals alone, where the disk tells them apart', () => {
+  it.skipIf(IGNORES_CAPITALS)('keeps apart two folders that differ in capitals alone, where the disk tells them apart', () => {
     const { base, env, save, record } = world();
     onDisk.mockImplementation((path: string) => path);
     mkdirSync(join(base, 'App'));

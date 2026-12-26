@@ -438,7 +438,8 @@ describe('a real tmux server', () => {
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
     const { spec } = w.ports.host.starts[0]!;
     // Its own socket and temporary folder: the user's tmux is never reached. The command is `sleep`, so only the environment is looked at.
-    const dir = tmpDir('rein-tmux-sock-');
+    // Short: macOS takes 103 characters for the path of tmux's socket.
+    const dir = tmpDir('rein-t-');
     const env = { PATH: process.env.PATH!, TMUX_TMPDIR: dir };
     const tmux = (...args: string[]) => spawnSync('tmux', ['-L', 'rein-profiles-test', ...args], { env, encoding: 'utf8' });
     try {

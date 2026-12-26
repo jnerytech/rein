@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, onTestFinished } from 'vitest';
@@ -18,10 +18,11 @@ afterAll(() => {
 /**
  * A new temporary folder that is removed when the test that asked for it ends, whether it passed or
  * failed; one asked for outside a test is removed after the last test of the file. `prefix` names it
- * (`rein-<what>-`), so a leftover can be told from where it came.
+ * (`rein-<what>-`), so a leftover can be told from where it came. Its path has no link in it: macOS's temporary folder is
+ * behind one, and git and rein give the real path. A test about links makes its own.
  */
 export function tmpDir(prefix = 'rein-test-'): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), prefix));
   try {
     onTestFinished(() => remove(dir));
   } catch {

@@ -33,7 +33,8 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     const [login] = s.logged('login') as { args?: string[]; cwd?: string; db?: string; data?: string; settings?: string; noProject?: string; token?: string }[];
     expect(login!.args).toEqual(['auth', 'login', 'nvidia', '--server', expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/)]);
     expect(login).toMatchObject({ db: join(s.dir, 'db', 'nvidia', 'opencode.db'), data: join(s.dir, 'data', 'nvidia'), settings: settingsDir(s.env), noProject: '1' });
-    expect(login!.token).toBeUndefined();
+    // On macOS a token that is none, since the keychain cannot be closed.
+    expect(login!.token).toBe(process.platform === 'darwin' ? 'rein-gives-no-token' : undefined);
     expect(login!.cwd).toBe(realpathSync(join(s.dir, 'screen')));
     expect(usesOtherProgram(s.options.cwd, s.env)).toBe(true);
     expect(JSON.parse(server!.config as string).policies).toContainEqual({ action: 'provider.use', resource: 'nvidia', effect: 'allow' });

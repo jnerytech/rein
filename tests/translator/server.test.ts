@@ -71,6 +71,8 @@ describe('where it listens and what it checks first', () => {
       const socket = connect(port(t), '127.0.0.2');
       socket.once('connect', () => (socket.destroy(), resolve(true)));
       socket.once('error', () => resolve(false));
+      // macOS has no such address unless somebody adds it: nothing answers there, not even a refusal.
+      socket.setTimeout(2_000, () => (socket.destroy(), resolve(false)));
     });
     expect(reached).toBe(false);
   });

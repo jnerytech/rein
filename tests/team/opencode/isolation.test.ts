@@ -57,7 +57,8 @@ function setup() {
 const sources = (plan: JailPlan, kind: 'ro' | 'rw'): string[] => plan.entries.flatMap((entry) => (entry.kind === kind ? [entry.src] : []));
 
 describe.skipIf(WINDOWS)('the list of what a member sees', () => {
-  it('shows what it was given and the tools of the PATH, with their packages, and nothing else of the home', () => {
+  // Only Linux builds this view; elsewhere `/etc` may be a link, which is not shown.
+  it.skipIf(process.platform !== 'linux')('shows what it was given and the tools of the PATH, with their packages, and nothing else of the home', () => {
     const s = setup();
     const view = memberView(s.options());
     expect(sources(view.plan, 'rw')).toEqual([s.at('kept'), s.at('work')]);

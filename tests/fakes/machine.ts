@@ -4,9 +4,10 @@
  * every user and the other systems ignore.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { vi } from 'vitest';
 import { shWord } from '../../src/claude-settings.js';
 
@@ -49,6 +50,15 @@ export const NAMED_PIPES = !WINDOWS;
 
 /** Windows refuses a control character in a file name. */
 export const CONTROL_CHARACTER_NAMES = !WINDOWS;
+
+/** Whether the disk takes `App` and `app` for one name, as macOS's and Windows' do. */
+export const IGNORES_CAPITALS: boolean = (() => {
+  const here = fileURLToPath(import.meta.url);
+  return existsSync(join(dirname(here), basename(here).toUpperCase()));
+})();
+
+/** Linux and Windows answer at every address of 127.0.0.0/8; macOS only at 127.0.0.1. */
+export const SECOND_LOOPBACK = process.platform !== 'darwin';
 
 /** Teams with members need tmux, which native Windows has not. */
 export const TMUX = !WINDOWS;

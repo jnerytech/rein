@@ -8,6 +8,7 @@ import { LocalizedError } from '../src/args.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { testProfile } from '../src/profile-command.js';
 import { acceptProfile } from '../src/project-answers.js';
+import { SECOND_LOOPBACK } from './fakes/machine.js';
 import { profileSetup } from './fakes/profile-io.js';
 
 const KEY = 'sk-FAKE-test-key-0123456789';
@@ -134,9 +135,9 @@ describe('rein profile test', () => {
 });
 
 describe('no proxy', () => {
-  // The variables are read when a process starts: a child process has them set. The gateway is tried at two loopback addresses, so
+  // The variables are read when a process starts: a child process has them set. The gateway is tried at two loopback addresses, where there are two, so
   // that the proxy rule of loopback addresses cannot hide a call that goes to the proxy.
-  it.each(['127.0.0.1', '127.0.0.2'])('goes to the gateway at %s and not to the proxy of the environment, even with NODE_USE_ENV_PROXY=1', async (host) => {
+  it.each(SECOND_LOOPBACK ? ['127.0.0.1', '127.0.0.2'] : ['127.0.0.1'])('goes to the gateway at %s and not to the proxy of the environment, even with NODE_USE_ENV_PROXY=1', async (host) => {
     let connections = 0;
     const proxy = createNetServer((socket) => {
       connections += 1;

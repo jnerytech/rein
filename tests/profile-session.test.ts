@@ -519,10 +519,12 @@ describe('the environment claude starts with', () => {
   it.skipIf(!TMUX || !hasTmux())('a tmux server started under the session holds no REIN_*_GATEWAY_KEY and, in helper mode, no token', async () => {
     const w = world();
     w.user(profile());
-    const socket = `rein-profile-${process.pid}`;
+    // A folder of its own: macOS takes 103 characters for the path of tmux's socket.
+    const sockets = tmpDir('rein-t-');
+    const socket = 'probe';
     const out = join(w.base, 'tmux-env.txt');
-    const tmux = (...args: string[]) => spawnSync('tmux', ['-L', socket, '-f', '/dev/null', ...args], { encoding: 'utf8', env: { ...process.env, TMUX: undefined, TMUX_TMPDIR: w.base } });
-    const child = `const {spawnSync}=require('child_process');const o={...process.env,TMUX_TMPDIR:${JSON.stringify(w.base)}};delete o.TMUX;` +
+    const tmux = (...args: string[]) => spawnSync('tmux', ['-L', socket, '-f', '/dev/null', ...args], { encoding: 'utf8', env: { ...process.env, TMUX: undefined, TMUX_TMPDIR: sockets } });
+    const child = `const {spawnSync}=require('child_process');const o={...process.env,TMUX_TMPDIR:${JSON.stringify(sockets)}};delete o.TMUX;` +
       `spawnSync('tmux',['-L',${JSON.stringify(socket)},'-f','/dev/null','new-session','-d','-s','x','sleep 30'],{env:o});` +
       `require('fs').writeFileSync(${JSON.stringify(out)},spawnSync('tmux',['-L',${JSON.stringify(socket)},'show-environment','-g'],{env:o,encoding:'utf8'}).stdout)`;
     Object.assign(process.env, { REIN_GATEWAY_KEY: KEY });
