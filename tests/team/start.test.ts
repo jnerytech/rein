@@ -35,6 +35,8 @@ describe('startTeam', () => {
     process.env.XDG_STATE_HOME = state;
     // No Claude config there: the folder counts as trusted.
     process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-claude-');
+    // A member in yolo starts only where Claude Code's warning about it was accepted (ADR 0012, section 5).
+    writeFileSync(join(process.env.CLAUDE_CONFIG_DIR, 'settings.json'), '{"skipDangerousModePermissionPrompt":true}');
     // A machine with no claude, such as GitHub's, starts no team.
     vi.stubEnv('REIN_CLAUDE_BIN', process.execPath);
     vi.spyOn(console, 'log').mockImplementation(() => {});

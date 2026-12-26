@@ -2,6 +2,7 @@ import { mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { LocalizedError } from '../../src/errors.js';
+import type { BypassWarning } from '../../src/claude-settings.js';
 import type { LaunchHooks } from '../../src/launch.js';
 import { noticeText } from '../../src/team/closing-notice.js';
 import type { TeamPorts } from '../../src/team/ports.js';
@@ -39,6 +40,8 @@ export interface FakePorts extends TeamPorts {
   isClaudeMissing: boolean;
   /** Whether `claude auth status` answers a claude.ai sign-in for a folder. */
   login: boolean;
+  /** What a session that skips the permission checks meets. */
+  bypass: BypassWarning;
   /** Every folder asked about. */
   asked: string[];
 }
@@ -98,6 +101,9 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
       asked.push(dir);
       return this.login;
     },
+    bypassWarnings() {
+      return new Set([this.bypass]);
+    },
     now: () => now,
     sleep: (ms) => sleeps.push(ms),
     env,
@@ -115,6 +121,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     isClaudeMissing: false,
     isUnrunnable: false,
     login: true,
+    bypass: 'settled',
     asked,
   };
 }

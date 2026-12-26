@@ -4,7 +4,7 @@
  * and the settings that turn hooks off (ADR 0013, decision 5) or allow writing with no question (ADR 0017, section 9).
  * Reading here writes nothing. No team in here.
  */
-import { realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { join, posix, win32 } from 'node:path';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
@@ -149,6 +149,43 @@ export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: 
   }
   if (managed && settingsOf(managed)?.allowManagedHooksOnly === true) return { kind: 'allowManagedHooksOnly', file: managed };
   return undefined;
+}
+
+/**
+ * What a session that skips the permission checks meets when it opens: `settled`, it opens with no question; `asks`, Claude
+ * Code's warning about that mode, which only a person accepts; `unknown`, rein cannot tell.
+ */
+export type BypassWarning = 'settled' | 'asks' | 'unknown';
+
+/** Where a policy of the system may be that rein does not read: the one Claude Code fetches for an account, and a Mac's. */
+const unreadPolicies = (claudeDir: string): string[] => [join(claudeDir, 'remote-settings.json'), '/Library/Managed Preferences/com.anthropic.claudecode.plist'];
+
+/**
+ * Whether Claude Code's warning about skipped permission checks was accepted (ADR 0012, section 5). Tried with 2.1.358:
+ * `skipDangerousModePermissionPrompt: true` counts in the Claude folder's settings, in a `settings.local.json` and in the
+ * managed ones, and no `false` elsewhere takes it back; in the project's shared `settings.json` it does not count. With
+ * `disableBypassPermissionsMode` in any of them there is no such mode, so no warning. `project` are the project's files.
+ */
+export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], managed: string | undefined = managedSettingsFile()): BypassWarning {
+  const policies = managed === undefined ? [] : [managed, ...dropIns(`${managed.replace(/\.json$/, '')}.d`)];
+  const own = [join(claudeDir, 'settings.json'), ...policies];
+  let unread = managed === undefined || unreadPolicies(claudeDir).some((file) => existsSync(file));
+  for (const { path, accepts } of [...own.map((file) => ({ path: file, accepts: true })), ...project.map((file) => ({ path: file.path, accepts: file.local }))]) {
+    const settings = settingsOf(path);
+    if (accepts && settings?.skipDangerousModePermissionPrompt === true) return 'settled';
+    if ((settings?.permissions as { disableBypassPermissionsMode?: unknown } | null | undefined)?.disableBypassPermissionsMode === 'disable') return 'settled';
+    unread ||= settings === undefined && existsSync(path);
+  }
+  return unread ? 'unknown' : 'asks';
+}
+
+/** The settings files of a folder of managed ones; none when it is not there. */
+function dropIns(folder: string): string[] {
+  try {
+    return readdirSync(folder).filter((name) => name.endsWith('.json')).map((name) => join(folder, name));
+  } catch {
+    return [];
+  }
 }
 
 /** The tools whose `allow` rules can write a file. */

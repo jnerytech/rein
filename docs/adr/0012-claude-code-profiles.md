@@ -297,6 +297,19 @@ When a check fails, rein starts nothing and prints the one command that fixes it
 `rein --profile company`, or plain `rein` for an exported folder. It opens `claude` in front of the user,
 who answers there. rein never accepts the bypass warning for the user.
 
+**Item 5 was built on 2026-12-26, for every team in yolo and in any folder,** after a first team stood still: rein said "2 members started" and each one waited at the warning (0.58.0, Claude Code 2.1.358). It is asked where the trust is
+(`src/team/start-checks.ts`), before a member starts or is stopped, and the lead alone is not concerned: a person is in front of it. What the real program takes, tried with empty homes and no account:
+
+| Where | What Claude Code does |
+|---|---|
+| `skipDangerousModePermissionPrompt: true` in the folder's `settings.json`, in `.claude/settings.local.json`, in `--settings`, in the managed file or in its `managed-settings.d` | starts with no warning; a `false` in another file does not take it back |
+| the main checkout's `settings.local.json`, for a session in a worktree | the same |
+| the same key in the project's shared `settings.json` | warns: a repository cannot accept for the user |
+| `permissions.disableBypassPermissionsMode: "disable"` in the user's or the project's file | starts in another mode, with no warning |
+| `false`, the text `"true"`, or a file that is not JSON | warns |
+
+rein refuses only when it read every place and none has the yes. With a policy it does not read (one fetched for the account, a Mac's or Windows'), or a file it cannot read, it warns and starts, so nobody who works today is stopped.
+
 ### 6. The key: rein receives it once and writes it in one place
 
 **rein writes the key to `<profile folder>/rein-api-key`, with mode 600, and sets
