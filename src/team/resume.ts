@@ -61,7 +61,8 @@ export function planResume(run: TeamRun, states?: SessionStates, ports: TeamPort
     lead: leadState ? { action: 'alive', state: leadState } : { action: 'open' },
     members: activeMembers(run).map((member) => {
       const state = stateOf(member);
-      const action: MemberAction = !isDown(state) ? 'keep' : state === 'exited' ? 'restart' : 'start';
+      let action: MemberAction = 'keep';
+      if (isDown(state)) action = state === 'exited' ? 'restart' : 'start';
       return { member, state, action };
     }),
   };

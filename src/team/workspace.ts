@@ -4,7 +4,7 @@ import { RefusedError } from '../errors.js';
 import { isBelow, isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
-import { textsFor } from '../menu-texts.js';
+import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import { defaultRunFolder, worktreesChoice } from '../project-worktrees.js';
 import { ignoreWorktrees } from '../storage.js';
@@ -167,17 +167,17 @@ export function whyUnavailable(why: Unavailable): string {
   return why.mount === null ? 'the mount point in the run record is not a path' : `nothing is mounted at ${plain(why.mount)}`;
 }
 
+function unavailableText(why: Unavailable, folder: string, texts: MenuTexts['place']): string {
+  if (!('mount' in why)) return texts.unreadable(plain(folder), why.code);
+  // Both come from the record, which a member can write.
+  return why.mount === null ? texts.badMount(plain(folder)) : texts.unmounted(plain(folder), plain(why.mount));
+}
+
 /** Refuses when `folder` is not available, in the run's language. `who`: the member whose worktree it is. */
 export function requireFolder(run: TeamRun, folder: string, ports: TeamPorts, who?: string): void {
   const place = placeState(run, folder, ports);
   if (place.state !== 'unavailable') return;
-  const texts = textsFor(run.options.lang).place;
-  // Both come from the record, which a member can write.
-  const why = !('mount' in place)
-    ? texts.unreadable(plain(folder), place.code)
-    : place.mount === null
-      ? texts.badMount(plain(folder))
-      : texts.unmounted(plain(folder), plain(place.mount));
+  const why = unavailableText(place, folder, textsFor(run.options.lang).place);
   throw new WorktreeError(who === undefined ? why : `${who}: ${why}`);
 }
 

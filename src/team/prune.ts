@@ -41,7 +41,8 @@ export const STAYS_NOTE =
 /** What the confirmation says goes and what stays. */
 export function confirmNote(entries: PruneEntry[], discard = false): string {
   const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
-  const closes = n ? `, and closes ${n} tmux session${n === 1 ? '' : 's'} whose program${n === 1 ? ' has' : 's have'} exited` : '';
+  const sessions = n === 1 ? 'tmux session whose program has' : 'tmux sessions whose programs have';
+  const closes = n ? `, and closes ${n} ${sessions} exited` : '';
   const worktrees = discard ? ' Worktrees and branches of members are deleted even with unmerged or uncommitted work.' : '';
   const what = discard
     ? `Deletes rein's records and task boards${closes}. Specs and Claude Code conversations are kept.`
@@ -408,10 +409,11 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
 export function pruneOption(entry: PruneEntry, now: Date, withFolder: boolean, home?: string) {
   const n = entry.run.members.filter((m) => !m.removedAt).length;
   const running = entry.state === 'running';
+  const members = `${n} member${n === 1 ? '' : 's'}`;
   return {
     value: entry.run.run,
     label: describeRun(entry, now, withFolder, home),
-    hint: running ? `rein team stop ${entry.run.run} first` : `${n} member${n === 1 ? '' : 's'}`,
+    hint: running ? `rein team stop ${entry.run.run} first` : members,
     disabled: running,
   };
 }
