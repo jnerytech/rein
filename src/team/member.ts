@@ -83,8 +83,11 @@ function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog)
  */
 export const messageFile = (name: string, to: string): string => `.rein-message-${name}-${to}`;
 
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 /** `path` as one word of the member's shell, whatever the folders are named. */
-const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
+const quoted = (path: string): string => `'${path.replaceAll("'", ESCAPED_QUOTE)}'`;
 
 /** Where the researcher's reports are (ADR 0011, section 2): worked out each time, never recorded in the run. */
 export const researchFolder = (run: TeamRun, env: NodeJS.ProcessEnv = process.env): string => projectPaths(run.cwd, env, () => {}).research;
