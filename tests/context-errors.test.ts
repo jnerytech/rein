@@ -70,6 +70,21 @@ describe('the errors of context, personas, project and editor', () => {
     for (const err of [copy, editor]) for (const text of [err.message, inPt(err)]) expect(text).not.toMatch(/\p{Cc}/u);
   });
 
+  it('show no control character of a project key that was typed, or of the folder in its record', () => {
+    const base = tmpDir('rein-errors-');
+    const env = { XDG_CONFIG_HOME: base };
+    const folder = join(base, 'rein', 'projects', 'shop-00000000');
+    // A folder that exists, with a character that turns the text around: every system rein runs on takes it in a name.
+    const owner = join(base, 'a\u202eb');
+    mkdirSync(owner);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'project.json'), JSON.stringify({ path: owner }));
+    const missing = thrown(() => linkProject(base, 'a\u001b[31m', env));
+    const taken = thrown(() => linkProject(tmpDir('rein-errors-other-'), 'shop-00000000', env));
+    expect(taken.message).toContain('shop-00000000 belongs to ');
+    for (const err of [missing, taken]) for (const text of [err.message, inPt(err)]) expect(text).not.toMatch(/[\p{Cc}\u202e]/u);
+  });
+
   it('quote a project key with a space in the command to run, in both languages', () => {
     const moved = { key: 'my shop-00000000', path: '/work/my shop' };
     for (const texts of [MENU_TEXTS.en, MENU_TEXTS['pt-BR']]) expect(movedHint(moved, texts)).toMatch(/: rein context link (['"])my shop-00000000\1$/);
