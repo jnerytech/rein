@@ -171,7 +171,7 @@ export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env
 }
 
 /** The arguments without `--pt` and `--lang`, and the language they name, else `given`. */
-function takeLanguage(argv: string[], given: string | undefined): { argv: string[]; lang?: string } {
+export function takeLanguage(argv: string[], given: string | undefined): { argv: string[]; lang?: string } {
   const rest: string[] = [];
   let lang = given;
   for (let i = 0; i < argv.length; i++) {
