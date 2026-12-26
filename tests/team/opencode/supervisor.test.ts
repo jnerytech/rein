@@ -8,9 +8,10 @@ import { memberConfig, opencodeProgram, type SupervisorPorts } from '../../../sr
 import { systemProcesses } from '../../../src/team/opencode/process.js';
 import type { LeadNotice } from '../../../src/team/opencode/watch.js';
 import { mailState, newMailId, waitingMail, writeMail } from '../../../src/team/mail.js';
+import { StartRefused } from '../../../src/errors.js';
 import type { MemberGuards, MemberLaunch } from '../../../src/team/program.js';
 import type { Isolation } from '../../../src/team/opencode/member-view.js';
-import { stateDir, writeRun, type RunMember, type TeamRun } from '../../../src/team/registry.js';
+import { readRun, stateDir, writeRun, type RunMember, type TeamRun } from '../../../src/team/registry.js';
 import { WINDOWS } from '../../fakes/machine.js';
 import { fakeOpencode } from './fake.js';
 
@@ -134,6 +135,56 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     await s.ready();
     expect(synced[0]).toEqual({ what: { out: true, closed: true }, servers: 0 });
     expect(await closeScreen()).toBe(0);
+  });
+
+  it.each([
+    ['a turn with no end', { busy: 5, idle: 3 }, {}, true],
+    ['a first turn with no end', { busy: 5 }, {}, true],
+    ['a prompt accepted and not read', { busy: 3, idle: 5 }, { FAKE_INBOX: JSON.stringify({ ses_r1: [{ id: 'msg_1', type: 'user' }] }) }, true],
+    ['a turn that ended', { busy: 3, idle: 5 }, {}, false],
+  ])('tells the lead of %s only when work was left undone', async (_what, time, vars, told) => {
+    const s = setup({ FAKE_SESSION: JSON.stringify(sessionNow({ time: { created: 1, ...time } })), ...vars });
+    s.record();
+    const { closeScreen } = s.start();
+    await vi.waitFor(() => expect(s.logged('screen')).toHaveLength(1), WAIT);
+    expect(await closeScreen()).toBe(0);
+    expect(s.told).toEqual(told ? [{ notice: 'turn-cut', reason: 'not-rerun' }] : []);
+  });
+
+  it('keeps that the first message was given, and tells the lead when the conversation is not there later', async () => {
+    const s = setup();
+    s.record();
+    const first = s.start();
+    await s.ready();
+    const opened = () => readRun('shop-01', stateDir(s.env)).members[0]!.program!.opened;
+    await vi.waitFor(() => expect(opened()).toBe(true), WAIT);
+    expect(await first.closeScreen()).toBe(0);
+    expect(s.told).toEqual([]);
+  });
+
+  it.each([
+    ['a conversation that was opened before', true, [{ notice: 'conversation-lost', reason: 'started-anew' }]],
+    ['one never opened', undefined, []],
+  ])('gives the first message to %s with no session there', async (_what, opened, told) => {
+    const s = setup();
+    s.record();
+    const { closeScreen } = s.start({ member: { ...s.member, program: { name: 'opencode', session: 'ses_r1', ...(opened ? { opened } : {}) } } });
+    await s.ready();
+    expect(s.logged('prompt')).toMatchObject([{ text: PROMPT.kickoff }]);
+    expect(await closeScreen()).toBe(0);
+    expect(s.told).toEqual(told);
+  });
+
+  it.each([
+    ['a missing login', () => new StartRefused('no login', 'no-login'), 'no-login'],
+    ['an address not allowed', () => new StartRefused('not allowed', 'not-allowed'), 'not-allowed'],
+    ['anything else', () => new Error('broken'), 'other'],
+  ])('tells the lead that the member did not start, for %s, by its code alone', async (_what, fault, reason) => {
+    const s = setup();
+    s.record();
+    const guards = { ...s.guards, ready: async () => Promise.reject(fault()) };
+    await expect(opencodeProgram(s.ports).run({ ...s.launch, guards })).rejects.toThrow(fault().message);
+    expect(s.told).toEqual([{ notice: 'not-started', reason }]);
   });
 
   it('sends nothing when the guards find, with the server up, that it may not go on', async () => {
@@ -384,6 +435,7 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     const file: AgentState = { version: 1, run: 'shop-01', member: 'reviewer-01', at: 1, state: 'busy', supervisor: { pid: 999_999 }, server: { pid: left.pid!, start: systemProcesses().startOf(left.pid!)!, port } };
     mkdirSync(dirname(s.path), { recursive: true });
     writeFileSync(s.path, JSON.stringify(file));
+    s.record();
     s.start();
     await vi.waitFor(() => expect(isProcessAlive(left.pid!)).toBe(false), WAIT);
     await s.ready();

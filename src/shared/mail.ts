@@ -20,8 +20,8 @@ export const HOUR_MS = 60 * 60_000;
 /** One notice of each kind for each member in this time. */
 export const NOTICE_EVERY_MS = 10 * 60_000;
 
-export const NOTICES = ['turn-failed', 'provider-refuses', 'messages-held'] as const;
-export const NOTICE_REASONS = ['refused-key', 'no-credit', 'model-not-found', 'too-many-requests', 'push-not-blocked', 'other'] as const;
+export const NOTICES = ['turn-failed', 'provider-refuses', 'messages-held', 'not-started', 'turn-cut', 'conversation-lost'] as const;
+export const NOTICE_REASONS = ['refused-key', 'no-credit', 'model-not-found', 'too-many-requests', 'push-not-blocked', 'no-login', 'not-allowed', 'not-rerun', 'started-anew', 'other'] as const;
 export type Notice = (typeof NOTICES)[number];
 export type NoticeReason = (typeof NOTICE_REASONS)[number];
 /** Why a message that `rein team tell` had called queued did not arrive, or may not have. */
@@ -195,6 +195,13 @@ const NOTICE_WORDS = {
     'provider-refuses': 'its provider is refusing its requests',
     'messages-held': 'rein holds the messages sent to it',
     'push-not-blocked': 'rein cannot tell that a push of its repository would be blocked',
+    'not-started': 'rein did not start it (its screen, with `rein team attach`, says why)',
+    'no-login': 'its provider has no login here (rein opencode login)',
+    'not-allowed': 'something it needs was not allowed',
+    'turn-cut': 'its last turn was cut short',
+    'not-rerun': 'nothing is run again until it gets a message',
+    'conversation-lost': 'its conversation was not found',
+    'started-anew': 'it started a new one',
     'refused-key': 'the key was refused',
     'no-credit': 'the account has no credit',
     'model-not-found': 'the model was not found',
@@ -216,6 +223,13 @@ const NOTICE_WORDS = {
     'provider-refuses': 'o provedor está recusando os pedidos',
     'messages-held': 'o rein está segurando as mensagens enviadas a ele',
     'push-not-blocked': 'o rein não consegue garantir que um push do repositório dele seria bloqueado',
+    'not-started': 'o rein não o iniciou (a tela dele, com `rein team attach`, diz por quê)',
+    'no-login': 'o provedor dele não tem login aqui (rein opencode login)',
+    'not-allowed': 'algo de que ele precisa não foi permitido',
+    'turn-cut': 'o último turno foi interrompido',
+    'not-rerun': 'nada é executado de novo até ele receber uma mensagem',
+    'conversation-lost': 'a conversa dele não foi encontrada',
+    'started-anew': 'ele começou uma nova',
     'refused-key': 'a chave foi recusada',
     'no-credit': 'a conta está sem crédito',
     'model-not-found': 'o modelo não foi encontrado',

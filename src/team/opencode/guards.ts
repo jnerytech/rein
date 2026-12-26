@@ -10,7 +10,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RefusedError } from '../../errors.js';
+import { RefusedError, StartRefused } from '../../errors.js';
 import { hasSecret, PROXY_ENV } from '../../connection.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { home, runGit } from '../../locations.js';
@@ -475,7 +475,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
       if (why !== undefined) throw new RefusedError(why);
       const reasons = (options.reasons ?? isolationReasons)();
       if (!isAcceptedWith(run.cwd, reasons, options.env)) {
-        throw new RefusedError(t.unisolatedNeedsTerminal(reasons.map((one) => t.reason[one]).join('; '), options.command));
+        throw new StartRefused(t.unisolatedNeedsTerminal(reasons.map((one) => t.reason[one]).join('; '), options.command), 'not-allowed');
       }
       // The folder was made for one of the two: a worktree's git is not there inside, and the other repository is only there.
       // With no folder of its own at all, building the view says so.

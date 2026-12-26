@@ -153,6 +153,8 @@ O que ele não protege:
 - `rein team status` mostra o estado, o modelo, o contexto e o custo dele, e os avisos que não puderam ser
   enviados à líder.
 - `rein team stop` para o membro, e `rein team remove <name>` o tira da equipe.
+- Quando ele não inicia, a líder é avisada do motivo em poucas palavras: sem login, algo não permitido, ou outro
+  erro. A tela dele, `rein team attach <name>`, diz o resto.
 - `rein team resume` o deixa parado: remova e adicione um novo.
 
 ## Limites

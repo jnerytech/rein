@@ -150,6 +150,8 @@ What it does not protect:
 - `rein team status` shows its state, model, context and cost, and the notices that could not be sent to the
   lead.
 - `rein team stop` stops it, and `rein team remove <name>` takes it out of the team.
+- When it does not start, the lead is told why in a word: no login, something not allowed, or another error.
+  Its screen, `rein team attach <name>`, says the rest.
 - `rein team resume` leaves it down: remove it and add a new one.
 
 ## Limits

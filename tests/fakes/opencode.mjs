@@ -40,6 +40,8 @@ function serve() {
   const streams = new Set();
   // A session the server already has, as after a restart.
   if (env.FAKE_SESSION) state.sessions[JSON.parse(env.FAKE_SESSION).id] = JSON.parse(env.FAKE_SESSION);
+  // Prompts it had accepted and not read, by session.
+  if (env.FAKE_INBOX) state.inbox = JSON.parse(env.FAKE_INBOX);
   const emit = (event) => {
     for (const stream of streams) stream.write(`data: ${JSON.stringify(event)}\n\n`);
   };

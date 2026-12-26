@@ -9,12 +9,13 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { plain } from '../../fs-util.js';
+import { StartRefused } from '../../errors.js';
 import { gitCeiling, reinStateDir } from '../../locations.js';
 import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, programModelFault, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
-import type { GuardedSettings, MemberLaunch, MemberProgram, MemberGuards } from '../program.js';
-import { type RunMember } from '../registry.js';
+import type { GuardedSettings, MemberGuards, MemberLaunch, MemberProgram } from '../program.js';
+import { stateDir, updateRun, type RunMember } from '../registry.js';
 import { RUN_ENV } from '../session-args.js';
 import { ApiError, type Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
@@ -163,10 +164,62 @@ async function openSession(api: Api, id: string, model: { providerID: string; id
   if (folderOf(session.location?.directory) !== folderOf(cwd)) await api.call('POST', `${path}/move`, { directory: cwd });
 }
 
-/** Sends the first message to a session that has none. */
-async function kickOff(api: Api, id: string, kickoff: string): Promise<void> {
-  if ((await messages(api, id)).length || array(data(await api.call('GET', `/api/session/${id}/inbox`))).length) return;
+/** Sends the first message to a session that has none; says whether it did. */
+async function kickOff(api: Api, id: string, kickoff: string): Promise<boolean> {
+  if ((await messages(api, id)).length || array(data(await api.call('GET', `/api/session/${id}/inbox`))).length) return false;
   await api.call('POST', `/api/session/${id}/prompt`, { text: kickoff });
+  return true;
+}
+
+/**
+ * Whether the server before this one left work undone: a turn with no end, or a prompt accepted and not read. opencode
+ * writes no end for a turn cut with its server, so it is told from the session's times (ADR 0021, step 2a).
+ */
+async function leftUndone(api: Api, session: string, answers: SessionAnswers): Promise<boolean> {
+  if (answers.running) return false;
+  if (array(data(await api.call('GET', `/api/session/${session}/inbox`))).length) return true;
+  const { busy, idle } = (answers.session as { time?: { busy?: unknown; idle?: unknown } } | undefined)?.time ?? {};
+  return typeof busy === 'number' && !(typeof idle === 'number' && idle >= busy);
+}
+
+/** Keeps in the run's record that the member was given its first message: with nothing of it later, its conversation is gone. */
+function rememberOpened(run: string, member: string, env: NodeJS.ProcessEnv, say: (line: string) => void): void {
+  try {
+    updateRun(
+      run,
+      (record) => {
+        const program = record.members.find((one) => one.name === member && !one.removedAt)?.program;
+        if (program) program.opened = true;
+      },
+      { dir: stateDir(env) },
+    );
+  } catch (err) {
+    say(`rein: the record of ${member} could not be written: ${(err as Error).message}`);
+  }
+}
+
+/** Where a start stands, for what the lead is told when it fails. */
+interface Start {
+  /** Set until the member runs, except while another process may have it. */
+  tellLead: boolean;
+}
+
+/** Writes the lead a notice about this member. */
+function notifier({ run, member, env }: MemberLaunch, ports: SupervisorPorts): (notice: LeadNotice) => void {
+  return ports.notify ?? (({ notice, reason }) => writeNotice(run.run, member.name, notice, reason, env));
+}
+
+/** `notifier`, for where nothing else follows: a notice that cannot be written is said in the pane, and ends nothing. */
+function leadTeller(launch: MemberLaunch, ports: SupervisorPorts): (notice: LeadNotice) => void {
+  const say = ports.say ?? ((line: string) => console.error(line));
+  const notify = notifier(launch, ports);
+  return (notice) => {
+    try {
+      notify(notice);
+    } catch (err) {
+      say(`rein: the lead could not be told: ${(err as Error).message}`);
+    }
+  };
 }
 
 /** `outer`: the child keeps an isolation, which ignores a request to end and takes all inside with it when killed. */
@@ -370,14 +423,14 @@ function sayWhatIsLeft(started: boolean, left: string | undefined, guards: Membe
   if (unsynced !== undefined) say(`rein: ${unsynced}`);
 }
 
-async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<number> {
+async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start): Promise<number> {
   const { run, member, cwd, env, guards, prompt } = launch;
   // Both or nothing: with no prompt opencode would run with its own, and with no guards with the user's accounts.
   if (!guards || !prompt) throw refused((t) => t.teamErrors.noPartYet(member.name, Boolean(guards)));
   const settings = memberSettings(member);
   const processes = ports.processes ?? systemProcesses();
   const say = ports.say ?? ((line: string) => console.error(line));
-  const notify = ports.notify ?? (({ notice, reason }: LeadNotice) => writeNotice(run.run, settings.name, notice, reason, env));
+  const notify = notifier(launch, ports);
   const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
 
   const guarded = guards.prepare();
@@ -395,9 +448,13 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   let stopping = false;
   const onSignal = (): void => {
     stopping = true;
+    start.tellLead = false;
     signalled();
   };
+  start.tellLead = false;
   await claim(launch, ports, { path, name: settings.name, say, write });
+  start.tellLead = true;
+  const tell = leadTeller(launch, ports);
   for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.on(name, onSignal);
 
   let server: OpencodeServer | undefined;
@@ -427,8 +484,11 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     write();
     await guards.ready(server.api);
     await openSession(server.api, settings.session, settings.model, cwd);
-    watch.first(await messages(server.api, settings.session), await ask(server.api, settings.session));
+    const answers = await ask(server.api, settings.session);
+    watch.first(await messages(server.api, settings.session), answers);
     write();
+    // Looked at before anything of this start is sent.
+    if (await leftUndone(server.api, settings.session, answers)) tell({ notice: 'turn-cut', reason: 'not-rerun' });
     following = follow(server, settings.session, watch, write, { notify, say, beatMs, sync: (what) => guards.sync?.(what) });
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
@@ -445,15 +505,22 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     });
     // Sent once the events are followed, so its turn is seen from the start.
     await following.listening;
-    await kickOff(server.api, settings.session, prompt.kickoff);
+    const began = await kickOff(server.api, settings.session, prompt.kickoff);
+    // Given once before, and nothing of it is there now: the database went, as with a logout.
+    if (began && member.program?.opened) tell({ notice: 'conversation-lost', reason: 'started-anew' });
+    if (!member.program?.opened) rememberOpened(run.run, settings.name, env, say);
     // After the first message, so nothing gets in before it.
     delivery = startDelivery({ api: server.api, session: settings.session, run: run.run, member: settings.name, env, watch, guards, notify, say, everyMs: ports.mailMs ?? MAIL_MS });
+    start.tellLead = false;
 
     const end = await Promise.race([screenExit, server.exited.then((): End => ({ why: 'server' })), signal]);
     if (end.why === 'server') return await serverEnded();
     return end.why === 'screen' ? end.code : 0;
   } catch (err) {
-    if (server && (await Promise.race([server.exited.then(() => true), sleep(GONE_MS, false, { ref: false })]))) return await serverEnded();
+    if (server && (await Promise.race([server.exited.then(() => true), sleep(GONE_MS, false, { ref: false })]))) {
+      if (start.tellLead) tell({ notice: 'not-started', reason: 'other' });
+      return await serverEnded();
+    }
     throw err;
   } finally {
     await delivery?.stop();
@@ -474,7 +541,16 @@ export function opencodeProgram(ports: SupervisorPorts = {}): MemberProgram {
     check(env) {
       checkVersion(findOpencode(env), env);
     },
-    run: (launch) => keep(launch, ports),
+    async run(launch) {
+      const start: Start = { tellLead: true };
+      try {
+        return await keep(launch, ports, start);
+      } catch (err) {
+        // Nobody watches the member's pane: the lead is told that it did not start, by a code.
+        if (start.tellLead) leadTeller(launch, ports)({ notice: 'not-started', reason: err instanceof StartRefused ? err.reason : 'other' });
+        throw err;
+      }
+    },
     async endLeftover(run, member, env) {
       const state = readAgentState(run.run, member.name, env);
       if (!state) return { ended: false };

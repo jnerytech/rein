@@ -4,7 +4,7 @@
  */
 import { RefusedError } from '../../errors.js';
 import type { Ask } from '../../project-connection.js';
-import { askConsent, providerHosts, noAddressWhy, settingsAddresses } from './consent.js';
+import { askConsent, providerHosts, noAddressRefusal, settingsAddresses } from './consent.js';
 import { serverHere, type SettingsOptions } from './login.js';
 import { textsFor } from './texts.js';
 
@@ -25,15 +25,15 @@ export async function allowProvider({ ask, command, say = (line) => console.erro
   const configured = settingsAddresses(env, provider, textsFor(lang));
   const server = await here.start(startMs);
   let hosts: string[] | undefined;
-  let why = '';
+  let refusal: Error | undefined;
   try {
     hosts = await providerHosts(server.api, here.from, provider, configured);
-    if (hosts === undefined) why = await noAddressWhy(server.api, here.from, provider, textsFor(lang));
+    if (hosts === undefined) refusal = await noAddressRefusal(server.api, here.from, provider, textsFor(lang));
   } finally {
     const left = await server.stop();
     if (left) say(`rein: ${left}`);
   }
-  if (hosts === undefined) throw new RefusedError(why);
+  if (hosts === undefined) throw refusal!;
   // Asked with no server running: nothing is left behind by whoever leaves at the question.
   askConsent({ cwd, provider, hosts, env, lang, ask, command });
 }
