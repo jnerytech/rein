@@ -230,6 +230,19 @@ describe('Import from a .env', () => {
     expect(screen.said.join('\n')).toContain('rein profile import');
   });
 
+  it('asks once to clean the file, after the last profile was copied', async () => {
+    const w = profileSetup();
+    const file = join(w.root, '.env');
+    w.put(file, `REIN_GATEWAY_URL='https://first.example.com'\nREIN_GATEWAY_KEY='sk-FAKE-first'\n${source}`);
+    // Both profiles, the name of the unnamed one, a yes for each copy, and one yes for the file.
+    const screen = fakeScreen([IMPORT, '.env', ['env', 'a'], 'first', true, true, true, BACK]);
+    await profilesMenu(menuOf(w, screen));
+    expect(screen.asked.filter((question) => question.includes(file))).toEqual([t.profileCmd.qDeleteSource(file, [], [])]);
+    expect(readFileSync(w.userFile, 'utf8')).toContain('sk-FAKE-first');
+    expect(readFileSync(w.userFile, 'utf8')).toContain(KEY);
+    expect(existsSync(file)).toBe(false);
+  });
+
   it('says why a file is refused (git tracks it) and copies nothing', async () => {
     const w = profileSetup();
     w.put(join(w.root, '.env'), source);

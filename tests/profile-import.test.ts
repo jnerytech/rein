@@ -32,7 +32,7 @@ describe('rein profile import of a .env', () => {
     w.put(source, `# app\nDB_PASSWORD=hunter2\n${profileLines}REIN_PROFILE=acme\nREIN_ACME_CONFIG_DIR=/tmp/x\n`, 0o640);
     const prompter = scripted([true, true]);
     await importProfiles(w.io({ terminal: true, prompter }), source, flags());
-    expect(prompter.asked).toEqual([t.qImport(['https://a.example.com:443']), t.qDeleteSource(source, true)]);
+    expect(prompter.asked).toEqual([t.qImport(['https://a.example.com:443']), t.qDeleteSource(source, ['DB_PASSWORD', 'REIN_PROFILE'], [])]);
     const copied = readFileSync(w.userFile, 'utf8');
     expect(copied).toContain(`REIN_ACME_GATEWAY_KEY='${KEY}'`);
     expect(copied).not.toContain('REIN_PROFILE');
@@ -44,6 +44,37 @@ describe('rein profile import of a .env', () => {
     if (POSIX_MODES) expect(statSync(source).mode & 0o777).toBe(0o640);
     expect(w.lines.join('\n')).not.toContain(KEY);
     expect(w.lines.join('\n')).toContain(t.outsideRepository);
+  });
+
+  const two = `${profileLines}REIN_HOME_GATEWAY_URL='${URL_B}'\nREIN_HOME_GATEWAY_KEY='sk-FAKE-home'\n`;
+
+  it.each([
+    ['--name picks another', two, { name: 'acme' }, [true, true]],
+    ['its address is not accepted', two.replace(URL_B, 'ftp://b.example.org'), {}, [true, true]],
+    ['the answer to replacing it is no', two, {}, [true, false, true]],
+  ])('keeps a profile that was not copied in the source, and says so in the question: %s', async (_, text, extra, answers) => {
+    const w = profileSetup();
+    w.put(w.userFile, `REIN_HOME_GATEWAY_URL='https://old.example.org'\nREIN_HOME_GATEWAY_KEY='sk-FAKE-old'\n`);
+    const source = join(w.base, 'keys.env');
+    w.put(source, text);
+    const prompter = scripted(answers);
+    await importProfiles(w.io({ terminal: true, prompter }), source, flags(extra));
+    expect(prompter.asked.at(-1)).toContain('REIN_HOME_GATEWAY_URL, REIN_HOME_GATEWAY_KEY');
+    expect(readFileSync(source, 'utf8')).toContain('sk-FAKE-home');
+    expect(readFileSync(source, 'utf8')).not.toContain('REIN_ACME_');
+  });
+
+  it('keeps a line it could not read, and deletes a file whose every line was copied', async () => {
+    const w = profileSetup();
+    const source = join(w.base, 'keys.env');
+    w.put(source, `${profileLines}REIN_HOME_GATEWAY_KEY="sk-FAKE-home\n`);
+    const prompter = scripted([true, true]);
+    await importProfiles(w.io({ terminal: true, prompter }), source, flags());
+    expect(prompter.asked.at(-1)).toMatch(/stay: line 4\.$/);
+    expect(readFileSync(source, 'utf8')).toContain('sk-FAKE-home');
+    w.put(source, two);
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true, true, true, true]) }), source, flags());
+    expect(existsSync(source)).toBe(false);
   });
 
   it('copies nothing when the answer is no, and writes nothing without a terminal', async () => {

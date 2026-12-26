@@ -13,7 +13,7 @@ import type { MenuTexts } from './menu-texts.js';
 import { insideSession } from './connection.js';
 import { acceptProfile, savedProfile, saveProfile } from './project-answers.js';
 import { profileUsers } from './profile-users.js';
-import { brokenKeys, cleanSource, readSource, sameOrigin, wholeProfile, type SourceProfile } from './profile-import.js';
+import { brokenKeys, cleanSource, leftInSource, readSource, sameOrigin, wholeProfile, type SourceProfile } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { soloAccount, userProfileFile } from './profile-session.js';
 import { nameAndHost } from './shared/run-record.js';
@@ -574,7 +574,7 @@ async function copyProfiles(io: ProfileIo, prompter: Prompter, ready: Copied[], 
   return imported;
 }
 
-/** The source still holds the keys: offers to take out of it what was copied. */
+/** The source still holds the keys: offers to take out of it what was copied, and says what stays. */
 async function offerCleaning(io: ProfileIo, prompter: Prompter, source: Source, path: string, imported: string[]): Promise<void> {
   const t = io.texts.profileCmd;
   io.say(t.deleteWarning);
@@ -583,15 +583,23 @@ async function offerCleaning(io: ProfileIo, prompter: Prompter, source: Source, 
     io.say(t.settingsKept(path));
     return;
   }
-  const trim = source.hasOther;
-  if (await prompter.confirm(t.qDeleteSource(path, trim), false)) {
+  const { names, lines } = leftInSource(source, imported);
+  if (await prompter.confirm(t.qDeleteSource(path, names, lines), false)) {
     const done = cleanSource(path, source, imported);
     io.say(t.cleaned(path, done));
   }
 }
 
-/** `rein profile import <file>`: see the header of `profile-import.ts`. Exported for the menu. */
+/** `rein profile import <file>`: see the header of `profile-import.ts`. */
 export async function importProfiles(io: ProfileIo, file: string | undefined, flags: ProfileFlags): Promise<void> {
+  return importEach(io, file, [flags]);
+}
+
+/**
+ * One import after another from the same file, for the menu, which gives each profile its name. What was copied is offered to be taken
+ * out of the file once, after the last one: before it, the file still has what the others need.
+ */
+export async function importEach(io: ProfileIo, file: string | undefined, each: readonly ProfileFlags[]): Promise<void> {
   const path = resolve(io.cwd, need(file, 'import needs a file.'));
   const prompter = prompterOf(io, (x) => x.profileCmd.noTerminalImport, 'import needs a terminal.');
   const source = readSource(path);
@@ -600,9 +608,19 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
     const note = source.note;
     throw new LocalizedError(`The file is not used: ${refused}.`, (x) => (note ? x.envProfile.notes[note.code](note) : x.profileCmd.sourceRefused(refused, path)));
   }
-  const ready = readyToCopy(io, source, pickProfiles(source, flags, path), path);
-  if (!(await confirmImport(io, prompter, source, ready))) return;
-  const imported = await copyProfiles(io, prompter, ready, flags.overwrite);
+  const imported: string[] = [];
+  for (const flags of each) {
+    let ready: Copied[];
+    try {
+      ready = readyToCopy(io, source, pickProfiles(source, flags, path), path);
+    } catch (err) {
+      // One of several that cannot be copied does not hold back the others.
+      if (each.length === 1 || !(err instanceof LocalizedError)) throw err;
+      io.say(err.localized(io.texts));
+      continue;
+    }
+    if (await confirmImport(io, prompter, source, ready)) imported.push(...(await copyProfiles(io, prompter, ready, flags.overwrite)));
+  }
   if (imported.length) await offerCleaning(io, prompter, source, path, imported);
 }
 

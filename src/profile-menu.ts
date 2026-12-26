@@ -14,7 +14,7 @@ import { askStep, BACK, walk, type Step } from './prompts.js';
 import { checkoutRoot } from './locations.js';
 import type { Send } from './gateway-call.js';
 import type { MenuTexts } from './menu-texts.js';
-import { fileNotes, importProfiles, addProfile, editProfile, removeProfile, testProfile, useNoProfile, useProfile, type ProfileFlags, type ProfileIo } from './profile-command.js';
+import { fileNotes, importEach, importProfiles, addProfile, editProfile, removeProfile, testProfile, useNoProfile, useProfile, type ProfileFlags, type ProfileIo } from './profile-command.js';
 import { readSource } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { userProfileFile } from './profile-session.js';
@@ -272,7 +272,7 @@ async function importScreen(menu: MenuIo): Promise<void> {
         const io = ioOf(menu, prompter);
         const path = pathOf();
         if (whole) return importProfiles(io, path, noFlags());
-        for (const name of chosen) await importProfiles(io, path, { ...noFlags(), name, ...(names.has(name) ? { as: names.get(name) } : {}) });
+        return importEach(io, path, chosen.map((name) => ({ ...noFlags(), name, ...(names.has(name) ? { as: names.get(name) } : {}) })));
       },
       // Questions after the first are asked once things were copied: Esc there says no.
       'no',

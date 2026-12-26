@@ -671,14 +671,18 @@ export async function runInteractive(
     typedName = undefined;
   };
 
-  /** Which persona's project instructions the guided session writes: one, or all. */
+  /**
+   * Which persona's project instructions the guided session writes: one of rein's, or all. A persona of the user's own has none, as
+   * `rein context new` says: what it should know is in its own file.
+   */
   const contextStep: Step = async () => {
+    const withInstructions = complementNames();
     const picked = askStep(
       select<string>({
         message: t.context.message,
         options: [
           { value: 'all', label: 'all', hint: withContext.has('all') ? t.context.has(withContext.get('all')!) : t.context.allHint },
-          ...personaNames.map((name) => ({
+          ...personaNames.filter((name) => withInstructions.has(name)).map((name) => ({
             value: name,
             label: `${name}${t.personaSource[resolveVariant(catalog.get(name)!, language.lang).variant.source]}`,
             hint: withContext.has(name) ? t.context.has(withContext.get(name)!) : undefined,
