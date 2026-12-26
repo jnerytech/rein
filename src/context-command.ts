@@ -15,7 +15,7 @@ import { copyNewFile, writeFileAtomic, writeNewFile } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts, textsFor } from './menu-texts.js';
 import { DEFAULT_LANG } from './options.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
-import { refused, saidIn } from './say.js';
+import { badLine, refused, saidIn } from './say.js';
 import { printErr, printOut, shownPath } from './terminal.js';
 import { assertReinPath, inWorkTree, isIgnored, REIN_DIR } from './storage.js';
 import {
@@ -516,7 +516,7 @@ export function runContext(
     out(`rein: ${root} now uses the private context of ${argument}.`);
     return;
   }
-  throw new UsageError(
+  throw badLine(
     'Usage: rein context [status [<persona>]] | new [<all|persona>...] [--repo|--project|--global] | review | edit <all|persona> [--repo|--project|--global] | promote <all|persona> [--replace] | link <key> | decline [--undo]',
   );
 }

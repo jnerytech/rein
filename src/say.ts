@@ -8,6 +8,9 @@ import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 /** A usage error worded from the catalog: its `message` is the English text, and the CLI points at the help. */
 export const usage = (worded: Worded): UsageError => new UsageError(worded(MENU_TEXTS.en), worded);
 
+/** A command written another way than its `Usage:` line: the line is the same in every language, and the hint under it is the user's. */
+export const badLine = (line: string): UsageError => usage(() => line);
+
 /** The same for a command used right that rein will not carry out: no help is pointed at. */
 export const refused = (worded: Worded): RefusedError => new RefusedError(worded(MENU_TEXTS.en), worded);
 

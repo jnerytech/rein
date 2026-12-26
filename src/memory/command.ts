@@ -3,13 +3,12 @@
  * runs a review now or as by itself, takes one back, and puts rein's files in the repository or takes them out (section 4).
  */
 import { join } from 'node:path';
-import { UsageError } from '../errors.js';
 import { plain } from '../fs-util.js';
 import { git } from '../locations.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { factRoot, listFacts, notesProblem, UNSOURCED } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
-import { refused } from '../say.js';
+import { badLine, refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
@@ -125,7 +124,7 @@ function uninstall({ cwd, env }: Context): string {
 /** `rein memory install` and `uninstall`, for this project or, with `--all-projects`, whether rein installs by itself at all. */
 function inRepository(command: 'install' | 'uninstall', flags: readonly string[], context: Context): string {
   if (!flags.length) return command === 'install' ? install(context) : uninstall(context);
-  if (flags.length > 1 || flags[0] !== '--all-projects') throw new UsageError(USAGE);
+  if (flags.length > 1 || flags[0] !== '--all-projects') throw badLine(USAGE);
   const on = command === 'install';
   setMemoryEverywhere(on, context.env);
   return on
@@ -139,10 +138,10 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
   const noEnv = flags.includes('--no-env');
   const at = flags.indexOf('--profile');
   const name = at < 0 ? undefined : flags[at + 1];
-  if (at >= 0 && (!name || name.startsWith('-'))) throw new UsageError(USAGE);
+  if (at >= 0 && (!name || name.startsWith('-'))) throw badLine(USAGE);
   const rest = flags.filter((flag, i) => flag !== '--all-projects' && flag !== '--no-env' && (at < 0 || (i !== at && i !== at + 1)));
   const [flag, ...extra] = rest;
-  if (extra.length || (flag !== undefined && !['--auto', '--off', '--on'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw new UsageError(USAGE);
+  if (extra.length || (flag !== undefined && !['--auto', '--off', '--on'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw badLine(USAGE);
   if (flag === '--off' || flag === '--on') {
     setAutoReview(flag === '--on', cwd, env, everywhere);
     return `The memory review that runs by itself is ${flag === '--on' ? 'on' : 'off'} ${everywhere ? 'in every project' : 'in this project'}.`;
@@ -176,7 +175,7 @@ export function runMemory(argv: readonly string[], cwd: string = process.cwd(), 
   if (command === 'status' && !rest.length) return status({ cwd, env, now });
   if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return undo(rest[0], { cwd, env, now });
   if (command === 'install' || command === 'uninstall') return inRepository(command, rest, { cwd, env, now });
-  throw new UsageError(USAGE);
+  throw badLine(USAGE);
 }
 
 /** `rein memory review`, which waits for the call to the model. */

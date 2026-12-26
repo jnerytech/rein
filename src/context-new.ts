@@ -24,7 +24,7 @@ import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './person
 import { contextFiles, isProject, privatePersonasOf } from './project.js';
 import { contextTarget, type ContextTarget } from './context-command.js';
 import { broadAllow, commandDenies, denyRules, EDIT_TOOLS, hooksBlock, scriptHook } from './claude-settings.js';
-import { usage } from './say.js';
+import { badLine, usage } from './say.js';
 
 export const CREATOR = 'persona-creator';
 
@@ -112,7 +112,7 @@ export function parseContextNew(args: string[], personas: ReadonlySet<string>): 
   const given = rest.filter((arg) => !arg.startsWith('-'));
   const layers = flags.map((flag) => LAYER_FLAGS.get(flag));
   if (flags.length > 1 || layers.includes(undefined)) {
-    throw new UsageError(USAGE);
+    throw badLine(USAGE);
   }
   const known = new Set(['all', ...personas]);
   for (const name of given) if (!known.has(name)) throw unknownPersona(name, known);
