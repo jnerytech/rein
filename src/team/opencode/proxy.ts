@@ -165,7 +165,10 @@ export function serveProxy(path: string, { opened, env, refusal, say, addresses 
     const way = await route(host, port, 'https');
     if ('refused' in way) return answer(client, '403 Forbidden', `${way.refused}\n`);
     const out = way.through ? await tunnelThrough(way.through, `${bracketed(canonicalHost(host)!)}:${port}`) : { socket: await reach(way.addresses, port), rest: Buffer.alloc(0) };
-    if (client.destroyed) return void out.socket.destroy();
+    if (client.destroyed) {
+      out.socket.destroy();
+      return;
+    }
     client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (out.rest.length) client.write(out.rest);
     if (head.length) out.socket.write(head);
@@ -177,10 +180,16 @@ export function serveProxy(path: string, { opened, env, refusal, say, addresses 
 
   const forward = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = URL.canParse(req.url ?? '') ? new URL(req.url!) : undefined;
-    if (url?.protocol !== 'http:') return void res.writeHead(400).end('rein: only http and CONNECT go through this proxy\n');
+    if (url?.protocol !== 'http:') {
+      res.writeHead(400).end('rein: only http and CONNECT go through this proxy\n');
+      return;
+    }
     const port = Number(url.port || 80);
     const way = await route(url.hostname, port, 'http');
-    if ('refused' in way) return void res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(`${way.refused}\n`);
+    if ('refused' in way) {
+      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(`${way.refused}\n`);
+      return;
+    }
     const headers = { ...passed(req.headers), host: url.host };
     const common = { method: req.method, headers, setHost: false };
     const out = way.through

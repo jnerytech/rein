@@ -381,7 +381,9 @@ export function sync(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, lang?: str
   if (last === undefined || now !== last) return refused(t.movedOutside(plain(spec.branch)));
 
   const incoming = `refs/rein/incoming/${spec.run}/${spec.member}`;
-  const drop = (): void => void git(spec.repo, ['update-ref', '-d', incoming]);
+  const drop = (): void => {
+    git(spec.repo, ['update-ref', '-d', incoming]);
+  };
   // Deleted first: git can end well and bring nothing.
   drop();
   try {

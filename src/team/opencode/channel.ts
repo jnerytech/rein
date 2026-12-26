@@ -83,7 +83,10 @@ export function serveChannel(folder: string, { send, say, requestMs = 10_000 }: 
     let size = 0;
     socket.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size <= MAX_REQUEST_BYTES) return void parts.push(chunk);
+      if (size <= MAX_REQUEST_BYTES) {
+        parts.push(chunk);
+        return;
+      }
       clearTimeout(late);
       answer(refused('your request is too large'));
     });
