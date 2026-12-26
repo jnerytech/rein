@@ -2,7 +2,6 @@
  * The consent asked before a member on opencode is added (ADR 0021, section 6): a server with the member's settings says
  * where the provider sends, it is stopped, and then the person is asked. Nothing is sent to a model.
  */
-import { RefusedError } from '../../errors.js';
 import type { Ask } from '../../project-connection.js';
 import { askConsent, providerHosts, noAddressRefusal, settingsAddresses } from './consent.js';
 import { serverHere, type SettingsOptions } from './login.js';

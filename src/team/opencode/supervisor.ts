@@ -117,19 +117,37 @@ async function ask(api: Api, session: string): Promise<SessionAnswers> {
   };
 }
 
-/** Every message of the session, oldest first. */
-async function messages(api: Api, session: string): Promise<unknown[]> {
-  const all: unknown[] = [];
+/** Every item of a list the server pages, oldest first, and whether that is all of them. */
+async function listAll(api: Api, route: string): Promise<{ items: unknown[]; whole: boolean }> {
+  const items: unknown[] = [];
   let query = `order=asc&limit=${PAGE}`;
   for (let page = 0; page < PAGES; page++) {
-    const reply = (await api.call('GET', `/api/session/${session}/message?${query}`)) as { data?: unknown; cursor?: { next?: unknown } };
+    const reply = (await api.call('GET', `${route}?${query}`)) as { data?: unknown; cursor?: { next?: unknown } };
     const found = array(reply.data);
-    all.push(...found);
+    items.push(...found);
     const next = reply.cursor?.next;
-    if (found.length < PAGE || typeof next !== 'string') break;
+    if (found.length < PAGE || typeof next !== 'string') return { items, whole: true };
     query = `limit=${PAGE}&cursor=${encodeURIComponent(next)}`;
   }
-  return all;
+  return { items, whole: false };
+}
+
+/** Every message of the session, oldest first. */
+const messages = async (api: Api, session: string): Promise<unknown[]> => (await listAll(api, `/api/session/${session}/message`)).items;
+
+/**
+ * Takes the permissions off every session of the database that has its own: they win over the ones rein gives, and any
+ * member on this provider can have written them (ADR 0021, step 2a). The list has child and archived sessions, and those
+ * of every folder.
+ */
+async function clearPermissions(api: Api): Promise<void> {
+  const { items, whole } = await listAll(api, '/api/session');
+  // Too many to look at them all: one left with permissions of its own may be the one that matters.
+  if (!whole) throw refused((t) => t.teamErrors.tooManySessions);
+  for (const { id, permissions } of items as { id?: unknown; permissions?: unknown }[]) {
+    if (permissions === undefined || permissions === null || (Array.isArray(permissions) && permissions.length === 0)) continue;
+    await api.call('PATCH', `/api/session/${encodeURIComponent(String(id))}`, { permissions: [] });
+  }
 }
 
 /** A folder as the system names it, links followed, so two spellings of one folder are one. */
@@ -144,7 +162,7 @@ function folderOf(path: unknown): unknown {
 /**
  * Creates the session when the server has none of that id. One that is there was in the member's hands, so it is brought
  * back to what the record says: its agent, its model and its folder. Permissions of its own, which would win over the
- * guards', are removed.
+ * guards', are removed: asked of the session by its id too, so that this one does not rest on the list.
  */
 async function openSession(api: Api, id: string, model: { providerID: string; id: string; variant?: string }, cwd: string): Promise<void> {
   const path = `/api/session/${id}`;
@@ -166,7 +184,8 @@ async function openSession(api: Api, id: string, model: { providerID: string; id
 
 /** Sends the first message to a session that has none; says whether it did. */
 async function kickOff(api: Api, id: string, kickoff: string): Promise<boolean> {
-  if ((await messages(api, id)).length || array(data(await api.call('GET', `/api/session/${id}/inbox`))).length) return false;
+  // The inbox first: a prompt goes from it to the messages, so one read this way round is not missed.
+  if (array(data(await api.call('GET', `/api/session/${id}/inbox`))).length || (await messages(api, id)).length) return false;
   await api.call('POST', `/api/session/${id}/prompt`, { text: kickoff });
   return true;
 }
@@ -175,11 +194,42 @@ async function kickOff(api: Api, id: string, kickoff: string): Promise<boolean> 
  * Whether the server before this one left work undone: a turn with no end, or a prompt accepted and not read. opencode
  * writes no end for a turn cut with its server, so it is told from the session's times (ADR 0021, step 2a).
  */
-async function leftUndone(api: Api, session: string, answers: SessionAnswers): Promise<boolean> {
-  if (answers.running) return false;
+async function leftUndone(api: Api, session: string): Promise<boolean> {
+  let found: unknown;
+  try {
+    found = data(await api.call('GET', `/api/session/${session}`));
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return false;
+    throw err;
+  }
   if (array(data(await api.call('GET', `/api/session/${session}/inbox`))).length) return true;
-  const { busy, idle } = (answers.session as { time?: { busy?: unknown; idle?: unknown } } | undefined)?.time ?? {};
+  const { busy, idle } = (found as { time?: { busy?: unknown; idle?: unknown } } | undefined)?.time ?? {};
   return typeof busy === 'number' && !(typeof idle === 'number' && idle >= busy);
+}
+
+/** Brings the member's session back to the record, reads it, and tells the lead when an earlier server left work undone. */
+async function takeSession(api: Api, settings: ReturnType<typeof memberSettings>, cwd: string, watch: SessionWatch, tell: (notice: LeadNotice) => void): Promise<void> {
+  // Read before the session is touched: a move of it wakes a prompt that waits, and the times then tell of that turn.
+  const undone = await leftUndone(api, settings.session);
+  // Before the member's own session is touched: it can start others, and go on with one that is there.
+  await clearPermissions(api);
+  await openSession(api, settings.session, settings.model, cwd);
+  watch.first(await messages(api, settings.session), await ask(api, settings.session));
+  if (undone) tell({ notice: 'turn-cut', reason: 'not-rerun' });
+}
+
+/** The first message, for a session that has none; the lead is told when one given before is not there. */
+async function greet(api: Api, { run, member, env, prompt }: MemberLaunch, session: string, tell: (notice: LeadNotice) => void, say: (line: string) => void): Promise<void> {
+  const began = await kickOff(api, session, prompt!.kickoff);
+  // Given once before, and nothing of it is there now: the database went, as with a logout.
+  if (began && member.program?.opened) tell({ notice: 'conversation-lost', reason: 'started-anew' });
+  if (!member.program?.opened) rememberOpened(run.run, member.name, env, say);
+}
+
+/** What a killed process left: commits not brought out, and git's locks. Nothing of the member runs yet (`claim`). */
+function syncLeftovers(guards: MemberGuards, say: (line: string) => void): void {
+  const unsynced = guards.sync?.({ out: true, closed: true });
+  if (unsynced !== undefined) say(`rein: ${unsynced}`);
 }
 
 /** Keeps in the run's record that the member was given its first message: with nothing of it later, its conversation is gone. */
@@ -423,6 +473,11 @@ function sayWhatIsLeft(started: boolean, left: string | undefined, guards: Membe
   if (unsynced !== undefined) say(`rein: ${unsynced}`);
 }
 
+/** Tells the lead that the member did not start, unless it already runs or another process may have it. */
+function notStarted(start: Start, tell: (notice: LeadNotice) => void, reason: LeadNotice['reason'] = 'other'): void {
+  if (start.tellLead) tell({ notice: 'not-started', reason });
+}
+
 async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start): Promise<number> {
   const { run, member, cwd, env, guards, prompt } = launch;
   // Both or nothing: with no prompt opencode would run with its own, and with no guards with the user's accounts.
@@ -467,9 +522,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
   const serverEnded = (): Promise<number> => stopAfterServer({ screen, screenExit, isolated: isolation !== undefined, output: () => server?.output(), name: settings.name, say });
   try {
     stopKeeping = isolation?.keep();
-    // What a killed process left: commits not brought out, and git's locks. Nothing of the member runs yet (`claim`).
-    const unsynced = guards.sync?.({ out: true, closed: true });
-    if (unsynced !== undefined) say(`rein: ${unsynced}`);
+    syncLeftovers(guards, say);
     server = await startServer({
       bin,
       cwd,
@@ -483,12 +536,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     // Written at once: from here on a killed supervisor leaves a server that the file must name.
     write();
     await guards.ready(server.api);
-    await openSession(server.api, settings.session, settings.model, cwd);
-    const answers = await ask(server.api, settings.session);
-    watch.first(await messages(server.api, settings.session), answers);
+    await takeSession(server.api, settings, cwd, watch, tell);
     write();
-    // Looked at before anything of this start is sent.
-    if (await leftUndone(server.api, settings.session, answers)) tell({ notice: 'turn-cut', reason: 'not-rerun' });
     following = follow(server, settings.session, watch, write, { notify, say, beatMs, sync: (what) => guards.sync?.(what) });
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
@@ -505,10 +554,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     });
     // Sent once the events are followed, so its turn is seen from the start.
     await following.listening;
-    const began = await kickOff(server.api, settings.session, prompt.kickoff);
-    // Given once before, and nothing of it is there now: the database went, as with a logout.
-    if (began && member.program?.opened) tell({ notice: 'conversation-lost', reason: 'started-anew' });
-    if (!member.program?.opened) rememberOpened(run.run, settings.name, env, say);
+    await greet(server.api, launch, settings.session, tell, say);
     // After the first message, so nothing gets in before it.
     delivery = startDelivery({ api: server.api, session: settings.session, run: run.run, member: settings.name, env, watch, guards, notify, say, everyMs: ports.mailMs ?? MAIL_MS });
     start.tellLead = false;
@@ -518,7 +564,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     return end.why === 'screen' ? end.code : 0;
   } catch (err) {
     if (server && (await Promise.race([server.exited.then(() => true), sleep(GONE_MS, false, { ref: false })]))) {
-      if (start.tellLead) tell({ notice: 'not-started', reason: 'other' });
+      notStarted(start, tell);
       return await serverEnded();
     }
     throw err;
@@ -547,7 +593,7 @@ export function opencodeProgram(ports: SupervisorPorts = {}): MemberProgram {
         return await keep(launch, ports, start);
       } catch (err) {
         // Nobody watches the member's pane: the lead is told that it did not start, by a code.
-        if (start.tellLead) leadTeller(launch, ports)({ notice: 'not-started', reason: err instanceof StartRefused ? err.reason : 'other' });
+        notStarted(start, leadTeller(launch, ports), err instanceof StartRefused ? err.reason : 'other');
         throw err;
       }
     },

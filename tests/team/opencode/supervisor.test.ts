@@ -151,6 +151,18 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(s.told).toEqual(told ? [{ notice: 'turn-cut', reason: 'not-rerun' }] : []);
   });
 
+  it('shows busy, sends no first message and still tells of the cut turn when moving the session wakes a prompt', async () => {
+    const waiting = JSON.stringify({ ses_r1: [{ id: 'msg_1', type: 'user' }] });
+    const s = setup({ FAKE_INBOX: waiting });
+    s.fake.env.FAKE_SESSION = JSON.stringify(sessionNow({ agent: 'rein', location: { directory: '/' }, time: { created: 1, busy: 5, idle: 3 } }));
+    s.record();
+    s.start();
+    await vi.waitFor(() => expect(s.logged('screen')).toHaveLength(1), WAIT);
+    await vi.waitFor(() => expect(s.state()).toMatchObject({ state: 'busy' }), WAIT);
+    expect(s.told).toEqual([{ notice: 'turn-cut', reason: 'not-rerun' }]);
+    expect(s.logged('prompt')).toEqual([]);
+  });
+
   it('keeps that the first message was given, and tells the lead when the conversation is not there later', async () => {
     const s = setup();
     s.record();
@@ -372,6 +384,23 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
       { session: 'ses_r1', what: 'model', model: { providerID: 'fake', id: 'm1' } },
       { session: 'ses_r1', what: 'move', directory: s.fake.dir },
     ]);
+  });
+
+  it('takes the permissions off every session of the database before it touches its own', async () => {
+    const s = setup();
+    const allow = [{ action: '*', resource: '*', effect: 'allow' }];
+    s.fake.env.FAKE_SESSION = kept(s, { permissions: allow });
+    s.fake.env.FAKE_OTHERS = JSON.stringify([
+      sessionNow({ id: 'ses_child', parentID: 'ses_r1', permissions: allow }),
+      sessionNow({ id: 'ses_other', permissions: allow }),
+      sessionNow({ id: 'ses_plain' }),
+      sessionNow({ id: 'ses_empty', permissions: [] }),
+    ]);
+    s.start();
+    await s.ready();
+    const cleared = s.logged('change').filter((one) => one.what === 'patch');
+    expect(cleared.map((one) => one.session).sort()).toEqual(['ses_child', 'ses_other', 'ses_r1']);
+    expect(cleared.map((one) => one.permissions)).toEqual([[], [], []]);
   });
 
   it('changes nothing in a session that is as the record says', async () => {

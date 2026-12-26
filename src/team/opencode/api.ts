@@ -17,6 +17,7 @@ export const ROUTES: readonly (readonly [Method, string])[] = [
   ['GET', '/api/provider'],
   ['GET', '/api/integration'],
   ['POST', '/api/session'],
+  ['GET', '/api/session'],
   ['GET', '/api/session/active'],
   ['GET', '/api/session/{sessionID}'],
   ['PATCH', '/api/session/{sessionID}'],

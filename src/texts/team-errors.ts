@@ -137,6 +137,7 @@ export const teamErrorsEn = {
     startingElsewhere: (member: string): string => `${member} is not started: another process is starting it.`,
     unusableMember: 'The record names a member rein cannot use.',
     noOpencodeSession: (name: string): string => `${name} has no usable opencode session in the record.`,
+    tooManySessions: 'the database of its provider has too many sessions for rein to check their permissions: run `rein opencode logout <provider>`.',
     noModel: (name: string): string => `${name} has no model. An opencode member needs one, as provider/model.`,
     leftRunning: (name: string, kept: string, path: string): string => `${name} is not started: ${kept}. If that process is not rein's, delete ${path}.`,
     systemTooLong: (name: string, size: number, most: number): string =>
@@ -284,6 +285,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     startingElsewhere: (member) => `${member} não foi aberto: outro processo está abrindo esse membro.`,
     unusableMember: 'O registro nomeia um membro que o rein não pode usar.',
     noOpencodeSession: (name) => `${name} não tem no registro uma sessão do opencode que sirva.`,
+    tooManySessions: 'o banco do provedor dele tem sessões demais para o rein conferir as permissões: rode `rein opencode logout <provider>`.',
     noModel: (name) => `${name} não tem modelo. Um membro no opencode precisa de um, como provider/model.`,
     leftRunning: (name, kept, path) => `${name} não foi aberto: ${kept}. Se esse processo não for do rein, apague ${path}.`,
     systemTooLong: (name, size, most) =>
