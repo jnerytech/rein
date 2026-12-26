@@ -51,9 +51,10 @@ import { teamReview } from './review.js';
 
 /**
  * Longer than a project's lock is usually waited for: every member of a team may write at once, each holds the lock
- * through a few git calls, and those are slow on Windows. Under the two minutes a session gives a command.
+ * through a few git calls, and those are slow on Windows. Under the two minutes a session gives a command, and well
+ * under the time a call of `write_note` has (`CALL_MS` in mcp/team-tools.ts).
  */
-const LOCK_MS = 60_000;
+export const LOCK_MS = 60_000;
 const MAX_SUBJECT = 64;
 const MAX_CHECK_TEXT = 200;
 /** `memory` is the index on a disk that does not tell capitals apart; the others are devices on Windows. */
