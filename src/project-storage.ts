@@ -295,7 +295,7 @@ function removeEmptyDirs(dir: string, stop: string): void {
 }
 
 /** Copies each move without overwriting and reads the copy back; on any failure removes the copies made. */
-export function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): string[] {
+function copyMoves(root: string, moves: StorageMove[], t: StorageTexts): string[] {
   const made: string[] = [];
   try {
     for (const { from, to } of moves) {

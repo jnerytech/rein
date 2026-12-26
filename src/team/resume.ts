@@ -1,5 +1,4 @@
 import { checkTeamAccount, describeTeamAccount } from './account.js';
-import { copyAdoption, planAdoption } from './adopt-repo.js';
 import { checkConnection } from './connection-check.js';
 import { catalogTuning } from './run-factory.js';
 import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
@@ -243,24 +242,6 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     const unmeasured = nodeMissing(run, ports);
     if (unmeasured) out.warn(unmeasured);
   }
-  // A run from before the project kept its files in `.rein/`: its board and specs may move there, if the user says yes.
-  let adoption = planAdoption(run, ports);
-  const standing = adoption && planResume(run, undefined, ports);
-  if (standing && (standing.lead.action === 'alive' || standing.members.some((p) => p.action === 'keep'))) {
-    // The lead or a member that stays up keeps the paths it started with: two boards in one team. Stop first.
-    out.warn(`rein: ${textsFor(run.options.lang).storage.adoptRunning(run.run)}`);
-    adoption = undefined;
-  }
-  if (adoption) {
-    const words = textsFor(run.options.lang);
-    const lines = adoption.lines.join('\n');
-    if (opts.printCmd) for (const line of [words.storage.adoptQuestion(lines).split('\n')[0]!, ...adoption.lines]) out.info(`# ${line}`);
-    else if (!ports.ask) {
-      out.warn(`rein: ${words.storage.adoptNoTerminal(run.run)}`);
-      adoption = undefined;
-    } else if (!ports.ask(words.storage.adoptQuestion(lines), words.connection.answerHint, words.connection.yesAnswers)) adoption = undefined;
-  }
-  if (adoption) run = { ...run, options: { ...run.options, ...adoption.options } };
   // The change goes into `run` now, so the plan and the commands use it; the record gets it with the network, after the questions.
   const change = opts.change;
   const tuningOf = catalogTuning(catalog, ports);
@@ -324,16 +305,13 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   requireCanStart(run, revive.map((p) => p.member), ports);
   if (!revive.length) warnNoHost(run, ports);
   // The project's files are asked about first, and only then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
-  const writes = Object.keys(moved).length > 0 || newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined || adoption !== undefined;
+  const writes = Object.keys(moved).length > 0 || newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined;
   if (writes) {
     for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
     if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
   }
   if (writes) {
-    // The copies are made and read back first: a failure leaves the record as it was.
-    if (adoption) copyAdoption(adoption, run, ports);
     run = ports.runs.update(run.run, (latest) => {
-      if (adoption) Object.assign(latest.options, adoption.options);
       if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };
       if (newNetwork) latest.options.network = newNetwork;
       if (change?.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);

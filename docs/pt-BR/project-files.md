@@ -88,11 +88,8 @@ Trocar de modo move o contexto, os ADRs, as specs, as notas da equipe, os relat�
 cópia e só então apaga o original. Ele recusa e não move nada quando já existe um arquivo no
 destino (juntar dois arquivos é uma edição manual), e enquanto outra equipe do projeto está rodando (`rein team
 stop <run>` primeiro). A líder pode pedir uma troca de dentro da própria equipe: as specs, as notas da equipe, os relatórios de pesquisa e o board do projeto
-então ficam onde estão até você rodar o comando de novo com a equipe parada. Uma equipe iniciada antes de uma troca mantém o próprio
-board onde estava até você retomá-la: o `rein team resume` então mostra para onde o board e as specs dela iriam no `.rein/` (os mesmos lugares que uma equipe nova recebe)
-e pergunta. Em sim, ele copia o que existe (nunca por cima de um arquivo que já está no lugar novo, que fica como está, e não apaga nada), confere as cópias e grava os caminhos novos. Em não, ou sem
-terminal para perguntar, a equipe continua com os antigos, e o `--print-cmd` mostra a mudança sem fazê-la. Nada é perguntado para um projeto que guarda os arquivos fora do `.rein/`, ou
-cujo repositório versiona o `.rein/`. Ele também recusa escrever através de um link simbólico dentro do `.rein/`, e nunca lê um
+então ficam onde estão até você rodar o comando de novo com a equipe parada. Uma equipe iniciada antes de uma troca mantém o próprio board e as próprias specs onde estavam.
+O rein também recusa escrever através de um link simbólico dentro do `.rein/`, e nunca lê um
 arquivo de contexto, uma persona ou uma equipe do `.rein/` através de um (ele pula o arquivo e diz por quê), porque um repositório
 pode ter um link commitado que aponta para um arquivo privado.
 
