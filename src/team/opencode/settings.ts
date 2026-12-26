@@ -12,7 +12,7 @@ export const SERVER_FILES = ['opencode.json', 'opencode.jsonc'];
 
 /** JSON with the comments and trailing commas opencode takes. */
 export function parseJsonc(text: string): unknown {
-  const bare = text.replaceAll(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string: string | undefined) => string ?? ' ');
+  const bare = text.replace(/^\uFEFF/, '').replaceAll(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string: string | undefined) => string ?? ' ');
   return JSON.parse(bare.replaceAll(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string: string | undefined) => string ?? ''));
 }
 

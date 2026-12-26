@@ -303,7 +303,7 @@ export function defaultTeamSource(cwd: string = process.cwd(), env: NodeJS.Proce
 /** A team file's definition, or why it cannot be read. */
 function readTeamFile(path: string, texts: MenuTexts['problems']): { def: TeamDef; error?: string } {
   try {
-    return { def: JSON.parse(readFileSync(path, 'utf8')) as TeamDef };
+    return { def: JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as TeamDef };
   } catch (err) {
     return { def: { members: [] }, error: texts.unreadable(path, (err as Error).message) };
   }

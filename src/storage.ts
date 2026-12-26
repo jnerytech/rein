@@ -68,7 +68,7 @@ function readConfig(file: string): { data?: Record<string, unknown>; error?: str
   }
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     return { error: `${file}: not valid JSON`, problem: { file, kind: 'json' } };
   }
