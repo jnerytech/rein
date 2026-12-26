@@ -212,7 +212,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       program = claudeProgram(bin, env);
     } catch (err) {
       // No claude that rein may start (native Windows): said before any file is written.
-      printErr(`rein: ${saidIn(err, textsFor(env.REIN_LANG || DEFAULT_LANG))}`);
+      printErr(`rein: ${saidIn(err, textsFor(env.REIN_LANG ?? DEFAULT_LANG))}`);
       hooks.onNotStarted?.();
       void (hooks.close?.() ?? Promise.resolve()).catch(() => {}).then(() => resolve({ code: 127 }));
       return;
@@ -300,7 +300,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
 /** Runs claude in the foreground and exits rein as claude ended: with its exit code, or by the same signal. */
 export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
   void runSession(bin, args, hooks).then(endLike, (err: unknown) => {
-    printErr(`rein: ${saidIn(err, textsFor(process.env.REIN_LANG || DEFAULT_LANG))}`);
+    printErr(`rein: ${saidIn(err, textsFor(process.env.REIN_LANG ?? DEFAULT_LANG))}`);
     process.exit(1);
   });
 }
