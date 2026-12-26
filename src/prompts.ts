@@ -5,15 +5,10 @@
 import { isCancel, MULTISELECT_INSTRUCTIONS, outro, S_BAR, S_STEP_CANCEL, S_STEP_SUBMIT, SELECT_INSTRUCTIONS, unicodeOr } from '@clack/prompts';
 import { emitKeypressEvents } from 'node:readline';
 import { styleText } from 'node:util';
+import { InputClosed, MenuCancelled } from './errors.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 
-/** Thrown when the user leaves the menu: Ctrl+C, or Esc where there is no step to go back to. */
-export class MenuCancelled extends Error {
-  override name = 'MenuCancelled';
-}
-
-/** A cancel at a question whose input ended (Ctrl+D): unlike clack's cancel, nothing has been said of it yet. */
-export class InputClosed extends MenuCancelled {}
+export { InputClosed, MenuCancelled };
 
 /** Unwraps a prompt answer, turning clack's cancel symbol into `MenuCancelled`. */
 export async function ask<T>(answer: Promise<T>, texts: MenuTexts = MENU_TEXTS.en): Promise<Exclude<T, symbol>> {
