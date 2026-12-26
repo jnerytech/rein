@@ -3,6 +3,8 @@ import { AGO_EN, type AgoWords } from '../session-name.js';
 
 /** What is said wherever a window is refused: the subjects that refuse one take both from here. */
 export { AUTOCOMPACT_FORMATS } from '../command.js';
+/** For a command a message suggests: a folder or a name with a space stays one word where it is pasted. */
+export { quotedFolder } from '../command.js';
 export const FORMATS_PT = 'tokens a partir de 100k (ex.: 200000, 500k, 1M), auto ou off (deixa com o Claude Code)';
 
 export const commonEn = {

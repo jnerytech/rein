@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { shellQuote } from './command.js';
 import { byCode } from './by-code.js';
 import { isBelow } from './file-place.js';
 import { RefusedError, UsageError } from './errors.js';
@@ -327,7 +328,7 @@ export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env)
     .sort(([a, x], [b, y]) => Number(y.path === root) - Number(x.path === root) || written(b) - written(a));
   const keys = [...own.map(([key]) => key), ...unrecordedKeys([root, typed], env)];
   if (keys.length > 1) {
-    warnings.push(`rein: this project has saved data under more than one key in ${projectsDir(env)}: ${keys.join(', ')}. rein uses ${keys[0]} and merges nothing; to use another one: rein context link <key>`);
+    warnings.push(`rein: this project has saved data under more than one key in ${projectsDir(env)}: ${keys.map(shellQuote).join(', ')}. rein uses ${keys[0]} and merges nothing; to use another one: rein context link <key>`);
   }
   if (own.length) return { root, key: keys[0]!, recorded: true, warnings };
   const found: ProjectLookup = { root, key: keys[0] ?? freeKey(root, records), recorded: false, warnings };
@@ -618,7 +619,7 @@ export function storedFiles(dirs: Record<'context' | 'adr', string>, kind: 'cont
 }
 
 export function movedHint(moved: NonNullable<ProjectLookup['moved']>): string {
-  return `This looks like the project formerly at ${plain(moved.path)}; to keep its context: rein context link ${moved.key}`;
+  return `This looks like the project formerly at ${plain(moved.path)}; to keep its context: rein context link ${shellQuote(moved.key)}`;
 }
 
 /**

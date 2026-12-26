@@ -5,6 +5,7 @@ import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange 
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
 import { RefusedError, UsageError } from '../errors.js';
+import { quotedFolder } from '../command.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
@@ -346,7 +347,7 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
     step = leadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, { printCmd: true, label, inTmux: {} });
   } else {
     const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
-    step = Object.assign(leadExec(run, claudeBin(ports.env), args, ports.env, label, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), { note: `lead, in this terminal (cd ${run.cwd}):` });
+    step = Object.assign(leadExec(run, claudeBin(ports.env), args, ports.env, label, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), { note: `lead, in this terminal (cd ${quotedFolder(run.cwd)}):` });
   }
   for (const line of describePlan({ steps: [step] }, ports)) out.info(line);
 }

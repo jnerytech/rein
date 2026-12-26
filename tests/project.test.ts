@@ -159,6 +159,14 @@ describe('openProject', () => {
     expect(said).toEqual([`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${projectKey(root)}`]);
   });
 
+  it('quotes the key of a folder with a space in the command it suggests, which then works as one word', async () => {
+    const { base, open, said } = sandbox();
+    const root = join(base, 'my notes');
+    mkdirSync(root);
+    await open(root);
+    expect(said.join('\n')).toContain(`run: rein context link '${projectKey(root)}'`);
+  });
+
   it('gives two clones two keys, without asking', async () => {
     const { repo, open, keys, asked, key } = sandbox();
     const first = repo('shop');

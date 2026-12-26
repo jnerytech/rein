@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
+import { shellQuote } from './command.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
 import { RefusedError, UsageError } from './errors.js';
@@ -61,7 +62,7 @@ function trySave(write: () => void, warn: (line: string) => void): boolean {
 function recordProject({ root, key, recorded }: ProjectLookup, env: NodeJS.ProcessEnv, warn: (line: string) => void): boolean {
   const saved = trySave(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }), warn);
   if (!recorded && !git(root, 'rev-parse', '--git-dir')) {
-    warn(`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${key}`);
+    warn(`rein: ${root} is not in git, so a move is not noticed: after moving it, run: rein context link ${shellQuote(key)}`);
   }
   return saved;
 }
@@ -671,7 +672,7 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
   };
   if (moved) {
     if (!confirm) {
-      const link = `rein context link ${moved.key}`;
+      const link = `rein context link ${shellQuote(moved.key)}`;
       warn(`rein: ${texts.launch.movedNotice(moved.path, link)}`);
       announce(undefined);
       return;

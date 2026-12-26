@@ -207,6 +207,12 @@ describe('the folder of a team has the whole account, or the team does not start
     expect(check(dir, false).source).toBe('provider');
   });
 
+  it('quotes a folder with a space in the command it suggests, and leaves a Windows path without one bare', () => {
+    const { connection } = MENU_TEXTS.en;
+    expect(connection.folderNoAccount('/home/a/my claude', true)).toContain("CLAUDE_CONFIG_DIR='/home/a/my claude'");
+    expect(connection.folderNoAccount('C:\\Users\\a\\claude', true)).toContain('CLAUDE_CONFIG_DIR=C:\\Users\\a\\claude');
+  });
+
   it('names CLAUDE_CONFIG_DIR in the way out only for a folder that is not the default one', () => {
     const dir = dirOf();
     const said = (own: boolean) => MENU_TEXTS.en.connection.folderNoAccount(dir, own);
