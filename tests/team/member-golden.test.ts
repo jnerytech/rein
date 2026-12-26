@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { runDir } from '../../src/team/registry.js';
 import { describe, expect, it } from 'vitest';
 import type { Persona, PersonaCatalog } from '../../src/personas.js';
 import { memberKickoff, memberPreamble, memberRevivalNotice, teamDescription, type ResumeNote } from '../../src/team/member.js';
+import { runDir } from '../../src/team/registry.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 
 const BOARD = '/state/rein/teams/golden-01/board.md';

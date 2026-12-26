@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fullRunName, printList, resolveActiveRun, resolveResumable } from '../../src/team/commands.js';
-import { runDir, writeRun } from '../../src/team/registry.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { resolveRunName } from '../../src/team/run-name.js';
-import { sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
+import { runDir, sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
 
 const texts = MENU_TEXTS.en.runName;
 

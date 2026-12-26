@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { runDir } from '../../src/team/registry.js';
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { builtinBlockDir } from '../../src/blocks.js';
 import { handoffRule, memberPreamble, teamDescription, teamWorkflow } from '../../src/team/member.js';
+import { runDir } from '../../src/team/registry.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV } from '../fakes/repo.js';

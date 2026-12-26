@@ -1,5 +1,4 @@
 /** The prompt of a member on opencode (ADR 0021, section 4): none of Claude Code's words, the project's text and not the person's. */
-import { runDir } from '../../src/team/registry.js';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +8,7 @@ import { contextFolder, projectKey } from '../../src/context.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamDescription, memberPreamble } from '../../src/team/member.js';
 import { programMemberPrompt } from '../../src/team/member-prompt.js';
+import { runDir } from '../../src/team/registry.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { tmpDir } from '../fakes/tmp.js';
