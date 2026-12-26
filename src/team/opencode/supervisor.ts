@@ -5,21 +5,22 @@
  * with it. With no guards or no prompt it starts nothing: a record written by hand opens nothing.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../../errors.js';
-import { plain, safeRead, writeJsonAtomic } from '../../fs-util.js';
+import { plain } from '../../fs-util.js';
 import { gitCeiling, reinStateDir } from '../../locations.js';
-import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
+import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
-import type { GuardedSettings, MemberLaunch, MemberProgram } from '../program.js';
-import { stateDir, takeLock, type RunMember, type TeamRun } from '../registry.js';
+import type { GuardedSettings, MemberLaunch, MemberProgram, MemberGuards } from '../program.js';
+import { type RunMember } from '../registry.js';
 import { RUN_ENV } from '../session-args.js';
 import { ApiError, type Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
 import { startDelivery } from './delivery.js';
+import { lockMember, readAgentState, removeState, statePathOf, writeState } from './member-state.js';
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
 import { startServer, type OpencodeServer } from './server.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
@@ -87,43 +88,6 @@ export function memberConfig(guarded: GuardedSettings, system: string, model: st
     default_agent: AGENT_ID,
     agents: { ...agents, [AGENT_ID]: { description: 'A member of a rein team', mode: 'primary', system, permissions: guarded.permissions } },
   });
-}
-
-const statePathOf = (run: TeamRun, member: string, env: NodeJS.ProcessEnv): string => agentStatePath(stateDir(env), run.run, member);
-
-/** The state file a supervisor of this member left, when it is one. */
-export function readAgentState(run: TeamRun, member: string, env: NodeJS.ProcessEnv): AgentState | undefined {
-  if (!MEMBER_NAME.test(member)) return undefined;
-  const read = safeRead(statePathOf(run, member, env), MAX_AGENT_STATE_BYTES);
-  if ('unreadable' in read) return undefined;
-  try {
-    const state = parseAgentState(JSON.parse(read.text));
-    return state?.run === run.run && state.member === member ? state : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether the state file's folder is a folder, or not there: a link or a file in its place is not written or removed through. */
-function isStateFolder(path: string): boolean {
-  return lstatSync(dirname(path), { throwIfNoEntry: false })?.isDirectory() ?? true;
-}
-
-function writeState(path: string, state: AgentState): void {
-  if (!isStateFolder(path)) throw new Error(`${dirname(path)} is not a folder`);
-  writeJsonAtomic(path, state);
-}
-
-function removeState(path: string): void {
-  if (isStateFolder(path)) rmSync(path, { force: true });
-}
-
-/** Held while a process checks that no other keeps the member and writes that it does. */
-function lockMember(path: string, member: string): () => void {
-  if (!isStateFolder(path)) throw new Error(`${dirname(path)} is not a folder`);
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  // No waiting: the other one has the member.
-  return takeLock(join(dirname(path), `${member}.lock`), () => new RefusedError(`${member} is not started: another process is starting it.`), { timeoutMs: 0, staleMs: 5_000 });
 }
 
 /** Whether the supervisor a state file names still runs, after giving one that is ending the time to end. */
@@ -202,9 +166,10 @@ async function kickOff(api: Api, id: string, kickoff: string): Promise<void> {
   await api.call('POST', `/api/session/${id}/prompt`, { text: kickoff });
 }
 
-async function stopProcess(child: ChildProcess, exited: Promise<unknown>): Promise<void> {
+/** `outer`: the child keeps an isolation, which ignores a request to end and takes all inside with it when killed. */
+async function stopProcess(child: ChildProcess, exited: Promise<unknown>, outer: boolean): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  child.kill('SIGTERM');
+  child.kill(outer ? 'SIGKILL' : 'SIGTERM');
   const killer = setTimeout(() => child.kill('SIGKILL'), SCREEN_MS);
   try {
     await exited;
@@ -222,7 +187,7 @@ function follow(
   session: string,
   watch: SessionWatch,
   write: () => void,
-  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>>,
+  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>> & { sync: NonNullable<MemberGuards['sync']> },
 ): { listening: Promise<void>; stop: () => Promise<void> } {
   let stopped = false;
   let gather: NodeJS.Timeout | undefined;
@@ -249,6 +214,13 @@ function follow(
   };
   const ends = async (): Promise<unknown[]> => array(data(await server.api.call('GET', `/api/session/${session}/message?order=desc&limit=${ENDS_LOOKED}&type=idle`)));
   let waiting = false;
+  /** The end of a turn that was last seen, and what was last said of work that could not be brought out. */
+  const end = (): string => {
+    const { state, stateSince, turns } = watch.figures();
+    return state === 'idle' || state === 'error' ? `${turns} ${stateSince}` : '';
+  };
+  let ended = end();
+  let unsynced: string | undefined;
   /** One at a time, so an older answer never lands after a newer one, and at most one more waiting: a server that hangs piles none up. */
   const refresh = (): Promise<void> => {
     if (waiting) return work;
@@ -276,6 +248,13 @@ function follow(
         if (message !== untold) ports.say(`rein: the lead could not be told yet: ${message}`);
         untold = message;
       }
+      const now = end();
+      const out = now !== '' && now !== ended;
+      if (now !== '') ended = now;
+      const why = ports.sync({ out });
+      // Once for each reason: it is written over opencode's screen.
+      if (why !== undefined && why !== unsynced) ports.say(`rein: ${why}`);
+      if (out) unsynced = why;
       if (!stopped) save();
     });
     return work;
@@ -340,13 +319,13 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
 
   const guarded = guards.prepare();
-  const config = memberConfig(guarded, prompt.system, member.model!);
+  const config = memberConfig(guarded, guarded.note === undefined ? prompt.system : `${prompt.system}\n\n${guarded.note}`, member.model!);
   // Linux takes no longer variable: spawning would fail with a bare E2BIG.
   if (Buffer.byteLength(config) > MAX_CONFIG_BYTES) throw new RefusedError(`${member.name} is not started: its system text is too long for opencode (${Buffer.byteLength(config)} of ${MAX_CONFIG_BYTES} bytes). Shorten the persona or the project's instructions.`);
   const bin = findOpencode(guarded.env);
   checkVersion(bin, guarded.env);
 
-  const path = statePathOf(run, settings.name, env);
+  const path = statePathOf(run.run, settings.name, env);
   const supervisor: AgentProcess = ownProcess(processes);
   const watch = new SessionWatch(settings.session);
   let named: AgentState['server'];
@@ -377,14 +356,17 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   let screenExit: Promise<End> | undefined;
   let following: ReturnType<typeof follow> | undefined;
   let delivery: ReturnType<typeof startDelivery> | undefined;
+  const { isolation } = guarded;
+  let stopKeeping: (() => void) | undefined;
   const serverEnded = async (): Promise<number> => {
-    if (screen && screenExit) await stopProcess(screen, screenExit);
+    if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);
     // The screen is gone in the middle of a frame: back to the pane's own screen and cursor, to read why.
     if (screen && process.stdout.isTTY) process.stdout.write('\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1006l\x1b[0m\n');
     say(`rein: opencode's server ended, so ${settings.name} stops.${server?.output() ? `\n${server.output()}` : ''}`);
     return 1;
   };
   try {
+    stopKeeping = isolation?.keep();
     server = await startServer({
       bin,
       cwd,
@@ -392,6 +374,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
       lockDir: join(reinStateDir(env), 'opencode'),
       startMs: ports.startMs,
       processes,
+      ...(isolation?.server ? { reach: isolation.server } : {}),
+      ...(isolation ? { wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd, detached: true }) } : {}),
     });
     const start = processes.startOf(server.pid);
     named = { pid: server.pid, ...(start === undefined ? {} : { start }), port: server.port };
@@ -401,11 +385,13 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     await openSession(server.api, settings.session, settings.model, cwd);
     watch.first(await messages(server.api, settings.session), await ask(server.api, settings.session));
     write();
-    following = follow(server, settings.session, watch, write, { notify, say, beatMs });
+    following = follow(server, settings.session, watch, write, { notify, say, beatMs, sync: (what) => guards.sync?.(what) });
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
     // Not in the member's folder: the screen would run the plugins the project holds.
-    screen = spawn(bin, ['--server', server.url, '-s', settings.session], { cwd: guarded.screenCwd, env: server.env, stdio: 'inherit' });
+    const shown = ['--server', server.url, '-s', settings.session];
+    const screened = isolation?.wrap(bin, shown, { cwd: guarded.screenCwd, detached: false }) ?? { file: bin, args: shown };
+    screen = spawn(screened.file, screened.args, { cwd: guarded.screenCwd, env: server.env, stdio: 'inherit' });
     screenExit = new Promise<End>((resolve) => {
       screen!.once('exit', (code) => resolve({ why: 'screen', code: code ?? 1 }));
       screen!.once('error', (err) => {
@@ -428,11 +414,15 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   } finally {
     await delivery?.stop();
     await following?.stop();
-    if (screen && screenExit) await stopProcess(screen, screenExit);
+    if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);
     const left = await server?.stop();
+    stopKeeping?.();
     if (left) say(`rein: ${left}`);
+    // What it committed last: with a turn that never ended, and after the pane was closed.
+    const unsynced = server ? guards.sync?.({ out: true, closed: !left }) : undefined;
+    if (unsynced !== undefined) say(`rein: ${unsynced}`);
     // With its server ended there is nothing left to say: with no file the member reads as its session does.
-    if (readAgentState(run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);
+    if (readAgentState(run.run, settings.name, env)?.supervisor.pid === process.pid) removeState(path);
     for (const name of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) process.off(name, onSignal);
   }
 }
@@ -445,14 +435,14 @@ export function opencodeProgram(ports: SupervisorPorts = {}): MemberProgram {
     },
     run: (launch) => keep(launch, ports),
     async endLeftover(run, member, env) {
-      const state = readAgentState(run, member.name, env);
+      const state = readAgentState(run.run, member.name, env);
       if (!state) return { ended: false };
       const processes = ports.processes ?? systemProcesses();
       // A server whose supervisor still runs is not left behind.
       if (await stillKeeps(state.supervisor, processes)) return { ended: false, kept: `process ${state.supervisor.pid} already keeps it`, running: true };
       const done = state.server ? await endServer(state.server, processes) : { ended: false };
       // A file that names a server that may still run stays: it is all that names it.
-      if (!done.running) removeState(statePathOf(run, member.name, env));
+      if (!done.running) removeState(statePathOf(run.run, member.name, env));
       return done;
     },
   };

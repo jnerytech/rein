@@ -452,6 +452,7 @@ function worktreeLines(step: StepOf<'create-worktree'>, { command, ports }: Show
   const git = (args: string[]) => command('git', ['-C', spec.repo, ...args]);
   const existing = step.mode === 'again';
   const from = existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`;
+  if (spec.own) return [`# ${step.member.name}: a folder with a repository of its own, on branch ${shellQuote(spec.branch)}${from}, at ${shellQuote(spec.path)}`];
   return [
     `# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${from}`,
     git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]),

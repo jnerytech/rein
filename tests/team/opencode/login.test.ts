@@ -19,7 +19,8 @@ function setup(vars: Record<string, string> = {}) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'allowed.json'), JSON.stringify({ version: 1, providers: [], env: ['FAKE_LOG', 'FAKE_LOGIN_SAVES', 'FAKE_LOGGED_IN'] }));
   env.FAKE_LOG = fake.env.FAKE_LOG;
-  const options: LoginOptions = { cwd, provider: 'nvidia', env, terminal: true };
+  // The fake opencode is a script of this checkout, which the isolation would not show: its own tests are apart.
+  const options: LoginOptions = { cwd, provider: 'nvidia', env, terminal: true, reasons: () => ['platform'] };
   const logged = (kind: string): Record<string, unknown>[] => fake.lines().flatMap((line) => (line.startsWith(`${kind} `) ? [{ pid: Number(line.split(' ')[1]), ...(line.includes('{') ? (JSON.parse(line.slice(line.indexOf('{'))) as Record<string, unknown>) : {}) }] : []));
   return { fake, cwd, env, dir, options, logged };
 }
@@ -31,7 +32,7 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     const [server] = s.logged('start');
     const [login] = s.logged('login') as { args?: string[]; cwd?: string; db?: string; data?: string; settings?: string; noProject?: string; token?: string }[];
     expect(login!.args).toEqual(['auth', 'login', 'nvidia', '--server', expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/)]);
-    expect(login).toMatchObject({ db: join(s.dir, 'opencode.db'), data: join(s.dir, 'data'), settings: settingsDir(s.env), noProject: '1' });
+    expect(login).toMatchObject({ db: join(s.dir, 'db', 'opencode.db'), data: join(s.dir, 'data'), settings: settingsDir(s.env), noProject: '1' });
     expect(login!.token).toBeUndefined();
     expect(login!.cwd).toBe(realpathSync(join(s.dir, 'screen')));
     expect(usesOtherProgram(s.options.cwd, s.env)).toBe(true);

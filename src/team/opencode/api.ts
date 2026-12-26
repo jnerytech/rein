@@ -1,8 +1,10 @@
 /**
  * The calls rein makes to a member's opencode server (ADR 0021, section 1), on `127.0.0.1` with the password of that
- * server. Node's `http` with an agent of its own, so no proxy of the environment ever sees the password. Every call has a
+ * server, or by its socket file where it has a network of its own (section 5, item 6). Node's `http` with an agent of
+ * its own, so no proxy of the environment ever sees the password. Every call has a
  * time limit and a size limit, and only routes opencode does not call experimental are used.
  */
+import { lstatSync } from 'node:fs';
 import { Agent, request, type IncomingMessage } from 'node:http';
 
 export type Method = 'GET' | 'POST' | 'PATCH';
@@ -52,7 +54,15 @@ export interface Api {
   events(onEvent: (event: unknown) => void): Promise<{ ended: Promise<void>; close: () => void }>;
 }
 
-export function opencodeApi(port: number, password: string, timeoutMs = CALL_MS): Api {
+/** Where a server is: a port of this machine, or the socket file that leads to it. */
+export type ServerAt = number | { port: number; socket: string };
+
+/** A link in the place of the socket could lead rein's calls to another service of the user. */
+function isSocket(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isSocket() === true;
+}
+
+export function opencodeApi(at: ServerAt, password: string, timeoutMs = CALL_MS): Api {
   const agent = new Agent({ keepAlive: false });
   const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`;
 
@@ -60,7 +70,9 @@ export function opencodeApi(port: number, password: string, timeoutMs = CALL_MS)
     new Promise((resolve, reject) => {
       const data = body === undefined ? undefined : JSON.stringify(body);
       const headers = { authorization, ...(data === undefined ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }) };
-      const call = request({ host: '127.0.0.1', port, method, path, headers, agent, signal }, resolve);
+      if (typeof at !== 'number' && !isSocket(at.socket)) return reject(new ApiError(`${method} ${path}: there is no socket at ${at.socket}`));
+      const where = typeof at === 'number' ? { host: '127.0.0.1', port: at, headers } : { socketPath: at.socket, headers: { ...headers, host: `127.0.0.1:${at.port}` } };
+      const call = request({ ...where, method, path, agent, signal }, resolve);
       call.on('error', (err) => reject(new ApiError(`${method} ${path}: ${err.message}`)));
       call.end(data);
     });

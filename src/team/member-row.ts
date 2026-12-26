@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { UsageError } from '../errors.js';
 import { isProcessStopped, isSessionAlive } from '../claude-store.js';
 import { safeRead } from '../fs-util.js';
+import { memberProcessRuns } from './opencode/member-state.js';
 import { MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shared/agent-state.js';
 import { programRow, type ProgramRow } from '../shared/program-row.js';
 import type { SessionHost } from './host.js';
@@ -38,4 +39,18 @@ export function programMemberRow(run: TeamRun, member: RunMember, ports: TeamPor
     isAlive: (process) => isSessionAlive(process.pid, process.start),
     isStopped: (process) => isSessionAlive(process.pid, process.start) && isProcessStopped(process.pid),
   });
+}
+
+/**
+ * Whether the member is open, asked before anything of it is taken (its folder, its locks, its run), whatever its
+ * program; undefined when it is not. A member on Claude Code is what Claude says of its session. One on another program,
+ * of which Claude knows nothing, is open while its pane runs or a process its state file names does. What cannot be told
+ * counts as open.
+ */
+export function openState(run: TeamRun, member: RunMember, ports: TeamPorts, live?: ReadonlyMap<string, string>): string | undefined {
+  if (member.program === undefined) return live ? live.get(member.session) : ports.claude.liveState(member.session);
+  const host = availableHost(member, ports);
+  if (!host) return 'unknown';
+  if (host.probe(member.host.id) !== 'running') return memberProcessRuns(run.run, member.name, ports.env) ? 'unknown' : undefined;
+  return programMemberRow(run, member, ports).state;
 }

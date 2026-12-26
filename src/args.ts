@@ -20,6 +20,8 @@ export type ParsedArgs =
   | { action: 'profile'; argv: string[]; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
+  /** `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
+  | { action: 'opencode'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; profile?: ProfileFlags };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
@@ -157,8 +159,8 @@ export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?:
  */
 export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ParsedArgs {
   const command = leadingLanguage(argv).rest[0];
-  // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note` and `project` have no use for them.
-  if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile') return parseCommand(argv, personaNames, env);
+  // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note`, `project` and `opencode` have no use for them.
+  if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode') return parseCommand(argv, personaNames, env);
   const { argv: rest, flags } = takeProfileFlags(argv);
   const parsed = parseCommand(rest, personaNames, env);
   const asked = flags.name !== undefined || flags.noEnv === true;
@@ -200,8 +202,9 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
     case 'persona':
     case 'context':
     case 'project':
+    case 'opencode':
       if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
-      return command === 'project' ? { action: command, ...takeLanguage(after, lang) } : { action: command, argv: after, ...withLang };
+      return command === 'project' || command === 'opencode' ? { action: command, ...takeLanguage(after, lang) } : { action: command, argv: after, ...withLang };
     default:
       return undefined;
   }

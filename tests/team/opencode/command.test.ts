@@ -1,0 +1,44 @@
+/** `rein opencode allow` (ADR 0021, section 5, item 6). */
+import { describe, expect, it } from 'vitest';
+import { parseArgs } from '../../../src/args.js';
+import { OPENCODE_USAGE, runOpencode } from '../../../src/team/opencode/command.js';
+import { tmpDir } from '../../fakes/tmp.js';
+
+function setup() {
+  const here = { cwd: tmpDir('rein-project-'), env: { XDG_STATE_HOME: tmpDir('rein-state-') } as NodeJS.ProcessEnv, terminal: true };
+  const said: string[] = [];
+  const run = (...argv: string[]) => runOpencode(argv, 'en', here, (line) => said.push(line), () => true);
+  return { here, said, run };
+}
+
+describe('rein opencode allow', () => {
+  it('opens an address, lists what is open and closes it', async () => {
+    const s = setup();
+    await s.run('allow');
+    await s.run('allow', 'localhost:5432');
+    await s.run('allow');
+    await s.run('allow', '--remove', 'localhost:5432');
+    await s.run('allow', '--remove', 'localhost:5432');
+    expect(s.said).toEqual([
+      'No address of this machine or of your network is open to the opencode members of this project.',
+      'localhost:5432 is open to the opencode members of this project. A member that is already running does not reach it: remove the member and add it again.',
+      'Open to the opencode members of this project:\nlocalhost:5432',
+      'localhost:5432 is closed again. A member that is already running still reaches it: remove the member and add it again.',
+      'localhost:5432 is not in the list, so nothing was changed.',
+    ]);
+  });
+
+  it.each([[[]], [['deny']], [['allow', 'a:1', 'b:2']], [['allow', '--remove']], [['allow', '--yes']]])('refuses %j with its usage', async (argv) => {
+    await expect(setup().run(...argv)).rejects.toThrow(OPENCODE_USAGE);
+  });
+
+  it('opens nothing without a terminal', async () => {
+    const s = setup();
+    await expect(runOpencode(['allow', 'localhost:1'], 'en', { ...s.here, terminal: false }, () => undefined)).rejects.toThrow('Only a person can open an address');
+  });
+
+  it('is a command of the command line, which takes the language out', () => {
+    expect(parseArgs(['opencode', 'allow', '--pt', 'localhost:1'], new Set(), {})).toEqual({ action: 'opencode', argv: ['allow', 'localhost:1'], lang: 'pt-BR' });
+    expect(parseArgs(['opencode', 'allow', '--remove', 'localhost:1'], new Set(), {})).toEqual({ action: 'opencode', argv: ['allow', '--remove', 'localhost:1'] });
+  });
+});

@@ -109,6 +109,9 @@ Advanced:
   rein profile <list|add|edit|key|remove|use|import|test>
                               Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
                               field in a terminal (rein profile --help)
+  rein opencode allow [<host:port> | --remove <host:port>]
+                              Let the opencode members of this project reach an address of this machine or
+                              of your network, or list and close them; in a terminal of your own
 
   --profile <name>   Use a gateway profile from the REIN_* files (.env, .env.local, user profiles.env).
                      rein team takes it too (rein team --help)

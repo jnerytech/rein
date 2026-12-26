@@ -9,6 +9,7 @@ import { systemProcesses } from '../../../src/team/opencode/process.js';
 import type { LeadNotice } from '../../../src/team/opencode/watch.js';
 import { mailState, newMailId, waitingMail, writeMail } from '../../../src/team/mail.js';
 import type { MemberGuards, MemberLaunch } from '../../../src/team/program.js';
+import type { Isolation } from '../../../src/team/opencode/member-view.js';
 import { stateDir, writeRun, type RunMember, type TeamRun } from '../../../src/team/registry.js';
 import { WINDOWS } from '../../fakes/machine.js';
 import { fakeOpencode } from './fake.js';
@@ -200,6 +201,61 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(isProcessAlive(server!.pid)).toBe(false);
     expect(s.state()).toBeUndefined();
     expect(process.listenerCount('SIGHUP')).toBe(0);
+  });
+
+  it('runs the server and the screen through the isolation the guards give, and says in the system text what it lacks', async () => {
+    const s = setup();
+    const wrapped: { cwd: string; detached: boolean; what: string }[] = [];
+    let kept = 0;
+    const isolation: Isolation = {
+      env: s.fake.env,
+      keep: () => {
+        kept++;
+        return () => kept--;
+      },
+      // What the real one does with its view, this one does with nothing: it runs the command from a shell.
+      wrap: (bin, args, { cwd, detached }) => {
+        wrapped.push({ cwd, detached, what: args[0]! });
+        return { file: '/bin/sh', args: ['-c', 'exec "$0" "$@"', bin, ...args] };
+      },
+    };
+    const guards: MemberGuards = { ...s.guards, prepare: () => ({ ...s.guards.prepare(), isolation, note: 'No Docker here.' }) };
+    const { closeScreen } = s.start({ guards });
+    await s.ready();
+    expect(wrapped).toEqual([
+      { cwd: s.fake.dir, detached: true, what: 'serve' },
+      { cwd: join(s.fake.dir, 'screen'), detached: false, what: '--server' },
+    ]);
+    const [server] = s.logged('start') as { pid: number; config: string }[];
+    expect(JSON.parse(server!.config).agents.rein.system).toBe(`${PROMPT.system}\n\nNo Docker here.`);
+    expect(kept).toBe(1);
+    expect(await closeScreen()).toBe(0);
+    expect(isProcessAlive(server!.pid)).toBe(false);
+    expect(kept).toBe(0);
+  });
+
+  it('has what the member did brought out when a turn ends, and once more when nothing of it runs', async () => {
+    const s = setup();
+    s.record();
+    const asked: { out: boolean; closed?: boolean }[] = [];
+    const sync = (what: { out: boolean; closed?: boolean }) => {
+      asked.push(what);
+      return what.out ? 'your commits could not be brought over' : undefined;
+    };
+    const { closeScreen, done } = s.start({ guards: { ...s.guards, sync } });
+    await s.ready();
+    await vi.waitFor(() => expect(asked).toContainEqual({ out: false }), WAIT);
+    const event = (type: string) => ({ type, created: Date.now(), data: { sessionID: 'ses_r1' } });
+    await s.server({ state: { active: { ses_r1: { type: 'running' } } }, events: [event('session.execution.started')] });
+    await vi.waitFor(() => expect(s.state()).toMatchObject({ state: 'busy' }), WAIT);
+    const before = asked.filter((one) => one.out).length;
+    await s.server({ state: { active: {} }, events: [event('session.execution.succeeded')] });
+    await vi.waitFor(() => expect(asked.filter((one) => one.out).length).toBeGreaterThan(before), WAIT);
+    closeScreen();
+    await done;
+    expect(asked.at(-1)).toEqual({ out: true, closed: true });
+    // Said once while it runs, and once more at its end.
+    expect(s.said.filter((line) => line === 'rein: your commits could not be brought over')).toHaveLength(2);
   });
 
   it('writes what the session does: busy, waiting for the provider, asking a person, failed', async () => {

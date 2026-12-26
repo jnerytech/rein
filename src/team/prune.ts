@@ -16,6 +16,7 @@ import type { HostProbe } from '../shared/host-probe.js';
 import { findTeam } from './definition.js';
 import type { SessionHost } from './host.js';
 import { isLeadThere, leadSessionId } from './lead-place.js';
+import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { isLeadUp, isOlder } from './run-state.js';
@@ -104,7 +105,8 @@ function deadSessions(run: TeamRun, probe: Probe, lead: HostProbe): string[] {
 function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), lead: HostProbe = probeLead(run, ports), live?: ReadonlyMap<string, string>): PruneState {
   // Its record names no session rein could ask about (ADR 0008).
   if (isOlder(run)) return 'older';
-  const up = isLeadUp(run, ports, live, lead) || run.members.some((m) => probe(m) === 'running');
+  // A member on another program may run on after its pane is gone.
+  const up = isLeadUp(run, ports, live, lead) || run.members.some((m) => probe(m) === 'running' || (m.program !== undefined && openState(run, m, ports) !== undefined));
   if (up) return 'running';
   return run.stoppedAt ? 'stopped' : 'resumable';
 }
