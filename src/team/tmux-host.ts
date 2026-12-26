@@ -69,10 +69,11 @@ export class TmuxHost implements SessionHost {
    */
   stopMine(id: string, mine: (command: string) => boolean): SessionClose {
     const panes = sessionPanes(id);
-    // list-panes exits non-zero both when the session is gone and when the read glitches; sessionPanes returns
-    // undefined for both. probe (has-session) tells them apart: a session that is truly gone (or no server) is
-    // reported 'absent', while one that is still there but whose panes could not be read is left ('other'),
-    // never reported gone.
+    // tmux is there but its panes could not be read (the server could not be forked, or it timed out): the session
+    // may well be there, so leave it ('other') rather than report it gone.
+    if (panes === 'unreadable') return 'other';
+    // Otherwise the read says the session is not there, or there is no tmux at all: probe (has-session) tells a
+    // session that is truly gone (→ 'absent') from one still there whose panes a glitch could not read (→ 'other').
     if (panes === undefined) return this.probe(id) === 'absent' ? 'absent' : 'other';
     if (panes.length === 0) return 'absent';
     const own = panes.find((pane) => mine(pane.command));

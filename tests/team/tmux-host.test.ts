@@ -59,21 +59,42 @@ describe('TmuxHost', () => {
     expect(panes).toEqual([{ session: '$0', command: '/usr/bin/node /opt/rein/cli.js team member run-x mem' }]);
   });
 
-  it('stopMine leaves a session as other, not absent, when the pane read fails but the session is there', () => {
-    // A failed read must not look like a session that is gone, or a caller would act as if nothing needed stopping.
-    // has-session (spawnSync) still answers that the session is there (beforeEach `up`), so the read failure is 'other'.
+  it('stopMine leaves a session as other, not absent, when the pane read fails with no exit status', () => {
+    // list-panes threw without a numeric exit status (tmux was there but the read did not complete): the session
+    // may still be there, so a failed read must not look like a gone one, or a caller would act as if nothing needed
+    // stopping. sessionPanes answers 'unreadable' and stopMine returns 'other' without even asking probe.
     exec.mockImplementation((() => {
       throw new Error('tmux read failed');
     }) as never);
     expect(new TmuxHost().stopMine('rein-run-x-mem', () => true)).toBe('other');
   });
 
-  it('stopMine reports a gone session as absent, told apart from a read failure by has-session', () => {
-    // list-panes exits non-zero both when the session is gone and when a read glitches: sessionPanes is undefined
-    // for both. Here has-session (spawnSync status 1) says the session is not there, so stopMine answers 'absent',
-    // not 'other' — a caller that stops a gone session must learn there is nothing to stop.
+  it('stopMine leaves a session as other when tmux itself cannot start, not absent', () => {
+    // The likeliest failed read: on a loaded machine tmux cannot be forked. list-panes throws with no exit status
+    // (status null), and has-session cannot start either — so probe alone would wrongly say absent. A read that
+    // could not run must not report a session gone.
     exec.mockImplementation((() => {
-      throw new Error('no such session');
+      throw Object.assign(new Error('fork failed'), { status: null, code: 'EAGAIN' });
+    }) as never);
+    spawn.mockImplementation(() => ({ status: null, error: new Error('fork failed') }) as ReturnType<typeof spawnSync>);
+    expect(new TmuxHost().stopMine('rein-run-x-mem', () => true)).toBe('other');
+  });
+
+  it('stopMine reports a gone session as absent: list-panes exited with a code, and has-session agrees', () => {
+    // A gone session makes list-panes exit 1 (a numeric status), which says the session is not there; has-session
+    // (spawnSync status 1) agrees, so stopMine answers 'absent' — a caller that stops a gone session learns there
+    // is nothing to stop.
+    exec.mockImplementation((() => {
+      throw Object.assign(new Error('no such session'), { status: 1 });
+    }) as never);
+    spawn.mockImplementation(() => ({ status: 1 }) as ReturnType<typeof spawnSync>);
+    expect(new TmuxHost().stopMine('rein-run-x-mem', () => true)).toBe('absent');
+  });
+
+  it('stopMine reports absent when there is no tmux at all, as before', () => {
+    // No tmux: tmuxProgram throws a UsageError, which reads as "not there"; probe (has-session) also says no.
+    exec.mockImplementation((() => {
+      throw new UsageError('no tmux in PATH');
     }) as never);
     spawn.mockImplementation(() => ({ status: 1 }) as ReturnType<typeof spawnSync>);
     expect(new TmuxHost().stopMine('rein-run-x-mem', () => true)).toBe('absent');

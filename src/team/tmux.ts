@@ -12,7 +12,7 @@ import { programPath } from '../program-path.js';
 import type { SessionView } from './host.js';
 import { garbled, requirePassable } from './tmux-text.js';
 import { errorOf, usage } from '../say.js';
-import { FolderError } from '../errors.js';
+import { FolderError, UsageError } from '../errors.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
@@ -319,11 +319,15 @@ export function killSession(name: string): boolean {
 export const SESSION_PANES_FORMAT = '#{session_id} #{pane_start_command}';
 
 /**
- * The session id (`$n`) and start command of each pane of the session named `name`, read in one call;
- * empty when there is no such session. `pane_start_command` is read with `list-panes` on purpose: tmux
- * leaves it empty in the `display-message`/`if-shell -F` context, so the identity cannot be checked there.
+ * The session id (`$n`) and start command of each pane of the session named `name`, read in one call.
+ * `undefined` when the read says the session is not there: `list-panes` ran and exited non-zero (a gone
+ * session gives 1), or there is no tmux to ask. `'unreadable'` when tmux is there but the read could not
+ * run — the server could not be forked (a loaded machine) or it timed out — so the session may well be
+ * there and a caller must not take it for one that is gone. `pane_start_command` is read with `list-panes`
+ * on purpose: tmux leaves it empty in the `display-message`/`if-shell -F` context, so the identity cannot
+ * be checked there.
  */
-export function sessionPanes(name: string): { session: string; command: string }[] | undefined {
+export function sessionPanes(name: string): { session: string; command: string }[] | 'unreadable' | undefined {
   try {
     return execTmux(['list-panes', '-s', '-t', paneTarget(name), '-F', SESSION_PANES_FORMAT])
       .split('\n')
@@ -332,9 +336,13 @@ export function sessionPanes(name: string): { session: string; command: string }
         const space = line.indexOf(' ');
         return space < 0 ? { session: line, command: '' } : { session: line.slice(0, space), command: line.slice(space + 1) };
       });
-  } catch {
-    // The read itself failed: undefined, not [], so a caller does not take a failed read for a session that is gone.
-    return undefined;
+  } catch (err) {
+    // `list-panes` ran and exited with a code (a gone session gives 1): the session is not there.
+    if (typeof (err as { status?: unknown }).status === 'number') return undefined;
+    // No tmux at all (`tmuxProgram` throws): also "not there", as before — a caller reads it as absent.
+    if (err instanceof UsageError) return undefined;
+    // tmux is there but the process could not run or was killed: the read failed, the session may still be there.
+    return 'unreadable';
   }
 }
 
