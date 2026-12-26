@@ -110,6 +110,25 @@ function headerKey(value: string): boolean {
   return value === NOT_TEXT || /^\s*(authorization|x-api-key)\s*:/im.test(value);
 }
 
+/** A switch rein does not know (`CLAUDE_CODE_USE_GATEWAY` among them) may change the account: the team does not guess it is claude.ai. */
+function refuseUnknownSwitch(settings: Parameters<typeof switchedOn>[0], file: string): void {
+  const unknown = Object.keys(settingsEnv(settings))
+    .filter((name) => name.startsWith('CLAUDE_CODE_USE_') && !PROVIDER_SWITCHES.includes(name) && !HARMLESS_SWITCHES.includes(name) && switchedOn(settings, name))
+    .toSorted(byCode);
+  if (!unknown.length) return;
+  const names = unknown.join(', ');
+  throw new LocalizedError(`${file} switches on ${names}, which rein does not know.`, (t) => t.connection.folderUnknownSwitch(file, names));
+}
+
+/** The names in the folder's "env" that hold a key, which a team does not take. */
+function keysIn(env: Record<string, string>, gateway: boolean): string[] {
+  return [
+    ...['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY'].filter((name) => filled(env[name])),
+    ...(filled(env.ANTHROPIC_CUSTOM_HEADERS) && headerKey(env.ANTHROPIC_CUSTOM_HEADERS!) ? ['ANTHROPIC_CUSTOM_HEADERS'] : []),
+    ...(gateway && filled(env.CLAUDE_CODE_OAUTH_TOKEN) ? ['CLAUDE_CODE_OAUTH_TOKEN'] : []),
+  ];
+}
+
 /**
  * Looks at the folder before a session of the team starts, and stops (`LocalizedError`) when it lacks the
  * account the team needs. `signedIn` is the answer of `claude auth status` for it, asked only when this
@@ -126,20 +145,9 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
   // The address and the one-off checks of a gateway are the ones a solo session does.
   resolveConnection({}, settings, undefined, { team: true });
 
-  // A switch rein does not know (`CLAUDE_CODE_USE_GATEWAY` among them) may change the account: the team does not guess it is claude.ai.
-  const unknown = Object.keys(env)
-    .filter((name) => name.startsWith('CLAUDE_CODE_USE_') && !PROVIDER_SWITCHES.includes(name) && !HARMLESS_SWITCHES.includes(name) && switchedOn(settings, name))
-    .toSorted(byCode);
-  if (unknown.length) {
-    const names = unknown.join(', ');
-    throw new LocalizedError(`${file} switches on ${names}, which rein does not know.`, (t) => t.connection.folderUnknownSwitch(file, names));
-  }
+  refuseUnknownSwitch(settings, file);
 
-  const keys = [
-    ...['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY'].filter((name) => filled(env[name])),
-    ...(filled(env.ANTHROPIC_CUSTOM_HEADERS) && headerKey(env.ANTHROPIC_CUSTOM_HEADERS!) ? ['ANTHROPIC_CUSTOM_HEADERS'] : []),
-    ...(gateway && filled(env.CLAUDE_CODE_OAUTH_TOKEN) ? ['CLAUDE_CODE_OAUTH_TOKEN'] : []),
-  ];
+  const keys = keysIn(env, gateway !== '');
   if (keys.length) {
     const names = keys.join(', ');
     throw new LocalizedError(`${file} keeps a key in its "env" (${names}).`, (t) => t.connection.keyInFolder(file, dir, names));
@@ -246,27 +254,31 @@ export class WouldAsk extends Error {
   }
 }
 
-/**
- * Everything a team's command checks before a session starts or anything changes. Returns the folder and the run
- * (the same one, or with the folder recorded after a "yes"). Throws `LocalizedError` where rein must not go on.
- */
-export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: RunProfile; account: FolderAccount; run?: TeamRun; /** The new network of a `resume`, in `run` but not yet in the record. */ network?: Record<string, string> } {
-  const texts = textsFor(start.lang);
-  const t = texts.connection;
-  const env = ports.env;
-  const terminal = teamFolder(env);
-  const recorded = start.run?.options.profile;
-  const inside = insideSession(env);
-  const fail = (message: string, localized: (t: MenuTexts) => string): never => {
-    throw new LocalizedError(message, localized);
-  };
+function fail(message: string, localized: (t: MenuTexts) => string): never {
+  throw new LocalizedError(message, localized);
+}
 
+/** Stops on what the terminal exports, saying why and the ways out. */
+function failExported(reason: 'declined' | 'nobody' | 'inside', message: string, names: string[], folder: RunProfile): never {
+  return fail(message, (x) => `${x.connection.exportedStop(reason, names)} ${x.connection.exportedWays(names, folderLabel(folder))}`);
+}
+
+/** Where a team's command runs from. */
+interface Terminal {
+  /** The Claude Code folder of this terminal. */
+  folder: RunProfile;
+  inside: boolean;
+}
+
+/** Refuses a record this command cannot go on with from this terminal. */
+function refuseRecord(ports: TeamPorts, start: TeamStart, { folder, inside }: Terminal): void {
+  const recorded = start.run?.options.profile;
   if (start.kind !== 'new' && recorded === undefined && (start.kind !== 'resume' || inside || (!ports.ask && !start.dry))) {
     const id = start.run!.run;
-    return fail(`Team ${id} has no recorded Claude Code folder.`, (x) => x.connection.needsResume(id));
+    fail(`Team ${id} has no recorded Claude Code folder.`, (x) => x.connection.needsResume(id));
   }
-  if (recorded !== undefined && recorded.dir !== terminal.dir) {
-    const [a, b] = [folderLabel(recorded), folderLabel(terminal)];
+  if (recorded !== undefined && recorded.dir !== folder.dir) {
+    const [a, b] = [folderLabel(recorded), folderLabel(folder)];
     const leadOf = start.leadRuns?.() ? start.run!.run : undefined;
     fail(`This team runs in ${a}, and this terminal uses ${b}.`, (x) => x.connection.folderOther(a, b, leadOf));
   }
@@ -275,66 +287,92 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: 
     const id = start.run.run;
     fail(`Team ${id} has no recorded proxies and certificates.`, (x) => x.connection.needsNetwork(id));
   }
-  const folder = recorded ?? terminal;
+}
+
+/** What the terminal gives the team, for a new team and a `resume` outside a session; a proxy with a password is never kept. */
+function takenNetwork(ports: TeamPorts, start: TeamStart, folder: RunProfile, inside: boolean): ReturnType<typeof terminalNetwork> | undefined {
+  if (start.kind === 'new' && inside) {
+    const network = insideNetwork(ports.env, folder);
+    if (network.length) fail(`A new team started inside a session does not go on with ${network.join(', ')}.`, (x) => x.connection.networkInside(network));
+  }
+  if ((start.kind !== 'new' && start.kind !== 'resume') || inside) return undefined;
+  const fromTerminal = terminalNetwork(ports.env, folder);
+  const { secrets } = fromTerminal;
+  if (secrets.length) fail(`This terminal has ${secrets.join(', ')} with a user or a password.`, (x) => x.connection.networkSecret(secrets));
+  return fromTerminal;
+}
+
+/** Whether the user is asked about what the terminal exports: inside a session `resume` ignores it and asks nothing about it. */
+function asksAboutExported(start: TeamStart, { names, holds, inside }: { names: string[]; holds: boolean; inside: boolean }): boolean {
+  return names.length > 0 && !holds && !(start.kind === 'resume' && inside);
+}
+
+/** A run with no recorded folder takes this terminal's after a "yes". */
+function confirmFolder(ports: TeamPorts, start: TeamStart, folder: RunProfile, what: string, exported: string[]): void {
+  const t = textsFor(start.lang).connection;
+  if (!ports.ask!(t.folderQuestion(start.run!.run, folderLabel(folder), what, exported), t.answerHint, t.yesAnswers)) fail('Stopped, as you answered no.', (x) => x.connection.folderDeclined);
+}
+
+/** The questions of a team's command, asked at most once, and the folder written in the record after a "yes". */
+function askAccount(ports: TeamPorts, start: TeamStart, { folder, account, names, holds, inside }: { folder: RunProfile; account: FolderAccount; names: string[]; holds: boolean; inside: boolean }): TeamRun | undefined {
+  const t = textsFor(start.lang).connection;
+  const askExported = asksAboutExported(start, { names, holds, inside });
+  const askFolder = start.run?.options.profile === undefined && start.kind === 'resume';
+  if (start.dry && (askExported || askFolder)) throw new WouldAsk(askExported ? names : [], askFolder);
+  if (askExported && !ports.ask) failExported('nobody', `This terminal exports ${names.join(', ')}.`, names, folder);
+
+  const what = t.account(account.host, account.source);
+  // One question when the terminal also exports something: the "yes" is the answer about both.
+  if (askFolder) confirmFolder(ports, start, folder, what, askExported ? names : []);
+  else if (askExported && !ports.ask!(t.exportedQuestion(folderLabel(folder), what, names), t.answerHint, t.yesAnswers)) {
+    failExported('declined', 'Stopped, as you answered no.', names, folder);
+  }
+  if (askExported) acceptAccount(start.cwd, answerOf(folder, account, names), ports.env);
+  if (!askFolder || !start.run) return start.run;
+  return ports.runs.update(start.run.run, (latest) => {
+    latest.options.profile = folder;
+  }).run;
+}
+
+/**
+ * A change of the network asks nothing, but says so, since the members would otherwise lose it unnoticed. It goes to the record in `network`:
+ * the caller writes it after its last question (the project's files), so a "no" leaves the record as it was.
+ */
+function changedNetwork(ports: TeamPorts, run: TeamRun, now: Record<string, string>, lang: string): { run: TeamRun; network?: Record<string, string> } {
+  const t = textsFor(lang).connection;
+  const before = run.options.network;
+  if (before !== undefined) {
+    const part = (network: Record<string, string>, proxies: boolean): string => JSON.stringify(Object.entries(network).filter(([name]) => PROXY_ENV.includes(name) === proxies));
+    for (const [kind, proxies] of [['proxy', true], ['certificates', false]] as const) {
+      if (part(before, proxies) !== part(now, proxies)) ports.out.warn(`rein: ${t.networkChanged(kind, networkSummary(before, proxies, t), networkSummary(now, proxies, t))}`);
+    }
+  }
+  if (JSON.stringify(before) === JSON.stringify(now)) return { run };
+  return { run: { ...run, options: { ...run.options, network: now } }, network: now };
+}
+
+/**
+ * Everything a team's command checks before a session starts or anything changes. Returns the folder and the run
+ * (the same one, or with the folder recorded after a "yes"). Throws `LocalizedError` where rein must not go on.
+ */
+export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: RunProfile; account: FolderAccount; run?: TeamRun; /** The new network of a `resume`, in `run` but not yet in the record. */ network?: Record<string, string> } {
+  const t = textsFor(start.lang).connection;
+  const env = ports.env;
+  const terminal = teamFolder(env);
+  const inside = insideSession(env);
+  refuseRecord(ports, start, { folder: terminal, inside });
+  const folder = start.run?.options.profile ?? terminal;
   const account = checkFolder(folder, (dir) => ports.signedIn(dir));
   const { names, models } = start.kind === 'other' ? { names: [], models: [] } : exportedAccount(env, folder);
   if (models.length && !start.dry) ports.out.warn(`rein: ${t.modelsRemoved(models)}`);
 
   const holds = names.length > 0 && kept(start.cwd, env, folder, account, names);
-  const exportedFail = (reason: 'declined' | 'nobody' | 'inside', message: string): never =>
-    fail(message, (x) => `${x.connection.exportedStop(reason, names)} ${x.connection.exportedWays(names, folderLabel(folder))}`);
-  if (start.kind === 'new' && inside) {
-    const network = insideNetwork(env, folder);
-    if (network.length) fail(`A new team started inside a session does not go on with ${network.join(', ')}.`, (x) => x.connection.networkInside(network));
-  }
-  // What the terminal gives the team, for a new team and a `resume` outside a session; a proxy with a password is never kept.
-  const takesNetwork = (start.kind === 'new' || start.kind === 'resume') && !inside;
-  const fromTerminal = takesNetwork ? terminalNetwork(env, folder) : undefined;
-  if (fromTerminal?.secrets.length) {
-    const secrets = fromTerminal.secrets;
-    fail(`This terminal has ${secrets.join(', ')} with a user or a password.`, (x) => x.connection.networkSecret(secrets));
-  }
-  if (names.length && start.kind === 'new' && inside) exportedFail('inside', `A new team started inside a session does not go on with ${names.join(', ')}.`);
+  const fromTerminal = takenNetwork(ports, start, folder, inside);
+  if (names.length && start.kind === 'new' && inside) failExported('inside', `A new team started inside a session does not go on with ${names.join(', ')}.`, names, folder);
   if (holds && !start.dry) ports.out.warn(`rein: ${t.accountKept(folderLabel(folder), t.account(account.host, account.source), names)}`);
-  // Inside a session `resume` ignores what is exported and asks nothing about it.
-  const askExported = names.length > 0 && !holds && !(start.kind === 'resume' && inside);
-  const askFolder = recorded === undefined && start.kind === 'resume';
-  if (start.dry && (askExported || askFolder)) throw new WouldAsk(askExported ? names : [], askFolder);
-  if (askExported && !ports.ask) exportedFail('nobody', `This terminal exports ${names.join(', ')}.`);
-
-  const label = folderLabel(folder);
-  const what = t.account(account.host, account.source);
-  // One question when the terminal also exports something: the "yes" is the answer about both.
-  if (askFolder) {
-    if (!ports.ask!(t.folderQuestion(start.run!.run, label, what, askExported ? names : []), t.answerHint, t.yesAnswers)) fail('Stopped, as you answered no.', (x) => x.connection.folderDeclined);
-  } else if (askExported && !ports.ask!(t.exportedQuestion(label, what, names), t.answerHint, t.yesAnswers)) {
-    exportedFail('declined', 'Stopped, as you answered no.');
-  }
-  if (askExported) acceptAccount(start.cwd, answerOf(folder, account, names), env);
-  let run = start.run;
-  if (askFolder && run) {
-    run = ports.runs.update(run.run, (latest) => {
-      latest.options.profile = folder;
-    }).run;
-  }
-  // A change of the network asks nothing, but says so, since the members would otherwise lose it unnoticed. It goes to the record in `network`:
-  // the caller writes it after its last question (the project's files), so a "no" leaves the record as it was.
-  let network: Record<string, string> | undefined;
-  if (start.kind === 'resume' && fromTerminal && run && !start.dry) {
-    const before = run.options.network;
-    const now = fromTerminal.network;
-    if (before !== undefined) {
-      const part = (network: Record<string, string>, proxies: boolean): string => JSON.stringify(Object.entries(network).filter(([name]) => PROXY_ENV.includes(name) === proxies));
-      for (const [kind, proxies] of [['proxy', true], ['certificates', false]] as const) {
-        if (part(before, proxies) !== part(now, proxies)) ports.out.warn(`rein: ${t.networkChanged(kind, networkSummary(before, proxies, t), networkSummary(now, proxies, t))}`);
-      }
-    }
-    if (JSON.stringify(before) !== JSON.stringify(now)) {
-      network = now;
-      run = { ...run, options: { ...run.options, network: now } };
-    }
-  }
-  return { folder, account, run, network };
+  const run = askAccount(ports, start, { folder, account, names, holds, inside });
+  if (start.kind !== 'resume' || !fromTerminal || !run || start.dry) return { folder, account, run, network: undefined };
+  return { folder, account, network: undefined, ...changedNetwork(ports, run, fromTerminal.network, start.lang) };
 }
 
 /** The line `--print-cmd` shows when a command would ask or stop for the account; undefined when it would do neither. */
