@@ -365,8 +365,8 @@ function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s:
       <Text dimColor> │ </Text>
       <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
       {limits.length > 0 && <Text dimColor> │ </Text>}
-      {limits.map(seg => (
-        <Text color={seg.color} dimColor={seg.dim}>
+      {limits.map((seg, i) => (
+        <Text key={String(i)} color={seg.color} dimColor={seg.dim}>
           {seg.text}
         </Text>
       ))}
@@ -379,8 +379,8 @@ function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s:
 function line(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], segs: readonly Segment[]) {
   return (
     <Text wrap="truncate-end">
-      {segs.map(seg => (
-        <Text color={seg.color} bold={seg.bold} dimColor={seg.dim}>
+      {segs.map((seg, i) => (
+        <Text key={String(i)} color={seg.color} bold={seg.bold} dimColor={seg.dim}>
           {seg.text}
         </Text>
       ))}

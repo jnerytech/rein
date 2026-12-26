@@ -89,8 +89,8 @@ async function refresh($: EngineInterface): Promise<void> {
 function line(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], segs: readonly Segment[]) {
   return (
     <Text wrap="truncate-end">
-      {segs.map(seg => (
-        <Text color={seg.color} bold={seg.bold} dimColor={seg.dim}>
+      {segs.map((seg, i) => (
+        <Text key={String(i)} color={seg.color} bold={seg.bold} dimColor={seg.dim}>
           {seg.text}
         </Text>
       ))}
