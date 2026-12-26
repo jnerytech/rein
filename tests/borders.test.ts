@@ -51,7 +51,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'project-storage',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'terminal'],
+  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'terminal', 'text-lines'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
@@ -108,11 +108,7 @@ const KNOWN_WRONG_WAY: string[] = [
 ];
 
 /** Imports that are part of a circle today, by the file that imports. Only remove names. */
-const KNOWN_IN_A_CIRCLE: Record<string, string[]> = {
-  'context-command.ts': ['prompt-copy.ts'],
-  'context-review.ts': ['context-command.ts'],
-  'prompt-copy.ts': ['context-review.ts'],
-};
+const KNOWN_IN_A_CIRCLE: Record<string, string[]> = {};
 
 interface Import {
   from: string;

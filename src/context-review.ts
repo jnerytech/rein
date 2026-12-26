@@ -26,6 +26,7 @@ import { contextFiles, lookupProject } from './project.js';
 import { contextPrevDir, markContextSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
 import { assertReinPath } from './storage.js';
 import { printErr } from './terminal.js';
+import { diffLines, escaped, hardChars, type Op, splitLines } from './text-lines.js';
 
 type Texts = MenuTexts['contextReview'];
 
@@ -221,104 +222,6 @@ function clearPending(cwd: string, env: NodeJS.ProcessEnv): void {
 }
 
 // ---- Checking and showing a text ----
-
-/** The lines of a text: `\r\n` is a line feed, and the line feed that ends the last line does not start another. */
-export function splitLines(text: string): string[] {
-  const body = text.replaceAll('\r\n', '\n').replace(/\n$/, '');
-  return body === '' && text === '' ? [] : body.split('\n');
-}
-
-/** A character the file may not carry: control, format, separator, variation selectors. A newline, a tab and a plain space are allowed. */
-const HARD = /[\p{C}\p{Z}\u{FE00}-\u{FE0F}\u{E0100}-\u{E01EF}]/u;
-const allowed = (char: string): boolean => char === '\n' || char === '\t' || char === ' ';
-
-/** The characters of `line` that the hard set refuses, written as escapes. */
-export function hardChars(line: string): string[] {
-  return [...line].filter((char) => HARD.test(char) && !allowed(char)).map(escapeChar);
-}
-
-/**
- * The characters of `line` that a reading copy may not carry. The copy is never sent to a model, so it may hold what the
- * writing of its language needs: a no-break space (U+00A0), a narrow no-break space (U+202F), and a zero-width non-joiner
- * (U+200C) between two letters. Every other character of the hard set is refused.
- */
-export function copyHardChars(line: string): string[] {
-  const chars = [...line];
-  return chars
-    .filter((char, i) => {
-      if (!HARD.test(char) || allowed(char) || char === '\u00a0' || char === '\u202f') return false;
-      return !(char === '\u200c' && i > 0 && i < chars.length - 1 && /[\p{L}\p{M}]/u.test(chars[i - 1]!) && /\p{L}/u.test(chars[i + 1]!));
-    })
-    .map(escapeChar);
-}
-
-function escapeChar(char: string): string {
-  return String.raw`\u{${char.codePointAt(0)!.toString(16)}}`;
-}
-
-/**
- * `text` as a terminal draws it with no surprise: printable ASCII and the accented letters of Latin-1 and Latin Extended-A
- * as they are, every other character as an escape, so what the user sees is what is in the file.
- */
-export function escaped(text: string): string {
-  return [...text]
-    .map((char) => {
-      const code = char.codePointAt(0)!;
-      return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0x17f && /\p{L}/u.test(char)) ? char : escapeChar(char);
-    })
-    .join('');
-}
-
-interface Op {
-  t: ' ' | '+' | '-';
-  line: string;
-  /** Line number in the new text, for ' ' and '+'. */
-  at?: number;
-}
-
-/** The line diff of `before` to `after`: the common start and end are cut, the rest is a longest common subsequence. */
-export function diffLines(before: string[], after: string[]): Op[] {
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
-  let endB = before.length;
-  let endA = after.length;
-  while (endB > start && endA > start && before[endB - 1] === after[endA - 1]) {
-    endB--;
-    endA--;
-  }
-  const a = before.slice(start, endB);
-  const b = after.slice(start, endA);
-  const ops: Op[] = before.slice(0, start).map((line, i) => ({ t: ' ', line, at: i + 1 }));
-  if (a.length * b.length > 4_000_000) {
-    // Too big to match line by line: all of it counts as changed.
-    ops.push(...a.map((line): Op => ({ t: '-', line })), ...b.map((line, i): Op => ({ t: '+', line, at: start + i + 1 })));
-  } else {
-    const width = b.length + 1;
-    const lcs = new Int32Array((a.length + 1) * width);
-    for (let i = a.length - 1; i >= 0; i--) {
-      for (let j = b.length - 1; j >= 0; j--) {
-        lcs[i * width + j] = a[i] === b[j] ? lcs[(i + 1) * width + j + 1]! + 1 : Math.max(lcs[(i + 1) * width + j]!, lcs[i * width + j + 1]!);
-      }
-    }
-    let i = 0;
-    let j = 0;
-    while (i < a.length || j < b.length) {
-      if (i < a.length && j < b.length && a[i] === b[j]) {
-        ops.push({ t: ' ', line: a[i]!, at: start + j + 1 });
-        i++;
-        j++;
-      } else if (i < a.length && (j === b.length || lcs[(i + 1) * width + j]! >= lcs[i * width + j + 1]!)) {
-        ops.push({ t: '-', line: a[i]! });
-        i++;
-      } else {
-        ops.push({ t: '+', line: b[j]!, at: start + j + 1 });
-        j++;
-      }
-    }
-  }
-  ops.push(...before.slice(endB).map((line, i): Op => ({ t: ' ', line, at: endA + i + 1 })));
-  return ops;
-}
 
 /** The lines of the diff with `AROUND` lines around each change, a `…` where lines were left out. */
 function hunks(ops: Op[]): string[] {

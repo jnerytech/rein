@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, unlinkSync } from 'node:fs';
 import { dirname, join, normalize, relative, sep } from 'node:path';
 import { RefusedError } from './errors.js';
-import { copyHardChars, splitLines } from './context-review.js';
+import { copyHardChars, splitLines } from './text-lines.js';
 import { safeRead, writeFileAtomic } from './fs-util.js';
 import { languageName, normalizeLang } from './lang.js';
 import type { MenuTexts } from './menu-texts.js';

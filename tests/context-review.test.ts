@@ -3,7 +3,8 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import { basename, join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RefusedError } from '../src/args.js';
-import { checkText, diffLines, escaped, hasPendingReview, reviewPending, reviewSession, splitLines, takeSnapshot, terminalReviewIo, watchedDirs, type ReviewIo } from '../src/context-review.js';
+import { checkText, hasPendingReview, reviewPending, reviewSession, takeSnapshot, terminalReviewIo, watchedDirs, type ReviewIo } from '../src/context-review.js';
+import { diffLines, escaped, splitLines } from '../src/text-lines.js';
 import { textsFor } from '../src/menu-texts.js';
 import { lookupProject } from '../src/project.js';
 import { announceContextChanges, contextPrevDir, contextTarget } from '../src/context-command.js';
