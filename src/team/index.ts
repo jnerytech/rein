@@ -365,7 +365,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await start(args, catalog);
       return;
     case 'list':
-      printList(new Set(catalog.keys()));
+      printList(new Set(catalog.keys()), process.cwd(), realPorts(), menuLanguage(lang).texts);
       return;
     case 'status':
       showStatus(args);

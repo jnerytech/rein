@@ -31,6 +31,25 @@ export const teamEn = {
     already: (run: string): string => `Team ${run} is already stopped.`,
     comeBack: (run: string): string => `To come back to it, with its conversations: rein team resume ${run}`,
   },
+  /** The lines of `rein team list`. */
+  teamList: {
+    saved: 'Saved teams:',
+    noSaved: '  (none) — create one with rein team, or --save <name>',
+    source: { user: 'user', project: 'project' },
+    invalid: (error: string): string => `invalid: ${error}`,
+    none: '(none)',
+    dynamic: 'dynamic  ',
+    members: (names: string): string => `members: ${names}`,
+    running: '\nRunning teams:',
+    noRunning: '  (none)',
+    team: (name: string): string => `(team: ${name})`,
+    leadDown: '  (lead not running)',
+    resumable: '\nResumable here:',
+    stopped: '\nStopped here:',
+    started: (ago: string): string => `started ${ago}`,
+    moreStopped: (count: number): string => `  +${count} older`,
+    older: '\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):',
+  },
   /** The lines of `rein team status` above and around its sessions. The words of a session's state stay as they are. */
   teamStatus: {
     head: (run: string, cwd: string, stoppedAt: string | null | undefined): string => {
@@ -292,6 +311,24 @@ export const teamPt: typeof teamEn = {
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
     already: (run) => `A equipe ${run} já está parada.`,
     comeBack: (run) => `Para voltar a ela, com as conversas: rein team resume ${run}`,
+  },
+  teamList: {
+    saved: 'Equipes salvas:',
+    noSaved: '  (nenhuma) — crie uma com rein team, ou --save <nome>',
+    source: { user: 'do usuário', project: 'do projeto' },
+    invalid: (error) => `inválida: ${error}`,
+    none: '(nenhum)',
+    dynamic: 'dinâmica  ',
+    members: (names) => `membros: ${names}`,
+    running: '\nEquipes em execução:',
+    noRunning: '  (nenhuma)',
+    team: (name) => `(equipe: ${name})`,
+    leadDown: '  (liderança não está rodando)',
+    resumable: '\nPara retomar aqui:',
+    stopped: '\nParadas aqui:',
+    started: (ago) => `iniciada ${ago}`,
+    moreStopped: (count) => `  +${count} mais antigas`,
+    older: '\nDe um rein mais antigo aqui (rein team prune apaga; feche à mão as sessões de tmux que tiverem ficado):',
   },
   teamStatus: {
     head: (run, cwd, stoppedAt) => {

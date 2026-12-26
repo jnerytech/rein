@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { alreadyStoppedLines, attachMember, isAlreadyStopped, printList, printStatus, resumeHint, stoppedLines, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
@@ -129,6 +130,10 @@ describe('stop', () => {
     const list = said(f.ports).split('Stopped here:')[1]!;
     expect([...list.matchAll(/rein team resume (\S+)/g)].map((m) => m[1])).toEqual(['shop-team-07', 'shop-team-06', 'shop-team-05', 'shop-team-04', 'shop-team-03']);
     expect(list).toContain('+2 older');
+    f.ports.info.length = 0;
+    printList(undefined, f.cwd, f.ports, MENU_TEXTS['pt-BR']);
+    expect(said(f.ports)).toContain('\nParadas aqui:\n  shop-team-07  (equipe: ');
+    expect(said(f.ports)).toContain('+2 mais antigas');
     vi.unstubAllEnvs();
   });
 });
