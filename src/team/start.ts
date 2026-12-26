@@ -119,8 +119,7 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
   if (run.options.worktrees?.dir) lines.push(`   ${t.worktreesFolder(plain(run.options.worktrees.dir))}`);
   const note = boardNote(run, ports);
   if (note) lines.push(`   ${note}`);
-  lines.push(`   ${t.statusAndStop(run.run)}\n`);
-  lines.push(`└  ${t.startingLead}\n`);
+  lines.push(`   ${t.statusAndStop(run.run)}\n`, `└  ${t.startingLead}\n`);
   return lines;
 }
 
@@ -139,67 +138,57 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
   }
 }
 
-/**
- * Starts members in the background, then the lead (`leadStep`). When another
- * `rein team` claims the chosen run id meanwhile, plans again with the next one, and when one takes
- * the project board, with a board of its own. A member session
- * taken meanwhile undoes the whole start (see `runPlan`).
- */
-export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, opts: StartOptions = {}, ports: TeamPorts = realPorts()): void {
-  const { out } = ports;
-  const cwd = opts.cwd ?? process.cwd();
-  const { problems } = textsFor(def.lang ?? DEFAULT_LANG);
-  for (const warning of validateTeam(def, new Set(catalog.keys()), problems)) out.warn(`rein: ${warning}`);
-  if (opts.projectFile) out.warn(`rein: ${projectTeamNotice(opts.projectFile, def)}`);
+/** What is said of the team's definition before anything else. */
+function warnDefinition(def: TeamDef, catalog: PersonaCatalog, projectFile: string | undefined, ports: TeamPorts): void {
+  const texts = textsFor(def.lang ?? DEFAULT_LANG);
+  for (const warning of validateTeam(def, new Set(catalog.keys()), texts.problems)) ports.out.warn(`rein: ${warning}`);
+  if (!projectFile) return;
+  ports.out.warn(`rein: ${projectTeamNotice(projectFile, def)}`);
   // A team file is committed: a profile name never goes there, so one that is there is not used.
-  if (opts.projectFile && 'profile' in def) out.warn(`rein: ${textsFor(def.lang ?? DEFAULT_LANG).profileSession.teamFileProfile(opts.projectFile)}`);
-  const tuningOf = catalogTuning(catalog, ports);
-  const workspaceOf = catalogWorkspace(catalog);
+  if ('profile' in def) ports.out.warn(`rein: ${texts.profileSession.teamFileProfile(projectFile)}`);
+}
 
+/** `--print-cmd`: what the start would do, with nothing asked, written or started. */
+function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: string, opts: StartOptions, ports: TeamPorts): void {
+  const { out } = ports;
   const lang = def.lang ?? DEFAULT_LANG;
-  const texts = textsFor(lang);
-  if (opts.printCmd) {
-    const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, texts, true);
-    const run = createRun(def, team, cwd, { tuningOf, workspaceOf, profiles }, ports);
-    const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
-    if (account) out.info(`# ${account}`);
-    for (const line of profiles.lines) out.info(`# ${line}`);
-    // Or the commands would leave the worktrees out with no word of why.
-    warnNoWorktrees(run, def, catalog, ports);
-    // As the command would do it from a terminal, which is where the printed lines are meant to be run.
-    const inTmux = opensInTmux(lang, printedSource(run, ports.env), opts.interactive ?? true, ports);
-    for (const line of describePlan(planStart(run, catalog, ports, true, inTmux), ports)) out.info(line);
-    return;
-  }
+  const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, textsFor(lang), true);
+  const run = createRun(def, team, cwd, { tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
+  const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
+  if (account) out.info(`# ${account}`);
+  for (const line of profiles.lines) out.info(`# ${line}`);
+  // Or the commands would leave the worktrees out with no word of why.
+  warnNoWorktrees(run, def, catalog, ports);
+  // As the command would do it from a terminal, which is where the printed lines are meant to be run.
+  const inTmux = opensInTmux(lang, printedSource(run, ports.env), opts.interactive ?? true, ports);
+  for (const line of describePlan(planStart(run, catalog, ports, true, inTmux), ports)) out.info(line);
+}
 
-  // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
-  const { account } = checkTeamAccount(ports, { kind: 'new', cwd, lang });
+/** What is checked and said of a new team once, before its first session. */
+function warnNewTeam(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, ports: TeamPorts): void {
+  // Stops here, before any session, when the meter's status line cannot be written (Windows).
+  meterSettings(run, 'lead', ports);
+  const unmeasured = nodeMissing(run, ports);
+  if (unmeasured) ports.out.warn(unmeasured);
+  warnNoWorktrees(run, def, catalog, ports);
+  warnUncommitted(run, ports);
+  // The limits that count, before a session opens: a saved team's file may have set them.
+  for (const line of quotaNotes(run)) ports.out.info(line);
+  if (run.members.length === 0) warnNoHost(run, ports);
+}
 
-  // The profiles are read and checked once, with the first-use question, before any record or session is made (ADR 0018, item 8).
-  const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, texts);
-  for (const line of profiles.lines) out.warn(`rein: ${line}`);
-
-  // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
-  refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
-  const inTmux = opensInTmux(lang, account.source, opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY), ports);
-
+/**
+ * Makes the run and starts it. When another command claimed the chosen id meanwhile, plans again with the next one, and
+ * when one took the project board, with a board of its own.
+ */
+function startRun(make: (taken: string[]) => TeamRun, def: TeamDef, catalog: PersonaCatalog, inTmux: boolean, ports: TeamPorts): void {
   const taken: string[] = [];
   let warned = false;
   for (;;) {
-    const run = createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account) }, ports);
+    const run = make(taken);
     // A dynamic team may start with the lead alone; `rein team add` checks then. A new team's worktrees are made later.
     requireCanStart(run, run.members, ports, ['places']);
-    if (!warned) {
-      // Stops here, before any session, when the meter's status line cannot be written (Windows).
-      meterSettings(run, 'lead', ports);
-      const unmeasured = nodeMissing(run, ports);
-      if (unmeasured) out.warn(unmeasured);
-      warnNoWorktrees(run, def, catalog, ports);
-      warnUncommitted(run, ports);
-      // The limits that count, before a session opens: a saved team's file may have set them.
-      for (const line of quotaNotes(run)) out.info(line);
-      if (run.members.length === 0) warnNoHost(run, ports);
-    }
+    if (!warned) warnNewTeam(run, def, catalog, ports);
     warned = true;
     // Before the lead takes this terminal.
     teamReview(run, ports);
@@ -213,6 +202,37 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
       taken.push(err.run);
     }
   }
+}
+
+/**
+ * Starts members in the background, then the lead (`leadStep`). A member session taken meanwhile undoes the whole start
+ * (see `runPlan`).
+ */
+export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, opts: StartOptions = {}, ports: TeamPorts = realPorts()): void {
+  const { out } = ports;
+  const cwd = opts.cwd ?? process.cwd();
+  warnDefinition(def, catalog, opts.projectFile, ports);
+  if (opts.printCmd) {
+    printStart(def, team, catalog, cwd, opts, ports);
+    return;
+  }
+
+  const lang = def.lang ?? DEFAULT_LANG;
+  // Before anything is made: the folder's account, and what the terminal exports that the team will not use (ADR 0012, section 10).
+  const { account } = checkTeamAccount(ports, { kind: 'new', cwd, lang });
+
+  // The profiles are read and checked once, with the first-use question, before any record or session is made (ADR 0018, item 8).
+  const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, textsFor(lang));
+  for (const line of profiles.lines) out.warn(`rein: ${line}`);
+
+  // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
+  refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);
+  const inTmux = opensInTmux(lang, account.source, opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY), ports);
+
+  const tuningOf = catalogTuning(catalog, ports);
+  const workspaceOf = catalogWorkspace(catalog);
+  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account) }, ports);
+  startRun(make, def, catalog, inTmux, ports);
 }
 
 /** How the lead's step is made: `inTmux` puts it in tmux, `first` for a run that never had a lead. */

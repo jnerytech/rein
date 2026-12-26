@@ -148,7 +148,7 @@ function baseRef(base: string): string {
 /** `git worktree list --porcelain`, each path as this system writes it: git writes `/` on Windows too. */
 function worktreeList(git: Git, repo: string): string {
   const listed = git(repo, ['worktree', 'list', '--porcelain']).out;
-  return listed.replace(/^worktree (.+)$/gm, (_, path: string) => `worktree ${resolve(path)}`);
+  return listed.replaceAll(/^worktree (.+)$/gm, (_, path: string) => `worktree ${resolve(path)}`);
 }
 
 /**

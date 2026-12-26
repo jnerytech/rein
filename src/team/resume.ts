@@ -19,7 +19,7 @@ import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { teamReview } from './review.js';
 import { leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
-import { leadSessionId } from './lead-place.js';
+import { isLeadThere, leadSessionId } from './lead-place.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
 import { leadWay, printedSource } from './lead-open.js';
@@ -61,7 +61,8 @@ export function planResume(run: TeamRun, states?: SessionStates, ports: TeamPort
     lead: leadState ? { action: 'alive', state: leadState } : { action: 'open' },
     members: activeMembers(run).map((member) => {
       const state = stateOf(member);
-      const action: MemberAction = !isDown(state) ? 'keep' : state === 'exited' ? 'restart' : 'start';
+      let action: MemberAction = 'keep';
+      if (isDown(state)) action = state === 'exited' ? 'restart' : 'start';
       return { member, state, action };
     }),
   };
@@ -165,6 +166,7 @@ export function planResumeSteps(
     if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, onlyIfExited: true });
     // A worktree that is gone (deleted by hand, or removed with the member) is made again from the member's branch.
     if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: 'again' });
+    const how = id ? `resuming session ${id}` : 'as a new session';
     steps.push({
       kind: 'start-session',
       member,
@@ -173,7 +175,7 @@ export function planResumeSteps(
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
       spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env) },
-      note: `${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`,
+      note: `${member.name}: ${action} (${state}), ${how}`,
       shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` }),
     });
   }
@@ -316,6 +318,12 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
   }
   if (lead.way === 'elsewhere') {
     out.info(`# lead: already open (${shownState(lead.state)}); not opened again`);
+    return;
+  }
+  const id = leadSessionId(run.run);
+  // As the start would find it: a session of the lead's name that is not the lead stays, and nothing is started over it.
+  if (lead.way === 'tmux' && ports.host.probe(id) !== 'absent' && !isLeadThere(run.run, ports.host)) {
+    out.info(`# ${textsFor(run.options.lang).leadTmux.notOurs(id)}`);
     return;
   }
   const label = `${run.lead.persona} persona + team`;

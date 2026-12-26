@@ -251,7 +251,7 @@ function copyRepository(folder: string, run: string, ref: string, broken: readon
 /** Copies the repository `cwd` is in, and each submodule with something in no commit. */
 export function copyFolder(cwd: string, run: string, now: Date): RepositoryCopy[] {
   const all = repositories(cwd);
-  const time = now.toISOString().replace(/[-:]|\.\d+/g, '');
+  const time = now.toISOString().replaceAll(/[-:]|\.\d+/g, '');
   let ref = `${COPY_REFS}/${run}/${time}`;
   // One name for every repository, so that the date and time name the whole of one pause's copy.
   let n = 2;

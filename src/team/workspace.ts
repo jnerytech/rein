@@ -4,7 +4,7 @@ import { RefusedError } from '../errors.js';
 import { isBelow, isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
-import { textsFor } from '../menu-texts.js';
+import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import { defaultRunFolder, worktreesChoice } from '../project-worktrees.js';
 import { ignoreWorktrees } from '../storage.js';
@@ -53,7 +53,7 @@ export function runWorktreesDir(run: TeamRun, env: NodeJS.ProcessEnv = process.e
   const dir: unknown = run.options.worktrees?.dir;
   if (dir === undefined) return physical(worktreesDir(run.run, env));
   if (typeof dir === 'string' && isAbsolute(dir) && resolve(dir) === dir && basename(dir) === run.run) return dir;
-  throw new WorktreeError(textsFor(run.options.lang).place.badFolder(plain(String(dir))));
+  throw new WorktreeError(textsFor(run.options.lang).place.badFolder(plain(typeof dir === 'string' ? dir : JSON.stringify(dir))));
 }
 
 /** The branch of a member, for its whole life in the run. */
@@ -118,10 +118,10 @@ const repoRoots = new WeakMap<TeamPorts, Map<string, string>>();
 
 /** `contextRoot(cwd)`, asked of git once per command: a team of twenty members does not ask twenty times. */
 export function repoRootOf(cwd: string, ports: TeamPorts): string {
-  let roots = repoRoots.get(ports);
-  if (!roots) repoRoots.set(ports, (roots = new Map()));
-  let root = roots.get(cwd);
-  if (root === undefined) roots.set(cwd, (root = contextRoot(cwd)));
+  const roots = repoRoots.get(ports) ?? new Map<string, string>();
+  repoRoots.set(ports, roots);
+  const root = roots.get(cwd) ?? contextRoot(cwd);
+  roots.set(cwd, root);
   return root;
 }
 
@@ -167,17 +167,17 @@ export function whyUnavailable(why: Unavailable): string {
   return why.mount === null ? 'the mount point in the run record is not a path' : `nothing is mounted at ${plain(why.mount)}`;
 }
 
+function unavailableText(why: Unavailable, folder: string, texts: MenuTexts['place']): string {
+  if (!('mount' in why)) return texts.unreadable(plain(folder), why.code);
+  // Both come from the record, which a member can write.
+  return why.mount === null ? texts.badMount(plain(folder)) : texts.unmounted(plain(folder), plain(why.mount));
+}
+
 /** Refuses when `folder` is not available, in the run's language. `who`: the member whose worktree it is. */
 export function requireFolder(run: TeamRun, folder: string, ports: TeamPorts, who?: string): void {
   const place = placeState(run, folder, ports);
   if (place.state !== 'unavailable') return;
-  const texts = textsFor(run.options.lang).place;
-  // Both come from the record, which a member can write.
-  const why = !('mount' in place)
-    ? texts.unreadable(plain(folder), place.code)
-    : place.mount === null
-      ? texts.badMount(plain(folder))
-      : texts.unmounted(plain(folder), plain(place.mount));
+  const why = unavailableText(place, folder, textsFor(run.options.lang).place);
   throw new WorktreeError(who === undefined ? why : `${who}: ${why}`);
 }
 
@@ -210,8 +210,8 @@ function namedRunFolder(run: string, cwd: string, repo: string, env: NodeJS.Proc
 const warned = new WeakMap<TeamPorts, Set<string>>();
 
 function warnOnce(ports: TeamPorts, lines: readonly string[]): void {
-  let said = warned.get(ports);
-  if (!said) warned.set(ports, (said = new Set()));
+  const said = warned.get(ports) ?? new Set<string>();
+  warned.set(ports, said);
   for (const line of lines) {
     if (said.has(line)) continue;
     said.add(line);
@@ -317,6 +317,17 @@ export function hasLeftovers(run: string, repo: string, ports: TeamPorts, cwd: s
 
 const lockReasonFor = (run: TeamRun): string => `rein team ${run.run}`;
 
+/** Why the folder git lists for the member is not to be used: what it holds is asked about before any git runs in it. */
+function openedFolderDenied(spec: WorktreeSpec, git: Git, path: string, texts: MenuTexts['place']): string | undefined {
+  // Before any git there. Without its `.git` file a worktree inside a repository would take git to that repository.
+  const refused = gitRefusal(git, spec);
+  // With no `.git` at all the folder is not a worktree any more: the message for that says so.
+  if (refused?.kind === 'files') return existsSync(join(spec.path, '.git')) ? texts.changed(plain(spec.path)) : texts.notWorktree(plain(spec.path));
+  if (refused) return texts.ownSettings(plain(spec.path), plain(refused.file), refused.keys.map(plain).join(', '));
+  const top = inWorktree(git, spec, ['rev-parse', '--show-toplevel']);
+  return top.ok && realFolder(top.out.trim()) === path ? undefined : texts.notWorktree(plain(spec.path));
+}
+
 /** Why what git says does not make `spec` this member's worktree (section 9.5, check 4), or undefined when it does. */
 function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): string | undefined {
   const texts = textsFor(lang).place;
@@ -336,14 +347,7 @@ function deniedByGit(run: TeamRun, spec: WorktreeSpec, git: Git, lang: string): 
   // A folder that is gone and that git no longer lists leaves only the branch to clean.
   if (!own) return there ? texts.notWorktree(plain(spec.path)) : undefined;
   if (own.branch !== ref && (own.lock ?? lockOnDisk(git, spec.repo, path)) !== lockReasonFor(run)) return texts.notWorktree(plain(spec.path));
-  if (!there) return undefined;
-  // Before any git there. Without its `.git` file a worktree inside a repository would take git to that repository.
-  const refused = gitRefusal(git, spec);
-  // With no `.git` at all the folder is not a worktree any more: the message for that says so.
-  if (refused?.kind === 'files') return existsSync(join(spec.path, '.git')) ? texts.changed(plain(spec.path)) : texts.notWorktree(plain(spec.path));
-  if (refused) return texts.ownSettings(plain(spec.path), plain(refused.file), refused.keys.map(plain).join(', '));
-  const top = inWorktree(git, spec, ['rev-parse', '--show-toplevel']);
-  return top.ok && realFolder(top.out.trim()) === path ? undefined : texts.notWorktree(plain(spec.path));
+  return there ? openedFolderDenied(spec, git, path, texts) : undefined;
 }
 
 /**

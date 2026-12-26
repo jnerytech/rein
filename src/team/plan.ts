@@ -229,6 +229,196 @@ function prepareLeadFolders(step: LeadFolders, ports: TeamPorts): void {
   }
 }
 
+type StepOf<Kind extends Step['kind']> = Extract<Step, { kind: Kind }>;
+
+/** What a run of a plan has done so far, for its later steps and for taking it back. */
+interface Progress {
+  result: PlanResult;
+  startedIds: { host: SessionHost; id: string }[];
+  /** The run the plan claimed. */
+  claimed?: string;
+  /** Members a stop left running, whose start is skipped too. */
+  skip: Set<string>;
+  /** The worktrees this plan made on new branches, as the run recorded them. */
+  made: { run: TeamRun; member: RunMember }[];
+  /** Whether the record of a lead that never ran was removed, once that was tried. */
+  forgotten?: boolean;
+}
+
+function undo({ claimed, startedIds, made }: Progress, ports: TeamPorts): void {
+  if (claimed !== undefined) for (const { host, id } of startedIds) host.stop(id);
+  // After the sessions are gone, and by the clean check of any removal: one that holds work stays.
+  for (const { run, member } of made) undoWorktree(run, member, ports);
+  if (claimed !== undefined) ports.runs.remove(claimed);
+}
+
+/** For a lead that never ran; true when the record went. A team with members stays: their sessions are up. */
+function removeUnstarted(claimed: string | undefined, ports: TeamPorts): boolean {
+  if (claimed === undefined) return false;
+  try {
+    return ports.runs.remove(claimed, { keepIf: (run) => run.members.length > 0 });
+  } catch {
+    return false; // The failure of the start is the one to report.
+  }
+}
+
+/** Removes that record once, however many ways the lead's failure is told. */
+function forgetUnstarted(progress: Progress, ports: TeamPorts): boolean {
+  progress.forgotten ??= removeUnstarted(progress.claimed, ports);
+  return progress.forgotten;
+}
+
+function claim(step: StepOf<'claim'>, progress: Progress, ports: TeamPorts): void {
+  takeBoard(step.run, ports, () => {
+    if (!ports.runs.claim(step.run)) throw new ClaimTakenError(step.run.run);
+  });
+  progress.claimed = step.run.run;
+}
+
+function updateRun(step: StepOf<'update-run'>, { result }: Progress, ports: TeamPorts): void {
+  const record = () => {
+    result.run = ports.runs.update(step.run, step.change).run;
+  };
+  if (step.takes) takeBoard(step.takes, ports, record);
+  else record();
+}
+
+function createWorktree(step: StepOf<'create-worktree'>, progress: Progress, ports: TeamPorts): void {
+  if (progress.skip.has(step.member.name) || isRemoved(step.member, progress.result.run)) return;
+  try {
+    const { run: latest, result: created } = ports.runs.update(step.run.run, (current) => {
+      const member = current.members.find((m) => m.name === step.member.name);
+      return member && !member.removedAt && ensureWorktree(current, member, step.mode, ports) === 'created' ? member : undefined;
+    });
+    if (created && step.mode === 'new') progress.made.push({ run: latest, member: created });
+  } catch (err) {
+    undo(progress, ports);
+    throw err;
+  }
+}
+
+function stopSession(step: StepOf<'stop-session'>, { result, skip }: Progress, ports: TeamPorts): void {
+  if (isRemoved(step.member, result.run)) return;
+  const host = memberHost(step.member, ports);
+  if (step.onlyIfExited && host.probe(step.hostId) === 'running') {
+    skip.add(step.member.name);
+    result.running.push(step.member.name);
+    return;
+  }
+  host.stop(step.hostId);
+}
+
+function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, progress: Progress, ports: TeamPorts): void {
+  const { result, skip, startedIds } = progress;
+  if (skip.has(step.member.name) || isRemoved(step.member, result.run)) return;
+  let host: SessionHost;
+  let outcome: 'started' | 'exists';
+  try {
+    host = memberHost(step.member, ports);
+    // The member's worktree exists by now: its branch's files are what its session would read.
+    checkConnection(ports, step.spec.cwd, step.lang, step.network);
+    outcome = host.start(step.hostId, step.spec);
+    if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
+  } catch (err) {
+    if (goesOnWithout && err instanceof FolderError) {
+      result.unentered.push({ name: step.member.name, why: err.message });
+      return;
+    }
+    undo(progress, ports);
+    throw err;
+  }
+  if (outcome === 'started') {
+    startedIds.push({ host, id: step.hostId });
+    result.started.push(step.member.name);
+  } else {
+    result.existed.push(step.member.name);
+  }
+}
+
+/** Runs the lead in this terminal. */
+function execLead(step: StepOf<'exec-lead'>, progress: Progress, ports: TeamPorts): void {
+  try {
+    prepareLeadFolders(step, ports);
+    ports.sessions.record(step.run, step.session);
+    // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
+    const stillRunning = (): void => closingNotice(step.run, step.lang, ports);
+    const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
+    const notStarted = (): void => {
+      if (!forgetUnstarted(progress, ports)) stillRunning();
+    };
+    ports.exec(step.bin, step.args, {
+      // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
+      env: { ...step.env, ...(translated ? {} : profileEnv(step.profile, ports.env)) },
+      ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang, ports.env, notStarted) : {}),
+      tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
+      onExit: stillRunning,
+      onNotStarted: () => {
+        forgetUnstarted(progress, ports);
+      },
+    });
+  } catch (err) {
+    forgetUnstarted(progress, ports);
+    throw err;
+  }
+}
+
+/** Starts the lead in tmux, or finds it there already, and opens it in this terminal. */
+function openInTmux(step: StepOf<'open-lead'>, progress: Progress, ports: TeamPorts): void {
+  try {
+    prepareLeadFolders(step, ports);
+    // What is left of a lead that ended goes, and with it what said how: that is not of the one that starts now.
+    stopExitedLead(step.run, ports.host);
+    if (ports.host.probe(step.hostId) === 'absent') removeLeadEnd(step.run, ports.env);
+    // The session's name is the lock: of two resumes at once, the second one opens what the first started.
+    if (ports.host.start(step.hostId, step.spec) === 'exists') {
+      if (progress.claimed !== undefined) throw existsError(ports.host, step.hostId, `team ${step.run} was not started`);
+      // A member can make a session of this name: attached to only when it runs the lead of this run.
+      if (!isLeadThere(step.run, ports.host)) throw new UsageError(textsFor(step.lang).leadTmux.notOurs(step.hostId));
+    }
+  } catch (err) {
+    undo(progress, ports);
+    throw err;
+  }
+  const code = openLead(step, ports);
+  if (code !== 0) process.exitCode = code;
+}
+
+function runStep(step: Step, plan: Plan, progress: Progress, ports: TeamPorts): void {
+  switch (step.kind) {
+    case 'claim':
+      claim(step, progress, ports);
+      break;
+    case 'update-run':
+      updateRun(step, progress, ports);
+      break;
+    case 'create-worktree':
+      createWorktree(step, progress, ports);
+      break;
+    case 'stop-session':
+      stopSession(step, progress, ports);
+      break;
+    case 'start-session':
+      startSession(step, plan.goesOnWithout === true, progress, ports);
+      break;
+    case 'say':
+      for (const line of step.lines) ports.out.info(line);
+      break;
+    case 'exec-lead':
+      execLead(step, progress, ports);
+      break;
+    case 'open-lead':
+      openInTmux(step, progress, ports);
+      break;
+  }
+}
+
+/** Whether the plan ends before `step`: its run was stopped. */
+function stoppedBefore(step: Step, plan: Plan, ports: TeamPorts): boolean {
+  if (step.kind !== 'create-worktree' && step.kind !== 'start-session') return false;
+  // Read before each start: a `rein team stop` that came after the plan was made has stopped the sessions up to now only.
+  return plan.endedByStop !== undefined && Boolean(ports.runs.read(plan.endedByStop).stoppedAt);
+}
+
 /**
  * Runs the steps in order. When a plan with a `claim` fails at a session (already there, or the host
  * throws), it stops the sessions it started and removes the record it claimed, then rethrows. When the
@@ -236,228 +426,121 @@ function prepareLeadFolders(step: LeadFolders, ports: TeamPorts): void {
  */
 export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   const result: PlanResult = { started: [], existed: [], running: [], unentered: [] };
-  const startedIds: { host: SessionHost; id: string }[] = [];
-  let claimed: string | undefined;
-  const skip = new Set<string>();
+  const progress: Progress = { result, startedIds: [], skip: new Set(), made: [] };
   // Before anything starts: the lead's terminal may be asked, and a start that is stopped leaves nothing behind.
   for (const step of plan.steps) if (step.kind === 'exec-lead' || step.kind === 'open-lead') checkConnection(ports, step.cwd, step.lang, step.network);
-  /** The worktrees this plan made on new branches, as the run recorded them. */
-  const made: { run: TeamRun; member: RunMember }[] = [];
-  const undo = () => {
-    if (claimed !== undefined) for (const { host, id } of startedIds) host.stop(id);
-    // After the sessions are gone, and by the clean check of any removal: one that holds work stays.
-    for (const { run, member } of made) undoWorktree(run, member, ports);
-    if (claimed !== undefined) ports.runs.remove(claimed);
-  };
-  let forgotten: boolean | undefined;
-  /** For a lead that never ran; true when the record went. A team with members stays: their sessions are up. */
-  const forgetUnstarted = (): boolean =>
-    (forgotten ??= (() => {
-      if (claimed === undefined) return false;
-      try {
-        return ports.runs.remove(claimed, { keepIf: (run) => run.members.length > 0 });
-      } catch {
-        return false; // The failure of the start is the one to report.
-      }
-    })());
-
   for (const step of plan.steps) {
-    // Read before each start: a `rein team stop` that came after the plan was made has stopped the sessions up to now only.
-    if (plan.endedByStop !== undefined && (step.kind === 'create-worktree' || step.kind === 'start-session') && ports.runs.read(plan.endedByStop).stoppedAt) {
+    if (stoppedBefore(step, plan, ports)) {
       result.stopped = true;
       break;
     }
-    switch (step.kind) {
-      case 'claim':
-        takeBoard(step.run, ports, () => {
-          if (!ports.runs.claim(step.run)) throw new ClaimTakenError(step.run.run);
-        });
-        claimed = step.run.run;
-        break;
-      case 'update-run':
-        const record = () => {
-          result.run = ports.runs.update(step.run, step.change).run;
-        };
-        if (step.takes) takeBoard(step.takes, ports, record);
-        else record();
-        break;
-      case 'create-worktree': {
-        if (skip.has(step.member.name) || isRemoved(step.member, result.run)) break;
-        try {
-          const { run: latest, result: created } = ports.runs.update(step.run.run, (current) => {
-            const member = current.members.find((m) => m.name === step.member.name);
-            return member && !member.removedAt && ensureWorktree(current, member, step.mode, ports) === 'created' ? member : undefined;
-          });
-          if (created && step.mode === 'new') made.push({ run: latest, member: created });
-        } catch (err) {
-          undo();
-          throw err;
-        }
-        break;
-      }
-      case 'stop-session': {
-        if (isRemoved(step.member, result.run)) break;
-        const host = memberHost(step.member, ports);
-        if (step.onlyIfExited && host.probe(step.hostId) === 'running') {
-          skip.add(step.member.name);
-          result.running.push(step.member.name);
-          break;
-        }
-        host.stop(step.hostId);
-        break;
-      }
-      case 'start-session': {
-        if (skip.has(step.member.name) || isRemoved(step.member, result.run)) break;
-        let host: SessionHost;
-        let outcome: 'started' | 'exists';
-        try {
-          host = memberHost(step.member, ports);
-          // The member's worktree exists by now: its branch's files are what its session would read.
-          checkConnection(ports, step.spec.cwd, step.lang, step.network);
-          outcome = host.start(step.hostId, step.spec);
-          if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
-        } catch (err) {
-          if (plan.goesOnWithout && err instanceof FolderError) {
-            result.unentered.push({ name: step.member.name, why: err.message });
-            break;
-          }
-          undo();
-          throw err;
-        }
-        if (outcome === 'started') {
-          startedIds.push({ host, id: step.hostId });
-          result.started.push(step.member.name);
-        } else {
-          result.existed.push(step.member.name);
-        }
-        break;
-      }
-      case 'say':
-        for (const line of step.lines) ports.out.info(line);
-        break;
-      case 'exec-lead': {
-        try {
-          prepareLeadFolders(step, ports);
-          ports.sessions.record(step.run, step.session);
-          // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
-          const teamStillRunning = (): void => closingNotice(step.run, step.lang, ports);
-          const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
-          ports.exec(step.bin, step.args, {
-            // Nothing of the lead's key travels in the step: it is read from the file here, for `claude` alone.
-            env: { ...step.env, ...(translated ? {} : profileEnv(step.profile, ports.env)) },
-            ...(translated ? translatorBefore(step.profile, step.rebuild!, ports.env, step.lang, ports.env, () => void (forgetUnstarted() || teamStillRunning())) : {}),
-            tick: bothTicks(quotaWatcher(step.run, 'lead', ports), modelCallsWatcher(step.run, 'lead', ports)),
-            onExit: teamStillRunning,
-            onNotStarted: () => void forgetUnstarted(),
-          });
-        } catch (err) {
-          forgetUnstarted();
-          throw err;
-        }
-        break;
-      }
-      case 'open-lead': {
-        try {
-          prepareLeadFolders(step, ports);
-          // What is left of a lead that ended goes, and with it what said how: that is not of the one that starts now.
-          stopExitedLead(step.run, ports.host);
-          if (ports.host.probe(step.hostId) === 'absent') removeLeadEnd(step.run, ports.env);
-          // The session's name is the lock: of two resumes at once, the second one opens what the first started.
-          if (ports.host.start(step.hostId, step.spec) === 'exists') {
-            if (claimed !== undefined) throw existsError(ports.host, step.hostId, `team ${step.run} was not started`);
-            // A member can make a session of this name: attached to only when it runs the lead of this run.
-            if (!isLeadThere(step.run, ports.host)) throw new UsageError(textsFor(step.lang).leadTmux.notOurs(step.hostId));
-          }
-        } catch (err) {
-          undo();
-          throw err;
-        }
-        const code = openLead(step, ports);
-        if (code !== 0) process.exitCode = code;
-        break;
-      }
-    }
+    runStep(step, plan, progress, ports);
   }
   return result;
 }
 
+/** How the lines of a plan are shown: each command as the person's terminal takes it. */
+interface Show {
+  command: (bin: string, args: string[], promptLabel?: string, settingsLabel?: string) => string;
+  shell: ReturnType<typeof terminalShell>;
+  ports: TeamPorts;
+}
+
+function worktreeLines(step: StepOf<'create-worktree'>, { command, ports }: Show): string[] {
+  const spec = worktreeSpec(step.run, step.member, ports);
+  if (!spec) return [];
+  const git = (args: string[]) => command('git', ['-C', spec.repo, ...args]);
+  const existing = step.mode === 'again';
+  const from = existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`;
+  return [
+    `# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${from}`,
+    git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]),
+    git(['worktree', 'lock', '--reason', `rein team ${step.run.run}`, spec.path]),
+  ];
+}
+
+function stopLines(step: StepOf<'stop-session'>, { command, ports }: Show): string[] {
+  const host = memberHost(step.member, ports);
+  const what = step.note ?? `${step.member.name}: stop ${host.kind} session ${step.hostId}`;
+  const only = step.onlyIfExited ? ' (only if it has exited)' : '';
+  return [`# ${what}${only}`, ...host.describeStop(step.hostId).map(([bin, ...args]) => command(bin!, args))];
+}
+
+/** How the host would start a session, and the `claude` it would run. */
+function hostStartLines(host: SessionHost, hostId: string, spec: HostSpec, shows: (() => Shown) | undefined, { command, shell }: Show): string[] {
+  const lines = host.describeStart(hostId, spec).map(({ argv: [bin, ...args], cwd }) => {
+    const line = command(bin!, args);
+    // What follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
+    return cwd === undefined ? line : inFolder(cwd, line, shell);
+  });
+  const shown = shows?.();
+  if (shown) lines.push(`#   which runs: ${command(shown.bin, shown.args, shown.label)}`);
+  return lines;
+}
+
+function startLines(step: StepOf<'start-session'>, show: Show): string[] {
+  const host = memberHost(step.member, show.ports);
+  const what = step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`;
+  const check = describeConnection(show.ports, step.spec.cwd, step.network);
+  return [`# ${what}`, ...(check ? [`# ${check}`] : []), ...hostStartLines(host, step.hostId, step.spec, step.shows, show)];
+}
+
+/** The folders, the board and the connection check of a lead's step, wherever it runs. */
+function leadFolderLines(step: LeadFolders & { cwd: string; network?: Record<string, string> }, { ports }: Show): string[] {
+  const lines = [...step.dirs, step.workDir, step.specsDir, step.boardDir].flatMap((dir) => (dir === undefined ? [] : [`# make ${dir}`]));
+  if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
+  const check = describeConnection(ports, step.cwd, step.network);
+  if (check) lines.push(`# ${check}`);
+  return lines;
+}
+
+function tmuxLeadLines(step: StepOf<'open-lead'>, show: Show): string[] {
+  const { host } = show.ports;
+  const title = step.note ?? `lead: ${host.kind} session ${step.hostId}`;
+  return [
+    ...leadFolderLines(step, show),
+    `# ${title}`,
+    ...hostStartLines(host, step.hostId, step.spec, step.shows, show),
+    '# then, in this terminal:',
+    host.attachHint(step.hostId),
+  ];
+}
+
+function terminalLeadLines(step: StepOf<'exec-lead'>, show: Show): string[] {
+  const lines = [...leadFolderLines(step, show), `# ${step.note ?? 'lead, in this terminal:'}`];
+  // The names of what the lead does not get, never a value.
+  const unset = Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key);
+  const removed = [...unset, ...(step.profile ? Object.keys(profileEnv(undefined, show.ports.env)) : [])];
+  if (removed.length) lines.push(`# without ${removed.join(', ')}`);
+  const env = Object.entries(step.env).flatMap(([key, value]): [string, string][] => (value === undefined ? [] : [[key, value]]));
+  lines.push(withEnv(env, show.command(step.bin, step.args, step.label, 'lead settings'), show.shell));
+  return lines;
+}
+
+function stepLines(step: Step, show: Show): string[] {
+  switch (step.kind) {
+    case 'claim':
+      return [`# record team run ${step.run.run} in the team registry`];
+    case 'update-run':
+      return [`# record: ${step.describe}`];
+    case 'create-worktree':
+      return worktreeLines(step, show);
+    case 'stop-session':
+      return stopLines(step, show);
+    case 'start-session':
+      return startLines(step, show);
+    case 'say':
+      return [];
+    case 'open-lead':
+      return tmuxLeadLines(step, show);
+    case 'exec-lead':
+      return terminalLeadLines(step, show);
+  }
+}
+
 /** What `runPlan` would do, as shell commands and `#` comments; it runs and writes nothing. */
 export function describePlan(plan: Plan, ports: TeamPorts): string[] {
-  const lines: string[] = [];
   const shell = terminalShell(ports.env, ports.platform ?? process.platform);
-  const show = (bin: string, args: string[], promptLabel?: string, settingsLabel?: string) => formatCommand(bin, args, promptLabel, settingsLabel, shell);
-  const commands = (cmds: string[][]) => {
-    for (const [bin, ...args] of cmds) lines.push(show(bin!, args));
-  };
-  /** How the host would start a session, and the `claude` it would run. */
-  const hostStart = (host: SessionHost, hostId: string, spec: HostSpec, shows?: () => Shown) => {
-    for (const { argv: [bin, ...args], cwd } of host.describeStart(hostId, spec)) {
-      const line = show(bin!, args);
-      // What follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
-      lines.push(cwd === undefined ? line : inFolder(cwd, line, shell));
-    }
-    const shown = shows?.();
-    if (shown) lines.push(`#   which runs: ${show(shown.bin, shown.args, shown.label)}`);
-  };
-  const leadFoldersShown = (step: LeadFolders & { cwd: string; network?: Record<string, string> }) => {
-    for (const dir of [...step.dirs, step.workDir, step.specsDir, step.boardDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
-    if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
-    const lead = describeConnection(ports, step.cwd, step.network);
-    if (lead) lines.push(`# ${lead}`);
-  };
-  for (const step of plan.steps) {
-    switch (step.kind) {
-      case 'claim':
-        lines.push(`# record team run ${step.run.run} in the team registry`);
-        break;
-      case 'update-run':
-        lines.push(`# record: ${step.describe}`);
-        break;
-      case 'create-worktree': {
-        const spec = worktreeSpec(step.run, step.member, ports);
-        if (!spec) break;
-        const git = (args: string[]) => show('git', ['-C', spec.repo, ...args]);
-        const existing = step.mode === 'again';
-        lines.push(`# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`}`);
-        lines.push(git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]));
-        lines.push(git(['worktree', 'lock', '--reason', `rein team ${step.run.run}`, spec.path]));
-        break;
-      }
-      case 'stop-session': {
-        const host = memberHost(step.member, ports);
-        lines.push(`# ${step.note ?? `${step.member.name}: stop ${host.kind} session ${step.hostId}`}${step.onlyIfExited ? ' (only if it has exited)' : ''}`);
-        commands(host.describeStop(step.hostId));
-        break;
-      }
-      case 'start-session': {
-        const host = memberHost(step.member, ports);
-        lines.push(`# ${step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`}`);
-        const check = describeConnection(ports, step.spec.cwd, step.network);
-        if (check) lines.push(`# ${check}`);
-        hostStart(host, step.hostId, step.spec, step.shows);
-        break;
-      }
-      case 'say':
-        break;
-      case 'open-lead': {
-        leadFoldersShown(step);
-        const title = step.note ?? `lead: ${ports.host.kind} session ${step.hostId}`;
-        lines.push(`# ${title}`);
-        hostStart(ports.host, step.hostId, step.spec, step.shows);
-        lines.push('# then, in this terminal:', ports.host.attachHint(step.hostId));
-        break;
-      }
-      case 'exec-lead': {
-        leadFoldersShown(step);
-        lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
-        // The names of what the lead does not get, never a value.
-        const removed = [...Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key), ...(step.profile ? Object.keys(profileEnv(undefined, ports.env)) : [])];
-        if (removed.length) lines.push(`# without ${removed.join(', ')}`);
-        const env = Object.entries(step.env).flatMap(([key, value]): [string, string][] => (value === undefined ? [] : [[key, value]]));
-        lines.push(withEnv(env, show(step.bin, step.args, step.label, 'lead settings'), shell));
-        break;
-      }
-    }
-  }
-  return lines;
+  const command: Show['command'] = (bin, args, promptLabel, settingsLabel) => formatCommand(bin, args, promptLabel, settingsLabel, shell);
+  return plan.steps.flatMap((step) => stepLines(step, { command, shell, ports }));
 }
