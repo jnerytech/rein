@@ -404,6 +404,14 @@ describe('a stream that stops early is an error', () => {
     expect(errorOf(await ok(['[1]'])).type).toBe('api_error');
   });
 
+  it('takes a chunk whose `error` is null, as some gateways send on every one', async () => {
+    const plain = [chunk({ content: 'a' }), chunk({}, 'stop'), usage(3, 1)];
+    const nulled = plain.map((one) => JSON.stringify({ ...(JSON.parse(one) as object), error: null }));
+    const events = await ok(nulled);
+    expect(types(events)).toEqual(types(await ok(plain)));
+    expect(stopReason(events)).toBe('end_turn');
+  });
+
   it('is an api_error for an error object in the stream, with a text block open or none', async () => {
     const reported = JSON.stringify({ error: { message: 'SECRET model text and sk-fake-key', type: 'server_error' } });
     const open = await ok([chunk({ content: 'a' }), reported]);
