@@ -130,6 +130,18 @@ describe('the openers of a guided session', () => {
     expect(seen.guided).toEqual([true]);
   });
 
+  it('the menu, with a reading copy: the session may write it too', async () => {
+    const w = world();
+    seen.menu = async () => {
+      const { contextNewLaunch } = await import('../src/context-new.js');
+      const names = new Set((await builtins()).keys()).add('persona-creator');
+      const { options, targets, copies } = contextNewLaunch({ names: ['developer'] }, names, 'pt-BR', process.cwd(), process.env);
+      return { confirmed: true, options, contextNew: targets, contextCopies: copies };
+    };
+    await cli();
+    expect(opened(w.root).writes).toEqual(['.rein/personas/en/developer.md', expect.stringMatching(/\/copies\/pt-BR\/context\/developer\.md$/), '.rein/personas/en/maintainer.md']);
+  });
+
   it('the reading copy of a persona', async () => {
     const w = world();
     const { runPersonaCopy } = await import('../src/context-session.js');

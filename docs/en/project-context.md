@@ -146,7 +146,7 @@ The context you write is English text that goes into the prompts of later sessio
 
 The session may write only those paths, under the same guard as the context file. After the [review](#the-review-after-the-session), rein does the rest in this order: it checks the whole copy for characters you cannot see and deletes one that has any (a copy may keep the no-break spaces and the zero-width non-joiner between letters that French or Persian need; the English file may not), writes the first line itself (the model's own first line is replaced) with the hash of the English file as the review left it, and tells you the copy is a model's translation that proves nothing about what is sent. If you undo the English file in the review, its copy is deleted too.
 
-`rein context status` and `rein --list` mark a copy whose English file changed: `(pt-BR copy out of date)`. rein never rewrites it by itself. Built-in personas have the same, through [`rein persona copy`](personas.md#a-copy-to-read). The interactive menu does not offer a copy yet: use `rein context new`.
+`rein context status` and `rein --list` mark a copy whose English file changed: `(pt-BR copy out of date)`. rein never rewrites it by itself. Built-in personas have the same, through [`rein persona copy`](personas.md#a-copy-to-read). The interactive menu offers it the same way when it creates context in a session that is not in English (`rein --pt`).
 
 ## The project key
 

@@ -935,6 +935,21 @@ describe('project instructions from the menu', () => {
     expect(contextNew![0]!.layer).toBe('project');
   });
 
+  it('offers the reading copy in a session that is not in English, as rein context new does', async () => {
+    answers = ['context', 'developer', 'default', true];
+    const { options, contextCopies } = await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
+    expect(contextCopies).toEqual([expect.stringMatching(/[\\/]copies[\\/]pt-BR[\\/]context[\\/]developer\.md$/)]);
+    expect(options.passthrough[4]).toContain('Save a copy in Brazilian Portuguese to read?');
+    expect(options.passthrough[4]).toContain(`- ${contextCopies![0]} (the copy of `);
+  });
+
+  it('offers no reading copy in an English session', async () => {
+    answers = ['context', 'developer', 'default', true];
+    const { options, contextCopies } = await runInteractive(catalog, 'claude', cwd);
+    expect(contextCopies).toBeUndefined();
+    expect(options.passthrough[4]).not.toContain('Save a copy');
+  });
+
   it('runs the guided session in the mode chosen, auto included, and not in the one last chosen for common sessions', async () => {
     answers = ['context', 'developer', 'auto', true];
     const { options } = await runInteractive(catalog, 'claude', cwd);

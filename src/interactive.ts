@@ -34,6 +34,7 @@ import { planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage } fro
 import { contextTarget, openProject, personaContextLines } from './context-command.js';
 import { setWorktrees, worktreesChoice, worktreesLine } from './project-worktrees.js';
 import type { ContextTarget } from './context-command.js';
+import { copyPaths } from './prompt-copy.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
@@ -305,6 +306,8 @@ export interface InteractiveResult {
   profile?: ProfileFlags;
   /** The context file the guided session writes: the caller makes its folder ready before launching. */
   contextNew?: ContextTarget[];
+  /** Where the reading copies of `contextNew` go, in a session that is not in English (ADR 0016, section 3). */
+  contextCopies?: string[];
   /** The folder a guided new persona goes in; rein makes it ready before the session. */
   personaNew?: PersonaTarget;
 }
@@ -389,13 +392,15 @@ function resultOf(
   options: LaunchOptions,
   confirmed: boolean,
   profile: ProfileFlags | undefined,
-  guided: { target?: ContextTarget[]; persona?: PersonaTarget } | undefined,
+  guided: { target?: ContextTarget[]; copies?: () => string[]; persona?: PersonaTarget } | undefined,
 ): InteractiveResult {
+  const contextCopies = guided?.copies?.() ?? [];
   return {
     options,
     confirmed,
     ...(profile ? { profile } : {}),
     ...(guided?.target ? { contextNew: guided.target } : {}),
+    ...(contextCopies.length ? { contextCopies } : {}),
     ...(guided?.persona ? { personaNew: guided.persona } : {}),
   };
 }
@@ -433,7 +438,7 @@ export async function runInteractive(
   /** "New session" picked on the Continue step: it already answered the Session step. */
   let fresh = false;
   /** A guided session of the creator: its first message, and the file or folder it writes. */
-  let guided: { prompt: (mode: PermissionMode) => string; target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
+  let guided: { prompt: (mode: PermissionMode) => string; target?: ContextTarget[]; copies?: () => string[]; persona?: PersonaTarget } | undefined;
   const withContext = personaContextLines(cwd, new Set([...complementNames(), 'all']));
   let options!: LaunchOptions;
   let confirmed = false;
@@ -683,8 +688,10 @@ export async function runInteractive(
     );
     return answered(picked, (chosen) => {
       const target = contextTarget(cwd, chosen, undefined);
+      // Read when they are asked for: the last step may still change the session's language.
+      const copies = () => copyPaths('context', [chosen], lang, cwd);
       // The maintainer is offered in the default mode only, so the prompt is made once the mode is chosen.
-      startGuided({ prompt: (mode) => contextNewPrompt([chosen], [target], [], undefined, maintainerOffer(cwd, catalog, mode)), target: [target] });
+      startGuided({ prompt: (mode) => contextNewPrompt([chosen], [target], copies(), lang, maintainerOffer(cwd, catalog, mode)), target: [target], copies });
     });
   };
 
@@ -784,7 +791,7 @@ export async function runInteractive(
   }
 
   // The steps set it; the compiler cannot see through them.
-  const chosen = guided as { target?: ContextTarget[]; persona?: PersonaTarget } | undefined;
+  const chosen = guided as { target?: ContextTarget[]; copies?: () => string[]; persona?: PersonaTarget } | undefined;
   if (confirmed) {
     saveLastChoices(lastPath, {
       start,

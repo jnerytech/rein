@@ -316,7 +316,7 @@ async function main(): Promise<void> {
         await carryOutChoice(team, catalog, language.lang);
         return;
       }
-      const { confirmed, contextNew, personaNew } = result;
+      const { confirmed, contextNew, contextCopies, personaNew } = result;
       if (!confirmed) return;
       if (contextNew) refuseContextWrite('context new', process.env, true);
       if (personaNew) refuseContextWrite('persona new', process.env, true);
@@ -326,9 +326,8 @@ async function main(): Promise<void> {
       const profile = await soloProfile(parsed.profile ?? result.profile, result.options.passthrough, language.texts);
       const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
-      const target = { context: contextNew, persona: personaNew };
+      const target = { context: contextNew, copies: contextCopies, persona: personaNew };
       if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, account: { profile: options.profile?.name }, guided: Boolean(contextNew ?? personaNew) });
-      // No reading copies from the menu: offering them is the user's decision.
       const guard = creatorGuard(target, catalog, bin, language.texts, options.permission);
       const unguarded = guard ? undefined : soloSession(options.persona, options.lang);
       await openGuided({ bin, catalog, options, guard, unguarded, refreshPrompt: false, userFlags: options.passthrough }, (args, hooks) =>
