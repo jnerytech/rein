@@ -201,7 +201,7 @@ const mergeTreeSupport = new WeakMap<Git, boolean>();
 function hasMergeTree(git: Git, repo: string): boolean {
   const known = mergeTreeSupport.get(git);
   if (known !== undefined) return known;
-  const match = /(\d+)\.(\d+)/.exec(read(git, repo, '--version') ?? '');
+  const match = /(?<!\d)(\d+)\.(\d+)/.exec(read(git, repo, '--version') ?? '');
   if (!match) return false; // Not cached: git may answer next time.
   const [major, minor] = [Number(match[1]), Number(match[2])];
   const has = major > 2 || (major === 2 && minor >= 38);
