@@ -47,7 +47,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
   single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
     'ask-sync', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
-    'gateway-call', 'launch', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
+    'gateway-call', 'launch', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],

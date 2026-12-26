@@ -12,7 +12,7 @@ import { detachFlag, NO_BACKGROUND_ENV } from './command.js';
 import { envKeyCommand, hostOf, PROVIDER_SWITCHES, readSettingsFile, readUserSettings, resolveConnection, settingsEnv, switchedOn, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
 import { accountLabel, nameAndHost, type AccountKind } from './shared/run-record.js';
 import { projectFiles } from './project-connection.js';
-import { chooseProfile, describeNote, FAMILIES, parseKeyName, readEnvProfiles, type EnvProfiles, type Family, type Note, type Origin, type Profile, type ProfileSource } from './env-profile.js';
+import { choiceFile, chooseProfile, describeNote, FAMILIES, parseKeyName, readEnvProfiles, type EnvProfiles, type Family, type Note, type Origin, type Profile, type ProfileSource } from './env-profile.js';
 import { readProfileKey } from './hooks/env-key.js';
 import { startTranslator, TranslatorRefused } from './translator/index.js';
 import type { TranslatorOptions } from './translator/types.js';
@@ -136,6 +136,8 @@ export interface ProfileRequest {
   printCmd?: boolean;
   /** The project's saved profile (`rein profile use`), item 4 of ADR 0018. */
   saved?: string;
+  /** `saved` was chosen for a team, not for the project (`rein profile use`). */
+  savedForTeam?: boolean;
   /** The user's profile file, when the caller was given its path (a team member's process: it is on its command line); else `userProfileFile(env)`. */
   userFile?: string;
   /** A team's session (item 8): the whole team has one Claude Code folder, so a profile with `REIN_CONFIG_DIR` is refused. */
@@ -174,6 +176,15 @@ function checkConfigDir(dir: string): void {
   if (insideRepository(dir)) throw bad('in-repository');
 }
 
+/** A chosen profile that no file has: where the choice is, and what the user can do about it. */
+function unknownProfile({ flags, saved, savedForTeam }: ProfileRequest, read: EnvProfiles, { unknown, known }: { unknown: string; known: string[] }): LocalizedError {
+  return new LocalizedError(`No profile named ${unknown}.`, ({ profileSession: t }) => {
+    if (flags.name) return t.unknown(unknown, known);
+    if (saved) return (savedForTeam ? t.unknownForTeam : t.unknownSaved)(unknown, known);
+    return t.unknownInFile(unknown, choiceFile(read), known);
+  });
+}
+
 /**
  * The profile a solo or guided session uses, or `undefined` when it runs as today (`--no-env`, or no profile in any file). It
  * stops, with the reason, when the chosen profile has a problem, a profile file has a broken line, the folder has a gateway of its
@@ -191,7 +202,7 @@ export function startProfileSession(request: ProfileRequest): ProfileSession | u
   sayNotes(read, texts, say);
 
   const chosen = chooseProfile(read, { flag: flags.name, saved: request.saved });
-  if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknown(chosen.unknown, chosen.known));
+  if ('unknown' in chosen) throw unknownProfile(request, read, chosen);
   if (chosen.name === undefined) return undefined;
   return sessionOf(request, read, chosen.name, chosen.source);
 }
@@ -205,7 +216,7 @@ export function namedProfileSession(request: ProfileRequest, name: string): Prof
   const read = readEnvProfiles({ root: checkoutRoot(cwd), userFile: request.userFile ?? userProfileFile(env) });
   sayNotes(read, texts, say);
   const chosen = chooseProfile(read, { flag: name });
-  if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknown(chosen.unknown, chosen.known));
+  if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknownNamed(chosen.unknown, chosen.known));
   const named = sessionOf(request, read, name, 'source' in chosen ? chosen.source : 'flag');
   return named;
 }
