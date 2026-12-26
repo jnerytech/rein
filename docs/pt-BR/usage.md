@@ -365,6 +365,18 @@ O rein não acrescenta um nome quando você passa `--name`, `-c`/`--continue`, `
 | `REIN_REMOTE_CONTROL` | `off` para iniciar as sessões sem Remote Control (ligado por padrão; os membros de equipe nunca o têm) |
 | `REIN_AUTOCOMPACT` | Janela de auto-compactação de toda sessão (padrão `400000`; `off` para deixar com o Claude Code); as [janelas próprias](teams.md#janela-de-compactação-por-sessão) de uma equipe valem mais que ela |
 | `REIN_HUB` | `off` para iniciar a líder de uma equipe ou uma sessão avulsa sem o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) (ligado por padrão) |
+| `REIN_UPDATE_NOTICE` | `off` para nunca perguntar ao npm por um [rein mais novo](#versões-novas), nem avisar que há um (ligado por padrão) |
+
+### Versões novas
+
+Quando sai um rein mais novo, o menu e uma sessão avulsa avisam uma vez por dia, com o comando que atualiza. O rein
+nunca se atualiza sozinho.
+
+No máximo uma vez por dia, quando você abre o menu ou uma sessão avulsa, o rein pergunta ao registro do npm qual é a
+versão mais nova. O registro vê o mesmo que vê quando você instala um pacote: o seu endereço de internet e o nome do
+pacote. O rein não envia nada sobre você, seus projetos ou suas sessões, nem a versão que você tem. As equipes nunca
+perguntam. `REIN_UPDATE_NOTICE=off` desliga. O início não espera a resposta, então uma versão nova aparece num início
+seguinte. O rein não usa proxy para isso e, sem rede, não diz nada.
 
 ### Programas que o rein inicia
 

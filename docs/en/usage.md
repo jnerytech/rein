@@ -363,6 +363,18 @@ rein does not add a name when you pass `--name`, `-c`/`--continue`, `-r`/`--resu
 | `REIN_REMOTE_CONTROL` | `off` to start sessions without Remote Control (on by default; team members never have it) |
 | `REIN_AUTOCOMPACT` | Auto-compact window for every session (default `400000`; `off` to leave it to Claude Code); a team's [own windows](teams.md#compaction-window-per-session) win over it |
 | `REIN_HUB` | `off` to start a team's lead or a single session without the [rein hub](hub.md#watching-the-team-the-rein-hub) (on by default) |
+| `REIN_UPDATE_NOTICE` | `off` to never ask npm for a [newer rein](#new-versions), nor say there is one (on by default) |
+
+### New versions
+
+When a newer rein is out, the menu and a single session say so once a day, with the command that updates it. rein never
+updates itself.
+
+Once a day at most, when you open the menu or a single session, rein asks the npm registry which version is the latest.
+The registry sees what it sees when you install a package: your internet address and the name of the package. rein sends
+nothing about you, your projects or your sessions, not even the version you have. Teams never ask.
+`REIN_UPDATE_NOTICE=off` turns it off. The start does not wait for the answer, so a new version shows at a later start.
+rein does not use a proxy for this, and without network it says nothing.
 
 ### Programs rein starts
 

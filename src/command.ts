@@ -31,7 +31,7 @@ export function resumesConversation(options: LaunchOptions): boolean {
  */
 export const DEFAULT_AUTOCOMPACT = '400000';
 
-/** Values that turn one of rein's defaults off (`REIN_AUTOCOMPACT`, `REIN_REMOTE_CONTROL`, `REIN_HUB`). */
+/** Values that turn one of rein's defaults off (`REIN_AUTOCOMPACT`, `REIN_REMOTE_CONTROL`, `REIN_HUB`, `REIN_UPDATE_NOTICE`). */
 const OFF_VALUES = new Set(['off', 'none', '0', 'false']);
 
 /** The window rein sets, from `REIN_AUTOCOMPACT` or the default; `undefined` to set none. */
@@ -94,6 +94,12 @@ export function hubEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
  */
 export function remoteControlEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const value = env.REIN_REMOTE_CONTROL?.trim().toLowerCase();
+  return !value || !OFF_VALUES.has(value);
+}
+
+/** Whether rein says that a newer version is out (`update-notice.ts`). On by default; `REIN_UPDATE_NOTICE=off` turns it off, the question to npm too. */
+export function updateNoticeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env.REIN_UPDATE_NOTICE?.trim().toLowerCase();
   return !value || !OFF_VALUES.has(value);
 }
 
