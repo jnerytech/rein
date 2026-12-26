@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
@@ -226,6 +226,43 @@ describe('keeping and undoing', () => {
     await reviewSession(snapshot, io, texts);
     expect(readFileSync(t.path, 'utf8')).toBe('keep me\n');
     expect(said).toContain(texts.removed);
+  });
+
+  // Root writes anywhere, and Windows keeps no such mode.
+  it.skipIf(!POSIX_MODES || process.getuid?.() === 0)('keeps the original of a file it could not put back, says where, and lets the review be finished', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'the only original\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'of the session\n');
+    // The session changed the copy too: what rein has in memory counts.
+    const copy = join(contextPrevDir(repo, env), '0-repo-developer.md');
+    writeFileSync(copy, 'tampered\n');
+    chmodSync(join(t.path, '..'), 0o500);
+    const { io, said } = fakeIo([false]);
+    await reviewSession(snapshot, io, texts);
+    chmodSync(join(t.path, '..'), 0o700);
+    expect(readFileSync(t.path, 'utf8')).toBe('of the session\n');
+    expect(readFileSync(copy, 'utf8')).toBe('the only original\n');
+    expect(said.slice(-2)).toEqual([texts.originalKept(t.path, copy), texts.stillOpen]);
+    expect(hasPendingReview(repo, env)).toBe(true);
+    await reviewPending(repo, personas, fakeIo([false]).io, texts, env);
+    expect(readFileSync(t.path, 'utf8')).toBe('the only original\n');
+    expect(hasPendingReview(repo, env)).toBe(false);
+  });
+
+  it.skipIf(!POSIX_MODES || process.getuid?.() === 0)('keeps it too when a review that was left open cannot put it back', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'the only original\n');
+    takeSnapshot(repo, [t], env);
+    writeFileSync(t.path, 'of the session\n');
+    chmodSync(join(t.path, '..'), 0o500);
+    const { io, said } = fakeIo([false]);
+    await reviewPending(repo, personas, io, texts, env);
+    chmodSync(join(t.path, '..'), 0o700);
+    expect(said).toContain(texts.stillOpen);
+    expect(readFileSync(join(contextPrevDir(repo, env), '0-repo-developer.md'), 'utf8')).toBe('the only original\n');
   });
 
   it('leaves a file the session did not change alone, and asks nothing', async () => {

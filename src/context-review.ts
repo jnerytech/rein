@@ -133,6 +133,8 @@ export interface ContextSnapshot {
   env: NodeJS.ProcessEnv;
   /** The lines of `git status --porcelain` before the session; undefined outside a git repository. */
   git: string[] | undefined;
+  /** What rein wrote in `context-prev/`: a session may have changed it there. */
+  pending: Pending;
   /** Files, and folders of files, the session was asked to write besides its targets (a persona): shown as expected, not as outside the list. */
   expected: { files: string[]; dirs: string[] };
 }
@@ -214,9 +216,48 @@ export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env
   }
   const git = gitStatus(cwd);
   if (git) manifest.git = git;
-  writeFileAtomic(join(dir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`, 0o600);
-  return { targets: snaps, tree, dirs, truncated, cwd, env, git, expected: expected ?? { files: [], dirs: [] } };
+  writeFileAtomic(join(dir, MANIFEST), manifestText(manifest), 0o600);
+  return { targets: snaps, tree, dirs, truncated, cwd, env, git, pending: manifest, expected: expected ?? { files: [], dirs: [] } };
 }
+
+/** The name of the copy of `path` in `context-prev/`; undefined for a file with none. */
+const copyOf = (pending: Pending, path: string): string | undefined => [...pending.targets, ...pending.files].find((file) => file.path === path)?.copy;
+
+/**
+ * Ends a review. With a file rein could not put back, its copy is the only place left with the original: the copies stay, the user is
+ * told where each original is, and the review stays open for `rein context review`. `memory` has what the files were, when this
+ * process took the copies: one the session changed on the disk is written again.
+ */
+function endReview(stuck: readonly Item[], pending: Pending, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv, memory: boolean): void {
+  const lost = stuck.filter((item) => item.before?.kind === 'file');
+  if (!lost.length) return clearPending(cwd, env);
+  const dir = contextPrevDir(cwd, env);
+  let whole = true;
+  if (memory) {
+    try {
+      ensurePrevDir(cwd, env);
+      for (const item of lost) keepAs(join(dir, copyOf(pending, item.path)!), (item.before as { text: string }).text);
+      keepAs(join(dir, MANIFEST), manifestText(pending));
+    } catch {
+      whole = false;
+    }
+  }
+  for (const item of lost) {
+    const copy = join(dir, copyOf(pending, item.path)!);
+    const there = entryAt(copy);
+    const good = there?.kind === 'file' && there.text === (item.before as { text: string }).text;
+    io.out(good ? texts.originalKept(escaped(item.path), escaped(copy)) : texts.originalLost(escaped(item.path)));
+  }
+  if (whole) io.out(texts.stillOpen);
+}
+
+/** Writes `text` at `file` unless it is there already: a full disk is asked for nothing it has. */
+function keepAs(file: string, text: string): void {
+  const there = safeRead(file, MANIFEST_MAX);
+  if (!('text' in there) || there.text !== text) writeFileAtomic(file, text, 0o600);
+}
+
+const manifestText = (manifest: Pending): string => `${JSON.stringify(manifest, null, 2)}\n`;
 
 /** Removes the copies and the manifest: the review is done. */
 function clearPending(cwd: string, env: NodeJS.ProcessEnv): void {
@@ -449,25 +490,26 @@ function showItem(item: Item, now: Entry | undefined, io: ReviewIo, texts: Texts
 
 /**
  * Decides one item: checks it, shows it, asks, and keeps or restores. The hash of what was shown is checked again before
- * the file is marked as seen. True when the file was kept as it is.
+ * the file is marked as seen. `kept`: the file stays as the session left it; `stuck`: it was to be undone, and could not be.
  */
-async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<'kept' | 'undone' | 'stuck'> {
   const label = escaped(item.path);
-  const undo = (say: (path: string) => string = texts.undone): void => {
+  const undo = (say: (path: string) => string = texts.undone): 'undone' | 'stuck' => {
     try {
       restore(item.path, item.before);
       io.out(item.before === undefined ? texts.removedNew(label) : say(label));
+      return 'undone';
     } catch (err) {
       io.out(item.before?.kind === 'big' ? texts.cannotRestoreBig(label) : texts.cannotRestore(label, (err as Error).message));
+      return 'stuck';
     }
   };
   for (let round = 0; round < 3; round++) {
     const now = entryAt(item.path);
     const shown = showItem(item, now, io, texts);
-    if (shown === 'gone') return false;
+    if (shown === 'gone') return 'undone';
     if (shown === 'refused' || !(await io.confirm(texts.keep, texts.keepHint, texts.keepYes))) {
-      undo();
-      return false;
+      return undo();
     }
     // The text that was shown must be the text that is marked: a session or another program may have written since.
     const again = entryAt(item.path);
@@ -480,11 +522,10 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
       if (text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
     }
     io.out(texts.kept(label));
-    return true;
+    return 'kept';
   }
   io.out(texts.changedAgain);
-  undo();
-  return false;
+  return undo();
 }
 
 /**
@@ -548,9 +589,14 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
   if (snapshot.truncated || after.truncated) io.out(texts.truncated(MAX_WATCHED));
   if (!items.length) io.out(texts.nothingChanged);
   const kept: { layer: ContextLayer; name: string }[] = [];
-  for (const item of items) if ((await decide(item, io, texts, cwd, env)) && item.target) kept.push(item.target);
+  const stuck: Item[] = [];
+  for (const item of items) {
+    const end = await decide(item, io, texts, cwd, env);
+    if (end === 'kept' && item.target) kept.push(item.target);
+    if (end === 'stuck') stuck.push(item);
+  }
   showGitChanges(snapshot.git, snapshot.dirs, cwd, io, texts);
-  clearPending(cwd, env);
+  endReview(stuck, snapshot.pending, io, texts, cwd, env, true);
   return kept;
 }
 
@@ -600,8 +646,9 @@ function readPending(dir: string, dirs: readonly string[], cwd: string, personas
   return manifest;
 }
 
-/** Decides the targets of a review left in `dir` that are not as their copies. */
-async function decidePendingTargets(targets: Pending['targets'], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
+/** Decides the targets of a review left in `dir` that are not as their copies. Returns those that could not be put back. */
+async function decidePendingTargets(targets: Pending['targets'], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Item[]> {
+  const stuck: Item[] = [];
   for (const target of targets) {
     let before: Entry | undefined;
     if (typeof target.copy === 'string') {
@@ -611,8 +658,10 @@ async function decidePendingTargets(targets: Pending['targets'], dir: string, io
     }
     const now = entryAt(target.path);
     if (same(now, before) || (now?.kind === 'file' && before?.kind === 'file' && now.text === before.text)) continue;
-    await decide({ path: target.path, target: { layer: target.layer, name: target.name }, before }, io, texts, cwd, env);
+    const item: Item = { path: target.path, target: { layer: target.layer, name: target.name }, before };
+    if ((await decide(item, io, texts, cwd, env)) === 'stuck') stuck.push(item);
   }
+  return stuck;
 }
 
 /** What a file of the manifest was; `null` when its copy is gone, so there is nothing to restore it from. */
@@ -624,8 +673,9 @@ function pendingBefore(file: Pending['files'][number] | undefined, dir: string):
   return { kind: 'file', text: copy.text, mode: typeof file.mode === 'number' ? file.mode & 0o777 : 0o600 };
 }
 
-/** Decides the other files of the watched folders that changed, appeared or went away since a review left in `dir` began. */
-async function decidePendingFiles(manifest: Pending, dirs: readonly string[], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
+/** Decides the other files of the watched folders that changed, appeared or went away since a review left in `dir` began. Returns those that could not be put back. */
+async function decidePendingFiles(manifest: Pending, dirs: readonly string[], dir: string, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Item[]> {
+  const stuck: Item[] = [];
   const targetPaths = new Set(manifest.targets.map((target) => target.path));
   const was = new Map(manifest.files.map((file) => [file.path, file]));
   const now = scan(dirs);
@@ -637,9 +687,11 @@ async function decidePendingFiles(manifest: Pending, dirs: readonly string[], di
     if (!file && !entry) continue;
     const before = pendingBefore(file, dir);
     if (before === null) continue;
-    await decide({ path, before, ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) }, io, texts, cwd, env);
+    const item: Item = { path, before, ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) };
+    if ((await decide(item, io, texts, cwd, env)) === 'stuck') stuck.push(item);
   }
   if (now.truncated) io.out(texts.truncated(MAX_WATCHED));
+  return stuck;
 }
 
 /**
@@ -654,10 +706,10 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   const dirs = watchedDirs(cwd, env);
   const manifest = readPending(dir, dirs, cwd, personas, env);
   io.out(texts.pendingNote);
-  await decidePendingTargets(manifest.targets, dir, io, texts, cwd, env);
-  await decidePendingFiles(manifest, dirs, dir, io, texts, cwd, env);
+  const stuck = await decidePendingTargets(manifest.targets, dir, io, texts, cwd, env);
+  stuck.push(...(await decidePendingFiles(manifest, dirs, dir, io, texts, cwd, env)));
   showGitChanges(manifest.git, dirs, cwd, io, texts);
-  clearPending(cwd, env);
+  endReview(stuck, manifest, io, texts, cwd, env, false);
   return true;
 }
 
