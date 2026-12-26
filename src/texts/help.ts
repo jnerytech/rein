@@ -143,7 +143,7 @@ export const helpPt: typeof helpEn = {
                               (--replace: no lugar do que está lá, como o usuário aprovou)
   rein context link <key>     Usa neste projeto o contexto privado daquele, p. ex. depois de movê-lo
   rein context decline [--undo]
-                              A liderança de uma equipe não prepara este projeto (--undo: oferecer
+                              A líder de uma equipe não prepara este projeto (--undo: oferecer
                               de novo)
   rein project store [repo|external] [--gitignore|--no-gitignore]
                      [--specs ignored|tracked] [--board run|project]
@@ -209,7 +209,7 @@ Sessões novas de persona se chamam <pasta>-<persona>-<NN>, a menos que você pa
 Uma sessão só guarda o número depois que você manda uma mensagem; as vazias não são salvas.
 Toda sessão compacta em 400 mil tokens (--autocompact 400000); passe --autocompact para mudar.
 Sessões interativas começam com o Remote Control ligado (--remote-control), para o claude.ai e o app
-as conduzirem; numa equipe, só a liderança.
+as conduzirem; numa equipe, só a líder.
 
 Personas: embutidas, depois <lang>/<name>.md em ${userDir} (suas),
 depois em .rein/personas do projeto atual (compartilhadas pelo repositório); a de depois vence.
@@ -217,7 +217,7 @@ O arquivo de uma persona declara o nome dele em "name:" no cabeçalho; sem isso,
 Ambiente: REIN_LANG (idioma padrão da persona e do menu), REIN_CLAUDE_BIN (binário do claude),
           REIN_AUTOCOMPACT (janela de compactação, padrão 400000; off = fica por conta do claude),
           REIN_REMOTE_CONTROL (off = sem Remote Control),
-          REIN_HUB (off = sem o rein hub acima do prompt da liderança ou de uma sessão avulsa),
+          REIN_HUB (off = sem o rein hub acima do prompt da líder ou de uma sessão avulsa),
           REIN_UPDATE_NOTICE (off = não perguntar ao npm por um rein mais novo, nem avisar)
 
 Avançado:

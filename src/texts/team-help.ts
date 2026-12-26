@@ -158,19 +158,19 @@ it for one line; REIN_HUB=off leaves it out).`,
 
 export const teamHelpPt: typeof teamHelpEn = {
   teamHelp: {
-    basic: `rein team - uma liderança e membros em segundo plano, cada um uma sessão do Claude Code com uma persona
+    basic: `rein team - uma líder e membros em segundo plano, cada um uma sessão do Claude Code com uma persona
 
 Uso:
   (onde se pede um <run>, o nome da equipe também serve quando aponta uma só execução desta pasta)
   rein team                              Menu (também: rein → Team): escolha uma equipe salva ou monte uma, e abra
   rein team <name> [options]             Abre a equipe salva <name>
   rein team --members a,b,c [options]    Abre uma equipe avulsa com essas personas como membros
-  rein team --dynamic [options]          Abre uma equipe cuja liderança recruta e remove membros
+  rein team --dynamic [options]          Abre uma equipe cuja líder recruta e remove membros
   rein team add <persona|member> [--new] [--name <n>] [--autocompact <w>] [--run <run>] [--print-cmd]
                                          Abre mais um membro, ou traz de volta um removido
                                          (--autocompact: a janela desse membro)
   rein team attach <member>|lead [--run <run>]
-                                         Abre neste terminal um membro, ou a liderança que roda no tmux (saia com
+                                         Abre neste terminal um membro, ou a líder que roda no tmux (saia com
                                          Ctrl+B e depois D)
   rein team status [<run>]               Membros, nomes de sessão, estado e comandos de attach
   rein team status [<run>] --json        A mesma equipe como dados, para scripts: sem caminho, sessão nem conta
@@ -199,11 +199,11 @@ Uso:
   rein team calls [<run>] [--max-model-calls <warn=100,stop=200|off>]
                                          Mostra o limite de chamadas ao modelo por turno, ou o muda; uma sessão
                                          não o afrouxa (número maior, off)
-  rein team stop [<run>]                 Para os membros em segundo plano e depois a liderança no tmux (não de
+  rein team stop [<run>]                 Para os membros em segundo plano e depois a líder no tmux (não de
                                          dentro da equipe), e remove as worktrees integradas
   rein team resume [<run>] [--run <run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]
                                          Traz uma equipe de volta: reinicia os membros que faltam, reabre a
-                                         liderança aqui (--tier, --worktrees: muda antes, como rein team set;
+                                         líder aqui (--tier, --worktrees: muda antes, como rein team set;
                                          --context: antes, uma sessão guiada atualiza o contexto do projeto)
   rein team list                         Equipes salvas, rodando e retomáveis, cada execução com o nome da equipe
   rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]
@@ -234,7 +234,7 @@ Opções para abrir uma equipe:
   --quota-margins <10,5,2>  Aviso, checkpoint e parada ficam isto abaixo do limite (7d=15,8,3 para uma janela)
   --quota-resume auto|manual  O que vem depois de uma parada (padrão: auto)
   --max-model-calls <warn=100,stop=200|off>  Chamadas ao modelo que uma sessão faz num turno antes do aviso e da parada
-                         (padrão 100 e 200): o membro escreve à liderança, a liderança avisa você
+                         (padrão 100 e 200): o membro escreve à líder, a líder avisa você
   --no-worktrees         Num repositório git, os membros usam a mesma pasta em vez de uma worktree cada um
                          (o arquivo da equipe pode definir "worktrees": false)
 
@@ -247,9 +247,9 @@ Opções de uma equipe dinâmica (só com --dynamic):
   --recruit-autocompact <w>
                          Janela de compactação dos recrutas (padrão: o --autocompact da equipe)
 
-Os membros rodam em sessões tmux separadas chamadas rein-<run>-<member>. A liderança roda na sessão rein-<run>-lead-01,
+Os membros rodam em sessões tmux separadas chamadas rein-<run>-<member>. A líder roda na sessão rein-<run>-lead-01,
 mostrada neste terminal: Ctrl+B e depois D, ou fechar o terminal, a deixam rodando, e rein team attach lead volta a
-ela. O próprio terminal é a liderança quando o rein é aberto dentro do tmux, no Windows, com a conta de um provedor de
+ela. O próprio terminal é a líder quando o rein é aberto dentro do tmux, no Windows, com a conta de um provedor de
 nuvem ou com REIN_LEAD_TMUX=off.
 Uma execução é <pasta>-<equipe>-NN e um membro <persona>-NN, então as sessões se chamam
 como imgx-review-01-architect-01 e imgx-review-01-lead-01; elas conversam pela ferramenta SendMessage do Claude
@@ -265,33 +265,33 @@ novo (tester-02). Um membro trazido de volta volta a contar no limite de uma equ
 refresh reinicia membros com a própria conversa para o prompt de sistema ser montado de novo, depois que
 um arquivo de contexto do projeto mudou (veja rein context). Só membros ociosos ou encerrados reiniciam:
 um ocupado é recusado sem --force, que interrompe o trabalho dele. --all pega todo membro ativo. A
-liderança não é reiniciada: o contexto novo vale no próximo rein team resume.
+líder não é reiniciada: o contexto novo vale no próximo rein team resume.
 set --tier dá a toda sessão o modelo e o effort do tier novo, mantendo os definidos à mão,
 e reinicia os membros ociosos cujos valores mudaram. Um membro ocupado os pega no próximo reinício
-(rein team refresh, ou refresh --all --force para reiniciá-los agora), a liderança no próximo rein team
+(rein team refresh, ou refresh --all --force para reiniciá-los agora), a líder no próximo rein team
 resume, e os recrutas daí em diante. set --no-worktrees e --worktrees mudam onde trabalham os membros
 novos: os atuais ficam onde estão, e um removido volta para onde trabalhava.
 set --max muda o limite de uma equipe dinâmica a partir do próximo rein team add, sem reiniciar ninguém;
 um número abaixo dos membros ativos não remove ninguém, e add recusa até haver espaço. Subi-lo (set ou
 edit) pede um terminal seu: uma sessão, ou um comando sem terminal, só o abaixa. A
-liderança mantém as instruções até o rein team resume.
-Uma equipe dinâmica pode começar só com a liderança; ela recruta com rein team add dentro dos limites
+líder mantém as instruções até o rein team resume.
+Uma equipe dinâmica pode começar só com a líder; ela recruta com rein team add dentro dos limites
 acima, depois que você aprova a primeira equipe, e avisa cada mudança.
 resume traz uma equipe de volta depois que o terminal fechou ou a máquina reiniciou: os membros
 caídos abrem de novo no tmux retomando a própria conversa (ou como sessões novas, se nunca salvaram
-uma), os que estão de pé ficam como estão, e a liderança reabre aqui com a conversa, o
+uma), os que estão de pé ficam como estão, e a líder reabre aqui com a conversa, o
 prompt da equipe e REIN_TEAM_RUN, ou, a que ainda roda no tmux, como está (fora de um terminal só revive os membros e diz como abrir a
-liderança). Sem <run>, vale para a equipe da própria sessão ($REIN_TEAM_RUN), senão para a desta
+líder). Sem <run>, vale para a equipe da própria sessão ($REIN_TEAM_RUN), senão para a desta
 pasta que tem algo caído; uma equipe parada só é retomada quando indicada com <run> ou --run.
 Uma equipe que começa num projeto sem contexto pergunta uma vez, num terminal, se é para prepará-lo antes.
 Modelo, effort, tier, janela, modo e idioma vêm da execução.
-Toda sessão recebe --autocompact 400000, e só a liderança começa com Remote Control; REIN_LANG,
+Toda sessão recebe --autocompact 400000, e só a líder começa com Remote Control; REIN_LANG,
 REIN_CLAUDE_BIN, REIN_AUTOCOMPACT e CLAUDE_CODE_AUTO_COMPACT_WINDOW passam para os membros.
 A janela de compactação de uma sessão é a
 primeira de: a própria (arquivo da equipe, opções avançadas do menu, ou rein team add --autocompact), para um
 recruta a dos recrutas (--recruit-autocompact, do menu ou do arquivo), a da equipe (--autocompact, do
 menu ou do arquivo), REIN_AUTOCOMPACT, 400000. Ela fica no registro da execução e é mantida por resume e
-refresh. A liderança também carrega o rein hub (uma sessão avulsa também; /hub mostra os detalhes),
+refresh. A líder também carrega o rein hub (uma sessão avulsa também; /hub mostra os detalhes),
 uma tabela acima do prompt com o estado, o contexto, o modelo, o custo e a atividade de cada membro (/team a
 troca por uma linha; REIN_HUB=off a deixa de fora).`,
     advanced: `Avançado:
@@ -302,12 +302,12 @@ troca por uma linha; REIN_HUB=off a deixa de fora).`,
                                          outro programa, ou dele. Mostra entregue, na fila, não entregue ou incerto.
                                          Entre sessões do Claude usa-se o SendMessage
 
-  --profile <name>       Perfil de gateway da liderança e de todo membro que não indica um (veja rein profile list);
+  --profile <name>       Perfil de gateway da líder e de todo membro que não indica um (veja rein profile list);
                          com add: o do membro novo, senão o da equipe. Um membro trazido de volta mantém o dele,
                          e --profile com ele é recusado
   --profiles a=p,b=q     Um perfil para uma persona (a=p) ou para um membro (b=q); o do membro vence o da persona
   --no-env               Ignora os arquivos de perfil REIN_*: toda sessão usa a sua própria conta
 
-  REIN_LEAD_TMUX=off     Variável de ambiente: a liderança roda no próprio terminal, fora do tmux`,
+  REIN_LEAD_TMUX=off     Variável de ambiente: a líder roda no próprio terminal, fora do tmux`,
   },
 };

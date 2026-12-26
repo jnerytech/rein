@@ -54,6 +54,8 @@ describe('rein team --save', () => {
     startIn('plain');
     const unknown = /Persona desconhecida "nope"/;
     await expect(runTeam(['--members', 'nope', '--lang', 'pt-BR'], catalog)).rejects.toThrow(unknown);
+    // Marked as already worded, so the line that points to --help comes in the user's language.
+    await expect(runTeam(['--members', 'nope', '--pt'], catalog)).rejects.toMatchObject({ localized: expect.any(Function) });
     await expect(runTeam(['--dynamic', '--allow', 'nope', '--pt'], catalog)).rejects.toThrow(unknown);
     // As `rein --pt team` passes it on.
     await expect(runTeam(['--members', 'nope'], catalog, 'pt-BR')).rejects.toThrow(unknown);

@@ -549,7 +549,7 @@ export const teamPt: typeof teamEn = {
     running: '\nEquipes em execução:',
     noRunning: '  (nenhuma)',
     team: (name) => `(equipe: ${name})`,
-    leadDown: '  (liderança não está rodando)',
+    leadDown: '  (líder não está rodando)',
     resumable: '\nPara retomar aqui:',
     stopped: '\nParadas aqui:',
     started: (ago) => `iniciada ${ago}`,

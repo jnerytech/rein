@@ -181,7 +181,7 @@ const ptBR: OpencodeTexts = {
     `${path} tem o repositório próprio de um membro, que o git não abre por fora, então não há cópia dele. O que o membro colocou em commit está na branch ${branch}; o resto fica na pasta.`,
   notOwnFolder: (path) => `${path} não é a pasta que o rein fez para um membro com repositório próprio, então nada foi feito com ela`,
   offBranch: (branch) => `você não está na sua branch ${branch}: volte para ela (termine ou aborte um rebase que parou) e envie de novo`,
-  movedOutside: (branch) => `a branch ${branch} foi movida do lado de fora desde a última vez que o seu trabalho veio, então o rein não a move: pergunte à liderança`,
+  movedOutside: (branch) => `a branch ${branch} foi movida do lado de fora desde a última vez que o seu trabalho veio, então o rein não a move: pergunte à líder`,
   syncFailed: (why) => {
     const reason = why ? `: ${why}` : ': o git não trouxe nada';
     return `não foi possível trazer os seus commits${reason}`;
