@@ -10,9 +10,9 @@ Start a team of [Claude Code](https://claude.com/claude-code) sessions that work
 which plans and delegates, and **members** in the background, each with a persona such as developer or reviewer.
 A developer works in its own git worktree, so nobody steps on anybody's files. Or start one session with a persona.
 
-![A lead delegated a task: the rein hub above its prompt shows the developer busy, with each session's context and cost](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-working.en.svg)
+![A lead delegated a task to its developer: one line above the prompt counts the team's members, the busy ones and the cost](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-delegated.en.svg)
 
-The table above the lead's prompt is the [rein hub](docs/en/hub.md). The pictures on this page are the real program
+The line above the lead's prompt is the [rein hub](docs/en/hub.md); `/team` switches between this line and a table of every session. The pictures on this page are the real program
 on a demo project, with a scripted model, so their token and cost figures are examples.
 
 ```sh
@@ -110,10 +110,12 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | Document | What it covers |
 | --- | --- |
 | [Usage](docs/en/usage.md) | Options, model and effort, cost tiers, Remote Control, compaction, the menu, session names, environment variables |
+| [Accounts and gateways](docs/en/accounts.md) | Which account each session uses, gateways, keys, proxies and certificates |
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |
 | [Teams](docs/en/teams.md) | Start a team, the lead, how work flows, team options and files |
+| [Limits](docs/en/limits.md) | How much of your quota a team may use, and how a looping session is stopped |
 | [Members on opencode](docs/en/opencode.md) | A team member on another coding agent and provider: how to add one, what it receives, what it cannot do |
 | [Worktrees](docs/en/worktrees.md) | Where team members work, and how rein sweeps their branches |
 | [Team lifecycle](docs/en/team-lifecycle.md) | Dynamic teams, add, remove, bring back, resume and delete runs |

@@ -38,7 +38,8 @@ A project that keeps its ADRs in `docs/adr/` keeps using that folder in both mod
 ## What never moves
 
 A team's record, lock and session files and `projects/<key>/project.json` stay outside the repository in both
-modes. They hold machine state, paths and what you have chosen and already seen. The members' worktrees have a
+modes. They hold machine state, paths and what you have chosen and already seen. Your preferences, the record of
+the facts you accepted and what rein keeps about reviews stay there too. The members' worktrees have a
 [choice of their own](worktrees.md#choosing-where-worktrees-go), and switching the mode does not move them. They are
 outside the repository unless you choose `.rein/worktrees/`.
 
@@ -158,7 +159,9 @@ archived boards stay.
 
 ## What rein creates in `.rein/`, and whether git sees it
 
-Git sees none of it by default. rein writes `.rein/.gitignore` (which ignores everything in the folder) before it
+Git sees none of it by default. In a git repository, rein also writes a few files in `.claude/`: see
+[the memory files in your repository](team-notes.md#the-memory-files-in-your-repository).
+For `.rein/`: rein writes `.rein/.gitignore` (which ignores everything in the folder) before it
 makes the first file there, so a folder that appears later, such as `personas/`, is covered too. A test makes each
 of these in a new git repository and checks that `git status` is empty and that git names a `.gitignore` of `.rein/` as the rule.
 

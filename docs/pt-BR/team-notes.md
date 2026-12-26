@@ -75,7 +75,7 @@ e o `rein note` recebem, com um `subject`:
 | Argumento | O que é |
 | --- | --- |
 | `source` | Obrigatório. De onde quem escreve sabe aquilo, uma linha com no máximo 100 caracteres. O rein carimba o autor e a data; a origem é só o que o autor afirma. |
-| `type` | `decision`, `learning` (o padrão) ou `reference`. |
+| `type` | `decision`, `learning` (o padrão), `reference` ou `preference` (uma regra sua, em uma linha, que só a líder ou uma sessão sem equipe propõe). |
 | `paths` | No máximo 10 arquivos ou pastas a partir da raiz do repositório, separados por vírgulas. São nomes, nunca padrões. |
 | `check_file` e `check_text` | Um arquivo com commit, e um texto simples de uma linha que está nele, com no máximo 200 caracteres. |
 
@@ -126,7 +126,7 @@ O `~/.claude/CLAUDE.md` vale para todos os projetos. Uma permissão, como "publi
 só cabe num desses dois: a memória do rein não aprova nada.
 
 **As suas preferências** têm um lugar próprio, `~/.config/rein/projects/<key>/preferences/`, nunca no git. A líder ou
-uma sessão sem equipe propõe uma, uma regra de uma linha com no máximo 150 caracteres. **Nenhuma sessão a carrega antes
+uma sessão sem equipe propõe uma, uma regra de uma linha com no máximo 150 caracteres; diga a sua regra a ela. **Nenhuma sessão a carrega antes
 de você dizer sim ao texto exato**, numa pergunta que o rein faz num terminal: no próximo início de uma sessão, ou
 quando você roda:
 
@@ -137,7 +137,7 @@ rein memory
 Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam. `s`
 guarda a preferência e `n` a descarta. Qualquer outra coisa, como Enter ou Esc, a deixa esperando: um início pergunta de
 novo depois de 14 dias, e `rein memory` pergunta na hora. Ctrl+C também a deixa esperando, e cancela o início. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
-sessão com persona deste projeto a partir daí. Para tirar uma, apague o arquivo dela na pasta `accepted`.
+sessão do Claude Code com persona deste projeto a partir daí. Um membro no opencode não as recebe. Para tirar uma, apague o arquivo dela na pasta `accepted`.
 
 As ferramentas de arquivo de uma sessão são negadas nessa pasta. Um comando que ela roda num shell ainda consegue
 escrever lá, como nos arquivos das suas instruções: a regra mantém a ordem, não é um muro.
@@ -154,7 +154,7 @@ rein memory review
 ```
 
 É uma única chamada ao modelo Sonnet, sem ferramentas, sem configurações, sem hooks, sem skills e sem servidor MCP, com
-a conta e o [perfil](profiles.md) da sessão ou do terminal que pede (`--profile <name>` ou `--no-env` escolhem outro).
+a conta e o [perfil](profiles.md) da sessão ou do terminal que pede (`--profile <name>` ou `--no-env` escolhem outro). Um perfil que não nomeia um modelo Sonnet não tem revisão: nomeie um, ou passe `--no-env`.
 Ela tem 5 minutos. O que é enviado:
 
 - no máximo 15 candidatas;
@@ -172,7 +172,7 @@ Uma revisão começa em segundo plano quando há 10 candidatas, ou uma com mais 
 você não contam mais. O rein olha quando uma sessão
 com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
 uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
-`--print-cmd`, em CI, nem para uma equipe acima do [limite de cota](teams.md#o-limite-de-cota). Nada espera por ela, e o próximo início
+`--print-cmd`, em CI, nem para uma equipe acima do [limite de cota](limits.md#o-limite-de-cota). Nada espera por ela, e o próximo início
 diz em uma linha o que ela fez.
 
 Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Mudar um fato, ou
@@ -308,7 +308,7 @@ numa [pausa](team-lifecycle.md#pausar-uma-equipe): um subagente novo, que só l�
 
 ## O que uma sessão lê
 
-**Os fatos aceitos e o índice das notas, sozinhos.** Um hook que o rein adiciona à líder e a cada membro os carrega num
+**Os fatos aceitos e o índice das notas, sozinhos.** Um hook que o rein adiciona à líder e a cada membro do Claude Code os carrega num
 início, numa retomada, num `/clear` e depois de uma compactação, no máximo 8.000 caracteres cada. Os fatos vêm primeiro,
 os mais novos antes, montados a partir dos arquivos deles e não do `INDEX.md`. Das notas, os handoffs vêm primeiro e
 depois as mais novas, e uma linha diz quantas mais antigas estão no `MEMORY.md`. Antes de cada parte, o rein diz que é

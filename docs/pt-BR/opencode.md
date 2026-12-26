@@ -158,7 +158,7 @@ O que ele não protege:
 ## Limites
 
 - O opencode não pode ser a líder.
-- O [limite de cota](teams.md#o-limite-de-cota) mede a sua conta do Claude. No nível de parada, os membros no
+- O [limite de cota](limits.md#o-limite-de-cota) mede a sua conta do Claude. No nível de parada, os membros no
   opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Não há limite em dinheiro: o
   hub mostra o custo.
 - Um membro no opencode não é retomado depois de parar.

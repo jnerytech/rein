@@ -31,6 +31,10 @@ cabeçalho e uma persona nova sem ele, e diz o motivo cada vez que os carrega. E
 não existem são ignorados; um arquivo com mais de 64 KB, ou com um byte NUL (como o UTF-16 tem), é ignorado e gera um
 erro. `rein --plain` não carrega nenhum. O `$XDG_CONFIG_HOME` é respeitado.
 
+Um membro no [opencode](opencode.md) recebe os seus arquivos `--project` e `--repo`, e o `AGENTS.md` do projeto, ou
+então o `CLAUDE.md`. Ele não recebe os seus arquivos `--global` nem as suas preferências, e o system prompt dele tem no
+máximo 120.000 bytes.
+
 As versões antigas guardavam o contexto em pastas `context/` (`~/.config/rein/context/`,
 `~/.config/rein/projects/<key>/context/` e `.rein/context/`). O rein não as lê mais: mova cada arquivo à mão para a
 pasta `personas/en/` da camada dele, com o mesmo nome.
@@ -136,7 +140,8 @@ ou o caminho completo dele, entre aspas duplas se tiver espaços; um programa da
 `--replace`, ele toma o lugar desse arquivo, e o rein conta o texto novo como já visto, então não avisa
 sobre um texto que você acabou de aprovar.
 
-Os arquivos do repositório são os do checkout em que você está, então cada worktree lê os da sua própria branch;
+Uma worktree com o próprio `.rein/` lê os arquivos da branch dela. Uma sem ele lê os do checkout principal, que é o
+caso padrão, porque o git ignora o `.rein/`;
 fora do git, a pasta do repositório é o `.rein/personas/en/` da raiz do projeto.
 
 ### Uma cópia para ler
@@ -230,17 +235,17 @@ novo. Depois da revisão:
 - **A equipe está parada:** o rein diz quais arquivos foram mantidos e segue com a retomada.
 - **Há membros ativos:** o rein pergunta uma vez se reinicia agora os ociosos (o código do `rein team refresh`). Um membro
   ocupado fica como está, e o rein diz para rodar `rein team refresh <membro>` quando ele estiver ocioso.
-- **A líder está aberta em outro terminal:** o rein não consegue reiniciá-la. Ela usa o contexto novo quando você a fechar
-  (`/exit`) e rodar `rein team resume` em outro terminal.
+- **A líder ainda roda**, num terminal ou no tmux: o rein não consegue reiniciá-la. Digite `/exit` nela e rode
+  `rein team resume`. Fechar o terminal não para uma líder que roda no tmux.
 
-`--context` precisa de um terminal e não combina com `--print-cmd`.
+`--context` precisa de um terminal, roda na pasta da própria equipe e não combina com `--print-cmd`.
 
 ## Contexto desatualizado
 
 Uma sessão em execução mantém o contexto com que começou. Cada sessão de uma equipe registra
 quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` a marca com `(context out of
 date)` e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
-ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder quando você a fecha
+ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita `/exit` nela
 e roda `rein team resume`.
 
 ## Refresh dos membros
@@ -254,6 +259,8 @@ rein team refresh developer reviewer   # vários
 rein team refresh --all                # todo membro ativo
 rein team refresh developer --force    # mesmo enquanto trabalha, o que o interrompe
 ```
+
+O rein não reinicia um membro no [opencode](opencode.md): para dar o contexto novo a ele, tire-o e adicione um novo.
 
 - Só reinicia um membro que está ocioso, ou cujo programa terminou. Qualquer outro é recusado
   (`developer-01 is busy: try again when it is idle.`) e os demais ainda reiniciam; `--force` o reinicia.

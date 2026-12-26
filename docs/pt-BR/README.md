@@ -11,9 +11,9 @@ quem você conversa, que planeja e delega, e **membros** em segundo plano, cada 
 reviewer. Um developer trabalha na própria git worktree, então ninguém mexe nos arquivos do outro. Ou inicie uma
 sessão só, com uma persona.
 
-![A líder delegou uma tarefa: o hub do rein acima do prompt mostra o developer ocupado, com o contexto e o custo de cada sessão](../images/team-working.pt-BR.svg)
+![A líder delegou uma tarefa ao developer: uma linha acima do prompt conta os membros da equipe, os ocupados e o custo](../images/team-delegated.pt-BR.svg)
 
-A tabela acima do prompt da líder é o [hub do rein](hub.md). As imagens desta página são o programa de verdade num
+A linha acima do prompt da líder é o [hub do rein](hub.md); o `/team` alterna entre esta linha e uma tabela com todas as sessões. As imagens desta página são o programa de verdade num
 projeto de demonstração, com um modelo roteirizado; por isso os números de tokens e de custo são exemplos.
 
 ```sh
@@ -111,10 +111,12 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | Documento | O que cobre |
 | --- | --- |
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
+| [Contas e gateways](accounts.md) | Que conta cada sessão usa, gateways, chaves, proxies e certificados |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |
 | [Equipes](teams.md) | Iniciar uma equipe, a líder, como o trabalho flui, opções e arquivos de equipe |
+| [Limites](limits.md) | Quanto da sua cota uma equipe pode usar, e como uma sessão em loop é parada |
 | [Membros no opencode](opencode.md) | Um membro em outro agente de programação e provedor: como adicionar, o que ele recebe, o que não faz |
 | [Worktrees](worktrees.md) | Onde os membros da equipe trabalham, e como o rein limpa as branches deles |
 | [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar runs |

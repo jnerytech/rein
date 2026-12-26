@@ -15,7 +15,7 @@ what it spent stays in the total), the team's estimated total cost, and your acc
 Code and belong to your account, so they cover all your sessions, not only this team. When the line
 does not fit the terminal's width, it goes on below: the usage limits move to a second line first.
 
-A team with a quota limit (see [the quota limit](teams.md#the-quota-limit)) has one more group in that line: `team 5h 44/80% · 7d 37/60%`,
+A team with a quota limit (see [the quota limit](limits.md#the-quota-limit)) has one more group in that line: `team 5h 44/80% · 7d 37/60%`,
 the team's share of each window and its limit, in yellow or red when the team is at the warning, checkpoint or stop level. A team at the stop level adds
 `stop level · resets in 1h05m`. A team still held after that reset says so, with the condition that failed: `window reset, not resumed: manual resume`,
 or `window reset, not resumed yet` while none is recorded. The hub only shows what rein recorded; it decides nothing.
@@ -99,7 +99,7 @@ in the team's language, so that it tells you; it does not answer in your place. 
 line and answer there.
 
 rein cannot say what the question is. A member that waits for a model provider or a rate limit does not count. With the
-lead closed, nobody is told, and no message is sent while the [quota](teams.md#the-quota-limit) has the team stopped. The
+lead closed, nobody is told, and no message is sent while the [quota](limits.md#the-quota-limit) has the team stopped. The
 two minutes are fixed, and the line goes with the hub (`REIN_HUB=off`).
 
 ## `/pause`

@@ -11,6 +11,9 @@ e um build numa sessão nunca pegue as mudanças de outra.
 - **Quem.** A líder, o devops, o reviewer e o pm trabalham no seu checkout (`workspace: main` na
   persona deles). Toda outra persona, as personalizadas incluídas, ganha uma worktree. Uma persona sua escolhe
   com `workspace: main` ou `workspace: worktree` no frontmatter.
+- **Membros no opencode.** Um isolado (Linux e WSL) ganha uma pasta com um repositório próprio em vez de uma worktree,
+  seja qual for a persona: ali o `git` diz `not a git repository`, então olhe a branch dele pelo seu projeto. O
+  `rein team copy` não copia essa pasta. Veja [Membros no opencode](opencode.md).
 - **Onde.** Na `.rein/worktrees/<run>/<member>` do projeto, a menos que você
   [escolha outro lugar](#escolhendo-onde-as-worktrees-ficam), na branch `rein/<run>/<member>`. O git não vê essa pasta.
   Quando ela [não pode ser usada](#o-lugar-padrão), as worktrees vão para `~/rein/<project>/worktrees/<run>/<member>`,
@@ -81,8 +84,6 @@ pode ser usada, a equipe não começa. Para manter as worktrees de todos os proj
   `resume` ou na próxima varredura. `git clean -ffdx` apaga as worktrees, com o trabalho não commitado;
 - o git de um membro não procura acima da pasta da run, então numa worktree que perdeu o arquivo `.git` ele não acha
   repositório algum, em vez do seu checkout.
-
-**Equipes que já existem** mantêm o lugar com que começaram: uma escolha nova não move nada.
 
 ### Pastas que o rein aceita
 

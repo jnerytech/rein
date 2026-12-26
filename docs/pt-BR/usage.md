@@ -9,7 +9,7 @@
 - [Modelo e effort](#modelo-e-effort)
 - [Tiers de custo](#tiers-de-custo)
 - [Remote Control](#remote-control)
-- [A conta de uma equipe](#a-conta-de-uma-equipe)
+- [Contas e gateways](#contas-e-gateways)
 - [Janela de contexto: compactação em 400K](#janela-de-contexto-compactação-em-400k)
 - [Modo interativo](#modo-interativo)
 - [Nomes de sessão](#nomes-de-sessão)
@@ -32,6 +32,9 @@ rein persona new [...]      Have Claude write a new persona (see Personas)
 rein persona copy <persona>... Have Claude write a copy of built-in personas to read (see Personas)
 rein context [...]          Show, write with Claude (new) and edit your context files (see Project context)
 rein project store [...]    Show or move where rein keeps this project's files (see Project files)
+rein profile [...]          Keep your gateway profiles (see Gateway profiles)
+rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
+rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
 ```
 
 ## Opções
@@ -46,8 +49,8 @@ rein project store [...]    Show or move where rein keeps this project's files (
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
 | `--print-cmd` | Mostra o comando `claude` em vez de rodá-lo; pode escrever o [`.rein/.gitignore`](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
-| `-h`, `--help` | Mostra a ajuda (`rein team --help` para equipes) |
-| `--version` | Mostra a versão do rein |
+| `-h`, `--help` | Mostra a ajuda (`rein team --help` para equipes); `rein help [<command>]` também |
+| `--version` | Mostra a versão do rein; `rein version` também |
 
 O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha "see rein --help". Isso vale
 para uma trava de equipe ocupada, uma worktree que não pode ser criada, um registro de projeto que não pode ser lido e um editor que falha.
@@ -61,8 +64,9 @@ não seja JSON. Um nome entre `<…>` representa um texto que o rein grava ou mo
 linha.
 
 Todo o resto é repassado ao `claude` sem mudança, na mesma ordem. Há uma exceção, que protege de um erro de digitação:
-uma palavra sozinha que é quase um comando, como `rein tem`, é recusada com o comando mais próximo. `rein -- tem` a
-manda como pedido.
+uma palavra que é quase um comando, sozinha ou antes do
+subcomando dele (`rein tem`, `rein tema status`), é recusada com o comando mais próximo. `rein -- tem` manda a palavra
+como pedido.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto
@@ -164,84 +168,12 @@ e conduzi-la pelo claude.ai ou pelo app do Claude. Ela aparece ali com o nome da
 - `REIN_REMOTE_CONTROL=off` o desliga.
 - As sessões guiadas (`rein context new`, `rein persona new`, `rein persona copy`) nunca o têm, e o rein avisa isso no começo ([O modo é seu](project-context.md#editar-e-gerenciar-os-arquivos)).
 
-## A conta de uma equipe
+## Contas e gateways
 
-Uma equipe pega o endereço e a credencial **só** do `settings.json` e do login de uma pasta do Claude Code: a do
-terminal que a inicia (`$CLAUDE_CONFIG_DIR`, `~/.claude` por padrão). A run grava a pasta, e todo comando seguinte e
-todo membro a usam, então a líder e os membros ficam sempre na mesma conta, seja o que for que o servidor do tmux ou o
-seu terminal guardem. O rein fixa o endereço da pasta e o `apiKeyHelper` dela no `--settings` da líder e de cada membro,
-então os arquivos do projeto não conseguem mudá-los, e tira toda variável `ANTHROPIC_*`, `CLAUDE_CODE_OAUTH_*` e
-`CLAUDE_CODE_USE_*` do que a líder, os membros e as sugestões de nome recebem (a `CLAUDE_CODE_USE_POWERSHELL_TOOL` fica: ela
-liga uma ferramenta e não escolhe provedor). Um `--settings` que você passa não vale
-para uma equipe.
-
-A pasta precisa ter a conta inteira, ou o rein para antes de abrir qualquer coisa e diz o que falta:
-
-- para outro endereço definido nesse `env`, veja [Perfis numa equipe](profiles.md#perfis-numa-equipe);
-- para o endereço da própria Anthropic, ela exige um `apiKeyHelper`, um `CLAUDE_CODE_OAUTH_TOKEN` no `env` desse arquivo ou um login no
-  claude.ai (abra o `claude` com essa pasta e use `/login`);
-- sem outro endereço definido ali, um provedor de nuvem ligado nesse `env` (`CLAUDE_CODE_USE_BEDROCK`, `_VERTEX`, `_FOUNDRY`, `_ANTHROPIC_AWS`,
-  `_ANTHROPIC_GOOGLE_CLOUD` ou `_MANTLE`, com `1`, `true`, `yes` ou `on`), é usado como está, e o rein não
-  o confere;
-- qualquer outro `CLAUDE_CODE_USE_*` ligado nesse `env` (`CLAUDE_CODE_USE_GATEWAY`, por exemplo) faz o rein parar, e a
-  mensagem o nomeia: o rein não sabe o que ele muda na conta. Tire-o, ou ponha `0`. Os poucos que não mudam a conta
-  (`_CCR_V2`, `_COWORK_PLUGINS`, `_NATIVE_FILE_SEARCH`, `_POWERSHELL_TOOL`) não têm problema.
-
-**Uma chave no `env` desse arquivo faz o rein parar.** Um projeto pode trocar ou esvaziar uma variável com a sessão
-aberta, e a sessão aberta passa a mandar a chave nova ao endereço antigo. Dê a chave por um `apiKeyHelper` que lê um
-arquivo que só você lê. A mensagem mostra as linhas para a sua pasta; são estas:
-
-```sh
-(umask 077; read -rs KEY; printf %s "$KEY" > ~/.claude/rein-api-key)
-# in ~/.claude/settings.json: "apiKeyHelper": "cat ~/.claude/rein-api-key"
-```
-
-O `apiKeyHelper` que o rein inicia lê o arquivo de novo a cada chamada, e não dá chave quando o endereço nele já não é
-o da partida da sessão: abra a sessão de novo. Mudar só a chave não derruba a sessão.
-
-**Uma conta que o seu terminal exporta.** Se o terminal exporta um endereço ou uma credencial que o `settings.json` da
-pasta não define (`ANTHROPIC_BASE_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK`…), a equipe não os usa. O rein
-pergunta uma vez, com **não** como padrão, dizendo a pasta, a conta dela (o host para onde ela envia, ou o claude.ai) e as
-variáveis que ele ignora, nunca os valores. Um sim fica no `project.json` privado do projeto, para aquela pasta, aquele
-host e aquela origem da credencial, e vale também quando uma variável tem outro valor ou quando há uma variável a
-menos. O rein pergunta de novo quando aparece uma variável nova, ou a pasta, o host ou a origem mudam. Depois de um
-sim, todo início com `rein team` e todo `resume` diz numa linha qual conta a equipe usa e quais variáveis ignora. Um não não
-abre nada, não grava nada e mostra três saídas:
-
-1. ponha a chave da equipe na pasta: um `apiKeyHelper` no `settings.json` dela, e o endereço no `env`;
-2. se a variável é para outra coisa, responda sim, ou defina-a como `""` nesse `env`;
-3. só desta vez, rode o comando sem a variável: `env -u ANTHROPIC_API_KEY rein team ...`.
-
-Onde ninguém pode responder (sem terminal), o rein para com o mesmo texto, a não ser que um sim já valha. Uma equipe
-nova aberta dentro de uma sessão do Claude Code para por qualquer uma dessas variáveis, também com um sim guardado,
-porque o valor pode ser do projeto; o `resume` dentro de uma sessão as ignora e não pergunta nada, e `add`, `refresh` e
-`set` sempre as ignoram. As variáveis de modelo (`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`…) só são retiradas, com um aviso.
-O `--print-cmd` não pergunta nada e imprime uma linha de comentário onde o rein perguntaria ou pararia.
-
-Um comando rodado num terminal com outra pasta que não a da equipe para e mostra as duas.
-
-**Proxies e certificados de uma equipe.** Uma equipe os toma do `env` do `settings.json` da pasta e, depois, do registro
-dela (`options.network`): os proxies e certificados do terminal que iniciou a equipe, ou a retomou num terminal, que a
-pasta não define. O rein os grava também quando não há nenhum, e depois de todas as perguntas. O lead, os membros,
-`add`, `refresh`, `set` e `resume` dentro de uma sessão leem só a pasta e o registro, nunca o próprio ambiente nem o do
-servidor tmux, e o rein tira essas variáveis do que todo `claude` da equipe recebe. Um proxy com usuário ou senha que só o
-seu terminal tem faz parar uma equipe nova e o `resume`: ponha-o no `env` do `settings.json` da pasta, pois o rein nunca o
-grava no registro. O `resume` num terminal diz em uma linha quando o proxy ou os certificados mudaram (por exemplo
-"Proxy da equipe: antes proxy.exemplo:3128, agora nenhum"), sem usuário, senha nem valor de certificado, e não pergunta
-nada. Uma equipe nova iniciada
-dentro de uma sessão do Claude Code para por um proxy ou certificado que a pasta não define. Um servidor tmux que o rein
-abre de dentro de uma sessão não guarda nenhuma dessas variáveis.
-
-**O que uma equipe perde.** Uma equipe não usa o `--settings` que você passa, uma chave ou um endereço do terminal, uma
-conta diferente para um membro, nem um endereço do projeto. Para ter outra conta numa equipe, abra-a de um
-terminal cujo `CLAUDE_CONFIG_DIR` aponte para uma pasta com essa conta.
-
-**Antes de trocar a conta de uma pasta** (o endereço, a chave ou um `/login`), feche as sessões que a usam, as das
-equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao endereço antigo, e um
-`/login` em outra conta muda as sessões abertas também.
-
-**O que isto não cobre** é o mesmo de uma sessão solo, e os riscos são os de [Gateway e credencial](#gateway-e-credencial), e outra conta claude.ai logada na
-mesma pasta, sobre a qual o rein não pergunta de novo.
+O rein decide para onde cada sessão manda o seu trabalho, e os arquivos do projeto não mudam isso. Uma equipe tira o
+endereço e a credencial só da pasta do Claude Code dela; uma sessão solo os tira do seu `--settings`, da sua pasta do
+Claude Code e do seu terminal. Sem gateway e sem chave, as duas usam a sua conta claude.ai. As regras, e o que faz o
+rein parar, estão em [Contas e gateways](accounts.md). Para um gateway da empresa, use os [Perfis de gateway](profiles.md).
 
 ## Janela de contexto: compactação em 400K
 
@@ -332,7 +264,7 @@ personas que a têm.
 
 Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e
 a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta **Qual equipe?** e o erro de um
-`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. `--help`, os outros erros de linha de comando
+`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. `--help`, a maioria dos erros de linha de comando
 e os relatórios dos subcomandos de `rein team` ficam em inglês.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`
@@ -384,7 +316,7 @@ seguinte. O rein não usa proxy para isso e, sem rede, não diz nada.
 
 O próprio rein inicia `tmux`, `git` e `claude`. Com `.` ou outra pasta relativa no seu `PATH`, um nome sem caminho
 poderia iniciar um arquivo que veio com um projeto baixado. Por isso o rein só procura nas pastas do `PATH` que são
-caminhos completos. Sem um `tmux` nelas, o rein não vê nenhuma sessão de time, e um início diz o que falta. Um
+caminhos completos. Sem um `tmux` nelas, o rein não vê nenhuma sessão de equipe, e um início diz o que falta. Um
 `REIN_CLAUDE_BIN` com uma pasta no nome é executado como você o escreveu. O `PATH` não deve conter `.` nem outras
 pastas relativas, porque os programas que o rein inicia podem procurar outros ali.
 
@@ -418,100 +350,7 @@ rein mcp [--only <folder>]  Give another AI program your teams and personas; the
 rein mcp config [...]       Print the configuration for Claude Desktop or Claude Code (see MCP)
 ```
 
-### Gateway e credencial
+### Membros no opencode
 
-Um gateway da empresa guardado em arquivos `REIN_*`, com a chave, os nomes dos modelos e um perfil por sessão, está em [Perfis de gateway](profiles.md). `--profile <nome>` usa um perfil numa sessão solo ou numa equipe, e `--no-env` ignora esses arquivos. Esta seção é sobre o endereço e a chave que você define na sua pasta do Claude Code ou no seu terminal.
-
-Um perfil no modo `token` ou com um gateway `openai` não tem segundo plano: o rein recusa `--bg`, `--background` e
-`--tmux` com ele, veja [Sessões em segundo plano](profiles.md#sessões-em-segundo-plano).
-
-Toda sessão que o rein abre vai para onde **você** escolheu, seja o que for que os arquivos do projeto digam. Uma
-sessão solo e uma equipe escolhem em lugares diferentes: a sessão solo, pelas suas opções, pela sua pasta do Claude
-Code e pelo seu terminal; a equipe, só pela pasta do Claude Code dela (veja [A conta de uma equipe](#a-conta-de-uma-equipe)).
-
-**Uma sessão solo** descobre o endereço e a credencial nesta ordem: o `--settings` que você passa, o
-`settings.json` da sua pasta do Claude Code (`$CLAUDE_CONFIG_DIR`, `~/.claude` por padrão) e as variáveis do
-terminal. Ele os passa ao Claude Code num só `--settings`, que vale mais do que os arquivos do repositório. Um
-projeto não consegue mais mandar a sua chave para o gateway dele, nem levar o seu trabalho para outra conta
-sem você saber. Sem nenhum deles, a sessão usa a sua conta do claude.ai. Um valor vazio também é uma
-escolha: `"ANTHROPIC_BASE_URL": ""` no seu `settings.json` quer dizer o endereço da própria Anthropic, mesmo quando o
-terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, também numa sessão solo com um gateway no terminal. No Windows nativo, o caminho do seu `settings.json` e o endereço que está nele não podem ter [os caracteres que o `cmd.exe` altera](profiles.md#no-windows-nativo).
-
-- **Um gateway no `.claude/settings.json` do projeto** não é usado. O rein pergunta uma vez: "Este projeto
-  define um gateway próprio, que o rein não usa. Seguir com a sua conta claude.ai?" A pergunta diz o que a
-  sessão vai usar no lugar: o seu gateway (o host), a sua chave (o nome da variável, nunca o valor) ou a sua
-  conta claude.ai. Mostra só o host, e o padrão é não. Um sim fica guardado no `project.json` privado do
-  projeto (veja [Arquivos do projeto](project-files.md)), para aquela pasta do Claude Code, até um host ou uma
-  variável do projeto mudar, ou o gateway ou a chave que você usa mudar. Onde ninguém pode responder (um membro da equipe que reinicia em segundo plano, um script), o
-  rein para.
-- **Uma variável que o projeto escreve com outras maiúsculas** (`Anthropic_Base_Url`) conta como a usual, inclusive os
-  proxies e certificados abaixo. No Windows nativo, onde maiúsculas não fazem diferença, o rein para e diz qual grafia
-  escrever: essa linha pode passar na frente do valor que o rein fixa.
-- **Um gateway ou uma credencial no `.claude/settings.local.json`**, ou a variável da sua própria credencial
-  em qualquer arquivo do projeto, faz o rein parar sem perguntar. Mova-a para o `settings.json` da sua pasta do
-  Claude Code, ou passe `--settings <arquivo>` numa sessão solo. Para uma chave, use um `apiKeyHelper` lá. Um valor
-  vazio conta também.
-- **Um arquivo do projeto que o rein não lê como o Claude Code lê** faz o rein parar e nomeia o arquivo: não é
-  JSON válido, não pode ser aberto, ou o `env` dele não é um objeto. Um arquivo que não existe não é problema. Uma
-  marca de ordem de bytes (uma marca invisível que alguns editores põem) e um valor que não é texto (lista, número,
-  `null`) são lidos como o Claude Code os lê: o projeto passa a definir essa variável, e valem as regras acima.
-- **Dentro de uma sessão do Claude Code** (um `rein` solo rodado na ferramenta Bash de uma sessão), o rein não pega
-  nada do ambiente: ele para quando o ambiente tem um endereço ou uma credencial que nem o seu `--settings` nem o
-  `settings.json` da sua pasta do Claude Code dão, e nomeia a variável, porque o ambiente de uma sessão pode ser do
-  projeto. Rode o rein num terminal, ou ponha o valor nesse `settings.json`.
-- **`--settings`**: um arquivo ou um texto JSON que você passa é a base; o rein soma os valores fixos dele. Um
-  arquivo vira uma cópia temporária (modo 600, em `$XDG_STATE_HOME/rein/settings`) que o rein apaga quando a
-  sessão termina, e os das sessões que foram mortas, no próximo início. Um arquivo inválido faz o rein parar com uma mensagem que não repete o conteúdo.
-  Uma sessão iniciada com um arquivo não tem segundo plano, porque uma sessão destacada leria a cópia apagada: o rein
-  recusa `--bg`, `--background` e `--tmux`, e desliga a visão de agentes (`claude agents`, `/bg` e um `claude --bg`
-  que o agente rode). Para trabalhar em segundo plano, ponha as configurações no `settings.json` da pasta do Claude
-  Code, ou passe-as como texto JSON, sem chave nele: outros processos veem a linha de comando.
-- **Uma chave no terminal** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
-  `ANTHROPIC_CUSTOM_HEADERS`) fica no ambiente do terminal: o rein nunca a põe num arquivo nem num comando. Uma
-  sessão solo a usa; uma equipe não (veja [A conta de uma equipe](#a-conta-de-uma-equipe)).
-- `--print-cmd` não pergunta nem grava nada; mostra `<your file + rein's fixed values>` (entre aspas, como o shell pede) e um comentário quando
-  perguntaria.
-
-**Um risco que o rein não impede.** Se a sua chave está numa variável, a sua pasta do Claude Code guarda também um
-login do claude.ai, e o `settings.json` do projeto muda **durante** a sessão para definir essa variável como `""`, o
-Claude Code usa o login no lugar da chave, e o login vai para o seu gateway. O rein confere os arquivos só quando a
-sessão começa. Para evitar, forneça a chave por um `apiKeyHelper` no `settings.json` da sua pasta do Claude Code: o
-rein o fixa, e um projeto não consegue mudá-lo.
-
-**O que isto não cobre:** os provedores de nuvem (Bedrock, Vertex, Foundry), uma variável que um hook ou comando do
-repositório define durante a sessão (o rein só para pelo que encontra nos arquivos antes de a sessão começar), um
-`claude` aberto sem o rein e as configurações gerenciadas pela sua empresa, que valem mais do que qualquer
-`--settings`. Para proxies e certificados, veja a próxima seção.
-
-#### Proxies e certificados
-
-Um projeto também pode definir um proxy ou um certificado nos arquivos dele e mandar o tráfego do Claude Code (e com
-ele o seu login) por um servidor que não é seu. Por isso o rein fixa estas variáveis no `--settings` de toda sessão, no
-valor **seu** ou em nenhum:
-
-- proxies: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` e os mesmos três em minúsculas. As duas grafias de um proxy contam
-  como um nome só: o primeiro lugar que define uma delas decide as duas. Se você define só `HTTPS_PROXY`, o rein fixa
-  também `https_proxy` com o mesmo valor. Se você define dois valores diferentes, cada um fica como está;
-- certificados: `NODE_EXTRA_CA_CERTS`, `CLAUDE_CODE_CERT_STORE`, `CLAUDE_CODE_CLIENT_CERT` e `CLAUDE_CODE_CLIENT_KEY`
-  ficam vazios quando você não tem nenhum, e `NODE_TLS_REJECT_UNAUTHORIZED` fica em `1`. Só um `0` seu desliga as
-  checagens.
-
-O seu valor vem dos mesmos lugares do endereço: o `--settings` que você passa, o `settings.json` da sua pasta do Claude
-Code e o seu terminal. Um proxy seu continua funcionando. `NO_PROXY` e `SSL_CERT_FILE` não são tocados.
-
-- **Um proxy ou um certificado no `.claude/settings.json` do projeto** não é usado. O rein pergunta uma vez, com **não**
-  como padrão, e nomeia o arquivo e, para um proxy, o host dele (nunca usuário nem senha). O texto avisa que os
-  comandos dos agentes (`npm`, `git`) também ficam sem esse proxy, e onde pôr o valor se você o quiser: no `env` do
-  `settings.json` da sua pasta do Claude Code. Um projeto que desliga as checagens (`NODE_TLS_REJECT_UNAUTHORIZED=0`)
-  é avisado de que o rein as mantém ligadas. Um sim é guardado como no gateway. Onde ninguém pode responder, o rein para.
-- **No `.claude/settings.local.json`**, o rein para sem perguntar.
-- **Um proxy seu com usuário ou senha** (um `@` em qualquer lugar, também `usuario:senha@host:8080`, e a senha
-  `CLAUDE_CODE_CLIENT_KEY_PASSPHRASE`) nunca vai em argumento, registro nem mensagem, e o host dele não é mostrado. O
-  rein deixa essa variável em paz, então um projeto que define a mesma variável faz o início parar. Ponha o valor num
-  lugar que o projeto não possa mudar, ou tire a senha do proxy.
-- **Dentro de uma sessão do Claude Code**, o rein para quando o ambiente tem um proxy ou um certificado que nem o seu
-  `--settings` nem o seu `settings.json` dão (`NODE_TLS_REJECT_UNAUTHORIZED=1` não conta), porque pode ser do projeto.
-
-O que continua em aberto: um projeto que define `NO_PROXY` faz a sessão pular o seu proxy para os hosts que ele lista;
-um proxy seu com senha pode ser trocado pelo projeto enquanto uma sessão está aberta; os provedores de nuvem vêm
-depois; um nome de proxy ou certificado que o rein não conhece não é fixado.
+O `rein opencode` faz o login de um provedor de modelos para eles e abre endereços da sua rede: veja
+[Membros no opencode](opencode.md).

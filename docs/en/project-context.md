@@ -31,6 +31,9 @@ read, and rein tells you. It does not read a file through a link in any layer. M
 64 KB, or with a NUL byte (as UTF-16 has), is skipped with an error. `rein --plain` gets none. `$XDG_CONFIG_HOME` is
 respected.
 
+A member on [opencode](opencode.md) gets your `--project` and `--repo` files, and the project's `AGENTS.md`, or else its
+`CLAUDE.md`. It does not get your `--global` files or your preferences, and its system prompt holds at most 120,000 bytes.
+
 Earlier versions kept context in `context/` folders (`~/.config/rein/context/`, `~/.config/rein/projects/<key>/context/`
 and `.rein/context/`). rein does not read them any more: move each file by hand to the `personas/en/` folder of its layer, with the same name.
 
@@ -135,7 +138,8 @@ double quotes if it has spaces; a program of the current folder is never started
 `--replace` it takes the place of that file, and rein counts the new text as seen, so it does not warn you
 about text you just approved.
 
-The repository's files are those of the checkout you are in, so each worktree reads its own branch's;
+A worktree with its own `.rein/` reads its branch's files. A worktree without one reads the main checkout's, which is
+the default, because git ignores `.rein/`;
 outside git, the repository's folder is the `.rein/personas/en/` of the project root.
 
 ### A copy to read
@@ -229,18 +233,18 @@ new. After the review:
 - **The team is down:** rein says which files were kept and goes on with the resume.
 - **Members are up:** rein asks once whether to restart the idle ones now (the code of `rein team refresh`). A busy
   member is left alone, and rein says to run `rein team refresh <member>` when it is idle.
-- **The lead is open in another terminal:** rein cannot restart it. It takes the new context when you close it (`/exit`)
-  and run `rein team resume` in a new terminal.
+- **The lead is still running**, in a terminal or in tmux: rein cannot restart it. Type `/exit` in it, then run
+  `rein team resume`. Closing the terminal does not stop a lead that runs in tmux.
 
-`--context` needs a terminal and does not go with `--print-cmd`.
+`--context` needs a terminal, runs from the team's own folder and does not go with `--print-cmd`.
 
 ## Context out of date
 
 A running session keeps the context it started with. Each session of a team records
 which files it took; once they differ from the files on disk, `rein team status` marks it `(context out of
 date)` and the [rein hub](hub.md#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
-or resumes loads the current files: members through `rein team refresh` (below), and the lead when you close
-it and run `rein team resume`.
+or resumes loads the current files: members through `rein team refresh` (below), and the lead after you type `/exit` in it
+and run `rein team resume`.
 
 ## Refreshing members
 
@@ -253,6 +257,8 @@ rein team refresh developer reviewer   # several
 rein team refresh --all                # every active member
 rein team refresh developer --force    # even while it works, which interrupts it
 ```
+
+rein does not restart a member on [opencode](opencode.md): to give it new context, remove it and add a new one.
 
 - Only a member that is idle, or whose program has exited, restarts. Any other is refused
   (`developer-01 is busy: try again when it is idle.`) and the rest still restart; `--force` restarts it.

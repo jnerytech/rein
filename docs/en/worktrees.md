@@ -11,6 +11,9 @@ and a build in one session never picks up another's changes.
 - **Who.** The lead, devops, the reviewer and the pm work in your checkout (`workspace: main` in their
   persona). Every other persona, custom ones included, gets a worktree. A persona of your own chooses with
   `workspace: main` or `workspace: worktree` in its frontmatter.
+- **Members on opencode.** An isolated one (Linux and WSL) gets a folder with a repository of its own instead of a
+  worktree, whatever its persona: `git` there says `not a git repository`, so look at its branch from your project.
+  `rein team copy` does not copy that folder. See [Members on opencode](opencode.md).
 - **Where.** In the project's `.rein/worktrees/<run>/<member>`, unless you
   [choose another place](#choosing-where-worktrees-go), on the branch `rein/<run>/<member>`. git does not see that folder.
   When it [cannot be used](#the-default-place), the worktrees go in `~/rein/<project>/worktrees/<run>/<member>`, and
@@ -82,8 +85,6 @@ used either, the team does not start. To keep every project's worktrees in `~/re
   `resume` or sweep. `git clean -ffdx` deletes the worktrees, with the work that is not committed;
 - a member's git looks no higher than its run's folder, so in a worktree that lost its `.git` file it finds no
   repository instead of your checkout.
-
-**Teams that already exist** keep the place they started with: a new choice moves nothing.
 
 ### Folders rein accepts
 

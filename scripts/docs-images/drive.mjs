@@ -96,6 +96,12 @@ keep('team-3-request');
 press('Enter');
 await seen(/developer-01\s+busy/, { settle: 9000 });
 keep('team-4-working');
+// The README's first picture: in a shorter terminal the hub starts on its one line, under 30 rows.
+tmux('resize-window', '-t', 'user', '-y', '30');
+await seen(/│ \/team/);
+keep('team-4-line');
+tmux('resize-window', '-t', 'user', '-y', String(SIZE.rows));
+await seen(/developer-01\s+busy/);
 writeFileSync(GATE, '');
 await seen(lang === 'en' ? /Should I add a devops/ : /membro devops/, { timeout: 120_000, settle: 8000 });
 keep('team-5-done');

@@ -34,7 +34,7 @@ export const SCENE = {
     hello: 'developer-01 e reviewer-01 estão prontos. O que vamos construir?',
     delegated: 'developer-01 faz e reviewer-01 confere. Aviso quando estiver verificado.',
     brief: 'discount: adicione o cupom SAVE10 (10% de desconto) a total() em src/cart.js; outros códigos não mudam nada. Com testes. Verify by: reviewer-01. Avise "ready at <commit>".',
-    intro: (member) => `${member} entrou no time e espera trabalho.`,
+    intro: (member) => `${member} entrou na equipe e espera trabalho.`,
     waiting: 'Esperando trabalho.',
     ready: (id) => `discount: ready at ${id}. total(items, "SAVE10") dá 10% de desconto, com 2 testes novos; npm test passa.`,
     handedOff: 'Enviado ao reviewer-01.',
