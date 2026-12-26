@@ -19,7 +19,7 @@ import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { teamReview } from './review.js';
 import { leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
-import { leadSessionId } from './lead-place.js';
+import { isLeadThere, leadSessionId } from './lead-place.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
 import { leadWay, printedSource } from './lead-open.js';
@@ -316,6 +316,12 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
   }
   if (lead.way === 'elsewhere') {
     out.info(`# lead: already open (${shownState(lead.state)}); not opened again`);
+    return;
+  }
+  const id = leadSessionId(run.run);
+  // As the start would find it: a session of the lead's name that is not the lead stays, and nothing is started over it.
+  if (lead.way === 'tmux' && ports.host.probe(id) !== 'absent' && !isLeadThere(run.run, ports.host)) {
+    out.info(`# ${textsFor(run.options.lang).leadTmux.notOurs(id)}`);
     return;
   }
   const label = `${run.lead.persona} persona + team`;

@@ -4,7 +4,7 @@ import { teamView } from '../../src/mcp/view.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { attachMember, printList, printStatus, resumeHint, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import { startTeam } from '../../src/team/launch.js';
+import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { launchLead } from '../../src/team/start.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
 import { leadSpec } from '../../src/team/lead-session.js';
@@ -132,6 +132,17 @@ describe("a session of the lead's name that is not the lead is never closed", ()
     expect(pruneEntry(f.run(), f.ports).dead).not.toContain(f.lead);
     pruneRuns([f.run()], f.ports);
     expect(f.ports.host.probe(f.lead)).toBe(state);
+  });
+
+  it('and resume --print-cmd says so, not a start that would fail', () => {
+    const f = fixture({ hosted: false });
+    // As from the user's own terminal, where a lead goes to tmux.
+    f.ports.host.inThisPane = false;
+    f.ports.host.start(f.lead, { cwd: f.cwd, argv: ['bash'], env: {} });
+    f.ports.host.stop(f.member);
+    resumeTeam(f.run(), catalog, { printCmd: true, now: NOW }, f.ports);
+    expect(said(f.ports)).toContain(`# The tmux session ${f.lead} does not run the lead of this team`);
+    expect(said(f.ports)).not.toContain(`fake attach ${f.lead}`);
   });
 
   it('by a resume in the terminal', () => {
