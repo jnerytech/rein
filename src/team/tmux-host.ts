@@ -96,7 +96,7 @@ export class TmuxHost implements SessionHost {
     return screenTail(id);
   }
 
-  startCommands(id: string): string[] {
+  startCommands(id: string): string[] | undefined {
     return paneStartCommands(id);
   }
 

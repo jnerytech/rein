@@ -19,6 +19,8 @@ export class FakeHost implements SessionHost {
   readonly sent: { id: string; text: string; sent: boolean }[] = [];
   /** Ids whose `send` is refused, as a screen with a draft on it would. */
   readonly refuseSend = new Map<string, SendRefusal>();
+  /** Ids whose `startCommands` read fails (returns undefined), as a tmux read that errored would: doubtful, not a nameless session. */
+  readonly blindRead = new Set<string>();
   /**
    * Whether the terminal that asks is one of this host's panes. By default it is, so a lead runs in place, where the
    * tests of everything else look for it; a test of a lead in tmux sets it false.
@@ -96,9 +98,12 @@ export class FakeHost implements SessionHost {
     return this.screens.get(id) ?? [];
   }
 
-  startCommands(id: string): string[] {
+  startCommands(id: string): string[] | undefined {
+    if (this.blindRead.has(id)) return undefined; // the read failed
     const argv = this.sessions.get(id)?.spec.argv;
-    return argv ? [argv.join(' ')] : [];
+    if (argv === undefined) return undefined; // no session to read
+    const command = argv.join(' ');
+    return command.trim() === '' ? [] : [command]; // a session opened with no command (a plain shell)
   }
 
   attachHint(id: string): string {

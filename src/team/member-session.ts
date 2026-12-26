@@ -21,6 +21,20 @@ export function isMemberThere(run: string, member: string, id: string, host: Ses
 }
 
 /**
+ * Whether the session `id` reads as one rein owns: the host could not read its command (`undefined` - a doubtful
+ * read, or a host that cannot tell), or the command was read and `matches`. A session the host read as having no
+ * command (`[]`, a plain shell that took the name) or one whose command does not match is a stranger's. This is for
+ * the places that decide whether a session counts as running - state and prune - where only a doubtful read keeps
+ * the session counted, so a team at work is not offered for deletion over a blip, yet a plain look-alike is still
+ * caught. It is the opposite of closing (`closeMemberSession`, `stopExitedLead`), where a doubtful read leaves the
+ * session be rather than end one that may not be rein's.
+ */
+export function readsAsOwn(host: SessionHost, id: string, matches: (commands: readonly string[]) => boolean): boolean {
+  const commands = host.startCommands?.(id);
+  return commands === undefined || matches(commands);
+}
+
+/**
  * Closes the session of a member, never one of its name that runs something else: that one is left
  * (`'other'`), for the caller to say so. Prefers the host's one-pass `stopMine`; without it, reads the
  * start commands and stops by name. A session whose start commands cannot be read counts as not the

@@ -427,12 +427,17 @@ export function screenTail(name: string, count = 20): string[] {
   return lines.filter((line) => line !== '' && !line.startsWith('Pane is dead (')).slice(-count);
 }
 
-/** What each pane of the session was started with, as tmux writes it. */
-export function paneStartCommands(name: string): string[] {
+/**
+ * The start command of each pane of the session `name`: `[]` when tmux answered but a pane has none (a plain shell,
+ * `tmux new -s <name>`, which is not rein's), and `undefined` when the read itself failed, so a caller can tell the
+ * two apart (a doubtful read is not a nameless session). `.filter(Boolean)` drops the empty line tmux prints for a
+ * pane with no command.
+ */
+export function paneStartCommands(name: string): string[] | undefined {
   try {
     return execTmux(['list-panes', '-s', '-t', paneTarget(name), '-F', '#{pane_start_command}']).split('\n').filter(Boolean);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
