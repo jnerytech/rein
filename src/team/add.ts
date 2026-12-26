@@ -90,7 +90,7 @@ export interface AddResult {
   removedAt?: string;
   /** Whether `add` gave a brought-back member another window. */
   windowChanged?: boolean;
-  /** The one it had then; a run recorded before windows has none. */
+  /** The one it had then. */
   replacedWindow?: string;
   /** What a brought-back member had waiting at its removal (ADR 0021). */
   lastMail?: string[];
@@ -278,8 +278,7 @@ export function addMember(
       if (result.lastMail) back.lastMail = result.lastMail;
       delete back.revivedAt;
       if (!result.windowChanged) return;
-      if (result.replacedWindow === undefined) delete back.autocompact;
-      else back.autocompact = result.replacedWindow;
+      back.autocompact = result.replacedWindow!;
     });
   let existed: string[];
   try {

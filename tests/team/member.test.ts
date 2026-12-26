@@ -25,7 +25,7 @@ function makeRun(lang = 'en'): TeamRun {
     persona,
     session: sessionNameFor(id, name),
     host: { kind: 'tmux', id: tmuxNameFor(id, name) },
-    addedAt: '2026-12-09T00:00:00Z',
+    addedAt: '2026-12-09T00:00:00Z', autocompact: '400000',
     ...extra,
   });
   return {
@@ -33,7 +33,7 @@ function makeRun(lang = 'en'): TeamRun {
     team: 'team',
     cwd: '/repos/imgx',
     startedAt: '2026-12-09T00:00:00Z',
-    lead: { persona: 'lead', session: sessionNameFor(id, 'lead') },
+    lead: { persona: 'lead', autocompact: '400000', session: sessionNameFor(id, 'lead') },
     members: [member('reviewer', 'reviewer'), member('debugger', 'debugger', { model: 'sonnet' })],
     options: { lang, permission: 'yolo', model: 'opus', effort: 'high' },
     stoppedAt: null,

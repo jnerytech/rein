@@ -15,8 +15,8 @@ function run(id: string, team: string, cwd: string): TeamRun {
     team,
     cwd,
     startedAt: '2026-01-01T00:00:00Z',
-    lead: { persona: 'lead', session: sessionNameFor(id, 'lead') },
-    members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), host: { kind: 'tmux', id: tmuxNameFor(id, 'tester') }, addedAt: '2026-01-01T00:00:00Z' }],
+    lead: { persona: 'lead', autocompact: 'off', session: sessionNameFor(id, 'lead') },
+    members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), host: { kind: 'tmux', id: tmuxNameFor(id, 'tester') }, addedAt: '2026-01-01T00:00:00Z', autocompact: 'off' }],
     options: { lang: 'en', permission: 'yolo' },
     stoppedAt: null,
   };

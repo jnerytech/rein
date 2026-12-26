@@ -34,7 +34,7 @@ const catalog: PersonaCatalog = new Map([
 ]);
 
 function member(name: string, persona: string, extra: Partial<RunMember> = {}): RunMember {
-  return { name, persona, session: `golden-01-${name}`, host: { kind: 'tmux', id: `rein-golden-01-${name}` }, addedAt: '2026-12-09T00:00:00Z', ...extra };
+  return { name, persona, session: `golden-01-${name}`, host: { kind: 'tmux', id: `rein-golden-01-${name}` }, addedAt: '2026-12-09T00:00:00Z', autocompact: 'off', ...extra };
 }
 
 function makeRun(lang: string, extra: Partial<TeamRun['options']> = {}, members?: RunMember[]): TeamRun {
@@ -43,7 +43,7 @@ function makeRun(lang: string, extra: Partial<TeamRun['options']> = {}, members?
     team: 'golden',
     cwd: '/repos/golden',
     startedAt: '2026-12-09T00:00:00Z',
-    lead: { persona: 'lead', session: 'golden-01-lead' },
+    lead: { persona: 'lead', autocompact: 'off', session: 'golden-01-lead' },
     members: members ?? [
       member('reviewer', 'reviewer'),
       member('debugger', 'debugger', { model: 'sonnet' }),
@@ -109,7 +109,7 @@ describe.each(LANGS)('golden team texts in %s', (lang) => {
   it('memberKickoff', () => {
     const run = makeRun(lang);
     expect(memberKickoff(run, run.members[0]!)).toMatchSnapshot('initial');
-    expect(memberKickoff(run, member('late', 'developer', { addedAt: '2026-12-09T03:00:00Z' }))).toMatchSnapshot('late');
+    expect(memberKickoff(run, member('late', 'developer', { addedAt: '2026-12-09T03:00:00Z', autocompact: 'off' }))).toMatchSnapshot('late');
   });
 
   it('memberRevivalNotice', () => {

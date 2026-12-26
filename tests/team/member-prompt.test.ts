@@ -25,7 +25,7 @@ function setup(extra: Partial<TeamRun['options']> = {}) {
     persona,
     session: `shop-01-${name}`,
     host: { kind: 'tmux', id: name },
-    addedAt: '2026-12-23T11:00:00.000Z',
+    addedAt: '2026-12-23T11:00:00.000Z', autocompact: 'off',
     ...more,
   });
   const other = member('reviewer-01', 'reviewer', { program: { name: 'opencode', session: 'ses_1' } });
@@ -34,7 +34,7 @@ function setup(extra: Partial<TeamRun['options']> = {}) {
     team: 'shop',
     cwd,
     startedAt: '2026-12-23T11:00:00.000Z',
-    lead: { persona: 'lead', session: 'shop-01-lead-01' },
+    lead: { persona: 'lead', autocompact: 'off', session: 'shop-01-lead-01' },
     members: [member('devops-01', 'devops'), other],
     options: { lang: 'en', permission: 'yolo', ...extra },
     stoppedAt: null,
@@ -57,7 +57,7 @@ describe('the prompt of a member on opencode', () => {
     for (const extra of [{}, { worktrees: { base: 'main' } }, { dynamic: { max: 4 } }]) {
       const t = setup(extra);
       const own = { program: { name: 'opencode' as const, session: 'ses_2' } };
-      const added = t.member(`${persona}-09`, persona, { ...own, addedAt: '2026-12-23T12:00:00.000Z', worktree: { root: t.cwd, cwd: t.cwd, branch: 'b' } });
+      const added = t.member(`${persona}-09`, persona, { ...own, addedAt: '2026-12-23T12:00:00.000Z', autocompact: 'off', worktree: { root: t.cwd, cwd: t.cwd, branch: 'b' } });
       t.run.members.push(added);
       for (const member of [added, t.member(`${persona}-08`, persona, own)]) {
         const { system, kickoff } = t.prompt(member);

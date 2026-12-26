@@ -46,7 +46,7 @@ function team(count: number) {
       persona: 'developer',
       session: sessionNameFor(RUN, name),
       host: { kind: 'tmux', id: tmuxNameFor(RUN, name) },
-      addedAt: '2026-12-11T00:00:00Z',
+      addedAt: '2026-12-11T00:00:00Z', autocompact: 'off',
       worktree: { root, cwd: root, branch: spec.branch },
     };
   });
@@ -56,7 +56,7 @@ function team(count: number) {
     team: 'dynamic',
     cwd: repo,
     startedAt: '2026-12-11T00:00:00Z',
-    lead: { persona: 'lead', session: sessionNameFor(RUN, 'lead-01') },
+    lead: { persona: 'lead', autocompact: 'off', session: sessionNameFor(RUN, 'lead-01') },
     members,
     options: { lang: 'en', permission: 'yolo', worktrees: { base: 'main', dir: join(base, 'worktrees', RUN) } },
     stoppedAt: null,

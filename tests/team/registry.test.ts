@@ -27,8 +27,8 @@ function run(id: string, cwd: string, startedAt: string, stoppedAt: string | nul
     team: 'team',
     cwd,
     startedAt,
-    lead: { persona: 'lead', session: sessionNameFor(id, 'lead') },
-    members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), host: { kind: 'tmux', id: tmuxNameFor(id, 'tester') }, addedAt: startedAt }],
+    lead: { persona: 'lead', autocompact: 'off', session: sessionNameFor(id, 'lead') },
+    members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), host: { kind: 'tmux', id: tmuxNameFor(id, 'tester') }, addedAt: startedAt, autocompact: 'off' }],
     options: { lang: 'en', permission: 'yolo' },
     stoppedAt,
   };
@@ -183,7 +183,7 @@ describe('team registry', () => {
 describe('a record that is not a plain file', () => {
   it.skipIf(process.platform === 'win32')('stops no listing and no read: a named pipe would make them wait', () => {
     const dir = tmpDir();
-    writeFileSync(join(dir, 'a-team-02.json'), JSON.stringify({ schemaVersion: 7, run: 'a-team-02', team: 'team', cwd: '/x', startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: 'a-team-02-lead-01' }, members: [], options: {}, stoppedAt: null }));
+    writeFileSync(join(dir, 'a-team-02.json'), JSON.stringify({ schemaVersion: 7, run: 'a-team-02', team: 'team', cwd: '/x', startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', autocompact: 'off', session: 'a-team-02-lead-01' }, members: [], options: {}, stoppedAt: null }));
     expect(spawnSync('mkfifo', [join(dir, 'a-team-01.json')]).status).toBe(0);
     expect(listRuns(dir).map((r) => r.run)).toEqual(['a-team-02']);
     expect(() => readRun('a-team-01', dir)).toThrow(/not a regular file/);

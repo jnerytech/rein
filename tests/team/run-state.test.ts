@@ -372,7 +372,7 @@ describe('a record that names another run', () => {
       team: 'team',
       cwd: '/x',
       startedAt: '2026-01-01T00:00:00Z',
-      lead: { persona: 'lead', session: 's' },
+      lead: { persona: 'lead', autocompact: 'off', session: 's' },
       members: [],
       options: { lang: 'en', permission: 'yolo', model: 'opus', effort: 'high' },
       stoppedAt: null,

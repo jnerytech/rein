@@ -16,7 +16,7 @@ const blockLangs = readdirSync(builtinBlockDir(), { withFileTypes: true })
   .map((e) => e.name);
 
 function member(name: string, extra: Partial<RunMember> = {}): RunMember {
-  return { name, persona: 'developer', session: `t-01-${name}`, host: { kind: 'tmux', id: `rein-t-01-${name}` }, addedAt: '2026-12-09T00:00:00Z', ...extra };
+  return { name, persona: 'developer', session: `t-01-${name}`, host: { kind: 'tmux', id: `rein-t-01-${name}` }, addedAt: '2026-12-09T00:00:00Z', autocompact: 'off', ...extra };
 }
 
 function makeRun(lang: string, options: Partial<TeamRun['options']> = {}, members = [member('a'), member('b')]): TeamRun {
@@ -25,7 +25,7 @@ function makeRun(lang: string, options: Partial<TeamRun['options']> = {}, member
     team: 't',
     cwd: '/repos/t',
     startedAt: '2026-12-09T00:00:00Z',
-    lead: { persona: 'lead', session: 't-01-lead' },
+    lead: { persona: 'lead', autocompact: 'off', session: 't-01-lead' },
     members,
     options: { lang, permission: 'yolo', ...options },
     stoppedAt: null,
@@ -48,7 +48,7 @@ function everyText(lang: string, personas: PersonaCatalog = catalog): string[] {
     teamDescription(makeRun(lang, { model: 'opus', dynamic: { max: 4 } }), personas, BOARD),
     teamDescription(makeRun(lang, { dynamic: { max: 4, effort: 'low' } }), personas, BOARD),
     memberKickoff(run, run.members[0]!),
-    memberKickoff(run, member('late', { addedAt: '2026-12-09T05:00:00Z' })),
+    memberKickoff(run, member('late', { addedAt: '2026-12-09T05:00:00Z', autocompact: 'off' })),
     memberRevivalNotice(run, run.members[0]!, '2026-12-09T01:00:00Z'),
     memberRevivalNotice(run, run.members[0]!),
     projectSetup(),

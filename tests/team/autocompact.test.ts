@@ -157,26 +157,22 @@ describe('the auto-compact window of a team session', () => {
   });
 
   it('leaves the window as it was when a member could not be brought back with another', () => {
-    // A run recorded before windows had no value for the member.
-    for (const had of ['500k', undefined]) {
-      const { start, run, ports } = sandbox();
-      start({ members: [], dynamic: {} });
-      addMember(run(), 'developer', {}, catalog, undefined, ports);
-      removeMember(run(), 'developer-01', undefined, {}, undefined, ports);
-      ports.runs.update(run().run, (latest) => {
-        if (had) latest.members[0]!.autocompact = had;
-        else delete latest.members[0]!.autocompact;
-      });
-      // Another process takes the session name right after the leftover check.
-      ports.host.start = (id) => {
-        (ports as FakePorts).host.sessions.set(id, { spec: { cwd: '/', argv: ['foreign'], env: {} }, state: 'exited' });
-        return 'exists';
-      };
+    const { start, run, ports } = sandbox();
+    start({ members: [], dynamic: {} });
+    addMember(run(), 'developer', {}, catalog, undefined, ports);
+    removeMember(run(), 'developer-01', undefined, {}, undefined, ports);
+    ports.runs.update(run().run, (latest) => {
+      latest.members[0]!.autocompact = '500k';
+    });
+    // Another process takes the session name right after the leftover check.
+    ports.host.start = (id) => {
+      (ports as FakePorts).host.sessions.set(id, { spec: { cwd: '/', argv: ['foreign'], env: {} }, state: 'exited' });
+      return 'exists';
+    };
 
-      expect(() => addMember(run(), 'developer-01', { autocompact: '1M' }, catalog, undefined, ports)).toThrow('was not brought back');
-      expect(run().members[0]!.autocompact).toBe(had);
-      expect(run().members[0]!.removedAt).toBeDefined();
-    }
+    expect(() => addMember(run(), 'developer-01', { autocompact: '1M' }, catalog, undefined, ports)).toThrow('was not brought back');
+    expect(run().members[0]!.autocompact).toBe('500k');
+    expect(run().members[0]!.removedAt).toBeDefined();
   });
 
   it('of recruits can be set with --recruit-autocompact, only in a dynamic team', () => {

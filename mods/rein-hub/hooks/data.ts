@@ -117,7 +117,7 @@ type Who = {
   effort?: string
   removed: boolean
   startedAt: number
-  /** The auto-compact the run record holds: the session's, else the run's (none before rein 0.13.0). */
+  /** The auto-compact the run record holds for the session. */
   autocompact: unknown
 }
 
@@ -135,7 +135,7 @@ function peopleOf(run: TeamRun): Who[] {
       ...effectiveTuning(run, run.lead),
       removed: false,
       startedAt: Math.max(Date.parse(run.startedAt), resumedAt),
-      autocompact: run.lead.autocompact ?? run.options.autocompact,
+      autocompact: run.lead.autocompact,
     },
     ...run.members.map(m => ({
       name: m.name,
@@ -150,7 +150,7 @@ function peopleOf(run: TeamRun): Who[] {
       ...effectiveTuning(run, m),
       removed: m.removedAt !== undefined,
       startedAt: Math.max(Date.parse(m.revivedAt ?? m.addedAt), resumedAt),
-      autocompact: m.autocompact ?? run.options.autocompact,
+      autocompact: m.autocompact,
     })),
   ]
 }

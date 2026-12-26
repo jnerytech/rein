@@ -44,10 +44,9 @@ export interface RunMember {
   revivedAt?: string;
   /**
    * The auto-compact window it starts with, on every start: the value passed to --autocompact, or
-   * 'off' when rein passes none. Resolved when the member was created; absent in older runs, which
-   * use `options.autocompact`.
+   * 'off' when rein passes none. Resolved when the member was created.
    */
-  autocompact?: string;
+  autocompact: string;
   /** The `.env` profile it runs with (ADR 0018): fixed when it joins the team, never changed after. Absent: none. */
   gateway?: string;
   /** The program it runs on in place of Claude Code, and its session there (ADR 0021). Absent: Claude Code. */
@@ -118,7 +117,7 @@ export interface TeamRun {
     effort?: string;
     pinned?: PinnedTuning;
     /** The auto-compact window it starts with, as `RunMember.autocompact`. */
-    autocompact?: string;
+    autocompact: string;
     /** The `.env` profile it runs with, as `RunMember.gateway`. */
     gateway?: string;
   };
@@ -132,11 +131,7 @@ export interface TeamRun {
     tier?: RunTier;
     /** Present in a dynamic team: the limits `rein team add` enforces, with `max` resolved. */
     dynamic?: { max: number; allow?: string[]; model?: string; effort?: string; autocompact?: string };
-    /**
-     * The team's auto-compact window for sessions with none of their own, recruits included; absent
-     * when the team chose none. Runs from before sessions recorded their own (see
-     * `RunMember.autocompact`) hold the window of the team's start; before 0.13.0, nothing.
-     */
+    /** The team's auto-compact window, for members added later; absent when the team chose none. */
     autocompact?: string;
     /**
      * Present once the run has had worktrees (ADR 0005): the branch they start from. Absent: the team shares `run.cwd`.
@@ -283,7 +278,7 @@ function olderStub(run: string, startedAt: string, cwd: unknown, stoppedAt: unkn
     cwd: typeof cwd === 'string' ? cwd : '',
     startedAt,
     stoppedAt: typeof stoppedAt === 'string' ? stoppedAt : null,
-    lead: { persona: '', session: '' },
+    lead: { persona: '', session: '', autocompact: 'off' },
     members: [],
     options: { lang: 'en', permission: 'default' },
     schemaVersion,

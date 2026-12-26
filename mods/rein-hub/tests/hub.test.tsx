@@ -1041,15 +1041,16 @@ test("auto-compact settings parse, and so does the model's window", async () => 
   expect(fmtK(98_600)).toBe('99k')
 })
 
-test("a member's own auto-compact wins, then the run's", async ($, on) => {
+test("each session compacts where its own auto-compact says, not the team's", async ($, on) => {
   const path = `${STATE}/rein-forge-01.json`
   const before = FILES[path]!
-  FILES[path] = JSON.stringify({ ...RUN, options: { ...RUN.options, autocompact: '400k' }, members: RUN.members.map(m => ({ ...m, autocompact: m.name === 'sdd-01' ? '1M' : undefined })) })
+  // The team's own window is for members added later.
+  FILES[path] = JSON.stringify({ ...RUN, lead: { ...RUN.lead, autocompact: '400k' }, options: { ...RUN.options, autocompact: '200k' }, members: RUN.members.map(m => ({ ...m, autocompact: m.name === 'sdd-01' ? '1M' : '400k' })) })
   try {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
-    // The tokens' window stays the model's; the member's own figure is the run's 400k, where the lead's
+    // The tokens' window stays the model's; the member's own figure is its 400k, where the lead's
     // 367k (33k under its 400k) puts it, approximate. sdd-01's own 1M, the same way: 967k.
     expect((await ui.find({ type: 'Text', text: /developer-01/ }))?.text).toMatch(/ 28% +103\.0k\/1\.0M  on · @367k · ~264k left /)
     expect((await ui.find({ type: 'Text', text: /sdd-01/ }))?.text).toMatch(/ on · @967k /)
@@ -1059,11 +1060,11 @@ test("a member's own auto-compact wins, then the run's", async ($, on) => {
   }
 })
 
-/** The compact cell of each line of a table of 140 columns, the lead's engine threshold and the run's auto-compact as given. */
+/** The compact cell of each line of a table of 140 columns, with the lead's engine threshold and the auto-compact of lead and members as given. */
 async function compactCells($: Parameters<TestBody>[0], on: On, threshold: number | null, autocompact: string | undefined, advance?: () => Promise<void>) {
   const path = `${STATE}/rein-forge-01.json`
   const before = FILES[path]!
-  FILES[path] = JSON.stringify({ ...RUN, options: { ...RUN.options, autocompact }, members: RUN.members.map(m => ({ ...m, autocompact: undefined })) })
+  FILES[path] = JSON.stringify({ ...RUN, lead: { ...RUN.lead, autocompact }, members: RUN.members.map(m => ({ ...m, autocompact })) })
   try {
     const clock = world(on, TEAM_ENV, { threshold })
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })

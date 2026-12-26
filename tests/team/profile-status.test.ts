@@ -20,7 +20,7 @@ function run(lang = 'en'): TeamRun {
     persona: 'developer',
     session: sessionNameFor(RUN, name),
     host: { kind: 'tmux', id: tmuxNameFor(RUN, name) },
-    addedAt: '2026-12-11T00:00:00Z',
+    addedAt: '2026-12-11T00:00:00Z', autocompact: 'off',
     ...(gateway ? { gateway } : {}),
   });
   return {
@@ -29,7 +29,7 @@ function run(lang = 'en'): TeamRun {
     team: 'team',
     cwd: '/work/proj',
     startedAt: '2026-12-11T00:00:00Z',
-    lead: { persona: 'lead', session: sessionNameFor(RUN, 'lead'), gateway: 'empresa-a' },
+    lead: { persona: 'lead', autocompact: 'off', session: sessionNameFor(RUN, 'lead'), gateway: 'empresa-a' },
     members: [member('developer-01', 'empresa-b'), member('developer-02')],
     options: {
       lang,
