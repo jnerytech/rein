@@ -53,7 +53,7 @@ describe('the consent for a provider', () => {
 
   it('keeps nothing when the answer is no', () => {
     const s = setup(false);
-    expect(() => askConsent(s.question)).toThrow('nvidia was not allowed');
+    expect(() => askConsent(s.question)).toThrow(/^nvidia was not allowed\.$/);
     expect(isAccepted(s.cwd, 'nvidia', 'integrate.api.nvidia.com', s.env)).toBe(false);
   });
 
