@@ -288,7 +288,8 @@ tools), addressing each other by session name: `<run>-<member>` and `<run>-lead-
 an idle session. The lead's system prompt is generated at start: it lists the members, their
 session names and attach commands, plus a manual of rein's commands. To see every session's state,
 context and cost while they work, use the [rein hub](hub.md#watching-the-team-the-rein-hub) above the
-lead's prompt. Members get a preamble with their teammates and the team's rules, and introduce
+lead's prompt. A session whose turn ended while a command of its own still runs in the background shows as `idle`, there
+and in `rein team status`. Members get a preamble with their teammates and the team's rules, and introduce
 themselves to the lead when they start.
 
 **The team's tools.** The lead and every member also get tools from rein: `team_status` and `read_board` show the

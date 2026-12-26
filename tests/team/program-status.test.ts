@@ -112,6 +112,15 @@ describe('the status of a team with a member on another program', () => {
     expect(t.view().sessions[1]!.state).toBe('starting');
   });
 
+  it('shows as idle a session whose turn ended with a command of its own still running, as the hub does', () => {
+    const t = team();
+    const member = t.runs.read(RUN).members[1]!;
+    for (const session of [t.runs.read(RUN).lead.session, member.session]) t.fake.claude.live.set(session, 'shell');
+    for (const name of ['lead', member.name]) expect(t.row(name)).toMatch(/ idle( |$)/);
+    expect(t.lines().join('\n')).not.toContain('shell');
+    expect(t.view().sessions.map((session) => session.state)).not.toContain('shell');
+  });
+
   it('shows a team without one as before', () => {
     const t = team();
     expect(t.lines().join('\n')).not.toMatch(/claude +\S+ +–|opencode/);

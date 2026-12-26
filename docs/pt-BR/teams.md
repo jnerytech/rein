@@ -291,7 +291,8 @@ endereçando umas às outras pelo nome da sessão: `<run>-<member>` e `<run>-lea
 uma sessão ociosa. O prompt de sistema da líder é gerado no início: ele lista os membros, os nomes
 de sessão e os comandos de attach deles, mais um manual dos comandos do rein. Para ver o estado, o
 contexto e o custo de cada sessão enquanto elas trabalham, use o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) acima do prompt da
-líder. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
+líder. Uma sessão cujo turno terminou enquanto um comando dela ainda roda em segundo plano aparece como `idle`, ali e no
+`rein team status`. Os membros recebem um preâmbulo com os colegas e as regras da equipe, e se apresentam
 à líder quando começam.
 
 **As ferramentas da equipe.** A líder e cada membro também recebem ferramentas do rein: a `team_status` e a `read_board`

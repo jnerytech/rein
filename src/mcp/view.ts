@@ -11,7 +11,7 @@ import type { WaitingReason } from '../shared/agent-state.js';
 import { programName } from '../shared/program-row.js';
 import { cleanState, type QuotaLevel } from '../shared/quota.js';
 import { programMemberRow } from '../team/member-row.js';
-import { isLeadInTmux, isRunActive, memberState, type LiveStates } from '../team/run-state.js';
+import { isLeadInTmux, isRunActive, memberState, type LiveStates, shownState } from '../team/run-state.js';
 import type { TeamPorts } from '../team/ports.js';
 import { quotaOf } from '../team/quota.js';
 import { activeMembers, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
@@ -67,11 +67,11 @@ export interface TeamView extends TeamSummary {
   note?: string;
 }
 
-/** The statuses a session is shown with; `shell` is a session at its prompt, as the hub draws it. */
+/** The statuses a session is shown with. */
 const STATES = new Set(['busy', 'idle', 'waiting', 'error', 'stuck', 'running', 'starting', 'exited', 'stopped', 'removed']);
-function shownState(state: unknown): string {
-  if (state === 'shell') return 'idle';
-  return typeof state === 'string' && STATES.has(state) ? state : 'unknown';
+function knownState(state: unknown): string {
+  const shown = typeof state === 'string' ? shownState(state) : '';
+  return STATES.has(shown) ? shown : 'unknown';
 }
 
 /** Said with each answer, for the states in it: an agent does not know by the word that a `waiting` session is often the user's turn. */
@@ -217,11 +217,11 @@ export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveSta
   const note = figuresNote(status, isFresh);
   const figuresOf = (name: unknown) => read?.sessions.find((one) => one.name === name);
   const lead = run.lead;
-  const memberStateOf = (member: RunMember): string => (member.removedAt ? 'removed' : shownState(attempt(() => memberState(member, ports, live), 'unknown')));
+  const memberStateOf = (member: RunMember): string => (member.removedAt ? 'removed' : knownState(attempt(() => memberState(member, ports, live), 'unknown')));
   // A team with more than Claude Code says which each session runs on.
   const claude = run.members.some((member) => member.program !== undefined) ? { program: 'claude' as const } : {};
   // A lead in tmux is up whatever account folder this process reads (ADR 0027).
-  const leadState = live.has(lead.session) ? shownState(live.get(lead.session)) : attempt(() => (isLeadInTmux(run, ports) ? 'running' : 'not running'), 'unknown');
+  const leadState = live.has(lead.session) ? knownState(live.get(lead.session)) : attempt(() => (isLeadInTmux(run, ports) ? 'running' : 'not running'), 'unknown');
   const sessions = [
     { ...sessionView(run, lead, 'lead', leadState, figuresOf('lead'), isFresh), ...claude },
     ...run.members.map((member) =>

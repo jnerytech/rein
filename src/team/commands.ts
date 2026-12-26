@@ -11,7 +11,7 @@ import { findTeam, listTeams } from './definition.js';
 import { hostMissing } from './host.js';
 import { attachLine } from './member.js';
 import { availableHost, programMemberRow } from './member-row.js';
-import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memberState, type LiveStates } from './run-state.js';
+import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memberState, type LiveStates, shownState } from './run-state.js';
 import { isLeadSession, leadSessionId } from './lead-place.js';
 import { RUN_ENV } from './session-args.js';
 import { openLead } from './plan.js';
@@ -149,7 +149,7 @@ function folderShown(run: TeamRun, ports: TeamPorts): string {
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
   const hosted = isLeadInTmux(run, ports);
-  const lead = states.get(run.lead.session) ?? (hosted ? 'running' : 'not running');
+  const lead = shownState(states.get(run.lead.session) ?? (hosted ? 'running' : 'not running'));
   ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
   const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
@@ -195,7 +195,8 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   ports.out.info(`${cells('lead', run.lead)}  ${leadState}${outOfDate(run.lead.session, lead !== 'not running')}`);
   for (const m of run.members) {
     const other = others.get(m);
-    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : other ? programState(other, ports.now().getTime()) : memberState(m, ports, states);
+    const inTeam = () => (other ? programState(other, ports.now().getTime()) : shownState(memberState(m, ports, states)));
+    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : inTeam();
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
     // The context a member on another program started with is not tracked.
     const note = outOfDate(m.session, !m.removedAt && !other && !isDown(state));

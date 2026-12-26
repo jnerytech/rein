@@ -30,6 +30,12 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts(), s
   return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
 }
 
+/**
+ * A state as a person reads it. Claude Code says `shell` of a session whose turn ended while a command of its own still
+ * runs: it is idle, as the hub shows it. rein decides by the state as it is, never by this.
+ */
+export const shownState = (state: string): string => (state === 'shell' ? 'idle' : state);
+
 /** Whether the run's lead has its tmux session and runs in it. */
 export function isLeadInTmux(run: TeamRun, ports: TeamPorts): boolean {
   return ports.host.probe(leadSessionId(run.run)) === 'running';
