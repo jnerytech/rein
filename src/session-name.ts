@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { claudeConfigDir, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
+import { normalizeLang } from './lang.js';
 
 // Reading Claude Code's files lives in claude-store.ts; these re-exports keep the old entry points.
 export {
@@ -103,7 +104,7 @@ export const AGO_EN: AgoWords = {
 /** A recorded time as a person reads it: in this machine's time zone and the form of `lang`. One that is no time stays as written. */
 export function localDate(recorded: string, lang: string): string {
   const at = new Date(recorded);
-  return Number.isNaN(at.getTime()) ? recorded : at.toLocaleString(lang);
+  return Number.isNaN(at.getTime()) ? recorded : at.toLocaleString(normalizeLang(lang));
 }
 
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */

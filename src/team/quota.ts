@@ -11,6 +11,7 @@ import { isAbsolute, join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { safeRead } from '../fs-util.js';
+import { normalizeLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { pathFolders } from '../program-path.js';
@@ -271,7 +272,7 @@ function stillHeld(run: TeamRun, quota: QuotaOptions, now: number): string | und
   const verdict = resumeVerdict(recorded, quota, now);
   if (!verdict.go) return t.blockedWhy[verdict.reason];
   // The watchers look every 15 s: in the first minute after the reset, none is late.
-  return now - reset < 60_000 ? undefined : t.notResumed(run.run, new Date(reset).toLocaleString(run.options.lang));
+  return now - reset < 60_000 ? undefined : t.notResumed(run.run, new Date(reset).toLocaleString(normalizeLang(run.options.lang)));
 }
 
 /** `5h 62/80 · 7d 31/60`, and the level: the line `rein team status` shows. Undefined without a limit. */
@@ -286,7 +287,7 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   });
   const recorded = cleanState(run.quotaState);
   const why = stillHeld(run, quota, ports.now().getTime());
-  const asleep = notWokenNow(recorded).map(([name, entry]) => ` · ${t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(run.options.lang)).trim()}`);
+  const asleep = notWokenNow(recorded).map(([name, entry]) => ` · ${t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang))).trim()}`);
   const held = why ? ` · ${why}` : '';
   return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${held}${asleep.join('')}`;
 }
@@ -298,7 +299,7 @@ function showWindows(run: TeamRun, state: QuotaState, out: TeamPorts['out']): vo
     const seen = state.windows[window];
     if (!seen) continue;
     const now = seen.pct === undefined ? t.noReading : `${Math.round(seen.pct * 10) / 10}%`;
-    const resets = seen.resetsAt === undefined ? '' : `, ${t.resets(new Date(seen.resetsAt).toLocaleString(run.options.lang))}`;
+    const resets = seen.resetsAt === undefined ? '' : `, ${t.resets(new Date(seen.resetsAt).toLocaleString(normalizeLang(run.options.lang)))}`;
     out.info(t.window(window, seen.limit, now, t.levels[seen.level]) + resets);
     const [warn, checkpoint, stop] = thresholds(seen.limit, seen.margins);
     out.info(t.steps(window, warn, checkpoint, stop));
@@ -329,14 +330,14 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
   out.info(t.header(run.run));
   showWindows(run, state, out);
   const recorded = cleanState(run.quotaState);
-  if (recorded?.since !== undefined) out.info(t.state(t.levels[state.level], new Date(recorded.since).toLocaleString(run.options.lang)));
+  if (recorded?.since !== undefined) out.info(t.state(t.levels[state.level], new Date(recorded.since).toLocaleString(normalizeLang(run.options.lang))));
   if (recorded?.tampered) out.warn(t.tampered);
   showCheckpoints(run, state.level, ports);
   out.info(t.options(quota.resume ?? DEFAULT_RESUME, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS));
   if (recorded && (recorded.resumes ?? 0) > 0) out.info(t.resumesLine(recorded.resumes!, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.resume ?? DEFAULT_RESUME));
   const why = stillHeld(run, quota, ports.now().getTime());
   if (why) out.info(`  ${why}`);
-  for (const [name, entry] of notWokenNow(recorded)) out.info(t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleString(run.options.lang)));
+  for (const [name, entry] of notWokenNow(recorded)) out.info(t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleString(normalizeLang(run.options.lang))));
   for (const { file, why } of meters.problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
   if (!meters.readings.some((r) => r.fiveHour || r.sevenDay)) out.info(t.noReadings);
 }
