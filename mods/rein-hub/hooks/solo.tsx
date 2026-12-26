@@ -29,7 +29,7 @@ async function isTeam($: EngineInterface): Promise<boolean> {
 
 /** REIN_ACCOUNT is set by rein when it starts the session; only the characters of a label are kept, as the record's are. */
 function accountOf(text: string | undefined): string | undefined {
-  return text?.replaceAll(/[^A-Za-z0-9._: ()\[\]-]/g, '').trim() || undefined
+  return text?.replaceAll(/[^A-Za-z0-9._: ()[\]-]/g, '').trim() || undefined
 }
 
 /** REIN_COST is set by rein to `unknown` for a session on a gateway whose cost is not measured; any other value is no value. */

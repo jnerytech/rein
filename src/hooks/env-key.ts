@@ -59,7 +59,7 @@ function entriesOf(text: string): { entries: Entry[]; broken?: number } {
       const eq = body.indexOf('=');
       if (eq < 0) return fail();
       const name = body.slice(0, eq).trim();
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return fail();
+      if (!/^[A-Za-z_]\w*$/.test(name)) return fail();
       let value = body.slice(eq + 1).trim();
       const quote = value[0];
       if (quote === '"' || quote === "'") {
