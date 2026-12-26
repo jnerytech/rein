@@ -310,6 +310,83 @@ function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
   }
 }
 
+/** Why `run` stays, once its members' worktrees were looked at and those with nothing to keep removed; undefined when it may go. */
+function keptBecause(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): string | undefined {
+  // Members' worktrees first, while the record that names them exists (ADR 0005, section 4): work
+  // that is not merged keeps the run, so `resume` can still reach it, unless `--discard` says drop it.
+  // The run may have come up while the list or the question waited: its worktrees are then in use.
+  if (stateOf(run, ports) === 'running') return `${run.run} is ${runningHint(run)}; kept`;
+  // A newer rein's record may name what this one cannot see, a worktree kept elsewhere among it, so it stays, `--discard` or not (ADR 0005, section 9.3).
+  if ((ports.runs.read(run.run) as ReadRun).newer) return `${run.run} was written by a newer rein, so it is kept; upgrade rein to prune it`;
+  const away = projectAway(run, ports, discard);
+  if (away) return `${run.run} kept: ${away}`;
+  const confirmed = discard ? confirmDiscard(run.run, ports) : undefined;
+  const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard, confirmed }));
+  if (!held.length) return undefined;
+  const { working, reasons } = whyHeld(held);
+  const holds = working.length ? `its worktrees hold work (${working.join(', ')}); merge it, or run rein team prune --discard ${run.run}` : '';
+  const hand = discard && !ports.folderExists(run.cwd) ? byHand(run, ports) : '';
+  const why = [holds, reasons].filter(Boolean).join('; ');
+  return `${run.run} kept: ${why}${hand}`;
+}
+
+/** What deleting a run did: the sessions it closed, those it could not, and where the board went. */
+interface Removal {
+  closed: string[];
+  notClosed: string[];
+  archived?: string;
+}
+
+/** Deletes what rein made for `run`, under its lock; undefined when it came up meanwhile, and stays. */
+function removeRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): Removal | undefined {
+  const done: Removal = { closed: [], notClosed: [] };
+  // The board folder goes in the same lock as the record, so a new run cannot take the id in between (N9).
+  const removed = ports.runs.remove(run.run, {
+    force: false,
+    keepIf: (now) => {
+      if (keepOrCloseDead(now, ports, done.closed, done.notClosed)) return true;
+      if (!discard) done.archived = archiveBoard(now, ports);
+      removeWorkDir(now, ports);
+      removeRunFolder(now, ports);
+      return false;
+    },
+  });
+  return removed ? done : undefined;
+}
+
+function sayPruned(run: TeamRun, { closed, notClosed, archived }: Removal, ports: TeamPorts): void {
+  const andClosed = closed.length ? ` and closed ${closed.join(', ')}` : '';
+  ports.out.info(`Deleted team run ${run.run}${andClosed}.`);
+  const left = isOlder(run) ? leftByOlder(run, ports) : undefined;
+  if (left) ports.out.warn(`rein: ${left}`);
+  if (archived !== undefined) ports.out.info(textsFor(run.options.lang).storage.archivedBoard(run.run, archived));
+  for (const line of notClosed) ports.out.warn(`rein: ${line}`);
+}
+
+/** Deletes one run and says what became of it; true when it went. */
+function pruneRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): boolean {
+  let done: Removal | undefined;
+  try {
+    const kept = keptBecause(run, ports, discard);
+    if (kept !== undefined) {
+      ports.out.warn(`rein: ${kept}`);
+      return false;
+    }
+    done = removeRun(run, ports, discard);
+  } catch (err) {
+    // One bad run (busy, gone, unreadable) is reported; the others are still deleted.
+    if (err instanceof RunBusyError) ports.out.warn(`rein: ${run.run} is busy (another rein holds its lock); try again`);
+    else ports.out.warn(`rein: ${run.run} kept: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+  if (!done) {
+    ports.out.warn(`rein: ${run.run} is ${runningHint(run)}; kept`);
+    return false;
+  }
+  sayPruned(run, done, ports);
+  return true;
+}
+
 /**
  * Deletes what rein made for each run: `<run>.json`, `<run>/` and `<run>.lock` (the store removes
  * them under the run's lock, which goes with it), its board folder in the repository, and its
@@ -319,66 +396,7 @@ function archiveBoard(run: TeamRun, ports: TeamPorts): string | undefined {
  */
 export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts: { discard?: boolean } = {}): string[] {
   const pruned: string[] = [];
-  for (const run of runs) {
-    let removed: boolean;
-    const closed: string[] = [];
-    const notClosed: string[] = [];
-    let archived: string | undefined;
-    try {
-      // Members' worktrees first, while the record that names them exists (ADR 0005, section 4): work
-      // that is not merged keeps the run, so `resume` can still reach it, unless `--discard` says drop it.
-      // The run may have come up while the list or the question waited: its worktrees are then in use.
-      if (stateOf(run, ports) === 'running') {
-        ports.out.warn(`rein: ${run.run} is ${runningHint(run)}; kept`);
-        continue;
-      }
-      // A newer rein's record may name what this one cannot see, a worktree kept elsewhere among it, so it stays, `--discard` or not (ADR 0005, section 9.3).
-      if ((ports.runs.read(run.run) as ReadRun).newer) {
-        ports.out.warn(`rein: ${run.run} was written by a newer rein, so it is kept; upgrade rein to prune it`);
-        continue;
-      }
-      const away = projectAway(run, ports, opts.discard);
-      if (away) {
-        ports.out.warn(`rein: ${run.run} kept: ${away}`);
-        continue;
-      }
-      const confirmed = opts.discard ? confirmDiscard(run.run, ports) : undefined;
-      const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard: opts.discard, confirmed }));
-      if (held.length) {
-        const { working, reasons } = whyHeld(held);
-        const holds = working.length ? `its worktrees hold work (${working.join(', ')}); merge it, or run rein team prune --discard ${run.run}` : '';
-        const hand = opts.discard && !ports.folderExists(run.cwd) ? byHand(run, ports) : '';
-        ports.out.warn(`rein: ${run.run} kept: ${[holds, reasons].filter(Boolean).join('; ')}${hand}`);
-        continue;
-      }
-      // The board folder goes in the same lock as the record, so a new run cannot take the id in between (N9).
-      removed = ports.runs.remove(run.run, {
-        force: false,
-        keepIf: (now) => {
-          if (keepOrCloseDead(now, ports, closed, notClosed)) return true;
-          if (!opts.discard) archived = archiveBoard(now, ports);
-          removeWorkDir(now, ports);
-          removeRunFolder(now, ports);
-          return false;
-        },
-      });
-    } catch (err) {
-      // One bad run (busy, gone, unreadable) is reported; the others are still deleted.
-      if (err instanceof RunBusyError) ports.out.warn(`rein: ${run.run} is busy (another rein holds its lock); try again`);
-      else ports.out.warn(`rein: ${run.run} kept: ${err instanceof Error ? err.message : String(err)}`);
-      continue;
-    }
-    if (!removed) {
-      ports.out.warn(`rein: ${run.run} is ${runningHint(run)}; kept`);
-      continue;
-    }
-    pruned.push(run.run);
-    ports.out.info(`Deleted team run ${run.run}${closed.length ? ` and closed ${closed.join(', ')}` : ''}.`);
-    const left = isOlder(run) ? leftByOlder(run, ports) : undefined;
-    if (left) ports.out.warn(`rein: ${left}`);
-    if (archived !== undefined) ports.out.info(textsFor(run.options.lang).storage.archivedBoard(run.run, archived));
-    for (const line of notClosed) ports.out.warn(`rein: ${line}`);
-  }
+  for (const run of runs) if (pruneRun(run, ports, opts.discard)) pruned.push(run.run);
   return pruned;
 }
 
