@@ -87,6 +87,22 @@ const en = {
   needsRepository: (member: string) => `${member} works in a git worktree, which does not open where the user's logins are hidden. Remove it and add it again, so that it gets a repository of its own.`,
   branchUnread: (branch: string, why: string) => `rein cannot read the files of the branch ${branch}: ${why}`,
   limits: 'You work where the user\'s logins and files cannot be seen: there is no Docker, no sudo, and no private repository or package. The internet is reached through a proxy of rein\'s, set in your environment; services of this machine and of the local network are refused unless the user opened them. Your folder has a git repository of its own: commit your work on your branch and stay on that branch. rein brings it into the project when you send a message and when your turn ends. You cannot push.',
+  // What a member's repository holds that the project does not, in the lines of `stop`, `sweep` and `remove`.
+  held: {
+    gone: 'its repository is gone, so what its folder holds cannot be told',
+    unread: (why: string) => `what its repository holds could not be read: ${why}`,
+    notBroughtOver: (branch: string) => `commits of ${branch} that were not brought over`,
+    offBranch: 'commits that are not on a branch of the project',
+    otherBranch: (branch: string) => `commits of its branch ${branch}`,
+    stash: 'a stash',
+    submodules: 'commits of submodules',
+  },
+  // Why the branch of a repository could not be reset.
+  reset: {
+    notTaken: (base: string, why: string) => `its repository could not take ${base} in: ${why}`,
+    failed: (why: string) => `git reset in its repository: ${why || 'the branch moved'}`,
+    notAtBase: (branch: string, base: string) => `the branch ${branch} is not at ${base} after the reset`,
+  },
 };
 
 export type OpencodeTexts = typeof en;
@@ -175,6 +191,20 @@ const ptBR: OpencodeTexts = {
   needsRepository: (member) => `${member} trabalha numa worktree do git, que não abre onde os logins do usuário ficam escondidos. Remova e adicione de novo, para que receba um repositório próprio.`,
   branchUnread: (branch, why) => `o rein não consegue ler os arquivos da branch ${branch}: ${why}`,
   limits: 'Você trabalha num lugar onde os logins e os arquivos do usuário não aparecem: não há Docker, sudo, nem repositório ou pacote privado. A internet é alcançada por um proxy do rein, já definido no seu ambiente; serviços desta máquina e da rede local são recusados, a menos que o usuário os tenha aberto. A sua pasta tem um repositório git próprio: faça commit do trabalho na sua branch e continue nela. O rein leva essa branch para o projeto quando você manda uma mensagem e quando o seu turno termina. Você não consegue fazer push.',
+  held: {
+    gone: 'o repositório dele sumiu, então não dá para saber o que a pasta guarda',
+    unread: (why) => `não foi possível ler o que o repositório dele guarda: ${why}`,
+    notBroughtOver: (branch) => `commits de ${branch} que não foram trazidos`,
+    offBranch: 'commits fora de qualquer branch do projeto',
+    otherBranch: (branch) => `commits da branch ${branch} dele`,
+    stash: 'um stash',
+    submodules: 'commits de submódulos',
+  },
+  reset: {
+    notTaken: (base, why) => `o repositório dele não conseguiu receber ${base}: ${why}`,
+    failed: (why) => `git reset no repositório dele: ${why || 'a branch mudou'}`,
+    notAtBase: (branch, base) => `a branch ${branch} não está em ${base} depois do reset`,
+  },
 };
 
 export const textsFor = (lang: string | undefined): OpencodeTexts => (lang === 'pt-BR' ? ptBR : en);

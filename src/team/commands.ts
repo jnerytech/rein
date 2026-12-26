@@ -42,7 +42,7 @@ import {
   type RunMember,
   type TeamRun,
 } from './registry.js';
-import { usage } from '../say.js';
+import { saidIn, usage } from '../say.js';
 
 const RESUMING: RunNaming = { command: 'rein team resume' };
 const SHOWING: RunNaming = { command: 'rein team status' };
@@ -187,7 +187,7 @@ function printRunLines(run: TeamRun, ports: TeamPorts): void {
     ports.out.info(`  ${quota}`);
     for (const { who, seconds } of silentWatchers(run.run, ports.env, ports.now().getTime())) ports.out.info(textsFor(run.options.lang).quota.watcherSilent(who, seconds));
   }
-  const failed = withMail(ports, () => failedNotices(run.run, ports.env));
+  const failed = withMail(run, ports, () => failedNotices(run.run, ports.env));
   if (failed) ports.out.info(`  ${opencodeTexts(run.options.lang).failedNotices(failed.count, plain(failed.folder))}`);
 }
 
@@ -286,7 +286,8 @@ export async function endLeftoverServers(
       if (left.kept && (!left.running || waitMs > 0)) ports.out.warn(`rein: ${member.name}: ${left.kept}`);
     } catch (err) {
       // A stop and a removal must work.
-      ports.out.warn(`rein: ${member.name}: what it may have left running was not looked for: ${(err as Error).message}`);
+      const texts = textsFor(run.options.lang);
+      ports.out.warn(`rein: ${texts.removeMember.notLookedFor(member.name, saidIn(err, texts))}`);
     }
   }
 }
@@ -435,7 +436,7 @@ export function removeMember(
     found.removedAt = removedAt;
     found.mailCountOwed = true;
     // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
-    const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
+    const kept = withMail(run, ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
     // Whatever the record held, a list that was not made here lets nothing through.
     if (kept.length > 0) found.lastMail = kept;
     else delete found.lastMail;
@@ -480,7 +481,7 @@ function countRemovedMail(runs: RunStore, runId: string, memberName: string, por
   runs.update(runId, (latest) => {
     const member = latest.members.find((m) => m.name === memberName);
     if (!member?.removedAt) return;
-    withMail(ports, () => {
+    withMail(latest, ports, () => {
       dropMail(runId, member.name, member.lastMail ?? [], ports.env);
       delete member.mailCountOwed;
     });
@@ -501,11 +502,12 @@ export function finishRemovals(ports: TeamPorts = realPorts()): void {
 }
 
 /** A mail folder that cannot be used does not stop a removal: it is said, and the step is left out. */
-function withMail<T>(ports: TeamPorts, work: () => T): T | undefined {
+function withMail<T>(run: TeamRun, ports: TeamPorts, work: () => T): T | undefined {
   try {
     return work();
   } catch (err) {
-    ports.out.warn(`rein: the team's messages were left as they are: ${(err as Error).message}`);
+    const texts = textsFor(run.options.lang);
+    ports.out.warn(`rein: ${texts.removeMember.messagesLeft(saidIn(err, texts))}`);
     return undefined;
   }
 }
