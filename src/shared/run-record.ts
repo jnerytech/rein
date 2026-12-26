@@ -8,38 +8,11 @@ import type { QuotaOptions, QuotaState } from './quota.js';
 import type { ModelCallsOptions, ModelCallsOver } from './model-calls.js';
 
 /**
- * The version rein writes. Raise it only for a change an older reader would misread; a new optional
- * field does not raise it. Version 0 is a record without `schemaVersion` (rein up to 0.14.x).
- * Version 2 renamed `coordinator` to `lead` (ADR 0004); versions 0 and 1 are listed, not used.
- * Version 3 added where each member works (`RunMember.worktree`, ADR 0005): an older rein would start
- * a member in `run.cwd`, so it reads a version 3 record as newer. A version 2 record has no worktrees,
- * so it is read as it is: every member works in `run.cwd`.
- * Version 4 added the Claude Code folder the team runs in (`options.profile`, ADR 0012): an older rein would start a member in the folder of its
- * own terminal, and with the account of that one. A version 3 record is still read, and has no folder; it is told by that field, not by the number,
- * since every write gives a record the current version.
- * Version 5 added the profile of each session (`gateway` of the lead and of each member, `options.gateway`, `options.gateways`, ADR 0018): an older
- * rein would start a member in the lead's account, whatever profile it has. A version 4 record is read as it is: no session has a profile.
- * Version 6 records the folder of the run's worktrees (`options.worktrees.dir`, ADR 0005 section 9.3): an older rein would put a new member in the
- * state folder, and would read a missing disk as a deletion. A record keeps the version it was made with: a version 5 team lives on at 5, so its
- * lead, which runs the code it started with, can still write it. Only versions 2 to 4 are written at 5.
- * Version 7 added members that run on another program (`RunMember.program`, ADR 0021): an older rein would start `claude` in such a
- * member's place. A record that has such a member is written at 7 at least, whatever version it was made with.
+ * The version rein writes, and the only one it reads as a team (ADR 0008). Raise it only for a change an older
+ * reader would misread; a new optional field does not raise it. A record below it is listed and pruned; one above
+ * it is listed and never written.
  */
 export const RUN_SCHEMA_VERSION = 7;
-
-/** The least version a record with a member on another program is written at. */
-export const PROGRAM_VERSION = 7;
-
-/** The version a record of versions 2 to 4 is written at: none of what it lacks makes an older rein misread it. */
-export const MIN_WRITTEN_VERSION = 5;
-
-/** The first version that names the folder of a run's worktrees. A record made before it never gets one. */
-const DIR_VERSION = 6;
-
-/** Whether a record may name its worktrees folder (`options.worktrees.dir`): a new one, or one made at version 6 or later. */
-export function namesWorktreesDir(run: TeamRun): boolean {
-  return (run.schemaVersion ?? RUN_SCHEMA_VERSION) >= DIR_VERSION;
-}
 
 /** The Claude Code folder of a team: the one its sessions take their address, credential and sign-in from. */
 export interface RunProfile {
@@ -136,8 +109,7 @@ export interface MemberHost {
 export interface TeamRun {
   /**
    * Format version of the record. Every record read through `migrateRun` has it; a record about to
-   * be written for the first time may not, and the registry writes `RUN_SCHEMA_VERSION`. A record that
-   * has one keeps it (see `MIN_WRITTEN_VERSION`).
+   * be written for the first time may not, and the registry writes `RUN_SCHEMA_VERSION`.
    */
   schemaVersion?: number;
   run: string;
@@ -229,14 +201,14 @@ export interface TeamRun {
 }
 
 /**
- * A record as read: always versioned; `newer` when a newer rein wrote it (read-only then); `older`
- * when it predates version 2 (listed and stopped only: start a new team).
+ * A record as read: always versioned; `newer` when a newer rein wrote it (read-only then); `older` when an
+ * older one did: a stub with no lead and no members, listed and pruned only (ADR 0008).
  */
 export type ReadRun = TeamRun & { schemaVersion: number; readonly newer?: true; readonly older?: true };
 
-/** Why a record from before version 2 is refused (ADR 0004: no migration). */
-export function olderRunMessage(run: string): string {
-  return `run ${run} is from an older rein; start a new team`;
+/** Why a record from an older rein is refused (ADR 0008: no migration). rein no longer knows where its sessions run. */
+export function olderRunMessage(run: string, version: number): string {
+  return `run ${run} is from an older rein (record version ${version}): close any tmux session it left by hand (tmux ls), then rein team prune ${run}`;
 }
 
 /** A record written by a newer rein than this one: it can be read, but not written back. */
@@ -282,40 +254,46 @@ function knownFields(raw: Fields): Fields {
 }
 
 /**
- * Reads a run record of any version: version 0 has no `schemaVersion`. Known versions keep every
- * field and their number (the file is not touched). A newer version
- * is read leniently, known fields only, and marked `newer`. Throws on anything that is not a run
- * record (`listRuns` skips those).
+ * Reads a run record of any version: version 0 has no `schemaVersion`. A record of this version keeps every
+ * field. An older one is read only as far as listing and pruning it go: no other field of it is looked at. A
+ * newer one is read leniently, known fields only, and marked `newer`. The file is not touched. Throws on anything
+ * that is not a run record (`listRuns` skips those).
  */
 export function migrateRun(raw: unknown): ReadRun {
-  if (
-    !isObject(raw) ||
-    typeof raw.run !== 'string' ||
-    typeof raw.startedAt !== 'string' ||
-    !isObject(raw.options) ||
-    !Array.isArray(raw.members) ||
-    !raw.members.every(isObject)
-  ) {
+  if (!isObject(raw) || typeof raw.run !== 'string' || typeof raw.startedAt !== 'string') {
     throw new Error('Not a rein team run record.');
   }
   const version = raw.schemaVersion ?? 0;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 0) {
     throw new Error(`Run ${raw.run} has an invalid schemaVersion.`);
   }
-  if (version < 2) {
-    // No migration (ADR 0004): read only as far as listing and stopping it go, under the new name.
-    if (!isObject(raw.coordinator)) throw new Error('Not a rein team run record.');
-    const { coordinator, ...rest } = raw;
-    return { ...rest, lead: coordinator, stoppedAt: raw.stoppedAt ?? null, schemaVersion: version, older: true } as ReadRun;
+  if (version < RUN_SCHEMA_VERSION) return olderStub(raw.run, raw.startedAt, raw.cwd, raw.stoppedAt, version);
+  if (!isObject(raw.options) || !Array.isArray(raw.members) || !raw.members.every(isObject) || !isObject(raw.lead)) {
+    throw new Error('Not a rein team run record.');
   }
-  if (!isObject(raw.lead)) throw new Error('Not a rein team run record.');
   if (version > RUN_SCHEMA_VERSION) {
-    // Lenient: the fields this version needs are not checked here. A v3 must keep every field a v2
-    // reader shows or acts on (members[].session and members[].tmux above all: status, attach and
-    // an emergency stop use them), or it must stop being readable by v2.
+    // Lenient: the fields this version needs are not checked here. A later version must keep every field this one
+    // shows or acts on (members[].session and members[].host above all: status, attach and an emergency stop use
+    // them), or it must stop being readable by this one.
     return { ...knownFields(raw), stoppedAt: raw.stoppedAt ?? null, schemaVersion: version, newer: true } as ReadRun;
   }
   return { ...raw, stoppedAt: raw.stoppedAt ?? null, schemaVersion: version } as ReadRun;
+}
+
+/** An older record, as a team with nobody in it: what `list`, `status` and `prune` need, and nothing they could act on. */
+function olderStub(run: string, startedAt: string, cwd: unknown, stoppedAt: unknown, schemaVersion: number): ReadRun {
+  return {
+    run,
+    team: '',
+    cwd: typeof cwd === 'string' ? cwd : '',
+    startedAt,
+    stoppedAt: typeof stoppedAt === 'string' ? stoppedAt : null,
+    lead: { persona: '', session: '' },
+    members: [],
+    options: { lang: 'en', permission: 'default' },
+    schemaVersion,
+    older: true,
+  };
 }
 
 /** Where a member's session runs: its `host`, or tmux under its `tmux` name in older records. */

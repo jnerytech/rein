@@ -629,7 +629,6 @@ const en = {
     storedOutside: "this project keeps rein's files outside the repository.",
     defaultOnDrive: (folder: string): string => `${folder} is on a Windows drive, where ignored files would not be copied.`,
     listed: (folder: string, separator: string): string => `${folder} has '${separator}' in it, which separates the folders in GIT_CEILING_DIRECTORIES, the limit that keeps a member's git inside its own folder.`,
-    oldPlace: "This team keeps its worktrees in rein's state folder. Teams started from now on use the place that rein project store shows.",
     discardLine: (path: string, branch: string): string => `  ${path} (${branch ? `on ${branch}` : 'on no branch'})`,
     discardQuestion: (list: string): string =>
       `These worktrees are outside rein's own folders or not on their member's branch:\n${list}\nDelete them? Uncommitted files in them are lost.`,
@@ -1844,7 +1843,6 @@ const ptBR: MenuTexts = {
     storedOutside: 'este projeto guarda os arquivos do rein fora do repositório.',
     defaultOnDrive: (folder) => `${folder} está num disco do Windows, onde os arquivos ignorados não seriam copiados.`,
     listed: (folder, separator) => `${folder} tem '${separator}', que separa as pastas em GIT_CEILING_DIRECTORIES, o limite que mantém o git de um membro dentro da própria pasta.`,
-    oldPlace: 'Esta equipe mantém as worktrees na pasta de estado do rein. As equipes iniciadas a partir de agora usam o lugar que o rein project store mostra.',
     discardLine: (path, branch) => `  ${path} (${branch ? `na branch ${branch}` : 'sem branch'})`,
     discardQuestion: (list) =>
       `Estas worktrees estão fora das pastas do rein ou não estão na branch do membro:\n${list}\nApagar? Os arquivos sem commit nelas se perdem.`,

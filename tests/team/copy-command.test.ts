@@ -43,7 +43,7 @@ describe('rein team copy', () => {
     for (const run of [RUN, OTHER]) {
       writeFileSync(
         join(teams, `${run}.json`),
-        JSON.stringify({ schemaVersion: 5, run, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: run === RUN ? members(cwd) : [], options: { lang: 'en', ...(run === RUN && members(cwd).length ? { worktrees: { base: 'main', integrator: 'lead' } } : {}) }, stoppedAt: '2026-12-22T10:00:00.000Z' }),
+        JSON.stringify({ schemaVersion: 7, run, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: run === RUN ? members(cwd) : [], options: { lang: 'en', ...(run === RUN && members(cwd).length ? { worktrees: { base: 'main', integrator: 'lead' } } : {}) }, stoppedAt: '2026-12-22T10:00:00.000Z' }),
       );
     }
     for (const [name, value] of Object.entries({ HOME: base, USERPROFILE: base, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config'), REIN_TEAM_RUN: inSession ? RUN : '' })) vi.stubEnv(name, value);

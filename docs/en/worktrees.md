@@ -81,12 +81,7 @@ used either, the team does not start. To keep every project's worktrees in `~/re
 - a member's git looks no higher than its run's folder, so in a worktree that lost its `.git` file it finds no
   repository instead of your checkout.
 
-**Teams that already exist** keep the place they started with. A team started before rein had this choice keeps its worktrees in rein's state folder,
-`<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, by default `~/.local/state/rein`). Nothing is moved:
-you resume it, add members to it, sweep and prune it as before, and it keeps getting its copies of ignored files.
-This counts too when you turn worktrees on for it later. For such a team, rein only warns about where the folder is
-and how its path reads. It still refuses a folder that another user could change, that rein cannot write to, or whose
-disk is not mounted.
+**Teams that already exist** keep the place they started with: a new choice moves nothing.
 
 ### Folders rein accepts
 
@@ -226,8 +221,7 @@ A folder rein cannot look at (permission denied, a failing disk) is treated the 
 missing while its disk is there was deleted: the rules of [sweeping](#sweeping-worktrees) apply, and
 `rein team resume` makes it again. rein cannot tell a disk from one mounted in its place at the same point,
 and a bind mount that is not there reads as a deleted folder. The mount point is recorded once: worktrees
-moved to a disk of their own later are not covered. A run that started before rein recorded it has none, so a
-missing folder of its members counts as deleted.
+moved to a disk of their own later are not covered.
 
 ## Git version
 

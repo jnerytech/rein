@@ -52,7 +52,7 @@ function madeUpTeam() {
   writeFileSync(join(base, 'bin', 'tmux'), '#!/bin/sh\necho 0\n');
   chmodSync(join(base, 'bin', 'tmux'), 0o755);
   const member = { name: 'reviewer-01', persona: 'reviewer', session: `${RUN}-reviewer-01`, program: { name: 'opencode', session: 'ses_check' } };
-  const run = { schemaVersion: 5, run: RUN, team: 'team', cwd: join(base, 'project'), startedAt: new Date().toISOString(), lead: { persona: 'lead', session: LEAD }, members: [member], options: { lang: 'en' }, stoppedAt: null };
+  const run = { schemaVersion: 7, run: RUN, team: 'team', cwd: join(base, 'project'), startedAt: new Date().toISOString(), lead: { persona: 'lead', session: LEAD }, members: [member], options: { lang: 'en' }, stoppedAt: null };
   writeFileSync(join(base, 'state', 'rein', 'teams', `${RUN}.json`), JSON.stringify(run));
   writeFileSync(join(base, 'state', 'rein', 'teams', RUN, 'board.md'), '# Board of the check\n');
   return { base, run, env: { REIN_TEAM_RUN: RUN, XDG_STATE_HOME: join(base, 'state'), XDG_CONFIG_HOME: join(base, 'config') } };

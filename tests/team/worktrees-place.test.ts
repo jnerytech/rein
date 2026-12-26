@@ -76,7 +76,6 @@ const developer = (f: Fixture): TeamRun['members'][number] => theRun(f).members.
 const worktreeOf = (f: Fixture): string => developer(f).worktree!.root;
 const defaultPlace = (f: Fixture): string => join(f.base, 'home', 'rein', 'shop', 'worktrees');
 /** Where the worktrees of a team with a version 5 record are. */
-const oldPlace = (f: Fixture): string => join(reinStateDir(f.env), 'teams', 'worktrees');
 const branches = (f: Fixture): string => sh(f.repo, 'branch', '--list', 'rein/*').trim();
 const recordFile = (f: Fixture): string => join(stateDir(f.env), `${theRun(f).run}.json`);
 
@@ -611,59 +610,6 @@ describe.skipIf(WINDOWS)('ignored files', () => {
     choose(f, 'repo');
     const record = join(reinConfigDir(f.env), 'projects', lookupProject(f.repo, f.env).key, 'project.json');
     expect(readFileSync(record, 'utf8')).not.toContain('worktreesCopyIgnored');
-  });
-});
-
-describe.skipIf(WINDOWS)('a team with a version 5 record', () => {
-  it('keeps a folder a new team would be refused, and is warned', () => {
-    const f = fixture();
-    // The state folder has a parenthesis: rein refuses it for a new place, and used it for this team.
-    f.env.XDG_STATE_HOME = join(f.base, 'state (old)');
-    Object.assign(f.ports, { runs: fsRunStore({ dir: stateDir(f.env) }) });
-    start(f, false);
-    const record = JSON.parse(readFileSync(recordFile(f), 'utf8')) as TeamRun;
-    record.schemaVersion = 5;
-    writeFileSync(recordFile(f), JSON.stringify(record));
-    choose(f, f.chosen);
-
-    setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
-    expect(theRun(f).options.worktrees).not.toHaveProperty('dir');
-    expect(f.warnings.some((line) => line.includes('Teams started from now on use the place'))).toBe(true);
-    const { member } = addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
-    expect(member.worktree!.root).toBe(join(oldPlace(f), 'shop-team-01', member.name));
-    expect(existsSync(join(member.worktree!.root, 'a.txt'))).toBe(true);
-    expect(f.warnings.some((line) => line.includes('does not match as written'))).toBe(true);
-  });
-
-  it('still gets ignored files copied where nothing protects them, and named: it had no way to ask', () => {
-    const f = fixture();
-    write(join(f.repo, '.gitignore'), '.env\n');
-    write(join(f.repo, '.worktreeinclude'), '.env\n');
-    sh(f.repo, 'add', '.');
-    sh(f.repo, 'commit', '-q', '-m', 'ignore');
-    write(join(f.repo, '.env'), 'TOKEN=fake\n');
-    start(f, false);
-    const record = JSON.parse(readFileSync(recordFile(f), 'utf8')) as TeamRun;
-    record.schemaVersion = 5;
-    writeFileSync(recordFile(f), JSON.stringify(record));
-    f.ports.machine = { keepsMode: () => false };
-
-    setTeam(theRun(f), { worktrees: true }, catalog, f.ports);
-    const { member } = addMember(theRun(f), 'developer', {}, catalog, NOW, f.ports);
-    expect(existsSync(join(member.worktree!.root, '.env'))).toBe(true);
-    expect(f.warnings.some((line) => line.includes(`${member.name}: copied: .env.`))).toBe(true);
-  });
-
-  it('is refused only where others could change its files', () => {
-    const f = fixture();
-    start(f, false);
-    const record = JSON.parse(readFileSync(recordFile(f), 'utf8')) as TeamRun;
-    record.schemaVersion = 5;
-    writeFileSync(recordFile(f), JSON.stringify(record));
-    mkdirSync(oldPlace(f), { recursive: true });
-    chmodSync(oldPlace(f), 0o777);
-    expect(() => setTeam(theRun(f), { worktrees: true }, catalog, f.ports)).toThrow('Run chmod go-w');
-    expect(theRun(f).options.worktrees).toBeUndefined();
   });
 });
 

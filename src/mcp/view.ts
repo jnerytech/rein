@@ -14,7 +14,7 @@ import { programMemberRow } from '../team/member-row.js';
 import { isLeadInTmux, isRunActive, memberState, type LiveStates, shownState } from '../team/run-state.js';
 import type { TeamPorts } from '../team/ports.js';
 import { quotaOf } from '../team/quota.js';
-import { activeMembers, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
+import { activeMembers, olderRunMessage, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
 import { projectName, shownName } from './text.js';
 
 /** The hub writes every 5 s: a file older than this is of a hub that stopped. */
@@ -24,7 +24,6 @@ const NO_FIGURES = 'No figures: the hub, which runs in the lead, has not written
 const OLD_FIGURES = 'Old figures: the hub stopped writing them, so the lead is probably closed.';
 const BAD_FIGURES = "No figures: the hub's status file could not be read.";
 const NEWER_NOTE = 'This team was written by a newer rein: only what this rein knows is shown.';
-const OLDER_NOTE = 'This team is from an older rein.';
 
 export interface TeamSummary {
   name: string;
@@ -222,16 +221,19 @@ export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveSta
   const claude = run.members.some((member) => member.program !== undefined) ? { program: 'claude' as const } : {};
   // A lead in tmux is up whatever account folder this process reads (ADR 0027).
   const leadState = live.has(lead.session) ? knownState(live.get(lead.session)) : attempt(() => (isLeadInTmux(run, ports) ? 'running' : 'not running'), 'unknown');
-  const sessions = [
-    { ...sessionView(run, lead, 'lead', leadState, figuresOf('lead'), isFresh), ...claude },
-    ...run.members.map((member) =>
-      member.program !== undefined ? programView(run, member, ports) : { ...sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name), isFresh), ...claude },
-    ),
-  ];
-  const quota = quotaOf(run) ? (cleanState(run.quotaState)?.level ?? 'ok') : undefined;
   const { newer, older } = run as ReadRun;
+  // An older record names no session (ADR 0008).
+  const sessions = older
+    ? []
+    : [
+        { ...sessionView(run, lead, 'lead', leadState, figuresOf('lead'), isFresh), ...claude },
+        ...run.members.map((member) =>
+          member.program !== undefined ? programView(run, member, ports) : { ...sessionView(run, member, member.name, memberStateOf(member), figuresOf(member.name), isFresh), ...claude },
+        ),
+      ];
+  const quota = quotaOf(run) ? (cleanState(run.quotaState)?.level ?? 'ok') : undefined;
   // A record written by another version of rein says so.
-  const olderNote = older ? OLDER_NOTE : undefined;
+  const olderNote = older ? olderRunMessage(run.run, run.schemaVersion ?? 0) : undefined;
   const recordNote = newer ? NEWER_NOTE : olderNote;
   return {
     ...teamSummary(run, ports, live),

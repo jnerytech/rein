@@ -604,15 +604,15 @@ tracked in your state folder:
 These records stay after a team stops, so `resume` can bring it back. To delete old ones, see
 [Deleting old runs](team-lifecycle.md#deleting-old-runs).
 
-**Records from other rein versions.** A running team's record carries a `schemaVersion`. Teams started
-before the lead (record versions below 2) can no longer be used: `status` and `list` show them with
-`(from an older rein; start a new team)`, `stop` stops their sessions without changing the record, and
-`resume`, `add` and `attach` fail with `run <run> is from an older rein; start a new team`. Finish or
-stop running teams before upgrading. A record written by a newer rein
-is read-only: `status` and `list` show it, `stop` stops its sessions without changing the record and
-says `rein: run <run> was written by a newer rein; stopped its sessions without updating the record`,
-and commands that change it (`add`, `remove`, `resume`) fail with `run <run> was written by a newer
-rein; upgrade rein`.
+**Records from other rein versions.** A team's record carries a `schemaVersion`, and rein reads as a team only the
+version it writes, 7. A run with a lower one is from an older rein: `status` and `list` name it, [`rein team
+prune`](team-lifecycle.md#deleting-old-runs) deletes it, and every other command refuses it with `run <run> is from
+an older rein (record version N): close any tmux session it left by hand (tmux ls), then rein team prune <run>`.
+`prune` leaves such a run's worktrees and branches, and names what is there. Finish or stop running teams before
+upgrading. A record written by a newer rein is read-only: `status` and `list` show it, `stop` stops its sessions
+without changing the record and says `rein: run <run> was written by a newer rein; stopped its sessions without
+updating the record`, and commands that change it (`add`, `remove`, `resume`) fail with `run <run> was written by a
+newer rein; upgrade rein`.
 
 **Session hosts.** Each member's record names where its session runs, as `host: {kind, id}`, next to the
 tmux session name, which is still recorded for older rein versions. Today the only host is tmux. If a

@@ -19,7 +19,7 @@ function world(on: On, engine: Engine = {}) {
   on('session.id', () => ({ value: SESSION }))
   on('fs.read', (_, e) => {
     if (!e.path.endsWith(`${RUN}.json`)) throw new Error('no such file')
-    return { value: engine.record ?? JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: engine.members ?? [], options: { lang: engine.lang ?? 'en' }, stoppedAt: null }) }
+    return { value: engine.record ?? JSON.stringify({ schemaVersion: 7, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: engine.members ?? [], options: { lang: engine.lang ?? 'en' }, stoppedAt: null }) }
   })
   on('prompt.submit', (_, e) => {
     if (engine.fail) throw new Error('the engine went away')
@@ -156,7 +156,7 @@ test("/pause reads the team's language from the folder rein gives, with no HOME"
   mock.env(on, { REIN_TEAM_RUN: RUN, REIN_HUB_TEAMS_DIR: '/state/teams' })
   on('fs.read', (_, e) => {
     if (!e.path.endsWith(`${RUN}.json`) || !e.path.includes('state')) throw new Error('no such file')
-    return { value: JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: [], options: { lang: 'pt-BR' }, stoppedAt: null }) }
+    return { value: JSON.stringify({ schemaVersion: 7, run: RUN, team: 'team', cwd: '/p', startedAt: '2026-12-23T00:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: [], options: { lang: 'pt-BR' }, stoppedAt: null }) }
   })
   on('prompt.submit', (_, e) => {
     prompts.push(e.text)

@@ -18,7 +18,7 @@ const NOW = new Date('2026-12-22T12:00:00Z');
 const RUN = 'shop-team-01';
 
 const record = {
-  schemaVersion: 5,
+  schemaVersion: 7,
   run: RUN,
   team: 'team',
   cwd: '/home/me/work/shop',
@@ -231,6 +231,13 @@ describe('the status of a team', () => {
     const view = team({ ...record, schemaVersion: 99, lead: { ...record.lead, extra: 'x' } }).view();
     expect(view.note).toMatch(/newer rein/);
     expect(view.sessions.map((s) => s.name)).toEqual(['lead', 'developer-01', 'qa-01']);
+  });
+
+  it('shows no session of a record from an older rein, and says what to do with it', () => {
+    const view = team({ ...record, schemaVersion: 6 }).view();
+    expect(view.note).toBe(`run ${RUN} is from an older rein (record version 6): close any tmux session it left by hand (tmux ls), then rein team prune ${RUN}`);
+    expect(view.sessions).toEqual([]);
+    expect(view).toMatchObject({ name: RUN, state: 'not running', members: 0 });
   });
 
   it('answers for a record whose fields are of no use', () => {

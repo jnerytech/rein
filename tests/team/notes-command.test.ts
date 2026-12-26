@@ -40,7 +40,7 @@ function world() {
   mkdirSync(teams, { recursive: true });
   writeFileSync(
     join(teams, `${RUN}.json`),
-    JSON.stringify({ schemaVersion: 5, run: RUN, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: null }),
+    JSON.stringify({ schemaVersion: 7, run: RUN, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${RUN}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: null }),
   );
   const sessions = join(base, '.claude', 'sessions');
   mkdirSync(sessions, { recursive: true });

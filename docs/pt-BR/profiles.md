@@ -183,8 +183,6 @@ rein team add developer --profile empresa-b
 - **As ideias de nome seguem o perfil.** O menu pede nomes de equipe ao Claude (haiku). Com um perfil, o pedido vai para o gateway e a chave dele, nunca para a sua conta, e só quando o perfil nomeia um modelo. Se o gateway recusar, ou a pergunta de primeiro uso do perfil ainda estiver por vir, o rein oferece as ideias dele.
 - **Veja quem usa o quê.** `rein team status` e `rein team list` mostram o perfil da equipe com o host, e o [hub](hub.md) mostra uma coluna de conta com o perfil de cada sessão; a sessão sem perfil mostra o login dela (`gateway <host>`, `Anthropic API key`), e a sessão solo mostra ao lado do modelo. Um login no claude.ai não é nomeado, e a coluna fica de fora enquanto todas as sessões estão nele.
 
-Uma execução de equipe com perfis tem um registro de versão 5 ou maior. Um rein anterior à versão 5 não consegue retomá-la.
-
 ## O que o rein faz para proteger a chave
 
 A chave fica no arquivo que você escolheu e em nenhum outro lugar. Isto é o que o rein faz, e o que ele não consegue fazer.

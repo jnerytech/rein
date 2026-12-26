@@ -608,15 +608,15 @@ acompanhadas na sua pasta de estado:
 Esses registros ficam depois que uma equipe para, para que o `resume` possa trazê-la de volta. Para apagar os antigos, veja
 [Apagar runs antigas](team-lifecycle.md#apagar-runs-antigas).
 
-**Registros de outras versões do rein.** O registro de uma equipe em execução leva um `schemaVersion`. As equipes iniciadas
-antes da líder (versões de registro abaixo de 2) não podem mais ser usadas: `status` e `list` as mostram com
-`(from an older rein; start a new team)`, `stop` para as sessões delas sem mudar o registro, e
-`resume`, `add` e `attach` falham com `run <run> is from an older rein; start a new team`. Termine ou
-pare as equipes em execução antes de atualizar. Um registro escrito por um rein mais novo
-é somente leitura: `status` e `list` o mostram, `stop` para as sessões dele sem mudar o registro e
-diz `rein: run <run> was written by a newer rein; stopped its sessions without updating the record`,
-e os comandos que o mudam (`add`, `remove`, `resume`) falham com `run <run> was written by a newer
-rein; upgrade rein`.
+**Registros de outras versões do rein.** O registro de uma equipe leva um `schemaVersion`, e o rein só lê como equipe
+a versão que ele escreve, 7. Uma run com versão menor é de um rein mais antigo: `status` e `list` a citam, o [`rein
+team prune`](team-lifecycle.md#apagar-runs-antigas) a apaga, e todos os outros comandos a recusam com `run <run> is
+from an older rein (record version N): close any tmux session it left by hand (tmux ls), then rein team prune <run>`.
+O `prune` deixa as worktrees e os branches de uma run assim, e diz o que há lá. Termine ou pare as equipes em
+execução antes de atualizar. Um registro escrito por um rein mais novo é somente leitura: `status` e `list` o
+mostram, `stop` para as sessões dele sem mudar o registro e diz `rein: run <run> was written by a newer rein;
+stopped its sessions without updating the record`, e os comandos que o mudam (`add`, `remove`, `resume`) falham com
+`run <run> was written by a newer rein; upgrade rein`.
 
 **Hosts de sessão.** O registro de cada membro nomeia onde a sessão dele roda, como `host: {kind, id}`, ao lado do nome da
 sessão tmux, que ainda é gravado para versões mais antigas do rein. Hoje o único host é o tmux. Se um

@@ -215,11 +215,7 @@ project's; `resume` inside a session ignores them and asks nothing, and `add`, `
 The model variables (`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`…) are only removed, with a note.
 `--print-cmd` asks nothing and prints a comment line where rein would ask or stop.
 
-**Teams started by an older rein** have no recorded folder. `rein team resume <run>` in a terminal shows the folder
-that terminal uses and its account, and asks once whether it is the team's; a yes records it before any session
-starts, with the lead and the members open and untouched. `add`, `refresh` and `set` stop and say to run `resume`
-first; so does `resume` without a terminal. A command run in a terminal with another folder than the team's stops and
-shows both.
+A command run in a terminal with another folder than the team's stops and shows both.
 
 **Proxies and certificates of a team.** A team takes them from the `env` of the folder's `settings.json`, then from its
 record (`options.network`): the proxies and certificates of the terminal that started the team, or resumed it in a
@@ -229,9 +225,7 @@ their own environment or the tmux server's, and rein takes these variables out o
 with. A proxy with a user or a password that only your terminal has stops a new team and `resume`: put it in the `env`
 of the folder's `settings.json`, since rein never writes it to the record. `resume` in a terminal says in one line when
 the proxy or the certificates changed (for example "Proxy of the team: before proxy.example:3128, now none"), without a
-user, a password or a certificate value, and asks nothing. A team started by an older rein has no record of them:
-`add`, `refresh`, `set`, `resume` inside a session and the members stop and say to run `rein team resume <run>` once in
-a terminal. A new team started inside a Claude Code session stops for a proxy or a certificate that the folder does not
+user, a password or a certificate value, and asks nothing. A new team started inside a Claude Code session stops for a proxy or a certificate that the folder does not
 set. A tmux server that rein opens from inside a session holds none of these variables.
 
 **What a team loses.** A team does not use the `--settings` you pass, a key or address of your terminal, a different

@@ -28,6 +28,7 @@ import {
   fsRunStore,
   hostOf,
   listRuns,
+  olderRunMessage,
   refuseOlder,
   resolveResumableRun,
   resolveRun,
@@ -46,9 +47,6 @@ function programState(row: ProgramRow, now: number): string {
   const next = seconds > 0 ? ` · ${seconds < 60 ? `${seconds}s` : `${Math.ceil(seconds / 60)}m`}` : '';
   return `waiting (${waitingWords(row.waitingFor)}${next})`;
 }
-
-/** How listings show a run from before record version 2. */
-const OLDER_NOTE = '(from an older rein; start a new team)';
 
 /** This folder's teams that `rein team resume` could bring back without naming them, newest first. */
 export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
@@ -147,6 +145,11 @@ function folderShown(run: TeamRun, ports: TeamPorts): string {
 }
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
+  // Nothing else of an older record is read (ADR 0008).
+  if (isOlder(run)) {
+    ports.out.info(olderRunMessage(run.run, run.schemaVersion ?? 0));
+    return;
+  }
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
   const hosted = isLeadInTmux(run, ports);
   const lead = shownState(states.get(run.lead.session) ?? (hosted ? 'running' : 'not running'));
@@ -203,8 +206,7 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(stateWidth)}${attach}${note}`.trimEnd());
   }
   for (const line of stuckLines(run, ports, states, others)) ports.out.info(line);
-  if (isOlder(run)) ports.out.info(OLDER_NOTE);
-  else if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(`Resume with: rein team resume ${run.run}`);
+  if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(`Resume with: rein team resume ${run.run}`);
 }
 
 /** How to let each stuck session go on: a session host runs no shell to type `fg` in, so it takes a signal. */
@@ -236,10 +238,11 @@ function stopLead(run: TeamRun, ports: TeamPorts): void {
  * Marks the run stopped and stops its members' host sessions, then its lead's (`stopLead`); the count is the members'. A record written by a newer rein is
  * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work.
  */
-export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?: true }, ports: TeamPorts = realPorts()): number {
+export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): number {
+  refuseOlder(run);
   let latest: TeamRun = run;
-  if (run.newer || run.older) {
-    ports.out.warn(`rein: run ${run.run} was written by ${run.newer ? 'a newer' : 'an older'} rein; stopped its sessions without updating the record`);
+  if (run.newer) {
+    ports.out.warn(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
   } else {
     // Marked stopped under the lock first, so a concurrent add is either seen here or refused after.
     try {
@@ -263,7 +266,7 @@ export function stopRun(run: TeamRun & { readonly newer?: true; readonly older?:
   }
   stopLead(latest, ports);
   // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
-  if (!run.newer && !run.older) sweepRun(run.run, ports, { leaving: true });
+  if (!run.newer) sweepRun(run.run, ports, { leaving: true });
   return stopped;
 }
 
@@ -443,9 +446,7 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
   ports.out.info('\nRunning teams:');
   if (running.length === 0) ports.out.info('  (none)');
   for (const run of running) {
-    let lead = '';
-    if (isOlder(run)) lead = `  ${OLDER_NOTE}`;
-    else if (!isLeadUp(run, ports, states)) lead = '  (lead not running)';
+    const lead = isLeadUp(run, ports, states) ? '' : '  (lead not running)';
     ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${profileOf(run)}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
@@ -455,10 +456,10 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
     ports.out.info('\nResumable here:');
     for (const run of resumable) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
   }
-  // Resume refuses these (ADR 0004), so they are not listed as resumable.
-  const older = down.filter(isOlder);
+  // Stopped or not, all that is left to do with these is to prune them (ADR 0008).
+  const older = runsHere(cwd).filter(isOlder);
   if (older.length) {
-    ports.out.info('\nFrom an older rein here (resume refuses them; start a new team, and rein team prune deletes them):');
+    ports.out.info('\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):');
     for (const run of older) ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}`);
   }
 }

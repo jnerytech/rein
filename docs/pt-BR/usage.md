@@ -216,10 +216,7 @@ porque o valor pode ser do projeto; o `resume` dentro de uma sessão as ignora e
 `set` sempre as ignoram. As variáveis de modelo (`ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`…) só são retiradas, com um aviso.
 O `--print-cmd` não pergunta nada e imprime uma linha de comentário onde o rein perguntaria ou pararia.
 
-**Equipes abertas por um rein mais antigo** não têm pasta gravada. O `rein team resume <run>` num terminal mostra a
-pasta que aquele terminal usa e a conta dela, e pergunta uma vez se é a da equipe; um sim a grava antes de qualquer
-sessão abrir, com a líder e os membros abertos e intocados. `add`, `refresh` e `set` param e mandam rodar o `resume`
-antes; o `resume` sem terminal também. Um comando rodado num terminal com outra pasta que não a da equipe para e mostra as duas.
+Um comando rodado num terminal com outra pasta que não a da equipe para e mostra as duas.
 
 **Proxies e certificados de uma equipe.** Uma equipe os toma do `env` do `settings.json` da pasta e, depois, do registro
 dela (`options.network`): os proxies e certificados do terminal que iniciou a equipe, ou a retomou num terminal, que a
@@ -229,8 +226,7 @@ servidor tmux, e o rein tira essas variáveis do que todo `claude` da equipe rec
 seu terminal tem faz parar uma equipe nova e o `resume`: ponha-o no `env` do `settings.json` da pasta, pois o rein nunca o
 grava no registro. O `resume` num terminal diz em uma linha quando o proxy ou os certificados mudaram (por exemplo
 "Proxy da equipe: antes proxy.exemplo:3128, agora nenhum"), sem usuário, senha nem valor de certificado, e não pergunta
-nada. Uma equipe iniciada por um rein mais antigo não tem esse registro: `add`, `refresh`, `set`, `resume` dentro de
-uma sessão e os membros param e mandam rodar `rein team resume <run>` uma vez num terminal. Uma equipe nova iniciada
+nada. Uma equipe nova iniciada
 dentro de uma sessão do Claude Code para por um proxy ou certificado que a pasta não define. Um servidor tmux que o rein
 abre de dentro de uma sessão não guarda nenhuma dessas variáveis.
 

@@ -18,7 +18,7 @@ const PROJECT = `${HOME}/.claude/projects/-work-rein`
 const STATE = `${HOME}/.local/state/rein/teams`
 
 const RUN = {
-  schemaVersion: 3,
+  schemaVersion: 7,
   run: 'rein-forge-01',
   team: 'forge',
   cwd: CWD,
@@ -941,6 +941,17 @@ test('a relative XDG_STATE_HOME does not count: the run is read from the default
   expect(reads.filter(path => path.startsWith('state/'))).toEqual([])
 })
 
+test('a run from an older rein has no rows: the table says why it is not shown', async ($, on) => {
+  const path = `${STATE}/rein-forge-01.json`
+  await withFiles({ [path]: JSON.stringify({ ...RUN, schemaVersion: 6 }) }, async () => {
+    world(on, TEAM_ENV)
+    engineBand(on)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    expect(await hubDrawn($, ROOMY)).toBe('rein hub: rein-forge-01')
+    expect(await teamCommand($)).toMatchObject({ text: 'rein hub: closed.' })
+  })
+})
+
 test('without REIN_TEAM_RUN there is no band and /team says why', async ($, on) => {
   world(on, { HOME })
   on('ui.render', ($, e) => {
@@ -1705,7 +1716,7 @@ test('a session with a profile shows its name and host; the default profile is i
   const KEY = 'sk-fake-key-for-the-test-0123456789'
   const run = {
     ...RUN,
-    schemaVersion: 5,
+    schemaVersion: 7,
     lead: { ...RUN.lead, gateway: 'empresa-a' },
     options: { ...RUN.options, gateway: 'empresa-a', gateways: { 'empresa-a': { host: 'https://gateway.example.com:443' }, 'empresa-b': { host: 'http://127.0.0.1:4000' } } },
     members: RUN.members.map(m => (m.name === 'developer-01' ? { ...m, gateway: 'empresa-b' } : m)),
@@ -1729,7 +1740,7 @@ test('a session with a profile shows its name and host; the default profile is i
 })
 
 test('a team with no profile and another account than the claude.ai login shows it: the header and each session', async ($, on) => {
-  const run = { ...RUN, schemaVersion: 5, options: { ...RUN.options, account: 'Anthropic API key' } }
+  const run = { ...RUN, schemaVersion: 7, options: { ...RUN.options, account: 'Anthropic API key' } }
   await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
@@ -1744,7 +1755,7 @@ test('a team with no profile and another account than the claude.ai login shows 
 
 // ADR 0025, section 5: an account that is the same for all, the user's own login, says nothing.
 test('a team all on the claude.ai login shows no account, in the header or in a column', async ($, on) => {
-  const run = { ...RUN, schemaVersion: 5, options: { ...RUN.options, account: 'claude.ai' } }
+  const run = { ...RUN, schemaVersion: 7, options: { ...RUN.options, account: 'claude.ai' } }
   await withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(run), [`${PROJECT}/dev-id.jsonl`]: DEV_TRANSCRIPT }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
@@ -1831,7 +1842,7 @@ test('the table names the sessions that passed the model-call stop, and says not
 // ADR 0019, section 9: a session on a profile the record marks `openai` has no cost in the hub: a dash, and no dollar in any sum.
 const openaiRun = (who: { lead?: boolean; dev?: boolean }, api: unknown = 'openai') => ({
   ...RUN,
-  schemaVersion: 6,
+  schemaVersion: 7,
   lead: who.lead ? { ...RUN.lead, gateway: 'nim' } : RUN.lead,
   options: { ...RUN.options, gateways: { nim: { host: 'https://gw.example.com:443', api } } },
   members: RUN.members.map(m => (who.dev && m.name === 'developer-01' ? { ...m, gateway: 'nim' } : m)),

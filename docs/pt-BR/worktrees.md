@@ -80,12 +80,7 @@ pode ser usada, a equipe não começa. Para manter as worktrees de todos os proj
 - o git de um membro não procura acima da pasta da run, então numa worktree que perdeu o arquivo `.git` ele não acha
   repositório algum, em vez do seu checkout.
 
-**Equipes que já existem** mantêm o lugar com que começaram. Uma equipe iniciada antes de o rein ter essa escolha mantém as worktrees na pasta de estado
-do rein, `<state>/teams/worktrees/<run>/<member>` (`$XDG_STATE_HOME/rein`, por padrão `~/.local/state/rein`). Nada é
-movido: você a retoma, adiciona membros, varre e apaga como antes, e ela continua recebendo as cópias dos arquivos
-ignorados. Isso vale também quando você liga as worktrees dela depois. Para uma equipe dessas, o rein só avisa sobre onde a
-pasta fica e como é o caminho dela. Ele continua recusando uma pasta que outro usuário consiga alterar, em que o rein
-não consiga escrever, ou cujo disco não está montado.
+**Equipes que já existem** mantêm o lugar com que começaram: uma escolha nova não move nada.
 
 ### Pastas que o rein aceita
 
@@ -228,9 +223,7 @@ Uma pasta que o rein não consegue acessar (permissão negada, um disco com falh
 Uma pasta que não existe enquanto o disco dela está lá foi apagada: valem as regras da
 [varredura](#varrendo-as-worktrees), e o `rein team resume` a cria de novo. O rein não distingue um disco de
 outro montado no lugar dele no mesmo ponto, e um bind mount ausente é lido como pasta apagada. O ponto de
-montagem é gravado uma vez só: worktrees movidas depois para um disco próprio não ficam cobertas. Uma run
-iniciada antes de o rein gravar o ponto não o tem, então uma pasta ausente dos membros dela conta como
-apagada.
+montagem é gravado uma vez só: worktrees movidas depois para um disco próprio não ficam cobertas.
 
 ## Versão do git
 

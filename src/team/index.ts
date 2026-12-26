@@ -23,7 +23,7 @@ import {
   runLabels,
   stopRun,
 } from './commands.js';
-import { AmbiguousRunError, type TeamRun } from './registry.js';
+import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
 import { teamHelpText } from './help.js';
 import { addsNewMember, describeAdd } from './add.js';
@@ -147,11 +147,18 @@ async function askWhichRun(runs: TeamRun[], hint: (run: TeamRun, texts: MenuText
 /** How a command words a run name that matches no run, or several, in the menu's language. */
 const naming = (command: string, stopped = false): RunNaming => ({ command, texts: menuLanguage().texts.runName, stopped });
 
+/** `chooseRun`, refused for a team of an older rein: only the listings and prune take one (ADR 0008). */
+async function pickRun(id: string | undefined, command: string, stopped = false): Promise<TeamRun> {
+  const run = await chooseRun(id, command, stopped);
+  refuseOlder(run);
+  return run;
+}
+
 /**
  * The team a subcommand acts on: `--run`, else the team of the session it runs in, else the one
  * running in this folder. With several, asks in a terminal and fails elsewhere.
  */
-async function pickRun(id: string | undefined, command: string, stopped = false): Promise<TeamRun> {
+async function chooseRun(id: string | undefined, command: string, stopped: boolean): Promise<TeamRun> {
   try {
     return resolveActiveRun(id || process.env[RUN_ENV] || undefined, false, process.cwd(), naming(command, stopped));
   } catch (err) {
@@ -160,8 +167,15 @@ async function pickRun(id: string | undefined, command: string, stopped = false)
   }
 }
 
-/** The team `rein team resume` brings back; with several candidates, asks in a terminal. */
+/** `chooseResumable`, refused as in `pickRun`, before the project is opened or a question asked. */
 async function pickResumable(id: string | undefined): Promise<TeamRun> {
+  const run = await chooseResumable(id);
+  refuseOlder(run);
+  return run;
+}
+
+/** The team `rein team resume` brings back; with several candidates, asks in a terminal. */
+async function chooseResumable(id: string | undefined): Promise<TeamRun> {
   try {
     return resolveResumable(id, process.env[RUN_ENV] || undefined, process.cwd(), naming('rein team resume'));
   } catch (err) {

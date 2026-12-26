@@ -7,10 +7,10 @@ import { reinStateDir, comparable } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
 import { openPlain, plain, readPlain, tempPathOf, writeJsonAtomic, writeNewFile } from '../fs-util.js';
-import { migrateRun, NewerRunError, olderRunMessage, MIN_WRITTEN_VERSION, PROGRAM_VERSION, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
+import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
-export { activeMembers, hostOf, memberCwd, NewerRunError, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+export { activeMembers, hostOf, memberCwd, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';
 export { takeLock } from '../file-lock.js';
 
@@ -71,22 +71,20 @@ function tmuxSafe(name: string): string {
 }
 
 /**
- * What goes on disk: the record at the version it was made with, the current one for a new record (also
- * set on `run`, so the record in memory matches the file). Refuses a record a newer rein wrote, which this one only reads (see `migrateRun`).
+ * What goes on disk: the record at this version, which is the one it was read at, or a new one (also set on `run`,
+ * so the record in memory matches the file). Refuses a record another rein wrote, which this one does not write (see `migrateRun`).
  */
 function recordToWrite(run: TeamRun): TeamRun {
   const { newer, older, ...fields } = run as ReadRun;
   if (newer) throw new NewerRunError(run.run, run.schemaVersion ?? 0);
-  if (older) throw new UsageError(olderRunMessage(run.run));
-  // Raised for a member on another program: a rein that does not know the field would start `claude` in its place.
-  const least = run.members.some((m) => m.program !== undefined) ? PROGRAM_VERSION : MIN_WRITTEN_VERSION;
-  run.schemaVersion = Math.max(run.schemaVersion ?? RUN_SCHEMA_VERSION, least);
+  refuseOlder(run);
+  run.schemaVersion = RUN_SCHEMA_VERSION;
   return { ...fields, schemaVersion: run.schemaVersion };
 }
 
-/** Refuses a run from before record version 2 (ADR 0004): resume, add and attach start a new team instead. */
+/** Refuses a run from an older rein (ADR 0008): every command but the listings and `prune`. */
 export function refuseOlder(run: TeamRun): void {
-  if ((run as ReadRun).older) throw new UsageError(olderRunMessage(run.run));
+  if ((run as ReadRun).older) throw new UsageError(olderRunMessage(run.run, run.schemaVersion ?? 0));
 }
 
 /** Why a member that runs on another program is not started (ADR 0021): this rein would start `claude` in its place. */
@@ -217,9 +215,9 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
 
 /**
  * Changes a run record safely: under the run's lock, rereads it from disk, applies `change` and
- * writes it back, keeping its version (one below 5 is written as 5). Checks belong inside `change`, against the fresh record;
- * if it throws, nothing is written. Returns the fresh record and what `change` returned. A record
- * written by a newer rein, or one from before version 2, is refused before `change` runs, as a `UsageError`.
+ * writes it back. Checks belong inside `change`, against the fresh record; if it throws, nothing is written.
+ * Returns the fresh record and what `change` returned. A record written by a newer or an older rein is refused
+ * before `change` runs, as a `UsageError`.
  */
 export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: LockOptions = {}): { run: TeamRun; result: T } {
   const dir = opts.dir ?? stateDir();

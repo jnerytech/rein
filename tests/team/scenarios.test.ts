@@ -464,7 +464,7 @@ describe('scenarios', () => {
   it('resume of a run with the members of rein 0.13 brings back the same conversations, by session name (I2)', () => {
     // The 0.13 record at the current version: only the leader's field and session changed (ADR 0004).
     const { coordinator: _coordinator, ...v0 } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', 'v0-0.13-dynamic.json'), 'utf8'));
-    const fixture = { ...v0, lead: { persona: 'lead', session: 'app-dynamic-01-lead-01', autocompact: '256000' }, schemaVersion: 3 };
+    const fixture = { ...v0, lead: { persona: 'lead', session: 'app-dynamic-01-lead-01', autocompact: '256000' }, schemaVersion: 7 };
     const ports = fakePorts(LATER);
     // The record has no Claude Code folder (ADR 0012): `resume` asks once, and the "yes" records it before any session starts.
     ports.ask = () => true;

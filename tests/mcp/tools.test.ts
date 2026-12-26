@@ -35,7 +35,7 @@ function world() {
     return cwd;
   };
   const record = (run: string, cwd: string, options: Record<string, unknown> = {}) => {
-    writeFileSync(join(teams, `${run}.json`), JSON.stringify({ schemaVersion: 5, run, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en', ...options }, stoppedAt: null }));
+    writeFileSync(join(teams, `${run}.json`), JSON.stringify({ schemaVersion: 7, run, team: 'team', cwd, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en', ...options }, stoppedAt: null }));
   };
   /** A team whose board is in `.rein/runs/` of its project, holding `text`. */
   const team = (run: string, cwd: string, text: string) => {

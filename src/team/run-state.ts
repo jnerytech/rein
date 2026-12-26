@@ -49,7 +49,7 @@ export function isLeadUp(run: TeamRun, ports: TeamPorts, states?: LiveStates): b
   return liveOf(ports, run.lead.session, states) !== undefined || isLeadInTmux(run, ports);
 }
 
-/** A run from before record version 2 (ADR 0004): listed and stopped, never resumed. */
+/** A run from an older rein (ADR 0008): listed and pruned, and no other command takes it. */
 export function isOlder(run: TeamRun): boolean {
   return (run as ReadRun).older === true;
 }
@@ -70,7 +70,7 @@ export function isResumable(run: TeamRun, ports: TeamPorts = realPorts(), states
 
 /** A run counts as active until stopped, while its lead or any member is still up. */
 export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states?: LiveStates): boolean {
-  if (run.stoppedAt) return false;
+  if (run.stoppedAt || isOlder(run)) return false;
   return (
     isLeadUp(run, ports, states) ||
     // A member in a host this rein cannot ask counts as up: it may well be.

@@ -8,6 +8,7 @@ import { attachMember, printList, printStatus, removeMember, stopRun } from '../
 import { isRunActive, memberState } from '../../src/team/run-state.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, resumeTeam, runMemberSession } from '../../src/team/launch.js';
+import { pruneRuns } from '../../src/team/prune.js';
 import { teamDescription } from '../../src/team/member.js';
 import { stateDir, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { FakeHost } from '../fakes/fake-host.js';
@@ -85,11 +86,11 @@ describe('host in the run record', () => {
     expect(teamDescription(run, catalog, BOARD, undefined, ports.host)).toContain('fake attach rein-imgx-team-01-tester-01');
   });
 
-  it('list shows older runs apart from the resumable ones, since resume refuses them', () => {
+  it('list shows older runs apart from the resumable ones, stopped or not', () => {
     const raw = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', FIXTURES[0]!), 'utf8'));
     const cwd = raw.cwd as string;
     mkdirSync(stateDir(), { recursive: true });
-    writeFileSync(join(stateDir(), `${raw.run}.json`), JSON.stringify({ ...raw, stoppedAt: null }));
+    writeFileSync(join(stateDir(), `${raw.run}.json`), JSON.stringify({ ...raw, stoppedAt: NOW.toISOString() }));
     const current = claimNewRun(teamFromPersonas(['tester']), 'team', cwd, {}, fakePorts(NOW));
     writeRun(current);
     const ports = fakePorts(NOW);
@@ -99,106 +100,48 @@ describe('host in the run record', () => {
     const resumable = ports.info.indexOf('\nResumable here:');
     const older = ports.info.findIndex((line) => line.startsWith('\nFrom an older rein here'));
     expect(ports.info[resumable + 1]).toMatch(new RegExp(`^  ${current.run} .*rein team resume ${current.run}$`));
-    expect(ports.info[older]).toBe('\nFrom an older rein here (resume refuses them; start a new team, and rein team prune deletes them):');
+    expect(ports.info[older]).toBe('\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):');
     expect(ports.info[older + 1]).toMatch(new RegExp(`^  ${raw.run}  started `));
     // Only under its own heading, never as resumable.
     expect(ports.info.filter((line) => line.includes(raw.run))).toHaveLength(1);
   });
 
   describe.each(FIXTURES)('a record from rein 0.12–0.14 (%s)', (name) => {
-    it('status lists it with its tmux names; stop ends them without writing the record', () => {
+    const refusal = (run: TeamRun) => `run ${run.run} is from an older rein (record version 0): close any tmux session it left by hand (tmux ls), then rein team prune ${run.run}`;
+
+    it('status says it in one line, and nothing of the record is acted on', () => {
       const ports = fakePorts(NOW);
       const run = fixture(name);
       ports.runs.put(run);
-      const active = activeMembers(run);
-      for (const m of active) ports.host.start(m.tmux, { cwd: run.cwd, argv: ['claude'], env: {} });
 
       printStatus(run, ports);
-      for (const m of active) {
-        expect(memberState(m, ports)).toBe('starting');
-        expect(ports.info.some((line) => line.includes(m.name) && line.includes(`fake attach ${m.tmux}`))).toBe(true);
-      }
-      expect(ports.info.at(-1)).toBe('(from an older rein; start a new team)');
 
-      expect(stopRun(ports.runs.read(run.run), ports)).toBe(active.length);
-      expect(ports.host.sessions.size).toBe(0);
-      expect(ports.warnings).toEqual([`rein: run ${run.run} was written by an older rein; stopped its sessions without updating the record`]);
+      expect(ports.info).toEqual([refusal(run)]);
+      expect(activeMembers(run)).toEqual([]);
     });
 
-    it('resume, add, attach and a member session refuse it: start a new team (ADR 0004)', () => {
+    it('stop, resume, add, attach and a member session refuse it (ADR 0008)', () => {
       const ports = fakePorts(NOW);
       const run = fixture(name);
       ports.runs.put({ ...run, stoppedAt: null });
-      const refused = `run ${run.run} is from an older rein; start a new team`;
-      expect(() => resumeTeam(ports.runs.read(run.run), catalog, { interactive: true }, ports)).toThrow(refused);
-      expect(() => addMember(ports.runs.read(run.run), 'tester', {}, catalog, NOW, ports)).toThrow(refused);
-      expect(() => attachMember(ports.runs.read(run.run), activeMembers(run)[0]!.name, ports)).toThrow(refused);
-      expect(() => runMemberSession(run.run, activeMembers(run)[0]!.name, catalog, undefined, ports)).toThrow(refused);
+      expect(() => stopRun(ports.runs.read(run.run), ports)).toThrow(refusal(run));
+      expect(() => resumeTeam(ports.runs.read(run.run), catalog, { interactive: true }, ports)).toThrow(refusal(run));
+      expect(() => addMember(ports.runs.read(run.run), 'tester', {}, catalog, NOW, ports)).toThrow(refusal(run));
+      expect(() => attachMember(ports.runs.read(run.run), 'tester', ports)).toThrow(refusal(run));
+      expect(() => runMemberSession(run.run, 'tester', catalog, undefined, ports)).toThrow(refusal(run));
       expect(ports.host.starts).toEqual([]);
       expect(ports.execs).toEqual([]);
     });
-  });
 
-  describe('a member in a host this rein does not have', () => {
-    function termixRun() {
+    it('prune deletes it, its project folder gone or not', () => {
       const ports = fakePorts(NOW);
-      const run = claimNewRun(teamFromPersonas(['tester', 'reviewer']), 'team', CWD, {}, ports);
-      ports.runs.update(run.run, (r) => {
-        r.members[0]!.host = { kind: 'termix', id: 'tab-1' };
-      });
-      ports.host.start('rein-imgx-team-01-reviewer-01', { cwd: CWD, argv: ['claude'], env: {} });
-      return { ports, run: ports.runs.read(run.run) };
-    }
+      const run = fixture(name);
+      ports.runs.put(run);
+      ports.folderExists = () => false;
 
-    it('attach is a UsageError, not a crash', () => {
-      const { ports, run } = termixRun();
-      expect(() => attachMember(run, 'tester-01', ports)).toThrow(UsageError);
-      expect(() => attachMember(run, 'tester-01', ports)).toThrow('session host termix is not available in this rein');
-    });
+      expect(pruneRuns([run], ports)).toEqual([run.run]);
 
-    it('status shows it as unknown, and stop warns and stops the rest', () => {
-      const { ports, run } = termixRun();
-      expect(memberState(run.members[0]!, ports)).toBe('unknown');
-      expect(isRunActive(run, ports)).toBe(true);
-      printStatus(run, ports);
-      expect(ports.info.find((l) => l.includes('tester-01'))).toContain('unknown   (tab-1: session host termix is not available in this rein)');
-
-      expect(stopRun(run, ports)).toBe(1);
-      expect(ports.warnings).toEqual(['rein: tester-01 was not stopped: session host termix is not available in this rein']);
-      expect(removeMember(ports.runs.read(run.run), 'tester-01', undefined, {}, NOW, ports).removedAt).toBe(NOW.toISOString());
-    });
-
-    it('the lead is told it cannot be opened from here', () => {
-      const { ports, run } = termixRun();
-      const team = teamDescription(run, catalog, BOARD, undefined, ports.host);
-      expect(team).toContain('(tab-1: session host termix is not available in this rein)');
-      expect(team).toContain('fake attach rein-imgx-team-01-reviewer-01');
-    });
-
-    it('a pt-BR team\'s lead is told it in English', () => {
-      const { ports, run } = termixRun();
-      const team = teamDescription({ ...run, options: { ...run.options, lang: 'pt-BR' } }, catalog, BOARD, undefined, ports.host);
-      expect(team).toContain('(tab-1: session host termix is not available in this rein)');
-    });
-
-    it('resume brings back the rest and opens the lead', () => {
-      const { ports, run } = termixRun();
-      ports.host.stop('rein-imgx-team-01-reviewer-01');
-      resumeTeam(run, catalog, { interactive: true }, ports);
-      expect(ports.host.starts.at(-1)!.id).toBe('rein-imgx-team-01-reviewer-01');
-      expect(ports.host.starts.some((s) => s.id === 'tab-1')).toBe(false);
-      expect(ports.execs).toHaveLength(1);
-    });
-
-    it('add refuses to bring it back before changing the record', () => {
-      const { ports, run } = termixRun();
-      ports.runs.update(run.run, (r) => {
-        r.members[0]!.removedAt = NOW.toISOString();
-      });
-      const before = ports.runs.read(run.run);
-      expect(() => addMember(before, 'tester-01', {}, catalog, NOW, ports)).toThrow('session host termix is not available in this rein');
-      expect(ports.runs.read(run.run)).toEqual(before);
-      expect(ports.host.starts.map((s) => s.id)).toEqual(['rein-imgx-team-01-reviewer-01']);
+      expect(ports.runs.records.size).toBe(0);
     });
   });
 });

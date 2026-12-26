@@ -7,7 +7,6 @@ import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName }
 import { textsFor } from '../menu-texts.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import { defaultRunFolder, worktreesChoice } from '../project-worktrees.js';
-import { namesWorktreesDir } from '../shared/run-record.js';
 import { ignoreWorktrees } from '../storage.js';
 import { chosenRunFolder, type WorktreesChoice, allProjectsChoice } from '../worktrees-choice.js';
 import { diskOf, isMounted, isWindowsDrive, judgePlace, machineOf, makeOwnFolder, repoPlace, repoPlaceRefusal } from './place-rules.js';
@@ -198,8 +197,6 @@ export interface PlaceRequest {
   members: readonly string[];
   /** The Claude Code folder the team's sessions run in. */
   claude?: string;
-  /** A run whose record cannot name a folder keeps the one under the state folder (ADR 0005, section 9.3). */
-  oldRecord?: boolean;
 }
 
 /** The folder the worktrees of a new run go in, by the user's choice or the default, as it is named, links not resolved. */
@@ -223,12 +220,11 @@ function warnOnce(ports: TeamPorts, lines: readonly string[]): void {
 
 /**
  * What the rules of ADR 0005, section 9.6 say of `folder`, a run's folder of worktrees: why rein makes nothing
- * there, and what to warn of. A run from before the record named its folder (`strict` false) is refused only
- * where others could change a member's files. Nothing on Windows, where teams do not run.
+ * there, and what to warn of. Nothing on Windows, where teams do not run.
  */
 function judgeRunFolder(
   folder: string,
-  at: { lang: string; cwds: readonly string[]; repo: string; claude?: string; strict: boolean },
+  at: { lang: string; cwds: readonly string[]; repo: string; claude?: string },
   ports: TeamPorts,
 ): { refusal?: string; warnings: string[] } {
   if ((ports.platform ?? process.platform) === 'win32') return { warnings: [] };
@@ -242,8 +238,7 @@ function judgeRunFolder(
     texts: textsFor(at.lang).place,
     machine: machineOf(ports.machine),
   });
-  const refusal = at.strict ? [...unsafe, ...unfit][0] : unsafe[0];
-  return { refusal, warnings: at.strict ? warnings : [...unfit, ...warnings] };
+  return { refusal: [...unsafe, ...unfit][0], warnings };
 }
 
 /**
@@ -253,12 +248,11 @@ function judgeRunFolder(
  */
 export function choosePlace(run: string, lang: string, ports: TeamPorts, request: PlaceRequest): { dir: string; mount: string; copyIgnored?: true } {
   const texts = textsFor(lang).place;
-  const old = { folder: worktreesDir(run, ports.env), choice: undefined, copyIgnored: undefined };
-  const found = request.oldRecord ? old : namedRunFolder(run, request.cwd, request.repo, ports.env);
+  const found = namedRunFolder(run, request.cwd, request.repo, ports.env);
   const { choice, copyIgnored } = found;
   // With no choice made: in the project, or in ~/rein with why (section 10).
   const unchosen =
-    request.oldRecord || choice !== undefined
+    choice !== undefined
       ? undefined
       : defaultRunFolder({ run, cwd: request.cwd, repo: request.repo, members: request.members, env: ports.env, git: ports.git, texts, machine: ports.machine, claude: request.claude });
   const named = unchosen?.folder ?? found.folder;
@@ -270,14 +264,13 @@ export function choosePlace(run: string, lang: string, ports: TeamPorts, request
   // A link at the run's folder would record a folder that `runWorktreesDir` refuses afterwards.
   if (basename(folder) !== run) throw new WorktreeError(texts.linked(plain(named)));
   const cwds = request.members.map((member) => memberWorktree(folder, run, member, request.cwd, request.repo).cwd);
-  const judged = judgeRunFolder(folder, { lang, cwds, repo: request.repo, claude: request.claude, strict: !request.oldRecord }, ports);
+  const judged = judgeRunFolder(folder, { lang, cwds, repo: request.repo, claude: request.claude }, ports);
   if (judged.refusal) throw new WorktreeError(judged.refusal);
   const disk = diskOf(folder, ports.deviceOf);
   if ('unreadable' in disk) throw new WorktreeError(texts.unreadable(plain(folder), disk.unreadable));
   if ('unwritable' in disk) throw new WorktreeError(texts.unwritable(plain(folder)));
-  const older = request.oldRecord ? [texts.oldPlace] : [];
   const moved = unchosen?.why === undefined ? [] : [texts.goesTo(plain(dirname(folder)), unchosen.why)];
-  warnOnce(ports, [...moved, ...judged.warnings, ...older]);
+  warnOnce(ports, [...moved, ...judged.warnings]);
   return { dir: folder, mount: disk.mount, ...(copyIgnored ? { copyIgnored: true } : {}) };
 }
 
@@ -416,7 +409,7 @@ function makingRefusal(run: TeamRun, member: RunMember, spec: WorktreeSpec, port
   if (inRepo) return { refusal: inRepo, warnings: [] };
   // git would record another path than the one the run has, and rein refuses that one afterwards.
   if (throughLink(folder)) return { refusal: texts.linked(plain(folder)), warnings: [] };
-  const at = { lang: run.options.lang, cwds: [member.worktree!.cwd], repo: spec.repo, claude: run.options.profile?.dir, strict: namesWorktreesDir(run) };
+  const at = { lang: run.options.lang, cwds: [member.worktree!.cwd], repo: spec.repo, claude: run.options.profile?.dir };
   return judgeRunFolder(folder, at, ports);
 }
 
@@ -546,9 +539,8 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
     removeRunFolder(run, ports);
     throw new WorktreeError(`${member.name}: ${whole.refusal}`);
   }
-  // An ignored file is often a secret: not where others could read it, unless the user said so. A team from before
-  // the place could be chosen has no way to say it, and keeps getting its copies.
-  const skipIgnored = exposed && namesWorktreesDir(run) && run.options.worktrees?.copyIgnored !== true;
+  // An ignored file is often a secret: not where others could read it, unless the user said so.
+  const skipIgnored = exposed && run.options.worktrees?.copyIgnored !== true;
   const texts = textsFor(run.options.lang).place;
   const where = (): [folder: string, why: string] => [plain(dirname(spec.path)), windowsDrive ? texts.onWindowsDrive : texts.keepsNoModes];
   const named = (files: string[]): string => files.map(plain).join(', ');

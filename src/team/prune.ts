@@ -18,11 +18,12 @@ import type { SessionHost } from './host.js';
 import { leadSessionId } from './lead-place.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
+import { isOlder } from './run-state.js';
 import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
-import { inOwnFolder, removeRunFolder, repoRootOf } from './workspace.js';
+import { inOwnFolder, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
 
-export type PruneState = 'stopped' | 'resumable' | 'running';
+export type PruneState = 'stopped' | 'resumable' | 'running' | 'older';
 
 export interface PruneEntry {
   run: TeamRun;
@@ -96,6 +97,8 @@ function deadSessions(run: TeamRun, probe: Probe, lead: HostProbe): string[] {
  * stopped. A session whose program exited does not count: it closes with the run.
  */
 function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), lead: HostProbe = probeLead(run, ports), live?: ReadonlyMap<string, string>): PruneState {
+  // Its record names no session rein could ask about (ADR 0008).
+  if (isOlder(run)) return 'older';
   const leadOpen = lead === 'running' || (live ? live.has(run.lead.session) : ports.claude.liveState(run.lead.session) !== undefined);
   const up = leadOpen || run.members.some((m) => probe(m) === 'running');
   if (up) return 'running';
@@ -170,11 +173,20 @@ function byHand(run: TeamRun, ports: TeamPorts): string {
  * subfolder of it that was deleted: while the run's branches can be read, the sweep decides as always.
  */
 function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): string | undefined {
-  if (discard || ports.folderExists(run.cwd)) return undefined;
+  // An older record names no worktree, and prune leaves them all (ADR 0008).
+  if (discard || isOlder(run) || ports.folderExists(run.cwd)) return undefined;
   const branches = ports.git(repoRootOf(run.cwd, ports), ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]);
   if (branches.ok && branches.out.trim() !== '') return undefined;
   const deletes = `rein team prune --discard ${run.run} deletes it, with work that is not merged`;
   return `the project folder ${plain(run.cwd)} is not found, and its disk may only be away; ${deletes}${byHand(run, ports)}`;
+}
+
+/** What prune leaves of a run from an older rein, whose record says nothing of worktrees (ADR 0008): the user removes it by hand. */
+function leftByOlder(run: TeamRun, ports: TeamPorts): string | undefined {
+  const folder = worktreesDir(run.run, ports.env);
+  const branches = run.cwd ? ports.git(repoRootOf(run.cwd, ports), ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]) : undefined;
+  const left = [...(ports.folderExists(folder) ? [plain(folder)] : []), ...(branches?.ok && branches.out.trim() !== '' ? [`the branches rein/${run.run}/*`] : [])];
+  return left.length ? `${run.run} left ${left.join(' and ')}: remove them by hand (git worktree list, git worktree remove, git branch -D)` : undefined;
 }
 
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
@@ -355,6 +367,8 @@ export function pruneRuns(runs: TeamRun[], ports: TeamPorts = realPorts(), opts:
     }
     pruned.push(run.run);
     ports.out.info(`Deleted team run ${run.run}${closed.length ? ` and closed ${closed.join(', ')}` : ''}.`);
+    const left = isOlder(run) ? leftByOlder(run, ports) : undefined;
+    if (left) ports.out.warn(`rein: ${left}`);
     if (archived !== undefined) ports.out.info(textsFor(run.options.lang).storage.archivedBoard(run.run, archived));
     for (const line of notClosed) ports.out.warn(`rein: ${line}`);
   }

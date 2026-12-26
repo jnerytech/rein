@@ -36,7 +36,7 @@ function world() {
   for (const name of ['shop', 'bank']) {
     mkdirSync(join(base, name));
     const run = `${name}-team-01`;
-    writeFileSync(join(teams, `${run}.json`), JSON.stringify({ schemaVersion: 5, run, team: 'team', cwd: join(base, name), startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: null }));
+    writeFileSync(join(teams, `${run}.json`), JSON.stringify({ schemaVersion: 7, run, team: 'team', cwd: join(base, name), startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: `${run}-lead-01` }, members: [], options: { lang: 'en' }, stoppedAt: null }));
   }
   return { base, env, teams };
 }
@@ -210,7 +210,7 @@ describe.skipIf(process.platform === 'win32')('a named pipe in the way of a quer
     const dir = join(shop, '.rein', 'runs', 'shop-team-01');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'board.md'), 'the board');
-    writeFileSync(join(w.teams, 'shop-team-01.json'), JSON.stringify({ schemaVersion: 5, run: 'shop-team-01', team: 'team', cwd: shop, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: 'shop-team-01-lead-01' }, members: [], options: { lang: 'en', workDir: dir, board: join(dir, 'board.md') }, stoppedAt: null }));
+    writeFileSync(join(w.teams, 'shop-team-01.json'), JSON.stringify({ schemaVersion: 7, run: 'shop-team-01', team: 'team', cwd: shop, startedAt: '2026-12-22T09:00:00.000Z', lead: { persona: 'lead', session: 'shop-team-01-lead-01' }, members: [], options: { lang: 'en', workDir: dir, board: join(dir, 'board.md') }, stoppedAt: null }));
     return w;
   }
   const queries = [...LEGACY, tool(2, 'list_teams'), tool(3, 'team_status', { team: 'shop-team-01' }), tool(4, 'read_board', { team: 'shop-team-01' })];

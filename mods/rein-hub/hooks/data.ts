@@ -9,7 +9,7 @@ import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext
 import { MEMBER_NAME, RUN_NAME } from '../shared/hub-status.js'
 import { effectiveTuning, probeWithoutHost } from '../shared/member-state.js'
 import { programName, programRow } from '../shared/program-row.js'
-import { memberCwd, migrateRun, sessionAccount, sessionCostKnown, type TeamRun } from '../shared/run-record.js'
+import { memberCwd, migrateRun, olderRunMessage, sessionAccount, sessionCostKnown, type ReadRun, type TeamRun } from '../shared/run-record.js'
 import { parseAutocompact, parseSessionRecord, sessionRecordPath } from '../shared/session-record.js'
 import { xdgFolder } from '../shared/xdg-folder.js'
 import type { HubModelUse, HubRow, HubSnapshot } from '../types'
@@ -374,12 +374,14 @@ export async function takeSnapshot(
   selfId: string | undefined,
 ): Promise<HubSnapshot> {
   const now = await $.clock.now()
-  let run: TeamRun
+  let run: ReadRun
   try {
     run = migrateRun(JSON.parse(await $.fs.read(`${hub.paths.stateDir}/${runId}.json`)))
   } catch (err) {
     return { run: runId, team: '', rows: [], models: [], at: now, error: String((err as Error).message ?? err) }
   }
+  // An older record names no session to show (ADR 0008).
+  if (run.older) return { run: runId, team: '', rows: [], models: [], at: now, error: olderRunMessage(run.run, run.schemaVersion) }
   const reading: Reading = {
     run,
     now,

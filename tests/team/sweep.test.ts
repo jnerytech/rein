@@ -61,7 +61,7 @@ function team(names: string[] = ['developer-01', 'developer-02']): Team {
   const wt = (name: string) => join(worktreesDir(RUN, env), name);
   const branch = (name: string) => `rein/${RUN}/${name}`;
   const run: TeamRun = {
-    schemaVersion: 6,
+    schemaVersion: 7,
     run: RUN,
     team: 'dynamic',
     cwd: repo,
@@ -225,7 +225,7 @@ describe('sweep: a member that stays', () => {
   it('reads and prints nothing for a record from a newer rein, and changes nothing', () => {
     const t = team(['developer-01']);
     mergeIn(t, 'developer-01');
-    t.ports.runs.put({ ...t.run, schemaVersion: 4 } as TeamRun);
+    t.ports.runs.put({ ...t.run, schemaVersion: 8 } as TeamRun);
     const before = tip(t.repo, t.branch('developer-01'));
     // The fake store has no `newer` flag: the real one sets it when it reads a newer record.
     const read = t.ports.runs.read.bind(t.ports.runs);

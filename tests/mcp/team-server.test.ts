@@ -54,7 +54,7 @@ function world() {
     writeFileSync(
       join(teams, `${run}.json`),
       JSON.stringify({
-        schemaVersion: 5,
+        schemaVersion: 7,
         run,
         team: 'team',
         cwd: join(base, name),

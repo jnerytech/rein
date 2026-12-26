@@ -51,7 +51,7 @@ function team(count: number) {
     };
   });
   const run: TeamRun = {
-    schemaVersion: 6,
+    schemaVersion: 7,
     run: RUN,
     team: 'dynamic',
     cwd: repo,

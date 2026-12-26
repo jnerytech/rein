@@ -11,7 +11,6 @@ import { claudeBin } from '../launch.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER, type Tier } from '../options.js';
 import { pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
-import { namesWorktreesDir } from '../shared/run-record.js';
 import { checkTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
 import { DYNAMIC_WARNING_THRESHOLD } from './definition.js';
@@ -128,10 +127,8 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
     const why = textsFor(run.options.lang).change.noWorktrees;
     throw new RefusedError(why[base.reason as Exclude<NoWorktrees, 'off'>](run.cwd));
   }
-  // An older record stays readable by the rein that made it: it names no folder, and uses the one under the state folder.
-  const oldRecord = !namesWorktreesDir(run);
-  const { dir, ...place } = choosePlace(run.run, run.options.lang, ports, { cwd: run.cwd, repo: base.repo, members: [], claude: run.options.profile?.dir, oldRecord });
-  run.options.worktrees = { base: base.base, ...(oldRecord ? {} : { dir }), ...place };
+  const place = choosePlace(run.run, run.options.lang, ports, { cwd: run.cwd, repo: base.repo, members: [], claude: run.options.profile?.dir });
+  run.options.worktrees = { base: base.base, ...place };
 }
 
 /**

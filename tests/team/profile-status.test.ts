@@ -24,7 +24,7 @@ function run(lang = 'en'): TeamRun {
     ...(gateway ? { gateway } : {}),
   });
   return {
-    schemaVersion: 5,
+    schemaVersion: 7,
     run: RUN,
     team: 'team',
     cwd: '/work/proj',
