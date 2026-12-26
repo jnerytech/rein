@@ -22,7 +22,7 @@ import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { teamReview } from './review.js';
 import { leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
-import { isLeadThere, leadSessionId } from './lead-place.js';
+import { isLeadThere, leadSessionId, viewOfMember } from './lead-place.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
 import { leadWay, printedSource } from './lead-open.js';
@@ -177,7 +177,7 @@ export function planResumeSteps(
       network: run.options.network,
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
-      spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env) },
+      spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
       note: `${member.name}: ${action} (${state}), ${how}`,
       shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` }),
     });

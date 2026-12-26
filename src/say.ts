@@ -2,7 +2,7 @@
  * Errors the catalog words, and how to show any error in a language (ADR 0009, decisions 3 and 6). Not in errors.ts:
  * that file cannot import the texts, as the texts would import it back.
  */
-import { RefusedError, UsageError, type Worded } from './errors.js';
+import { FolderError, RefusedError, UsageError, type Worded } from './errors.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 
 /** A usage error worded from the catalog: its `message` is the English text, and the CLI points at the help. */
@@ -10,6 +10,9 @@ export const usage = (worded: Worded): UsageError => new UsageError(worded(MENU_
 
 /** The same for a command used right that rein will not carry out: no help is pointed at. */
 export const refused = (worded: Worded): RefusedError => new RefusedError(worded(MENU_TEXTS.en), worded);
+
+/** A folder a session cannot start in. */
+export const unenterable = (worded: Worded): FolderError => new FolderError(worded(MENU_TEXTS.en), worded);
 
 /** What `err` says to a person who reads `texts`: its wording when the catalog has one, else its own message. */
 export function saidIn(err: unknown, texts: MenuTexts): string {

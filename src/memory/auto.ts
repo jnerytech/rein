@@ -8,9 +8,11 @@ import { join } from 'node:path';
 import { takeLock } from '../file-lock.js';
 import { safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { reinConfigDir } from '../locations.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
 import { lookupProject, notesFolder } from '../project.js';
 import { ignoreState } from '../storage.js';
+import type { ReviewFigures } from '../texts/memory.js';
 import { factHash, factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts, type FactFile } from './facts.js';
 import { planReview, writePlan, type Decision, type Plan, type PlanInput } from './apply.js';
@@ -30,8 +32,8 @@ interface State {
   off?: boolean;
   /** Candidates that a review left for the user, each with the hash of its text: until written again they do not count. */
   waiting?: Record<string, string>;
-  /** What the next start says, once. */
-  say?: string;
+  /** What the next start says, once: kept as figures, and worded then in the user's language. */
+  say?: ReviewFigures | { failed: string };
   /** What `rein memory status` counts over all reviews; `known` is the main measure: facts learned again. */
   reviews?: number;
   known?: number;
@@ -69,13 +71,15 @@ export function setAutoReview(on: boolean, cwd: string, env: NodeJS.ProcessEnv =
   writeJsonAtomic(file, { ...readState(file), off: !on });
 }
 
+const wording = (said: NonNullable<State['say']>, texts: MenuTexts['memory']): string => ('failed' in said ? texts.reviewFailed(said.failed) : texts.reviewed(said));
+
 /** The line the next start says of the last review, once; '' when there is none. */
-export function takeMessage(cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+export function takeMessage(cwd: string, env: NodeJS.ProcessEnv = process.env, texts: MenuTexts['memory'] = MENU_TEXTS.en.memory): string {
   const file = stateFile(lookupProject(cwd, env).key, env);
   const { say, ...rest } = readState(file);
-  if (!say) return '';
+  if (typeof say !== 'object') return '';
   writeJsonAtomic(file, rest);
-  return say;
+  return wording(say, texts);
 }
 
 export interface ReviewOptions {
@@ -97,15 +101,16 @@ export interface ReviewOptions {
 
 export type ReviewResult = { ran: false; why: string } | { ran: true; line: string; plan?: Plan };
 
-const counted = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
-
-function line(plan: Plan, id: string | undefined, shown: boolean): string {
-  const parts = [`${counted(plan.added.length, 'fact')} added`, `${plan.discarded.length + plan.known.length} discarded`, `${plan.left.length} left for you`];
-  if (plan.merged.length) parts.splice(1, 0, `${plan.merged.length} changed`);
-  if (plan.replaced.length) parts.splice(1, 0, `${plan.replaced.length} replaced`);
-  const undo = id ? `. Undo: \`rein memory undo ${id}\`` : '';
-  return `memory review: ${parts.join(', ')}${id && shown ? '; not committed' : ''}${undo}`;
-}
+const figures = (plan: Plan, id: string | undefined, shown: boolean, switchOff: boolean): ReviewFigures => ({
+  added: plan.added.length,
+  changed: plan.merged.length,
+  replaced: plan.replaced.length,
+  discarded: plan.discarded.length + plan.known.length,
+  left: plan.left.length,
+  ...(id ? { undo: id } : {}),
+  uncommitted: id !== undefined && shown,
+  switchOff,
+});
 
 /**
  * The decisions about what stayed as it was sent. The call takes minutes, and a candidate or a fact that its writer or
@@ -222,9 +227,9 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     try {
       decisions = candidates.length ? await (options.ask ?? askReviewer)(await options.reviewer(), reviewPrompt(candidates, facts, checks, who)) : [];
     } catch (err) {
-      const failed = `memory review failed: ${(err as Error).message}`;
+      const failed = { failed: (err as Error).message };
       writeJsonAtomic(file, { ...readState(file), say: failed });
-      return { ran: true, line: failed };
+      return { ran: true, line: wording(failed, MENU_TEXTS.en.memory) };
     }
     const still = stillSent(folder, candidates, facts, decisions);
     const plan = planReview({
@@ -238,14 +243,14 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     writePlan(folder, plan, key, who, env);
     purgeDone(folder, now);
     // After two reviews taken back, the line names the switch too.
-    const said = `${line(plan, id, ignoreState(root) === 'tracked')}${(state.undone ?? 0) >= 2 ? '. Turn it off: `rein memory review --off`' : ''}`;
+    const said = figures(plan, id, ignoreState(root) === 'tracked', (state.undone ?? 0) >= 2);
     const judged = new Set(plan.left.map((one) => one.id).filter((name) => !still.changed.has(name)));
     const kept = listCandidates(folder).filter((candidate) => judged.has(candidate.name) || isLeft(state.waiting, candidate));
     const waiting = Object.fromEntries(kept.map((candidate) => [candidate.name, factHash(candidate.text)]));
     // The user's own review says it as it ends.
     const after = readState(file);
     writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto ? { say: said } : {}) });
-    return { ran: true, line: said, plan };
+    return { ran: true, line: wording(said, MENU_TEXTS.en.memory), plan };
   } finally {
     release();
   }

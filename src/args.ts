@@ -2,6 +2,7 @@ import { LocalizedError, UsageError } from './errors.js';
 import { nearCommand } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
+import { usage } from './say.js';
 
 export { FolderError, LocalizedError, RefusedError, UsageError } from './errors.js';
 
@@ -30,7 +31,7 @@ export function takeValue(argv: string[], index: number, flag: string): { value:
   const token = argv[index] ?? '';
   if (token.startsWith(`${flag}=`)) return { value: token.slice(flag.length + 1), used: 0 };
   const next = argv[index + 1];
-  if (next === undefined || next.startsWith('-')) throw new UsageError(`${flag} needs a value.`);
+  if (next === undefined || next.startsWith('-')) throw usage((t) => t.commandErrors.needsValue(flag));
   return { value: next, used: 1 };
 }
 
@@ -122,14 +123,14 @@ function splitOption(token: string): [name: string, joined: string | undefined] 
 }
 
 function mcpClient(given: string): McpClient {
-  if (!MCP_CLIENTS.includes(given)) throw new UsageError(`Unknown client ${JSON.stringify(given)}. ${MCP_USAGE}`);
+  if (!MCP_CLIENTS.includes(given)) throw usage((t) => t.commandErrors.unknownClient(JSON.stringify(given), MCP_USAGE));
   return given as McpClient;
 }
 
 /** The value of the option `name`: what was joined to it, else the next argument, which is no option. */
 function mcpValue(name: string, joined: string | undefined, next: string | undefined): string {
   const given = joined ?? next;
-  if (given === undefined || (joined === undefined && given.startsWith('-'))) throw new UsageError(`${name} needs a value. ${MCP_USAGE}`);
+  if (given === undefined || (joined === undefined && given.startsWith('-'))) throw usage((t) => t.commandErrors.needsValueThen(name, MCP_USAGE));
   return given;
 }
 
@@ -149,7 +150,7 @@ export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?:
     if (name === '--only') only.push(value());
     else if (config && name === '--client') client = mcpClient(value());
     else if (config && name === '--lang') value();
-    else if (!(config && token === '--pt')) throw new UsageError(`Unknown option ${JSON.stringify(token)}. ${MCP_USAGE}`);
+    else if (!(config && token === '--pt')) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(token), MCP_USAGE));
   }
   return { ...(config ? { client } : {}), ...(only.length ? { only } : {}) };
 }
@@ -238,7 +239,8 @@ interface LaunchFlags {
 
 function setPersona(flags: LaunchFlags, name: string): void {
   if (flags.persona && flags.persona !== name) {
-    throw new UsageError(`Only one persona per session (got --${flags.persona} and --${name}).`);
+    const first = flags.persona;
+    throw usage((t) => t.commandErrors.onePersona(first, name));
   }
   flags.persona = name;
 }
@@ -250,7 +252,7 @@ function takeLaunchValue(argv: string[], index: number, flags: LaunchFlags, pers
   const { value, used } = takeValue(argv, index, flag);
   if (flag === '--lang') flags.lang = value;
   else if (flag === '--mode') {
-    if (!isPermissionMode(value)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+    if (!isPermissionMode(value)) throw usage((t) => t.commandErrors.badMode(PERMISSION_MODES.join(', ')));
     flags.permission = value;
   } else {
     if (!personaNames.has(value)) throw unknownPersona(value, personaNames);
@@ -328,7 +330,7 @@ function parseCommand(
   if (flags.list) return { action: 'list', lang };
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
   if (!persona) refuseMistyped(passthrough);
-  if (last && !persona) throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
+  if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
 
   return {
     action: 'launch',
@@ -363,6 +365,6 @@ function refuseMistyped([word, next]: readonly string[]): void {
 }
 
 export function unknownPersona(name: string, personaNames: ReadonlySet<string>): UsageError {
-  const known = [...personaNames].join(', ') || '(none)';
-  return new UsageError(`Unknown persona "${name}". Available: ${known}.`);
+  const known = [...personaNames].join(', ');
+  return usage((t) => t.commandErrors.unknownPersona(name, known || t.commandErrors.noPersona));
 }

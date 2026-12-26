@@ -6,6 +6,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
 import { removeMember } from '../../src/team/commands.js';
 import { addMember, refreshMembers, resumeTeam, startTeam } from '../../src/team/launch.js';
+import { viewOfMember } from '../../src/team/lead-place.js';
 import { sweepRun } from '../../src/team/sweep.js';
 import { leadArgs } from '../../src/team/session-args.js';
 import { teamDescription } from '../../src/team/member.js';
@@ -103,6 +104,8 @@ describe('start', () => {
     expect(memberOf(f, 'reviewer-01').worktree).toBeUndefined();
     expect(reinBranches(f)).toEqual([dev.worktree!.branch]);
     expect(f.ports.host.starts.map((s) => s.spec.cwd).sort()).toEqual([dev.worktree!.cwd, f.repo].sort());
+    // Whoever attaches reads how to leave, as in the lead's session.
+    expect(f.ports.host.starts.map((s) => s.spec.view)).toEqual([viewOfMember('en'), viewOfMember('en')]);
     // The lock keeps `git worktree prune` from taking it.
     expect(sh(f.repo, 'worktree', 'list', '--porcelain')).toContain('locked');
   });
@@ -332,6 +335,7 @@ describe('add', () => {
     expect(memberOf(f, 'developer-01').worktree).toEqual(dev.worktree);
     expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
     expect(f.ports.host.starts.at(-1)!.spec.cwd).toBe(dev.worktree!.cwd);
+    expect(f.ports.host.starts.at(-1)!.spec.view).toEqual(viewOfMember('en'));
   });
 });
 
@@ -349,6 +353,7 @@ describe('resume', () => {
     resumeTeam(f.ports.runs.read(run.run), catalog, { interactive: false, now: NOW }, f.ports);
     expect(readFileSync(join(dev.worktree!.root, 'work.txt'), 'utf8')).toBe('kept');
     expect(f.ports.host.starts.map((s) => s.spec.cwd)).toEqual([dev.worktree!.cwd]);
+    expect(f.ports.host.starts[0]!.spec.view).toEqual(viewOfMember('en'));
   });
 
   it('leaves a worktree that is there as it is, with the work in it', () => {

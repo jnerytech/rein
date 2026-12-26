@@ -3,7 +3,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, fstatSync, mkdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { isatty } from 'node:tty';
-import { FolderError, UsageError } from '../errors.js';
 import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 import { plain } from '../fs-util.js';
@@ -12,6 +11,7 @@ import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
 import type { SessionView } from './host.js';
 import { garbled, requirePassable } from './tmux-text.js';
+import { unenterable, usage } from '../say.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
@@ -29,7 +29,7 @@ export function tmuxEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv
 /** The `tmux` to run with `env`, from a folder that `PATH` names in full (program-path.ts). Throws when there is none. */
 export function tmuxProgram(env: NodeJS.ProcessEnv = process.env): string {
   const program = programPath('tmux', env);
-  if (program === undefined) throw new UsageError('rein found no tmux in a folder that PATH names in full; add the folder of tmux to PATH.');
+  if (program === undefined) throw usage((t) => t.commandErrors.tmuxNotInPath);
   return program;
 }
 
@@ -68,7 +68,7 @@ export function hasTmux(): boolean {
 
 export function requireTmux(): void {
   if (!hasTmux()) {
-    throw new UsageError('rein teams run members in tmux, which is not installed. Install it (e.g. sudo apt install tmux).');
+    throw usage((t) => t.commandErrors.tmuxMissing);
   }
 }
 
@@ -102,7 +102,7 @@ export function literalArg(text: string): string {
  */
 export function newSessionArgs(name: string, command: string[], env: Record<string, string> = {}, view?: SessionView, mark?: string): string[] {
   // tmux expands a new session's name as a format too. rein makes no such name; a record can hold one.
-  if (/[#;]/.test(name)) throw new UsageError(`rein does not start a tmux session named ${plain(name)}: tmux reads "#" and ";" in a name as commands.`);
+  if (/[#;]/.test(name)) throw usage((t) => t.commandErrors.tmuxName(plain(name)));
   const envArgs = Object.entries(mark === undefined ? env : { ...env, [START_MARK]: mark }).flatMap(([key, value]) => ['-e', literalArg(`${key}=${value}`)]);
   const session = ['new-session', '-d', '-s', name, '-x', '200', '-y', '50', ...envArgs, '--'];
   if (!view) return [...session, ...command.map(literalArg)];
@@ -163,7 +163,7 @@ function canEnter(folder: string): boolean {
 
 /** Throws when a session could not start in `cwd`. */
 export function requireEnterable(cwd: string): void {
-  if (!canEnter(cwd)) throw new FolderError(`the folder ${plain(cwd)} cannot be opened`);
+  if (!canEnter(cwd)) throw unenterable((t) => t.commandErrors.folderClosed(plain(cwd)));
 }
 
 /** What the session that opens the server runs until it is ended. Windows has no `/bin/sh`, so node waits there. */
@@ -253,7 +253,7 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
     // A folder that cannot be entered fails as a missing program does.
     const code = (err as NodeJS.ErrnoException).code;
     // Both the folder and the name come from the record, which a member can write.
-    if (code && !canEnter(cwd)) throw new FolderError(`No session was started: the folder ${plain(cwd)} cannot be opened (${code}).`);
+    if (code && !canEnter(cwd)) throw unenterable((t) => t.commandErrors.noSessionFolder(plain(cwd), code));
     // A later command of the several may have failed: the session with the placeholder is not left behind.
     if (mark !== undefined) killMarkedSession(name, mark);
     throw err;

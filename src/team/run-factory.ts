@@ -201,7 +201,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       specs: paths.specs,
       memory: paths.memory,
       ...(def.dynamic ? { dynamic: { ...def.dynamic, max: def.dynamic.max ?? DEFAULT_DYNAMIC_MAX } } : {}),
-      ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team') } : {}),
+      ...(def.autocompact !== undefined ? { autocompact: parseWindow(def.autocompact, 'for the team', (t) => t.problems.windowOfTeam) } : {}),
       ...(def.quota !== undefined ? { quota: normalizeQuota(def.quota) } : {}),
       ...(def.modelCalls !== undefined ? { modelCalls: normalizeModelCalls(def.modelCalls) } : {}),
     },

@@ -2,7 +2,7 @@ import { languageOnly, takeValue } from '../args.js';
 import { LocalizedError, UsageError } from '../errors.js';
 import { parseWindow } from '../command.js';
 import { plain } from '../fs-util.js';
-import { programModelProblem } from '../shared/agent-state.js';
+import { programModelFault } from '../shared/agent-state.js';
 import { EFFORT_NAME } from '../shared/hub-status.js';
 import type { ProgramChoice } from './program.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
@@ -13,6 +13,7 @@ import { parseProfiles, type ProfileFiles, type ProfileFlags } from './profiles.
 import type { ResumeNote } from './member.js';
 import { quotaChange, type QuotaFlags } from './quota-flags.js';
 import { isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, type Tier } from '../options.js';
+import { usage as badUsage } from '../say.js';
 
 export interface StartArgs {
   kind: 'start';
@@ -103,14 +104,14 @@ function readProgram(values: ReadonlyMap<string, string>, usage: string): Progra
   const [program, model, effort] = [values.get('--program'), values.get('--model'), values.get('--effort')];
   if (program === undefined) {
     if (model === undefined && effort === undefined) return undefined;
-    throw new UsageError(`--model and --effort go with --program; a Claude member takes its persona's. Usage: ${usage}`);
+    throw badUsage((t) => t.commandErrors.programOnly(usage));
   }
-  if (program !== 'opencode') throw new UsageError(`--program takes opencode. Usage: ${usage}`);
-  if (model === undefined) throw new UsageError(`A member on opencode needs a model: --model <provider/model>. Usage: ${usage}`);
-  const problem = programModelProblem(model);
-  if (problem) throw new UsageError(`rein does not take the model "${plain(model)}": ${problem}.`);
-  if (effort !== undefined && !EFFORT_NAME.test(effort)) throw new UsageError(`--effort takes a variant of the model, in lowercase letters, such as low or high.`);
-  for (const flag of ['--profile', '--autocompact']) if (values.has(flag)) throw new UsageError(`${flag} is Claude Code's and does not go with --program.`);
+  if (program !== 'opencode') throw badUsage((t) => t.commandErrors.programTakes(usage));
+  if (model === undefined) throw badUsage((t) => t.commandErrors.programNeedsModel(usage));
+  const fault = programModelFault(model);
+  if (fault) throw badUsage((t) => t.commandErrors.badModel(plain(model), t.commandErrors.modelProblems[fault]));
+  if (effort !== undefined && !EFFORT_NAME.test(effort)) throw badUsage((t) => t.commandErrors.badEffort);
+  for (const flag of ['--profile', '--autocompact']) if (values.has(flag)) throw badUsage((t) => t.commandErrors.claudeOnly(flag));
   return { model, ...(effort !== undefined ? { effort } : {}) };
 }
 
@@ -144,12 +145,12 @@ function readSimple(
       name = value;
       i += used;
     } else if (token.startsWith('-')) {
-      throw new UsageError(`Unknown option ${token}. Usage: ${usage}`);
+      throw badUsage((t) => t.commandErrors.unknownOption(token, `Usage: ${usage}`));
     } else {
       positionals.push(token);
     }
   }
-  if (positionals.length > max) throw new UsageError(`Too many arguments. Usage: ${usage}`);
+  if (positionals.length > max) throw badUsage((t) => t.commandErrors.tooMany(usage));
   return { positionals, run, name, on, values };
 }
 
@@ -177,15 +178,15 @@ function parseLeadSession(argv: string[]): Extract<TeamArgs, { kind: 'lead-sessi
 
 /** `--max`: the member limit of a dynamic team, as a start, `edit` and `set` take it. */
 function parseMax(text: string): number {
-  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(Number(text))) throw new UsageError(`--max must be a whole number of at least 1, not "${text}".`);
+  if (!/^[1-9]\d*$/.test(text) || !Number.isSafeInteger(Number(text))) throw badUsage((t) => t.commandErrors.badMax(text));
   return Number(text);
 }
 
 /** The settings `rein team edit` and `set` change (ADR 0010); at least one. `resume` takes no `--max`. */
 function readChange(on: Set<string>, values: Map<string, string>, usage: string, optional = false): { tier?: Tier; worktrees?: boolean; max?: number } {
   const tier = values.get('--tier');
-  if (tier !== undefined && !isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
-  if (on.has('--worktrees') && on.has('--no-worktrees')) throw new UsageError(`Pass --worktrees or --no-worktrees, not both. Usage: ${usage}`);
+  if (tier !== undefined && !isTier(tier)) throw badUsage((t) => t.problems.badTier(tier));
+  if (on.has('--worktrees') && on.has('--no-worktrees')) throw badUsage((t) => t.commandErrors.worktreesBoth(usage));
   let worktrees: boolean | undefined;
   if (on.has('--worktrees')) worktrees = true;
   else if (on.has('--no-worktrees')) worktrees = false;
@@ -202,7 +203,7 @@ const names = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
 function parseRemove(rest: string[]): Extract<TeamArgs, { kind: 'remove' }> {
   const usage = 'rein team remove <member> [--discard] [--run <run>]';
   const { positionals, run, on } = readSimple(rest, 1, usage, ['--discard']);
-  if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
+  if (!positionals[0]) throw badUsage((t) => t.commandErrors.whichMember(usage));
   return { kind: 'remove', member: positionals[0], run, discard: on.has('--discard') };
 }
 
@@ -221,15 +222,15 @@ function parseResume(rest: string[]): Extract<TeamArgs, { kind: 'resume' }> {
 function parseRefresh(rest: string[]): Extract<TeamArgs, { kind: 'refresh' }> {
   const usage = 'rein team refresh <member>... | --all [--force] [--run <run>]';
   const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--force']);
-  if (positionals.length && on.has('--all')) throw new UsageError(`Name members or pass --all, not both. Usage: ${usage}`);
-  if (!positionals.length && !on.has('--all')) throw new UsageError(`Which member? Usage: ${usage}`);
+  if (positionals.length && on.has('--all')) throw badUsage((t) => t.commandErrors.membersOrAll(usage));
+  if (!positionals.length && !on.has('--all')) throw badUsage((t) => t.commandErrors.whichMember(usage));
   return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
 }
 
 function parseEdit(rest: string[]): Extract<TeamArgs, { kind: 'edit' }> {
   const usage = 'rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--max <n>] [--project]';
   const { positionals, on, values } = readSimple(rest, 1, usage, ['--worktrees', '--no-worktrees', '--project'], ['--tier', '--max']);
-  if (!positionals[0]) throw new UsageError(`Which team? Usage: ${usage}`);
+  if (!positionals[0]) throw badUsage((t) => t.commandErrors.whichTeam(usage));
   return { kind: 'edit', team: positionals[0], project: on.has('--project'), ...readChange(on, values, usage) };
 }
 
@@ -269,14 +270,14 @@ function parsePrune(rest: string[]): Extract<TeamArgs, { kind: 'prune' }> {
   const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]';
   const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run', '--discard']);
   const runs = run ? [...positionals, run] : positionals;
-  if (runs.length && on.has('--all')) throw new UsageError(`Name runs or pass --all, not both. Usage: ${usage}`);
+  if (runs.length && on.has('--all')) throw badUsage((t) => t.commandErrors.runsOrAll(usage));
   return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run'), discard: on.has('--discard') };
 }
 
 function parseTell(rest: string[]): Extract<TeamArgs, { kind: 'tell' }> {
   const [to, ...extra] = rest;
   // Never an argument: a shell could run part of a text on the way to it (ADR 0020, section 6).
-  if (!to || to.startsWith('-') || extra.length) throw new UsageError('Usage: rein team tell <member|lead> < <file>. Write the text to a file first: it is never taken from the command line.');
+  if (!to || to.startsWith('-') || extra.length) throw badUsage((t) => t.commandErrors.tellUsage);
   return { kind: 'tell', to };
 }
 
@@ -322,10 +323,10 @@ const START_VALUES = new Map<string, (draft: StartDraft, value: string) => void>
   ['--model', ({ start }, value) => (start.model = value)],
   ['--effort', ({ start }, value) => (start.effort = value)],
   ['--tier', ({ start }, value) => {
-    if (!isTier(value)) throw new UsageError(MENU_TEXTS.en.problems.badTier(value));
+    if (!isTier(value)) throw badUsage((t) => t.problems.badTier(value));
     start.tier = value;
   }],
-  ['--autocompact', ({ start }, value) => (start.autocompact = parseWindow(value, 'for --autocompact'))],
+  ['--autocompact', ({ start }, value) => (start.autocompact = parseWindow(value, 'for --autocompact', (t) => t.commandErrors.forFlag('--autocompact')))],
   ['--quota', ({ quota }, value) => (quota.limit = value)],
   ['--quota-margins', ({ quota }, value) => quota.margins.push(value)],
   ['--quota-resume', ({ quota }, value) => (quota.resume = value)],
@@ -333,7 +334,7 @@ const START_VALUES = new Map<string, (draft: StartDraft, value: string) => void>
   ['--profile', ({ start }, value) => (start.profile = { ...start.profile, name: value })],
   ['--profiles', ({ start }, value) => (start.profile = { ...start.profile, members: parseProfiles(value, MENU_TEXTS.en) })],
   ['--mode', ({ start }, value) => {
-    if (!isPermissionMode(value)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+    if (!isPermissionMode(value)) throw badUsage((t) => t.commandErrors.badMode(PERMISSION_MODES.join(', ')));
     start.permission = value;
   }],
   ['--save', ({ start }, value) => (start.save = value)],
@@ -342,7 +343,7 @@ const START_VALUES = new Map<string, (draft: StartDraft, value: string) => void>
   ['--allow', ({ start }, value) => (start.allow = names(value))],
   ['--recruit-model', ({ start }, value) => (start.recruitModel = value)],
   ['--recruit-effort', ({ start }, value) => (start.recruitEffort = value)],
-  ['--recruit-autocompact', ({ start }, value) => (start.recruitAutocompact = parseWindow(value, 'for --recruit-autocompact'))],
+  ['--recruit-autocompact', ({ start }, value) => (start.recruitAutocompact = parseWindow(value, 'for --recruit-autocompact', (t) => t.commandErrors.forFlag('--recruit-autocompact')))],
 ]);
 
 /** The options of a start that take none. */
@@ -371,9 +372,9 @@ function parseStart(argv: string[], env: NodeJS.ProcessEnv, lang: string | undef
       valued(draft, value);
       i += used;
     } else if (switched) switched(start);
-    else if (token.startsWith('-')) throw new UsageError(`Unknown option ${token}. See rein team --help.`);
+    else if (token.startsWith('-')) throw badUsage((t) => t.commandErrors.unknownOption(token, t.commandErrors.seeTeamHelp));
     else if (!start.team) start.team = token;
-    else throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
+    else throw badUsage((t) => t.commandErrors.unexpected(token));
   }
   setStartQuota(start, draft.quota);
   if (draft.modelCalls !== undefined) setStartModelCalls(start, draft.modelCalls);
@@ -386,11 +387,11 @@ function setStartQuota(start: StartArgs, quotaFlags: QuotaFlags): void {
     try {
       start.quota = applyQuotaChange(undefined, quotaChange(quotaFlags, false));
     } catch (err) {
-      if (err instanceof QuotaError) throw new UsageError(err.message);
+      if (err instanceof QuotaError) throw badUsage((t) => err.said(t.problems.quota));
       throw err;
     }
   } else if (quotaFlags.margins.length || quotaFlags.resume !== undefined) {
-    throw new UsageError('--quota-margins and --quota-resume only apply together with --quota.');
+    throw badUsage((t) => t.commandErrors.marginsNeedQuota);
   }
 }
 
@@ -398,7 +399,7 @@ function setStartModelCalls(start: StartArgs, text: string): void {
   try {
     start.modelCalls = parseModelCalls(text, undefined);
   } catch (err) {
-    if (err instanceof ModelCallsError) throw new UsageError(err.message);
+    if (err instanceof ModelCallsError) throw badUsage((t) => err.said(t.problems.modelCalls));
     throw err;
   }
 }
@@ -414,30 +415,31 @@ function refuseStart(start: StartArgs): void {
       ['--recruit-autocompact', Boolean(start.recruitAutocompact)],
     ];
     const flag = ofDynamic.find(([, given]) => given)?.[0];
-    if (flag) throw new UsageError(`${flag} only applies together with --dynamic.`);
+    if (flag) throw badUsage((t) => t.commandErrors.needsDynamic(flag));
   }
   if (!start.team && !start.members && !start.dynamic) {
-    throw new UsageError('Name a saved team, or pass --members or --dynamic. See rein team --help.');
+    throw badUsage((t) => t.commandErrors.noTeamNamed);
   }
   if (start.team && start.members) {
-    throw new UsageError('Use either a saved team name or --members, not both.');
+    throw badUsage((t) => t.commandErrors.nameOrMembers);
   }
   if (start.name && (!isValidName(start.name) || RESERVED_TEAM_NAMES.has(start.name))) {
-    throw new UsageError(`Invalid team name "${start.name}": use lowercase letters, digits and hyphens, not a subcommand.`);
+    const named = start.name;
+    throw badUsage((t) => t.commandErrors.badTeamName(named));
   }
   for (const flag of ['project', 'user'] as const) {
-    if (start[flag] && !start.save) throw new UsageError(`--${flag} only applies together with --save <name>.`);
+    if (start[flag] && !start.save) throw badUsage((t) => t.commandErrors.needsSave(flag));
   }
-  if (start.project && start.user) throw new UsageError('Use either --project or --user, not both.');
+  if (start.project && start.user) throw badUsage((t) => t.commandErrors.projectOrUser);
 }
 
 /** `rein team add`. */
 function parseAdd(rest: string[]): TeamArgs {
   const usage = 'rein team add <persona|member> [--new] [--name <member>] [--profile <name>] [--autocompact <window>] [--program opencode --model <provider/model> [--effort <variant>]] [--run <run>] [--print-cmd]';
   const { positionals, run, name, on, values } = readSimple(rest, 1, usage, ['--new', '--print-cmd'], ['--autocompact', '--profile', '--program', '--model', '--effort']);
-  if (!positionals[0]) throw new UsageError(`Which persona? Usage: ${usage}`);
+  if (!positionals[0]) throw badUsage((t) => t.commandErrors.whichPersona(usage));
   const window = values.get('--autocompact');
-  const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact');
+  const autocompact = window === undefined ? undefined : parseWindow(window, 'for --autocompact', (t) => t.commandErrors.forFlag('--autocompact'));
   const profile = values.get('--profile');
   const program = readProgram(values, usage);
   return { kind: 'add', target: positionals[0], name, run, autocompact, ...(profile !== undefined ? { profile } : {}), ...(program ? { program } : {}), fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
@@ -462,7 +464,7 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     case 'attach': {
       const usage = 'rein team attach <member> [--run <run>]';
       const { positionals, run } = readSimple(rest, 1, usage);
-      if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
+      if (!positionals[0]) throw badUsage((t) => t.commandErrors.whichMember(usage));
       return { kind: 'attach', member: positionals[0], run };
     }
     case 'remove':

@@ -13,7 +13,7 @@ import type { ProfileSession } from '../profile-session.js';
 import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
-import { stopExitedLead } from './lead-place.js';
+import { stopExitedLead, viewOfMember } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -88,7 +88,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     lang: run.options.lang,
     network: run.options.network,
     hostId: m.host.id,
-    spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env) },
+    spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
     // Some other process took a session with this name since createRun checked.
     ifExists: `team ${run.run} was not started`,
     shows: () => ({ bin, args: memberArgs(run, m, catalog, undefined, undefined, ports, { printCmd }), label: `${m.persona} persona + team preamble` }),

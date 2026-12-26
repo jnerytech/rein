@@ -208,14 +208,15 @@ describe('--print-cmd with tmux', () => {
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ran);
 
     const [{ id, spec }] = ran.host.started as [{ id: string; spec: HostSpec }];
-    const [start, keep] = new TmuxHost().describeStart(id, spec).map(({ argv: [bin, ...args] }) => formatCommand(bin!, args));
+    // One command: a member's session has the status bar, which tmux takes with the session (ADR 0027).
+    const [start, ...more] = new TmuxHost().describeStart(id, spec).map(({ argv: [bin, ...args] }) => formatCommand(bin!, args));
+    expect(more).toEqual([]);
     expect(shown.info).toContain(`(cd ${spec.cwd} && ${start})`);
-    expect(shown.info).toContain(keep);
     // Unset variables go empty: tmux would give a session the server's own value for them. No account variable is in it:
     // the member reads the folder its team recorded (ADR 0012).
     expect(start).toContain(' -e XDG_STATE_HOME= -e XDG_CONFIG_HOME= -e REIN_CLAUDE_BIN= -e REIN_LANG=en -e REIN_AUTOCOMPACT= -e CLAUDE_CODE_AUTO_COMPACT_WINDOW= -e PATH=/usr/bin:/bin -- ');
     expect(start).not.toMatch(/ANTHROPIC|CLAUDE_CODE_OAUTH|REIN_CONNECTION|CLAUDE_CONFIG_DIR/);
-    expect(keep).toBe('tmux set-option -t =rein-imgx-team-01-tester-01: remain-on-exit on');
+    expect(start).toContain('set-option -t =rein-imgx-team-01-tester-01: remain-on-exit on');
   });
 });
 

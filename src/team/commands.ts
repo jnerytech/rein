@@ -158,19 +158,20 @@ function folderShown(run: TeamRun, ports: TeamPorts): string {
 function printWorktreeLines(run: TeamRun, ports: TeamPorts): void {
   if (!run.options.worktrees) return;
   const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
+  const t = textsFor(run.options.lang).teamStatus;
   const worktrees = places.filter((p) => p.state === 'there').length;
-  const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
+  const shared = run.options.worktrees.newMembers === false ? t.newShare : '';
   const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p)})`] : []));
-  const missing = away.length ? ` · not available: ${away.join(', ')}` : '';
-  ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}${missing}`);
-  ports.out.info(`  worktrees folder: ${folderShown(run, ports)}`);
+  const missing = away.length ? t.unavailable(away.join(', ')) : '';
+  ports.out.info(`${t.worktrees(worktrees, run.options.worktrees.base)}${shared}${missing}`);
+  ports.out.info(t.folder(folderShown(run, ports)));
 }
 
 /** What `status` says of the run as a whole, above its sessions. */
 function printRunLines(run: TeamRun, ports: TeamPorts): void {
-  const stopped = run.stoppedAt ? ` (stopped ${run.stoppedAt})` : '';
-  ports.out.info(`Team ${run.run} in ${run.cwd}${stopped}`);
-  const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
+  const t = textsFor(run.options.lang).teamStatus;
+  ports.out.info(t.head(run.run, run.cwd, run.stoppedAt));
+  const dynamic = run.options.dynamic ? t.dynamic(activeMembers(run).length, run.options.dynamic.max) : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
   const profileTexts = textsFor(run.options.lang).teamProfile;
   const teamProfile = profileLabel(run, run.options.gateway);
@@ -215,7 +216,7 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}${program(s)}  ${tuning(s).padEnd(tuningWidth)}${account(s)}`;
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: string, isUp: boolean) =>
-    isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
+    isUp && ports.sessions.isContextOutOfDate(run.run, session) ? textsFor(run.options.lang).teamStatus.outOfDate : '';
   // Another program's state can say why it waits: the column grows to the longest, so what follows stays in line.
   const stateWidth = Math.max(8, ...[...others].filter(([m]) => !(m as RunMember).removedAt).map(([, row]) => programState(row, ports.now().getTime()).length));
   const leadState = hosted ? `${lead.padEnd(stateWidth)}  rein team attach lead --run ${run.run}` : lead;
@@ -223,14 +224,14 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   for (const m of run.members) {
     const other = others.get(m);
     const inTeam = () => (other ? programState(other, ports.now().getTime()) : shownState(memberState(m, ports, states)));
-    const state = m.removedAt ? `removed ${timeAgo(new Date(m.removedAt))}` : inTeam();
+    const state = m.removedAt ? textsFor(run.options.lang).teamStatus.removed(timeAgo(new Date(m.removedAt), ports.now(), textsFor(run.options.lang).ago)) : inTeam();
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
     // The context a member on another program started with is not tracked.
     const note = outOfDate(m.session, !m.removedAt && !other && !isDown(state));
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(stateWidth)}${attach}${note}`.trimEnd());
   }
   for (const line of stuckLines(run, ports, states, others)) ports.out.info(line);
-  if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(`Resume with: rein team resume ${run.run}`);
+  if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(textsFor(run.options.lang).teamStatus.resume(run.run));
 }
 
 /** How to let each stuck session go on: a session host runs no shell to type `fg` in, so it takes a signal. */

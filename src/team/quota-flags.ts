@@ -3,8 +3,8 @@
  * of `rein team start`, and `--limit`, `--margins`, `--resume`, `--max-resumes`, `--max-wait-hours` and `--off`
  * of `rein team quota`, read into the one `QuotaChange` both apply.
  */
-import { UsageError } from '../errors.js';
 import { parseLimits, parseMargins, QuotaError, type QuotaChange } from '../shared/quota.js';
+import { usage } from '../say.js';
 
 /** The text of each option as the person typed it; `margins` holds every `--margins` given. */
 export interface QuotaFlags {
@@ -18,12 +18,12 @@ export interface QuotaFlags {
 }
 
 function whole(text: string, flag: string): number {
-  if (!/^\d{1,3}$/.test(text)) throw new UsageError(`${flag} is a whole number, not "${text}".`);
+  if (!/^\d{1,3}$/.test(text)) throw usage((t) => t.commandErrors.notWhole(flag, text));
   return Number(text);
 }
 
 function resumeMode(text: string): 'auto' | 'manual' {
-  if (text !== 'auto' && text !== 'manual') throw new UsageError(`--resume is auto or manual, not "${text}".`);
+  if (text !== 'auto' && text !== 'manual') throw usage((t) => t.commandErrors.resumeMode(text));
   return text;
 }
 
@@ -38,7 +38,7 @@ export function quotaChange(flags: QuotaFlags, allowRemoval: boolean): QuotaChan
       else change.margins = margins;
     }
   } catch (err) {
-    if (err instanceof QuotaError) throw new UsageError(err.message);
+    if (err instanceof QuotaError) throw usage((t) => err.said(t.problems.quota));
     throw err;
   }
   if (flags.resume !== undefined) change.resume = resumeMode(flags.resume);

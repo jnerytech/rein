@@ -31,6 +31,21 @@ export const teamEn = {
     already: (run: string): string => `Team ${run} is already stopped.`,
     comeBack: (run: string): string => `To come back to it, with its conversations: rein team resume ${run}`,
   },
+  /** The lines of `rein team status` above and around its sessions. The words of a session's state stay as they are. */
+  teamStatus: {
+    head: (run: string, cwd: string, stoppedAt: string | null | undefined): string => {
+      const stopped = stoppedAt ? ` (stopped ${stoppedAt})` : '';
+      return `Team ${run} in ${cwd}${stopped}`;
+    },
+    dynamic: (active: number, max: number): string => ` · dynamic · ${active}/${max} active members`,
+    worktrees: (count: number, base: string): string => `  worktrees: ${count} (base ${base})`,
+    newShare: ' · new members share the folder',
+    unavailable: (names: string): string => ` · not available: ${names}`,
+    folder: (path: string): string => `  worktrees folder: ${path}`,
+    removed: (ago: string): string => `removed ${ago}`,
+    outOfDate: '  (context out of date)',
+    resume: (run: string): string => `Resume with: rein team resume ${run}`,
+  },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
     teamLine: (label: string): string => `  profile ${label}`,
@@ -277,6 +292,20 @@ export const teamPt: typeof teamEn = {
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
     already: (run) => `A equipe ${run} já está parada.`,
     comeBack: (run) => `Para voltar a ela, com as conversas: rein team resume ${run}`,
+  },
+  teamStatus: {
+    head: (run, cwd, stoppedAt) => {
+      const stopped = stoppedAt ? ` (parada em ${stoppedAt})` : '';
+      return `Equipe ${run} em ${cwd}${stopped}`;
+    },
+    dynamic: (active, max) => ` · dinâmica · ${active}/${max} membros ativos`,
+    worktrees: (count, base) => `  worktrees: ${count} (base ${base})`,
+    newShare: ' · membros novos usam a pasta comum',
+    unavailable: (names) => ` · não disponíveis: ${names}`,
+    folder: (path) => `  pasta das worktrees: ${path}`,
+    removed: (ago) => `removido ${ago}`,
+    outOfDate: '  (contexto desatualizado)',
+    resume: (run) => `Para retomar: rein team resume ${run}`,
   },
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,

@@ -9,7 +9,7 @@ import { pairs } from './pairs.js';
 /** Where a member is warned and where its turn is ended, in model calls of one turn. */
 export const DEFAULT_MODEL_CALLS = { warn: 100, stop: 200 } as const;
 /** No number above this is a limit: it would never be reached. */
-const MAX_CALLS = 100_000;
+export const MAX_CALLS = 100_000;
 
 /** What the user chose (`options.modelCalls` of the run record). Absent: the defaults. `off`: no limit. */
 export interface ModelCallsOptions {
@@ -24,7 +24,23 @@ export interface ModelCallsLimits {
   stop: number;
 }
 
-export class ModelCallsError extends Error {}
+/** What can be wrong with the model-call limit, in English; the texts hold the other languages under the same names. */
+export const MODEL_CALL_PROBLEMS = {
+  flagShape: (text: string): string => `The model-call limit is "warn=100,stop=200" (one or both) or "off", not "${text}".`,
+  notCalls: (key: string, number: string): string => `${key} is a whole number of calls from 1 to ${MAX_CALLS}, not "${number}".`,
+  warnAbove: (warn: number, stop: number): string => `The warning (${warn}) must be below the stop (${stop}).`,
+  shape: (): string => '"modelCalls" is an object such as {"warn": 100, "stop": 200} or {"off": true}.',
+  noField: (name: string): string => `"modelCalls" has no field "${name}": it holds warn, stop or off.`,
+  offAlone: (): string => '"modelCalls" is {"off": true} alone, or warn and stop.',
+  field: (key: string): string => `"modelCalls.${key}" is a whole number of calls from 1 to ${MAX_CALLS}.`,
+};
+
+/** A refused or malformed limit; `said` words it in a language. */
+export class ModelCallsError extends Error {
+  constructor(readonly said: (words: typeof MODEL_CALL_PROBLEMS) => string) {
+    super(said(MODEL_CALL_PROBLEMS));
+  }
+}
 
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MAX_CALLS;
 
@@ -51,31 +67,31 @@ export function parseModelCalls(text: string, base: ModelCallsLimits | undefined
   for (const part of pairs(body)) {
     const [key, number, ...extra] = part.split('=').map((s) => s.trim());
     if ((key !== 'warn' && key !== 'stop') || number === undefined || extra.length > 0 || seen.has(key)) {
-      throw new ModelCallsError(`The model-call limit is "warn=100,stop=200" (one or both) or "off", not "${text}".`);
+      throw new ModelCallsError((words) => words.flagShape(text));
     }
     seen.add(key);
-    if (!/^\d{1,6}$/.test(number) || !whole(Number(number))) throw new ModelCallsError(`${key} is a whole number of calls from 1 to ${MAX_CALLS}, not "${number}".`);
+    if (!/^\d{1,6}$/.test(number) || !whole(Number(number))) throw new ModelCallsError((words) => words.notCalls(key, number));
     if (key === 'warn') warn = Number(number);
     else stop = Number(number);
   }
-  if (warn >= stop) throw new ModelCallsError(`The warning (${warn}) must be below the stop (${stop}).`);
+  if (warn >= stop) throw new ModelCallsError((words) => words.warnAbove(warn, stop));
   return { warn, stop };
 }
 
 /** A saved team's `modelCalls` as options, or an error: `{ off: true }`, or `warn` and `stop` (either or both) with the warning below the stop. */
 export function normalizeModelCalls(raw: unknown): ModelCallsOptions {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new ModelCallsError('"modelCalls" is an object such as {"warn": 100, "stop": 200} or {"off": true}.');
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new ModelCallsError((words) => words.shape());
   const r = raw as Record<string, unknown>;
   const unknown = Object.keys(r).filter((k) => k !== 'warn' && k !== 'stop' && k !== 'off');
-  if (unknown.length > 0) throw new ModelCallsError(`"modelCalls" has no field "${unknown[0]}": it holds warn, stop or off.`);
+  if (unknown.length > 0) throw new ModelCallsError((words) => words.noField(unknown[0]!));
   if (r.off !== undefined) {
-    if (r.off !== true || r.warn !== undefined || r.stop !== undefined) throw new ModelCallsError('"modelCalls" is {"off": true} alone, or warn and stop.');
+    if (r.off !== true || r.warn !== undefined || r.stop !== undefined) throw new ModelCallsError((words) => words.offAlone());
     return { off: true };
   }
-  for (const key of ['warn', 'stop'] as const) if (r[key] !== undefined && !whole(r[key])) throw new ModelCallsError(`"modelCalls.${key}" is a whole number of calls from 1 to ${MAX_CALLS}.`);
+  for (const key of ['warn', 'stop'] as const) if (r[key] !== undefined && !whole(r[key])) throw new ModelCallsError((words) => words.field(key));
   const warn = (r.warn as number | undefined) ?? DEFAULT_MODEL_CALLS.warn;
   const stop = (r.stop as number | undefined) ?? DEFAULT_MODEL_CALLS.stop;
-  if (warn >= stop) throw new ModelCallsError(`The warning (${warn}) must be below the stop (${stop}).`);
+  if (warn >= stop) throw new ModelCallsError((words) => words.warnAbove(warn, stop));
   return { ...(r.warn !== undefined ? { warn } : {}), ...(r.stop !== undefined ? { stop } : {}) };
 }
 

@@ -48,6 +48,8 @@ const SAME = new Set([
   'session.effort',
   'summary.columns.persona',
   'team.entry.lead',
+  // The line names git's own things, as written in both languages.
+  'teamStatus.worktrees',
   'storage.stop',
   'storage.configRead',
   'memory.facts.line',

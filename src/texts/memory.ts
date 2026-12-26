@@ -1,5 +1,18 @@
 /** The memory of a project, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 
+/** What a review that ran by itself did; `undo` is the review's name when it changed something. */
+export interface ReviewFigures {
+  added: number;
+  changed: number;
+  replaced: number;
+  discarded: number;
+  left: number;
+  undo?: string;
+  uncommitted: boolean;
+  /** The user took reviews back, so the line names the switch. */
+  switchOff: boolean;
+}
+
 export const memoryEn = {
   /** What a person is told and asked about the memory (ADR 0026, section 2), `rein: ` first. */
   memory: {
@@ -38,6 +51,21 @@ export const memoryEn = {
       later: 'Not now: they wait. rein asks again in 14 days, or at once with `rein memory`.',
       loaded: (names: string) => `facts new or changed since your yes, loaded now: ${names}.`,
     },
+    /** The line the next start says of the review that ran by itself. */
+    reviewed: ({ added, changed, replaced, discarded, left, undo, uncommitted, switchOff }: ReviewFigures) => {
+      const parts = [
+        `${added} ${added === 1 ? 'fact' : 'facts'} added`,
+        ...(replaced ? [`${replaced} replaced`] : []),
+        ...(changed ? [`${changed} changed`] : []),
+        `${discarded} discarded`,
+        `${left} left for you`,
+      ];
+      const held = uncommitted ? '; not committed' : '';
+      const back = undo ? `. Undo: \`rein memory undo ${undo}\`` : '';
+      const off = switchOff ? '. Turn it off: `rein memory review --off`' : '';
+      return `memory review: ${parts.join(', ')}${held}${back}${off}`;
+    },
+    reviewFailed: (why: string) => `memory review failed: ${why}`,
     /** What the questions take for a yes besides `y` and `yes`, and what they show in brackets. */
     answers: { yes: ['y', 'yes'], hint: 'y/n', factsHint: 'y/t/n' },
     /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
@@ -95,6 +123,21 @@ export const memoryPt: typeof memoryEn = {
       later: 'Agora não: eles esperam. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
       loaded: (names: string) => `fatos novos ou mudados desde o seu sim, carregados agora: ${names}.`,
     },
+    reviewed: ({ added, changed, replaced, discarded, left, undo, uncommitted, switchOff }) => {
+      const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+      const parts = [
+        counted(added, 'fato adicionado', 'fatos adicionados'),
+        ...(replaced ? [counted(replaced, 'substituído', 'substituídos')] : []),
+        ...(changed ? [counted(changed, 'mudado', 'mudados')] : []),
+        counted(discarded, 'descartado', 'descartados'),
+        counted(left, 'deixado para você', 'deixados para você'),
+      ];
+      const held = uncommitted ? '; sem commit' : '';
+      const back = undo ? `. Para desfazer: \`rein memory undo ${undo}\`` : '';
+      const off = switchOff ? '. Para desligar: `rein memory review --off`' : '';
+      return `revisão da memória: ${parts.join(', ')}${held}${back}${off}`;
+    },
+    reviewFailed: (why) => `a revisão da memória falhou: ${why}`,
     answers: { yes: ['s', 'sim'], hint: 's/n', factsHint: 's/t/n' },
     install: {
       done: (hidden: boolean) => `instalou a memória dele neste repositório, ${hidden ? 'e os arquivos ficam escondidos do git' : 'sem commit'}. Para desfazer: \`rein memory uninstall\`.`,

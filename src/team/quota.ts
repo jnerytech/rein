@@ -40,6 +40,7 @@ import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, writeFl
 import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
+import { usage } from '../say.js';
 
 /** How often a session's status line runs while the session is idle, in seconds. */
 const REFRESH_SECONDS = 30;
@@ -225,10 +226,10 @@ function changedQuota(current: TeamRun, change: QuotaChange, confined: boolean):
   try {
     next = applyQuotaChange(prior, change);
   } catch (err) {
-    if (err instanceof QuotaError) throw new UsageError(err.message);
+    if (err instanceof QuotaError) throw usage((t) => err.said(t.problems.quota));
     throw err;
   }
-  if (before === undefined && next === undefined && !change.off) throw new UsageError(`Team ${current.run} has no quota limit: give one with --limit, such as --limit 5h=80,7d=60.`);
+  if (before === undefined && next === undefined && !change.off) throw usage((t) => t.commandErrors.noQuotaLimit(current.run));
   // A record that holds nonsense cannot be compared: from a session, it is not changed either.
   const compared = prior === undefined ? 'off' : loosening(prior, next);
   const kind = before === undefined ? undefined : compared;

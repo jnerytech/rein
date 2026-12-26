@@ -7,6 +7,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { checkTeamAccount } from './account.js';
 import { findMember, namesLead } from './commands.js';
 import { checkConnection } from './connection-check.js';
+import { viewOfMember } from './lead-place.js';
 import { closeMemberSession, isMemberThere } from './member-session.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
@@ -44,7 +45,7 @@ function namedMembers(run: TeamRun, names: string[]): RunMember[] {
   const members = names.map((name) => {
     const isLead = namesLead(run, name);
     if (isLead) {
-      throw new RefusedError('refresh does not restart the lead, the terminal you are in: its new context applies at the next rein team resume.');
+      throw new RefusedError('refresh does not restart the lead. Its new context applies when it starts again: if it still runs, /exit in it, then rein team resume.');
     }
     const member = findMember(run, name);
     if (member.removedAt) throw new RefusedError(removedMessage(run, member));
@@ -226,7 +227,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   if (refused) return refused;
   const host = memberHost(member, ports);
   const { id } = member.host;
-  const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env) };
+  const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) };
   try {
     if (host.start(id, spec) === 'exists') return elsewhere;
   } catch (err) {
