@@ -5,12 +5,12 @@
  * and never run. Nothing here sends anything: the key goes from one file of the user to another.
  */
 import { lstatSync, unlinkSync } from 'node:fs';
-import { basename, dirname, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { readDotenvFile, type DotenvFile } from './dotenv-file.js';
 import { unprotectedPlace } from './file-place.js';
 import { FAMILIES, ENV_PROFILE, gitChecks, originOf, parseKeyName, statProblem, valueProblem, type Family, type Note, type Suffix } from './env-profile.js';
 import { writeFileAtomic } from './fs-util.js';
-import { runGit } from './locations.js';
+import { realRoot, runGit } from './locations.js';
 import { MODEL_IDS, PREVIOUS_MODEL_IDS } from './shared/model-ids.js';
 import { parseDotenv } from './shared/dotenv.js';
 import { editProfileText, type ProfileFields } from './profile-write.js';
@@ -132,7 +132,8 @@ export function readSource(file: string, env?: NodeJS.ProcessEnv): Source | { re
   if (problem) return { refused: problem };
   const root = repositoryOf(file, env);
   if (root) {
-    const checked = gitChecks({ root, env }, relative(root, file), file);
+    // git gives the real path of its folder: one typed through a link is compared by its own, or it would look outside.
+    const checked = gitChecks({ root, env }, relative(root, join(realRoot(dirname(file)), basename(file))), file);
     if (checked.refuse) return { refused: checked.refuse.code === 'tracked' ? 'tracked' : 'git-unknown', note: checked.refuse };
   }
   const json = file.endsWith('.json') || read.text.trimStart().startsWith('{');

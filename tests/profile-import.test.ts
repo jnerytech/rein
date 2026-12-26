@@ -120,6 +120,18 @@ describe('rein profile import of a .env', () => {
     expect(existsSync(w.userFile)).toBe(false);
   });
 
+  it('asks git about a file typed through a link to its folder: refused when tracked, taken when not', async () => {
+    const w = profileSetup();
+    const linked = join(w.base, 'linked');
+    symlinkSync(w.root, linked, 'junction');
+    w.put(join(w.root, '.env'), profileLines);
+    const source = join(linked, '.env');
+    await importProfiles(w.io({ terminal: true, prompter: scripted([true, false]) }), source, flags());
+    expect(readFileSync(w.userFile, 'utf8')).toContain('REIN_ACME_GATEWAY_URL');
+    sh(w.root, 'add', '-f', '.env');
+    expect(await message(importProfiles(w.io({ terminal: true, prompter: scripted([]) }), source, flags()))).toContain('is in git');
+  });
+
   it.skipIf(!FILE_LINKS)('refuses a link and a file other users can write', async () => {
     const w = profileSetup();
     const real = join(w.base, 'real.env');
