@@ -7,8 +7,8 @@
 English · [Português (Brasil)](docs/pt-BR/README.md)
 
 Start a team of [Claude Code](https://claude.com/claude-code) sessions that work together: a **lead** you talk to,
-which plans and delegates, and **members** in the background, each with a persona such as developer or reviewer.
-A developer works in its own git worktree, so nobody steps on anybody's files. Or start one session with a persona.
+which plans and delegates, and **members** in the background, each with a persona: written instructions for one role, such as developer or
+reviewer. A developer works in its own git worktree, so nobody steps on anybody's files. Or start one session with a persona.
 
 ![A lead delegated a task to its developer: one line above the prompt counts the team's members, the busy ones and the cost](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-delegated.en.svg)
 
@@ -16,7 +16,7 @@ The line above the lead's prompt is the [rein hub](docs/en/hub.md); `/team` swit
 on a demo project, with a scripted model, so their token and cost figures are examples.
 
 ```sh
-rein --architect          # claude + architect persona, permissions skipped, named <folder>-architect-01
+rein --architect          # architect persona, no permission prompts, named <folder>-architect-01
 rein --reviewer --pt      # the reviewer, answering you in Brazilian Portuguese
 rein --architect --last   # resume this folder's latest architect session
 rein                      # interactive menu: one persona session or a team
@@ -31,7 +31,7 @@ rein team --members architect,reviewer   # a lead here, two members in the backg
 ## Install
 
 Requires Node.js 26.15+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 or later
-on your `PATH`: rein passes `--autocompact`, which needs that version. With an older Claude Code, set
+on your `PATH`, signed in: rein passes `--autocompact`, which needs that version. With an older Claude Code, set
 `REIN_AUTOCOMPACT=off` (see [Usage](docs/en/usage.md#context-window-compaction-at-400k)).
 On native Windows, a guided session needs v2.1.295 or later (see
 [Edit and manage the files](docs/en/project-context.md#edit-and-manage-the-files)).
@@ -60,6 +60,9 @@ The package is scoped, but the command is just `rein`.
 
    ![The start menu of rein, asking what to start](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/menu.en.svg)
 
+   In a git repository, the first session also adds rein's memory to the project: a hook in `.claude/settings.local.json`, two
+   skills in `.claude/skills/` and a `.rein/` folder, all hidden from git. `rein memory uninstall` undoes it (see
+   [Team notes](docs/en/team-notes.md#the-memory-files-in-your-repository)).
 2. Or skip the menu: `rein --developer` starts a developer session, and `rein --list` lists every persona.
 3. To work with several personas at once, install [tmux](https://github.com/tmux/tmux/wiki) and run
    `rein team --members developer,reviewer`. The terminal becomes the lead, and the members run in the
@@ -132,4 +135,4 @@ You do not need these to use a team.
 | Document | What it covers |
 | --- | --- |
 | [Gateway profiles](docs/en/profiles.md) | A company model gateway in `REIN_*` files, one profile for each session or team member |
-| [rein from another AI program](docs/en/mcp.md) | The MCP server: Claude Desktop or Claude Code asks about your teams and uses your personas |
+| [rein from another AI program](docs/en/mcp.md) | The MCP (Model Context Protocol) server: Claude Desktop or Claude Code asks about your teams and uses your personas |

@@ -7,8 +7,8 @@
 [English](../../README.md) · Português (Brasil)
 
 Inicie uma equipe de sessões do [Claude Code](https://claude.com/claude-code) que trabalham juntas: uma **líder** com
-quem você conversa, que planeja e delega, e **membros** em segundo plano, cada um com uma persona, como developer ou
-reviewer. Um developer trabalha na própria git worktree, então ninguém mexe nos arquivos do outro. Ou inicie uma
+quem você conversa, que planeja e delega, e **membros** em segundo plano, cada um com uma persona: instruções escritas para um papel, como
+developer ou reviewer. Um developer trabalha na própria git worktree, então ninguém mexe nos arquivos do outro. Ou inicie uma
 sessão só, com uma persona.
 
 ![A líder delegou uma tarefa ao developer: uma linha acima do prompt conta os membros da equipe, os ocupados e o custo](../images/team-delegated.pt-BR.svg)
@@ -17,7 +17,7 @@ A linha acima do prompt da líder é o [hub do rein](hub.md); o `/team` alterna 
 projeto de demonstração, com um modelo roteirizado; por isso os números de tokens e de custo são exemplos.
 
 ```sh
-rein --architect          # claude + persona architect, permissões puladas, sessão chamada <folder>-architect-01
+rein --architect          # persona architect, sem pedidos de permissão, chamada <folder>-architect-01
 rein --reviewer --pt      # o reviewer, respondendo a você em português do Brasil
 rein --architect --last   # retoma a última sessão de architect desta pasta
 rein                      # menu interativo: uma sessão de persona ou uma equipe
@@ -32,7 +32,7 @@ rein team --members architect,reviewer   # uma líder aqui, dois membros em segu
 ## Instalação
 
 Exige Node.js 26.15+ e a [CLI `claude`](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 ou mais nova
-no seu `PATH`: o rein passa `--autocompact`, que precisa dessa versão. Com um Claude Code mais antigo, defina
+no seu `PATH`, com o login feito: o rein passa `--autocompact`, que precisa dessa versão. Com um Claude Code mais antigo, defina
 `REIN_AUTOCOMPACT=off` (veja [Uso](usage.md#janela-de-contexto-compactação-em-400k)).
 No Windows nativo, uma sessão guiada precisa da v2.1.295 ou mais nova (veja
 [Editar e gerenciar os arquivos](project-context.md#editar-e-gerenciar-os-arquivos)).
@@ -61,6 +61,9 @@ O pacote tem escopo, mas o comando é só `rein`.
 
    ![O menu inicial do rein, perguntando o que iniciar](../images/menu.pt-BR.svg)
 
+   Num repositório git, a primeira sessão também instala no projeto a memória do rein: um hook em `.claude/settings.local.json`,
+   duas skills em `.claude/skills/` e uma pasta `.rein/`, tudo escondido do git. O `rein memory uninstall` desfaz
+   (veja [Notas de equipe](team-notes.md#os-arquivos-da-memória-no-seu-repositório)).
 2. Ou pule o menu: `rein --developer` inicia uma sessão de developer, e `rein --list` lista todas as personas.
 3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
    `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
@@ -133,4 +136,4 @@ Você não precisa deles para usar uma equipe.
 | Documento | O que cobre |
 | --- | --- |
 | [Perfis de gateway](profiles.md) | Um gateway de modelos da empresa em arquivos `REIN_*`, um perfil por sessão ou por membro da equipe |
-| [O rein em outro programa de IA](mcp.md) | O servidor MCP: o Claude Desktop ou o Claude Code consulta as suas equipes e usa as suas personas |
+| [O rein em outro programa de IA](mcp.md) | O servidor MCP (Model Context Protocol): o Claude Desktop ou o Claude Code consulta as suas equipes e usa as suas personas |
