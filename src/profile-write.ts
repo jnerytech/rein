@@ -81,24 +81,7 @@ export function editProfileText(text: string, name: string, changes: Map<Suffix,
     mine.set(key.suffix, [...(mine.get(key.suffix) ?? []), entry.line - 1]);
     last = Math.max(last, entry.line - 1);
   }
-  const drop = new Set<number>();
-  const replace = new Map<number, string>();
-  const added: string[] = [];
-  if (changes === 'remove') for (const at of [...mine.values()].flat()) drop.add(at);
-  else {
-    for (const [suffix, value] of changes) {
-      const at = mine.get(suffix) ?? [];
-      const [first, ...rest] = at;
-      for (const extra of rest) drop.add(extra);
-      if (value === null) {
-        if (first !== undefined) drop.add(first);
-        continue;
-      }
-      const line = `${keyNameOf(name, suffix)}=${formatDotenvValue(value)}`;
-      if (first !== undefined) replace.set(first, line);
-      else added.push(line);
-    }
-  }
+  const { drop, replace, added } = lineEdits(name, mine, changes);
   const out: string[] = [];
   lines.forEach((line, at) => {
     if (!drop.has(at)) out.push(replace.get(at) ?? line);
@@ -111,6 +94,26 @@ export function editProfileText(text: string, name: string, changes: Map<Suffix,
   }
   const result = out.join('\n');
   return result === '' || result.endsWith('\n') ? result : `${result}\n`;
+}
+
+/** What the changes do to the file's lines: those taken out, those written over, and the ones that are new. `mine` is where each name of the profile is. */
+function lineEdits(name: string, mine: Map<Suffix, number[]>, changes: Map<Suffix, string | null> | 'remove'): { drop: Set<number>; replace: Map<number, string>; added: string[] } {
+  if (changes === 'remove') return { drop: new Set([...mine.values()].flat()), replace: new Map(), added: [] };
+  const drop = new Set<number>();
+  const replace = new Map<number, string>();
+  const added: string[] = [];
+  for (const [suffix, value] of changes) {
+    const [first, ...rest] = mine.get(suffix) ?? [];
+    for (const extra of rest) drop.add(extra);
+    if (value === null) {
+      if (first !== undefined) drop.add(first);
+      continue;
+    }
+    const line = `${keyNameOf(name, suffix)}=${formatDotenvValue(value)}`;
+    if (first !== undefined) replace.set(first, line);
+    else added.push(line);
+  }
+  return { drop, replace, added };
 }
 
 /** A drive of Windows seen from WSL keeps no mode: a file there is never 600. */
@@ -154,6 +157,18 @@ export interface WriteResult {
   warnings: Note[];
 }
 
+/** What the file holds now, empty when it is not there; a file that others can change is not rewritten. */
+function textToChange(file: string, refuse: (why: 'not-regular' | 'not-owner' | 'others-write') => never): string {
+  const read = readDotenvFile(file);
+  if ('unreadable' in read) {
+    if (read.unreadable !== 'missing') refuse('not-regular');
+    return '';
+  }
+  if (typeof process.getuid === 'function' && read.uid !== process.getuid()) refuse('not-owner');
+  if (checksModes() && read.mode & 0o022) refuse('others-write');
+  return read.text;
+}
+
 /**
  * Changes the lines of profile `name` in `target.file`, creating the file (mode 600, in a folder with mode 700 that rein
  * creates) when it is not there. A project's file that git tracks, or that git cannot be asked about, is refused, as are a
@@ -172,15 +187,7 @@ export function writeProfile(target: ProfileTarget, name: string, edit: ProfileF
     if (git.refuse) throw new ProfileWriteRefused({ why: 'git', note: git.refuse });
     warnings = git.warnings;
   }
-  const read = readDotenvFile(file);
-  let text = '';
-  if ('unreadable' in read) {
-    if (read.unreadable !== 'missing') refuse('not-regular');
-  } else {
-    if (typeof process.getuid === 'function' && read.uid !== process.getuid()) refuse('not-owner');
-    if (checksModes() && read.mode & 0o022) refuse('others-write');
-    text = read.text;
-  }
+  const text = textToChange(file, refuse);
   const next = editProfileText(text, name, edit === 'remove' ? 'remove' : changesOf(edit));
   const dir = dirname(file);
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
