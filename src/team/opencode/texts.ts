@@ -164,8 +164,8 @@ const ptBR: OpencodeTexts = {
   noCopyOfOwnFolder: (path, branch) =>
     `${path} tem o repositório próprio de um membro, que o git não abre por fora, então não há cópia dele. O que o membro colocou em commit está na branch ${branch}; o resto fica na pasta.`,
   notOwnFolder: (path) => `${path} não é a pasta que o rein fez para um membro com repositório próprio, então nada foi feito com ela`,
-  offBranch: (branch) => `você não está no seu branch ${branch}: volte para ele (termine ou aborte um rebase que parou) e envie de novo`,
-  movedOutside: (branch) => `o branch ${branch} foi movido do lado de fora desde a última vez que o seu trabalho veio, então o rein não o move: pergunte à liderança`,
+  offBranch: (branch) => `você não está na sua branch ${branch}: volte para ela (termine ou aborte um rebase que parou) e envie de novo`,
+  movedOutside: (branch) => `a branch ${branch} foi movida do lado de fora desde a última vez que o seu trabalho veio, então o rein não a move: pergunte à liderança`,
   syncFailed: (why) => {
     const reason = why ? `: ${why}` : ': o git não trouxe nada';
     return `não foi possível trazer os seus commits${reason}`;
@@ -173,7 +173,7 @@ const ptBR: OpencodeTexts = {
   syncTooBig: (megabytes) => `os seus commits passam de ${megabytes} MB descompactados, então não foram trazidos`,
   repositoryNeedsIsolation: (member) => `${member} tem um repositório próprio, que só é aberto onde os logins do usuário podem ser escondidos, e este sistema não consegue fazer isso agora. Remova e adicione de novo.`,
   needsRepository: (member) => `${member} trabalha numa worktree do git, que não abre onde os logins do usuário ficam escondidos. Remova e adicione de novo, para que receba um repositório próprio.`,
-  branchUnread: (branch, why) => `o rein não consegue ler os arquivos do branch ${branch}: ${why}`,
+  branchUnread: (branch, why) => `o rein não consegue ler os arquivos da branch ${branch}: ${why}`,
   limits: 'Você trabalha num lugar onde os logins e os arquivos do usuário não aparecem: não há Docker, sudo, nem repositório ou pacote privado. A internet é alcançada por um proxy do rein, já definido no seu ambiente; serviços desta máquina e da rede local são recusados, a menos que o usuário os tenha aberto. A sua pasta tem um repositório git próprio: faça commit do trabalho na sua branch e continue nela. O rein leva essa branch para o projeto quando você manda uma mensagem e quando o seu turno termina. Você não consegue fazer push.',
 };
 

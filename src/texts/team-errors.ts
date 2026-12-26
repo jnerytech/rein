@@ -115,6 +115,28 @@ export const teamErrorsEn = {
     choiceUnreadable: (file: string, why: string): string => `${file}: rein cannot read it (${why}); fix or delete it`,
     notSettings: (file: string): string => `${file}: not rein's settings; fix or delete it`,
     notAFolder: (file: string): string => `${file}: "worktrees" is not a folder rein wrote; fix or delete it`,
+    // A member on opencode: the program, its server and its start.
+    windowsOpencode: (path: string, install: string): string => `The opencode found (${path}) is the Windows one. Install it inside WSL: ${install}`,
+    opencodeMissing: (install: string): string => `opencode is not installed. Install it: ${install}`,
+    opencodeVersion: (bin: string, version: string | undefined, minimum: string, install: string): string => {
+      const what = version ? `is version ${version}` : 'does not say its version';
+      return `The opencode at ${bin} ${what}. rein needs version ${minimum} or a later version 2: ${install}`;
+    },
+    routesGone: (routes: string): string => `This opencode does not serve what rein uses: ${routes}. Update rein, or install the opencode version 2 that rein knows.`,
+    stillStarting: (lock: string): string => `Another opencode member is still starting (${lock} is held). Try again in a moment.`,
+    serverEnded: (rest: string): string => `opencode's server ended while starting.${rest}`,
+    serverSlow: (rest: string): string => `opencode's server did not answer in time.${rest}`,
+    startingElsewhere: (member: string): string => `${member} is not started: another process is starting it.`,
+    unusableMember: 'The record names a member rein cannot use.',
+    noOpencodeSession: (name: string): string => `${name} has no usable opencode session in the record.`,
+    noModel: (name: string): string => `${name} has no model. An opencode member needs one, as provider/model.`,
+    leftRunning: (name: string, kept: string, path: string): string => `${name} is not started: ${kept}. If that process is not rein's, delete ${path}.`,
+    systemTooLong: (name: string, size: number, most: number): string =>
+      `${name} is not started: its system text is too long for opencode (${size} of ${most} bytes). Shorten the persona or the project's instructions.`,
+    noPartYet: (name: string, hasGuards: boolean): string => {
+      const part = hasGuards ? 'prompt' : 'guards';
+      return `${name} is not started: rein has no ${part} for an opencode member yet.`;
+    },
   },
 };
 
@@ -232,5 +254,27 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     choiceUnreadable: (file, why) => `${file}: o rein não consegue ler este arquivo (${why}); corrija ou apague o arquivo`,
     notSettings: (file) => `${file}: isto não são as configurações do rein; corrija ou apague o arquivo`,
     notAFolder: (file) => `${file}: "worktrees" não é uma pasta que o rein gravou; corrija ou apague o arquivo`,
+    // A member on opencode: the program, its server and its start.
+    windowsOpencode: (path, install) => `O opencode encontrado (${path}) é o do Windows. Instale-o dentro do WSL: ${install}`,
+    opencodeMissing: (install) => `O opencode não está instalado. Instale-o: ${install}`,
+    opencodeVersion: (bin, version, minimum, install) => {
+      const what = version ? `é a versão ${version}` : 'não diz a versão';
+      return `O opencode em ${bin} ${what}. O rein precisa da versão ${minimum}, ou de uma versão 2 mais nova: ${install}`;
+    },
+    routesGone: (routes) => `Este opencode não serve o que o rein usa: ${routes}. Atualize o rein, ou instale a versão 2 do opencode que o rein conhece.`,
+    stillStarting: (lock) => `Outro membro no opencode ainda está abrindo (${lock} está em uso). Tente de novo daqui a pouco.`,
+    serverEnded: (rest) => `o servidor do opencode terminou enquanto abria.${rest}`,
+    serverSlow: (rest) => `o servidor do opencode não respondeu a tempo.${rest}`,
+    startingElsewhere: (member) => `${member} não foi aberto: outro processo está abrindo esse membro.`,
+    unusableMember: 'O registro nomeia um membro que o rein não pode usar.',
+    noOpencodeSession: (name) => `${name} não tem no registro uma sessão do opencode que sirva.`,
+    noModel: (name) => `${name} não tem modelo. Um membro no opencode precisa de um, como provider/model.`,
+    leftRunning: (name, kept, path) => `${name} não foi aberto: ${kept}. Se esse processo não for do rein, apague ${path}.`,
+    systemTooLong: (name, size, most) =>
+      `${name} não foi aberto: o texto de sistema dele é longo demais para o opencode (${size} de ${most} bytes). Encurte a persona ou as instruções do projeto.`,
+    noPartYet: (name, hasGuards) => {
+      const part = hasGuards ? 'o prompt' : 'as proteções';
+      return `${name} não foi aberto: o rein ainda não tem ${part} de um membro no opencode.`;
+    },
   },
 };

@@ -16,6 +16,7 @@ import { plain } from '../../fs-util.js';
 import { takeLock } from '../registry.js';
 import { opencodeApi, ROUTES, type Api } from './api.js';
 import { endServer, systemProcesses, type ProcessPorts } from './process.js';
+import { refused } from '../../say.js';
 
 export interface ServerOptions {
   bin: string;
@@ -87,7 +88,7 @@ function describedRoutes(spec: unknown): Set<string> {
 export async function checkRoutes(api: Api): Promise<void> {
   const served = describedRoutes(await api.call('GET', '/openapi.json'));
   const gone = ROUTES.map(([method, path]) => `${method} ${path}`).filter((route) => !served.has(route));
-  if (gone.length) throw new RefusedError(`This opencode does not serve what rein uses: ${gone.join(', ')}. Update rein, or install the opencode version 2 that rein knows.`);
+  if (gone.length) throw refused((t) => t.teamErrors.routesGone(gone.join(', ')));
 }
 
 /** A start lock with no pid in it this long after it was made is left over. */
@@ -95,7 +96,7 @@ const LOCK_STALE_MS = 5_000;
 
 /** Waits for the start lock. `takeLock` waits without giving up the thread, so here it only tries, and the wait is this one. */
 async function startLock(lock: string, waitMs: number): Promise<() => void> {
-  const busy = new RefusedError(`Another opencode member is still starting (${lock} is held). Try again in a moment.`);
+  const busy = refused((t) => t.teamErrors.stillStarting(lock));
   for (const deadline = Date.now() + waitMs; ; await delay(200)) {
     try {
       return takeLock(lock, () => busy, { timeoutMs: 0, staleMs: LOCK_STALE_MS });
@@ -149,22 +150,22 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
       .slice(-15)
       .map((line) => plain(line))
       .join('\n');
-  const failed = (why: string): RefusedError => {
+  const failed = (why: 'serverEnded' | 'serverSlow'): RefusedError => {
     const said = output();
     const rest = said ? `\n${said}` : '';
-    return new RefusedError(`opencode's server ${why}.${rest}`);
+    return refused((t) => t.teamErrors[why](rest));
   };
 
   try {
     const deadline = Date.now() + startMs;
     const ended = exited.then(() => {
-      throw failed('ended while starting');
+      throw failed('serverEnded');
     });
     ended.catch(() => {});
     const within = async <T>(work: Promise<T>): Promise<T> => {
       let timer: NodeJS.Timeout | undefined;
       const late = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(failed('did not answer in time')), Math.max(0, deadline - Date.now()));
+        timer = setTimeout(() => reject(failed('serverSlow')), Math.max(0, deadline - Date.now()));
       });
       try {
         return await Promise.race([work, ended, late]);

@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../../errors.js';
 import { plain } from '../../fs-util.js';
 import { gitCeiling, reinStateDir } from '../../locations.js';
-import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, programModelProblem, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
+import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, programModelFault, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
 import type { GuardedSettings, MemberLaunch, MemberProgram, MemberGuards } from '../program.js';
@@ -24,6 +24,7 @@ import { lockMember, readAgentState, removeState, statePathOf, writeState } from
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
 import { startServer, type OpencodeServer, type ServerOptions } from './server.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
+import { refused, usage } from '../../say.js';
 
 /** The agent a member's session runs as. opencode has others of its own, which its subagents and a person can use. */
 export const AGENT_ID = 'rein';
@@ -61,12 +62,15 @@ export interface SupervisorPorts {
 /** What the record says of the member, checked: a member can write the record, and these go into a path and a request. */
 function memberSettings(member: RunMember): { session: string; model: { providerID: string; id: string; variant?: string }; name: string } {
   const session = member.program?.session;
-  if (!MEMBER_NAME.test(member.name)) throw new UsageError(`The record names a member rein cannot use.`);
-  if (typeof session !== 'string' || !SESSION_ID.test(session)) throw new UsageError(`${member.name} has no usable opencode session in the record.`);
+  if (!MEMBER_NAME.test(member.name)) throw usage((t) => t.teamErrors.unusableMember);
+  if (typeof session !== 'string' || !SESSION_ID.test(session)) throw usage((t) => t.teamErrors.noOpencodeSession(member.name));
   // Without a model opencode picks a hosted one and sends it the prompt (ADR 0021, section 6).
-  if (typeof member.model !== 'string' || !member.model) throw new UsageError(`${member.name} has no model. An opencode member needs one, as provider/model.`);
-  const problem = programModelProblem(member.model);
-  if (problem) throw new UsageError(`${member.name}: rein does not take the model "${plain(member.model)}": ${problem}.`);
+  if (typeof member.model !== 'string' || !member.model) throw usage((t) => t.teamErrors.noModel(member.name));
+  const fault = programModelFault(member.model);
+  if (fault) {
+    const refusedModel = plain(member.model);
+    throw usage((t) => `${member.name}: ${t.commandErrors.badModel(refusedModel, t.commandErrors.modelProblems[fault])}`);
+  }
   const model = /^([^/]+)\/(.+)$/.exec(member.model)!;
   const variant = typeof member.effort === 'string' && member.effort !== 'default' ? member.effort : undefined;
   return { name: member.name, session, model: { providerID: model[1]!, id: model[2]!, ...(variant ? { variant } : {}) } };
@@ -314,7 +318,8 @@ async function claim(launch: MemberLaunch, ports: SupervisorPorts, { path, name,
   const release = lockMember(path, name);
   try {
     const left = await opencodeProgram(ports).endLeftover(launch.run, launch.member, launch.env);
-    if (left.running) throw new RefusedError(`${launch.member.name} is not started: ${left.kept}. If that process is not rein's, delete ${path}.`);
+    const { kept } = left;
+    if (left.running) throw refused((t) => t.teamErrors.leftRunning(launch.member.name, String(kept), path));
     if (left.kept) say(`rein: ${left.kept}`);
     write();
   } finally {
@@ -338,7 +343,7 @@ async function stopAfterServer(ended: { screen?: ChildProcess; screenExit?: Prom
 function prepared(member: RunMember, guarded: GuardedSettings, system: string): { config: string; bin: string } {
   const config = memberConfig(guarded, guarded.note === undefined ? system : `${system}\n\n${guarded.note}`, member.model!);
   // Linux takes no longer variable: spawning would fail with a bare E2BIG.
-  if (Buffer.byteLength(config) > MAX_CONFIG_BYTES) throw new RefusedError(`${member.name} is not started: its system text is too long for opencode (${Buffer.byteLength(config)} of ${MAX_CONFIG_BYTES} bytes). Shorten the persona or the project's instructions.`);
+  if (Buffer.byteLength(config) > MAX_CONFIG_BYTES) throw refused((t) => t.teamErrors.systemTooLong(member.name, Buffer.byteLength(config), MAX_CONFIG_BYTES));
   const bin = findOpencode(guarded.env);
   checkVersion(bin, guarded.env);
   return { config, bin };
@@ -369,7 +374,7 @@ function sayWhatIsLeft(started: boolean, left: string | undefined, guards: Membe
 async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<number> {
   const { run, member, cwd, env, guards, prompt } = launch;
   // Both or nothing: with no prompt opencode would run with its own, and with no guards with the user's accounts.
-  if (!guards || !prompt) throw new RefusedError(`${member.name} is not started: rein has no ${guards ? 'prompt' : 'guards'} for an opencode member yet.`);
+  if (!guards || !prompt) throw refused((t) => t.teamErrors.noPartYet(member.name, Boolean(guards)));
   const settings = memberSettings(member);
   const processes = ports.processes ?? systemProcesses();
   const say = ports.say ?? ((line: string) => console.error(line));
