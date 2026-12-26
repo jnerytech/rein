@@ -152,7 +152,7 @@ function readSettings(root: string, path: string): { data: Json; text?: string }
   const text = read(file);
   if (text === undefined) return 'unreadable';
   try {
-    const data: unknown = JSON.parse(text);
+    const data: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
     if (!isObject(data) || (data.hooks !== undefined && !isObject(data.hooks))) return 'unreadable';
     const list = (data.hooks as Json | undefined)?.SessionStart;
     return list === undefined || Array.isArray(list) ? { data, text } : 'unreadable';

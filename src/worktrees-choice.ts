@@ -47,7 +47,7 @@ function readUserConfig(env: NodeJS.ProcessEnv): { worktrees?: unknown } {
   const file = userConfigFile(env);
   let data: unknown;
   try {
-    data = JSON.parse(readFileSync(file, 'utf8'));
+    data = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
     throw refused((t) => t.teamErrors.choiceUnreadable(file, (err as Error).message));
