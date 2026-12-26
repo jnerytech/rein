@@ -7,6 +7,7 @@ export const FORMATS_PT = 'tokens a partir de 100k (ex.: 200000, 500k, 1M), auto
 
 export const commonEn = {
   cancelled: 'Cancelled.',
+  inputClosed: 'Cancelled at the end of input (Ctrl+D): nothing was done.',
   yes: 'Yes',
   no: 'No',
   /** The key hints under a list. */
@@ -20,6 +21,7 @@ export const commonEn = {
 
 export const commonPt: typeof commonEn = {
   cancelled: 'Cancelado.',
+  inputClosed: 'Cancelado no fim da entrada (Ctrl+D): nada foi feito.',
   yes: 'Sim',
   no: 'Não',
   keys: { navigate: 'navegar', space: 'Espaço:', select: 'marcar', enter: 'Enter:', confirm: 'confirmar', back: 'voltar' },

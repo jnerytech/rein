@@ -408,9 +408,26 @@ async function main(): Promise<void> {
   }
 }
 
-// Not awaited at the top level: Ctrl+D leaves a menu's question unanswered for good, and Node then warns of the await that
-// never settled and ends with 13.
-main().catch((err: unknown) => {
+/** Says that the input ended at a question and nothing was done, on a line of its own. */
+function sayInputClosed(): void {
+  process.stdout.write(`\n${menuLanguage(languageFlag(process.argv.slice(2))).texts.inputClosed}\n`);
+}
+
+// Ctrl+D closes the input of a menu's question, which is then never answered. With nothing left to run and `main` still
+// waiting, this leaves as a cancel does, and puts back the cursor the menu hid.
+let over = false;
+process.once('beforeExit', () => {
+  if (over) return;
+  if (process.stdin.isTTY) process.stdin.setRawMode(false);
+  if (process.stdout.isTTY) process.stdout.write('\u001b[?25h');
+  sayInputClosed();
+  process.exitCode = 130;
+});
+
+// Not awaited at the top level: Node warns of an await that never settled, and ends with 13.
+main().then(() => {
+  over = true;
+}).catch((err: unknown) => {
   if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {
     // What the catalog does not word stays English, with its hint.
