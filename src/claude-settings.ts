@@ -5,7 +5,7 @@
  * Reading here writes nothing. No team in here.
  */
 import { realpathSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
 import { ACCEPTED_SCRIPTS, SCRIPT_NAME } from './memory/install.js';
@@ -15,7 +15,7 @@ export const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
 /** `path` as a permission rule writes an absolute one: `//` first, no trailing slash; a Windows path as Claude Code matches it. */
 export function absoluteRulePath(path: string): string {
-  return `//${forwardSlashed(path).replace(/^\/+/, '').replace(/\/+$/, '')}`;
+  return `//${forwardSlashed(path).replace(/^\/+/, '').replace(/(?<!\/)\/+$/, '')}`;
 }
 
 /**
@@ -23,14 +23,17 @@ export function absoluteRulePath(path: string): string {
  * forms (`\\?\…`) included. Any other path as it is: on Linux a backslash is part of a name.
  */
 function forwardSlashed(path: string): string {
-  const short = path.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc: string | undefined) => (unc ? '\\\\' : ''));
+  const short = path.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc: string | undefined) => (unc ? String.raw`\\` : ''));
   if (!/^([A-Za-z]:[\\/]|\\\\)/.test(short)) return short;
-  return short.replace(/\\/g, '/').replace(/^([A-Za-z]):\//, (_, drive: string) => `${drive.toLowerCase()}/`);
+  return short.replaceAll(win32.sep, '/').replace(/^([A-Za-z]):\//, (_, drive: string) => `${drive.toLowerCase()}/`);
 }
+
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
 
 /** A word for `sh`, quoted only when it needs to be. */
 export function shWord(word: string): string {
-  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, `'\\''`)}'`;
+  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", ESCAPED_QUOTE)}'`;
 }
 
 /**
@@ -135,9 +138,9 @@ export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: 
 }
 
 /** The tools whose `allow` rules can write a file. */
-const WRITE_TOOLS = ['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit'];
+const WRITE_TOOLS = new Set(['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit']);
 /** Commands that write or run code: a wildcard after one of them lets it write anywhere (an open list, a known limit). */
-const WRITING_COMMANDS = ['echo', 'printf', 'tee', 'cat', 'cp', 'mv', 'sed', 'dd', 'install', 'sh', 'bash', 'node', 'python', 'perl'];
+const WRITING_COMMANDS = new Set(['echo', 'printf', 'tee', 'cat', 'cp', 'mv', 'sed', 'dd', 'install', 'sh', 'bash', 'node', 'python', 'perl']);
 
 /** Whether the path pattern of a rule covers something inside one of `folders` (a literal path inside, or a wildcard above). */
 function coversFolder(pattern: string, folders: readonly string[], root: string | undefined): boolean {
@@ -162,7 +165,7 @@ function coversFolder(pattern: string, folders: readonly string[], root: string 
  */
 function isBroad(rule: string, folders: readonly string[], root: string | undefined): boolean {
   const match = /^(\w+)(?:\((.*)\))?$/s.exec(rule.trim());
-  if (!match || !WRITE_TOOLS.includes(match[1]!)) return false;
+  if (!match || !WRITE_TOOLS.has(match[1]!)) return false;
   const tool = match[1]!;
   const pattern = match[2]?.trim();
   if (pattern === undefined || pattern === '' || pattern === '*') return true;
@@ -170,7 +173,7 @@ function isBroad(rule: string, folders: readonly string[], root: string | undefi
   if (tool === 'PowerShell') return false;
   if (tool === 'Bash') {
     const command = pattern.split(/[\s:]/)[0] ?? '';
-    return WRITING_COMMANDS.includes(command) && pattern.includes('*');
+    return WRITING_COMMANDS.has(command) && pattern.includes('*');
   }
   return coversFolder(pattern, folders, root);
 }

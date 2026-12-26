@@ -41,7 +41,7 @@ export const preferencesDir = (key: string, env: NodeJS.ProcessEnv): string => j
 export const preferenceFile = (dir: string, state: PreferenceState, name: string): string => join(dir, state, `${name}.json`);
 
 /** One line with nothing that does not show: what the user is asked about is what loads. */
-export const ruleLine = (text: string): string => clean(text).replace(/\s+/g, ' ').trim();
+export const ruleLine = (text: string): string => clean(text).replaceAll(/\s+/g, ' ').trim();
 
 function readOne(dir: string, state: PreferenceState, name: string): Preference | undefined {
   const read = safeRead(preferenceFile(dir, state, name), MAX_FILE_BYTES);
@@ -72,7 +72,7 @@ export function listPreferences(dir: string, state: PreferenceState): Preference
   }
   return names.toSorted(byCode).flatMap((file) => {
     const name = FILE_NAME.exec(file)?.[1];
-    return (name && readOne(dir, state, name)) || [];
+    return (name ? readOne(dir, state, name) : undefined) ?? [];
   });
 }
 

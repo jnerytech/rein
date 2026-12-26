@@ -35,7 +35,13 @@ export function noticeText({ title, line, commands }: Notice, width: number | un
     return [`\nrein: ${title}`, ...[...sentence, ...rows].map((row) => PLAIN_INDENT + row)].join('\n');
   }
   let drawn = '';
-  const output = { columns: width, write: (chunk: string) => ((drawn += chunk), true) } as unknown as Writable;
+  const output = {
+    columns: width,
+    write: (chunk: string) => {
+      drawn += chunk;
+      return true;
+    },
+  } as unknown as Writable;
   box([...wrapWords(line, room), '', ...rows].join('\n'), ` ${title} `, { output, width: 'auto', rounded: true, withGuide: false });
   return `\n${drawn.replace(/\n$/, '')}`;
 }

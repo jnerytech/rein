@@ -68,7 +68,7 @@ export function samplesFile(env: NodeJS.ProcessEnv): string {
 function windowsLine(words: readonly string[], lang: string): string {
   const bad = words.find((word) => /['\u2018-\u201b\p{Cc}]/u.test(word));
   if (bad !== undefined) {
-    const shown = bad.replace(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+    const shown = bad.replaceAll(/\p{Cc}/gu, (char) => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`);
     throw new UsageError(textsFor(lang).quota.unquotable(shown));
   }
   return ['node', ...words.map((word) => `'${word || '-'}'`)].join(' ');
@@ -167,7 +167,7 @@ function continuedState(current: TeamRun, quota: QuotaOptions, ports: TeamPorts)
   const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now);
   for (const window of QUOTA_WINDOWS) {
     const seen = fresh.windows[window];
-    if (!seen || seen.pct === undefined) continue;
+    if (seen?.pct === undefined) continue;
     const line = thresholds(seen.limit, seen.margins)[1];
     if (seen.pct >= line) throw new UsageError(t.continueAbove(window, Math.round(seen.pct), line));
   }

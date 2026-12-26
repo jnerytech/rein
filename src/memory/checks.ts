@@ -4,7 +4,7 @@
  * link and nothing uncommitted is read, and a path is taken as it is written, never as a pattern.
  */
 import { hostname, userInfo } from 'node:os';
-import { posix } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { timeLeft } from '../deadline.js';
 import { isUnder } from '../file-place.js';
 import { SECRET_NAME } from '../fs-util.js';
@@ -45,7 +45,7 @@ export interface Fact {
 
 /** `written` as a path from the root of the repository, with `/`; undefined when it is not one. */
 export function repositoryPath(written: string): string | undefined {
-  const path = posix.normalize(written.trim().replaceAll('\\', '/')).replace(/\/$/, '');
+  const path = posix.normalize(written.trim().replaceAll(win32.sep, '/')).replace(/\/$/, '');
   const leaves = path === '..' || path.startsWith('../') || posix.isAbsolute(path) || /^[a-z]:/i.test(path);
   return leaves || path === '.' || !written.trim() || /[\0\n\r]/.test(path) ? undefined : path;
 }
@@ -133,7 +133,7 @@ export interface Personal {
   email?: string;
 }
 
-const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const literal = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 const PRIVATE_ADDRESS = /(?<![\d.])(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|169\.254(?:\.\d{1,3}){2})(?!\.?\d)|\bf[cd][0-9a-f]{2}:[0-9a-f:]*:[0-9a-f]+/i;
 // Not the middle of a file's name, as in `settings.local.json` or `.env.local`.
 const PRIVATE_HOST = /(?<![\w.-])[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|internal|lan|corp)(?![\w-]|\.\w)/i;

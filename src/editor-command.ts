@@ -69,7 +69,7 @@ function findProgram(name: string, env: NodeJS.ProcessEnv, isFile: (path: string
 }
 
 /** An argument of the user's own in the line of `cmd.exe`; a backslash before the closing quote would take the quote with it. */
-const forCmd = (word: string): string => (/^[\w.:\\/+@-]+$/.test(word) ? word : `"${word.replace(/\\+$/, '$&$&')}"`);
+const forCmd = (word: string): string => (/^[\w.:\\/+@-]+$/.test(word) ? word : `"${word.replace(/(?<!\\)\\+$/, '$&$&')}"`);
 
 function windowsEditor(file: string, env: NodeJS.ProcessEnv, isFile: (path: string) => boolean): EditorCommand {
   // `cmd.exe` ends its line at a line break, so no control character gets near it.

@@ -27,6 +27,8 @@ export function changedTeam(def: TeamDef, change: TeamChange): TeamDef {
   return next;
 }
 
+const thisTerminal = (): Pick<TeamPorts, 'env' | 'ask'> => ({ env: process.env, ask: terminalAsk() });
+
 /** Writes the change back to the file `rein team <team>` would start from, and returns what to say. */
 export function editTeam(
   edit: TeamEdit,
@@ -34,7 +36,7 @@ export function editTeam(
   texts: MenuTexts,
   cwd: string = process.cwd(),
   userDir: string = userTeamDir(),
-  who: Pick<TeamPorts, 'env' | 'ask'> = { env: process.env, ask: terminalAsk() },
+  who: Pick<TeamPorts, 'env' | 'ask'> = thisTerminal(),
 ): string {
   const saved = findTeam(edit.team, cwd, userDir);
   if (!saved) throw new UsageError(`No saved team "${edit.team}". See rein team list.`);
@@ -45,7 +47,7 @@ export function editTeam(
   if (edit.max !== undefined) {
     const { dynamic } = saved.def;
     if (!dynamic) throw new RefusedError(texts.change.notDynamic(saved.name));
-    const before = dynamic.max === undefined ? DEFAULT_DYNAMIC_MAX : dynamic.max;
+    const before = dynamic.max ?? DEFAULT_DYNAMIC_MAX;
     refuseRaise(before, edit.max, `rein team edit ${saved.name} ${changeFlags(edit)}${edit.project ? ' --project' : ''}`, texts.change, who);
     warning = raisedLimitWarning(before, edit.max, texts.problems);
     def.dynamic = { ...dynamic, max: edit.max };

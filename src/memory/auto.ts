@@ -90,7 +90,7 @@ export interface ReviewOptions {
   /** A team whose quota limit says stop. */
   overQuota?: boolean;
   /** Of a review the user started: their yes to a line with something personal, before it is sent and before it is written. */
-  allowPersonal?: PlanInput['allowPersonal'];
+  allowPersonal?: NonNullable<PlanInput['allowPersonal']>;
   ask?: typeof askReviewer;
 }
 

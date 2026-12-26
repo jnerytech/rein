@@ -58,7 +58,7 @@ interface Options {
 export const memorySource = (): string => fileURLToPath(new URL('../../mods/rein-memory/', import.meta.url));
 
 /** The SHA-256 of a file's text, the same however git wrote its line ends on this machine. */
-export const versionOf = (text: string): string => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex');
+export const versionOf = (text: string): string => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 
 const read = (file: string): string | undefined => {
   const got = safeRead(file, 1 << 20);
@@ -224,13 +224,13 @@ function exclude(root: string, paths: readonly string[]): void {
   const file = excludeFile(root);
   const before = existsSync(file) ? (read(file) ?? '') : '';
   const prefix = git(root, 'rev-parse', '--show-prefix');
-  const own = [...SKILL_FILES.map(([path]) => path), LOCAL].map((path) => `/${prefix}${path}`);
+  const own = new Set([...SKILL_FILES.map(([path]) => path), LOCAL].map((path) => `/${prefix}${path}`));
   const lines = before.split('\n');
   const begin = lines.indexOf(EXCLUDE_BEGIN);
   const end = lines.indexOf(EXCLUDE_END, begin + 1);
   // What someone else wrote between the marks stays.
-  const rest = begin < 0 || end < 0 ? lines : [...lines.slice(0, begin), ...lines.slice(begin + 1, end).filter((line) => !own.includes(line)), ...lines.slice(end + 1)];
-  const kept = rest.join('\n').replace(/\n*$/, '');
+  const rest = begin < 0 || end < 0 ? lines : [...lines.slice(0, begin), ...lines.slice(begin + 1, end).filter((line) => !own.has(line)), ...lines.slice(end + 1)];
+  const kept = rest.join('\n').replace(/(?<!\n)\n*$/, '');
   const block = paths.length ? [EXCLUDE_BEGIN, ...paths.map((path) => `/${prefix}${path}`), EXCLUDE_END].join('\n') : '';
   const after = [kept, block].filter(Boolean).join('\n');
   const text = after ? `${after}\n` : '';

@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { ended, timeLeft } from './deadline.js';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, delimiter, dirname, join, posix, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, posix, resolve, win32 } from 'node:path';
 import { isFull, programPath } from './program-path.js';
 import { xdgFolder } from './shared/xdg-folder.js';
 
@@ -177,7 +177,7 @@ export function sameFolder(a: string, b: string): boolean {
  * included (a terminal opens `c:\…` or `C:\…`), nor `\` from `/`; elsewhere the path is as it is.
  */
 export function comparable(path: string): string {
-  return process.platform === 'win32' ? path.replaceAll('\\', '/').toLowerCase() : path;
+  return process.platform === 'win32' ? path.replaceAll(win32.sep, '/').toLowerCase() : path;
 }
 
 /** `root` with links resolved, as project keys and records have it. */

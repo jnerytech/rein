@@ -10,7 +10,6 @@ import { contextRoot } from '../locations.js';
 import { notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, specsTracked } from '../project.js';
 import { contextInUse, pendingSetup } from '../context-command.js';
-import { inWorkTree } from '../storage.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { hubPluginArgs } from './hub.js';
 import { memberTmuxSettings } from './lead-place.js';
@@ -153,7 +152,7 @@ export function teamTools(run: Pick<TeamRun, 'run' | 'startedAt'>, send: boolean
  */
 export function managedMcpFile(platform: NodeJS.Platform = process.platform): string {
   if (platform === 'darwin') return '/Library/Application Support/ClaudeCode/managed-mcp.json';
-  if (platform === 'win32') return 'C:\\Program Files\\ClaudeCode\\managed-mcp.json';
+  if (platform === 'win32') return String.raw`C:\Program Files\ClaudeCode\managed-mcp.json`;
   return '/etc/claude-code/managed-mcp.json';
 }
 

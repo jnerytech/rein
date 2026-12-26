@@ -9,7 +9,7 @@ import { sameProject, type TeamRun } from './registry.js';
 export type RunNameTexts = MenuTexts['runName'];
 
 /** The number a run id ends with (`01` of `imgx-team-01`), or ''. */
-const numberOf = (run: TeamRun): string => run.run.match(/-(\d+)$/)?.[1] ?? '';
+const numberOf = (run: TeamRun): string => /-(\d+)$/.exec(run.run)?.[1] ?? '';
 
 /** Whether `name` is this run's team, or its team with the run's number (`coe-gen-ia-01`). */
 const calledBy = (run: TeamRun, name: string): 'team' | 'numbered' | undefined =>

@@ -70,8 +70,8 @@ function printCommand(bin: string, args: string[]): void {
   const prompt = args.find((arg) => arg.startsWith(PROMPT_FILE_PREFIX))?.slice(PROMPT_FILE_PREFIX.length);
   if (prompt !== undefined) {
     console.log('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
-    const written = (char: string): string => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`;
-    for (const line of prompt.split(/\r\n|\r|\n/)) console.log(`#   ${line.replace(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
+    const written = (char: string): string => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`;
+    for (const line of prompt.split(/\r\n|\r|\n/)) console.log(`#   ${line.replaceAll(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
   }
   console.log(formatCommand(bin, args, undefined, undefined, terminalShell()));
 }
@@ -84,7 +84,7 @@ async function reviewMemory(argv: string[]): Promise<void> {
       // Two at once never: a lock of a process that died is taken over.
       lock: (file) => takeLock(file, () => new RefusedError('another review is running'), { timeoutMs: 0, staleMs: 10_000 }),
       reviewer: async (flags) => {
-        const profile = await soloProfile(flags, [], menuLanguage(process.env.REIN_LANG || undefined).texts);
+        const profile = await soloProfile(flags, [], menuLanguage().texts);
         return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
@@ -243,7 +243,7 @@ async function main(): Promise<void> {
       } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1));
       else printOut(runMemory(parsed.argv));
       return;
-    case 'context':
+    case 'context': {
       if (parsed.argv[0] === 'review') {
         const texts = menuLanguage(parsed.lang).texts;
         if (parsed.argv.length > 1) throw new UsageError('Usage: rein context review');
@@ -262,9 +262,14 @@ async function main(): Promise<void> {
       const ask = terminalAsk();
       const { contextEdit } = menuLanguage(parsed.lang).texts;
       // Any line answers: the question only waits for the person.
-      const done = ask && (() => void ask(contextEdit.finished, 'Enter', []));
+      const done =
+        ask &&
+        (() => {
+          ask(contextEdit.finished, 'Enter', []);
+        });
       runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY), done);
       return;
+    }
     case 'persona': {
       if (parsed.argv[0] === 'copy' || parsed.argv[0] === 'new') refuseContextWrite(`persona ${parsed.argv[0]}`, process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
       if (parsed.argv[0] === 'copy') {
@@ -356,6 +361,8 @@ async function main(): Promise<void> {
   }
 }
 
+// Not awaited at the top level: Ctrl+D leaves a menu's question unanswered for good, and Node then warns of the await that
+// never settled and ends with 13.
 main().catch((err: unknown) => {
   if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {

@@ -18,7 +18,7 @@ const MAX_BYTES = 64 * 1024;
 /** A time limit for each `git`: this blocks `claude` while it runs. */
 const GIT_TIMEOUT_MS = 3000;
 /** The names of the project's files: only these are checked against git (the user's own file is outside the repository). */
-const PROJECT_FILES = ['.env', '.env.local'];
+const PROJECT_FILES = new Set(['.env', '.env.local']);
 // The same list as GIT_REPOSITORY_ENV in locations.ts (this file imports only `node:`).
 const GIT_REPOSITORY_ENV = [
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
@@ -59,7 +59,7 @@ function entriesOf(text: string): { entries: Entry[]; broken?: number } {
       const eq = body.indexOf('=');
       if (eq < 0) return fail();
       const name = body.slice(0, eq).trim();
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return fail();
+      if (!/^[A-Za-z_]\w*$/.test(name)) return fail();
       let value = body.slice(eq + 1).trim();
       const quote = value[0];
       if (quote === '"' || quote === "'") {
@@ -236,7 +236,7 @@ function believedEntries(file: string, env: NodeJS.ProcessEnv): { entries: Retur
   if (typeof process.getuid === 'function' && opened.uid !== process.getuid()) return { refused: `${file} belongs to another user now, so no key is given.` };
   // Windows makes the mode up.
   if (process.platform !== 'win32' && opened.mode & 0o022) return { refused: `${file} can be written by other users now, so no key is given.` };
-  if (PROJECT_FILES.includes(basename(file))) {
+  if (PROJECT_FILES.has(basename(file))) {
     const problem = gitProblem(file, env);
     if (problem) return { refused: problem };
   }

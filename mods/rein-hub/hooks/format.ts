@@ -370,7 +370,10 @@ export function fmtUsd(usd: number): string {
 
 /** "claude-opus-5-6[1m]" → "opus-5-6". */
 export function shortModel(model: string): string {
-  return model.replace(/^.*?claude-/, '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
+  const name = model.replace(/^.*?claude-/, '')
+  // The suffix in brackets, cut without a pattern that would try again from every "[" of a long name.
+  const bracket = name.endsWith(']') ? name.indexOf('[') : -1
+  return (bracket < 0 ? name : name.slice(0, bracket)).replace(/-\d{8}$/, '')
 }
 
 export type Tone = 'success' | 'warning' | 'error'

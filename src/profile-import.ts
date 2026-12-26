@@ -46,7 +46,7 @@ const MODEL_ID_FAMILY = new Map<string, Family>(Object.entries(MODEL_IDS).map(([
 const PREVIOUS_ID_FAMILY = new Map<string, Family>(Object.entries(PREVIOUS_MODEL_IDS));
 
 /** A name from the file as one the terminal only prints: control, format (bidi, zero width) and line separator characters become spaces. */
-const printable = (name: string): string => name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ');
+const printable = (name: string): string => name.replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ');
 
 /** `on` or `off` for what `ENABLE_TOOL_SEARCH` says; anything else is not taken. */
 function toolSearchOf(value: unknown): 'on' | 'off' | undefined {

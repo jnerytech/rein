@@ -49,5 +49,5 @@ const UNSEEN = /(?!\n)[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\p{Default_Igno
 
 /** `text` with only what a person sees; line breaks stay, tabs become spaces. */
 export function clean(text: string): string {
-  return withoutTerminalCodes(text.replace(/\r\n?/g, '\n').replaceAll('\t', ' ')).replace(UNSEEN, '');
+  return withoutTerminalCodes(text.replaceAll(/\r\n?/g, '\n').replaceAll('\t', ' ')).replaceAll(UNSEEN, '');
 }

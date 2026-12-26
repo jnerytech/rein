@@ -5,8 +5,7 @@ import { parseWindow } from '../command.js';
 import { describeProblem, repoFileProblem } from '../rein-path.js';
 import { projectReinDir, reinConfigDir } from '../locations.js';
 import { ignoreReinDir, projectStorage } from '../project.js';
-import { inWorkTree } from '../storage.js';
-import { assertReinLayerPath } from '../storage.js';
+import { assertReinLayerPath, inWorkTree } from '../storage.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
@@ -150,7 +149,7 @@ const TEAM_WORDS: Record<string, string> = {
 };
 
 function trimName(name: string): string {
-  return name.slice(0, 40).replace(/-+$/, '');
+  return name.slice(0, 40).replace(/(?<!-)-+$/, '');
 }
 
 /** Team name suggestions from the members' personas; the first one is the menu's default. */

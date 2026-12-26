@@ -213,9 +213,12 @@ export function buildClaudeArgs(
   return args;
 }
 
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 export function shellQuote(arg: string): string {
   if (/^[\w@%+=:,./-]+$/.test(arg)) return arg;
-  return `'${arg.replaceAll("'", "'\\''")}'`;
+  return `'${arg.replaceAll("'", ESCAPED_QUOTE)}'`;
 }
 
 /** The shell a printed command is pasted in. Git Bash sets MSYSTEM on Windows, and its lines are those of a Unix shell. */
@@ -227,7 +230,7 @@ export function terminalShell(env: NodeJS.ProcessEnv = process.env, platform: No
 
 /** A literal string of PowerShell. The typographic single quotes end one as `'` does, so they are doubled as well. */
 function psString(text: string): string {
-  return `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
+  return `'${text.replaceAll(/['\u2018\u2019\u201a\u201b]/g, '$&$&')}'`;
 }
 
 /**
@@ -266,8 +269,8 @@ function powershellArg(arg: string): string {
   if (/^-{0,2}[A-Za-z0-9][A-Za-z0-9_-]*$/.test(arg)) return arg;
   if (!needsOwnQuotes(arg)) return psString(arg);
   const inner = quoteSafeJson(arg)
-    .replaceAll(/(\\*)"/g, '$1$1""')
-    .replace(/\\+$/, '$&$&');
+    .replaceAll(/(?<!\\)(\\*)"/g, '$1$1""')
+    .replace(/(?<!\\)\\+$/, '$&$&');
   return psString(`"${inner}"`);
 }
 

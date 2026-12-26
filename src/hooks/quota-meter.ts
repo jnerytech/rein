@@ -162,7 +162,7 @@ export function chain(command: string, input: string): Promise<string | undefine
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      done(text?.trim() ? text.replace(/\n+$/, '') : undefined);
+      done(text?.trim() ? text.replace(/(?<!\n)\n+$/, '') : undefined);
     };
     const timer = setTimeout(() => {
       try {
@@ -222,4 +222,7 @@ async function main(): Promise<void> {
   process.stdout.write(`${await meter(process.argv.slice(2), Buffer.concat(chunks).toString('utf8'))}\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main().then(() => process.exit(0));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+  process.exit(0);
+}
