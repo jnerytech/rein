@@ -10,8 +10,11 @@ import { fileURLToPath } from 'node:url';
 /** The server's name in a session's settings: not `rein`, which the user may have added by hand (ADR 0020). */
 export const TEAM_SERVER = 'rein-team';
 
-/** Longer than any tool takes: a message waits up to 10 seconds. */
-const CALL_MS = 60_000;
+/**
+ * Longer than any tool takes: a message waits up to 10 seconds, and a note up to 60 for its turn to write (`LOCK_MS`
+ * in team/notes.ts). Killed before that, a call could not say whether it wrote.
+ */
+export const CALL_MS = 90_000;
 /** Room for a board of 1 MiB, escaped. */
 const ANSWER_BYTES = 16 * 1024 * 1024;
 

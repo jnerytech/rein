@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { callTeamTool } from '../../src/mcp/team-tools.js';
+import { CALL_MS, callTeamTool } from '../../src/mcp/team-tools.js';
+import { LOCK_MS } from '../../src/team/notes.js';
 
 // ADR 0022: how a call of a tool is refused, and what comes back from the process it runs in.
 
@@ -41,6 +42,11 @@ describe('a call of a tool of a team', () => {
     expect(await callTeamTool(name, args)).toMatchObject({ isError: true, code });
     expect(execFile).not.toHaveBeenCalled();
     expect(said).toEqual([`rein-team: ${code === 'no_tool' ? 'unknown tool' : name}: ${code}\n`]);
+  });
+
+  // Its process waits for the project's lock: killed while it waits, the session is not told that nothing was written.
+  it('gives a process longer than a note waits for its turn', () => {
+    expect(CALL_MS).toBeGreaterThanOrEqual(LOCK_MS + 30_000);
   });
 
   it('has nothing to call outside a team', async () => {
