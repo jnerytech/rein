@@ -53,7 +53,7 @@ export function runWorktreesDir(run: TeamRun, env: NodeJS.ProcessEnv = process.e
   const dir: unknown = run.options.worktrees?.dir;
   if (dir === undefined) return physical(worktreesDir(run.run, env));
   if (typeof dir === 'string' && isAbsolute(dir) && resolve(dir) === dir && basename(dir) === run.run) return dir;
-  throw new WorktreeError(textsFor(run.options.lang).place.badFolder(plain(String(dir))));
+  throw new WorktreeError(textsFor(run.options.lang).place.badFolder(plain(typeof dir === 'string' ? dir : JSON.stringify(dir))));
 }
 
 /** The branch of a member, for its whole life in the run. */
