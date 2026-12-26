@@ -125,6 +125,17 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(await closeScreen()).toBe(0);
   });
 
+  it('brings out what a killed process left before a server starts', async () => {
+    const s = setup();
+    s.record();
+    const synced: { what: unknown; servers: number }[] = [];
+    const sync = (what: { out: boolean; closed?: boolean }) => void synced.push({ what, servers: s.logged('start').length });
+    const { closeScreen } = s.start({ guards: { ...s.guards, sync } });
+    await s.ready();
+    expect(synced[0]).toEqual({ what: { out: true, closed: true }, servers: 0 });
+    expect(await closeScreen()).toBe(0);
+  });
+
   it('sends nothing when the guards find, with the server up, that it may not go on', async () => {
     const s = setup();
     s.record();
@@ -254,8 +265,8 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     closeScreen();
     await done;
     expect(asked.at(-1)).toEqual({ out: true, closed: true });
-    // Said once while it runs, and once more at its end.
-    expect(s.said.filter((line) => line === 'rein: your commits could not be brought over')).toHaveLength(2);
+    // Said before the server starts, once while it runs, and once more at its end.
+    expect(s.said.filter((line) => line === 'rein: your commits could not be brought over')).toHaveLength(3);
   });
 
   it('writes what the session does: busy, waiting for the provider, asking a person, failed', async () => {

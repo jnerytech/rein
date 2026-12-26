@@ -410,6 +410,9 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
   const serverEnded = (): Promise<number> => stopAfterServer({ screen, screenExit, isolated: isolation !== undefined, output: () => server?.output(), name: settings.name, say });
   try {
     stopKeeping = isolation?.keep();
+    // What a killed process left: commits not brought out, and git's locks. Nothing of the member runs yet (`claim`).
+    const unsynced = guards.sync?.({ out: true, closed: true });
+    if (unsynced !== undefined) say(`rein: ${unsynced}`);
     server = await startServer({
       bin,
       cwd,

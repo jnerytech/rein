@@ -147,14 +147,14 @@ describe("where a provider sends, from the server's lists", () => {
   const nvidia = { id: 'nvidia', settings: { baseURL: 'https://integrate.api.nvidia.com/v1', apiKey: 'sk-secret' } };
   const model = (more: Sends & { variants?: Sends[] } = {}) => ({ id: 'm1', providerID: 'nvidia', ...more });
   /** A server that answers each route with its lists in turn, the last one again from then on. */
-  const api = (providers: unknown[][], models: unknown[][] = [[model()]]) => {
+  const api = (providers: unknown[][], models: unknown[][] = [[model()]], integrations: unknown[][] = providers) => {
     const asked: string[] = [];
     return {
       asked,
       call: async (_method: string, path: string) => {
         asked.push(path);
         const route = path.split('?')[0]!;
-        const lists = route === '/api/model' ? models : providers;
+        const lists = route === '/api/model' ? models : route === '/api/integration' ? integrations : providers;
         return { data: lists[Math.min(asked.filter((one) => one.startsWith(route)).length, lists.length) - 1] };
       },
     };
@@ -189,6 +189,15 @@ describe("where a provider sends, from the server's lists", () => {
     expect(found).toEqual([{ id: 'nvidia', connections: [{}] }]);
     expect(server.asked).toHaveLength(2);
   });
+
+  it.each([
+    ['a missing login, when opencode lists neither the provider nor a connection to it', [], [{ id: 'nvidia', connections: [] }], 'has no login here, and no key: run `rein opencode login nvidia`.'],
+    ['an unknown address, when it has a connection', [], [{ id: 'nvidia', connections: [{ type: 'env' }] }], 'opencode gives no address'],
+    ['an unknown address, when the provider is listed, as one of the settings is with no connection', [{ id: 'nvidia', settings: {} }], [{ id: 'nvidia', connections: [] }], 'opencode gives no address'],
+  ])('says %s', async (_name, providers, integrations, said) => {
+    const s = setup();
+    await expect(requireConsent(api([providers], [[model()]], [integrations]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow(said);
+  }, 30_000);
 
   it('lets a member go on only when the user allowed that host', async () => {
     const s = setup();

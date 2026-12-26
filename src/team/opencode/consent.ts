@@ -288,12 +288,22 @@ export function settingsAddresses(env: NodeJS.ProcessEnv, provider: string, t: O
 }
 
 /**
+ * What to say when no address of the provider can be told. opencode does not list a provider it knows while there is no
+ * login and no key for it (tried), so that is said as the login that is missing.
+ */
+export async function noAddressWhy(api: Pick<Api, 'call'>, cwd: string, provider: string, t: OpencodeTexts): Promise<string> {
+  const of = async (route: string): Promise<{ connections?: unknown } | undefined> => (await listed<{ id?: unknown; connections?: unknown }>(api, route, cwd, (one) => one.id === provider))[0];
+  const known = (await of('/api/provider')) ? undefined : await of('/api/integration');
+  return Array.isArray(known?.connections) && known.connections.length === 0 ? t.noLogin(plain(provider)) : t.noAddress(plain(provider));
+}
+
+/**
  * Throws unless every address the provider has now is one the user allowed: asked before anything is sent to it. The
  * addresses are the ones the server has for `cwd`; what was allowed is the project's, which `cwd` need not name.
  */
 export async function requireConsent(api: Pick<Api, 'call'>, cwd: string, provider: string, env: NodeJS.ProcessEnv, t: OpencodeTexts, project = cwd): Promise<void> {
   const hosts = await providerHosts(api, cwd, provider, settingsAddresses(env, provider, t));
-  if (hosts === undefined) throw new RefusedError(t.noAddress(plain(provider)));
+  if (hosts === undefined) throw new RefusedError(await noAddressWhy(api, cwd, provider, t));
   const other = hosts.filter((host) => !isAccepted(project, provider, host, env));
   if (other.length > 0) throw new RefusedError(t.notAllowed(plain(provider), plain(other.join(', '))));
 }
