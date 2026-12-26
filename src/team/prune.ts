@@ -24,6 +24,7 @@ import { isLeadUp, isOlder } from './run-state.js';
 import { boardPath, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { inOwnFolder, leftFolders, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
+import { usage } from '../say.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running' | 'older';
 
@@ -236,11 +237,11 @@ function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: Te
 export function namedRuns(ids: string[], ports: TeamPorts = realPorts(), cwd: string = process.cwd()): PruneEntry[] {
   return ids.map((given) => {
     const id = resolveRunName(given, ports.runs.list(), cwd, 'rein team prune', MENU_TEXTS.en.runName, (team) => findTeam(team, cwd) !== undefined);
-    if (!RUN_ID.test(id)) throw new UsageError(`"${id}" is not a team run id (like imgx-team-01). See rein team list.`);
+    if (!RUN_ID.test(id)) throw usage((t) => t.teamErrors.notRunId(id));
     const run = ports.runs.read(id);
-    if (run.run !== id) throw new UsageError(`The record of team run "${id}" names another run ("${run.run}"); not deleted.`);
+    if (run.run !== id) throw usage((t) => t.teamErrors.otherRunKept(id, run.run));
     const entry = pruneEntry(run, ports);
-    if (entry.state === 'running') throw new UsageError(`${id} is ${runningHint(entry.run)}`);
+    if (entry.state === 'running') throw usage((t) => t.teamErrors.runIsRunning(id, entry.run.run));
     return entry;
   });
 }
@@ -476,14 +477,14 @@ function namedChoice(asked: PruneAsk): PruneEntry[] {
     return [];
   }
   // Deleting cannot be undone: without a terminal to ask in, a script says --yes.
-  if (!interactive && !args.yes) throw new UsageError('not a terminal: add --yes to delete without asking');
+  if (!interactive && !args.yes) throw usage((t) => t.teamErrors.needsYes);
   return named;
 }
 
 /** The runs picked in the terminal, among this folder's or every folder's; none with `--dry-run`. */
 async function pickedChoice(asked: PruneAsk): Promise<PruneEntry[]> {
   const { args, interactive, cwd, now, ports, home } = asked;
-  if (!interactive && !args.dryRun) throw new UsageError('Which runs? Name them: rein team prune <run>... --yes (see rein team list), or run it in a terminal to pick.');
+  if (!interactive && !args.dryRun) throw usage((t) => t.teamErrors.whichRuns);
   const entries = pruneCandidates(args.all ? undefined : cwd, ports);
   if (!entries.length) {
     ports.out.info(args.all ? 'No team runs.' : 'No team runs in this folder.');

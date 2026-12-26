@@ -432,7 +432,7 @@ describe('refresh', () => {
 
   it('does not start the member on a no', () => {
     const f = asked(() => false);
-    expect(() => refreshDev(f)).toThrow(/the project sets its own gateway.*Run rein team resume after fixing it\./);
+    expect(() => refreshDev(f)).toThrow(/Stopped, as you answered no\..*Run rein team resume after fixing it\./);
     expect(f.ports.host.starts).toEqual([]);
   });
 

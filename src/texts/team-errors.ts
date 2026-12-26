@@ -64,6 +64,31 @@ export const teamErrorsEn = {
       `The persona "${persona}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
     promptTooLong: (persona: string, program: string): string => `The persona "${persona}" and the team's text are longer than a member on ${program} takes.`,
     noProjectTeam: (name: string): string => `No project team "${name}". See rein team list.`,
+    // Restarting, resuming and deleting.
+    removedBringBack: (name: string, run: string): string => `${name} was removed from team ${run}: bring it back with rein team add ${name}.`,
+    leadNotRefreshed: 'refresh does not restart the lead. Its new context applies when it starts again: if it still runs, /exit in it, then rein team resume.',
+    openOutside: (name: string, kind: string, id: string): string => `${name} is open outside its ${kind} session ${id}: close it there first.`,
+    notClosedYet: (name: string): string => `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.`,
+    notOwnSession: (name: string, kind: string, id: string): string => `${name}'s ${kind} session ${id} is not its own (it runs another command, or none rein could read), so rein left it and did not restart over it. Close it there first.`,
+    notStopped: (name: string, why: string): string => `${name} was not stopped: ${why}.`,
+    cannotRefreshSelf: (name: string): string => `${name} cannot refresh itself: ask the lead to.`,
+    stuck: (name: string): string => `${name} is stuck (rein team status says how to let it go on): try again once it is idle.`,
+    busyMember: (name: string): string => `${name} is busy: try again when it is idle.`,
+    fixThenResume: (why: string): string => `${why} Run rein team resume after fixing it.`,
+    couldNotStart: (name: string, why: string): string => `${name} was stopped, but could not start again (${why}): run rein team resume.`,
+    tooOldToRefresh: "Claude Code is too old to refresh a session's prompt",
+    doesNotRun: (bin: string): string => `${bin} does not run, so no member was restarted.`,
+    notTried: (names: string): string => `not tried: ${names} (fix tmux and run rein team refresh again)`,
+    teamPersonaGone: (run: string, persona: string, available: string): string => `Team ${run} uses the persona "${persona}", which no longer exists. Available: ${available}.`,
+    stoppedWhileResuming: (run: string, started: string): string => {
+      const before = started ? ` Started before that: ${started}.` : '';
+      return `Team ${run} was stopped while it was resuming: no further member was started.${before}`;
+    },
+    notRunId: (id: string): string => `"${id}" is not a team run id (like imgx-team-01). See rein team list.`,
+    otherRunKept: (id: string, named: string): string => `The record of team run "${id}" names another run ("${named}"); not deleted.`,
+    runIsRunning: (id: string, run: string): string => `${id} is running: rein team stop ${run} first`,
+    needsYes: 'not a terminal: add --yes to delete without asking',
+    whichRuns: 'Which runs? Name them: rein team prune <run>... --yes (see rein team list), or run it in a terminal to pick.',
   },
 };
 
@@ -130,5 +155,30 @@ export const teamErrorsPt: typeof teamErrorsEn = {
       `A persona "${persona}" só roda no Claude Code: o texto dela trata de sessões do Claude Code e faz perguntas a você com as ferramentas desse programa. Qualquer outra persona roda no opencode, as suas também.`,
     promptTooLong: (persona, program) => `A persona "${persona}" e o texto da equipe são mais longos do que um membro no ${program} aceita.`,
     noProjectTeam: (name) => `Nenhuma equipe de projeto "${name}". Veja rein team list.`,
+    // Restarting, resuming and deleting.
+    removedBringBack: (name, run) => `${name} foi removido da equipe ${run}: para trazê-lo de volta, rode rein team add ${name}.`,
+    leadNotRefreshed: 'o refresh não reinicia a líder. O contexto novo dela vale quando ela abrir de novo: se ainda estiver rodando, use /exit nela e depois rein team resume.',
+    openOutside: (name, kind, id) => `${name} está aberto fora da sessão ${kind} ${id}: antes, feche-o lá.`,
+    notClosedYet: (name) => `${name} foi parado, mas o Claude Code dele ainda não fechou: rode rein team resume quando fechar.`,
+    notOwnSession: (name, kind, id) => `a sessão ${kind} ${id} não é de ${name} (ela roda outro comando, ou nenhum que o rein consiga ler), então o rein a deixou e não reiniciou por cima. Antes, feche-a lá.`,
+    notStopped: (name, why) => `${name} não foi parado: ${why}.`,
+    cannotRefreshSelf: (name) => `${name} não pode se atualizar sozinho: peça à líder.`,
+    stuck: (name) => `${name} está travado (rein team status diz como deixá-lo seguir): tente de novo quando ele estiver livre.`,
+    busyMember: (name) => `${name} está ocupado: tente de novo quando ele estiver livre.`,
+    fixThenResume: (why) => `${why} Depois de corrigir, rode rein team resume.`,
+    couldNotStart: (name, why) => `${name} foi parado, mas não abriu de novo (${why}): rode rein team resume.`,
+    tooOldToRefresh: 'o Claude Code é antigo demais para atualizar o prompt de uma sessão',
+    doesNotRun: (bin) => `${bin} não roda, então nenhum membro foi reiniciado.`,
+    notTried: (names) => `não foram tentados: ${names} (corrija o tmux e rode rein team refresh de novo)`,
+    teamPersonaGone: (run, persona, available) => `A equipe ${run} usa a persona "${persona}", que não existe mais. Disponíveis: ${available}.`,
+    stoppedWhileResuming: (run, started) => {
+      const before = started ? ` Abertos antes disso: ${started}.` : '';
+      return `A equipe ${run} foi parada enquanto era retomada: nenhum outro membro foi aberto.${before}`;
+    },
+    notRunId: (id) => `"${id}" não é um id de run de equipe (como imgx-team-01). Veja rein team list.`,
+    otherRunKept: (id, named) => `O registro da run "${id}" é de outra run ("${named}"); não foi apagado.`,
+    runIsRunning: (id, run) => `${id} está rodando: antes, rode rein team stop ${run}`,
+    needsYes: 'sem terminal: acrescente --yes para apagar sem perguntar',
+    whichRuns: 'Quais runs? Diga os nomes: rein team prune <run>... --yes (veja rein team list), ou rode num terminal para escolher.',
   },
 };

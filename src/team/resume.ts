@@ -4,7 +4,6 @@ import { catalogTuning, type TuningOf } from './run-factory.js';
 import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
-import { RefusedError, UsageError } from '../errors.js';
 import { quotedFolder } from '../command.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -31,6 +30,7 @@ import { launchLead, leadStep, printMembers, warnNoHost } from './start.js';
 import { requireCanStart } from './start-checks.js';
 import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
+import { refused, usage } from '../say.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -75,7 +75,7 @@ export function planResume(run: TeamRun, states?: SessionStates, ports: TeamPort
 export function checkPersonas(run: TeamRun, catalog: PersonaCatalog): void {
   for (const persona of [run.lead.persona, ...activeMembers(run).map((m) => m.persona)]) {
     if (!catalog.has(persona)) {
-      throw new UsageError(`Team ${run.run} uses the persona "${persona}", which no longer exists. Available: ${[...catalog.keys()].join(', ')}.`);
+      throw usage((t) => t.teamErrors.teamPersonaGone(run.run, persona, [...catalog.keys()].join(', ')));
     }
   }
 }
@@ -417,8 +417,7 @@ function bringBack(written: TeamRun, { decision, revive, resumeIds, plan, retune
   const result = runPlan(plan, ports);
   for (const { name, why } of result.unentered) out.warn(`rein: ${name}: ${why}`);
   if (result.stopped) {
-    const started = result.started.length ? ` Started before that: ${result.started.join(', ')}.` : '';
-    throw new RefusedError(`Team ${written.run} was stopped while it was resuming: no further member was started.${started}`);
+    throw refused((t) => t.teamErrors.stoppedWhileResuming(written.run, result.started.join(', ')));
   }
   const run = result.run!;
   const started = new Set(result.started);

@@ -15,8 +15,8 @@ import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
-import { refused as refusal } from '../say.js';
-import { textsFor } from '../menu-texts.js';
+import { refused as refusal, saidIn } from '../say.js';
+import { type MenuTexts, textsFor } from '../menu-texts.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
 const CLOSE_TIMEOUT_MS = 4000;
@@ -38,19 +38,19 @@ export type RestartOutcome =
   | { kind: 'restarted' | 'down'; done: string }
   | { kind: 'busy' | 'gone' | 'failed'; refused: string; startFailed?: true };
 
-function removedMessage(run: TeamRun, member: RunMember): string {
-  return `${member.name} was removed from team ${run.run}: bring it back with rein team add ${member.name}.`;
-}
+/** What this file says of a team: in its language, as the refusals of its worktrees are. */
+const teamTexts = (run: TeamRun) => textsFor(run.options.lang);
+const words = (run: TeamRun) => teamTexts(run).teamErrors;
 
 /** The members `names` mean, checked before any session is touched. */
 function namedMembers(run: TeamRun, names: string[]): RunMember[] {
   const members = names.map((name) => {
     const isLead = namesLead(run, name);
     if (isLead) {
-      throw new RefusedError('refresh does not restart the lead. Its new context applies when it starts again: if it still runs, /exit in it, then rein team resume.');
+      throw refusal((t) => t.teamErrors.leadNotRefreshed);
     }
     const member = findMember(run, name);
-    if (member.removedAt) throw new RefusedError(removedMessage(run, member));
+    if (member.removedAt) throw refusal((t) => t.teamErrors.removedBringBack(member.name, run.run));
     return member;
   });
   return [...new Map(members.map((m) => [m.name, m])).values()];
@@ -74,9 +74,9 @@ function isOwnSession(member: RunMember, ports: TeamPorts): boolean {
 }
 
 /** Why a host did not start: what it wrote to stderr (the message of a failed command repeats it whole), else the message. */
-function startFailure(err: unknown): string {
-  const { stderr, message } = err as { stderr?: unknown; message?: unknown };
-  return String(stderr ?? '').trim() || String(message ?? err);
+function startFailure(err: unknown, texts: MenuTexts): string {
+  const { stderr, message } = err as { stderr?: string | Buffer; message?: string };
+  return String(stderr ?? '').trim() || (message === undefined ? String(err) : saidIn(err, texts));
 }
 
 /**
@@ -106,10 +106,10 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
 /** Why the member is not to be stopped, since it could not start again. */
 function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome | undefined {
   const { name } = member;
-  if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
+  if (member.removedAt) return { kind: 'gone', refused: words(run).removedBringBack(member.name, run.run) };
   // Checked before the stop: the member's process could not start again.
-  if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name)(textsFor(run.options.lang)) };
-  if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
+  if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name)(teamTexts(run)) };
+  if (!catalog.has(member.persona)) return { kind: 'failed', refused: words(run).personaGone(name, member.persona) };
   // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {
     requirePlaces(run, [member], ports);
@@ -117,7 +117,7 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
     checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
   } catch (err) {
     if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
-    if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${err.message}` };
+    if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${saidIn(err, teamTexts(run))}` };
     throw err;
   }
   return undefined;
@@ -132,7 +132,7 @@ function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewh
   const live = ports.claude.liveState(member.session);
   // A second process on the same conversation would follow a restart.
   if (probe !== 'running' && live !== undefined) {
-    return { kind: 'failed', refused: `${name} is open outside its ${host.kind} session ${id}: close it there first.` };
+    return { kind: 'failed', refused: words(run).openOutside(name, host.kind, id) };
   }
   if (probe === 'absent') return { kind: 'down', done: `${name} is not running: rein team resume starts it with the current context.` };
   const noFolder = missingFolder(run, member, host);
@@ -140,7 +140,7 @@ function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewh
   const stopped = stopForRestart(run, member, probe, live, force, elsewhere, ports);
   if (stopped) return stopped;
   if (!waitUntilClosed(member.session, ports)) {
-    return { kind: 'failed', refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
+    return { kind: 'failed', refused: words(run).notClosedYet(name) };
   }
   return undefined;
 }
@@ -155,14 +155,14 @@ function stopForRestart(run: TeamRun, member: RunMember, probe: HostProbe, live:
   const { name } = member;
   const host = memberHost(member, ports);
   const { id } = member.host;
-  const lookAlike: RestartOutcome = { kind: 'failed', refused: `${name}'s ${host.kind} session ${id} is not its own (it runs another command, or none rein could read), so rein left it and did not restart over it. Close it there first.` };
+  const lookAlike: RestartOutcome = { kind: 'failed', refused: words(run).notOwnSession(name, host.kind, id) };
   if (probe === 'exited' && host.stopIfExited) {
     // stopIfExited closes only while the session is still exited (a resume may have taken it): keep that race guard.
     if (!isMemberThere(run.run, name, id, host)) return lookAlike;
     return host.stopIfExited(id) ? undefined : elsewhere;
   }
   if (probe === 'running') {
-    const busy = whyBusy(member, live, force, ports);
+    const busy = whyBusy(run, member, live, force, ports);
     if (busy) return busy;
   }
   return closeMemberSession(run.run, name, id, host) === 'other' ? lookAlike : undefined;
@@ -175,17 +175,17 @@ function missingFolder(run: TeamRun, member: RunMember, host: ReturnType<typeof 
     host.requireFolder?.(memberCwd(run, member));
   } catch (err) {
     if (!(err instanceof FolderError)) throw err;
-    return { kind: 'failed', refused: `${member.name} was not stopped: ${err.message}.` };
+    return { kind: 'failed', refused: words(run).notStopped(member.name, saidIn(err, teamTexts(run))) };
   }
   return undefined;
 }
 
 /** Why a running member is not to be stopped now; `force` stops it whatever it is doing, except from itself. */
-function whyBusy(member: RunMember, live: string | undefined, force: boolean, ports: TeamPorts): RestartOutcome | undefined {
+function whyBusy(run: TeamRun, member: RunMember, live: string | undefined, force: boolean, ports: TeamPorts): RestartOutcome | undefined {
   const { name } = member;
-  if (isOwnSession(member, ports)) return { kind: 'busy', refused: `${name} cannot refresh itself: ask the lead to.` };
-  if (live === 'stuck' && !force) return { kind: 'busy', refused: `${name} is stuck (rein team status says how to let it go on): try again once it is idle.` };
-  if (live !== 'idle' && !force) return { kind: 'busy', refused: `${name} is busy: try again when it is idle.` };
+  if (isOwnSession(member, ports)) return { kind: 'busy', refused: words(run).cannotRefreshSelf(name) };
+  if (live === 'stuck' && !force) return { kind: 'busy', refused: words(run).stuck(name) };
+  if (live !== 'idle' && !force) return { kind: 'busy', refused: words(run).busyMember(name) };
   return undefined;
 }
 
@@ -195,7 +195,7 @@ function checkMadeAgain(runId: string, name: string, ports: TeamPorts): RestartO
   try {
     checkConnection(ports, memberCwd(current, current.members.find((m) => m.name === name)!), current.options.lang, current.options.network);
   } catch (err) {
-    if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };
+    if (err instanceof LocalizedError) return { kind: 'failed', refused: words(current).fixThenResume(saidIn(err, teamTexts(current))) };
     throw err;
   }
   return undefined;
@@ -203,8 +203,8 @@ function checkMadeAgain(runId: string, name: string, ports: TeamPorts): RestartO
 
 /** The outcome when the member is not to be started: it was removed, or its team stopped, since it was looked at. */
 function notStartable(run: TeamRun, member: RunMember): RestartOutcome | undefined {
-  if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
-  if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run)(textsFor(run.options.lang)) };
+  if (member.removedAt) return { kind: 'gone', refused: words(run).removedBringBack(member.name, run.run) };
+  if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run)(teamTexts(run)) };
   return undefined;
 }
 
@@ -217,7 +217,7 @@ function makeAgain(run: TeamRun, name: string, ports: TeamPorts): boolean | Rest
     return ensureWorktree(run, member, 'again', ports) === 'created';
   } catch (err) {
     if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
-    if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };
+    if (err instanceof LocalizedError) return { kind: 'failed', refused: words(run).fixThenResume(saidIn(err, teamTexts(run))) };
     throw err;
   }
 }
@@ -233,7 +233,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   try {
     if (host.start(id, spec) === 'exists') return elsewhere;
   } catch (err) {
-    const refused = `${name} was stopped, but could not start again (${startFailure(err)}): run rein team resume.`;
+    const refused = words(run).couldNotStart(name, startFailure(err, teamTexts(run)));
     return { kind: 'failed', refused, startFailed: true };
   }
   // The member's process records the same when it starts; written here too so `status` is right at once.
@@ -287,8 +287,8 @@ export function refreshMembers(
 ): void {
   refuseOlder(run);
   const supported = ports.claudeSupports(SNAPSHOT_FLAG);
-  if (supported === false) throw new RefusedError("Claude Code is too old to refresh a session's prompt");
-  if (supported === undefined) throw new RefusedError(`${claudeBin(ports.env)} does not run, so no member was restarted.`);
+  if (supported === false) throw refusal((t) => t.teamErrors.tooOldToRefresh);
+  if (supported === undefined) throw refusal((t) => t.teamErrors.doesNotRun(claudeBin(ports.env)));
   const latest = ports.runs.read(run.run);
   if (latest.stoppedAt) throw refusal(stoppedMessage(latest.run));
   const members = opts.all ? activeMembers(latest) : namedMembers(latest, names);
@@ -299,6 +299,6 @@ export function refreshMembers(
   const refused: string[] = [];
   const report = (_name: string, outcome: RestartOutcome) => ('done' in outcome ? ports.out.info(outcome.done) : refused.push(outcome.refused));
   const rest = restartMembers(run.run, members, opts.force === true, catalog, report, ports);
-  if (rest.length) refused.push(`not tried: ${rest.join(', ')} (fix tmux and run rein team refresh again)`);
+  if (rest.length) refused.push(words(latest).notTried(rest.join(', ')));
   if (refused.length) throw new RefusedError(refused.join('\n'));
 }
