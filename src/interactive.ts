@@ -727,7 +727,7 @@ export async function runInteractive(
       text({
         message: t.newPersona.name,
         initialValue: newPersona.name ?? '',
-        validate: (value) => (value?.trim() ? personaNameProblem(value.trim()) : undefined),
+        validate: (value) => (value?.trim() ? personaNameProblem(value.trim(), t) : undefined),
       }),
       t,
     );

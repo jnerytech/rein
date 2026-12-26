@@ -22,6 +22,7 @@ import { quietStatus } from './git-status.js';
 import { checkoutRoot, repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
+import { refused } from './say.js';
 import { contextText } from './shared/context-digest.js';
 import { contextFiles, lookupProject } from './project.js';
 import { contextPrevDir, markContextSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
@@ -184,7 +185,7 @@ function ensurePrevDir(cwd: string, env: NodeJS.ProcessEnv): string {
   const dir = contextPrevDir(cwd, env);
   for (const level of [dirname(dir), dir]) {
     const stat = lstatSync(level, { throwIfNoEntry: false });
-    if (stat && (stat.isSymbolicLink() || !stat.isDirectory())) throw new RefusedError(`${level} is not a plain folder, and rein keeps its copies there. Nothing changed.`);
+    if (stat && (stat.isSymbolicLink() || !stat.isDirectory())) throw refused((t) => t.contextErrors.notPlainFolder(level));
   }
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
@@ -200,12 +201,12 @@ export function hasPendingReview(cwd: string, env: NodeJS.ProcessEnv = process.e
  * in `context-prev/`. Refuses to start over a pending review, and a target that is not a regular file.
  */
 export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env: NodeJS.ProcessEnv = process.env, expected?: ContextSnapshot['expected']): ContextSnapshot {
-  if (hasPendingReview(cwd, env)) throw new RefusedError('A review of an earlier session is pending: run rein context review first. Nothing changed.');
+  if (hasPendingReview(cwd, env)) throw refused((t) => t.contextErrors.reviewPending);
   const dirs = watchedDirs(cwd, env);
   const { tree, truncated } = scan(dirs);
   const snaps: SnapTarget[] = targets.map((target) => {
     const before = entryAt(target.path);
-    if (before !== undefined && before.kind !== 'file') throw new RefusedError(`${target.path} is not a regular file of at most ${MAX_BYTES / 1024} KB, so a session cannot be checked against it. Nothing changed.`);
+    if (before !== undefined && before.kind !== 'file') throw refused((t) => t.contextErrors.notRegular(target.path, MAX_BYTES / 1024));
     return { path: target.path, layer: target.layer, name: nameOf(target.path), before };
   });
   const dir = ensurePrevDir(cwd, env);
@@ -361,7 +362,7 @@ function assertNoReinLink(path: string): void {
     const marker = `${sep}${CONTEXT_SEGMENTS[0]}${sep}`;
     const start = path.indexOf(marker);
     const problem = start < 0 ? undefined : configPathProblem(path.slice(0, start), ...path.slice(start + 1).split(sep).slice(0, -1));
-    if (problem) throw new RefusedError(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`);
+    if (problem) throw refused((t) => t.contextErrors.link(problem.path));
     return;
   }
   const root = path.slice(0, at);
@@ -650,7 +651,7 @@ function isPendingFile(file: Pending['files'][number], dirs: readonly string[]):
  * refuses it whole.
  */
 function readPending(dir: string, dirs: readonly string[], cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv): Pending {
-  const refused = (): RefusedError => new RefusedError(`${join(dir, MANIFEST)} is not a review rein wrote; delete the folder ${dir} to leave it. Nothing changed.`);
+  const notOurs = (): RefusedError => refused((t) => t.contextErrors.notReview(join(dir, MANIFEST), dir));
   const read = safeRead(join(dir, MANIFEST), MANIFEST_MAX);
   let manifest: Pending | undefined;
   try {
@@ -658,10 +659,10 @@ function readPending(dir: string, dirs: readonly string[], cwd: string, personas
   } catch {
     manifest = undefined;
   }
-  if (manifest?.version !== 2 || !Array.isArray(manifest.targets)) throw refused();
-  if (!Array.isArray(manifest.files) || !manifest.files.every((file) => isPendingFile(file, dirs))) throw refused();
-  if (manifest.git !== undefined && !(Array.isArray(manifest.git) && manifest.git.every((line) => typeof line === 'string'))) throw refused();
-  if (!manifest.targets.every((target) => isPendingTarget(target, cwd, personas, env))) throw refused();
+  if (manifest?.version !== 2 || !Array.isArray(manifest.targets)) throw notOurs();
+  if (!Array.isArray(manifest.files) || !manifest.files.every((file) => isPendingFile(file, dirs))) throw notOurs();
+  if (manifest.git !== undefined && !(Array.isArray(manifest.git) && manifest.git.every((line) => typeof line === 'string'))) throw notOurs();
+  if (!manifest.targets.every((target) => isPendingTarget(target, cwd, personas, env))) throw notOurs();
   return manifest;
 }
 

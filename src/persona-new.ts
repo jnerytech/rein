@@ -6,15 +6,16 @@
 import { mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { takeValue } from './args.js';
-import { RefusedError, UsageError } from './errors.js';
+import { UsageError } from './errors.js';
 import { type ContextLayer } from './context.js';
 import { configPathProblem, describeProblem } from './rein-path.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR, maintainerLines, type MaintainerOffer } from './context-new.js';
-import type { MenuTexts } from './menu-texts.js';
+import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { complementNames, PERSONA_NAME, privatePersonaDir, projectPersonaDir, RESERVED_PERSONA_NAMES, userPersonaDir } from './personas.js';
 import { ignoreReinDir, isProject, lookupProject } from './project.js';
 import { assertPlainPath, defaultContextLayer } from './context-command.js';
+import { refused, usage } from './say.js';
 import { assertReinLayerPath, isIgnored } from './storage.js';
 
 /**
@@ -44,12 +45,13 @@ export interface PersonaTarget {
 }
 
 /** Why `name` cannot be a persona's name; undefined when it can. */
-export function personaNameProblem(name: string): string | undefined {
-  if (!PERSONA_NAME.test(name)) return `"${name}" is not a persona name (lowercase letters, digits and hyphens, starting with a letter or digit)`;
+export function personaNameProblem(name: string, texts: MenuTexts = MENU_TEXTS.en): string | undefined {
+  const t = texts.contextErrors;
+  if (!PERSONA_NAME.test(name)) return t.personaName(name);
   // `all` names the context of every persona (`rein context new all`).
-  if (RESERVED_PERSONA_NAMES.has(name) || name === 'all') return `"${name}" is a command-line flag or a name rein uses, not a persona name`;
+  if (RESERVED_PERSONA_NAMES.has(name) || name === 'all') return t.personaReserved(name);
   // A file with the name of a rein persona is plain text that adds to it, never a persona (ADR 0017).
-  if (complementNames().has(name)) return `"${name}" is a rein persona; a file with its name adds to it: run \`rein context new ${name}\`, or use another name for a new persona`;
+  if (complementNames().has(name)) return t.personaBuiltIn(name);
   return undefined;
 }
 
@@ -62,8 +64,7 @@ const PLACE_FLAGS: ReadonlyMap<string, PersonaPlace> = new Map([
 /** Refuses a name no persona may have; none at all is the session's to choose. */
 function refuseName(name: string | undefined): void {
   if (name === undefined) return;
-  const problem = personaNameProblem(name);
-  if (problem) throw new UsageError(problem);
+  if (personaNameProblem(name)) throw usage((t) => personaNameProblem(name, t)!);
 }
 
 /** The arguments after `new`. */
@@ -78,7 +79,7 @@ export function parsePersonaNew(args: string[]): PersonaNewRequest {
     else if (arg === '--safe') permission = 'default';
     else if (arg === '--mode' || arg.startsWith('--mode=')) {
       const { value, used } = takeValue(args, i, '--mode');
-      if (!isPermissionMode(value)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+      if (!isPermissionMode(value)) throw usage((t) => t.contextErrors.modes(PERMISSION_MODES.join(', ')));
       permission = value;
       i += used;
     } else if (arg.startsWith('-')) names.push('');
@@ -145,7 +146,7 @@ export function personaNewLaunch(
   env: NodeJS.ProcessEnv = process.env,
   maintainer?: MaintainerOffer,
 ): { options: LaunchOptions; target: PersonaTarget } {
-  if (!personas.has(CREATOR)) throw new UsageError(`The ${CREATOR} persona is not available.`);
+  if (!personas.has(CREATOR)) throw usage((t) => t.contextErrors.creatorMissing(CREATOR));
   const target = personaTarget(cwd, request.place, env, request.name);
   const options: LaunchOptions = {
     persona: CREATOR,
@@ -208,7 +209,7 @@ function assertNoLinks({ place, dir, base, name }: PersonaTarget): void {
   const check = (...parts: string[]): void => {
     if (place === 'repo') return assertReinLayerPath(dir, ...parts);
     const problem = configPathProblem(base, 'personas', ...parts);
-    if (problem) throw new RefusedError(`${describeProblem(problem)}. Nothing changed.`);
+    if (problem) throw refused((t) => t.contextErrors.nothing(describeProblem(problem, t.problems.repoFile)));
   };
   check();
   const langs = new Set(PERSONA_LANGS);

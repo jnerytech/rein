@@ -7,11 +7,13 @@
  */
 import { linkSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { RefusedError } from './errors.js';
+import { RefusedError, type Worded } from './errors.js';
+import { MENU_TEXTS } from './menu-texts.js';
 import { reinPathProblem } from './rein-path.js';
 import { isUnder } from './file-place.js';
 import { git, gitPlace, runGit } from './locations.js';
 import { readRegular, removeFile, tempPathOf, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';
+import { refused } from './say.js';
 
 /** `external`: rein's project files are in the user's folders (today's way); `repo`: in `.rein/` of the repository. */
 export const STORAGE_MODES = ['external', 'repo'] as const;
@@ -46,13 +48,13 @@ export type ConfigProblem = { file: string; kind: 'unreadable'; message: string 
 /** A `.rein` path that `assertReinPath` refuses: `link` (a symbolic link) or `leaves` (a real path outside the project). */
 export class PathRefusal extends RefusedError {
   constructor(
-    message: string,
+    worded: Worded,
     readonly kind: 'link' | 'leaves',
     readonly path: string,
     readonly root: string,
     readonly real?: string,
   ) {
-    super(message);
+    super(worded(MENU_TEXTS.en), worded);
   }
 }
 
@@ -100,10 +102,10 @@ export function readStorage(root: string): StorageConfig {
 export function assertReinPath(root: string, ...parts: string[]): void {
   const problem = reinPathProblem(root, ...parts);
   if (problem?.reason === 'link') {
-    throw new PathRefusal(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`, 'link', problem.path, root);
+    throw new PathRefusal((t) => t.contextErrors.link(problem.path), 'link', problem.path, root);
   }
   if (problem) {
-    throw new PathRefusal(`${problem.path} leaves ${root} (it is ${problem.real}), and rein does not write there. Nothing changed.`, 'leaves', problem.path, root, problem.real);
+    throw new PathRefusal((t) => t.contextErrors.leaves(problem.path, root, String(problem.real)), 'leaves', problem.path, root, problem.real);
   }
 }
 
@@ -123,8 +125,13 @@ export function writeStorage(root: string, mode: StorageMode): void {
 function writeConfig(root: string, fields: Record<string, string>): void {
   assertReinPath(root, 'config.json');
   const file = storageFile(root);
-  const { data, error } = readConfig(file);
-  if (error) throw new RefusedError(`${error}; fix or delete it. Nothing changed.`);
+  const { data, problem } = readConfig(file);
+  if (problem) {
+    throw refused(({ contextErrors: t }) => {
+      if (problem.kind === 'unreadable') return t.configUnread(file, problem.message);
+      return problem.kind === 'json' ? t.configNotJson(file) : t.configNotObject(file);
+    });
+  }
   writeJsonAtomic(file, { ...data, ...fields });
 }
 

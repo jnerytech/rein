@@ -4,6 +4,7 @@
  */
 import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { MENU_TEXTS } from './menu-texts.js';
 import { reinPathProblem } from './rein-path.js';
 import { removeFile, safeRead, writeFileAtomic } from './fs-util.js';
 import { repositoryRoot } from './locations.js';
@@ -65,11 +66,8 @@ export const oneLine = (text: string): string => clean(text).replaceAll(/\s+/g, 
 /** Why rein neither reads nor writes notes in a folder. */
 export type NotesProblem = 'link' | 'tracked' | 'open';
 
-export const NOTES_PROBLEMS: Record<NotesProblem, string> = {
-  link: 'it is, or goes through, a link, or it is not a folder',
-  tracked: 'git tracks files in it (with no team running, `rein project store external` keeps the notes outside the repository)',
-  open: 'its .gitignore lets files into git',
-};
+/** In English: a session reads it. A command words it for the user. */
+export const NOTES_PROBLEMS: Record<NotesProblem, string> = MENU_TEXTS.en.contextErrors.notesProblem;
 
 /** Whether git tracks files in the notes folder. Only the project's repository says so, and the private folder has none. */
 export function notesTracked(folder: string): boolean {

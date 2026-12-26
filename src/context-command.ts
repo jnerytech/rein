@@ -7,14 +7,14 @@ import { insideSession } from './connection.js';
 import { shellQuote } from './command.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
-import { RefusedError, UsageError } from './errors.js';
+import { UsageError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile } from './context.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
 import { copyNewFile, writeFileAtomic, writeNewFile } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
-import { saidIn } from './say.js';
+import { refused, saidIn } from './say.js';
 import { printErr, printOut, shownPath } from './terminal.js';
 import { assertReinPath, inWorkTree, isIgnored, REIN_DIR } from './storage.js';
 import {
@@ -44,7 +44,7 @@ function openEditor(path: string, env: NodeJS.ProcessEnv): void {
   const { status, error } = spawnSync(editor.command, editor.args, { stdio: 'inherit', env: editor.env, windowsVerbatimArguments: editor.windowsVerbatimArguments });
   process.off('SIGINT', ignore);
   if (error) throw error;
-  if (status !== 0) throw new RefusedError(`the editor "${editor.name}" failed; check VISUAL and EDITOR`);
+  if (status !== 0) throw refused((t) => t.contextErrors.editorFailed(editor.name));
 }
 
 /** Writes a project record, or says why not: that must not keep the user from what they came to do. */
@@ -133,7 +133,7 @@ function assertNoLinkAt(path: string, layer: ContextLayer): void {
   }
   const base = contextBase(path);
   const problem = base === undefined ? undefined : configPathProblem(base, ...CONTEXT_SEGMENTS, basename(path));
-  if (problem) throw new RefusedError(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`);
+  if (problem) throw refused((t) => t.contextErrors.link(problem.path));
 }
 
 /** After an edit that left a file: says when only this machine has it, or records the project whose private folder holds it. */
@@ -195,7 +195,7 @@ export interface ContextTarget {
 
 /** Refuses a path with a control character: it goes into a prompt and the terminal, where a newline in a folder name could carry text of its own. */
 export function assertPlainPath(path: string): void {
-  if (/\p{Cc}/u.test(path)) throw new RefusedError(`${JSON.stringify(path)} has a control character; rename the folder`);
+  if (/\p{Cc}/u.test(path)) throw refused((t) => t.contextErrors.contextControl(JSON.stringify(path)));
 }
 
 /**
@@ -257,7 +257,7 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
   const { paths, notes } = contextFiles(cwd, name, env);
   notes.forEach(out);
   const { project: from } = paths;
-  if (!statSync(from, { throwIfNoEntry: false })?.isFile()) throw new RefusedError(`Nothing to promote: there is no ${from}.`);
+  if (!statSync(from, { throwIfNoEntry: false })?.isFile()) throw refused((t) => t.contextErrors.promoteNone(from));
   if (replace) {
     replaceContext(cwd, name, from, env, out);
     return;
@@ -271,7 +271,7 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
     copyNewFile(from, to);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-    throw new RefusedError(`${to} already exists: merge ${from} into it by hand. Nothing changed.`);
+    throw refused((t) => t.contextErrors.promoteExists(to, from));
   }
   unlinkSync(from);
   markEdited(cwd, 'repo', name, to, env, out);
@@ -320,7 +320,7 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
 export function declineSetup(cwd: string, undo: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
   const { root, key, moved, warnings } = lookupProject(cwd, env);
   warnings.forEach(out);
-  if (moved) throw new RefusedError(`${movedHint(moved)}. Nothing changed.`);
+  if (moved) throw refused((t) => t.contextErrors.nothing(movedHint(moved, t)));
   if (!undo) {
     writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root), setup: 'declined' });
     out(`rein: a team's lead will not offer to set up ${root}. Take it back with: rein context decline --undo`);
@@ -452,10 +452,10 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
  */
 export function refuseContextWrite(command: string, env: NodeJS.ProcessEnv, terminal: boolean): void {
   if (insideSession(env)) {
-    throw new RefusedError(`rein ${command} changes what later sessions read, so it does not run inside a Claude Code session. Run it in a terminal of your own. Nothing changed.`);
+    throw refused((t) => t.contextErrors.insideSession(command));
   }
   if (!terminal) {
-    throw new RefusedError(`rein ${command} needs a terminal, to ask you before anything changes. Run it in one. Nothing changed.`);
+    throw refused((t) => t.contextErrors.needsTerminal(command));
   }
 }
 

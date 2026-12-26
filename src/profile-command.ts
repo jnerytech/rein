@@ -16,6 +16,7 @@ import { profileUsers } from './profile-users.js';
 import { brokenKeys, cleanSource, leftInSource, readSource, sameOrigin, wholeProfile, type SourceProfile } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { soloAccount, userProfileFile } from './profile-session.js';
+import { usage } from './say.js';
 import { nameAndHost } from './shared/run-record.js';
 import { type Send } from './gateway-call.js';
 import { runProfileTest } from './profile-test.js';
@@ -64,7 +65,7 @@ export interface ProfileArgs {
 const SUBCOMMANDS = ['list', 'add', 'edit', 'key', 'remove', 'use', 'import', 'test'];
 
 function oneOf<T extends string>(flag: string, given: string, allowed: readonly T[]): T {
-  if (!allowed.includes(given as T)) throw new UsageError(`${flag} must be one of: ${allowed.join(', ')}.`);
+  if (!allowed.includes(given as T)) throw usage((t) => t.contextErrors.oneOf(flag, allowed.join(', ')));
   return given as T;
 }
 
@@ -73,7 +74,7 @@ function flagValue(words: readonly string[], index: number, flag: string): { val
   const token = words[index]!;
   if (token.startsWith(`${flag}=`)) return { value: token.slice(flag.length + 1), used: 0 };
   const next = words[index + 1];
-  if (next === undefined || next.startsWith('--')) throw new UsageError(`${flag} needs a value.`);
+  if (next === undefined || next.startsWith('--')) throw usage((t) => t.contextErrors.flagValue(flag));
   return { value: next, used: 1 };
 }
 
@@ -97,7 +98,7 @@ function setFlag(flags: ProfileFlags, flag: string, given: string): void {
     return;
   }
   const set = PROFILE_FLAGS.get(flag);
-  if (!set) throw new UsageError(`Unknown option ${flag} (see rein profile --help).`);
+  if (!set) throw usage((t) => t.contextErrors.profileOption(flag));
   set(flags, given, flag);
 }
 
@@ -137,8 +138,8 @@ function readProfiles(io: ProfileIo) {
   return readEnvProfiles({ root, userFile });
 }
 
-function need<T>(value: T | undefined, why: string): T {
-  if (value === undefined) throw new UsageError(why);
+function need<T>(value: T | undefined, why: 'profileName' | 'importFile'): T {
+  if (value === undefined) throw usage((t) => t.contextErrors[why]);
   return value;
 }
 
@@ -148,7 +149,7 @@ function prompterOf(io: ProfileIo, refusal: (t: MenuTexts) => string, message: s
 }
 
 function nameOf(io: ProfileIo, given: string | undefined): string {
-  const name = need(given, 'A profile name is needed.');
+  const name = need(given, 'profileName');
   if (name === ENV_PROFILE) throw new LocalizedError('The unnamed profile is edited by hand.', (t) => t.profileCmd.envByHand);
   if (!isProfileName(name)) throw new LocalizedError(`${name} is not a profile name.`, (t) => t.profileCmd.badName(name));
   return name;
@@ -609,7 +610,7 @@ export async function importProfiles(io: ProfileIo, file: string | undefined, fl
  * out of the file once, after the last one: before it, the file still has what the others need.
  */
 export async function importEach(io: ProfileIo, file: string | undefined, each: readonly ProfileFlags[]): Promise<void> {
-  const path = resolve(io.cwd, need(file, 'import needs a file.'));
+  const path = resolve(io.cwd, need(file, 'importFile'));
   const prompter = prompterOf(io, (x) => x.profileCmd.noTerminalImport, 'import needs a terminal.');
   const source = readSource(path);
   if ('refused' in source) {
@@ -641,10 +642,10 @@ export async function runProfile(argv: string[], io: ProfileIo): Promise<void> {
   }
   const { sub, positional, flags } = parseProfileArgs(argv);
   const [first, ...more] = positional;
-  if (more.length) throw new UsageError(`Too many arguments for rein profile ${sub}.`);
+  if (more.length) throw usage((t) => t.contextErrors.profileTooMany(sub));
   switch (sub) {
     case 'list':
-      if (first) throw new UsageError('rein profile list takes no argument.');
+      if (first) throw usage((t) => t.contextErrors.profileList);
       return listProfiles(io);
     case 'add':
       return addProfile(io, first, flags);
@@ -656,7 +657,7 @@ export async function runProfile(argv: string[], io: ProfileIo): Promise<void> {
       return removeProfile(io, first);
     case 'use':
       if (!flags.none) return useProfile(io, first);
-      if (first) throw new UsageError('rein profile use takes a name or --none, not both.');
+      if (first) throw usage((t) => t.contextErrors.profileUse);
       return useNoProfile(io);
     case 'import':
       return importProfiles(io, first, flags);

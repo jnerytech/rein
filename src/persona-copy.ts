@@ -13,6 +13,7 @@ import type { MenuTexts } from './menu-texts.js';
 import { isPermissionMode, PERMISSION_MODES, type LaunchOptions, type PermissionMode } from './options.js';
 import { builtinPersonaDir } from './personas.js';
 import { copyLang, englishAt, personaCopyPath, prepareCopyDirs, type FinishedCopy } from './prompt-copy.js';
+import { usage } from './say.js';
 
 export interface PersonaCopyRequest {
   names: string[];
@@ -36,7 +37,7 @@ export function parsePersonaCopy(args: string[], builtins: ReadonlySet<string>, 
     if (arg === '--safe') permission = 'default';
     else if (arg === '--mode' || arg.startsWith('--mode=')) {
       const { value, used } = takeValue(args, i, '--mode');
-      if (!isPermissionMode(value)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+      if (!isPermissionMode(value)) throw usage((t) => t.contextErrors.modes(PERMISSION_MODES.join(', ')));
       permission = value;
       i += used;
     } else if (arg === '--lang' || arg.startsWith('--lang=')) {
@@ -75,7 +76,7 @@ export function personaCopyLaunch(
   personas: ReadonlySet<string>,
   env: NodeJS.ProcessEnv = process.env,
 ): { options: LaunchOptions; paths: string[]; tag: string } {
-  if (!personas.has(CREATOR)) throw new UsageError(`The ${CREATOR} persona is not available.`);
+  if (!personas.has(CREATOR)) throw usage((t) => t.contextErrors.creatorMissing(CREATOR));
   const given = request.lang ?? lang;
   const tag = copyLang(given);
   if (tag === undefined) {
