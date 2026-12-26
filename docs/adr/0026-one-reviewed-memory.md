@@ -132,7 +132,7 @@ In this order:
 - **After an undo,** the candidates of that review do not go back to the inbox, or the next one would do the same again.
 - **It only adds a fact, discards a candidate or marks one already known.** What would merge into a fact, replace one or archive one waits for a review that the user starts. So a false candidate may stand beside the right fact, and cannot remove it.
 - **It writes no fact with something personal that rein can recognise.** Beside the key check, rein looks in the whole file for: the home folder and the name of the user's account in a path; the git e-mail and any other e-mail address; the machine's name; private network addresses; host names that end in `.local`, `.internal`, `.lan` or `.corp`. Such a candidate stays in the inbox, with the reason and the line's number, never the value. The report stays in rein's private folder. In a review that the user starts, rein shows these lines and asks. The reviewer is told to leave personal data out too, but the check is rein's.
-- **What waits for the user** is counted in "left for you", and no longer counts for the next trigger.
+- **What waits for the user** is counted in "left for you", and no longer counts for the next trigger until it is written again.
 - **A candidate from a member on another program** is not decided by a review that nobody asked for: it waits for one that the user starts.
 - `rein memory review` runs one now. `rein memory review --off` and `--on` are the switch, for this project or with `--all-projects`.
 

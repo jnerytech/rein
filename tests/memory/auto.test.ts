@@ -172,6 +172,18 @@ describe('a review that runs by itself', () => {
     expect(await r.run()).toMatchObject({ ran: true });
   });
 
+  it('counts a candidate it left for the user again once it is written again', async () => {
+    const r = review();
+    const left: Decision[] = Array.from({ length: 10 }, (_, i) => ({ id: `fact-${String(i + 1).padStart(2, '0')}`, outcome: 'leave', reason: 'a person has to' }));
+    r.candidates(10);
+    r.decide(left);
+    await r.run();
+    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: false, why: expect.stringContaining('fewer than 10') });
+    for (let i = 1; i <= 10; i++) r.put('inbox', `fact-${String(i).padStart(2, '0')}`, `body ${i}, corrected`, { modified: '2026-12-25T12:00:00.000Z' });
+    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: true });
+    expect(r.asked()).toHaveLength(10);
+  });
+
   it('sends nothing with a key or something personal, and no member’s candidate of another program', async () => {
     const r = review();
     r.candidates(10);
