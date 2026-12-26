@@ -31,3 +31,11 @@ export class LocalizedError extends UsageError {
 
 /** A command used right that rein will not carry out: exits like a usage error, without pointing at the help. */
 export class RefusedError extends UsageError {}
+
+/** Thrown when the user leaves the menu: Ctrl+C, or Esc where there is no step to go back to. */
+export class MenuCancelled extends Error {
+  override name = 'MenuCancelled';
+}
+
+/** A cancel at a question whose input ended (Ctrl+D): unlike clack's cancel, nothing has been said of it yet. */
+export class InputClosed extends MenuCancelled {}

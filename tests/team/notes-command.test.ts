@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSyn
 import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { runNote } from '../../src/team/index.js';
+import { runNote } from '../../src/team/note-command.js';
 import { sh } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 

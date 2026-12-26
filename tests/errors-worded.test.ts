@@ -39,7 +39,7 @@ function counts(): Record<string, number> {
 /** What is still made by hand, by the delivery that converts it. What stays at the end is English on purpose, or already worded from the catalog. */
 const KNOWN: Record<string, number> = {
   // Delivery 1: the command line, the quota and the model-call limits. What is left is `Usage:` lines, English on purpose, and errors already worded from the catalog.
-  'cli.ts': 2,
+  'cli-commands.ts': 2,
   'team/args.ts': 7,
   'team/definition.ts': 17,
   'team/model-calls.ts': 1,

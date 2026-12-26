@@ -44,7 +44,7 @@ const WHAT: Record<Layer, string> = {
 
 /** A new file at the root of src/ is added here; a folder's files take the folder's layer. */
 const ROOT: Partial<Record<Layer, string[]>> = {
-  entry: ['cli', 'help', 'interactive', 'manual'],
+  entry: ['cli', 'cli-commands', 'help', 'interactive', 'manual'],
   single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
     'ask-sync', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
@@ -52,7 +52,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'project-storage',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'member-folder', 'menu-language', 'menu-texts', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'run-paths', 'say', 'terminal', 'text-lines'],
+  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'member-folder', 'menu-language', 'menu-texts', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'run-paths', 'say', 'terminal', 'text-lines', 'version'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],

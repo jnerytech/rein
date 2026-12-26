@@ -15,7 +15,7 @@ const STARTS = /\bhost\.start\(|\bports\.exec\(|(?<![\w.])newDetachedSession\(|(
 /** File → the functions that check before it starts a session, or what the file only defines. */
 const ALLOWED: Record<string, string[]> = {
   // A solo session: the project's own files, and what the terminal gives, before the launch.
-  'cli.ts': ['checkSoloProject'],
+  'cli-commands.ts': ['checkSoloProject'],
   // The plan of a team: the folder and the project's files, before the lead and each member.
   'team/plan.ts': ['checkConnection'],
   // A member restarted by `refresh` or `set`: the account of the run, and the folder, before a member is stopped.

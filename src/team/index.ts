@@ -1,7 +1,6 @@
 import { LocalizedError } from '../errors.js';
 import { requireClaude } from '../claude-bin.js';
 import { nearCommand } from '../near-command.js';
-import { SOLO_PERSONA_ENV } from '../solo-notes.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs, type TeamArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
@@ -57,11 +56,9 @@ import { endLike } from '../launch.js';
 import { guidedContextSession } from '../context-session.js';
 import type { ProfileSession } from '../profile-session.js';
 import { guidedProfile, type ProfileFlags } from './profiles.js';
-import { MAX_MAIL_TEXT } from '../shared/mail.js';
 import { copyStart } from './workspace.js';
 import { copyFolder, copyLines, deleteCopies, deleteLines } from './copy.js';
-import { writeNote, type NoteRequest } from './notes.js';
-import { HANDOFF } from '../notes.js';
+import { textFromInput } from './note-command.js';
 import { tell } from './tell.js';
 import { dropTypedInput } from '../context-review.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
@@ -258,49 +255,6 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
 
 /** How long a stopped member on another program has to end its own server. */
 const LEFTOVER_WAIT_MS = 10_000;
-
-/** What is piped to `rein team tell` or `rein note`; reading stops soon after the most a message or a note holds. */
-async function textFromInput(command: string, input: NodeJS.ReadStream = process.stdin): Promise<string> {
-  if (input.isTTY) throw usage((t) => t.commandErrors.noText(command));
-  input.setEncoding('utf8');
-  let text = '';
-  for await (const chunk of input) {
-    text += chunk as string;
-    if (text.length > MAX_MAIL_TEXT) break;
-  }
-  return text;
-}
-
-/** The lines that say where a note with a subject came from and how to check it, right after its description. */
-const NOTE_HEADER = /^(source|type|paths|check_file|check_text):(.*)$/;
-
-/** `rein note [<subject>]`: writes a note of the project from standard input, as a session of a team or a single one. */
-export async function runNote(argv: readonly string[]): Promise<void> {
-  dropGitRepositoryEnv();
-  const [subject, ...extra] = argv;
-  // Never an argument, as for `rein team tell`: the description and the text come from a file.
-  if (subject?.startsWith('-') || extra.length) throw usage((t) => t.commandErrors.noteUsage);
-  // Said before the text is read, so that nobody writes one for nothing.
-  if (!process.env[RUN_ENV] && !process.env[SOLO_PERSONA_ENV]) {
-    throw refused((t) => t.commandErrors.noteOutside);
-  }
-  const input = await textFromInput('rein note [<subject>]');
-  // Reading stopped there: what is left would be cut off.
-  if (input.length > MAX_MAIL_TEXT) throw usage((t) => t.commandErrors.noteTooLong);
-  const [description = '', ...body] = input.replaceAll(/\r\n?/g, '\n').split('\n');
-  const origin: Pick<NoteRequest, 'source' | 'type' | 'paths' | 'check_file' | 'check_text'> = {};
-  // A session's own note and the handoff have no origin: such a line is text there.
-  while (subject && subject !== HANDOFF) {
-    const [, key, value = ''] = NOTE_HEADER.exec(body[0] ?? '') ?? [];
-    if (!key) break;
-    origin[key as keyof typeof origin] = value.trim();
-    body.shift();
-  }
-  const text = body.join('\n').trim();
-  // An empty file deletes the note; one with a first line alone is more likely a mistake than a wish to delete.
-  if (!text && input.trim()) throw usage((t) => t.commandErrors.noteNoBody);
-  printOut(writeNote({ description: description.trim(), text, ...(subject ? { subject } : {}), ...origin }));
-}
 
 /** What a member's session is told happened to it, if anything. */
 function memberEvent(args: ArgsOf<'member'>): MemberEvent | undefined {
