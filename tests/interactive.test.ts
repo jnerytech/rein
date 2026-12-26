@@ -993,6 +993,16 @@ describe('project instructions from the menu', () => {
     expect(contextNew![0]!.path.endsWith('reviewer.md')).toBe(true);
   });
 
+  it("offers rein's personas and all, not one of the user's own, which reads no such file", async () => {
+    const withOwn = new Map([...catalog, ['chef', catalog.get('developer')!]]);
+    answers = ['context', ESC, 'persona', 'developer', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    await runInteractive(withOwn, 'claude', cwd);
+    const names = (message: string) => asked.find((a) => a.message === message)!.options!.map((o) => o.value);
+    expect(names('Whose project instructions?')).toEqual(expect.arrayContaining(['all', 'developer']));
+    expect(names('Whose project instructions?')).not.toContain('chef');
+    expect(names('Persona')).toContain('chef');
+  });
+
   it('marks the personas that have instructions, in the persona list and in this one', async () => {
     const { prepareContextFile: prepare } = await import('../src/context-command.js');
     const { contextTarget } = await import('../src/context-command.js');
