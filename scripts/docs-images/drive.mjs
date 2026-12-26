@@ -14,7 +14,8 @@ const flag = lang === 'en' ? '' : ' --pt';
 const SOCKET = '/tmp/terminal.sock';
 const PROJECT = '/home/ana/code/acme-shop';
 const GATE = '/out/go';
-const SIZE = { columns: 108, rows: 34 };
+// Claude Code asks for 110 columns to show its diff panel.
+const SIZE = { columns: 112, rows: 34 };
 
 const run = (command, args, options = {}) => execFileSync(command, args, { encoding: 'utf8', ...options });
 const tmux = (...args) => run('tmux', ['-S', SOCKET, '-f', '/dev/null', ...args]);
@@ -65,6 +66,12 @@ async function terminal() {
 
 const end = () => tmux('kill-session', '-t', 'user');
 
+/** Empties the screen, so a picture starts at its command. */
+async function clear() {
+  await type('clear');
+  await seen(/^ana@demo[^\n]*\$\s*$/, { settle: 500 });
+}
+
 makeProject();
 const model = await startModel({ lang, gate: GATE, log: (line) => appendFileSync('/out/model.log', `${line}\n`) });
 
@@ -99,21 +106,24 @@ await seen(/ana@demo[^\n]*\$\s*$/m);
 keep('start-output');
 // Lists with full paths and session names: wider, so no line wraps.
 tmux('resize-window', '-t', 'user', '-x', '128');
-await type('clear && rein team status');
+await clear();
+await type('rein team status');
 await seen(/reviewer-01.*\n[\s\S]*\$\s*$/);
 keep('status');
-await type('clear && git worktree list');
+await clear();
+await type('git worktree list');
 await seen(/locked[\s\S]*ana@demo/);
 keep('worktrees');
 tmux('resize-window', '-t', 'user', '-x', String(SIZE.columns));
-await type('clear && rein team attach developer-01');
+await clear();
+await type('rein team attach developer-01');
 await seen(/bypass permissions on/, { settle: 4000 });
 keep('member');
 press('C-b', 'd');
 await seen(/ana@demo[^\n]*\$\s*$/m);
 
 run('rein', ['team', 'stop'], { cwd: PROJECT, env: { ...process.env, TMUX: '' } });
+// The last session of this server: ending it ends the server.
 end();
-tmux('kill-server');
 model.close();
 process.exit(0);

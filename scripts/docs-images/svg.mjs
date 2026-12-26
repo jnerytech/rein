@@ -150,7 +150,8 @@ function drawRow(cells, top) {
       style.underline ? 'text-decoration="underline"' : '',
       style.dim ? 'opacity=".6"' : '',
     ].filter(Boolean);
-    out.push(`<text ${attrs.join(' ')}>${escape(text.map((c) => c.char).join(''))}</text>`);
+    // A viewer may collapse two spaces into one, whatever the document asks; a no-break space stays.
+    out.push(`<text ${attrs.join(' ')}>${escape(text.map((c) => c.char).join('').replaceAll(' ', '\u00a0'))}</text>`);
     text = [];
   };
 
@@ -194,7 +195,7 @@ const caption = (width, text) => `<text x="${n(width / 2)}" y="${BAR / 2 + 4}" t
 const body = (rows) => rows.map((cells, i) => drawRow(cells, BAR + PAD + i * LINE)).join('');
 
 function document(size, title, content) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}" role="img" aria-label="${escape(title)}" font-family="${FONT}" font-size="14" style="white-space:pre"><title>${escape(title)}</title>${content}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}" role="img" aria-label="${escape(title)}" font-family="${FONT}" font-size="14"><title>${escape(title)}</title>${content}</svg>\n`;
 }
 
 /** One screen as a picture; `title` is its alt text. */
