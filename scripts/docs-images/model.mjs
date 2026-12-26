@@ -176,6 +176,7 @@ export function startModel({ lang, gate, log = () => {} }) {
   const words = SCENE[lang];
   const context = { ...START_TOKENS };
   const memo = {};
+  const greeted = new Set(['lead']);
 
   const server = createServer((req, res) => {
     let body = '';
@@ -194,6 +195,12 @@ export function startModel({ lang, gate, log = () => {} }) {
       const folder = /Primary working directory: ([^\\"]+)/.exec(JSON.stringify(sent.messages) + system)?.[1];
       const next = sent.tools?.length ? answer(turnOf(who, words, sent.messages, folder, run, memo)) : { text: 'ok' };
       log(`${who}: ${next.tool ?? 'text'} ${next.id ?? ''}`);
+      // A real model takes seconds. A member that answers at once writes before the lead's screen is up, and the lead
+      // holds the message and says so on screen.
+      if (sent.tools?.length && !greeted.has(who)) {
+        greeted.add(who);
+        await new Promise((done) => setTimeout(done, 2000));
+      }
       if (next.id?.endsWith('_code')) while (!existsSync(gate)) await new Promise((done) => setTimeout(done, 200));
 
       const added = 900 + JSON.stringify(newBlocks(sent.messages)).length;
