@@ -109,6 +109,31 @@ export function planReview(input: PlanInput): Plan {
     return fileOf(candidate.name, { ...note, name, ...verified(note, undefined) }, candidate.body);
   };
 
+  /** One piece of a fact's text, replaced by the candidate's. */
+  const merge = (id: string, decision: Decision): void => {
+    if (auto) refuse('a change to a fact waits for a review you start');
+    const fact = given(decision.fact);
+    const { find, with: put = '' } = decision;
+    if (!find || fact.body.split(find).length !== 2) refuse('the piece to replace is not once in the fact');
+    const body = fact.body.replace(find!, () => put);
+    const note = { ...fact.note, modified: now.toISOString(), ...verified(fact.note, fact.note.verified) };
+    plan.changes.push({ path: `${FACTS}/${fact.name}.md`, before: fact.text, after: fileOf(id, note, body) });
+    plan.merged.push(fact.name);
+  };
+  /** The candidate in place of a fact, which goes to the archive. */
+  const replace = (candidate: FactFile, decision: Decision): void => {
+    if (auto) refuse('replacing a fact waits for a review you start');
+    const old = given(decision.fact);
+    const name = named(decision.name ?? old.name);
+    // The old one leaves its name free for the new one.
+    const taken = name === old.name ? name : free(FACTS, name);
+    const after = created(candidate, taken);
+    plan.changes.push({ path: `${ARCHIVE}/${free(ARCHIVE, old.name)}.md`, before: null, after: old.text });
+    if (taken !== old.name) plan.changes.push({ path: `${FACTS}/${old.name}.md`, before: old.text, after: null });
+    plan.changes.push({ path: `${FACTS}/${taken}.md`, before: taken === old.name ? old.text : null, after });
+    plan.replaced.push(old.name);
+  };
+
   const decide = (candidate: FactFile, decision: Decision): void => {
     const id = candidate.name;
     if (auto && candidate.note.program) refuse(`a member on ${candidate.note.program} wrote it`);
@@ -131,30 +156,12 @@ export function planReview(input: PlanInput): Plan {
         plan.added.push(name);
         break;
       }
-      case 'merge': {
-        if (auto) refuse('a change to a fact waits for a review you start');
-        const fact = given(decision.fact);
-        const { find, with: put = '' } = decision;
-        if (!find || fact.body.split(find).length !== 2) refuse('the piece to replace is not once in the fact');
-        const body = fact.body.replace(find!, () => put);
-        const note = { ...fact.note, modified: now.toISOString(), ...verified(fact.note, fact.note.verified) };
-        plan.changes.push({ path: `${FACTS}/${fact.name}.md`, before: fact.text, after: fileOf(id, note, body) });
-        plan.merged.push(fact.name);
+      case 'merge':
+        merge(id, decision);
         break;
-      }
-      case 'replace': {
-        if (auto) refuse('replacing a fact waits for a review you start');
-        const old = given(decision.fact);
-        const name = named(decision.name ?? old.name);
-        // The old one leaves its name free for the new one.
-        const taken = name === old.name ? name : free(FACTS, name);
-        const after = created(candidate, taken);
-        plan.changes.push({ path: `${ARCHIVE}/${free(ARCHIVE, old.name)}.md`, before: null, after: old.text });
-        if (taken !== old.name) plan.changes.push({ path: `${FACTS}/${old.name}.md`, before: old.text, after: null });
-        plan.changes.push({ path: `${FACTS}/${taken}.md`, before: taken === old.name ? old.text : null, after });
-        plan.replaced.push(old.name);
+      case 'replace':
+        replace(candidate, decision);
         break;
-      }
     }
     plan.closed.push(id);
   };
