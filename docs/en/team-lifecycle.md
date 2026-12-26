@@ -325,7 +325,8 @@ Which team, without `<run>`:
    any stopped teams.
 
 A team stopped with `rein team stop` is resumed only when you name it with `<run>` or `--run`, and
-resuming it marks it as running again.
+resuming it marks it as running again. `rein team stop` ends with that command, and `rein team list` shows up to five
+stopped teams of the folder, each with its own, under **Stopped here**.
 A stopped team takes no new session otherwise: `rein team add` and `rein team refresh` say `Team <run> is stopped: bring it back with rein team resume <run> first.`, and a `resume` that a `stop` interrupts starts no further member. A `rein team add` that fails leaves the team's record as it was.
 
 `resume` reopens the lead only in an interactive terminal, and only when it is not open

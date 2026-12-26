@@ -42,7 +42,8 @@ REIN_EMPRESA_A_MODEL_SONNET=sonnet-of-the-gateway
 REIN_EMPRESA_A_MODEL_DEFAULT=sonnet
 ```
 
-**De um arquivo que você recebeu.** `rein profile import` copia os perfis de um `.env`, ou de um `settings.json` do Claude Code, para o seu arquivo de usuário. Ele mostra o endereço de cada perfil e pergunta antes de copiar. Para um `.env`, depois oferece apagar a origem:
+**De um arquivo que você recebeu.** `rein profile import` copia os perfis de um `.env`, ou de um `settings.json` do Claude Code, para o seu arquivo de usuário. Ele mostra o endereço de cada perfil e pergunta antes de copiar. Para um `.env`, depois oferece limpar a origem: apaga
+o arquivo quando tudo foi copiado; senão, tira só os perfis copiados e diz o que fica:
 
 ```sh
 rein profile import ./gateway.env --as empresa-a

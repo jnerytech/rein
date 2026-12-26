@@ -59,7 +59,8 @@ whole line, so that both versions hand it on the same way. Two arguments of your
 PowerShell drops one that is only `--%`, and PowerShell 7 splits one that holds `\"` and a space and is not JSON. A name
 in `<…>` stands for a text rein writes or builds when it runs: replace it before you run the line.
 
-Everything else is passed to `claude` unchanged, in order:
+Everything else is passed to `claude` unchanged, in order. One exception protects you from a typo: a lone word that is
+almost a command, such as `rein tem`, is refused with the nearest command. `rein -- tem` sends it as the prompt.
 
 ```sh
 rein --architect -c                       # continue the last session as the architect
