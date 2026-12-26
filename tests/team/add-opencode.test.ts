@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realGit } from '../../src/git-port.js';
-import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember } from '../../src/team/add-opencode.js';
+import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember, prepareOpencodeRevival } from '../../src/team/add-opencode.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, describeAdd } from '../../src/team/add.js';
@@ -17,6 +17,7 @@ import { isProcessAlive } from '../../src/claude-store.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { runDir } from '../../src/team/registry.js';
 import { retune } from '../../src/team/set.js';
+import { sweepRun } from '../../src/team/sweep.js';
 import { fakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -387,5 +388,56 @@ describe('rein team refresh of a member on opencode', () => {
     await expect(t.refresh(async () => Promise.reject(new Error('Nobody has allowed it')))).rejects.toThrow(`${t.member.name}: Nobody has allowed it`);
     expect(t.started()).toEqual([]);
     expect(t.fake.host.probe(t.member.host.id)).toBe('running');
+  });
+});
+
+describe('rein team add of a removed member on opencode', () => {
+  /** An isolated member, or one that is not, removed and its folder swept, the user having accepted this system. */
+  async function removed(reasons: Reason[]) {
+    const t = team({}, { git: true });
+    const ports: TeamPorts = { ...t.ports, ask: () => true };
+    const allow = async () => {};
+    const found = await prepareOpencodeMember(t.run(), 'developer', { program: PROGRAM }, catalog, ports, allow, () => reasons);
+    const { member } = addMember(t.run(), 'developer', { program: PROGRAM, ...found }, catalog, undefined, ports);
+    t.ports.runs.update(RUN, (latest) => void (latest.members.at(-1)!.program!.opened = true));
+    removeMember(t.run(), member.name, undefined, {}, undefined, ports);
+    sweepRun(RUN, ports);
+    t.fake.host.starts.length = 0;
+    const back = async (now: Reason[] = reasons, allowed: () => Promise<void> = allow) => {
+      const prepared = await prepareOpencodeRevival(t.run(), member.name, {}, catalog, ports, allowed, () => now);
+      return addMember(t.run(), member.name, { ...prepared }, catalog, undefined, ports);
+    };
+    return { ...t, ports, member, back };
+  }
+
+  it.each([
+    ['isolated', [] as Reason[], true],
+    ['not isolated', ['platform'] as Reason[], undefined],
+  ])('brings back one that is %s with its conversation, in the kind of folder that goes with that', async (_what, reasons, own) => {
+    const t = await removed(reasons);
+    // The sweep took the folder, which had nothing to keep.
+    expect(t.run().members.at(-1)!.worktree).toBeUndefined();
+    const result = await t.back();
+    expect(result).toMatchObject({ revived: true, resumes: true });
+    expect(result.member.worktree!.own).toBe(own);
+    expect(result.member.program).toEqual({ ...t.member.program, opened: true });
+    expect(t.fake.host.starts.map((start) => start.id)).toEqual([t.member.host.id]);
+  });
+
+  it('brings nothing back when a check fails, and leaves the record as it was', async () => {
+    const t = await removed(['platform']);
+    const before = t.run();
+    await expect(t.back(['platform'], async () => Promise.reject(new Error('Nobody has allowed it')))).rejects.toThrow('Nobody has allowed it');
+    expect(t.run()).toEqual(before);
+    expect(t.fake.host.starts).toEqual([]);
+  });
+
+  it('says that nothing was checked, with --print-cmd', async () => {
+    const t = await removed(['platform']);
+    const before = t.run();
+    const lines = describeAdd(t.run(), t.member.name, {}, catalog, undefined, t.ports, () => ['platform']).join('\n');
+    expect(lines).toContain(`# Not checked with --print-cmd, for ${t.member.name}:`);
+    expect(lines).toContain('opencode --model');
+    expect(t.run()).toEqual(before);
   });
 });

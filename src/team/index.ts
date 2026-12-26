@@ -12,7 +12,7 @@ import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
-import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember } from './add-opencode.js';
+import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember, prepareOpencodeRevival } from './add-opencode.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import {
   attachMember,
@@ -286,7 +286,10 @@ function sayAdded(run: TeamRun, { member, revived, removedAt, resumes }: AddResu
   } else {
     const since = removedAt ? t.removedAgo(timeAgo(new Date(removedAt), new Date(), texts.ago)) : '';
     printOut(t.broughtBack(member.name, member.persona, run.run, resumes ? t.resuming(since) : t.asNew));
-    printOut(t.session(member.session, resumes ? t.saysBack(run.lead.session) : t.introduces(run.lead.session)));
+    // Nothing is sent to one on another program that has its conversation: it waits.
+    let next = resumes ? t.saysBack(run.lead.session) : t.introduces(run.lead.session);
+    if (resumes && member.program !== undefined) next = t.waits;
+    printOut(t.session(member.session, next));
   }
 }
 
@@ -322,7 +325,9 @@ async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise
     for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
     return;
   }
-  const prepared = opts.program ? await prepareOpencodeMember(run, args.target, { ...opts, program: opts.program }, catalog, realPorts()) : undefined;
+  const prepared = opts.program
+    ? await prepareOpencodeMember(run, args.target, { ...opts, program: opts.program }, catalog, realPorts())
+    : await prepareOpencodeRevival(run, args.target, opts, catalog, realPorts());
   const added = addMember(run, args.target, { ...opts, ...prepared }, catalog);
   sayAdded(run, added);
   printOut(textsFor(run.options.lang).addMember.openIt(attachLine(added.member, realPorts().host)));

@@ -328,7 +328,7 @@ function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boole
 }
 
 /** The conversation a member goes on with. One on opencode keeps its own, from the first message it was given. */
-function conversationOf(run: TeamRun, member: RunMember, ports: TeamPorts): string | undefined {
+export function conversationOf(run: TeamRun, member: RunMember, ports: TeamPorts): string | undefined {
   if (member.program === undefined) return sessionResumeId(run, member, ports);
   return member.program.opened ? member.program.session : undefined;
 }
