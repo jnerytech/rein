@@ -310,7 +310,10 @@ careful with instructions, and rein has not measured it; and the code goes to an
      The real isolated server was up for 8 to 10 seconds after that, while its interface was asked for its lists. No mark appeared, in a folder that only the machine sees or in one seen from inside. Two controls fired: a command on the machine marked the first folder, and one inside the isolation marked only the second.
      This says that the server does not run such rows by itself when it starts. No row was seen to run at all, since an automation needs a turn of a real model: what would hold one that runs is the isolation, attacked above.
 
-   **Still open:** a whole login, with a real key typed and the network watched. No key was typed in the test of the rows, so it does not show where a typed key goes when a row names another address. The tables are opencode's own and change between versions. **Where the system does not isolate, none of this holds:** the user's consent when the member is added is what covers it (item 7). The guide says what the user can do.
+   **Rows of the database that name another address** (security-01, 2026-12-26, opencode 2.6.7, false keys, local listeners): the provider's address was set in the settings to listener A, and rows of `account`, `account_state` and `control_account` named listener B, with a token. The call to the model went to A and B got nothing, both with a key from the settings
+   and, on a built-in provider, with a key saved through opencode's connect API, as `rein opencode login` saves it. With the same rows, another address in the settings moved the call there: the settings decide. The `credential` table has no address, and no table defines one for a provider.
+
+   **Still open:** a key typed in opencode's own login screen, with the network watched (the same credential saved through the API was used); and a provider whose address comes from opencode's catalog, with none in the settings, which the test did not have. The tables are opencode's own and change between versions. **Where the system does not isolate, none of this holds:** the user's consent when the member is added is what covers it (item 7). The guide says what the user can do.
 
    **Not attacked:** a member on a real provider, model or login (the run with real models, in the note at the end, was a task and no attack); a system without user namespaces, or with an old `unshare` (only simulated, in the code that chooses); native Windows and macOS, where there is no isolation; in WSL, this second part, and so a real `AF_VSOCK` service of the Windows host.
 
@@ -600,6 +603,9 @@ The server's password and port, the network of the isolation and the count of me
 
 The command's checks are for the person: the reason is seen in the terminal, before anything changes. The supervisor's are the ones that protect, since every way of starting ends there and time passes in between. A database that the member could write is opened only
 inside the isolation, as on the first day.
+
+**The order in the supervisor, up to the first call to a model:** settings folder and isolation → take the member (`claim`) → bring out what was not synced → start the server, inside → address and login → put the session back → follow it → the first message, only for a new session → deliver the mail, with the guards asked before each message.
+Only the last two can start a turn, so every check comes before the first call. The one moment that rests on opencode is between the start of its server and the address check: there an unfinished turn or a waiting inbox item must not run by itself. It does not in 2.6.7 (tried), nor does an automation or a job written in the database (section 5, item 6). The test with the real opencode checks it, and is run again for each new version rein takes.
 
 **When a check fails, that member stays down and the others go on.** Nothing of it is deleted or changed: folder, branch, conversation and waiting messages stay, and the next `resume` tries again.
 
