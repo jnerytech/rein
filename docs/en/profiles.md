@@ -42,7 +42,8 @@ REIN_EMPRESA_A_MODEL_SONNET=sonnet-of-the-gateway
 REIN_EMPRESA_A_MODEL_DEFAULT=sonnet
 ```
 
-**From a file you were given.** `rein profile import` copies the profiles of a `.env`, or of a Claude Code `settings.json`, into your user file. It shows each profile's address and asks before it copies. For a `.env` it then offers to delete the source:
+**From a file you were given.** `rein profile import` copies the profiles of a `.env`, or of a Claude Code `settings.json`, into your user file. It shows each profile's address and asks before it copies. For a `.env` it then offers to clean the source: it
+deletes the file when all of it was copied, else it takes out only the copied profiles and names what stays:
 
 ```sh
 rein profile import ./gateway.env --as empresa-a

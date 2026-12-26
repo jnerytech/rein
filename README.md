@@ -6,9 +6,14 @@
 
 English · [Português (Brasil)](docs/pt-BR/README.md)
 
-Launch [Claude Code](https://claude.com/claude-code) sessions with a persona, in yolo mode by default,
-with session names that tell projects and personas apart. Start a team of personas that work together,
-each in its own git worktree, under a lead that plans and delegates.
+Start a team of [Claude Code](https://claude.com/claude-code) sessions that work together: a **lead** you talk to,
+which plans and delegates, and **members** in the background, each with a persona such as developer or reviewer.
+A developer works in its own git worktree, so nobody steps on anybody's files. Or start one session with a persona.
+
+![A lead delegated a task: the rein hub above its prompt shows the developer busy, with each session's context and cost](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-working.en.svg)
+
+The table above the lead's prompt is the [rein hub](docs/en/hub.md). The pictures on this page are the real program
+on a demo project, with a scripted model, so their token and cost figures are examples.
 
 ```sh
 rein --architect          # claude + architect persona, permissions skipped, named <folder>-architect-01
@@ -39,7 +44,8 @@ rein --version
 The package is scoped, but the command is just `rein`.
 
 - **Update:** `npm install -g @jnerytech/rein@latest`. This always moves to the latest version, including
-  across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip.
+  across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip. rein says when there is a
+  [newer version](docs/en/usage.md#new-versions).
 - **Remove:** `npm uninstall -g @jnerytech/rein`.
 - **nvm:** global packages belong to the active Node version. Install again after switching versions.
 - **Native Windows:** rein looks its programs up on your `PATH` only, never in the folder you start it in. One step
@@ -51,12 +57,27 @@ The package is scoped, but the command is just `rein`.
 ## First steps
 
 1. Go to a project and run `rein`. The menu asks what to start: a persona session, a team or the project settings.
+
+   ![The start menu of rein, asking what to start](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/menu.en.svg)
+
 2. Or skip the menu: `rein --developer` starts a developer session, and `rein --list` lists every persona.
 3. To work with several personas at once, install [tmux](https://github.com/tmux/tmux/wiki) and run
    `rein team --members developer,reviewer`. The terminal becomes the lead, and the members run in the
-   background. `rein team status` shows them. A closed terminal leaves the lead running: `rein team attach lead`
-   comes back to it.
+   background. A closed terminal leaves the lead running: `rein team attach lead` comes back to it.
 4. Anything else you type goes to `claude` unchanged: `rein --debugger --model opus "why does the build fail?"`.
+
+## How a team works
+
+You tell the lead what you want. It sends the task to a member, has another one check the result, and reports back.
+
+![Animation: the team starts, you ask for a discount code, the lead delegates, and reports the verified change](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-session.en.svg)
+
+![Diagram: the lead sends a task to the developer, the reviewer checks the commit, and devops merges it](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/how-a-team-works.en.svg)
+
+At any time, `rein team status` lists the sessions and how to open each one, and
+`rein team attach developer-01` puts you in a member's terminal.
+
+![rein team status, with the lead, developer-01 and reviewer-01](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-status.en.svg)
 
 ## Personas
 

@@ -6,6 +6,8 @@ In a git repository, each member that writes code works in its own
 [git worktree](https://git-scm.com/docs/git-worktree), so one member never sees another's half-done files
 and a build in one session never picks up another's changes.
 
+![git worktree list in the project: your checkout on main, and the developer's folder on its own branch](../images/worktrees.en.svg)
+
 - **Who.** The lead, devops, the reviewer and the pm work in your checkout (`workspace: main` in their
   persona). Every other persona, custom ones included, gets a worktree. A persona of your own chooses with
   `workspace: main` or `workspace: worktree` in its frontmatter.

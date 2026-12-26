@@ -6,6 +6,8 @@ Num repositório git, cada membro que escreve código trabalha no próprio
 [git worktree](https://git-scm.com/docs/git-worktree), para que um membro nunca veja os arquivos pela metade de outro
 e um build numa sessão nunca pegue as mudanças de outra.
 
+![git worktree list no projeto: o seu checkout no main, e a pasta do developer no próprio branch](../images/worktrees.pt-BR.svg)
+
 - **Quem.** A líder, o devops, o reviewer e o pm trabalham no seu checkout (`workspace: main` na
   persona deles). Toda outra persona, as personalizadas incluídas, ganha uma worktree. Uma persona sua escolhe
   com `workspace: main` ou `workspace: worktree` no frontmatter.

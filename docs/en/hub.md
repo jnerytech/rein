@@ -6,6 +6,8 @@ The lead's session shows the **rein hub** above the prompt: a table with one lin
 (the lead and every member still in the team). It has no frame, and it stays in place while the conversation
 scrolls above it. Type `/team` in the lead to swap the table for a one-line summary, and again to bring it back.
 
+![The lead's screen while developer-01 is busy: the hub table above the prompt, with each session's state, context, model and cost](../images/team-working.en.svg)
+
 The table's top line shows the team and run, the active members (of the limit, in a dynamic team), how
 many sessions are up, how many members were removed (`N removed`; a removed member has no line, but
 what it spent stays in the total), the team's estimated total cost, and your account's usage limits: the 5-hour and
@@ -18,15 +20,17 @@ the team's share of each window and its limit, in yellow or red when the team is
 `stop level · resets in 1h05m`. A team still held after that reset says so, with the condition that failed: `window reset, not resumed: manual resume`,
 or `window reset, not resumed yet` while none is recorded. The hub only shows what rein recorded; it decides nothing.
 
-Then come the columns:
+Then come the columns. The lead's line is first; the others follow by state (busy, starting, waiting, error and
+stuck, idle, exited, stopped), so whoever is working is at the top.
 
 | Column | What it shows |
 | --- | --- |
 | `member` | `lead` or the member's name. A `!` after it means its [context is out of date](project-context.md#project-context): its context files changed since it started. The table's last line says so. |
 | `persona` | The member's persona. |
 | `branch` | The member's git branch, when it works in its own worktree. The column shows only when some member has one; a long branch loses its start, not its end. |
+| `program` | What the session runs on, `claude` or another program such as [opencode](opencode.md). The column shows only in a team with a member on another program. |
 | `account` | What the session runs in: its [gateway profile](profiles.md#profiles-in-a-team), as `name (host)`, or, with no profile, `claude.ai`, `gateway <host>`, `Anthropic API key`, `Anthropic token` or `cloud provider`. The column shows only when some session is on something other than your claude.ai login, as far as the record knows (teams started before it was recorded show none). A session with no team shows its account beside the model, unless it is your claude.ai login. |
-| `state` | `busy`, `idle`, `starting`, `stuck`, `exited` or `stopped`; for busy and idle, for how long. `stuck` is a [stopped process](teams.md#a-stuck-session). |
+| `state` | `busy`, `idle`, `starting`, `stuck`, `exited` or `stopped`; for busy and idle, for how long. `stuck` is a [stopped process](teams.md#a-stuck-session). A member on another program can also be `error`, or be waiting, shown with the reason: `asks a person`, `rate limit`, `provider`. |
 | `ctx` | Context used, as a bar and a percentage of where the session auto-compacts when the compact column shows a figure (capped at the model's window), else of the model's window; stops at 100%. |
 | `tokens` | Context used and the model's context window, in tokens (for example `270.8k/1.0M`). |
 | `compact` | `on · @367k · ~Nk left` (threshold and tokens left before auto-compact), `off`, or `auto` (nothing recorded). The lead's own line shows Claude Code's actual threshold, without `~`. A member's carries a `~`: Claude Code compacts below the window a session is set to (the lead set to 400k compacts at 367k), so the hub takes that gap from the lead and subtracts it from the member's window. Without a measure from the lead (set to `auto`, or with auto-compact off), it shows the window as recorded. `ctx` uses the same figure. |
@@ -40,7 +44,7 @@ Then come the columns:
 Columns with several parts (`state`, `tokens`, `compact` and `last`) align each part with the lines
 above and below. When the terminal is narrow, the tool name in `last` is shortened first (`Send… 2m ago`),
 and its age is never cut. If that is not enough, columns go in this order: `age`, `out`, `tools`,
-`last`, `effort`, `persona`, `branch`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx`, `cost` and `turns`
+`last`, `effort`, `persona`, `branch`, `program`, `account`, `tokens`, `model`, `compacted`, `compact`. `member`, `state`, `ctx`, `cost` and `turns`
 always stay.
 
 Under the table, the **totals per model** show what the whole team used: one line per model, with
@@ -78,6 +82,25 @@ changes nothing in the team. The hub is in English, whatever the team's language
 The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). rein loads it only into
 the lead, with `--plugin-dir`, when it starts or resumes a team, and into a single session (below);
 members don't load it. Set `REIN_HUB=off` to start either without it; the team and the session work the same.
+
+## When a member waits for an answer
+
+A member can stop on something only you can answer: a permission prompt, a dialog of Claude Code, or a question of
+[opencode](opencode.md). When it has waited two minutes, the lead's hub adds a yellow line, under the top line of the
+table or above the one-line summary, and keeps it until the wait ends:
+
+```text
+devops-01 waits for an answer, 2m · rein team attach devops-01
+```
+
+It names two members and counts the others (`+2 more`). The lead also gets one message for each wait, once it is idle,
+in the team's language, so that it tells you; it does not answer in your place. With
+[Remote Control](usage.md#remote-control) you see that away from the terminal. Open the member with the command in the
+line and answer there.
+
+rein cannot say what the question is. A member that waits for a model provider or a rate limit does not count. With the
+lead closed, nobody is told, and no message is sent while the [quota](teams.md#the-quota-limit) has the team stopped. The
+two minutes are fixed, and the line goes with the hub (`REIN_HUB=off`).
 
 ## `/pause`
 

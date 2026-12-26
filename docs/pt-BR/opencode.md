@@ -70,6 +70,8 @@ todo `baseURL` escrito ali para o provedor, inclusive um que você ponha num pro
 
 ## O que o membro pode e não pode fazer
 
+![Um membro no opencode alcança a internet por um proxy do rein, e não este computador, a sua rede local ou os seus logins; o trabalho volta como uma branch](../images/opencode-member.pt-BR.svg)
+
 **No Linux e no WSL o membro roda onde os seus logins não aparecem,** então ele não consegue fazer push nem
 publicar com os seus logins. Isso precisa do `ip` (do iproute2) e do `perl`, num processador x86-64 ou ARM 64.
 

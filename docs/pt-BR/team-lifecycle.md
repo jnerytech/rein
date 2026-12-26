@@ -326,7 +326,8 @@ Qual equipe, sem `<run>`:
    as equipes paradas, se houver.
 
 Uma equipe parada com `rein team stop` só é retomada quando você a nomeia com `<run>` ou `--run`, e
-retomá-la a marca como em execução de novo.
+retomá-la a marca como em execução de novo. O `rein team stop` termina com esse comando, e o `rein team list` mostra até
+cinco equipes paradas da pasta, cada uma com o seu, em **Stopped here**.
 Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem `Team <run> is stopped: bring it back with rein team resume <run> first.`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
 
 O `resume` reabre a líder só num terminal interativo, e só quando ela ainda não está aberta.

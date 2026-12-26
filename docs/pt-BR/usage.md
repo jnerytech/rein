@@ -60,7 +60,9 @@ como você os deu: o PowerShell descarta um que seja só `--%`, e o PowerShell 7
 não seja JSON. Um nome entre `<…>` representa um texto que o rein grava ou monta quando roda: troque-o antes de rodar a
 linha.
 
-Todo o resto é repassado ao `claude` sem mudança, na mesma ordem:
+Todo o resto é repassado ao `claude` sem mudança, na mesma ordem. Há uma exceção, que protege de um erro de digitação:
+uma palavra sozinha que é quase um comando, como `rein tem`, é recusada com o comando mais próximo. `rein -- tem` a
+manda como pedido.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto

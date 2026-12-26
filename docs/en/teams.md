@@ -53,6 +53,11 @@ On start, rein prints each member's session name and `tmux attach` command, then
    reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
 ```
 
+The lead then works for you: here it reports a change that the reviewer verified, with the [rein hub](hub.md) above
+its prompt.
+
+![The lead reports a verified change and asks whether to add a devops member to merge it](../images/team-done.en.svg)
+
 ## The team menu
 
 `rein team` (or **Team** at the first step of `rein`) first asks what to do. It lists
@@ -75,9 +80,10 @@ lead, for each member (e.g. opus for the lead, sonnet or haiku for members) and,
 recruits; and **Git worktrees**, which says whether each member that writes code gets its own
 [worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier.
 A dynamic team asks its own questions before this, once the members are chosen: the most active members at
-once (2 to 12, default 8), whether the lead may recruit any persona or only the ones you pick, and which. Then it asks for the **team name**: Claude suggests a few (a quick haiku call with the folder, branch and
-personas; no tools, not saved as a session) next to rein's own ideas, or you type one, and where to save
-the team.
+once (2 to 12, default 8), whether the lead may recruit any persona or only the ones you pick, and which. Then it asks for the **team name**. A random two-word name, such as `calm-otter`, comes first and is preset, and
+**Draw another random name** gets another. The list also has Claude's ideas (a quick haiku call with the folder, branch
+and personas; no tools, not saved as a session), names made of the personas, and typing your own. Then it asks where to
+save the team.
 
 Before launching, rein shows a summary: a table with each session's persona, model·effort (`*` marks the
 persona's value in the team's tier) and compaction window (`400k`; `claude's` when rein passes none), the
@@ -163,7 +169,8 @@ its own, named with `tmux -L <name>`, stays free.
 **Names.** A run is `<folder>-<team>-NN` and members are numbered per persona, so session names look
 like `imgx-design-review-01-architect-01`, `imgx-design-review-01-reviewer-02` and
 `imgx-design-review-01-lead-01`. The team name comes from the menu, the saved team or `--name`
-(default `team`, or `dynamic` with `--dynamic`). A number is not used again while something of an older run of that
+(without one, rein draws a random two-word name such as `calm-otter` and prints it at the start;
+it avoids your saved teams' names and this folder's runs). A number is not used again while something of an older run of that
 name is left in the project: for a team with worktrees, a branch or worktrees folder; for any team, a [safe copy](team-lifecycle.md#a-copy-of-what-is-in-no-commit), a team
 note, an archived board or the run's folder in `.rein/runs/`. So a new team never takes an older team's notes, copies or board for its own.
 
@@ -321,7 +328,8 @@ the repository (push, deploy, publish). The lead asks you with Claude Code's Ask
 their terminals and the question would block them: they ask the lead with `SendMessage`, and it
 asks you when the answer is yours to give. That gives several sessions free rein over the repository at once; use `--safe`
 or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust. In a mode that
-asks, a session stops at each permission prompt until you answer it in that session's terminal.
+asks, a session stops at each permission prompt until you answer it in that session's terminal. After two minutes the
+lead tells you: see [When a member waits for an answer](hub.md#when-a-member-waits-for-an-answer).
 
 ## Starting a team: options and checks
 
@@ -397,7 +405,7 @@ token never appears there. Where rein would ask about an account your terminal e
 For example, in a git repository (paths shortened, `-e` and `claude` flags abbreviated):
 
 ```text
-$ rein team --members developer --print-cmd
+$ rein team --members developer --name team --print-cmd
 # record team run rein-team-01 in the team registry
 # developer-01: its own git worktree on branch rein/rein-team-01/developer-01 from main
 git -C ~/code/rein worktree add -b rein/rein-team-01/developer-01 ~/code/rein/.rein/worktrees/rein-team-01/developer-01 main
@@ -548,6 +556,8 @@ A batch of tools run in parallel is one call, and a subagent's calls are not cou
 The lead holds the gates, and the inner loop runs between the members, so the lead gets outcomes, not
 relays. The team's text for this is `blocks/<lang>/team-workflow.md`; it goes into the lead's prompt and
 every member's preamble.
+
+![Diagram: the lead sends a task to the developer, the reviewer checks the commit, and devops merges it](../images/how-a-team-works.en.svg)
 
 - **The brief.** Besides the goal, context, constraints and done checks, the lead's brief names the
   **Task** (the board ID; every message about it starts with it), **Verify by** (the reviewer, tester or

@@ -69,6 +69,8 @@ the provider, one you set for a provider that opencode knows included.
 
 ## What the member can and cannot do
 
+![A member on opencode reaches the internet through a proxy of rein, not this computer, your local network or your logins; its work comes back as a branch](../images/opencode-member.en.svg)
+
 **On Linux and WSL the member runs where your logins cannot be seen,** so it cannot push or publish with your
 logins. This needs `ip` (from iproute2) and `perl`, on an x86-64 or ARM 64 processor.
 
