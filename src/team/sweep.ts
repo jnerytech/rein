@@ -93,8 +93,10 @@ interface Decision {
 const confirmKey = (member: string, path: string, on: string): string => JSON.stringify([member, path, on]);
 
 /** Said of a worktree `--discard` keeps because nobody said yes to it. */
-const unconfirmedNote = (on: string): string =>
-  `it is ${on ? `on ${plain(on)}` : 'on no branch'}, outside rein's own folders or not on the member's branch, so --discard deletes it only after a yes in a terminal`;
+const unconfirmedNote = (on: string): string => {
+  const where = on ? `on ${plain(on)}` : 'on no branch';
+  return `it is ${where}, outside rein's own folders or not on the member's branch, so --discard deletes it only after a yes in a terminal`;
+};
 
 /** What `discard` of `d` still needs a yes for, else undefined. */
 function needsYes(d: Pick<Decision, 'member' | 'spec'>, run: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): string | undefined {
@@ -321,15 +323,18 @@ function submoduleHint({ member, leaving }: SweepEntry): string {
 /** One line per worktree, for the lead to read. */
 export function describeEntry(e: SweepEntry, base: string): string {
   const where = `${e.path} on ${e.branch}`;
+  const note = e.note ? `; ${e.note}` : '';
   switch (e.outcome) {
     case 'reset':
       return `${e.member}: reset to ${base} (merged); its worktree stays`;
     case 'unchanged':
       return `${e.member}: already at ${base}`;
     case 'removed':
-      return `${e.member}: removed its worktree and branch (merged)${e.note ? `; ${e.note}` : ''}`;
-    case 'discarded':
-      return `${e.member}: discarded its worktree and branch${e.work ? ` with ${e.work}` : ''} (${where})${e.note ? `; ${e.note}` : ''}`;
+      return `${e.member}: removed its worktree and branch (merged)${note}`;
+    case 'discarded': {
+      const work = e.work ? ` with ${e.work}` : '';
+      return `${e.member}: discarded its worktree and branch${work} (${where})${note}`;
+    }
     case 'busy':
       return e.stuck === undefined
         ? `${e.member}: merged, but busy; a later sweep resets it`

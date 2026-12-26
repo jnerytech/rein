@@ -22,9 +22,14 @@ export function gitBranch(cwd: string): string | undefined {
 }
 
 export function namePrompt(ctx: NameContext, branch?: string): string {
-  const members = ctx.members.map((m) => `${m.persona}${m.description ? ` (${m.description})` : ''}`).join('; ');
+  const described = (m: (typeof ctx.members)[number]): string => {
+    const does = m.description ? ` (${m.description})` : '';
+    return `${m.persona}${does}`;
+  };
+  const members = ctx.members.map(described).join('; ');
+  const onBranch = branch ? ` (git branch ${branch})` : '';
   return [
-    `Suggest 4 short names for a team of Claude Code sessions working in the project folder "${basename(ctx.cwd)}"${branch ? ` (git branch ${branch})` : ''}.`,
+    `Suggest 4 short names for a team of Claude Code sessions working in the project folder "${basename(ctx.cwd)}"${onBranch}.`,
     `Members: ${members}.`,
     'Rules: lowercase letters, digits and hyphens only, at most 20 characters, do not repeat the project name, evocative of what this team will do.',
     'Answer with the names only, one per line.',

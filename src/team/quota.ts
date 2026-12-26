@@ -287,7 +287,8 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   const recorded = cleanState(run.quotaState);
   const why = stillHeld(run, quota, ports.now().getTime());
   const asleep = notWokenNow(recorded).map(([name, entry]) => ` · ${t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(run.options.lang)).trim()}`);
-  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${why ? ` · ${why}` : ''}${asleep.join('')}`;
+  const held = why ? ` · ${why}` : '';
+  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${held}${asleep.join('')}`;
 }
 
 /** Each window's limit, share, level and steps. */

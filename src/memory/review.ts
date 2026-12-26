@@ -80,7 +80,8 @@ function checked(candidate: FactFile, checks: ReadonlyMap<string, Checked | unde
   const { found, lines } = result;
   if (!found) return `the text was NOT found in ${check.file} as committed`;
   const send = lines !== undefined && keyLine(lines) === undefined && !personalLine(lines, who);
-  return `the text was found in ${check.file} as committed${send ? `:\n${lines}` : ''}`;
+  const shown = send ? `:\n${lines}` : '';
+  return `the text was found in ${check.file} as committed${shown}`;
 }
 
 /** The whole question, as it is sent on standard input. `checks` is `checksOf` these candidates. */

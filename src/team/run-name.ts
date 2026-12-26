@@ -42,7 +42,8 @@ export function resolveRunName(
   if (runs.some((r) => r.run === name)) return name;
   const here = runs.filter((r) => sameProject(r.cwd, cwd));
   const refuse = (found: readonly TeamRun[], why: string): never => {
-    throw new RunNameError(`${why}\n${found.map((r) => `  ${command} --run ${r.run}  (${r.cwd})`).join('\n')}`);
+    const lines = found.map((r) => `  ${command} --run ${r.run}  (${r.cwd})`);
+    throw new RunNameError(`${why}\n${lines.join('\n')}`);
   };
   for (const kind of ['team', 'numbered'] as const) {
     const named = here.filter((r) => calledBy(r, name) === kind);

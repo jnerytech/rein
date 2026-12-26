@@ -232,7 +232,8 @@ export function describeAdd(
   const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
   const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
   const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports, catalogWorkspace(catalog), profile);
-  return [...(account ? [`# ${account}`] : []), `# record: ${added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
+  const what = added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`;
+  return [...(account ? [`# ${account}`] : []), `# record: ${what} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
 }
 
 /**

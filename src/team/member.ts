@@ -30,7 +30,8 @@ function teammateLines(run: TeamRun, catalog: PersonaCatalog, reader: RunMember)
     .filter((m) => m.name !== reader.name)
     .map((m) => {
       const description = describe(catalog, m.persona, run.options.lang);
-      const about = `${m.name} (${m.persona})${description ? `: ${description}` : ''}`;
+      const does = description ? `: ${description}` : '';
+      const about = `${m.name} (${m.persona})${does}`;
       return reader.program ? `- ${about}` : `- ${m.session} — ${about}${programMark(m)}`;
     });
 }
