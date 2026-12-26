@@ -36,7 +36,7 @@ import { runProject } from './project-command.js';
 import { savedProfile } from './project-answers.js';
 import { printErr, printOut, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
-import { activeMemberCount, activeRuns } from './team/active-runs.js';
+import { activeMemberCount, activeRuns, openMembersOn } from './team/active-runs.js';
 import { carryOutChoice, runNote, runTeam } from './team/index.js';
 import { runMemory, runMemoryReview } from './memory/command.js';
 import { reviewerFor } from './memory/reviewer.js';
@@ -368,7 +368,7 @@ async function main(): Promise<void> {
       return;
     }
     case 'opencode':
-      await runOpencode(parsed.argv, parsed.lang ?? (process.env.REIN_LANG || undefined), { cwd: process.cwd(), env: process.env, terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+      await runOpencode(parsed.argv, parsed.lang ?? process.env.REIN_LANG, { cwd: process.cwd(), env: process.env, terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY), openMembers: (provider) => openMembersOn(provider, process.cwd()) });
       return;
     case 'project': {
       const { texts } = menuLanguage(parsed.lang);
