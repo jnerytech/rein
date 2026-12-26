@@ -102,6 +102,24 @@ describe('stop', () => {
   });
 });
 
+describe("a session of the lead's name that runs something else", () => {
+  it('is not the lead: status, the menu and the agent tools say so, and the team can be resumed and pruned', () => {
+    const f = fixture({ hosted: false });
+    f.ports.host.start(f.lead, { cwd: f.cwd, argv: ['bash'], env: {} });
+    printStatus(f.run(), f.ports);
+    expect(said(f.ports)).toMatch(/lead .* not running/);
+    expect(said(f.ports)).not.toContain('rein team attach lead');
+    expect(resumeHint(f.run(), NOW, f.ports)).toContain('lead not running');
+    expect(teamView(f.run(), f.ports).sessions[0]!.state).toBe('not running');
+    expect(isResumable(f.run(), f.ports)).toBe(true);
+    f.ports.host.stop(f.member);
+    expect(isRunActive(f.run(), f.ports)).toBe(false);
+    expect(pruneEntry(f.run(), f.ports).state).not.toBe('running');
+    // It is somebody else's: rein leaves it running.
+    expect(f.ports.host.probe(f.lead)).toBe('running');
+  });
+});
+
 describe('a lead whose tmux session runs counts as up', () => {
   it('in status, with how to open it, and in list, the menu and the agent tools', () => {
     const f = fixture();

@@ -70,3 +70,6 @@ export function isLeadSession(run: string, commands: readonly string[]): boolean
   const command = new RegExp(String.raw`cli\.js["']? team lead-session ${escaped}( |$)`);
   return commands.some((started) => command.test(started));
 }
+
+/** Whether the session that has the lead's name runs the lead of this run (`isLeadSession`). */
+export const isLeadThere = (run: string, host: SessionHost): boolean => isLeadSession(run, host.startCommands?.(leadSessionId(run)) ?? []);

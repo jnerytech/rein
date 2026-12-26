@@ -2,8 +2,9 @@
  * Whether a member or a run is up: what Claude Code says of its session, else what its host says (ADR 0002). Read by
  * the commands, the plans of a start and a resume, and the agent tools.
  */
+import type { HostProbe } from '../shared/host-probe.js';
 import { deriveMemberState } from '../shared/member-state.js';
-import { leadSessionId } from './lead-place.js';
+import { isLeadThere, leadSessionId } from './lead-place.js';
 import { availableHost } from './member-row.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, type ReadRun, type RunMember, type TeamRun } from './registry.js';
@@ -36,17 +37,20 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts(), s
  */
 export const shownState = (state: string): string => (state === 'shell' ? 'idle' : state);
 
-/** Whether the run's lead has its tmux session and runs in it. */
-export function isLeadInTmux(run: TeamRun, ports: TeamPorts): boolean {
-  return ports.host.probe(leadSessionId(run.run)) === 'running';
+/**
+ * Whether the run's lead has its tmux session and runs in it. A session of its name that runs something else is not the
+ * lead: anyone can make one (ADR 0027, section 5). `probed` is what the host said of that session, when the caller asked.
+ */
+export function isLeadInTmux(run: TeamRun, ports: TeamPorts, probed?: HostProbe): boolean {
+  return (probed ?? ports.host.probe(leadSessionId(run.run))) === 'running' && isLeadThere(run.run, ports.host);
 }
 
 /**
  * Whether the run's lead is up: Claude Code says so of its session, or its session in tmux runs, which holds whatever
  * account folder the caller has (ADR 0027, section 4).
  */
-export function isLeadUp(run: TeamRun, ports: TeamPorts, states?: LiveStates): boolean {
-  return liveOf(ports, run.lead.session, states) !== undefined || isLeadInTmux(run, ports);
+export function isLeadUp(run: TeamRun, ports: TeamPorts, states?: LiveStates, probed?: HostProbe): boolean {
+  return liveOf(ports, run.lead.session, states) !== undefined || isLeadInTmux(run, ports, probed);
 }
 
 /** A run from an older rein (ADR 0008): listed and pruned, and no other command takes it. */

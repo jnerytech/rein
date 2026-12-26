@@ -16,7 +16,7 @@ import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
 import { bothTicks, leadSpec, type LeadStart } from './lead-session.js';
 import { readLeadEnd, removeLeadEnd } from './lead-end.js';
-import { isLeadSession, leadSessionId } from './lead-place.js';
+import { isLeadThere, leadSessionId } from './lead-place.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
@@ -443,7 +443,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
           if (ports.host.start(step.hostId, step.spec) === 'exists') {
             if (claimed !== undefined) throw existsError(ports.host, step.hostId, `team ${step.run} was not started`);
             // A member can make a session of this name: attached to only when it runs the lead of this run.
-            if (!isLeadSession(step.run, ports.host.startCommands?.(step.hostId) ?? [])) throw new UsageError(textsFor(step.lang).leadTmux.notOurs(step.hostId));
+            if (!isLeadThere(step.run, ports.host)) throw new UsageError(textsFor(step.lang).leadTmux.notOurs(step.hostId));
           }
         } catch (err) {
           undo();

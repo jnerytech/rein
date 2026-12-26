@@ -18,7 +18,7 @@ import type { SessionHost } from './host.js';
 import { leadSessionId } from './lead-place.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
-import { isOlder } from './run-state.js';
+import { isLeadUp, isOlder } from './run-state.js';
 import { boardPath, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { inOwnFolder, leftFolders, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
@@ -99,8 +99,7 @@ function deadSessions(run: TeamRun, probe: Probe, lead: HostProbe): string[] {
 function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), lead: HostProbe = probeLead(run, ports), live?: ReadonlyMap<string, string>): PruneState {
   // Its record names no session rein could ask about (ADR 0008).
   if (isOlder(run)) return 'older';
-  const leadOpen = lead === 'running' || (live ? live.has(run.lead.session) : ports.claude.liveState(run.lead.session) !== undefined);
-  const up = leadOpen || run.members.some((m) => probe(m) === 'running');
+  const up = isLeadUp(run, ports, live, lead) || run.members.some((m) => probe(m) === 'running');
   if (up) return 'running';
   return run.stoppedAt ? 'stopped' : 'resumable';
 }
