@@ -246,7 +246,7 @@ describe("where a provider sends, from the server's lists", () => {
     const folder = join(s.env.XDG_CONFIG_HOME, 'rein', 'opencode');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'opencode.json'), JSON.stringify({ providers: { nvidia: { settings: { baseURL: address } } } }));
-    await expect(requireConsent(api([[nvidia]]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('rein cannot tell');
+    await expect(requireConsent(api([[nvidia]]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('write the address itself');
   });
 
   it('says to log in when the provider is not listed', async () => {

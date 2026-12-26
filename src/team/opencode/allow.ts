@@ -5,9 +5,8 @@
 import { RefusedError } from '../../errors.js';
 import { plain } from '../../fs-util.js';
 import type { Ask } from '../../project-connection.js';
-import { askConsent, providerHosts } from './consent.js';
+import { askConsent, providerHosts, settingsAddresses } from './consent.js';
 import { serverHere, type SettingsOptions } from './login.js';
-import { configuredAddresses } from './settings.js';
 import { textsFor } from './texts.js';
 
 export interface AllowOptions extends SettingsOptions {
@@ -23,10 +22,12 @@ export interface AllowOptions extends SettingsOptions {
 export async function allowProvider({ ask, command, say = (line) => console.error(line), startMs, ...options }: AllowOptions): Promise<void> {
   const { cwd, provider, env, lang } = options;
   const here = serverHere(options);
+  // Before a server starts: what the settings say is read from their files.
+  const configured = settingsAddresses(env, provider, textsFor(lang));
   const server = await here.start(startMs);
   let hosts: string[] | undefined;
   try {
-    hosts = await providerHosts(server.api, here.from, provider, configuredAddresses(env, provider));
+    hosts = await providerHosts(server.api, here.from, provider, configured);
   } finally {
     const left = await server.stop();
     if (left) say(`rein: ${left}`);

@@ -20,6 +20,7 @@ const en = {
   pushOpen: (remote: string) =>
     `a push to the remote "${remote}" would not be blocked, because of its push address (pushurl) or a pushInsteadOf in your git settings. Remove it to have a member on opencode here.`,
   noAddress: (provider: string) => `opencode gives no address for the provider "${provider}": it is not logged in here (rein opencode login ${provider}), or rein cannot tell where it sends.`,
+  settingsAddress: (provider: string) => `rein cannot tell where "${provider}" sends: a baseURL for it in rein's opencode settings folder is not a whole http or https address. A placeholder such as {env:NAME} is not read there: write the address itself.`,
   notAllowed: (provider: string, host: string) => `Nobody has allowed ${provider} (${host}) in this project. Add a member on it from a terminal outside any session, and answer the question.`,
   consent: (provider: string, host: string, link: string | undefined) =>
     `The members on opencode will send to ${provider} (${host}): the code they read, this project's context, its private notes included, and the team's messages. ` +
@@ -27,7 +28,7 @@ const en = {
     `${link ? `Read them first: ${link}.` : 'Read its terms first.'} Allow it in this project?`,
   consentNeedsTerminal: (provider: string, host: string, command: string) =>
     `${provider} (${host}) is not allowed in this project, and only a person can allow it: run \`${command}\` in a terminal outside any session.`,
-  declined: (provider: string) => `${provider} was not allowed. Nothing was changed.`,
+  declined: (provider: string) => `${provider} was not allowed. No member was added.`,
   consentOpens: (address: string) => `${address} is on this machine or on your network: a yes also lets the members on it reach that address.`,
   openNeedsTerminal: 'Only a person can open an address to the members, from a terminal outside any session.',
   badAddress: (address: string) => `"${address}" is not one host and one port, written host:port.`,
@@ -102,6 +103,7 @@ const ptBR: OpencodeTexts = {
   pushOpen: (remote) =>
     `um push para o remoto "${remote}" não seria bloqueado, por causa do endereço de push dele (pushurl) ou de um pushInsteadOf nas suas configurações do git. Remova para ter um membro no opencode aqui.`,
   noAddress: (provider) => `o opencode não informa o endereço do provedor "${provider}": não há login dele aqui (rein opencode login ${provider}), ou o rein não consegue saber para onde ele envia.`,
+  settingsAddress: (provider) => `o rein não consegue saber para onde "${provider}" envia: um baseURL dele na pasta de configurações do opencode do rein não é um endereço http ou https completo. Um marcador como {env:NOME} não é lido ali: escreva o próprio endereço.`,
   notAllowed: (provider, host) => `Ninguém autorizou ${provider} (${host}) neste projeto. Adicione um membro nele por um terminal fora de qualquer sessão e responda à pergunta.`,
   consent: (provider, host, link) =>
     `Os membros no opencode vão enviar para ${provider} (${host}): o código que lerem, o contexto deste projeto, notas privadas incluídas, e as mensagens da equipe. ` +
@@ -109,7 +111,7 @@ const ptBR: OpencodeTexts = {
     `${link ? `Leia os termos antes: ${link}.` : 'Leia os termos dele antes.'} Autorizar neste projeto?`,
   consentNeedsTerminal: (provider, host, command) =>
     `${provider} (${host}) não está autorizado neste projeto, e só uma pessoa pode autorizar: rode \`${command}\` num terminal fora de qualquer sessão.`,
-  declined: (provider) => `${provider} não foi autorizado. Nada mudou.`,
+  declined: (provider) => `${provider} não foi autorizado. Nenhum membro foi adicionado.`,
   consentOpens: (address) => `${address} é desta máquina ou da sua rede: um sim também deixa os membros que o usam alcançarem esse endereço.`,
   openNeedsTerminal: 'Só uma pessoa pode abrir um endereço aos membros, por um terminal fora de qualquer sessão.',
   badAddress: (address) => `"${address}" não é um host e uma porta, escritos como host:porta.`,

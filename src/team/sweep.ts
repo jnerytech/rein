@@ -141,6 +141,8 @@ function busy(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, st
 
 /** Said of a worktree whose folder is gone and that stays in the run. */
 const GONE = 'its worktree is gone; rein team resume or add creates it again';
+/** A member on another program is not brought back (ADR 0021), so nothing makes its folder again. */
+const goneNote = (member: RunMember): string => (member.program === undefined ? GONE : `its worktree is gone; a member on another program is not brought back: rein team remove ${member.name} drops it`);
 
 /** Said of a worktree the sweep keeps because it cannot tell that its folder was deleted. */
 function awayNote(why: Unavailable): string {
@@ -195,7 +197,7 @@ function decideMerged(read: Decision, found: WorktreeState, run: TeamRun, ports:
   if (found.kind !== 'merged') return { ...read, action: 'keep' };
   if (read.leaving) return goes(read, 'remove', run, ports, live);
   // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
-  if (found.folderMissing) return { ...read, note: GONE };
+  if (found.folderMissing) return { ...read, note: goneNote(read.member) };
   if (!isIdle(ports, run, read.member, live)) return { ...read, ...busy(ports, read.member, live) };
   return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
 }
@@ -221,7 +223,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
     // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
     return leaving
       ? { ...base, action: 'remove' }
-      : { ...base, note: GONE };
+      : { ...base, note: goneNote(member) };
   }
   const read = readWorktree(git, spec, base);
   if (opts.discard) return dropped(read, run, ports, git, live, opts);

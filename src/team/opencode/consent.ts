@@ -251,8 +251,7 @@ function hostOf(address: unknown): string | undefined {
  * helper agents may use another one. With them, the addresses the settings files give it (`configured`), which the lists
  * do not show for a provider opencode already knows. Undefined when one of them cannot be told.
  */
-export async function providerHosts(api: Pick<Api, 'call'>, cwd: string, provider: string, configured: readonly unknown[] | undefined): Promise<string[] | undefined> {
-  if (configured === undefined) return undefined;
+export async function providerHosts(api: Pick<Api, 'call'>, cwd: string, provider: string, configured: readonly unknown[]): Promise<string[] | undefined> {
   const [own] = await listed<Sends & { id?: unknown }>(api, '/api/provider', cwd, (one) => one.id === provider);
   const first = hostOf(own?.settings?.baseURL);
   if (first === undefined) return undefined;
@@ -269,12 +268,19 @@ export async function providerHosts(api: Pick<Api, 'call'>, cwd: string, provide
   return [...hosts];
 }
 
+/** `configuredAddresses`, refused when one of them says no host: that is the settings' fault, not the login's. */
+export function settingsAddresses(env: NodeJS.ProcessEnv, provider: string, t: OpencodeTexts): unknown[] {
+  const found = configuredAddresses(env, provider);
+  if (found === undefined || found.some((address) => hostOf(address) === undefined)) throw new RefusedError(t.settingsAddress(plain(provider)));
+  return found;
+}
+
 /**
  * Throws unless every address the provider has now is one the user allowed: asked before anything is sent to it. The
  * addresses are the ones the server has for `cwd`; what was allowed is the project's, which `cwd` need not name.
  */
 export async function requireConsent(api: Pick<Api, 'call'>, cwd: string, provider: string, env: NodeJS.ProcessEnv, t: OpencodeTexts, project = cwd): Promise<void> {
-  const hosts = await providerHosts(api, cwd, provider, configuredAddresses(env, provider));
+  const hosts = await providerHosts(api, cwd, provider, settingsAddresses(env, provider, t));
   if (hosts === undefined) throw new RefusedError(t.noAddress(plain(provider)));
   const other = hosts.filter((host) => !isAccepted(project, provider, host, env));
   if (other.length > 0) throw new RefusedError(t.notAllowed(plain(provider), plain(other.join(', '))));
