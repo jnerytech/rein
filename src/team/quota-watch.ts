@@ -280,7 +280,8 @@ function stretchOf(
   env: NodeJS.ProcessEnv,
 ): { since: number; idleAtStart?: string[] } {
   if (level.level !== 'checkpoint') return { since: held?.level === level.level ? (held.since ?? now) : now };
-  const members = activeMembers(current);
+  // These limits measure the Claude account: a member on another program goes on (ADR 0021) and saves nothing for them.
+  const members = activeMembers(current).filter((m) => m.program === undefined);
   const entering = !held || levelRank(held.level) < levelRank('checkpoint');
   const since = !entering && held ? (held.since ?? now) : now;
   const idleAtStart = entering ? members.filter((m) => live(m) === 'idle').map((m) => m.name) : held?.idleAtStart;
