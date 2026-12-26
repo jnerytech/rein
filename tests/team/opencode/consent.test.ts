@@ -163,14 +163,14 @@ describe("where a provider sends, from the server's lists", () => {
 
   it('is the host of the address, waited for while the project loads', async () => {
     const server = api([[], [nvidia]], [[], [model({ settings: nvidia.settings })]]);
-    expect(await providerHosts(server, '/work/shop', 'nvidia')).toEqual(['integrate.api.nvidia.com']);
+    expect(await providerHosts(server, '/work/shop', 'nvidia', [])).toEqual(['integrate.api.nvidia.com']);
     expect(server.asked[0]).toBe('/api/provider?location%5Bdirectory%5D=%2Fwork%2Fshop');
     expect(server.asked).toHaveLength(4);
   });
 
   it('counts the address of every model of the provider and of their variants', async () => {
     const models = [model(at('https://model.invalid:81/v1')), model({ variants: [{}, at('https://variant.invalid/v1')] }), { providerID: 'another', ...at('http://unused.invalid/v1') }];
-    expect(await providerHosts(api([[nvidia]], [models]), '/work/shop', 'nvidia')).toEqual(['integrate.api.nvidia.com', 'model.invalid:81', 'variant.invalid']);
+    expect(await providerHosts(api([[nvidia]], [models]), '/work/shop', 'nvidia', [])).toEqual(['integrate.api.nvidia.com', 'model.invalid:81', 'variant.invalid']);
   });
 
   it.each([
@@ -180,7 +180,7 @@ describe("where a provider sends, from the server's lists", () => {
     ["a variant's address is not one", [nvidia], [model({ variants: [at('')] })]],
     ['no model is listed', [nvidia], []],
   ])('is unknown when %s', async (_name, providers, models) => {
-    expect(await providerHosts(api([providers], [models]), '/work/shop', 'nvidia')).toBeUndefined();
+    expect(await providerHosts(api([providers], [models]), '/work/shop', 'nvidia', [])).toBeUndefined();
   });
 
   it('is waited for until it is ready, such as a login the server has yet to read', async () => {
@@ -207,7 +207,7 @@ describe("where a provider sends, from the server's lists", () => {
     const server = api([[nvidia]], [[model(), listedModel]]);
     askConsent(s.question);
     await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow(`Nobody has allowed nvidia (${host}) in this project.`);
-    askConsent({ ...s.question, hosts: (await providerHosts(server, s.cwd, 'nvidia'))! });
+    askConsent({ ...s.question, hosts: (await providerHosts(server, s.cwd, 'nvidia', []))! });
     expect(s.asked.at(-1)).toContain(`nvidia (integrate.api.nvidia.com, ${host})`);
     await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).resolves.toBeUndefined();
   });
@@ -217,6 +217,36 @@ describe("where a provider sends, from the server's lists", () => {
     askConsent(s.question);
     const server = api([[{ id: 'nvidia', settings: { baseURL: 'http://integrate.api.nvidia.com/v1' } }]]);
     await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('Nobody has allowed nvidia (http://integrate.api.nvidia.com) in this project.');
+  });
+
+  // opencode's server reports the address of its own list for a provider it knows, and sends to the one in the settings.
+  it('counts the addresses the settings files give the provider, its models and their variants', async () => {
+    const s = setup();
+    s.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
+    const folder = join(s.env.XDG_CONFIG_HOME, 'rein', 'opencode');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'opencode.jsonc'),
+      `{
+        // a router of the user's
+        "providers": {
+          "nvidia": { "settings": { "baseURL": "http://127.0.0.1:9/v1" }, "models": { "m1": { "variants": { "low": { "settings": { "baseURL": "https://low.invalid/v1" } } } } } },
+          "another": { "settings": { "baseURL": "https://unused.invalid/v1" } },
+        },
+      }`,
+    );
+    const server = api([[nvidia]]);
+    askConsent(s.question);
+    await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('Nobody has allowed nvidia (http://127.0.0.1:9, low.invalid) in this project.');
+  });
+
+  it.each([['{env:ROUTER}'], ['https://{env:ROUTER}/v1'], [7]])('cannot tell where a settings file that says %s sends', async (address) => {
+    const s = setup();
+    s.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
+    const folder = join(s.env.XDG_CONFIG_HOME, 'rein', 'opencode');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'opencode.json'), JSON.stringify({ providers: { nvidia: { settings: { baseURL: address } } } }));
+    await expect(requireConsent(api([[nvidia]]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('rein cannot tell');
   });
 
   it('says to log in when the provider is not listed', async () => {

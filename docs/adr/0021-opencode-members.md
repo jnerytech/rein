@@ -460,7 +460,8 @@ What the user can be told is: isolated, it cannot push or publish **with the use
     downloaded project's plugin could run while the user types the key, or a file of it could choose the address the consent shows. The server ends when the login ends or is cancelled.
   - One for each project, not one for all: a member of one project could otherwise read another's conversations and send them to a company that project never accepted. The cost is one login per project.
   - Not the user's own database: opencode's background service resumes unfinished turns it finds there, without the member's guards. The researcher found an open report of exactly that.
-- The host in the question comes from the server's provider list (`/api/provider`, the address only).
+- The hosts in the question come from the server's lists (`/api/provider` and `/api/model`, the address only) and from every `baseURL` that a file of rein's settings folder gives the provider. For a provider opencode
+  already knows, the lists go on reporting the address of its own catalog while opencode sends to the one in the file (tester-01, opencode 2.6.7). A placeholder that opencode fills in, such as `{env:NAME}`, is refused there.
 - rein's own profiles (ADR 0018) for a company gateway come in a later step. NVIDIA needs none.
 - Always off: updates, sharing, free models and the fetching of the model list.
 

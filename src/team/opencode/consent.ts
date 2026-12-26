@@ -19,6 +19,7 @@ import type { Ask } from '../../project-connection.js';
 import { canonicalHost, isNeverOpened, isPrivate } from './address.js';
 import type { Api } from './api.js';
 import type { Opened } from './network.js';
+import { configuredAddresses } from './settings.js';
 import { textsFor, type OpencodeTexts } from './texts.js';
 
 /** The terms a person is sent to read before saying yes. */
@@ -238,7 +239,8 @@ interface Sends {
 
 /** Where `address` sends, as the consent names and keeps it: the host alone over https, with the scheme otherwise, so a change to plain http is asked. */
 function hostOf(address: unknown): string | undefined {
-  if (typeof address !== 'string' || !URL.canParse(address)) return undefined;
+  // One with a placeholder opencode fills in says nothing yet.
+  if (typeof address !== 'string' || address.includes('{') || !URL.canParse(address)) return undefined;
   const { protocol, host } = new URL(address);
   return host === '' ? undefined : protocol === 'https:' ? host : `${protocol}//${host}`;
 }
@@ -246,19 +248,21 @@ function hostOf(address: unknown): string | undefined {
 /**
  * Every host the provider's code can go to, from the server's own lists: the provider's address, and the one of each of
  * its models and their variants, which opencode lets differ. Every model counts, since a subagent or opencode's own
- * helper agents may use another one. Undefined when one of them cannot be told.
+ * helper agents may use another one. With them, the addresses the settings files give it (`configured`), which the lists
+ * do not show for a provider opencode already knows. Undefined when one of them cannot be told.
  */
-export async function providerHosts(api: Pick<Api, 'call'>, cwd: string, provider: string): Promise<string[] | undefined> {
+export async function providerHosts(api: Pick<Api, 'call'>, cwd: string, provider: string, configured: readonly unknown[] | undefined): Promise<string[] | undefined> {
+  if (configured === undefined) return undefined;
   const [own] = await listed<Sends & { id?: unknown }>(api, '/api/provider', cwd, (one) => one.id === provider);
   const first = hostOf(own?.settings?.baseURL);
   if (first === undefined) return undefined;
   const models = await listed<Sends & { providerID?: unknown; variants?: Sends[] }>(api, '/api/model', cwd, (one) => one.providerID === provider);
   if (models.length === 0) return undefined;
   const hosts = new Set([first]);
-  for (const sends of models.flatMap((model) => [model, ...(model.variants ?? [])])) {
-    // Without an address of its own it takes the one above it.
-    if (sends.settings?.baseURL === undefined) continue;
-    const host = hostOf(sends.settings.baseURL);
+  // Without an address of its own a model takes the one above it.
+  const below = models.flatMap((model) => [model, ...(model.variants ?? [])]).flatMap((sends) => (sends.settings?.baseURL === undefined ? [] : [sends.settings.baseURL]));
+  for (const address of [...below, ...configured]) {
+    const host = hostOf(address);
     if (host === undefined) return undefined;
     hosts.add(host);
   }
@@ -270,7 +274,7 @@ export async function providerHosts(api: Pick<Api, 'call'>, cwd: string, provide
  * addresses are the ones the server has for `cwd`; what was allowed is the project's, which `cwd` need not name.
  */
 export async function requireConsent(api: Pick<Api, 'call'>, cwd: string, provider: string, env: NodeJS.ProcessEnv, t: OpencodeTexts, project = cwd): Promise<void> {
-  const hosts = await providerHosts(api, cwd, provider);
+  const hosts = await providerHosts(api, cwd, provider, configuredAddresses(env, provider));
   if (hosts === undefined) throw new RefusedError(t.noAddress(plain(provider)));
   const other = hosts.filter((host) => !isAccepted(project, provider, host, env));
   if (other.length > 0) throw new RefusedError(t.notAllowed(plain(provider), plain(other.join(', '))));

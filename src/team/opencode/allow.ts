@@ -7,6 +7,7 @@ import { plain } from '../../fs-util.js';
 import type { Ask } from '../../project-connection.js';
 import { askConsent, providerHosts } from './consent.js';
 import { serverHere, type SettingsOptions } from './login.js';
+import { configuredAddresses } from './settings.js';
 import { textsFor } from './texts.js';
 
 export interface AllowOptions extends SettingsOptions {
@@ -25,7 +26,7 @@ export async function allowProvider({ ask, command, say = (line) => console.erro
   const server = await here.start(startMs);
   let hosts: string[] | undefined;
   try {
-    hosts = await providerHosts(server.api, here.from, provider);
+    hosts = await providerHosts(server.api, here.from, provider, configuredAddresses(env, provider));
   } finally {
     const left = await server.stop();
     if (left) say(`rein: ${left}`);

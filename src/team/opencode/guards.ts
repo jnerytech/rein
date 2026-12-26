@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { RefusedError } from '../../errors.js';
 import { hasSecret, PROXY_ENV } from '../../connection.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
-import { home, reinConfigDir, runGit } from '../../locations.js';
+import { home, runGit } from '../../locations.js';
 import type { GuardedSettings, MemberGuards, PermissionRule } from '../program.js';
 import type { RunMember, TeamRun } from '../registry.js';
 import type { Api } from './api.js';
@@ -30,6 +30,7 @@ import { tellFor } from '../tell.js';
 import { bring, incoming, ownSpecOf, removeLocks, sync as syncRepository } from './repository.js';
 import { realGit } from '../../git-port.js';
 import { withoutLogin } from './project-logins.js';
+import { parseJsonc, SERVER_FILES, settingsDir } from './settings.js';
 import { textsFor, type OpencodeTexts } from './texts.js';
 
 export const BLOCKED_PUSH = 'rein-blocked://ask-a-claude-member-to-push/';
@@ -67,6 +68,8 @@ const ALLOWED = [
   'REIN_LANG',
 ];
 
+export { parseJsonc, settingsDir };
+
 export interface GuardOptions {
   /** The folder the member works in. */
   cwd: string;
@@ -98,12 +101,6 @@ export interface MemberGuardOptions extends GuardOptions {
   ports?: TeamPorts;
 }
 
-/** rein's settings folder for opencode members, in place of the user's: the user writes their own providers there. */
-export function settingsDir(env: NodeJS.ProcessEnv): string {
-  return join(reinConfigDir(env), 'opencode');
-}
-
-const SERVER_FILES = ['opencode.json', 'opencode.jsonc'];
 const SERVER_KEYS = ['$schema', 'providers'];
 /** The settings of opencode's screen, which it writes there itself: taken without the plugins it would run. */
 const SCREEN_FILE = 'cli.json';
@@ -121,12 +118,6 @@ function otherPackage(value: unknown): string | undefined {
     if (found !== undefined) return found;
   }
   return undefined;
-}
-
-/** JSON with the comments and trailing commas opencode takes. */
-export function parseJsonc(text: string): unknown {
-  const bare = text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string: string | undefined) => string ?? ' ');
-  return JSON.parse(bare.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string: string | undefined) => string ?? ''));
 }
 
 /**

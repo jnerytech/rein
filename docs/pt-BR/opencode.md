@@ -54,7 +54,8 @@ seu texto.
 
 O seu `CLAUDE.md`, o seu contexto de todos os projetos e as suas configurações do opencode não são carregados.
 Um provedor que o opencode não conhece, como um modelo local, vai no `opencode.json` em
-`~/.config/rein/opencode/`, no formato do opencode. Essa pasta aceita só provedores.
+`~/.config/rein/opencode/`, no formato do opencode. Essa pasta aceita só provedores. A pergunta também mostra
+todo `baseURL` escrito ali para o provedor, inclusive um que você ponha num provedor que o opencode conhece.
 
 ## O que o membro pode e não pode fazer
 

@@ -53,7 +53,8 @@ or trains models on them: read them before you say yes. rein does not say what a
 
 Your `CLAUDE.md`, your context for every project and your opencode settings are not loaded. A provider that
 opencode does not know, such as a local model, goes in `opencode.json` in `~/.config/rein/opencode/`, in
-opencode's format. That folder takes providers only.
+opencode's format. That folder takes providers only. The question also names every `baseURL` written there for
+the provider, one you set for a provider that opencode knows included.
 
 ## What the member can and cannot do
 
