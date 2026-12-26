@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeProblem, repoFileProblem, type FileProblem } from './context.js';
+import { describeProblem, repoFileProblem, type FileProblem } from './rein-path.js';
 import { textsFor } from './menu-texts.js';
 import { DEFAULT_LANG } from './options.js';
 import { REIN_DIR } from './storage.js';

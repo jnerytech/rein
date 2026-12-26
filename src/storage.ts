@@ -8,7 +8,7 @@
 import { linkSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { RefusedError } from './errors.js';
-import { reinPathProblem } from './context.js';
+import { reinPathProblem } from './rein-path.js';
 import { isUnder } from './file-place.js';
 import { git, runGit } from './locations.js';
 import { readRegular, removeFile, tempPathOf, writeFileAtomic, writeJsonAtomic, writeNewFile } from './fs-util.js';

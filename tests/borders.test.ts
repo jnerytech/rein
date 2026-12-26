@@ -51,7 +51,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'project-storage',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'terminal'],
+  base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'terminal'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
@@ -111,11 +111,7 @@ const KNOWN_WRONG_WAY: string[] = [
 const KNOWN_IN_A_CIRCLE: Record<string, string[]> = {
   'context-command.ts': ['prompt-copy.ts'],
   'context-review.ts': ['context-command.ts'],
-  'context.ts': ['personas.ts'],
-  'personas.ts': ['context.ts', 'templates.ts'],
   'prompt-copy.ts': ['context-review.ts'],
-  'storage.ts': ['context.ts'],
-  'templates.ts': ['context.ts', 'storage.ts'],
 };
 
 interface Import {

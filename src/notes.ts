@@ -4,7 +4,7 @@
  */
 import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { reinPathProblem } from './context.js';
+import { reinPathProblem } from './rein-path.js';
 import { removeFile, safeRead, writeFileAtomic } from './fs-util.js';
 import { repositoryRoot } from './locations.js';
 import { FACT_TYPES, MAX_PATH, MAX_PATHS, repositoryPath, toCheck, type Fact } from './memory/checks.js';

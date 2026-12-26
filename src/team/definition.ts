@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { UsageError } from '../errors.js';
 import { parseWindow } from '../command.js';
-import { describeProblem, repoFileProblem } from '../context.js';
+import { describeProblem, repoFileProblem } from '../rein-path.js';
 import { projectReinDir, reinConfigDir } from '../locations.js';
 import { ignoreReinDir, projectStorage } from '../project.js';
 import { inWorkTree } from '../storage.js';

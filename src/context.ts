@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { RepoFileTexts } from './menu-texts.js';
-import { isUnder, tildePath } from './file-place.js';
+import { tildePath } from './file-place.js';
 import { git, home, projectReinDir, realRoot, reinConfigDir } from './locations.js';
 import { readBlock } from './blocks.js';
 import { DEFAULT_LANG } from './options.js';
+import { configPathProblem, reinPathProblem, describeProblem, type FileProblem } from './rein-path.js';
 import { complementNames, hasHeader } from './personas.js';
 import { contextText, MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 
@@ -30,75 +31,11 @@ export interface LoadedContext {
 /** A session whose context is longer gets a warning; nothing is cut (ADR 0003, section 5). */
 export const MAX_CONTEXT_LINES = 80;
 
-/** Why a file in the repository's `.rein/` is not used, for the user to read. */
-export interface FileProblem {
-  reason: 'link' | 'leaves' | 'not-file' | 'too-big' | 'nul';
-  /** The file, or, for a link, the link that is in the way. */
-  path: string;
-  /** Where a path that `leaves` the project ends up. */
-  real?: string;
-}
-
 /** The problem of a context file that `readContextFile` refuses; `problem` is what a caller words in the user's language. */
 export class ContextFileError extends Error {
   constructor(readonly problem: FileProblem) {
     super(describeProblem(problem));
   }
-}
-
-/** `problem` in English, or in the language of `texts`. */
-export function describeProblem(problem: FileProblem, texts?: RepoFileTexts): string {
-  const { reason, path, real = '' } = problem;
-  if (texts) return { link: texts.link(path), leaves: texts.leaves(path, real), 'not-file': texts.notFile, 'too-big': texts.tooBig, nul: texts.nul }[reason];
-  return {
-    link: `${path} is a symbolic link, and rein does not read files through one`,
-    leaves: `${path} leads outside the repository (to ${real}), and rein does not read there`,
-    'not-file': 'not a file',
-    'too-big': 'over 64 KB',
-    nul: 'has a NUL byte',
-  }[reason];
-}
-
-/**
- * What stops rein from using the file or folder that `parts` name below `<root>/.rein`: a symbolic
- * link on the way (git commits links, so a repository could point them anywhere) or a real path
- * outside `root` (ADR 0007, section 4). Undefined when there is none, or when the path does not
- * exist yet: nothing below it can exist either.
- */
-export function reinPathProblem(root: string, ...parts: string[]): FileProblem | undefined {
-  const top = realRoot(root);
-  let path = root;
-  for (const part of ['.rein', ...parts]) {
-    path = join(path, part);
-    let link: boolean;
-    try {
-      link = lstatSync(path).isSymbolicLink();
-    } catch (err) {
-      const { code } = err as NodeJS.ErrnoException;
-      if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
-      throw err;
-    }
-    if (link) return { reason: 'link', path };
-    const real = realpathSync(path);
-    if (!isUnder(top, real)) return { reason: 'leaves', path, real };
-  }
-  return undefined;
-}
-
-/** `reinPathProblem` for a file in a layer's folder, `<root>/.rein/<kind>`, whose `root` is the layer's own. */
-export function layerPathProblem(layerDir: string, ...parts: string[]): FileProblem | undefined {
-  return reinPathProblem(dirname(dirname(layerDir)), basename(layerDir), ...parts);
-}
-
-/**
- * Why rein does not read the file `parts` name in the repository's layer folder `layerDir`
- * (`<root>/.rein/<kind>`): a link on its path, or anything but a regular file. What is not there is fine.
- */
-export function repoFileProblem(layerDir: string, ...parts: string[]): FileProblem | undefined {
-  const path = join(layerDir, ...parts);
-  const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (!stat) return undefined;
-  return layerPathProblem(layerDir, ...parts) ?? (stat.isFile() ? undefined : { reason: 'not-file', path });
 }
 
 /**
@@ -121,22 +58,6 @@ export function contextBase(path: string): string | undefined {
     base = dirname(base);
   }
   return base;
-}
-
-/**
- * Why rein does not read what `parts` name below `base`, a layer's root of the user's (`~/.config/rein` or a project's
- * private folder): a symbolic link on the way, whoever made it, since any session of the user can write there. What is
- * not there is fine, and a link above `base` is the user's own choice (a dotfiles manager).
- */
-export function configPathProblem(base: string, ...parts: string[]): FileProblem | undefined {
-  let path = base;
-  for (const part of parts) {
-    path = join(path, part);
-    const stat = lstatSync(path, { throwIfNoEntry: false });
-    if (!stat) return undefined;
-    if (stat.isSymbolicLink()) return { reason: 'link', path };
-  }
-  return undefined;
 }
 
 /** The name in a project's key and record: its folder's, or, for a bare repository in a dot folder (`shop/.bare`), the one above. */
