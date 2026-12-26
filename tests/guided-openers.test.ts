@@ -148,7 +148,7 @@ describe('the openers of a guided session', () => {
     const { parsePersonaCopy } = await import('../src/persona-copy.js');
     const { textsFor } = await import('../src/menu-texts.js');
     const catalog = await builtins();
-    await runPersonaCopy(parsePersonaCopy(['developer', '--lang', 'pt-BR'], new Set(catalog.keys()), textsFor('en')), catalog, 'en');
+    await runPersonaCopy(parsePersonaCopy(['developer'], new Set(catalog.keys()), textsFor('en')), catalog, 'pt-BR');
     const { writes, ...rest } = opened(w.root);
     expect(rest).toEqual({ ...SESSION, userFlags: [true], refreshes: 1, projectOpened: 0 });
     // Only the copy, in rein's config folder: the English file is rein's own.

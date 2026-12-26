@@ -245,8 +245,9 @@ permission modes and flags are the same in every language. The menu takes the fi
 
 1. `--pt` or `--lang <tag>`: with no persona and no other argument, it opens the menu (`rein --pt`,
    `rein -i --pt`, `rein team --pt`). The flag also works before a subcommand: `rein --pt team`,
-   `rein --pt project store`, `rein --lang es team list`. Before `context new` it names the language of the
-   [copy to read](project-context.md#a-copy-to-read) (`rein --pt context new`); the other `context` commands have no language;
+   `rein --pt project store`, `rein --lang es team list`. It works after the words of a `team`, `memory`, `context`,
+   `persona`, `profile`, `project` or `opencode` command too: `rein memory status --pt`. With `context new` it names the
+   language of the [copy to read](project-context.md#a-copy-to-read) (`rein context new --pt`);
 2. `REIN_LANG`;
 3. `en`.
 

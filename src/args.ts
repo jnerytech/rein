@@ -15,7 +15,7 @@ export type ParsedArgs =
   /** `lang` is what `--lang`/`--pt` asked for before `team`; the arguments after it may ask again. */
   | { action: 'team'; argv: string[]; lang?: string }
   | { action: 'note'; argv: string[] }
-  | { action: 'memory'; argv: string[] }
+  | { action: 'memory'; argv: string[]; lang?: string }
   | { action: 'context'; argv: string[]; lang?: string; profile?: ProfileFlags }
   | { action: 'persona'; argv: string[]; lang?: string; profile?: ProfileFlags }
   /** `rein profile ...`: the commands that keep the profiles of `.env` files (ADR 0018). `lang` is taken out of `argv`. */
@@ -203,12 +203,16 @@ function parseTeam(after: string[], lang: string | undefined): ParsedArgs {
   return { action: 'team', ...taken, argv: [word, ...taken.argv] };
 }
 
+/** A command that takes the language flags after its words too, so they are taken out of what it reads. */
+function parseWords(action: 'memory' | 'context' | 'persona' | 'profile' | 'project' | 'opencode', after: string[], lang: string | undefined): ParsedArgs {
+  return { action, ...takeLanguage(after, lang) };
+}
+
 /** A subcommand of rein, with the arguments after it; undefined when there is none. */
 function parseSubcommand(argv: string[]): ParsedArgs | undefined {
   // Only a leading "team" is the subcommand (after any language flags), so `rein --architect team` still sends "team" to claude.
   const { lang, rest } = leadingLanguage(argv);
   const [command, ...after] = rest;
-  const withLang = lang !== undefined ? { lang } : {};
   switch (command) {
     case 'help':
       return parseHelp(after, lang);
@@ -218,17 +222,18 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
     case 'team':
       return parseTeam(after, lang);
     case 'note':
-    case 'memory':
+      // Its own words are the note's, and what it says is read by a session: no language.
       return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: command, argv: after };
     case 'profile':
       // `-h` is the command's own: it prints the usage of `rein profile`.
-      return { action: command, ...takeLanguage(after, lang) };
+      return parseWords(command, after, lang);
+    case 'memory':
     case 'persona':
     case 'context':
     case 'project':
     case 'opencode':
       if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
-      return command === 'project' || command === 'opencode' ? { action: command, ...takeLanguage(after, lang) } : { action: command, argv: after, ...withLang };
+      return parseWords(command, after, lang);
     default:
       return undefined;
   }
