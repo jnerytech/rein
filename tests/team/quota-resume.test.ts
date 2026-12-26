@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { FolderError } from '../../src/args.js';
 import { teamView } from '../../src/mcp/view.js';
 import { cleanState } from '../../src/shared/quota.js';
@@ -21,6 +21,15 @@ import { tmpDir } from '../fakes/tmp.js';
 
 // Whether this machine can hide the user's logins is not the test's: it cannot.
 vi.mock('../../src/team/opencode/isolation.js', async (original) => ({ ...(await original<typeof import('../../src/team/opencode/isolation.js')>()), isolationReasons: () => ['platform'] }));
+/** What the checks of opencode itself say: nothing, or why it cannot be started here. */
+const opencode = vi.hoisted(() => ({ fault: '' }));
+vi.mock('../../src/team/opencode/login.js', async (original) => ({
+  ...(await original<typeof import('../../src/team/opencode/login.js')>()),
+  installedOpencode: () => {
+    if (opencode.fault) throw new Error(opencode.fault);
+    return { bin: 'opencode', guarded: {} };
+  },
+}));
 
 // ADR 0013, decision 6: the automatic resume at a window's reset. The clock moves; Claude Code and tmux are fakes.
 
@@ -407,6 +416,22 @@ describe('bringing members back', () => {
     expect(t.fake.info.join('\n')).toContain(`not brought back: ${why}`);
     expect(teamView(t.run(), t.ports).sessions.find((one) => one.name === other!.name)).toMatchObject({ name: other!.name, heldBack: why });
     expect(told[0]).toContain(`started the members that were closed: ${rest.map((m) => m.name).join(', ')}.`);
+  });
+
+  it('leaves a member on another program closed when opencode cannot be started here, and keeps why', () => {
+    const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
+    const [other] = t.run().members;
+    for (const member of t.run().members) t.fake.host.sessions.delete(member.host.id);
+    t.ports.runs.update(RUN, (r) => void (r.members[0]!.program = { name: 'opencode', session: 'ses_1' }));
+    t.ports.runs.update(RUN, (r) => void (r.members[0]!.model = 'nvidia/nemotron'));
+    acceptUnisolated({ cwd: t.run().cwd, env: t.ports.env, ask: () => true, command: 'rein' }, ['platform']);
+    opencode.fault = 'opencode is not installed';
+    onTestFinished(() => void (opencode.fault = ''));
+    t.at(t.resetsAt + 1000);
+    t.meter('5h', 1, t.resetsAt + 5 * HOUR);
+    t.tick();
+    expect(t.fake.host.sessions.has(other!.host.id)).toBe(false);
+    expect(t.run().members[0]!.program!.heldBack).toBe('opencode is not installed');
   });
 
   it('starts nobody when resume would ask a question, and tells the user to run rein team resume', () => {

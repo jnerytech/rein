@@ -128,16 +128,16 @@ The tmux session runs `rein team member <run> <member>`, as for every member. Fo
 - **The record:** `RunMember.program?: { name: 'opencode', session: string }`; absent means Claude Code. It takes the next version of the
   record: an older rein would start `claude` in that member's place.
 - **`resume`** starts the supervisor again with the same session. **`refresh`** does the same: opencode takes the system prompt at each
-  start. This is step 2a and is not built: today both leave such a member as it is and say so (the note at the end). **`remove`, `sweep`, worktrees and branches** are as today; `sweep` asks the state file whether the member is idle.
+  start. Both are step 2a, built on 2026-12-26. **`remove`, `sweep`, worktrees and branches** are as today; `sweep` asks the state file whether the member is idle.
 - After a kill in the middle of a turn, the member comes back idle and the lead is told that the turn was cut.
 - **The lead has to be able to lead it.** The lead's process and its hub run the code they started with. One from before this design cannot write a record of the new version, the quota limit included,
   does not deliver messages, and with the hub turned off nobody does. So every session's process writes `otherPrograms: true` in its session record (`<run>/sessions/<session>.json`, which only it writes, at every start and
   resume), from the version that has all of step 1; the lead only when its hub really loads (`hubPluginArgs` is not empty: `hubEnabled` alone is true when the hub's folder is missing). `rein team add --program` reads it **before it changes anything**, and again under the run's lock:
   - lead open, with the mark: goes on;
   - lead open, without it: refused, with the record, the worktree and the branch untouched: "The lead of `<run>` was opened by an older rein, or without the hub, and cannot lead a member on opencode. Close
-    the lead, run `rein team resume <run>`, and add the member again." The conversation and the open members stay;
+    the lead and run `rein team resume <run>`; after that, run this command again if it was another one." The conversation and the open members stay;
   - lead closed: goes on, since the next `resume` opens it with the installed rein. With the hub off, that `resume` says that messages of this member will wait;
-  - **an open Claude member without the mark:** refused too, naming each one: "Run `rein team refresh --all`, and add the member again." Their prompts lack the rule that a framed message approves nothing, and that
+  - **an open Claude member without the mark:** refused too, naming each one: "Run `rein team refresh --all`, and then run this command again." Their prompts lack the rule that a framed message approves nothing, and that
     rule stands where there is no lock; they cannot take over the quota watch from a silent lead either. The cost is one command, once for each team: it keeps the conversations, and leaves a busy member for later. A member
     that is not running does not count: it takes the new prompt when it starts. When the lead and members lack the mark, one refusal gives both steps, the lead's first.
   - Not covered: a lead opened by pasting the line of `--print-cmd` writes no session record, so an older mark stays. That lead has no quota watch either.

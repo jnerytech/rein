@@ -49,6 +49,15 @@ export interface ServerHere {
   start(startMs?: number): Promise<OpencodeServer>;
 }
 
+/** The checks of opencode itself, which need no server: rein's settings folder for it, the program and its version. */
+export function installedOpencode({ cwd, provider, env: seen, lang }: Pick<SettingsOptions, 'cwd' | 'provider' | 'env' | 'lang'>): { bin: string; guarded: NodeJS.ProcessEnv } {
+  checkSettingsFolder(settingsDir(seen), textsFor(lang));
+  const guarded = memberEnvironment({ cwd, env: seen, lang, provider, folders: [] });
+  const bin = findOpencode(guarded);
+  checkVersion(bin, guarded);
+  return { bin, guarded };
+}
+
 /**
  * The program and the settings of such a server, checked: the login and the consent each start one. Where this system can
  * hide the user's logins, it runs there too, and sees no project. Nothing of a model runs here, so a system that cannot
@@ -57,10 +66,7 @@ export interface ServerHere {
 export function serverHere({ cwd, provider, env: seen, lang, reasons = isolationReasons }: SettingsOptions): ServerHere {
   const t = textsFor(lang);
   if (!PROVIDER_NAME.test(provider)) throw new RefusedError(t.badProvider(plain(provider)));
-  checkSettingsFolder(settingsDir(seen), t);
-  const guarded = memberEnvironment({ cwd, env: seen, lang, provider, folders: [] });
-  const bin = findOpencode(guarded);
-  checkVersion(bin, guarded);
+  const { bin, guarded } = installedOpencode({ cwd, provider, env: seen, lang });
   const screen = screenFolder(cwd, seen);
   const isolation = canIsolate(reasons()) ? isolate({ env: guarded, seen, state: projectStateDir(cwd, seen), settings: settingsDir(seen), screen, bin, lang }) : undefined;
   const env = { ...(isolation?.env ?? guarded), OPENCODE_CONFIG_CONTENT: JSON.stringify(memberPolicies(provider)) };

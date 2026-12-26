@@ -8,6 +8,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { ownRepositoryFor, requireOpencodeMember, resolveAddTarget, type AddOptions } from './add.js';
 import { allowProvider, type AllowOptions } from './opencode/allow.js';
 import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from './opencode/isolation.js';
+import { installedOpencode } from './opencode/login.js';
 import { textsFor } from './opencode/texts.js';
 import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, type TeamPorts } from './ports.js';
@@ -68,6 +69,7 @@ export function unaskedRefusal(run: TeamRun, member: RunMember, ports: TeamPorts
   try {
     requireSessionsForOtherPrograms(run, ports);
     if (!canIsolate(missing)) acceptUnisolated({ cwd, env, lang, command: `rein team resume ${run.run}` }, missing);
+    installedOpencode({ cwd, provider: member.model!.split('/')[0]!, env, lang });
   } catch (err) {
     return (err as Error).message;
   }
