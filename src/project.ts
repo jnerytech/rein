@@ -349,13 +349,13 @@ export function lookupProject(cwd: string, env: NodeJS.ProcessEnv = process.env)
 export function linkProject(cwd: string, key: string, env: NodeJS.ProcessEnv = process.env): string {
   // Only a name listed there, so never "", "." or a path.
   if (!projectKeys(env).includes(key) || !statSync(join(projectsDir(env), key)).isDirectory()) {
-    throw usage((t) => t.contextErrors.noProject(key, projectsDir(env)));
+    throw usage((t) => t.contextErrors.noProject(plain(key), plain(projectsDir(env))));
   }
   const typed = realRoot(contextRoot(cwd));
   const root = onDiskName(typed);
   const owner = readRecord(recordFile(env, key))?.path;
   if (owner !== undefined && !namesFolder(owner, root, typed) && existsSync(owner)) {
-    throw usage((t) => t.contextErrors.projectTaken(key, owner));
+    throw usage((t) => t.contextErrors.projectTaken(plain(key), plain(owner)));
   }
   writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) });
   for (const [other, record] of readRecords(env)) {
