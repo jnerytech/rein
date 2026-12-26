@@ -62,7 +62,10 @@ export function mergeSettings(a: object | undefined, b: object | undefined): obj
   const x = a as Record<string, unknown>;
   const y = b as Record<string, Record<string, unknown[]> | undefined>;
   const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-  const joined = (mine: unknown, more: unknown[]): unknown => (mine === undefined ? more : Array.isArray(mine) ? [...mine, ...more] : mine);
+  const joined = (mine: unknown, more: unknown[]): unknown => {
+    if (mine === undefined) return more;
+    return Array.isArray(mine) ? [...mine, ...more] : mine;
+  };
 
   let hooks: unknown = x.hooks ?? {};
   if (isObject(hooks)) {

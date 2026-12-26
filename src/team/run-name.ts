@@ -12,8 +12,10 @@ export type RunNameTexts = MenuTexts['runName'];
 const numberOf = (run: TeamRun): string => /-(\d+)$/.exec(run.run)?.[1] ?? '';
 
 /** Whether `name` is this run's team, or its team with the run's number (`coe-gen-ia-01`). */
-const calledBy = (run: TeamRun, name: string): 'team' | 'numbered' | undefined =>
-  run.team === name ? 'team' : numberOf(run) && `${run.team}-${numberOf(run)}` === name ? 'numbered' : undefined;
+const calledBy = (run: TeamRun, name: string): 'team' | 'numbered' | undefined => {
+  if (run.team === name) return 'team';
+  return numberOf(run) && `${run.team}-${numberOf(run)}` === name ? 'numbered' : undefined;
+};
 
 /**
  * The id of the run `name` means, in this order: a run of exactly that name; the team of that name

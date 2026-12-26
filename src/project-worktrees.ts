@@ -81,7 +81,9 @@ export function worktreesLine(cwd: string, env: NodeJS.ProcessEnv = process.env,
     const root = realRoot(contextRoot(cwd));
     // With no choice, the place a team would really get.
     const unchosen = (): string => defaultRunFolder({ run: 'run', cwd, repo: root, members: ['developer-01'], env, git: realGit(env), texts: MENU_TEXTS.en.place, machine }).folder;
-    const place = choice === 'repo' ? repoPlace(root) : dirname(choice === undefined ? unchosen() : chosenRunFolder(choice, source, 'run', root));
+    let place: string;
+    if (choice === 'repo') place = repoPlace(root);
+    else place = dirname(choice === undefined ? unchosen() : chosenRunFolder(choice, source, 'run', root));
     return line(plain(place), sourceShown(t, source, copyIgnored));
   } catch (err) {
     if (!(err instanceof RefusedError)) throw err;

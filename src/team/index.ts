@@ -1,7 +1,7 @@
 import { RefusedError, UsageError } from '../errors.js';
 import { SOLO_PERSONA_ENV } from '../solo-notes.js';
 import type { PersonaCatalog } from '../personas.js';
-import { parseTeamArgs, type StartArgs } from './args.js';
+import { parseTeamArgs, type StartArgs, type TeamArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
 import { openSessionProject } from '../interactive.js';
 import { menuLanguage } from '../menu-language.js';
@@ -24,14 +24,14 @@ import {
   stopRun,
 } from './commands.js';
 import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
-import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from './definition.js';
+import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamHelpText } from './help.js';
 import { addsNewMember, describeAdd } from './add.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';
-import { attachLine } from './member.js';
+import { attachLine, type MemberEvent } from './member.js';
 import { realPorts } from './ports.js';
 import { teamView } from '../mcp/view.js';
 import { prune } from './prune.js';
@@ -96,6 +96,12 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   return next;
 }
 
+/** Where a saved team goes: the flag, else the project's default. */
+function sourceAsked(args: { user?: boolean; project?: boolean }): TeamSource {
+  if (args.user) return 'user';
+  return args.project ? 'project' : defaultTeamSource();
+}
+
 async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   let def: TeamDef;
   let name: string;
@@ -115,7 +121,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   if (args.save) {
     // Never save a team that would not start; startTeam prints the warnings.
     validateTeam(def, new Set(catalog.keys()));
-    const where = args.user ? 'user' : args.project ? 'project' : defaultTeamSource();
+    const where = sourceAsked(args);
     const path = saveTeam(args.save, def, where);
     printErr(`rein: saved team ${args.save} to ${path}`);
     if (args.project && isIgnored(path)) printErr(MENU_TEXTS.en.storage.onlyHere);
@@ -249,6 +255,12 @@ export async function runNote(argv: readonly string[]): Promise<void> {
   printOut(writeNote({ description: description.trim(), text, subject: subject || undefined, ...origin }));
 }
 
+/** What a member's session is told happened to it, if anything. */
+function memberEvent(args: Extract<TeamArgs, { kind: 'member' }>): MemberEvent | undefined {
+  if (args.refreshed) return { refreshed: true };
+  return args.revived ? { removedAt: args.removedAt } : undefined;
+}
+
 /** Entry point for `rein team ...`. */
 export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: string): Promise<void> {
   const args = parseTeamArgs(argv, process.env, lang);
@@ -373,9 +385,8 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
         printOut(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
         printOut(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
       } else {
-        const how = resumes
-          ? `resuming its conversation${removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : ''}`
-          : 'as a new session (it had never saved a conversation)';
+        const since = removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : '';
+        const how = resumes ? `resuming its conversation${since}` : 'as a new session (it had never saved a conversation)';
         printOut(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
         const next = resumes ? `it will tell ${run.lead.session} it is back` : `it will introduce itself to ${run.lead.session}`;
         printOut(`  session: ${member.session}  (${next})`);
@@ -412,8 +423,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       runLeadSession(args.run, catalog, args);
       return;
     case 'member': {
-      const event = args.refreshed ? { refreshed: true as const } : args.revived ? { removedAt: args.removedAt } : undefined;
-      await runMemberSession(args.run, args.member, catalog, event, undefined, args.files);
+      await runMemberSession(args.run, args.member, catalog, memberEvent(args), undefined, args.files);
       return;
     }
   }

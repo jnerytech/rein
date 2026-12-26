@@ -166,7 +166,9 @@ function readChange(on: Set<string>, values: Map<string, string>, usage: string,
   const tier = values.get('--tier');
   if (tier !== undefined && !isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
   if (on.has('--worktrees') && on.has('--no-worktrees')) throw new UsageError(`Pass --worktrees or --no-worktrees, not both. Usage: ${usage}`);
-  const worktrees = on.has('--worktrees') ? true : on.has('--no-worktrees') ? false : undefined;
+  let worktrees: boolean | undefined;
+  if (on.has('--worktrees')) worktrees = true;
+  else if (on.has('--no-worktrees')) worktrees = false;
   const max = values.has('--max') ? parseMax(values.get('--max')!) : undefined;
   if (!optional && tier === undefined && worktrees === undefined && max === undefined) {
     throw new LocalizedError(MENU_TEXTS.en.change.nothing(usage), (texts) => texts.change.nothing(usage));
@@ -390,7 +392,14 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
     }
   }
   if (!start.dynamic) {
-    const flag = start.max !== undefined ? '--max' : start.allow ? '--allow' : start.recruitModel ? '--recruit-model' : start.recruitEffort ? '--recruit-effort' : start.recruitAutocompact ? '--recruit-autocompact' : undefined;
+    const ofDynamic: Array<[string, boolean]> = [
+      ['--max', start.max !== undefined],
+      ['--allow', Boolean(start.allow)],
+      ['--recruit-model', Boolean(start.recruitModel)],
+      ['--recruit-effort', Boolean(start.recruitEffort)],
+      ['--recruit-autocompact', Boolean(start.recruitAutocompact)],
+    ];
+    const flag = ofDynamic.find(([, given]) => given)?.[0];
     if (flag) throw new UsageError(`${flag} only applies together with --dynamic.`);
   }
   if (!start.team && !start.members && !start.dynamic) {

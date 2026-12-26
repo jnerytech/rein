@@ -250,7 +250,8 @@ export function newMember(
     if (activeMembers(run).length >= dynamic.max) throw limitError(run, dynamic.max);
   }
   const taken = run.members.map((m) => m.name);
-  const memberName = name ? (/-\d+$/.test(name) ? name : nextSessionName(name, taken)) : memberNameFor(persona, taken);
+  const numbered = (given: string): string => (/-\d+$/.test(given) ? given : nextSessionName(given, taken));
+  const memberName = name ? numbered(name) : memberNameFor(persona, taken);
   if (!isValidName(memberName) || /^lead(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
     throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
   }

@@ -230,7 +230,8 @@ function changedQuota(current: TeamRun, change: QuotaChange, confined: boolean):
   }
   if (before === undefined && next === undefined && !change.off) throw new UsageError(`Team ${current.run} has no quota limit: give one with --limit, such as --limit 5h=80,7d=60.`);
   // A record that holds nonsense cannot be compared: from a session, it is not changed either.
-  const kind = before === undefined ? undefined : prior === undefined ? 'off' : loosening(prior, next);
+  const compared = prior === undefined ? 'off' : loosening(prior, next);
+  const kind = before === undefined ? undefined : compared;
   if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
   if (change.continue && confined) throw new RefusedError(t.refused(t.loosens.continue));
   return next;

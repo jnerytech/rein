@@ -94,6 +94,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
   const onAnother = member.program !== undefined;
   // Only a member on another program writes through a file: the block for Claude Code has no such names.
   const file = onAnother ? join(memberCwd(run, member), messageFile(member.name, '<name>')) : '';
+  const teammates = onAnother ? 'team-preamble-teammates-opencode' : 'team-preamble-teammates';
   const preamble = teamText(onAnother ? 'team-preamble-opencode' : 'team-preamble', {
     MESSAGE_FILE: file,
     MESSAGE_ARG: quoted(file),
@@ -106,7 +107,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     RESEARCH: research,
     WORKSPACE: workspaceLine(run, member, catalog),
     TEAMMATES: others.length
-      ? teamText(onAnother ? 'team-preamble-teammates-opencode' : 'team-preamble-teammates', { LIST: others.join('\n') })
+      ? teamText(teammates, { LIST: others.join('\n') })
       : teamText('team-preamble-alone'),
   });
   // The pm writes the specs, so it commits them where git tracks them (ADR 0011, section 3).

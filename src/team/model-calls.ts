@@ -164,7 +164,8 @@ export function modelCallsWatcher(runId: string, who: string, ports: TeamPorts, 
       forNewPasses(now, told, (name, kind) => {
         if (first || !pane || !limits) return;
         // The lead's own overflow is for the person, who is in that pane; a member's is for the lead too.
-        display(pane, kind === 'paused' ? t.paused(name) : name === 'lead' ? t.leadOver(limits.stop) : t.memberOver(name, limits.stop));
+        const over = name === 'lead' ? t.leadOver(limits.stop) : t.memberOver(name, limits.stop);
+        display(pane, kind === 'paused' ? t.paused(name) : over);
       });
       first = false;
       for (const key of told) if (key.endsWith(':paused') && !now[key.slice(0, -':paused'.length)]?.paused) told.delete(key);

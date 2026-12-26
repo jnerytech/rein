@@ -373,7 +373,9 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   }
   const ahead = Number(read(git, repo, 'rev-list', '--count', `${baseTip}..${tip}`) ?? 0);
 
-  const kind: WorktreeKind = changes.length || submodules.length ? 'changes' : !onBranch ? 'elsewhere' : !merged ? 'commits' : 'merged';
+  let kind: WorktreeKind = merged ? 'merged' : 'commits';
+  if (!onBranch) kind = 'elsewhere';
+  if (changes.length || submodules.length) kind = 'changes';
   return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing };
 }
 
@@ -535,7 +537,8 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
     }
   }
   const ref = `refs/heads/${branch}`;
-  const lost = ignored.length ? `its ignored files went with it (git does not keep them): ${ignored.slice(0, 5).join(', ')}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}` : undefined;
+  const more = ignored.length > 5 ? `, and ${ignored.length - 5} more` : '';
+  const lost = ignored.length ? `its ignored files went with it (git does not keep them): ${ignored.slice(0, 5).join(', ')}${more}` : undefined;
   const deleted = git(repo, ['update-ref', '-d', ref, found.tip]);
   if (deleted.ok) return { removed: true, ...(lost ? { warning: lost } : {}) };
   const now = read(git, repo, 'rev-parse', '--verify', '--quiet', ref);

@@ -146,7 +146,12 @@ export function withPromptFile(args: string[], dir: string): { args: string[]; f
     printErr(`rein: could not write the system prompt file, so the text goes as an argument: ${(err as Error).message}`);
     const at = args.findIndex((arg, i) => args[i - 1] === '--append-system-prompt-file' && arg.startsWith(PROMPT_FILE_PREFIX));
     const text = args[at]!.slice(PROMPT_FILE_PREFIX.length);
-    return { args: args.map((arg, i) => (i === at - 1 ? '--append-system-prompt' : i === at ? text : arg)) };
+    return {
+      args: args.map((arg, i) => {
+        if (i === at - 1) return '--append-system-prompt';
+        return i === at ? text : arg;
+      }),
+    };
   }
 }
 

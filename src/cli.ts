@@ -111,12 +111,8 @@ async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[
 /** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
 function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
   const personas = complementNames();
-  const guard = target.context
-    ? contextNewSession(target.context, personas, bin, texts, { permission, copies: target.copies, maintainer: maintainerOffer(process.cwd(), catalog, permission) })
-    : target.persona
-      ? personaNewSession(target.persona, personas, bin, texts, permission)
-      : undefined;
-  return guard;
+  if (target.context) return contextNewSession(target.context, personas, bin, texts, { permission, copies: target.copies, maintainer: maintainerOffer(process.cwd(), catalog, permission) });
+  return target.persona ? personaNewSession(target.persona, personas, bin, texts, permission) : undefined;
 }
 
 /** Runs a session the command line or the menu opened: with the review after one that writes, else until `claude` ends rein. */
