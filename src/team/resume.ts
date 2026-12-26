@@ -1,6 +1,6 @@
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
-import { catalogTuning } from './run-factory.js';
+import { catalogTuning, type TuningOf } from './run-factory.js';
 import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
 import { existsSync, readdirSync } from 'node:fs';
 import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
@@ -203,127 +203,180 @@ function followMoves(run: TeamRun, ports: TeamPorts): TeamRun {
   return { ...run, options };
 }
 
-/** `rein team resume`: brings back the members that are down, then reopens the lead here, or opens the one in tmux. */
-export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
-  const { out } = ports;
-  // The terminal's proxies and certificates when they changed: in `run`, and written to the record after the last question.
-  let newNetwork: Record<string, string> | undefined;
-  refuseOlder(run);
-  checkPersonas(run, catalog);
+/** What the resume's questions leave: the run as the plan takes it, and what the record is to get after the last of them. */
+interface Asked {
+  run: TeamRun;
+  /** Where the account of the team's folder comes from. */
+  source: AccountSource;
+  /** The terminal's proxies and certificates, when they changed. */
+  network?: Record<string, string>;
+  /** The profiles whose address changed. */
+  moved: ReturnType<typeof checkTeamProfiles>;
+}
+
+/** The first stage: the folder's account and the profiles, and what a session needs of them. With `printCmd`, nothing is asked. */
+function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
+  const start = { kind: 'resume' as const, cwd: given.cwd, lang: given.options.lang, run: given, leadRuns: () => isLeadInTmux(given, ports) };
+  let run = given;
   let source: AccountSource;
-  if (opts.printCmd) {
-    const account = describeTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run, leadRuns: () => isLeadInTmux(run, ports) });
-    if (account) out.info(`# ${account}`);
+  let network: Record<string, string> | undefined;
+  if (printCmd) {
+    const account = describeTeamAccount(ports, start);
+    if (account) ports.out.info(`# ${account}`);
     source = printedSource(run, ports.env);
   } else {
-    const account = checkTeamAccount(ports, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run, leadRuns: () => isLeadInTmux(run, ports) });
+    const account = checkTeamAccount(ports, start);
     run = account.run!;
-    newNetwork = account.network;
+    network = account.network;
     source = account.account.source;
   }
   run = followMoves(run, ports);
   // The profiles of the team are read again: an address that changed is asked about, and written with the other changes after the last question (ADR 0018, item 8).
-  const moved = checkTeamProfiles(run, profileNames(run), ports, opts.printCmd === true);
+  const moved = checkTeamProfiles(run, profileNames(run), ports, printCmd);
   run = withHosts(run, moved);
-  if (!opts.printCmd) {
+  if (!printCmd) {
     refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir);
     // The meter's status line too: on Windows it cannot name a path with a quote (team/quota.ts).
     meterSettings(run, 'lead', ports);
     const unmeasured = nodeMissing(run, ports);
-    if (unmeasured) out.warn(unmeasured);
+    if (unmeasured) ports.out.warn(unmeasured);
   }
-  // The change goes into `run` now, so the plan and the commands use it; the record gets it with the network, after the questions.
-  const change = opts.change;
-  const tuningOf = catalogTuning(catalog, ports);
-  let retuned: Retuned | undefined;
-  if (change && (change.tier !== undefined || change.worktrees !== undefined)) {
-    const next = structuredClone(run);
-    if (change.worktrees !== undefined) switchWorktrees(next, change.worktrees, ports);
-    if (change.tier !== undefined) retuned = retune(next, change.tier, catalog, tuningOf);
-    run = next;
-  }
-  const words = textsFor(run.options.lang).change;
-  refuseTakenBoard(run, ports);
-  // A record that names a wrong worktrees folder refuses here, before a member starts.
-  if (run.options.worktrees) runWorktreesDir(run, ports.env);
-  const planned = planResume(run, undefined, ports);
-  // A member that could not start in its worktree is left out and said, and the others resume.
+  return { run, source, network, moved };
+}
+
+/** What a resume has decided before anything is written or started. */
+interface Resume extends Asked {
+  decision: ResumePlan;
+  /** The members to bring back. */
+  revive: ResumePlan['members'];
+  /** The conversation each of them resumes, and the lead's. */
+  resumeIds: Map<string, string | undefined>;
+  leadId: string | undefined;
+  resumedAt: string;
+  plan: Plan;
+  change?: TeamChange;
+  retuned?: Retuned;
+  tuningOf: TuningOf;
+}
+
+/** `run` as the change asked for leaves it: the plan and the commands use it, and the record gets it after the questions. */
+function changedRun(run: TeamRun, change: TeamChange | undefined, catalog: PersonaCatalog, tuningOf: TuningOf, ports: TeamPorts): { run: TeamRun; retuned?: Retuned } {
+  if (!change || (change.tier === undefined && change.worktrees === undefined)) return { run };
+  const next = structuredClone(run);
+  if (change.worktrees !== undefined) switchWorktrees(next, change.worktrees, ports);
+  return { run: next, retuned: change.tier !== undefined ? retune(next, change.tier, catalog, tuningOf) : undefined };
+}
+
+/** The decision without the members that could not start in their worktree: each is said, and the others resume. */
+function withoutRefused(run: TeamRun, planned: ResumePlan, printCmd: boolean, ports: TeamPorts): ResumePlan {
   const refusals = new Map(planned.members.flatMap(({ member, action }) => {
     const why = action === 'keep' ? undefined : startRefusal(run, member, ports);
     return why ? [[member.name, why] as const] : [];
   }));
-  const decision = { ...planned, members: planned.members.filter(({ member }) => !refusals.has(member.name)) };
   for (const why of refusals.values()) {
-    if (opts.printCmd) out.info(`# ${why}`);
-    else out.warn(`rein: ${why}`);
+    if (printCmd) ports.out.info(`# ${why}`);
+    else ports.out.warn(`rein: ${why}`);
   }
+  return { ...planned, members: planned.members.filter(({ member }) => !refusals.has(member.name)) };
+}
+
+/** The second stage: who comes back, with which conversation, and the steps that do it. */
+function prepareResume(asked: Asked, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): Resume {
+  const printCmd = opts.printCmd === true;
+  const tuningOf = catalogTuning(catalog, ports);
+  const { run, retuned } = changedRun(asked.run, opts.change, catalog, tuningOf, ports);
+  refuseTakenBoard(run, ports);
+  // A record that names a wrong worktrees folder refuses here, before a member starts.
+  if (run.options.worktrees) runWorktreesDir(run, ports.env);
+  const decision = withoutRefused(run, planResume(run, undefined, ports), printCmd, ports);
   const revive = decision.members.filter((p) => p.action !== 'keep');
   // Before the record changes or any session starts: no member is brought back when one of them cannot be.
   for (const { member } of revive) refuseProgram(member);
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();
-  const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports, { printCmd: opts.printCmd === true });
+  const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports, { printCmd });
   if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
+  return { ...asked, run, decision, revive, resumeIds, leadId, resumedAt, plan, change: opts.change, retuned, tuningOf };
+}
 
-  if (opts.printCmd) {
-    if (retuned) out.info(`# ${words.tier(run.run, change!.tier!, retuned.was)}`);
-    if (change?.worktrees !== undefined) out.info(`# worktrees for new members: ${change.worktrees ? 'on' : 'off'}`);
-    for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${shownState(state)})`);
-    for (const line of describePlan(plan, ports)) out.info(line);
-    const label = `${run.lead.persona} persona + team`;
-    const lead = leadWay(run, source, opts.interactive ?? true, ports);
-    if (lead.way === 'attach') {
-      out.info('# lead: runs in tmux; then, in this terminal:');
-      out.info(ports.host.attachHint(leadSessionId(run.run)));
-    } else if (lead.way === 'elsewhere') {
-      out.info(`# lead: already open (${shownState(lead.state)}); not opened again`);
-    } else {
-      let step: Step;
-      if (lead.way === 'tmux') {
-        step = leadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, { printCmd: true, label, inTmux: {} });
-      } else {
-        const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
-        step = Object.assign(leadExec(run, claudeBin(ports.env), args, ports.env, label, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), { note: `lead, in this terminal (cd ${run.cwd}):` });
-      }
-      for (const line of describePlan({ steps: [step] }, ports)) out.info(line);
-    }
+/** `--print-cmd`: what the resume would do. */
+function describeResume({ run, source, decision, plan, leadId, change, retuned }: Resume, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): void {
+  const { out } = ports;
+  if (retuned) out.info(`# ${textsFor(run.options.lang).change.tier(run.run, change!.tier!, retuned.was)}`);
+  if (change?.worktrees !== undefined) out.info(`# worktrees for new members: ${change.worktrees ? 'on' : 'off'}`);
+  for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${shownState(state)})`);
+  for (const line of describePlan(plan, ports)) out.info(line);
+  const lead = leadWay(run, source, opts.interactive ?? true, ports);
+  if (lead.way === 'attach') {
+    out.info('# lead: runs in tmux; then, in this terminal:');
+    out.info(ports.host.attachHint(leadSessionId(run.run)));
     return;
   }
+  if (lead.way === 'elsewhere') {
+    out.info(`# lead: already open (${shownState(lead.state)}); not opened again`);
+    return;
+  }
+  const label = `${run.lead.persona} persona + team`;
+  let step: Step;
+  if (lead.way === 'tmux') {
+    step = leadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, { printCmd: true, label, inTmux: {} });
+  } else {
+    const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
+    step = Object.assign(leadExec(run, claudeBin(ports.env), args, ports.env, label, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), { note: `lead, in this terminal (cd ${run.cwd}):` });
+  }
+  for (const line of describePlan({ steps: [step] }, ports)) out.info(line);
+}
 
+/**
+ * The third stage: returns the record with what the resume changes. The project's files are asked about first, and only
+ * then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
+ */
+function writeResume({ run, revive, decision, plan, moved, network, change, retuned, tuningOf }: Resume, catalog: PersonaCatalog, ports: TeamPorts): TeamRun {
   // Before the record changes or a session starts: the members to bring back, and those a new tier restarts (ADR 0005, section 9.4).
   requirePlaces(run, retuned?.members ?? [], ports);
   requireCanStart(run, revive.map((p) => p.member), ports);
   if (!revive.length) warnNoHost(run, ports);
-  // The project's files are asked about first, and only then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
-  const writes = Object.keys(moved).length > 0 || newNetwork !== undefined || retuned !== undefined || change?.worktrees !== undefined;
-  if (writes) {
-    for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
-    if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
-  }
-  if (writes) {
-    run = ports.runs.update(run.run, (latest) => {
-      if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };
-      if (newNetwork) latest.options.network = newNetwork;
-      if (change?.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
-      if (change?.tier !== undefined) retune(latest, change.tier, catalog, tuningOf);
-    }).run;
-    if (retuned) out.info(words.tier(run.run, change!.tier!, retuned.was));
-    if (change?.worktrees === false) out.info(words.worktreesOff(run.run, run.cwd));
-    if (change?.worktrees === true) out.info(words.worktreesOn(run.run, run.options.worktrees!.base));
-  }
+  const writes = Object.keys(moved).length > 0 || network !== undefined || retuned !== undefined || change?.worktrees !== undefined;
+  if (!writes) return run;
+  for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
+  if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
+  const written = ports.runs.update(run.run, (latest) => {
+    if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };
+    if (network) latest.options.network = network;
+    if (change?.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
+    if (change?.tier !== undefined) retune(latest, change.tier, catalog, tuningOf);
+  }).run;
+  const words = textsFor(written.options.lang).change;
+  if (retuned) ports.out.info(words.tier(written.run, change!.tier!, retuned.was));
+  if (change?.worktrees === false) ports.out.info(words.worktreesOff(written.run, written.cwd));
+  if (change?.worktrees === true) ports.out.info(words.worktreesOn(written.run, written.options.worktrees!.base));
+  return written;
+}
+
+/** The members as the resume left them. */
+interface Brought {
+  run: TeamRun;
+  /** The ones it started: with their conversation, or without one. */
+  resumed: string[];
+  fresh: string[];
+}
+
+/** The fourth stage: starts the members that are down, and says how the team is now. */
+function bringBack(written: TeamRun, { decision, revive, resumeIds, plan, retuned }: Resume, catalog: PersonaCatalog, ports: TeamPorts): Brought {
+  const { out } = ports;
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
-  if (run.options.worktrees) sweepRun(run.run, ports);
+  if (written.options.worktrees) sweepRun(written.run, ports);
   // Before the lead takes this terminal.
-  teamReview(run, ports);
+  teamReview(written, ports);
   const result = runPlan(plan, ports);
   for (const { name, why } of result.unentered) out.warn(`rein: ${name}: ${why}`);
   if (result.stopped) {
     const started = result.started.length ? ` Started before that: ${result.started.join(', ')}.` : '';
-    throw new RefusedError(`Team ${run.run} was stopped while it was resuming: no further member was started.${started}`);
+    throw new RefusedError(`Team ${written.run} was stopped while it was resuming: no further member was started.${started}`);
   }
-  run = result.run!;
+  const run = result.run!;
   const started = new Set(result.started);
   // Up already: kept from the start, or brought up by another rein since the plan was made.
   const upMeanwhile = new Set([...result.running, ...result.existed]);
@@ -331,8 +384,9 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     ...decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name),
     ...revive.filter((p) => upMeanwhile.has(p.member.name)).map((p) => p.member.name),
   ];
-  const resumed = revive.filter((p) => started.has(p.member.name) && resumeIds.get(p.member.name)).map((p) => p.member.name);
-  const fresh = revive.filter((p) => started.has(p.member.name) && !resumeIds.get(p.member.name)).map((p) => p.member.name);
+  const back = revive.filter((p) => started.has(p.member.name)).map((p) => p.member.name);
+  const resumed = back.filter((name) => resumeIds.get(name));
+  const fresh = back.filter((name) => !resumeIds.get(name));
 
   const t = textsFor(run.options.lang).launch;
   const summary = [
@@ -346,18 +400,29 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   if (quotaNow && quotaNow !== 'ok') out.info(textsFor(run.options.lang).quota.atLevel(textsFor(run.options.lang).quota.levels[quotaNow]));
   // The ones that stayed up run with the old tier: restarted as `rein team set` does, or told when they are busy.
   const stayedUp = new Set(decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name));
+  const words = textsFor(run.options.lang).change;
   const restartFailed = retuned ? restartRetuned(run.run, retuned.members.filter((m) => stayedUp.has(m.name)), words, catalog, ports).failed : [];
   for (const line of restartFailed) out.warn(`rein: ${line}`);
+  return { run, resumed, fresh };
+}
 
+/** The last stage: the lead is opened here, attached to in tmux, or left where it is, and said either way. */
+function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): void {
+  const { out } = ports;
+  const { source, decision, retuned, resumeIds, leadId, resumedAt } = resume;
+  const t = textsFor(run.options.lang).launch;
+  const tmuxTexts = textsFor(run.options.lang).leadTmux;
+  const sayLeadTier = (): void => {
+    if (retuned?.lead) out.info(textsFor(run.options.lang).change.leadTier);
+  };
   // Asked again right before opening: another terminal may have opened it meanwhile.
   const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
   const lead = leadWay(run, source, interactive, ports);
   if (lead.way === 'elsewhere') {
-    if (retuned?.lead) out.info(words.leadTier);
+    sayLeadTier();
     out.info(`\n${t.leadAlreadyOpen(run.lead.session, shownState(lead.state), revivedList(resumed, fresh, t))}`);
     return;
   }
-  const tmuxTexts = textsFor(run.options.lang).leadTmux;
   // Without a terminal (a member running resume through its Bash tool) claude would hang the tool: rein says how to open it.
   if (!interactive) {
     const isInTmux = lead.way === 'attach';
@@ -367,7 +432,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     return;
   }
   if (lead.way === 'attach') {
-    if (retuned?.lead) out.info(words.leadTier);
+    sayLeadTier();
     out.info(`\n└  ${tmuxTexts.opening}\n`);
     runPlan({ steps: [leadOpen(run, ports.env)] }, ports);
     return;
@@ -383,4 +448,20 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
   launchLead(run, catalog, conversation, note, ports, lead.way === 'tmux');
+}
+
+/**
+ * `rein team resume`: brings back the members that are down, then reopens the lead here, or opens the one in tmux. Its
+ * stages: the questions, the plan, the record, the members, the lead.
+ */
+export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
+  refuseOlder(run);
+  checkPersonas(run, catalog);
+  const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
+  if (opts.printCmd) {
+    describeResume(resume, catalog, opts, ports);
+    return;
+  }
+  const written = writeResume(resume, catalog, ports);
+  reopenLead(bringBack(written, resume, catalog, ports), resume, catalog, opts, ports);
 }
