@@ -99,42 +99,31 @@ export function newHub(paths: Paths): Hub {
   return { paths, follows: new Map(), known: new Map(), past: new Map(), titles: new Map(), untitled: new Map(), readings: new Map(), dead: new Map() }
 }
 
-export async function takeSnapshot(
-  $: EngineInterface,
-  hub: Hub,
-  runId: string,
-  selfId: string | undefined,
-): Promise<HubSnapshot> {
-  const now = await $.clock.now()
-  let run: TeamRun
-  try {
-    run = migrateRun(JSON.parse(await $.fs.read(`${hub.paths.stateDir}/${runId}.json`)))
-  } catch (err) {
-    return { run: runId, team: '', rows: [], models: [], at: now, error: String((err as Error).message ?? err) }
-  }
-  const sessions = await sessionFiles($, hub)
-  const resumedAt = run.resumedAt ? Date.parse(run.resumedAt) : 0
+/** Someone of the team, as the record has them: what a row is made from. */
+type Who = {
+  name: string
+  persona: string
+  session: string
+  /** The folder it runs in, which names its transcripts' folder. */
+  cwd: string
+  /** The folder a removed member's worktree was in, where its conversations are still saved. */
+  workedIn?: string
+  /** Its worktree's branch, when it has one. */
+  branch?: string
+  isLead: boolean
+  gateway?: string
+  model?: string
+  effort?: string
+  removed: boolean
+  startedAt: number
+  /** The auto-compact the run record holds: the session's, else the run's (none before rein 0.13.0). */
+  autocompact: unknown
+}
 
-  type Who = {
-    name: string
-    persona: string
-    session: string
-    /** The folder it runs in, which names its transcripts' folder. */
-    cwd: string
-    /** The folder a removed member's worktree was in, where its conversations are still saved. */
-    workedIn?: string
-    /** Its worktree's branch, when it has one. */
-    branch?: string
-    isLead: boolean
-    gateway?: string
-    model?: string
-    effort?: string
-    removed: boolean
-    startedAt: number
-    /** The auto-compact the run record holds: the session's, else the run's (none before rein 0.13.0). */
-    autocompact: unknown
-  }
-  const who: Who[] = [
+/** The lead and the members of a run, the removed ones too. */
+function peopleOf(run: TeamRun): Who[] {
+  const resumedAt = run.resumedAt ? Date.parse(run.resumedAt) : 0
+  return [
     {
       name: 'lead',
       persona: run.lead.persona,
@@ -163,178 +152,255 @@ export async function takeSnapshot(
       autocompact: m.autocompact ?? run.options.autocompact,
     })),
   ]
+}
+
+/** `read`, run once for each path it is asked for. */
+function once<T>(read: (path: string) => T): (path: string) => T {
+  const kept = new Map<string, T>()
+  return path => {
+    if (!kept.has(path)) kept.set(path, read(path))
+    return kept.get(path)!
+  }
+}
+
+/** What one snapshot reads for its rows: each file and folder once, however many rows share it. */
+type Reading = {
+  run: TeamRun
+  now: number
+  selfId: string | undefined
+  sessions: Seen[]
+  /** A context file's text. */
+  textOf: (path: string) => Promise<string | undefined>
+  /** What a folder of transcripts holds. */
+  listOf: (dir: string) => Promise<{ name: string; mtimeMs?: number }[]>
+}
+
+/** The row of a member on another program: it has no session file and no transcript, so its state file is all there is (ADR 0021). */
+async function programMemberRow($: EngineInterface, hub: Hub, { run, now }: Reading, w: Who, member: TeamRun['members'][number]): Promise<HubRow> {
+  const file = await agentState($, hub, run.run, member.name)
+  // Without /proc to ask, only a fresh file is believed, and no process is known to be stopped.
+  const asked = file && hub.hasProc === true ? [file.supervisor, ...(file.server ? [file.server] : [])] : []
+  const found = new Map(await Promise.all(asked.map(async one => [one.pid, await processOf($, { pid: one.pid, procStart: one.start })] as const)))
+  const { costLeftOut, ...figures } = programRow({
+    run: run.run,
+    member,
+    file,
+    probe: probeWithoutHost({ stopped: run.stoppedAt !== null, startedAt: w.startedAt, now }),
+    startedAt: w.startedAt,
+    now,
+    isAlive: one => (found.get(one.pid) ?? 'gone') !== 'gone',
+    isStopped: one => found.get(one.pid) === 'stopped',
+  })
+  const { account, stuckPid: _, ...shown } = figures
+  return {
+    name: w.name,
+    persona: w.persona,
+    session: w.session,
+    isLead: false,
+    isSelf: false,
+    program: programName(member.program),
+    profile: account,
+    ...(w.branch ? { branch: w.branch } : {}),
+    ...(costLeftOut ? { costUnknown: true as const } : {}),
+    ...shown,
+  }
+}
+
+/** Adds to `ids` the conversations written under the session's name since the run began, and answers the newest one's id. */
+async function addWritten($: EngineInterface, hub: Hub, { run, listOf }: Reading, session: string, dirs: string[], ids: Set<string>): Promise<string | undefined> {
+  const startedAt = Date.parse(run.startedAt)
+  let newest: { id: string; at: number } | undefined
+  for (const dir of dirs) {
+    for (const { name, mtimeMs } of await listOf(dir)) {
+      if (!name.endsWith('.jsonl') || (mtimeMs ?? 0) < startedAt) continue
+      if ((await titleOf($, hub, `${dir}/${name}`, mtimeMs ?? 0)) !== session) continue
+      const id = name.slice(0, -'.jsonl'.length)
+      ids.add(id)
+      if (!newest || (mtimeMs ?? 0) > newest.at) newest = { id, at: mtimeMs ?? 0 }
+    }
+  }
+  return newest?.id
+}
+
+/**
+ * The conversation a session is in and every one it had, kept in `hub`: those seen while the hub ran (a /clear starts a
+ * new one) and those written under its name since the run began, which a fresh hub finds too.
+ */
+async function conversationsOf(
+  $: EngineInterface,
+  hub: Hub,
+  reading: Reading,
+  w: Who,
+  { dirs, mine, live }: { dirs: string[]; mine: Seen[]; live: Seen | undefined },
+): Promise<{ sessionId: string | undefined; ids: Set<string> }> {
+  const { selfId, sessions } = reading
+  // The newest file of that name, live or left behind, names the transcript.
+  const newest = live ?? [...mine].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
+  if (newest?.sessionId) hub.known.set(w.session, newest.sessionId)
+  // The hub runs in the lead: when no session file carries this
+  // session's id (renamed, not written yet, unreadable), the lead's
+  // row is still this session, alive, and not "exited".
+  if (w.isLead && !live && selfId && !sessions.some(f => f.sessionId === selfId)) {
+    hub.known.set(w.session, selfId)
+  }
+  const ids = hub.past.get(w.session) ?? new Set<string>()
+  hub.past.set(w.session, ids)
+  if (hub.known.has(w.session)) ids.add(hub.known.get(w.session)!)
+  const newestId = await addWritten($, hub, reading, w.session, dirs, ids)
+  // No session file and nothing seen before: the newest conversation found is the member's last.
+  if (!hub.known.has(w.session) && newestId !== undefined) hub.known.set(w.session, newestId)
+  return { sessionId: hub.known.get(w.session), ids }
+}
+
+/** The transcript of the current conversation, from the first folder that has it, and those of the earlier ones. */
+async function transcriptsOf(
+  $: EngineInterface,
+  hub: Hub,
+  dirs: string[],
+  sessionId: string | undefined,
+  ids: Set<string>,
+): Promise<{ tally: Tally | undefined; projectDir: string; earlier: Tally[] }> {
+  let projectDir = dirs[0]!
+  let tally: Tally | undefined
+  for (const dir of dirs) {
+    tally = sessionId ? await follow($, hub, `${dir}/${sessionId}.jsonl`, true) : undefined
+    if (tally) {
+      projectDir = dir
+      break
+    }
+  }
+  // The earlier conversations count for cost and tokens by model; the row's other figures are the current one's.
+  const earlier: Tally[] = []
+  for (const id of ids) {
+    for (const dir of dirs) {
+      if (id === sessionId && dir === projectDir) continue
+      const before = await follow($, hub, `${dir}/${id}.jsonl`, true)
+      if (before) earlier.push(before, ...(await subagentTallies($, hub, dir, id)))
+    }
+  }
+  return { tally, projectDir, earlier }
+}
+
+/** What the session's record adds to its row: when it compacts, and whether the context it started with has changed. */
+async function addRecorded($: EngineInterface, hub: Hub, { run, textOf }: Reading, w: Who, row: HubRow): Promise<void> {
+  // The session's own file first (rein 0.15+), else the run record's fields.
+  const record = await sessionRecord($, hub, run.run, w.session)
+  const autocompact = parseAutocompact(record?.autocompact ?? w.autocompact)
+  row.compact = compactOf(autocompact).mode
+  if (typeof autocompact === 'number') row.compactAt = autocompact
+  // Only a session that is up: one that is down takes the current files when it comes back.
+  // The lead's runs this hub, whatever its session file says.
+  const isUp = w.isLead || !['removed', 'stopped', 'exited'].includes(row.state)
+  if (isUp && record?.context && (await isOutOfDate(record.context, textOf))) row.isContextOutOfDate = true
+}
+
+/** The cost of every conversation the session had, also when the current one has no transcript yet (right after a /clear). */
+function addCost(row: HubRow, run: TeamRun, gateway: string | undefined, costed: Tally[]): void {
+  // A profile of an OpenAI gateway: the price table does not know its models, so no dollar of it is shown or summed (ADR 0019, section 9).
+  const unmeasured = !sessionCostKnown(run, gateway)
+  for (const t of costed) t.costUnknown = unmeasured
+  if (unmeasured) row.costUnknown = true
+  else if (costed.length) {
+    row.costUsd = costed.reduce((sum, t) => sum + tallyCost(t), 0)
+    if (costed.some(t => t.hasUnknownPrice)) row.hasUnknownPrice = true
+  }
+}
+
+/** The figures of the current conversation. */
+function addFigures(row: HubRow, tally: Tally): void {
+  row.contextTokens = tally.contextTokens
+  row.model = tally.model ?? row.model
+  row.lastTool = tally.lastTool
+  row.lastToolAt = tally.lastToolAt
+  row.lastTurnMs = tally.lastTurnMs
+  row.lastActivityAt = tally.lastActivityAt
+  row.turns = tally.turns
+  row.tools = tally.tools
+  row.compactions = tally.compactions
+  row.outTokens = tallyOut(tally)
+  row.sessionStartedAt = tally.firstAt
+}
+
+/** The row of a session of Claude Code, and every transcript it wrote, its subagents' too. */
+async function claudeRow($: EngineInterface, hub: Hub, reading: Reading, w: Who): Promise<{ row: HubRow; tallies: Tally[] }> {
+  const { run, now, selfId, sessions } = reading
+  const mine = sessions.filter(s => s.name === w.session)
+  const live = liveOf(mine)
+  // Claude Code saves a conversation under the folder the session ran in: a member's own, and the
+  // one a removed member's worktree was in.
+  const dirs = [...new Set([w.cwd, w.workedIn].filter((cwd): cwd is string => cwd !== undefined))].map(
+    cwd => `${hub.paths.claudeDir}/projects/${encodeProjectDir(cwd)}`,
+  )
+  const { sessionId, ids } = await conversationsOf($, hub, reading, w, { dirs, mine, live })
+  const { tally, projectDir, earlier } = await transcriptsOf($, hub, dirs, sessionId, ids)
+  const profile = sessionAccount(run, w.gateway)
+  const row: HubRow = {
+    name: w.name,
+    persona: w.persona,
+    session: w.session,
+    isLead: w.isLead,
+    isSelf: sessionId !== undefined && sessionId === selfId,
+    // This session's own file carries the lead's name. Two sessions open as the lead are each it; a member never is.
+    ...(w.isLead && selfId !== undefined && mine.some(s => s.sessionId === selfId) ? { isLeadHere: true as const } : {}),
+    state: stateOf({
+      removed: w.removed,
+      stopped: run.stoppedAt !== null,
+      liveStatus: live && (live.isStopped ? 'stuck' : (live.status ?? 'unknown')),
+      startedAt: w.startedAt,
+      now,
+    }),
+    // Since when it is stopped is not known: the file's time is of what it did before.
+    stateSince: live?.isStopped ? undefined : live?.statusUpdatedAt,
+    model: tally?.model ?? w.model,
+    effort: w.effort,
+    ...(w.branch ? { branch: w.branch } : {}),
+    ...(profile ? { profile } : {}),
+  }
+  await addRecorded($, hub, reading, w, row)
+  if (live && row.state === 'unknown') row.rawStatus = live.status
+  row.contextLimit = modelWindow(row.model)
+  const subagents = tally ? await subagentTallies($, hub, projectDir, sessionId!) : []
+  const tallies = [...(tally ? [tally] : []), ...earlier, ...subagents]
+  addCost(row, run, w.gateway, tallies)
+  if (tally) addFigures(row, tally)
+  return { row, tallies }
+}
+
+export async function takeSnapshot(
+  $: EngineInterface,
+  hub: Hub,
+  runId: string,
+  selfId: string | undefined,
+): Promise<HubSnapshot> {
+  const now = await $.clock.now()
+  let run: TeamRun
+  try {
+    run = migrateRun(JSON.parse(await $.fs.read(`${hub.paths.stateDir}/${runId}.json`)))
+  } catch (err) {
+    return { run: runId, team: '', rows: [], models: [], at: now, error: String((err as Error).message ?? err) }
+  }
+  const reading: Reading = {
+    run,
+    now,
+    selfId,
+    sessions: await sessionFiles($, hub),
+    // Members share most context files and folders of transcripts.
+    textOf: once(path => readContextText($, path)),
+    listOf: once(dir => $.fs.list(dir).catch(() => [])),
+  }
 
   const rows: HubRow[] = []
   // Every transcript the team wrote, a removed member's and the subagents' too: the totals per model.
   const tallies: Tally[] = []
-  // Members share most context files: each is read once per snapshot.
-  const texts = new Map<string, Promise<string | undefined>>()
-  const textOf = (path: string) => {
-    let text = texts.get(path)
-    if (!text) {
-      text = readContextText($, path)
-      texts.set(path, text)
-    }
-    return text
-  }
-  // A folder's transcripts, listed once per snapshot however many sessions share it.
-  const listed = new Map<string, Promise<{ name: string; mtimeMs?: number }[]>>()
-  const listOf = (dir: string) => {
-    let entries = listed.get(dir)
-    if (!entries) {
-      entries = $.fs.list(dir).catch(() => [])
-      listed.set(dir, entries)
-    }
-    return entries
-  }
-  const startedAt = Date.parse(run.startedAt)
-  for (const w of who) {
-    // A member on another program has no session file and no transcript: its state file is all there is (ADR 0021).
+  for (const w of peopleOf(run)) {
     const other = run.members.find(m => m.name === w.name && m.program !== undefined)
     if (other) {
-      const file = await agentState($, hub, run.run, other.name)
-      // Without /proc to ask, only a fresh file is believed, and no process is known to be stopped.
-      const asked = file && hub.hasProc === true ? [file.supervisor, ...(file.server ? [file.server] : [])] : []
-      const found = new Map(await Promise.all(asked.map(async one => [one.pid, await processOf($, { pid: one.pid, procStart: one.start })] as const)))
-      const { costLeftOut, ...figures } = programRow({
-        run: run.run,
-        member: other,
-        file,
-        probe: probeWithoutHost({ stopped: run.stoppedAt !== null, startedAt: w.startedAt, now }),
-        startedAt: w.startedAt,
-        now,
-        isAlive: one => (found.get(one.pid) ?? 'gone') !== 'gone',
-        isStopped: one => found.get(one.pid) === 'stopped',
-      })
-      const { account, stuckPid: _, ...shown } = figures
-      rows.push({
-        name: w.name,
-        persona: w.persona,
-        session: w.session,
-        isLead: false,
-        isSelf: false,
-        program: programName(other.program),
-        profile: account,
-        ...(w.branch ? { branch: w.branch } : {}),
-        ...(costLeftOut ? { costUnknown: true as const } : {}),
-        ...shown,
-      })
+      rows.push(await programMemberRow($, hub, reading, w, other))
       continue
     }
-    const mine = sessions.filter(s => s.name === w.session)
-    const live = liveOf(mine)
-    // The newest file of that name, live or left behind, names the transcript.
-    const newest = live ?? [...mine].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
-    if (newest?.sessionId) hub.known.set(w.session, newest.sessionId)
-    // The hub runs in the lead: when no session file carries this
-    // session's id (renamed, not written yet, unreadable), the lead's
-    // row is still this session, alive, and not "exited".
-    if (w.isLead && !live && selfId && !sessions.some(f => f.sessionId === selfId)) {
-      hub.known.set(w.session, selfId)
-    }
-    // Claude Code saves a conversation under the folder the session ran in: a member's own, and the
-    // one a removed member's worktree was in.
-    const projectDirs = [...new Set([w.cwd, w.workedIn].filter((cwd): cwd is string => cwd !== undefined))].map(
-      cwd => `${hub.paths.claudeDir}/projects/${encodeProjectDir(cwd)}`,
-    )
-    // The conversations the session had: those seen while the hub ran (a /clear starts a new one) and
-    // those written under its name since the run began, which a fresh hub finds too.
-    const ids = hub.past.get(w.session) ?? new Set<string>()
-    hub.past.set(w.session, ids)
-    if (hub.known.has(w.session)) ids.add(hub.known.get(w.session)!)
-    let newestFound: { id: string; at: number } | undefined
-    for (const dir of projectDirs) {
-      for (const { name, mtimeMs } of await listOf(dir)) {
-        if (!name.endsWith('.jsonl') || (mtimeMs ?? 0) < startedAt) continue
-        if ((await titleOf($, hub, `${dir}/${name}`, mtimeMs ?? 0)) !== w.session) continue
-        const id = name.slice(0, -'.jsonl'.length)
-        ids.add(id)
-        if (!newestFound || (mtimeMs ?? 0) > newestFound.at) newestFound = { id, at: mtimeMs ?? 0 }
-      }
-    }
-    // No session file and nothing seen before: the newest conversation found is the member's last.
-    if (!hub.known.has(w.session) && newestFound) hub.known.set(w.session, newestFound.id)
-    const sessionId = hub.known.get(w.session)
-    // The current conversation is in the first folder that has it.
-    let projectDir = projectDirs[0]!
-    let tally: Tally | undefined
-    for (const dir of projectDirs) {
-      tally = sessionId ? await follow($, hub, `${dir}/${sessionId}.jsonl`, true) : undefined
-      if (tally) {
-        projectDir = dir
-        break
-      }
-    }
-    if (tally) tallies.push(tally)
-    // The earlier conversations count for cost and tokens by model; the row's other figures are the current one's.
-    const earlier: Tally[] = []
-    for (const id of ids) {
-      for (const dir of projectDirs) {
-        if (id === sessionId && dir === projectDir) continue
-        const before = await follow($, hub, `${dir}/${id}.jsonl`, true)
-        if (before) earlier.push(before, ...(await subagentTallies($, hub, dir, id)))
-      }
-    }
-    tallies.push(...earlier)
-    const row: HubRow = {
-      name: w.name,
-      persona: w.persona,
-      session: w.session,
-      isLead: w.isLead,
-      isSelf: sessionId !== undefined && sessionId === selfId,
-      // This session's own file carries the lead's name. Two sessions open as the lead are each it; a member never is.
-      ...(w.isLead && selfId !== undefined && mine.some(s => s.sessionId === selfId) ? { isLeadHere: true as const } : {}),
-      state: stateOf({
-        removed: w.removed,
-        stopped: run.stoppedAt !== null,
-        liveStatus: live && (live.isStopped ? 'stuck' : (live.status ?? 'unknown')),
-        startedAt: w.startedAt,
-        now,
-      }),
-      // Since when it is stopped is not known: the file's time is of what it did before.
-      stateSince: live?.isStopped ? undefined : live?.statusUpdatedAt,
-      model: tally?.model ?? w.model,
-      effort: w.effort,
-      ...(w.branch ? { branch: w.branch } : {}),
-      ...(sessionAccount(run, w.gateway) ? { profile: sessionAccount(run, w.gateway) } : {}),
-    }
-    // The session's own file first (rein 0.15+), else the run record's fields.
-    const record = await sessionRecord($, hub, run.run, w.session)
-    const autocompact = parseAutocompact(record?.autocompact ?? w.autocompact)
-    row.compact = compactOf(autocompact).mode
-    if (typeof autocompact === 'number') row.compactAt = autocompact
-    if (live && row.state === 'unknown') row.rawStatus = live.status
-    // Only a session that is up: one that is down takes the current files when it comes back.
-    // The lead's runs this hub, whatever its session file says.
-    const isUp = w.isLead || !['removed', 'stopped', 'exited'].includes(row.state)
-    if (isUp && record?.context && (await isOutOfDate(record.context, textOf))) row.isContextOutOfDate = true
-    row.contextLimit = modelWindow(row.model)
-    // The cost counts every conversation the session had, also when the current one has no transcript yet (right after a /clear).
-    const subagents = tally ? await subagentTallies($, hub, projectDir, sessionId!) : []
-    tallies.push(...subagents)
-    const costed = [...(tally ? [tally] : []), ...earlier, ...subagents]
-    // A profile of an OpenAI gateway: the price table does not know its models, so no dollar of it is shown or summed (ADR 0019, section 9).
-    const unmeasured = !sessionCostKnown(run, w.gateway)
-    for (const t of costed) t.costUnknown = unmeasured
-    if (unmeasured) row.costUnknown = true
-    else if (costed.length) {
-      row.costUsd = costed.reduce((sum, t) => sum + tallyCost(t), 0)
-      if (costed.some(t => t.hasUnknownPrice)) row.hasUnknownPrice = true
-    }
-    if (tally) {
-      row.contextTokens = tally.contextTokens
-      row.model = tally.model ?? row.model
-      row.lastTool = tally.lastTool
-      row.lastToolAt = tally.lastToolAt
-      row.lastTurnMs = tally.lastTurnMs
-      row.lastActivityAt = tally.lastActivityAt
-      row.turns = tally.turns
-      row.tools = tally.tools
-      row.compactions = tally.compactions
-      row.outTokens = tallyOut(tally)
-      row.sessionStartedAt = tally.firstAt
-    }
-    rows.push(row)
+    const claude = await claudeRow($, hub, reading, w)
+    rows.push(claude.row)
+    tallies.push(...claude.tallies)
   }
 
   return {
