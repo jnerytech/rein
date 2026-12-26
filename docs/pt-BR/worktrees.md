@@ -12,8 +12,8 @@ e um build numa sessão nunca pegue as mudanças de outra.
   persona deles). Toda outra persona, as personalizadas incluídas, ganha uma worktree. Uma persona sua escolhe
   com `workspace: main` ou `workspace: worktree` no frontmatter.
 - **Membros no opencode.** Um isolado (Linux e WSL) ganha uma pasta com um repositório próprio em vez de uma worktree,
-  seja qual for a persona: ali o `git` diz `not a git repository`, então olhe a branch dele pelo seu projeto. O
-  `rein team copy` não copia essa pasta. Veja [Membros no opencode](opencode.md).
+  seja qual for a persona: ali o `git` diz `not a git repository`, então olhe a branch dele pelo seu projeto. O `rein team copy` não faz
+  cópia dessa pasta: o que o membro colocou em commit está na branch dele, e o resto fica na pasta. Veja [Membros no opencode](opencode.md).
 - **Onde.** Na `.rein/worktrees/<run>/<member>` do projeto, a menos que você
   [escolha outro lugar](#escolhendo-onde-as-worktrees-ficam), na branch `rein/<run>/<member>`. O git não vê essa pasta.
   Quando ela [não pode ser usada](#o-lugar-padrão), as worktrees vão para `~/rein/<project>/worktrees/<run>/<member>`,

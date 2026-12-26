@@ -13,7 +13,8 @@ and a build in one session never picks up another's changes.
   `workspace: main` or `workspace: worktree` in its frontmatter.
 - **Members on opencode.** An isolated one (Linux and WSL) gets a folder with a repository of its own instead of a
   worktree, whatever its persona: `git` there says `not a git repository`, so look at its branch from your project.
-  `rein team copy` does not copy that folder. See [Members on opencode](opencode.md).
+  `rein team copy` makes no
+  copy of that folder: what the member committed is on its branch, and the rest stays in the folder. See [Members on opencode](opencode.md).
 - **Where.** In the project's `.rein/worktrees/<run>/<member>`, unless you
   [choose another place](#choosing-where-worktrees-go), on the branch `rein/<run>/<member>`. git does not see that folder.
   When it [cannot be used](#the-default-place), the worktrees go in `~/rein/<project>/worktrees/<run>/<member>`, and
