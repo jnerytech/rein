@@ -19,7 +19,7 @@ import { leadSessionId } from './lead-place.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { isOlder } from './run-state.js';
-import { boardPath, hostOf, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
+import { boardPath, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { inOwnFolder, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
 
@@ -62,7 +62,7 @@ function lastActivity(run: TeamRun): Date {
 /** A member's host session; one in a host this rein lacks counts as running, since it may be. */
 function probeOf(member: RunMember, ports: TeamPorts): HostProbe {
   try {
-    return memberHost(member, ports).probe(hostOf(member).id);
+    return memberHost(member, ports).probe(member.host.id);
   } catch (err) {
     if (err instanceof UsageError) return 'running';
     throw err;
@@ -88,7 +88,7 @@ const probeLead = (run: TeamRun, ports: TeamPorts): HostProbe => ports.host.prob
  * and in `stateOf`: `remove` stops a member's session, but one left behind is still rein's.
  */
 function deadSessions(run: TeamRun, probe: Probe, lead: HostProbe): string[] {
-  const members = run.members.filter((m) => probe(m) === 'exited').map((m) => hostOf(m).id);
+  const members = run.members.filter((m) => probe(m) === 'exited').map((m) => m.host.id);
   return lead === 'exited' ? [...members, leadSessionId(run.run)] : members;
 }
 
@@ -235,7 +235,7 @@ function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notCl
     else notClosed.push(`could not close ${id} (close it with ${host.describeStop(id).map(([bin, ...args]) => formatCommand(bin!, args)).join(' && ')})`);
   };
   for (const m of run.members) {
-    if (probe(m) === 'exited') close(memberHost(m, ports), hostOf(m).id);
+    if (probe(m) === 'exited') close(memberHost(m, ports), m.host.id);
   }
   if (lead === 'exited') close(ports.host, leadSessionId(run.run));
   return false;

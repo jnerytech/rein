@@ -614,9 +614,8 @@ without changing the record and says `rein: run <run> was written by a newer rei
 updating the record`, and commands that change it (`add`, `remove`, `resume`) fail with `run <run> was written by a
 newer rein; upgrade rein`.
 
-**Session hosts.** Each member's record names where its session runs, as `host: {kind, id}`, next to the
-tmux session name, which is still recorded for older rein versions. Today the only host is tmux. If a
-record names a host this rein does not have (from a newer rein), `status` shows that member as `unknown
+**Session hosts.** Each member's record names where its session runs, as `host: {kind, id}`. Today the only host
+is tmux. If a record names a host this rein does not have (from a newer rein), `status` shows that member as `unknown
 (<id>: session host <kind> is not available in this rein)`; `stop` warns and stops the other members, and `remove`
 warns and still drops the member from the team;
 `attach` and bringing the member back with `add` refuse; and `resume` leaves the member as it is and

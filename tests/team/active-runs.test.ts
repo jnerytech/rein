@@ -10,13 +10,13 @@ describe('activeRuns', () => {
   it("lists the project's runs that are up, not stopped ones or another project's", () => {
     const ports = fakePorts(NOW);
     const up = claimNewRun(teamFromPersonas(['tester', 'reviewer']), 'live', '/repos/imgx', {}, ports);
-    ports.host.start(up.members[0]!.tmux, { argv: ['claude'], cwd: '/repos/imgx', env: {} } as never);
+    ports.host.start(up.members[0]!.host.id, { argv: ['claude'], cwd: '/repos/imgx', env: {} } as never);
     const stopped = claimNewRun(teamFromPersonas(['tester']), 'old', '/repos/imgx', {}, ports);
     ports.runs.update(stopped.run, (r) => {
       r.stoppedAt = NOW.toISOString();
     });
     const other = claimNewRun(teamFromPersonas(['tester']), 'elsewhere', '/repos/other', {}, ports);
-    ports.host.start(other.members[0]!.tmux, { argv: ['claude'], cwd: '/repos/other', env: {} } as never);
+    ports.host.start(other.members[0]!.host.id, { argv: ['claude'], cwd: '/repos/other', env: {} } as never);
     // Never started: its sessions are absent, so it is not up.
     claimNewRun(teamFromPersonas(['tester']), 'idle', '/repos/imgx', {}, ports);
 

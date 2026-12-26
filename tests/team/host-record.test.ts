@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { activeMembers, hostOf, migrateRun } from '../../src/shared/run-record.js';
+import { activeMembers, migrateRun } from '../../src/shared/run-record.js';
 import { attachMember, printList, printStatus, removeMember, stopRun } from '../../src/team/commands.js';
 import { isRunActive, memberState } from '../../src/team/run-state.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
@@ -11,7 +11,6 @@ import { addMember, resumeTeam, runMemberSession } from '../../src/team/launch.j
 import { pruneRuns } from '../../src/team/prune.js';
 import { teamDescription } from '../../src/team/member.js';
 import { stateDir, writeRun, type TeamRun } from '../../src/team/registry.js';
-import { FakeHost } from '../fakes/fake-host.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { claimNewRun } from '../fakes/claim-run.js';
@@ -52,32 +51,17 @@ function fixture(name: string): TeamRun {
 }
 
 describe('host in the run record', () => {
-  it('a new record names its host and mirrors the id in tmux', () => {
+  it('a new record names the host of each member', () => {
     const ports = fakePorts(NOW);
     const run = claimNewRun(teamFromPersonas(['tester', 'reviewer']), 'team', CWD, {}, ports);
     for (const m of ports.runs.read(run.run).members) {
       expect(m.host).toEqual({ kind: 'tmux', id: `rein-imgx-team-01-${m.name}` });
-      expect(m.tmux).toBe(m.host!.id);
+      expect(m.host.id).toBe(m.host!.id);
     }
     const { member } = addMember(run, 'developer', {}, catalog, NOW, ports);
     expect(member.host).toEqual({ kind: 'tmux', id: 'rein-imgx-team-01-developer-01' });
-    expect(member.tmux).toBe(member.host!.id);
+    expect(member.host.id).toBe(member.host!.id);
     expect(ports.host.starts.map((s) => s.id)).toEqual([member.host!.id]);
-  });
-
-  it('a host other than tmux needs a newer run record', () => {
-    const ports = fakePorts(NOW);
-    ports.host = new FakeHost('termix');
-    expect(() => claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, ports)).toThrow(
-      'session host kind termix needs a newer run record (a schema version above 7)',
-    );
-    expect(ports.runs.records.size).toBe(0);
-  });
-
-  it('hostOf: an older record runs in tmux under its tmux name', () => {
-    const m = { name: 'a-01', persona: 'a', session: 's', tmux: 'rein-x-a-01', addedAt: '' };
-    expect(hostOf(m)).toEqual({ kind: 'tmux', id: 'rein-x-a-01' });
-    expect(hostOf({ ...m, host: { kind: 'termix', id: 'tab-3' } })).toEqual({ kind: 'termix', id: 'tab-3' });
   });
 
   it('the lead is told how to open each member, from its host', () => {

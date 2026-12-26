@@ -618,9 +618,8 @@ mostram, `stop` para as sessões dele sem mudar o registro e diz `rein: run <run
 stopped its sessions without updating the record`, e os comandos que o mudam (`add`, `remove`, `resume`) falham com
 `run <run> was written by a newer rein; upgrade rein`.
 
-**Hosts de sessão.** O registro de cada membro nomeia onde a sessão dele roda, como `host: {kind, id}`, ao lado do nome da
-sessão tmux, que ainda é gravado para versões mais antigas do rein. Hoje o único host é o tmux. Se um
-registro nomeia um host que este rein não tem (de um rein mais novo), `status` mostra esse membro como `unknown
+**Hosts de sessão.** O registro de cada membro nomeia onde a sessão dele roda, como `host: {kind, id}`. Hoje o único
+host é o tmux. Se um registro nomeia um host que este rein não tem (de um rein mais novo), `status` mostra esse membro como `unknown
 (<id>: session host <kind> is not available in this rein)`; `stop` avisa e para os outros membros, e `remove`
 avisa e ainda tira o membro da equipe;
 `attach` e trazer o membro de volta com `add` se recusam; e `resume` deixa o membro como está e

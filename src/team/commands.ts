@@ -26,7 +26,6 @@ import { placeState, runWorktreesDir, whyUnavailable } from './workspace.js';
 import {
   activeMembers,
   fsRunStore,
-  hostOf,
   listRuns,
   olderRunMessage,
   refuseOlder,
@@ -259,10 +258,10 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
   for (const m of latest.members) {
     const host = availableHost(m, ports);
     if (!host) {
-      ports.out.warn(`rein: ${m.name} was not stopped: ${hostMissing(hostOf(m).kind)}`);
+      ports.out.warn(`rein: ${m.name} was not stopped: ${hostMissing(m.host.kind)}`);
       continue;
     }
-    if (host.stop(hostOf(m).id)) stopped++;
+    if (host.stop(m.host.id)) stopped++;
   }
   stopLead(latest, ports);
   // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
@@ -321,7 +320,7 @@ export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts 
   const member = findMember(run, memberName);
   if (member.removedAt) throw new UsageError(`${member.name} was removed from team ${run.run}.`);
   const host = memberHost(member, ports);
-  const { kind, id } = hostOf(member);
+  const { kind, id } = member.host;
   if (host.probe(id) === 'absent') {
     throw new UsageError(`${memberName} is not running (${kind} session ${id} is gone).`);
   }
@@ -330,7 +329,7 @@ export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts 
 
 /** A removed member whose session runs all the same: its removal died, or failed, before it stopped it. */
 function isLeftRunning(member: RunMember, ports: TeamPorts): boolean {
-  return member.removedAt !== undefined && availableHost(member, ports)?.probe(hostOf(member).id) === 'running';
+  return member.removedAt !== undefined && availableHost(member, ports)?.probe(member.host.id) === 'running';
 }
 
 /**
@@ -370,7 +369,7 @@ export function removeMember(
     ((id: string) => {
       const host = availableHost(member, ports);
       if (host) host.stop(id);
-      else ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(hostOf(member).kind)}`);
+      else ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(member.host.kind)}`);
     });
   // The record is read again right before the kill: a member brought back since is no longer the one removed here.
   if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== member.removedAt) {
@@ -382,7 +381,7 @@ export function removeMember(
   const isSelf = ports.env[MEMBER_NAME_ENV] === member.name || isSessionOf(member, ports);
   if (isSelf) drop();
   try {
-    stop(hostOf(member).id);
+    stop(member.host.id);
   } finally {
     if (!isSelf) drop();
   }

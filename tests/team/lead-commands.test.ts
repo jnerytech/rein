@@ -29,7 +29,7 @@ function fixture({ hosted = true } = {}) {
   const run = () => ports.runs.read(ports.runs.list()[0]!.run);
   const { run: id, members } = run();
   const lead = leadSessionId(id);
-  const member = members[0]!.tmux!;
+  const member = members[0]!.host.id;
   if (hosted) ports.host.start(lead, leadSpec(run(), ports.env));
   ports.info.length = 0;
   return { cwd, ports, run, id, lead, member };
@@ -142,6 +142,6 @@ describe('a lead whose tmux session runs counts as up', () => {
     ports.host.start(leadSessionId(id), { cwd, argv: ['bash'], env: {} });
     const next = createRun(teamFromPersonas(['tester']), 'team', cwd, {}, ports);
     expect(next.run).not.toBe(id);
-    expect(next.members[0]!.tmux).toBe(tmuxNameFor(next.run, 'tester-01'));
+    expect(next.members[0]!.host.id).toBe(tmuxNameFor(next.run, 'tester-01'));
   });
 });

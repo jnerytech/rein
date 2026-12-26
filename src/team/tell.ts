@@ -10,7 +10,7 @@ import { isStopped } from '../shared/quota.js';
 import { findMember } from './commands.js';
 import { countSent, finishMail, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, takeMail, tellDropped, writeMail } from './mail.js';
 import { memberHost, type TeamPorts } from './ports.js';
-import { hostOf, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
 
 const WAIT_MS = 10_000;
@@ -74,7 +74,7 @@ function unreachable(run: TeamRun, sender: Party, receiver: Party, ports: TeamPo
   const { member } = receiver;
   if (!member) return undefined;
   if (member.removedAt) return `${member.name} was removed from the team`;
-  const probe = (who: RunMember) => memberHost(who, ports).probe(hostOf(who).id);
+  const probe = (who: RunMember) => memberHost(who, ports).probe(who.host.id);
   // A program's environment may not reach tmux: then it does not see itself there, and it cannot tell about another.
   if (sender.member?.program !== undefined && probe(sender.member) === 'absent') return undefined;
   return probe(member) === 'running' ? undefined : `${member.name} is not running`;

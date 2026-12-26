@@ -8,7 +8,7 @@ import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
 import { effectiveTuning } from '../shared/member-state.js';
-import { activeMembers, hostOf, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 
 function describe(catalog: PersonaCatalog, persona: string, lang: string): string {
@@ -169,7 +169,7 @@ function dynamicPolicy(run: TeamRun): string {
 
 /** How to open a member's session; a host this rein does not have is named, not opened. */
 export function attachLine(member: RunMember, host?: SessionHost, lang: string = DEFAULT_LANG): string {
-  const { kind, id } = hostOf(member);
+  const { kind, id } = member.host;
   try {
     return hostForMember(member, host).attachHint(id);
   } catch (err) {

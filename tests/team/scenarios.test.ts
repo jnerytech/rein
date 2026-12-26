@@ -351,18 +351,18 @@ describe('scenarios', () => {
     const ports = fakePorts(LATER);
     const run = claimNewRun(teamFromPersonas(['tester', 'reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
     const [live, exited, never] = run.members;
-    ports.host.start(live!.tmux, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.start(live!.host.id, { cwd: CWD, argv: ['old'], env: {} });
     ports.claude.live.set(live!.session, 'idle');
-    ports.host.start(exited!.tmux, { cwd: CWD, argv: ['old'], env: {} });
-    ports.host.exit(exited!.tmux);
+    ports.host.start(exited!.host.id, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.exit(exited!.host.id);
     ports.claude.save(CWD, exited!.session, 'conv-reviewer', LATER);
     ports.host.starts.length = 0;
 
     resumeTeam(run, catalog, { interactive: true }, ports);
 
-    expect(ports.host.starts.map((s) => s.id)).toEqual([exited!.tmux, never!.tmux]);
-    expect(ports.host.probe(exited!.tmux)).toBe('running');
-    expect(ports.host.sessions.get(live!.tmux)!.spec.argv).toEqual(['old']);
+    expect(ports.host.starts.map((s) => s.id)).toEqual([exited!.host.id, never!.host.id]);
+    expect(ports.host.probe(exited!.host.id)).toBe('running');
+    expect(ports.host.sessions.get(live!.host.id)!.spec.argv).toEqual(['old']);
     expect(ports.info[0]).toBe('\n◇  Team imgx-team-01: kept tester-01 · resumed reviewer-01 · started fresh developer-01\n');
     expect(ports.runs.read(run.run)).toMatchObject({ stoppedAt: null, resumedAt: LATER.toISOString() });
     expect(ports.chdirs).toEqual([CWD]);
@@ -464,7 +464,8 @@ describe('scenarios', () => {
   it('resume of a run with the members of rein 0.13 brings back the same conversations, by session name (I2)', () => {
     // The 0.13 record at the current version: only the leader's field and session changed (ADR 0004).
     const { coordinator: _coordinator, ...v0 } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'fixtures', 'runs', 'v0-0.13-dynamic.json'), 'utf8'));
-    const fixture = { ...v0, lead: { persona: 'lead', session: 'app-dynamic-01-lead-01', autocompact: '256000' }, schemaVersion: 7 };
+    const members = (v0.members as { tmux: string }[]).map(({ tmux, ...m }) => ({ ...m, host: { kind: 'tmux', id: tmux } }));
+    const fixture = { ...v0, members, lead: { persona: 'lead', session: 'app-dynamic-01-lead-01', autocompact: '256000' }, schemaVersion: 7 };
     const ports = fakePorts(LATER);
     // The record has no Claude Code folder (ADR 0012): `resume` asks once, and the "yes" records it before any session starts.
     ports.ask = () => true;
@@ -479,7 +480,7 @@ describe('scenarios', () => {
 
     resumeTeam(run, catalog, { interactive: true }, ports);
 
-    expect(ports.host.starts.map((s) => s.id)).toEqual(fixture.members.map((m: { tmux: string }) => m.tmux));
+    expect(ports.host.starts.map((s) => s.id)).toEqual(members.map((m) => m.host.id));
     expect(ports.info[0]).toBe(
       '\n◇  Equipe app-dynamic-01: retomados: architect-01 · iniciados do zero: developer-01, reviewer-01, tech-writer-01, persona-creator-01, developer-02, developer-03\n',
     );

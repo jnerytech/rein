@@ -30,7 +30,7 @@ function setup(vars: Record<string, string> = {}) {
   fake.env.FAKE_CLOSE = close;
   mkdirSync(join(fake.dir, 'screen'));
   const env: NodeJS.ProcessEnv = { XDG_STATE_HOME: join(fake.dir, 'state'), HOME: fake.dir };
-  const member = { name: 'reviewer-01', persona: 'reviewer', session: 's', tmux: 't', addedAt: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } } as RunMember;
+  const member = { name: 'reviewer-01', persona: 'reviewer', session: 's', host: { kind: 'tmux', id: 't' }, addedAt: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } } as RunMember;
   const run = { run: 'shop-01', members: [member], cwd: fake.dir, lead: { session: 'shop-lead' }, options: {}, startedAt: '' } as unknown as TeamRun;
   /** The record on disk, which delivery reads to know who writes. */
   const record = (members: RunMember[] = [member]) => {
@@ -438,7 +438,7 @@ describe.skipIf(WINDOWS)('messages to an opencode member', () => {
 
   it('takes a message of a member added after it started', async () => {
     const t = await started();
-    t.record([t.member, { name: 'developer-01', persona: 'developer', session: 'shop-developer-01', tmux: 'x', addedAt: '' } as RunMember]);
+    t.record([t.member, { name: 'developer-01', persona: 'developer', session: 'shop-developer-01', host: { kind: 'tmux', id: 'x' }, addedAt: '' } as RunMember]);
     expect(await t.outcome(t.write('hello', 'developer-01'))).toEqual({ status: 'delivered' });
     expect(t.given()[0]!.text).toContain('`developer-01`, developer, a member of this team');
   });

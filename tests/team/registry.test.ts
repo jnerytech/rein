@@ -28,7 +28,7 @@ function run(id: string, cwd: string, startedAt: string, stoppedAt: string | nul
     cwd,
     startedAt,
     lead: { persona: 'lead', session: sessionNameFor(id, 'lead') },
-    members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), tmux: tmuxNameFor(id, 'tester'), addedAt: startedAt }],
+    members: [{ name: 'tester', persona: 'tester', session: sessionNameFor(id, 'tester'), host: { kind: 'tmux', id: tmuxNameFor(id, 'tester') }, addedAt: startedAt }],
     options: { lang: 'en', permission: 'yolo' },
     stoppedAt,
   };

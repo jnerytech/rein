@@ -25,9 +25,9 @@ const RUN = {
   startedAt: '2026-12-10T13:00:00.000Z',
   lead: { persona: 'lead', session: 'rein-forge-01-lead-01' },
   members: [
-    { name: 'developer-01', persona: 'developer', session: 'rein-forge-01-developer-01', tmux: 't1', addedAt: '2026-12-10T13:00:00.000Z', autocompact: '256000' },
-    { name: 'sdd-01', persona: 'sdd', session: 'rein-forge-01-sdd-01', tmux: 't2', addedAt: '2026-12-10T13:00:00.000Z' },
-    { name: 'qa-01', persona: 'qa', session: 'rein-forge-01-qa-01', tmux: 't3', addedAt: '2026-12-10T13:00:00.000Z', removedAt: '2026-12-10T14:00:00.000Z' },
+    { name: 'developer-01', persona: 'developer', session: 'rein-forge-01-developer-01', host: { kind: 'tmux', id: 't1' }, addedAt: '2026-12-10T13:00:00.000Z', autocompact: '256000' },
+    { name: 'sdd-01', persona: 'sdd', session: 'rein-forge-01-sdd-01', host: { kind: 'tmux', id: 't2' }, addedAt: '2026-12-10T13:00:00.000Z' },
+    { name: 'qa-01', persona: 'qa', session: 'rein-forge-01-qa-01', host: { kind: 'tmux', id: 't3' }, addedAt: '2026-12-10T13:00:00.000Z', removedAt: '2026-12-10T14:00:00.000Z' },
   ],
   options: { lang: 'pt-BR', permission: 'yolo', model: 'opus', effort: 'medium', dynamic: { max: 6 } },
   stoppedAt: null,
@@ -575,7 +575,7 @@ const BIG_RUN = {
       name: `${persona}-0${k === 4 ? 3 : k === 3 ? 2 : 1}`,
       persona,
       session: `rein-forge-01-extra-${k}`,
-      tmux: `x${k}`,
+      host: { kind: 'tmux', id: `x${k}` },
       addedAt: '2026-12-10T13:00:00.000Z',
     })),
   ],
@@ -1139,7 +1139,7 @@ test("a dynamic team's starting members show the team's model and effort, recrui
   const path = `${STATE}/rein-forge-01.json`
   const before = FILES[path]!
   // As rein records them: a recruit carries the recruit model and effort; starting members carry none.
-  const recruit = { name: 'tester-01', persona: 'tester', session: 'rein-forge-01-tester-01', tmux: 't4', model: 'sonnet', effort: 'high', addedAt: '2026-12-10T15:00:00.000Z' }
+  const recruit = { name: 'tester-01', persona: 'tester', session: 'rein-forge-01-tester-01', host: { kind: 'tmux', id: 't4' }, model: 'sonnet', effort: 'high', addedAt: '2026-12-10T15:00:00.000Z' }
   FILES[path] = JSON.stringify({ ...RUN, members: [...RUN.members, recruit], options: { ...RUN.options, dynamic: { max: 6, model: 'sonnet', effort: 'high' } } })
   try {
     world(on, TEAM_ENV)
@@ -1158,7 +1158,7 @@ test("each member shows the model and effort rein recorded for it, persona defau
   const before = FILES[path]!
   // A run that sets no team model or effort: each session carries what its persona declares.
   const [developer, sdd, qa] = RUN.members
-  const recruit = { name: 'tester-01', persona: 'tester', session: 'rein-forge-01-tester-01', tmux: 't4', model: 'sonnet', effort: 'high', addedAt: '2026-12-10T15:00:00.000Z' }
+  const recruit = { name: 'tester-01', persona: 'tester', session: 'rein-forge-01-tester-01', host: { kind: 'tmux', id: 't4' }, model: 'sonnet', effort: 'high', addedAt: '2026-12-10T15:00:00.000Z' }
   FILES[path] = JSON.stringify({
     ...RUN,
     lead: { ...RUN.lead, model: 'opus', effort: 'medium' },
@@ -2015,7 +2015,7 @@ test('the status file says that a session waits, which the hub draws as unknown'
 
 // ------------------------------------------------------------------ a member on another program (ADR 0021)
 
-const OP = { name: 'op-01', persona: 'developer', session: 'rein-forge-01-op-01', tmux: 't4', addedAt: '2026-12-10T13:00:00.000Z', program: { name: 'opencode', session: 'ses_1' }, model: 'openai/gpt-5.1' }
+const OP = { name: 'op-01', persona: 'developer', session: 'rein-forge-01-op-01', host: { kind: 'tmux', id: 't4' }, addedAt: '2026-12-10T13:00:00.000Z', program: { name: 'opencode', session: 'ses_1' }, model: 'openai/gpt-5.1' }
 const MIXED = { ...RUN, schemaVersion: 7, members: [...RUN.members, OP] }
 const OP_STATE = `${STATE}/rein-forge-01/agents/op-01.json`
 

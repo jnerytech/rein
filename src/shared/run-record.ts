@@ -31,13 +31,8 @@ export interface RunMember {
   persona: string;
   /** Claude session name, the address teammates use with SendMessage. */
   session: string;
-  /**
-   * The tmux session the member runs in. Still written while the host is tmux, so older rein
-   * versions can stop, attach and resume the run (ADR 0002); read it through `hostOf`.
-   */
-  tmux: string;
-  /** Where the member's session runs (absent before 0.15: tmux, with `tmux` as the id). */
-  host?: MemberHost;
+  /** Where the member's session runs. */
+  host: MemberHost;
   model?: string;
   effort?: string;
   /** The values set by hand, which a tier change keeps (ADR 0010); `model` and `effort` are what the next launch uses. */
@@ -231,7 +226,7 @@ function isObject(value: unknown): value is Fields {
 const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
-  member: ['name', 'persona', 'session', 'tmux', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'worktree', 'workedIn'],
+  member: ['name', 'persona', 'session', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'worktree', 'workedIn'],
   options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
@@ -294,11 +289,6 @@ function olderStub(run: string, startedAt: string, cwd: unknown, stoppedAt: unkn
     schemaVersion,
     older: true,
   };
-}
-
-/** Where a member's session runs: its `host`, or tmux under its `tmux` name in older records. */
-export function hostOf(member: RunMember): MemberHost {
-  return member.host ?? { kind: 'tmux', id: member.tmux };
 }
 
 /**

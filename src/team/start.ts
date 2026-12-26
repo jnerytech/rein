@@ -20,7 +20,7 @@ import { hasUncommittedWork } from '../memory/install.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
-import { activeMembers, hostOf, memberCwd, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, type TeamRun } from './registry.js';
 import { requireCanStart } from './start-checks.js';
 import { ClaimTakenError, leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
@@ -102,7 +102,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     member: m,
     lang: run.options.lang,
     network: run.options.network,
-    hostId: hostOf(m).id,
+    hostId: m.host.id,
     spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env) },
     // Some other process took a session with this name since createRun checked.
     ifExists: `team ${run.run} was not started`,

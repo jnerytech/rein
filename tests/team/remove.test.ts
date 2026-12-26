@@ -39,7 +39,7 @@ function makeRun(members: [string, string][], dynamic?: TeamRun['options']['dyna
       name,
       persona,
       session: sessionNameFor(id, name),
-      tmux: tmuxNameFor(id, name),
+      host: { kind: 'tmux', id: tmuxNameFor(id, name) },
       addedAt: '2026-12-09T00:00:00Z',
     })),
     options: { lang: 'en', permission: 'yolo', model: 'opus', effort: 'high', ...(dynamic ? { dynamic } : {}) },
@@ -77,7 +77,7 @@ describe('rein team remove', () => {
     const run = makeRun([['tester-01', 'tester'], ['reviewer-01', 'reviewer']]);
     run.members[0]!.removedAt = '2026-12-23T11:00:00.000Z';
     ports.runs.put(run);
-    const host = run.members[0]!.tmux!;
+    const host = run.members[0]!.host.id;
     ports.host.start(host, { cwd: run.cwd, argv: ['claude'], env: {} });
     const remove = (discard?: boolean) => removeCommand(run, 'tester-01', discard, ports);
     return { env, ports, run, host, remove };

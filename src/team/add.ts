@@ -6,7 +6,7 @@ import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { memberState } from './run-state.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { teamProfileChoice } from '../project-answers.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
@@ -191,7 +191,7 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
 export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): Plan {
   const { member, revived, removedAt } = added;
   const host = memberHost(member, ports);
-  const hostId = hostOf(member).id;
+  const hostId = member.host.id;
   const steps: Step[] = [];
   // A new member's worktree is new, a brought-back member's is made again from its own branch if it is gone.
   if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: revived ? 'again' : 'new' });
@@ -302,11 +302,11 @@ export function addMember(
     // Some other process owns a session with this name: never record a member pointing at it.
     unrecord();
     if (!revived) undoWorktree(run, member, ports);
-    throw existsError(memberHost(member, ports), hostOf(member).id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
+    throw existsError(memberHost(member, ports), member.host.id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
   }
   // A `rein team remove` between the record and the start ended no session (there was none yet): end it here.
   if (ports.runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt) {
-    memberHost(member, ports).stop(hostOf(member).id);
+    memberHost(member, ports).stop(member.host.id);
     throw new UsageError(`${member.name} was removed from team ${run.run} while it started: its session was stopped.`);
   }
   return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member, ports) !== undefined };

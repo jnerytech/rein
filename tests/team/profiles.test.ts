@@ -69,17 +69,8 @@ describe('the record, version 5', () => {
     expect(everything(record)).not.toContain(w.userFile);
   });
 
-  it('a version 4 record is read as it is: no session has a profile', () => {
-    const raw = { schemaVersion: 4, run: 'x-01', team: 'x', cwd: '/x', startedAt: NOW.toISOString(), lead: { persona: 'lead', session: 's' }, members: [{ name: 'm-01', persona: 'm', session: 's2', tmux: 't', addedAt: NOW.toISOString() }], options: { lang: 'en', permission: 'yolo' }, stoppedAt: null };
-    const read = migrateRun(raw);
-    expect(read.schemaVersion).toBe(4);
-    expect(read.newer).toBeUndefined();
-    expect(read.lead.gateway).toBeUndefined();
-    expect(read.options.gateways).toBeUndefined();
-  });
-
-  it('an older rein reads version 5 as newer, with the new fields in the ones it knows', () => {
-    const raw = { schemaVersion: RUN_SCHEMA_VERSION + 1, run: 'x-01', team: 'x', cwd: '/x', startedAt: NOW.toISOString(), lead: { persona: 'lead', session: 's', gateway: 'a' }, members: [{ name: 'm-01', persona: 'm', session: 's2', tmux: 't', addedAt: NOW.toISOString(), gateway: 'b' }], options: { lang: 'en', permission: 'yolo', gateway: 'a', gateways: { a: { host: 'https://a.example.com:443' } } }, stoppedAt: null };
+  it('a later version is read as newer, with the fields of the profiles in the ones this one knows', () => {
+    const raw = { schemaVersion: RUN_SCHEMA_VERSION + 1, run: 'x-01', team: 'x', cwd: '/x', startedAt: NOW.toISOString(), lead: { persona: 'lead', session: 's', gateway: 'a' }, members: [{ name: 'm-01', persona: 'm', session: 's2', host: { kind: 'tmux', id: 't' }, addedAt: NOW.toISOString(), gateway: 'b' }], options: { lang: 'en', permission: 'yolo', gateway: 'a', gateways: { a: { host: 'https://a.example.com:443' } } }, stoppedAt: null };
     const read = migrateRun(raw);
     expect(read.newer).toBe(true);
     expect(read.members[0]!.gateway).toBe('b');
@@ -143,7 +134,7 @@ describe('start', () => {
     expect(settingsOf(w.ports.execs.at(-1)!.args).apiKeyHelper).toBe('');
     // Later, resuming it does not move it to the profile the files have now.
     w.ports.warnings.length = 0;
-    for (const { tmux } of record.members) w.ports.host.exit(tmux);
+    for (const { host } of record.members) w.ports.host.exit(host.id);
     resumeTeam(run(w.ports), catalog, { interactive: true }, w.ports);
     expect(w.ports.warnings.join('\n')).toContain('never moves a team to another account');
     expect(run(w.ports).lead.gateway).toBeUndefined();
@@ -284,7 +275,7 @@ describe('resume and refresh', () => {
     const w = world();
     w.two();
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
-    for (const { tmux } of run(w.ports).members) w.ports.host.exit(tmux);
+    for (const { host } of run(w.ports).members) w.ports.host.exit(host.id);
     w.ports.host.starts.length = 0;
     w.user(`REIN_A_GATEWAY_URL=${URL_C}\nREIN_A_GATEWAY_KEY=${KEY_A}\n`);
     return w;
@@ -294,7 +285,7 @@ describe('resume and refresh', () => {
     const w = world();
     w.two();
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a' } }, w.ports);
-    for (const { tmux } of run(w.ports).members) w.ports.host.exit(tmux);
+    for (const { host } of run(w.ports).members) w.ports.host.exit(host.id);
     w.ports.host.starts.length = 0;
     w.user(`REIN_A_GATEWAY_URL=${URL_A}\nREIN_A_GATEWAY_KEY=sk-FAKE-new-key-1111111111\nREIN_B_GATEWAY_URL=${URL_B}\nREIN_B_GATEWAY_KEY=${KEY_B}\n`);
     resumeTeam(run(w.ports), catalog, { interactive: true }, w.ports);
@@ -394,7 +385,7 @@ describe("the member's process", () => {
       expect(off(w.ports.execs.at(-1)!)).toEqual(expected);
       runMemberSession(run(w.ports).run, 'tester-01', catalog, undefined, w.ports, files(w));
       expect(off(w.ports.execs.at(-1)!)).toEqual(expected);
-      for (const { tmux } of run(w.ports).members) w.ports.host.exit(tmux);
+      for (const { host } of run(w.ports).members) w.ports.host.exit(host.id);
       w.ports.execs.length = 0;
       resumeTeam(run(w.ports), catalog, { interactive: true }, w.ports);
       expect(off(w.ports.execs.at(-1)!)).toEqual(expected);

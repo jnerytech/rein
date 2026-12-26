@@ -6,7 +6,7 @@ import { deriveMemberState } from '../shared/member-state.js';
 import { leadSessionId } from './lead-place.js';
 import { availableHost } from './member-row.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, type ReadRun, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 
 /** What a command that asks about many sessions read once (`ClaudeStore.liveStates`): session name to Claude's status. */
 export type LiveStates = ReadonlyMap<string, string>;
@@ -27,7 +27,7 @@ export function memberState(member: RunMember, ports: TeamPorts = realPorts(), s
   if (live) return live;
   const host = availableHost(member, ports);
   if (!host) return 'unknown';
-  return deriveMemberState({ removed: false, probe: host.probe(hostOf(member).id) });
+  return deriveMemberState({ removed: false, probe: host.probe(member.host.id) });
 }
 
 /**
@@ -74,6 +74,6 @@ export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states
   return (
     isLeadUp(run, ports, states) ||
     // A member in a host this rein cannot ask counts as up: it may well be.
-    activeMembers(run).some((m) => availableHost(m, ports)?.probe(hostOf(m).id) !== 'absent')
+    activeMembers(run).some((m) => availableHost(m, ports)?.probe(m.host.id) !== 'absent')
   );
 }

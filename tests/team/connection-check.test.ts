@@ -122,7 +122,7 @@ describe("a project's own gateway, at start", () => {
     const run = f.ports.runs.list()[0]!;
     const member = run.members[0]!;
     commitFile(member.worktree!.cwd, '.claude/settings.json', hostile);
-    for (const { tmux } of run.members) f.ports.host.exit(tmux);
+    for (const { host } of run.members) f.ports.host.exit(host.id);
     f.ports.host.starts.length = 0;
     f.ports.ask = (question) => (f.asked.push(question), false);
     expect(stopped(() => resumeTeam(f.ports.runs.read(run.run), catalog, { interactive: true }, f.ports))).toMatch(/Stopped/);
@@ -156,7 +156,7 @@ describe("a project's own gateway, at start", () => {
     f.ports.claude.live.set(member.session, 'idle');
     expect(() => refreshMembers(f.ports.runs.read(run.run), [member.name], {}, catalog, f.ports)).toThrow(/Stopped/);
     expect(f.ports.host.starts).toHaveLength(before);
-    expect(f.ports.host.sessions.has(member.tmux)).toBe(true);
+    expect(f.ports.host.sessions.has(member.host.id)).toBe(true);
   });
 
   it('refresh --all goes on to the members after one it refused, and reports the refusal with the others at the end', () => {
@@ -176,6 +176,6 @@ describe("a project's own gateway, at start", () => {
     expect(message).toContain('reviewer-01: Stopped');
     // The member after the refused one was tried (it goes on to its own stop), and the refused one was left running.
     expect(message).toContain('tester-01');
-    expect(f.ports.host.sessions.has(run.members.find((m) => m.name === 'reviewer-01')!.tmux)).toBe(true);
+    expect(f.ports.host.sessions.has(run.members.find((m) => m.name === 'reviewer-01')!.host.id)).toBe(true);
   });
 });

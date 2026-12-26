@@ -261,7 +261,7 @@ describe('a team with an openai profile', () => {
     expect(gateway.requests.at(-1)!.headers.authorization).toBe(`Bearer ${KEY}`);
     expect(await alive(portIn(seen.address))).toBe(false);
     // The same team, brought back: the members are down, the lead opens here.
-    for (const { tmux } of run(w).members) w.ports.host.exit(tmux);
+    for (const { host } of run(w).members) w.ports.host.exit(host.id);
     w.ports.execs.length = 0;
     const listen = vi.spyOn(Server.prototype, 'listen');
     resumeTeam(run(w), catalog, { interactive: true, printCmd: true }, w.ports);

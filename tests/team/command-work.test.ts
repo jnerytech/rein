@@ -45,7 +45,7 @@ function team(count: number) {
       name,
       persona: 'developer',
       session: sessionNameFor(RUN, name),
-      tmux: tmuxNameFor(RUN, name),
+      host: { kind: 'tmux', id: tmuxNameFor(RUN, name) },
       addedAt: '2026-12-11T00:00:00Z',
       worktree: { root, cwd: root, branch: spec.branch },
     };

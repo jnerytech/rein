@@ -10,7 +10,7 @@ import { openPlain, plain, readPlain, tempPathOf, writeJsonAtomic, writeNewFile 
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 
-export { activeMembers, hostOf, memberCwd, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+export { activeMembers, memberCwd, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';
 export { takeLock } from '../file-lock.js';
 

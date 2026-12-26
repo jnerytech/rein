@@ -15,7 +15,7 @@ import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
 import { ALL_WORKTREES, choosePlace, hasLeftovers, memberWorktree, runWorktreesDir, worktreeBase, type WorkspaceOf } from './workspace.js';
 import { leadSessionId } from './lead-place.js';
-import { activeMembers, fsRunStore, runDir, RUN_SCHEMA_VERSION, runIdAfter, sessionNameFor, tmuxNameFor, type MemberHost, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, fsRunStore, runDir, runIdAfter, sessionNameFor, tmuxNameFor, type RunMember, type TeamRun } from './registry.js';
 import { NO_PROFILES, type TeamProfiles } from './profiles.js';
 import { normalizeModelCalls } from '../shared/model-calls.js';
 import { normalizeQuota } from '../shared/quota.js';
@@ -69,16 +69,6 @@ export function catalogTuning(catalog: PersonaCatalog, ports: TeamPorts = realPo
     }
     return tuning;
   };
-}
-
-/**
- * Where a new member's session runs: `host`, plus the same id in `tmux`, so older rein versions can
- * still stop, attach and resume the run (ADR 0002, I5). Only tmux fits this record: another kind
- * has no `tmux` to mirror and needs a schema version above `RUN_SCHEMA_VERSION`.
- */
-function hostFields(kind: string, id: string): { host: MemberHost; tmux: string } {
-  if (kind !== 'tmux') throw new Error(`session host kind ${kind} needs a newer run record (a schema version above ${RUN_SCHEMA_VERSION})`);
-  return { host: { kind, id }, tmux: id };
 }
 
 /** For each field, the first candidate that sets it, `default` included (ADR 0010, `RunMember.pinned`). */
@@ -185,7 +175,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       autocompact: resolveWindow(ports.env, m.autocompact, def.autocompact),
       ...gatewayField(profiles.of(m.persona, m.name)),
       session: sessionNameFor(id, m.name),
-      ...hostFields(ports.host.kind, tmuxNameFor(id, m.name)),
+      host: { kind: ports.host.kind, id: tmuxNameFor(id, m.name) },
       ...('base' in base && place && workspaceOf(m.persona, lang) === 'worktree' ? { worktree: memberWorktree(place.dir, id, m.name, cwd, base.repo) } : {}),
       addedAt,
     })),
@@ -268,7 +258,7 @@ export function newMember(
     name: memberName,
     persona,
     session: sessionNameFor(run.run, memberName),
-    ...hostFields(hostKind, tmuxNameFor(run.run, memberName)),
+    host: { kind: hostKind, id: tmuxNameFor(run.run, memberName) },
     ...tuningFields(tuning),
     pinned,
     autocompact: resolveWindow(env, autocompact, dynamic?.autocompact, run.options.autocompact),

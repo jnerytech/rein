@@ -21,7 +21,7 @@ const placeholders = (text: string) => [...new Set(text.match(/\{\{[A-Z_]+\}\}/g
 const words = (text: string) => text.replace(/\{\{[A-Z_]+\}\}/g, '').split(/\s+/).filter(Boolean).length;
 
 function member(name: string): RunMember {
-  return { name, persona: 'developer', session: `t-01-${name}`, tmux: `rein-t-01-${name}`, addedAt: '2026-12-09T00:00:00Z' };
+  return { name, persona: 'developer', session: `t-01-${name}`, host: { kind: 'tmux', id: `rein-t-01-${name}` }, addedAt: '2026-12-09T00:00:00Z' };
 }
 
 function makeRun(lang: string, options: Partial<TeamRun['options']> = {}): TeamRun {

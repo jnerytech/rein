@@ -140,7 +140,7 @@ describe('rein team tell', () => {
     const t = team();
     const send = () => tell('devops-01', 'hi', t.inside('reviewer-01'));
     const devops = t.run().members[0]!;
-    t.fake.host.sessions.get(devops.tmux)!.state = 'exited';
+    t.fake.host.sessions.get(devops.host.id)!.state = 'exited';
     expect(send().line).toBe('not delivered: devops-01 is not running');
     removeMember(t.run(), 'devops-01', undefined, {}, NOW, t.ports);
     expect(send().line).toBe('not delivered: devops-01 was removed from the team');

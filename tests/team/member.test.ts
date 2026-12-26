@@ -24,7 +24,7 @@ function makeRun(lang = 'en'): TeamRun {
     name,
     persona,
     session: sessionNameFor(id, name),
-    tmux: tmuxNameFor(id, name),
+    host: { kind: 'tmux', id: tmuxNameFor(id, name) },
     addedAt: '2026-12-09T00:00:00Z',
     ...extra,
   });

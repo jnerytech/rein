@@ -14,7 +14,7 @@ function makeRun(memberNames: string[]): TeamRun {
       name,
       persona: 'tester',
       session: sessionNameFor(id, name),
-      tmux: tmuxNameFor(id, name),
+      host: { kind: 'tmux', id: tmuxNameFor(id, name) },
       addedAt: '2026-12-09T00:00:00Z',
     })),
     options: { lang: 'en', permission: 'yolo' },

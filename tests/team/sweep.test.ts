@@ -74,7 +74,7 @@ function team(names: string[] = ['developer-01', 'developer-02']): Team {
         name,
         persona: name.replace(/-\d+$/, ''),
         session: sessionNameFor(RUN, name),
-        tmux: tmuxNameFor(RUN, name),
+        host: { kind: 'tmux', id: tmuxNameFor(RUN, name) },
         addedAt: '2026-12-11T00:00:00Z',
         worktree: { root: wt(name), cwd: wt(name), branch: branch(name) },
       };
@@ -214,7 +214,7 @@ describe('sweep: a member that stays', () => {
 
   it('skips members in the main checkout and runs without worktrees', () => {
     const t = team(['developer-01']);
-    t.run.members.push({ name: 'devops-01', persona: 'devops', session: sessionNameFor(RUN, 'devops-01'), tmux: 'x', addedAt: 'x' });
+    t.run.members.push({ name: 'devops-01', persona: 'devops', session: sessionNameFor(RUN, 'devops-01'), host: { kind: 'tmux', id: 'x' }, addedAt: 'x' });
     t.ports.runs.put(t.run);
     expect(Object.keys(outcomes(sweepRun(RUN, t.ports)))).toEqual(['developer-01']);
     const plain = { ...t.run, run: 'plain-01', options: { lang: 'en', permission: 'yolo' as const } };

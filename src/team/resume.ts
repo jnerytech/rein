@@ -13,7 +13,7 @@ import { isDown, isLeadInTmux, memberState } from './run-state.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, memberCwd, refuseOlder, refuseProgram, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, refuseOlder, refuseProgram, type RunMember, type TeamRun } from './registry.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
@@ -127,7 +127,7 @@ export function alreadyUp(
 ): boolean {
   const p = ports ?? realPorts();
   const panes = probe ?? livePanes(memberHost(member, p), p);
-  return panes.live(member.session) || !stillExited(hostOf(member).id, panes);
+  return panes.live(member.session) || !stillExited(member.host.id, panes);
 }
 
 function revivedList(resumed: string[], fresh: string[], t: MenuTexts['launch']): string {
@@ -169,7 +169,7 @@ export function planResumeSteps(
   const bin = claudeBin(ports.env);
   for (const { member, state, action } of decision.members) {
     if (action === 'keep') continue;
-    const hostId = hostOf(member).id;
+    const hostId = member.host.id;
     const id = resumeIds.get(member.name);
     if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, onlyIfExited: true });
     // A worktree that is gone (deleted by hand, or removed with the member) is made again from the member's branch.

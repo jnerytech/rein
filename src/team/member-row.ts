@@ -7,7 +7,7 @@ import { MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../shar
 import { programRow, type ProgramRow } from '../shared/program-row.js';
 import type { SessionHost } from './host.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { hostOf, runDir, type RunMember, type TeamRun } from './registry.js';
+import { runDir, type RunMember, type TeamRun } from './registry.js';
 
 /** The member's host, or undefined when it runs in a host this rein does not have (from a newer rein). */
 export function availableHost(member: RunMember, ports: TeamPorts): SessionHost | undefined {
@@ -32,7 +32,7 @@ export function programMemberRow(run: TeamRun, member: RunMember, ports: TeamPor
     run: run.run,
     member,
     file,
-    probe: member.removedAt ? 'absent' : (availableHost(member, ports)?.probe(hostOf(member).id) ?? 'running'),
+    probe: member.removedAt ? 'absent' : (availableHost(member, ports)?.probe(member.host.id) ?? 'running'),
     startedAt: Math.max(Date.parse(member.revivedAt ?? member.addedAt), run.resumedAt ? Date.parse(run.resumedAt) : 0),
     now: ports.now().getTime(),
     isAlive: (process) => isSessionAlive(process.pid, process.start),

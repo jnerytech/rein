@@ -299,35 +299,35 @@ describe('bringing members back', () => {
   it('starts a member whose session was closed, with the steps of resume and no question', () => {
     const t = stoppedBy('5h', 1);
     const member = t.run().members[0]!;
-    t.fake.host.sessions.delete(member.tmux);
+    t.fake.host.sessions.delete(member.host.id);
     t.at(t.resetsAt + 1000);
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick();
     expect(t.run().quotaState?.level).toBe('resuming');
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(true);
     expect(t.shown.some((s) => new RegExp(`started the members that were closed: ${member.name}`).test(s))).toBe(true);
   });
 
   it('is done by the lead\'s process at its next look when a member\'s process resumed the team, once', () => {
     const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
     const [closed, other] = t.run().members;
-    t.fake.host.sessions.delete(closed!.tmux);
+    t.fake.host.sessions.delete(closed!.host.id);
     // The lead's process was not looking just then: its mark is the old one.
     t.at(t.resetsAt + 1000);
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick(other!.name);
     expect(t.run().quotaState?.level).toBe('resuming');
-    expect(t.fake.host.sessions.has(closed!.tmux)).toBe(false);
+    expect(t.fake.host.sessions.has(closed!.host.id)).toBe(false);
     t.at(t.resetsAt + 16_000);
     t.tick('lead');
-    expect(t.fake.host.sessions.has(closed!.tmux)).toBe(true);
-    t.fake.host.sessions.delete(closed!.tmux);
+    expect(t.fake.host.sessions.has(closed!.host.id)).toBe(true);
+    t.fake.host.sessions.delete(closed!.host.id);
     t.at(t.resetsAt + 31_000);
     t.tick('lead');
     // Nor by a lead opened long after that resume.
     t.at(t.resetsAt + 10 * 60_000);
     quotaTick(RUN, 'lead', t.ports, t.display);
-    expect(t.fake.host.sessions.has(closed!.tmux)).toBe(false);
+    expect(t.fake.host.sessions.has(closed!.host.id)).toBe(false);
   });
 
   it('is not kept from the next one by a resume time written ahead of the clock', () => {
@@ -337,18 +337,18 @@ describe('bringing members back', () => {
     t.meter('5h', 1, t.resetsAt);
     resumedAt(NOW.getTime() + 100 * HOUR);
     t.tick();
-    t.fake.host.sessions.delete(member.tmux);
+    t.fake.host.sessions.delete(member.host.id);
     t.at(NOW.getTime() + 15_000);
     resumedAt(NOW.getTime() + 15_000);
     t.tick();
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(true);
   });
 
   it('is left to rein team resume, and said with their names, when no lead process looks', () => {
     const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
     const [closed, other] = t.run().members;
     rmSync(join(quotaDir(RUN, t.env), 'watch', 'lead'));
-    t.fake.host.sessions.delete(closed!.tmux);
+    t.fake.host.sessions.delete(closed!.host.id);
     t.at(t.resetsAt + 1000);
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick(other!.name);
@@ -359,7 +359,7 @@ describe('bringing members back', () => {
   it('tells the user about a member whose folder cannot be opened', () => {
     const t = stoppedBy('5h', 1);
     const member = t.run().members[0]!;
-    t.fake.host.sessions.delete(member.tmux);
+    t.fake.host.sessions.delete(member.host.id);
     t.fake.host.failNextStart(new FolderError('the folder /gone cannot be opened'));
     t.at(t.resetsAt + 1000);
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
@@ -370,13 +370,13 @@ describe('bringing members back', () => {
   it('leaves a member on another program closed, says so, and starts the others', () => {
     const t = stoppedBy('5h', 1, undefined, ['developer', 'devops']);
     const [other, ...rest] = t.run().members;
-    for (const member of t.run().members) t.fake.host.sessions.delete(member.tmux);
+    for (const member of t.run().members) t.fake.host.sessions.delete(member.host.id);
     t.ports.runs.update(RUN, (r) => void (r.members[0]!.program = { name: 'opencode', session: 'ses_1' }));
     t.at(t.resetsAt + 1000);
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick();
-    expect(t.fake.host.sessions.has(other!.tmux)).toBe(false);
-    expect(rest.every((m) => t.fake.host.sessions.has(m.tmux))).toBe(true);
+    expect(t.fake.host.sessions.has(other!.host.id)).toBe(false);
+    expect(rest.every((m) => t.fake.host.sessions.has(m.host.id))).toBe(true);
     // Both in one message: tmux shows one at a time.
     const told = t.shown.filter((s) => s.includes(`${other!.name} not started: it runs on another program`));
     expect(told).toHaveLength(1);
@@ -386,14 +386,14 @@ describe('bringing members back', () => {
   it('starts nobody when resume would ask a question, and tells the user to run rein team resume', () => {
     const t = stoppedBy('5h', 1);
     const member = t.run().members[0]!;
-    t.fake.host.sessions.delete(member.tmux);
+    t.fake.host.sessions.delete(member.host.id);
     // A record without its recorded folder: resume would ask about it.
     t.ports.runs.update(RUN, (r) => void delete r.options.profile);
     t.ports.runs.update(RUN, (r) => void (r.options.network = undefined));
     t.at(t.resetsAt + 1000);
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick();
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(false);
     expect(t.shown.some((s) => /rein team resume/.test(s))).toBe(true);
   });
 });
@@ -403,14 +403,14 @@ describe('a team the user stopped', () => {
   function stoppedByUser(quota?: object) {
     const t = stoppedBy('5h', 1, quota);
     const member = t.run().members[0]!;
-    const session = t.fake.host.sessions.get(member.tmux)!;
+    const session = t.fake.host.sessions.get(member.host.id)!;
     stopRun(t.run(), t.ports);
     const mark = t.run().stoppedAt!;
     const reset = () => {
       t.at(t.resetsAt + 1000);
       t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     };
-    return { ...t, member, session, mark, reset, up: () => t.fake.host.sessions.has(member.tmux) };
+    return { ...t, member, session, mark, reset, up: () => t.fake.host.sessions.has(member.host.id) };
   }
 
   it('stays down when the window renews, keeps its mark, and frees the lead alone', () => {
@@ -456,26 +456,26 @@ describe('a team the user stopped', () => {
   it('asks nothing in the lead\'s terminal: a project that would need a question brings nobody back', () => {
     const t = stoppedBy('5h', 1);
     const member = t.run().members[0]!;
-    t.fake.host.sessions.delete(member.tmux);
+    t.fake.host.sessions.delete(member.host.id);
     mkdirSync(join(t.run().cwd, '.claude'));
     writeFileSync(join(t.run().cwd, '.claude', 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://other.example.com' } }));
     let asked = 0;
     const told: string[] = [];
     expect(reviveMembers(RUN, { ...t.ports, ask: () => (asked++, true) }, (message) => void told.push(message))).toEqual([]);
     expect(asked).toBe(0);
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(false);
     expect(told.join(' ')).toContain('rein team resume');
   });
 
   it('keeps a stop that lands while the members are being brought back', () => {
     const t = stoppedBy('5h', 1);
     const member = t.run().members[0]!;
-    t.fake.host.sessions.delete(member.tmux);
+    t.fake.host.sessions.delete(member.host.id);
     // After the revive read the record, before it writes it.
     t.fake.host.check = () => void stopRun(t.run(), t.ports);
     const told: string[] = [];
     expect(reviveMembers(RUN, t.ports, (message) => void told.push(message))).toEqual([]);
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(false);
     expect(t.run().stoppedAt).toBeTruthy();
     expect(t.run().resumedAt).toBeUndefined();
     expect(told).toEqual([]);
@@ -483,7 +483,7 @@ describe('a team the user stopped', () => {
 
   it('wakes no member, one that could not be stopped included', () => {
     const t = stoppedByUser();
-    t.fake.host.sessions.set(t.member.tmux, t.session);
+    t.fake.host.sessions.set(t.member.host.id, t.session);
     t.fake.claude.live.set(t.member.session, 'idle');
     t.tick(t.member.name);
     t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, wakeAt: t.clock() + 1 }));
@@ -499,13 +499,13 @@ describe('a team the user stopped', () => {
     t.at(NOW.getTime() + BRAKE_MS);
     t.meter('5h', 79, t.resetsAt);
     t.tick();
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(false);
     expect(t.run().stoppedAt ?? null).toBeNull();
     t.fake.claude.live.delete(member.session);
     t.at(t.resetsAt + 1000);
     t.meter('5h', 1, t.resetsAt + 5 * HOUR);
     t.tick();
     expect(t.run().quotaState?.level).toBe('resuming');
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(true);
   });
 });

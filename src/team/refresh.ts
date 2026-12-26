@@ -7,7 +7,7 @@ import { checkTeamAccount } from './account.js';
 import { findMember, namesLead } from './commands.js';
 import { checkConnection } from './connection-check.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, hostOf, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
@@ -120,7 +120,7 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
 function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
   const { name } = member;
   const host = memberHost(member, ports);
-  const { id } = hostOf(member);
+  const { id } = member.host;
   const probe = host.probe(id);
   const live = ports.claude.liveState(member.session);
   // A second process on the same conversation would follow a restart.
@@ -205,7 +205,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   const refused = notStartable(run, member);
   if (refused) return refused;
   const host = memberHost(member, ports);
-  const { id } = hostOf(member);
+  const { id } = member.host;
   const spec = { cwd: memberCwd(run, member), argv: [...memberCommand(run, member, ports.env), '--refreshed'], env: forwardedEnv(ports.env) };
   try {
     if (host.start(id, spec) === 'exists') return elsewhere;

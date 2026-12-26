@@ -50,7 +50,7 @@ describe('the environment a member starts with', () => {
   it('resume: names every forwarded variable, empty when unset', () => {
     const ports = fakePorts(NOW, ENV);
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ports);
-    for (const { tmux } of ports.runs.read(RUN).members) ports.host.exit(tmux);
+    for (const { host } of ports.runs.read(RUN).members) ports.host.exit(host.id);
     ports.host.starts.length = 0;
     resumeTeam(ports.runs.read(RUN), catalog, { interactive: true }, ports);
     expectAllNamed(sent(ports));

@@ -16,7 +16,7 @@ const blockLangs = readdirSync(builtinBlockDir(), { withFileTypes: true })
   .map((e) => e.name);
 
 function member(name: string, extra: Partial<RunMember> = {}): RunMember {
-  return { name, persona: 'developer', session: `t-01-${name}`, tmux: `rein-t-01-${name}`, addedAt: '2026-12-09T00:00:00Z', ...extra };
+  return { name, persona: 'developer', session: `t-01-${name}`, host: { kind: 'tmux', id: `rein-t-01-${name}` }, addedAt: '2026-12-09T00:00:00Z', ...extra };
 }
 
 function makeRun(lang: string, options: Partial<TeamRun['options']> = {}, members = [member('a'), member('b')]): TeamRun {

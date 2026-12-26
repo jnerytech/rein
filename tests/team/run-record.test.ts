@@ -26,7 +26,11 @@ function versioned(file: string, schemaVersion: number): Record<string, unknown>
 }
 
 /** A record at the current version. */
-const current = (file: string): Record<string, unknown> => versioned(file, RUN_SCHEMA_VERSION);
+const current = (file: string): Record<string, unknown> => {
+  const record = versioned(file, RUN_SCHEMA_VERSION);
+  const members = (record.members as { tmux: string }[]).map(({ tmux, ...member }) => ({ ...member, host: { kind: 'tmux', id: tmux } }));
+  return { ...record, members };
+};
 
 /** How an older record reads: enough to list and prune it, and no member or lead to act on. */
 const stub = (record: Record<string, unknown>, schemaVersion: number) => ({
@@ -226,7 +230,7 @@ describe('registry and record versions', () => {
     try {
       const run = readRun((record as unknown as TeamRun).run);
       expect(stopRun(run)).toBe(run.members.length);
-      expect(tmux.killSession.mock.calls.map(([name]) => name)).toEqual(run.members.map((m) => m.tmux));
+      expect(tmux.killSession.mock.calls.map(([name]) => name)).toEqual(run.members.map((m) => m.host.id));
       expect(errors).toHaveBeenCalledWith(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
       expect(snapshot(path)).toEqual(before);
       expect(readdirSync(dir)).toEqual([`${run.run}.json`]);

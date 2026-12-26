@@ -228,7 +228,7 @@ describe.skipIf(process.platform === 'win32')('a named pipe in the way of a quer
     const w = repoWorld();
     const record = join(w.teams, 'shop-team-01.json');
     const run = JSON.parse(readFileSync(record, 'utf8')) as { members: object[] };
-    run.members = [{ name: 'developer-01', persona: 'developer', session: 'shop-team-01-developer-01', tmux: 'rein-shop-team-01-developer-01', addedAt: '2026-12-22T09:00:00.000Z' }];
+    run.members = [{ name: 'developer-01', persona: 'developer', session: 'shop-team-01-developer-01', host: { kind: 'tmux', id: 'rein-shop-team-01-developer-01' }, addedAt: '2026-12-22T09:00:00.000Z' }];
     writeFileSync(record, JSON.stringify(run));
     mkdirSync(join(w.base, 'bin'));
     writeFileSync(join(w.base, 'bin', 'tmux'), '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 });

@@ -88,8 +88,8 @@ describe("a member's folder", () => {
     const ports = fakePorts(LATER, ENV);
     const run = withWorktree(ports, NOW);
     for (const m of run.members) {
-      ports.host.start(m.tmux, { cwd: '/', argv: ['old'], env: {} });
-      ports.host.exit(m.tmux);
+      ports.host.start(m.host.id, { cwd: '/', argv: ['old'], env: {} });
+      ports.host.exit(m.host.id);
     }
     ports.host.starts.length = 0;
     resumeTeam(run, catalog, { interactive: true }, ports);
@@ -210,7 +210,7 @@ describe("a member's folder that is gone", () => {
       return start(id, spec);
     };
     resumeTeam(run, catalog, { interactive: true }, ports);
-    expect([...ports.host.sessions.keys()]).toEqual([run.members.find((m) => m.name === 'tester-01')!.tmux]);
+    expect([...ports.host.sessions.keys()]).toEqual([run.members.find((m) => m.name === 'tester-01')!.host.id]);
     expect(ports.warnings).toContain(`rein: reviewer-01: the folder ${worktree.cwd} cannot be opened`);
     expect(ports.execs).toHaveLength(1);
   });
@@ -218,11 +218,11 @@ describe("a member's folder that is gone", () => {
   it('refresh: does not stop a member that could not start again', () => {
     const { ports, run, worktree } = real();
     const member = run.members.find((m) => m.name === 'reviewer-01')!;
-    ports.host.start(member.tmux, { cwd: worktree.cwd, argv: ['claude'], env: {} });
+    ports.host.start(member.host.id, { cwd: worktree.cwd, argv: ['claude'], env: {} });
     ports.claude.live.set(member.session, 'idle');
     (ports.host as SessionHost).requireFolder = (cwd) => new TmuxHost().requireFolder(cwd);
     rmSync(worktree.cwd, { recursive: true });
     expect(() => refreshMembers(run, [member.name], {}, catalog, ports)).toThrow(`reviewer-01 was not stopped: the folder ${worktree.cwd} cannot be opened.`);
-    expect(ports.host.probe(member.tmux)).toBe('running');
+    expect(ports.host.probe(member.host.id)).toBe('running');
   });
 });

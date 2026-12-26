@@ -16,7 +16,7 @@ function makeRun(lead: string | undefined, members: Array<string | undefined>): 
       name: `tester-0${i + 1}`,
       persona: 'tester',
       session: sessionNameFor(id, `tester-0${i + 1}`),
-      tmux: tmuxNameFor(id, `tester-0${i + 1}`),
+      host: { kind: 'tmux', id: tmuxNameFor(id, `tester-0${i + 1}`) },
       addedAt: '2026-12-09T00:00:00Z',
       ...(gateway ? { gateway } : {}),
     })),

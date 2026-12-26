@@ -15,7 +15,7 @@ import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
 import { quotaOf } from './quota.js';
 import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
-import { activeMembers, hostOf, type TeamRun } from './registry.js';
+import { activeMembers, type TeamRun } from './registry.js';
 import { memberHost } from './ports.js';
 import { tmuxProgram } from './tmux.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
@@ -415,7 +415,7 @@ function noticeLine(notice: Notice, latest: TeamRun, quota: QuotaOptions, who: s
     case 'resumed': {
       const text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
       // A member's process resumed: no lead's process is looking, and only that one reopens a closed member.
-      const closed = who === 'lead' ? [] : activeMembers(latest).filter((m) => memberHost(m, ports).probe(hostOf(m).id) !== 'running');
+      const closed = who === 'lead' ? [] : activeMembers(latest).filter((m) => memberHost(m, ports).probe(m.host.id) !== 'running');
       return closed.length > 0 ? `${text} ${t.closedNoLead(closed.map((m) => m.name).join(', '))}` : text;
     }
     case 'notWoken':
@@ -504,7 +504,7 @@ function brake(run: TeamRun, who: string, now: number, ports: TeamPorts, live: (
   for (const member of activeMembers(run)) {
     const status = live(member);
     if (status === undefined || status === 'idle') continue;
-    if (memberHost(member, ports).stop(hostOf(member).id)) closed.push(member.name);
+    if (memberHost(member, ports).stop(member.host.id)) closed.push(member.name);
   }
   const target = state.pane;
   if (closed.length > 0 && target) displayInPane(target, textsFor(run.options.lang).quota.notice.braked(closed.join(', ')));
@@ -527,7 +527,7 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
   const member = activeMembers(run).find((m) => m.name === who);
   if (!member) return;
   const now = ports.now().getTime();
-  const sent = live(member) === 'idle' ? memberHost(member, ports).send?.(hostOf(member).id, textsFor(run.options.lang).quota.wakeText) : undefined;
+  const sent = live(member) === 'idle' ? memberHost(member, ports).send?.(member.host.id, textsFor(run.options.lang).quota.wakeText) : undefined;
   const result = sent === 'text' ? 'failed' : sent;
   if (result === 'sent') memory.woken = at;
   else if (now - at > WAKE_GIVE_UP_MS) memory.woken = at;

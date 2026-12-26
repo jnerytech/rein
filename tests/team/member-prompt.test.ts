@@ -24,7 +24,7 @@ function setup(extra: Partial<TeamRun['options']> = {}) {
     name,
     persona,
     session: `shop-01-${name}`,
-    tmux: name,
+    host: { kind: 'tmux', id: name },
     addedAt: '2026-12-23T11:00:00.000Z',
     ...more,
   });

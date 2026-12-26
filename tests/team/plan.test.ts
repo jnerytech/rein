@@ -123,10 +123,10 @@ describe('a plan run and described', () => {
     const ports = fakePorts(LATER, ENV);
     const run = claimNewRun(teamFromPersonas(['tester', 'reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
     const [live, exited] = run.members;
-    ports.host.start(live!.tmux, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.start(live!.host.id, { cwd: CWD, argv: ['old'], env: {} });
     ports.claude.live.set(live!.session, 'idle');
-    ports.host.start(exited!.tmux, { cwd: CWD, argv: ['old'], env: {} });
-    ports.host.exit(exited!.tmux);
+    ports.host.start(exited!.host.id, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.exit(exited!.host.id);
     ports.host.starts.length = 0;
     return { ports, run };
   }

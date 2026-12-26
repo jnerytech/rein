@@ -10,7 +10,7 @@ const MAIL = `${STATE}/shop-team-01/mail`
 const LEAD = 'shop-team-01-lead-01'
 const DEVOPS = 'shop-team-01-devops-01'
 
-const member = (name: string, more: object = {}) => ({ name, persona: name.replace(/-\d+$/, ''), session: `shop-team-01-${name}`, tmux: name, addedAt: '2026-12-23T11:00:00.000Z', ...more })
+const member = (name: string, more: object = {}) => ({ name, persona: name.replace(/-\d+$/, ''), session: `shop-team-01-${name}`, host: { kind: 'tmux', id: name }, addedAt: '2026-12-23T11:00:00.000Z', ...more })
 const run = (more: object = {}, lang = 'en') => ({
   schemaVersion: 7,
   run: 'shop-team-01',

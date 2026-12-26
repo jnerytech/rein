@@ -444,13 +444,13 @@ describe('checkpoint, flag file, brake and wake', () => {
     clock += BRAKE_MS - 1000;
     t.pct(79, clock);
     quotaTick(RUN, 'lead', ports);
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(true);
     clock += 2000;
     t.pct(79, clock);
     quotaTick(RUN, member.name, ports);
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(true);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(true);
     quotaTick(RUN, 'lead', ports);
-    expect(t.fake.host.sessions.has(member.tmux)).toBe(false);
+    expect(t.fake.host.sessions.has(member.host.id)).toBe(false);
   });
 
   it('wakes a member once, from its own process, when --continue sets wakeAt', () => {
@@ -468,7 +468,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     quotaTick(RUN, member.name, t.ports, undefined, undefined, memory);
     quotaTick(RUN, member.name, t.ports, undefined, undefined, memory);
     expect(t.fake.host.sent).toHaveLength(1);
-    expect(t.fake.host.sent[0]).toMatchObject({ id: member.tmux, sent: true });
+    expect(t.fake.host.sent[0]).toMatchObject({ id: member.host.id, sent: true });
     expect(t.fake.host.sent[0]!.text).toMatch(/quota window was reset/);
   });
 
@@ -486,7 +486,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     t.ports.runs.update(RUN, (r) => {
       r.quotaState = { ...r.quotaState!, wakeAt: NOW.getTime() + 1, pane };
     });
-    t.fake.host.refuseSend.set(member.tmux, refusal);
+    t.fake.host.refuseSend.set(member.host.id, refusal);
     const shown: string[] = [];
     const display = (_pane: unknown, text: string) => void shown.push(text);
     quotaTick(RUN, member.name, t.ports, display, undefined, memory);
@@ -503,7 +503,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     showQuota(t.run(), t.ports);
     expect(t.fake.info.some((line) => line.includes(`member not woken: ${member.name}: ${why}`))).toBe(true);
     // Once the line goes through, the entry goes away; a later wake starts again.
-    t.fake.host.refuseSend.delete(member.tmux);
+    t.fake.host.refuseSend.delete(member.host.id);
     quotaTick(RUN, member.name, t.ports, display, undefined, memory);
     expect(t.run().quotaState?.notWoken).toBeUndefined();
     expect(t.fake.host.sent.at(-1)).toMatchObject({ sent: true });

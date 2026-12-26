@@ -58,7 +58,7 @@ function machine(): FakePorts {
   const running = add(CWD, 'live', (r) => {
     r.startedAt = hoursAgo(1);
   });
-  ports.host.start(running.members[0]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
+  ports.host.start(running.members[0]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
   add('/repos/other', 'elsewhere', (r) => {
     r.startedAt = hoursAgo(200);
     r.stoppedAt = hoursAgo(190);
@@ -114,17 +114,17 @@ describe('rein team prune', () => {
     const readState = vi.spyOn(ports.claude, 'liveState');
     const probe = vi.spyOn(ports.host, 'probe');
     const old = ports.runs.read('imgx-old-01');
-    ports.host.start(old.members[1]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
-    ports.host.sessions.get(old.members[1]!.tmux)!.state = 'exited';
+    ports.host.start(old.members[1]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    ports.host.sessions.get(old.members[1]!.host.id)!.state = 'exited';
     probe.mockClear();
 
     const entries = pruneCandidates(CWD, ports);
-    expect(entries[0]!.dead).toEqual([old.members[1]!.tmux]);
+    expect(entries[0]!.dead).toEqual([old.members[1]!.host.id]);
     expect(readStates).toHaveBeenCalledTimes(1);
     expect(readState).not.toHaveBeenCalled();
     // The stopped run is not running, so every member is probed to see which are dead: once each.
     const probed = probe.mock.calls.map(([id]) => id);
-    expect(probed.filter((id) => id === old.members[1]!.tmux)).toHaveLength(1);
+    expect(probed.filter((id) => id === old.members[1]!.host.id)).toHaveLength(1);
     expect(new Set(probed).size).toBe(probed.length);
   });
 
@@ -216,7 +216,7 @@ describe('rein team prune', () => {
 
   it('a stopped run with a member still up counts as running', () => {
     const ports = machine();
-    ports.host.start(ports.runs.read('imgx-old-01').members[1]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    ports.host.start(ports.runs.read('imgx-old-01').members[1]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
     expect(pruneCandidates(CWD, ports)[0]!.state).toBe('running');
   });
 
@@ -302,7 +302,7 @@ describe('rein team prune: sessions whose program exited', () => {
   /** imgx-crashed-01 with both members' programs exited, their tmux panes kept by remain-on-exit. */
   function crashedWithDeadPanes(): { ports: FakePorts; ids: string[] } {
     const ports = machine();
-    const ids = ports.runs.read('imgx-crashed-01').members.map((m) => m.tmux);
+    const ids = ports.runs.read('imgx-crashed-01').members.map((m) => m.host.id);
     for (const id of ids) {
       ports.host.start(id, SPEC);
       ports.host.exit(id);
@@ -580,7 +580,7 @@ describe('rein team prune: the run folder in the repository', () => {
   it('keeps the folder with a run that is kept', async () => {
     const { run, workDir, ports } = withBoard((r, id) => join(r, '.rein', 'runs', id), false);
     mkdirSync(workDir, { recursive: true });
-    ports.host.start(ports.runs.read(run)!.members[0]!.tmux, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    ports.host.start(ports.runs.read(run)!.members[0]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
     expect(await prune({ runs: [run], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports }).catch(() => [])).toEqual([]);
     expect(existsSync(workDir)).toBe(true);
   });

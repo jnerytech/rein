@@ -500,7 +500,7 @@ describe('a team keeps its folder', () => {
   it('resume in a terminal with another folder stops showing both, and starts nothing', () => {
     const f = fixture();
     start(f);
-    for (const { tmux } of f.ports.runs.read(RUN).members) f.ports.host.exit(tmux);
+    for (const { host } of f.ports.runs.read(RUN).members) f.ports.host.exit(host.id);
     f.ports.host.starts.length = 0;
     const another = join(f.base, 'claude2');
     mkdirSync(another);
@@ -526,14 +526,14 @@ describe('a team keeps its folder', () => {
     expect(stopped(() => refreshMembers(run, [member.name], {}, catalog, f.ports))).toContain(another);
     expect(stopped(() => setTeam(run, { tier: 'high' }, catalog, f.ports))).toContain(another);
     expect(f.ports.host.starts).toEqual([]);
-    expect(f.ports.host.sessions.has(member.tmux)).toBe(true);
+    expect(f.ports.host.sessions.has(member.host.id)).toBe(true);
     expect(JSON.stringify(f.ports.runs.read(RUN))).toBe(before);
   });
 
   it('resume goes on in the recorded folder from a terminal that uses it, with the lead and the members', () => {
     const f = fixture();
     start(f);
-    for (const { tmux } of f.ports.runs.read(RUN).members) f.ports.host.exit(tmux);
+    for (const { host } of f.ports.runs.read(RUN).members) f.ports.host.exit(host.id);
     f.ports.host.starts.length = 0;
     resume(f);
     expect(f.ports.host.starts.length).toBeGreaterThan(0);
@@ -552,7 +552,7 @@ describe('a team keeps its folder', () => {
     expect(stopped(() => setTeam(run, { tier: 'high' }, catalog, f.ports))).toContain(f.folder);
     expect(stopped(() => addMember(run, 'developer', {}, catalog, NOW, f.ports))).toContain(f.folder);
     expect(f.ports.host.starts).toEqual([]);
-    expect(f.ports.host.sessions.has(member.tmux)).toBe(true);
+    expect(f.ports.host.sessions.has(member.host.id)).toBe(true);
     expect(JSON.stringify(f.ports.runs.read(RUN))).toBe(before);
   });
 
@@ -570,7 +570,7 @@ describe('a team keeps its folder', () => {
     expect(stopped(() => setTeam(run, { tier: 'high' }, catalog, f.ports))).toContain('settings.local.json');
     expect(JSON.stringify(f.ports.runs.read(RUN))).toBe(before);
     expect(f.ports.host.starts).toEqual([]);
-    expect(f.ports.host.sessions.has(member.tmux)).toBe(true);
+    expect(f.ports.host.sessions.has(member.host.id)).toBe(true);
   });
 
   it('add, refresh and set ask nothing about an exported account, and use none of it', () => {
@@ -588,7 +588,7 @@ describe('a team keeps its folder', () => {
   it('resume asks once about an exported account, and inside a session ignores it and asks nothing', () => {
     const f = fixture();
     start(f);
-    for (const { tmux } of f.ports.runs.read(RUN).members) f.ports.host.exit(tmux);
+    for (const { host } of f.ports.runs.read(RUN).members) f.ports.host.exit(host.id);
     f.ports.env.ANTHROPIC_API_KEY = KEY;
     f.ports.ask = (question) => (f.asked.push(question), false);
     expect(stopped(() => resume(f))).toContain('ANTHROPIC_API_KEY');
@@ -602,7 +602,7 @@ describe('a team keeps its folder', () => {
   it('--print-cmd of resume asks nothing', () => {
     const f = fixture();
     start(f);
-    for (const { tmux } of f.ports.runs.read(RUN).members) f.ports.host.exit(tmux);
+    for (const { host } of f.ports.runs.read(RUN).members) f.ports.host.exit(host.id);
     f.ports.env.ANTHROPIC_API_KEY = KEY;
     resumeTeam(f.ports.runs.read(RUN), catalog, { interactive: true, printCmd: true }, f.ports);
     expect(f.asked).toEqual([]);
@@ -680,7 +680,7 @@ describe('a run with no recorded folder (a record of version 3)', () => {
     f.ports.env.CLAUDECODE = '1';
     expect(stopped(() => resume(f))).toContain(`rein team resume ${RUN}`);
     expect(f.ports.host.starts).toEqual([]);
-    expect(f.ports.host.sessions.has(member.tmux)).toBe(true);
+    expect(f.ports.host.sessions.has(member.host.id)).toBe(true);
     expect(f.ports.runs.read(RUN).options.profile).toBeUndefined();
   });
 
@@ -938,7 +938,7 @@ describe('the proxies and certificates of a team come from one place (ADR 0012, 
     // The project sets a proxy of its own, which asks a question at resume.
     mkdirSync(join(f.cwd, '.claude'), { recursive: true });
     writeFileSync(join(f.cwd, '.claude', 'settings.json'), JSON.stringify({ env: { HTTPS_PROXY: 'http://project.example:1' } }));
-    for (const { tmux } of f.ports.runs.read(RUN).members) f.ports.host.exit(tmux);
+    for (const { host } of f.ports.runs.read(RUN).members) f.ports.host.exit(host.id);
     const before = JSON.stringify(f.ports.runs.read(RUN));
     f.ports.env.HTTPS_PROXY = 'http://new.corp.example:8080';
     expect(stopped(() => resume(f))).toBeTruthy();
