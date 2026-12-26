@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { insideSession, isAccountVar } from '../connection.js';
-import { reviewDue } from './auto.js';
+import { claimStart, reviewDue } from './auto.js';
 
 /** Who a review by itself asks as, and whether it may ask at all. */
 export interface ReviewAccount {
@@ -34,7 +34,7 @@ const outsideSession = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fro
 /** Starts the review of the project of `cwd` when one is due. Whatever fails, what asked goes on. */
 export function reviewWhenDue(cwd: string, env: NodeJS.ProcessEnv, account: ReviewAccount, now: Date = new Date(), start: StartReview = startProcess): void {
   try {
-    if (!reviewDue(cwd, env, now, account.overQuota)) return;
+    if (!reviewDue(cwd, env, now, account.overQuota) || !claimStart(cwd, env, now)) return;
     const own = insideSession(env) ? outsideSession(env) : env;
     start(cwd, own, ['memory', 'review', '--auto', ...(account.profile ? ['--profile', account.profile] : ['--no-env'])]);
   } catch {

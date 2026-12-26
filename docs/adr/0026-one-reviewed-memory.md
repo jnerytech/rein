@@ -126,6 +126,7 @@ In this order:
 
 - **When:** there are 10 candidates, or one older than 14 days. rein looks at a start (a single session with a persona, a team; not each member) and when a team's session writes a candidate, since a team may stay open for days.
 - **Never:** a second time on the same day in a project, failed attempts included; two at once; for a team whose quota limit says stop; under `-p`, `--print-cmd` or in CI.
+- **One process is started.** Of many that ask at once, such as a team's members writing together, one starts the review and marks that it did. For 5 minutes, while that process has not yet marked its day, no other is started.
 - **A start never waits for it.** It is a separate process, with a limit of 5 minutes.
 - **The next start says in one line** what it did: "memory review: 6 facts added, 3 discarded, 1 left for you; not committed. Undo: `rein memory undo 2026-12-25`". A failure is said the same way, once.
 - **After an undo,** the candidates of that review do not go back to the inbox, or the next one would do the same again.

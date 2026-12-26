@@ -5,7 +5,7 @@ import { isBelow } from './file-place.js';
 import { RefusedError, UsageError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextDirs, contextFolder, projectKey, projectName } from './context.js';
 import { reinPathProblem } from './rein-path.js';
-import { checkoutRoot, comparable, contextRoot, findProjectRoot, git, onDiskName, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
+import { checkoutRoot, comparable, contextRoot, findProjectRoot, gitPlace, onDiskName, realRoot, reinConfigDir, repositoryRoot } from './locations.js';
 import { plain, readRegular, writeJsonAtomic } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
@@ -166,7 +166,7 @@ function withoutSlashes(path: string): string {
 }
 
 export function originRemote(root: string): string | undefined {
-  const url = git(root, 'remote', 'get-url', 'origin');
+  const url = gitPlace(root, 'remote', 'get-url', 'origin');
   return url ? normalizeRemote(url) : undefined;
 }
 
@@ -411,7 +411,18 @@ export function filesPlace(root: string, mode: StorageMode, tracking: boolean): 
  * folder that holds the `.rein/`. True when this call wrote the file.
  */
 export function ignoreReinDir(root: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return inWorkTree(root) && !choseToTrack(env, lookupProject(root, env).key) && writeReinIgnore(root, specsTracked(root, env));
+  return askReinIgnore(root, env)();
+}
+
+/**
+ * `ignoreReinDir` in two, for a caller that asks git before it takes the project's lock: this asks, and what it returns
+ * writes, reading again what this machine chose to track.
+ */
+export function askReinIgnore(root: string, env: NodeJS.ProcessEnv): () => boolean {
+  if (!inWorkTree(root)) return () => false;
+  const { key } = lookupProject(root, env);
+  const specs = specsTracked(root, env);
+  return () => !choseToTrack(env, key) && writeReinIgnore(root, specs);
 }
 
 /** Where a project's storage stands on this machine (ADR 0007, section 2; ADR 0011, section 1). */
@@ -527,7 +538,8 @@ export function projectPaths(
   if (filesIn === 'external') {
     return { root, key, mode, context: contextFolder(keyDir), adr: hasOwn ? own : join(keyDir, 'adr'), specs, ...shared, runs };
   }
-  const inRein = () => (reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr'));
+  // In a work tree whose files this machine does not track, they are here only because git ignores `.rein/`: not asked again.
+  const inRein = () => ((tracking || !inWorkTree(root)) && reinState(root, tracking) === 'tracked' ? join(REIN_DIR, 'adr') : join(root, REIN_DIR, 'adr'));
   const adr = hasOwn ? own : inRein();
   return { root, key, mode, context: contextFolder(join(root, REIN_DIR)), adr, specs, ...shared, runs };
 }

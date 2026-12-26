@@ -27,7 +27,7 @@ import {
   noteFile,
   noteText,
   NOTES_PROBLEMS,
-  notesProblem,
+  notesProblem, notesTracked,
   oneLine,
   readNote,
   SOLO,
@@ -35,7 +35,7 @@ import {
   writeIndex,
   type Note,
 } from '../notes.js';
-import { ignoreReinDir, lookupProject, notesFolder } from '../project.js';
+import { askReinIgnore, lookupProject, notesFolder } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { clean } from '../shared/clean-text.js';
 import { maySoloNoteBe, SOLO_FOLDER_ENV, SOLO_PERSONA_ENV, soloNoteName } from '../solo-notes.js';
@@ -296,18 +296,29 @@ function checked(target: string, request: NoteRequest): Origin & { description: 
   return { description, text, ...(target.includes('_') ? {} : originOf(request)) };
 }
 
-/** Makes the folder, so that git does not see it, and refuses one rein would not read. */
-function prepare(folder: string, root: string, env: NodeJS.ProcessEnv): void {
+/**
+ * Refuses a folder rein would not read, and returns what makes it, so that git does not see it, under the project's
+ * lock. git is asked here, before the lock: it is slow to start on Windows, and every writer waits for whoever holds the
+ * lock. The lock covered nothing of it, as `git add` takes no lock of rein's.
+ */
+function preparation(folder: string, root: string, env: NodeJS.ProcessEnv): () => void {
+  let answer: boolean | undefined;
+  const tracked = (): boolean => (answer ??= notesTracked(folder));
   const refuse = (): void => {
-    const problem = notesProblem(folder);
+    const problem = notesProblem(folder, tracked);
     if (problem) throw new NoteRefusal('unsafe_folder', `rein writes no note in ${folder}: ${NOTES_PROBLEMS[problem]}.`);
   };
   refuse();
-  if (folder === join(root, REIN_DIR, 'memory')) {
-    ignoreReinDir(root, env);
-    prepareSelfIgnored(root, 'memory');
-  } else mkdirSync(folder, { recursive: true });
-  refuse();
+  const ignore = folder === join(root, REIN_DIR, 'memory') ? askReinIgnore(root, env) : undefined;
+  return () => {
+    // Again: a link may have been put in the way while the lock was waited for.
+    refuse();
+    if (ignore) {
+      ignore();
+      prepareSelfIgnored(root, 'memory');
+    } else mkdirSync(folder, { recursive: true });
+    refuse();
+  };
 }
 
 /** Said when a note was written over another's: the writer may not have known it was there. */
@@ -367,8 +378,10 @@ function inboxOf(folder: string): string {
 }
 
 /** Said at once of a check that does not hold: its text may be one that is not committed yet, or not in the file at all. */
-function staleness(stored: Note, folder: string, cwd: string, ports: TeamPorts): string {
-  const why = stored.check && toCheck([stored], factRoot(folder, cwd), ports.now()).get(stored.name);
+function staleness(subject: string, note: Origin, folder: string, cwd: string, ports: TeamPorts): string {
+  if (!note.check) return '';
+  const fact = { ...note, name: subject, description: '', modified: ports.now().toISOString() };
+  const why = toCheck([fact], factRoot(folder, cwd), ports.now()).get(subject);
   return why ? ` It reads as to check already: ${why}.` : '';
 }
 
@@ -376,7 +389,7 @@ function staleness(stored: Note, folder: string, cwd: string, ports: TeamPorts):
  * Keeps a note with a subject as a candidate. A writer replaces its own; another's stays beside the new one, for the
  * review to judge.
  */
-function propose(writer: Writer, folder: string, subject: string, note: Origin & { description: string; text: string }, ports: TeamPorts): string {
+function propose(writer: Writer, folder: string, subject: string, note: Origin & { description: string; text: string }, stale: string, ports: TeamPorts): string {
   const inbox = inboxOf(folder);
   const own = readNote(inbox, subject)?.author === writer.id;
   if (!own && listCandidates(folder).length >= MAX_NOTES) {
@@ -387,7 +400,7 @@ function propose(writer: Writer, folder: string, subject: string, note: Origin &
   const name = addCandidate(folder, stored, text);
   const renamed = name === subject ? '' : ` The name ${subject} is taken, so this one is ${name}.`;
   const over = own && name === subject ? ' It replaced your candidate of that name.' : '';
-  return `Saved ${noteFile(inbox, name)} as a candidate: a review decides whether it becomes a fact, and no session loads it before. Who needs it now has to be told.${over}${renamed}${staleness({ ...stored, name }, folder, writer.project.cwd, ports)}`;
+  return `Saved ${noteFile(inbox, name)} as a candidate: a review decides whether it becomes a fact, and no session loads it before. Who needs it now has to be told.${over}${renamed}${stale}`;
 }
 
 /**
@@ -425,12 +438,15 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
   const folder = notesFolder(writer.project, ports.env);
   const { root, key } = lookupProject(writer.project.cwd, ports.env);
   const note = deleting ? undefined : checked(target, request);
+  const prepare = preparation(folder, root, ports.env);
+  // It asks git too, so before the lock.
+  const stale = note && !target.includes('_') ? staleness(target, note, folder, writer.project.cwd, ports) : '';
 
   const change = (): string => {
-    prepare(folder, root, ports.env);
+    prepare();
     // A session's note and the handoff have a `_` in their name; a subject has none.
     if (!target.includes('_')) {
-      if (note) return propose(writer, folder, target, note, ports);
+      if (note) return propose(writer, folder, target, note, stale, ports);
       const taken = takeBack(writer, folder, target, ports);
       if (taken) return taken;
     }

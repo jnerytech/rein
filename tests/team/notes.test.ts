@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { takeLock } from '../../src/file-lock.js';
 import { MAX_HANDOFF_BYTES, MAX_NOTE_BYTES, MAX_NOTES, noteText } from '../../src/notes.js';
-import { TRIGGER_COUNT } from '../../src/memory/auto.js';
+import { START_MS, TRIGGER_COUNT } from '../../src/memory/auto.js';
 import { listPreferences, preferencesDir } from '../../src/memory/preferences.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../../src/project.js';
 import { withProjectLock } from '../../src/project-storage.js';
@@ -19,6 +19,17 @@ import type { LiveSession } from '../../src/claude-store.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+
+/** Told of each program rein runs: git, which it asks synchronously. */
+const programs = vi.hoisted(() => ({ ran: (_args: readonly string[]): void => {} }));
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>();
+  const spawnSync = (...call: Parameters<typeof real.spawnSync>): ReturnType<typeof real.spawnSync> => {
+    programs.ran((call[1] ?? []) as string[]);
+    return real.spawnSync(...call);
+  };
+  return { ...real, spawnSync: spawnSync as typeof real.spawnSync };
+});
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const NOW = new Date('2026-12-23T12:00:00Z');
@@ -322,6 +333,24 @@ describe('writing a note', () => {
     vi.restoreAllMocks();
   });
 
+  // git is slow to start on Windows, and every writer of a team waits for the one that holds the lock.
+  it('asks git nothing while it holds the project\'s lock', () => {
+    const w = world();
+    const lock = join(projectKeyDir(projectKey(w.cwd), w.env), 'store.lock');
+    const asked: string[] = [];
+    const locked: string[] = [];
+    programs.ran = (args) => void (existsSync(lock) ? locked : asked).push(args.join(' '));
+    try {
+      w.as('developer-01', { text: 'x' });
+      w.as('developer-01', { subject: 'build', description: 'd', text: 't', source: 'x', check_file: 'a.txt', check_text: 'b', paths: 'src' });
+      w.as('developer-01', { subject: 'build', text: '' });
+    } finally {
+      programs.ran = () => {};
+    }
+    expect(asked.length).toBeGreaterThan(0);
+    expect(locked).toEqual([]);
+  });
+
   it('waits for its turn in a long line of writers', () => {
     const w = world();
     const dir = projectKeyDir(projectKey(w.cwd), w.env);
@@ -574,6 +603,15 @@ describe('the review a team asks for by itself', () => {
     expect(w.started).toEqual([['memory', 'review', '--auto', '--profile', 'work']]);
   });
 
+  it('starts one for many notes written while it has not begun, and another only if it never marks its day', () => {
+    const w = due();
+    for (let i = 1; i <= TRIGGER_COUNT + 5; i++) w.propose('lead', i);
+    expect(w.started).toHaveLength(1);
+    const later = new Date(NOW.getTime() + START_MS);
+    writeNote({ subject: 'late', description: 'd', text: 't', source: 'x' }, { ...w.inside('lead'), now: () => later, startReview: (_cwd, _env, args) => void w.started.push(args) });
+    expect(w.started).toHaveLength(2);
+  });
+
   it('starts none while the team is stopped over its quota limit', () => {
     const w = due();
     w.ports.runs.update(RUN, (latest) => {
@@ -587,7 +625,9 @@ describe('the review a team asks for by itself', () => {
     const w = due();
     for (let i = 1; i <= TRIGGER_COUNT; i++) w.propose('lead', i);
     w.started.length = 0;
-    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd: w.cwd }, { ...w.ports, startReview: (_cwd, _env, args) => void w.started.push(args) });
+    // Long after the one the tenth note started, which here never ran.
+    const later = new Date(NOW.getTime() + START_MS);
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd: w.cwd }, { ...w.ports, now: () => later, startReview: (_cwd, _env, args) => void w.started.push(args) });
     expect(w.started).toEqual([['memory', 'review', '--auto', '--no-env']]);
   });
 });

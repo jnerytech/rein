@@ -71,15 +71,23 @@ export const NOTES_PROBLEMS: Record<NotesProblem, string> = {
   open: 'its .gitignore lets files into git',
 };
 
-/** A repository can bring the folder with it: a clone must not put text in every session, nor lead rein elsewhere. */
-export function notesProblem(folder: string): NotesProblem | undefined {
+/** Whether git tracks files in the notes folder. Only the project's repository says so, and the private folder has none. */
+export function notesTracked(folder: string): boolean {
+  const rein = dirname(folder);
+  return basename(rein) === REIN_DIR && trackedNotes(dirname(rein)).length > 0;
+}
+
+/**
+ * A repository can bring the folder with it: a clone must not put text in every session, nor lead rein elsewhere.
+ * `tracked` is for a caller that asked git already.
+ */
+export function notesProblem(folder: string, tracked: () => boolean = () => notesTracked(folder)): NotesProblem | undefined {
   const rein = dirname(folder);
   if (basename(rein) === REIN_DIR && reinPathProblem(dirname(rein), basename(folder))) return 'link';
   const stat = lstatSync(folder, { throwIfNoEntry: false });
   if (stat && !stat.isDirectory()) return 'link';
-  // Only the project's repository says what git tracks there, so git is asked from its root. The private folder has none.
   // Asked before the folder is there, so that rein makes none inside a submodule.
-  if (basename(rein) === REIN_DIR && trackedNotes(dirname(rein)).length) return 'tracked';
+  if (tracked()) return 'tracked';
   if (!stat) return undefined;
   return keepsOut(folder) ? undefined : 'open';
 }

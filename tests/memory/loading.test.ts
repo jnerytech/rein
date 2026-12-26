@@ -89,11 +89,10 @@ describe('a start', () => {
   it('starts a review that is due, as the profile of the session', async () => {
     const p = due();
     await startMemory(p.root, p.env, TEXTS, [], p.io, { profile: 'work' }, p.start);
-    await startMemory(p.root, p.env, TEXTS, [], p.io, {}, p.start);
-    expect(p.started.map((one) => one.args)).toEqual([
-      ['memory', 'review', '--auto', '--profile', 'work'],
-      ['memory', 'review', '--auto', '--no-env'],
-    ]);
+    expect(p.started.map((one) => one.args)).toEqual([['memory', 'review', '--auto', '--profile', 'work']]);
+    const own = due();
+    await startMemory(own.root, own.env, TEXTS, [], own.io, {}, own.start);
+    expect(own.started.map((one) => one.args)).toEqual([['memory', 'review', '--auto', '--no-env']]);
   });
 
   it('starts none under -p, --print, CI, from inside a session, for a caller that asks its own, or when switched off', async () => {

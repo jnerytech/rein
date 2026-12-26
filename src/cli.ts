@@ -9,7 +9,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
-import { ignoredFolderVariables } from './locations.js';
+import { forgetGitPlaces, ignoredFolderVariables, keepGitPlaces } from './locations.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
@@ -329,10 +329,13 @@ async function main(): Promise<void> {
   if (mcp) return runMcp(mcp);
   const bin = claudeBin();
   enterMemberFolder(process.argv.slice(2));
+  // The start of a session and `rein note` ask git where the repository is once; any other command asks each time.
+  keepGitPlaces();
   const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
   // Before the arguments are read: to the parser a refused persona is an unknown one, and this says why.
   for (const warning of catalog.refused ?? []) printErr(`rein: ${warning}`);
   const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()));
+  if (parsed.action !== 'launch' && parsed.action !== 'note') forgetGitPlaces();
 
   switch (parsed.action) {
     case 'help':

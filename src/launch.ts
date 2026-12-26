@@ -18,7 +18,7 @@ import {
   userSettingsFile,
 } from './connection.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
-import { checkoutRoot, reinStateDir } from './locations.js';
+import { checkoutRoot, forgetGitPlaces, reinStateDir } from './locations.js';
 import { textsFor } from './menu-texts.js';
 import { writeNewFile } from './fs-util.js';
 import { DEFAULT_LANG, type LaunchOptions, type Tier } from './options.js';
@@ -230,6 +230,8 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       }
       const prompt = withPromptFile(settings.args, promptFilesDir());
       if (prompt.file) files.push(prompt.file);
+      // The session may last for days.
+      forgetGitPlaces();
       child = spawn(program, prompt.args, { stdio: 'inherit', env });
     } catch (err) {
       // A file that cannot be written, or a command line the system refuses: nothing would delete what was written.
