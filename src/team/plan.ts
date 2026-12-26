@@ -439,83 +439,108 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   return result;
 }
 
+/** How the lines of a plan are shown: each command as the person's terminal takes it. */
+interface Show {
+  command: (bin: string, args: string[], promptLabel?: string, settingsLabel?: string) => string;
+  shell: ReturnType<typeof terminalShell>;
+  ports: TeamPorts;
+}
+
+function worktreeLines(step: StepOf<'create-worktree'>, { command, ports }: Show): string[] {
+  const spec = worktreeSpec(step.run, step.member, ports);
+  if (!spec) return [];
+  const git = (args: string[]) => command('git', ['-C', spec.repo, ...args]);
+  const existing = step.mode === 'again';
+  const from = existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`;
+  return [
+    `# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${from}`,
+    git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]),
+    git(['worktree', 'lock', '--reason', `rein team ${step.run.run}`, spec.path]),
+  ];
+}
+
+function stopLines(step: StepOf<'stop-session'>, { command, ports }: Show): string[] {
+  const host = memberHost(step.member, ports);
+  const what = step.note ?? `${step.member.name}: stop ${host.kind} session ${step.hostId}`;
+  const only = step.onlyIfExited ? ' (only if it has exited)' : '';
+  return [`# ${what}${only}`, ...host.describeStop(step.hostId).map(([bin, ...args]) => command(bin!, args))];
+}
+
+/** How the host would start a session, and the `claude` it would run. */
+function hostStartLines(host: SessionHost, hostId: string, spec: HostSpec, shows: (() => Shown) | undefined, { command, shell }: Show): string[] {
+  const lines = host.describeStart(hostId, spec).map(({ argv: [bin, ...args], cwd }) => {
+    const line = command(bin!, args);
+    // What follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
+    return cwd === undefined ? line : inFolder(cwd, line, shell);
+  });
+  const shown = shows?.();
+  if (shown) lines.push(`#   which runs: ${command(shown.bin, shown.args, shown.label)}`);
+  return lines;
+}
+
+function startLines(step: StepOf<'start-session'>, show: Show): string[] {
+  const host = memberHost(step.member, show.ports);
+  const what = step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`;
+  const check = describeConnection(show.ports, step.spec.cwd, step.network);
+  return [`# ${what}`, ...(check ? [`# ${check}`] : []), ...hostStartLines(host, step.hostId, step.spec, step.shows, show)];
+}
+
+/** The folders, the board and the connection check of a lead's step, wherever it runs. */
+function leadFolderLines(step: LeadFolders & { cwd: string; network?: Record<string, string> }, { ports }: Show): string[] {
+  const lines = [...step.dirs, step.workDir, step.specsDir, step.boardDir].flatMap((dir) => (dir === undefined ? [] : [`# make ${dir}`]));
+  if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
+  const check = describeConnection(ports, step.cwd, step.network);
+  if (check) lines.push(`# ${check}`);
+  return lines;
+}
+
+function tmuxLeadLines(step: StepOf<'open-lead'>, show: Show): string[] {
+  const { host } = show.ports;
+  const title = step.note ?? `lead: ${host.kind} session ${step.hostId}`;
+  return [
+    ...leadFolderLines(step, show),
+    `# ${title}`,
+    ...hostStartLines(host, step.hostId, step.spec, step.shows, show),
+    '# then, in this terminal:',
+    host.attachHint(step.hostId),
+  ];
+}
+
+function terminalLeadLines(step: StepOf<'exec-lead'>, show: Show): string[] {
+  const lines = [...leadFolderLines(step, show), `# ${step.note ?? 'lead, in this terminal:'}`];
+  // The names of what the lead does not get, never a value.
+  const unset = Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key);
+  const removed = [...unset, ...(step.profile ? Object.keys(profileEnv(undefined, show.ports.env)) : [])];
+  if (removed.length) lines.push(`# without ${removed.join(', ')}`);
+  const env = Object.entries(step.env).flatMap(([key, value]): [string, string][] => (value === undefined ? [] : [[key, value]]));
+  lines.push(withEnv(env, show.command(step.bin, step.args, step.label, 'lead settings'), show.shell));
+  return lines;
+}
+
+function stepLines(step: Step, show: Show): string[] {
+  switch (step.kind) {
+    case 'claim':
+      return [`# record team run ${step.run.run} in the team registry`];
+    case 'update-run':
+      return [`# record: ${step.describe}`];
+    case 'create-worktree':
+      return worktreeLines(step, show);
+    case 'stop-session':
+      return stopLines(step, show);
+    case 'start-session':
+      return startLines(step, show);
+    case 'say':
+      return [];
+    case 'open-lead':
+      return tmuxLeadLines(step, show);
+    case 'exec-lead':
+      return terminalLeadLines(step, show);
+  }
+}
+
 /** What `runPlan` would do, as shell commands and `#` comments; it runs and writes nothing. */
 export function describePlan(plan: Plan, ports: TeamPorts): string[] {
-  const lines: string[] = [];
   const shell = terminalShell(ports.env, ports.platform ?? process.platform);
-  const show = (bin: string, args: string[], promptLabel?: string, settingsLabel?: string) => formatCommand(bin, args, promptLabel, settingsLabel, shell);
-  const commands = (cmds: string[][]) => {
-    for (const [bin, ...args] of cmds) lines.push(show(bin!, args));
-  };
-  /** How the host would start a session, and the `claude` it would run. */
-  const hostStart = (host: SessionHost, hostId: string, spec: HostSpec, shows?: () => Shown) => {
-    for (const { argv: [bin, ...args], cwd } of host.describeStart(hostId, spec)) {
-      const line = show(bin!, args);
-      // What follows, the lead's command last, runs in the folder you are in, and a folder that is gone starts nothing.
-      lines.push(cwd === undefined ? line : inFolder(cwd, line, shell));
-    }
-    const shown = shows?.();
-    if (shown) lines.push(`#   which runs: ${show(shown.bin, shown.args, shown.label)}`);
-  };
-  const leadFoldersShown = (step: LeadFolders & { cwd: string; network?: Record<string, string> }) => {
-    for (const dir of [...step.dirs, step.workDir, step.specsDir, step.boardDir]) if (dir !== undefined) lines.push(`# make ${dir}`);
-    if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
-    const lead = describeConnection(ports, step.cwd, step.network);
-    if (lead) lines.push(`# ${lead}`);
-  };
-  for (const step of plan.steps) {
-    switch (step.kind) {
-      case 'claim':
-        lines.push(`# record team run ${step.run.run} in the team registry`);
-        break;
-      case 'update-run':
-        lines.push(`# record: ${step.describe}`);
-        break;
-      case 'create-worktree': {
-        const spec = worktreeSpec(step.run, step.member, ports);
-        if (!spec) break;
-        const git = (args: string[]) => show('git', ['-C', spec.repo, ...args]);
-        const existing = step.mode === 'again';
-        lines.push(`# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`}`);
-        lines.push(git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]));
-        lines.push(git(['worktree', 'lock', '--reason', `rein team ${step.run.run}`, spec.path]));
-        break;
-      }
-      case 'stop-session': {
-        const host = memberHost(step.member, ports);
-        lines.push(`# ${step.note ?? `${step.member.name}: stop ${host.kind} session ${step.hostId}`}${step.onlyIfExited ? ' (only if it has exited)' : ''}`);
-        commands(host.describeStop(step.hostId));
-        break;
-      }
-      case 'start-session': {
-        const host = memberHost(step.member, ports);
-        lines.push(`# ${step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`}`);
-        const check = describeConnection(ports, step.spec.cwd, step.network);
-        if (check) lines.push(`# ${check}`);
-        hostStart(host, step.hostId, step.spec, step.shows);
-        break;
-      }
-      case 'say':
-        break;
-      case 'open-lead': {
-        leadFoldersShown(step);
-        const title = step.note ?? `lead: ${ports.host.kind} session ${step.hostId}`;
-        lines.push(`# ${title}`);
-        hostStart(ports.host, step.hostId, step.spec, step.shows);
-        lines.push('# then, in this terminal:', ports.host.attachHint(step.hostId));
-        break;
-      }
-      case 'exec-lead': {
-        leadFoldersShown(step);
-        lines.push(`# ${step.note ?? 'lead, in this terminal:'}`);
-        // The names of what the lead does not get, never a value.
-        const removed = [...Object.entries(step.env).filter(([, value]) => value === undefined).map(([key]) => key), ...(step.profile ? Object.keys(profileEnv(undefined, ports.env)) : [])];
-        if (removed.length) lines.push(`# without ${removed.join(', ')}`);
-        const env = Object.entries(step.env).flatMap(([key, value]): [string, string][] => (value === undefined ? [] : [[key, value]]));
-        lines.push(withEnv(env, show(step.bin, step.args, step.label, 'lead settings'), shell));
-        break;
-      }
-    }
-  }
-  return lines;
+  const command: Show['command'] = (bin, args, promptLabel, settingsLabel) => formatCommand(bin, args, promptLabel, settingsLabel, shell);
+  return plan.steps.flatMap((step) => stepLines(step, { command, shell, ports }));
 }
