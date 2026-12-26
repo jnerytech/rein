@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../errors.js';
 import { tildePath } from '../file-place.js';
 import { plain } from '../fs-util.js';
-import { ask, wordKeyHints } from '../interactive.js';
+import { ask, wordKeyHints } from '../prompts.js';
 import { contextRoot, home as userHome } from '../locations.js';
 import { MENU_TEXTS, textsFor } from '../menu-texts.js';
 import { goneProjectKey, projectKeyDir, projectPaths } from '../project.js';

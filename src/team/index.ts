@@ -3,7 +3,9 @@ import { SOLO_PERSONA_ENV } from '../solo-notes.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs } from './args.js';
 import { intro, select } from '@clack/prompts';
-import { ask, menuLanguage, openSessionProject, wordKeyHints } from '../interactive.js';
+import { openSessionProject } from '../interactive.js';
+import { menuLanguage } from '../menu-language.js';
+import { ask, BACK, wordKeyHints } from '../prompts.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
@@ -26,7 +28,6 @@ import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, 
 import { teamHelpText } from './help.js';
 import { addsNewMember, describeAdd } from './add.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
-import { BACK } from '../interactive.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';

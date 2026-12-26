@@ -60,7 +60,9 @@ const claude = vi.hoisted(() => ({ ideas: (): Promise<string[]> => Promise.resol
 vi.mock('../../src/claude-cli.js', async (original) => ({ ...(await original<object>()), claudeSignedIn: () => true }));
 vi.mock('../../src/team/names.js', () => ({ suggestNamesWithClaude: () => claude.ideas() }));
 
-const { MenuCancelled, menuLanguage, NONE } = await import('../../src/interactive.js');
+const { menuLanguage } = await import('../../src/menu-language.js');
+const { NONE } = await import('../../src/options.js');
+const { MenuCancelled } = await import('../../src/prompts.js');
 const { MENU_TEXTS } = await import('../../src/menu-texts.js');
 const { runTeamMenu } = await import('../../src/team/menu.js');
 const { carryOutChoice } = await import('../../src/team/index.js');

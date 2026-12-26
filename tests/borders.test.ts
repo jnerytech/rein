@@ -36,7 +36,7 @@ const WHAT: Record<Layer, string> = {
   opencode: 'the opencode members',
   project: 'the project and Claude Code (storage, context, sessions, profiles)',
   hook: 'a small program Claude Code calls',
-  base: 'the base (errors, language, texts, folders, files, git)',
+  base: 'the base (errors, language, texts, the basic questions, folders, files, git)',
   shared: 'what the hub also uses',
   alone: 'a program that runs alone and imports only node:',
 };
@@ -50,7 +50,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'gateway-call', 'launch', 'notes', 'personas', 'profile-import', 'profile-session', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-texts', 'options', 'program-lookup', 'program-path', 'terminal'],
+  base: ['args', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'terminal'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
@@ -76,14 +76,11 @@ function layerOf(file: string): Layer | undefined {
 /** Imports that go up or across today. Only remove lines. */
 const KNOWN_WRONG_WAY: string[] = [
   'args.ts -> profile-session.ts',
-  'context-session.ts -> interactive.ts',
   'menu-texts.ts -> command.ts',
   'menu-texts.ts -> env-profile.ts',
   'menu-texts.ts -> session-name.ts',
   'options.ts -> profile-session.ts',
-  'profile-menu.ts -> interactive.ts',
   'profile-menu.ts -> team/profiles.ts',
-  'profile-prompts.ts -> interactive.ts',
   'project-worktrees.ts -> team/place-rules.ts',
   'project-worktrees.ts -> team/registry.ts',
   'project-worktrees.ts -> team/worktree.ts',
@@ -95,7 +92,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'team/index.ts -> mcp/view.ts',
   'team/index.ts -> profile-menu.ts',
   'team/member-prompt.ts -> manual.ts',
-  'team/menu.ts -> interactive.ts',
   'team/menu.ts -> profile-menu.ts',
   'team/opencode/delivery.ts -> team/mail.ts',
   'team/opencode/delivery.ts -> team/program.ts',
@@ -106,7 +102,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'team/opencode/supervisor.ts -> team/program.ts',
   'team/opencode/supervisor.ts -> team/registry.ts',
   'team/opencode/supervisor.ts -> team/session-args.ts',
-  'team/prune.ts -> interactive.ts',
   'team/session-args.ts -> manual.ts',
   'team/session-args.ts -> mcp/team-tools.ts',
   'worktrees-choice.ts -> team/registry.ts',
@@ -117,9 +112,7 @@ const KNOWN_IN_A_CIRCLE: Record<string, string[]> = {
   'context-command.ts': ['prompt-copy.ts'],
   'context-review.ts': ['context-command.ts'],
   'context.ts': ['personas.ts'],
-  'interactive.ts': ['profile-menu.ts'],
   'personas.ts': ['context.ts', 'templates.ts'],
-  'profile-menu.ts': ['interactive.ts'],
   'prompt-copy.ts': ['context-review.ts'],
   'storage.ts': ['context.ts'],
   'templates.ts': ['context.ts', 'storage.ts'],

@@ -1,25 +1,12 @@
 import { multiselect, note, outro, select, text, type Option } from '@clack/prompts';
 import { parseWindow, resolveWindow } from '../command.js';
-import {
-  ask,
-  askStep,
-  BACK,
-  EFFORT_CHOICES,
-  LANG_LABELS,
-  menuLanguage,
-  MODEL_CHOICES,
-  NONE,
-  waitStep,
-  walk,
-  wordKeyHints,
-  type MenuLanguage,
-  type Step,
-} from '../interactive.js';
+import { LANG_LABELS, menuLanguage, type MenuLanguage } from '../menu-language.js';
+import { ask, askStep, BACK, waitStep, walk, wordKeyHints, type Step } from '../prompts.js';
 import { tildePath } from '../file-place.js';
 import { claudeBin } from '../launch.js';
 import { home } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
-import { DEFAULT_LANG, DEFAULT_TIER, TIERS, type Tier } from '../options.js';
+import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_CHOICES, MODEL_CHOICES, NONE, TIERS, type Tier } from '../options.js';
 import {
   interfaceDescription,
   personaTuning,

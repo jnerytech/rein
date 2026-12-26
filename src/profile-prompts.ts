@@ -1,6 +1,6 @@
 /** The questions of `rein profile`, asked with `@clack/prompts`: the one place that touches the terminal, so the rest can be tested without one. */
 import { confirm, password, select, text } from '@clack/prompts';
-import { ask } from './interactive.js';
+import { ask } from './prompts.js';
 import type { MenuTexts } from './menu-texts.js';
 
 /** What the commands ask the user. Each call ends with the answer, or throws `MenuCancelled` when the user leaves. */

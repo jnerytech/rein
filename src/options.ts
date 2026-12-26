@@ -17,6 +17,12 @@ export function isEffort(value: string): boolean {
   return (EFFORT_LEVELS as readonly string[]).includes(value);
 }
 
+/** The value of a menu's choice that gives claude nothing: the persona's or the account's own stays. */
+export const NONE = '';
+
+export const MODEL_CHOICES = [NONE, 'opus', 'sonnet', 'haiku'];
+export const EFFORT_CHOICES: string[] = [NONE, ...EFFORT_LEVELS];
+
 /** The cost tiers a team can run in; `medium` is each persona's `model:`/`effort:`. */
 export const TIERS = ['low', 'medium', 'high'] as const;
 

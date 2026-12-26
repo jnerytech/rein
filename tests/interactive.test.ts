@@ -62,7 +62,10 @@ vi.mock('@clack/prompts', () => {
   };
 });
 
-const { lastChoicesPath, MenuCancelled, menuLanguage, NONE, runInteractive } = await import('../src/interactive.js');
+const { lastChoicesPath, runInteractive } = await import('../src/interactive.js');
+const { menuLanguage } = await import('../src/menu-language.js');
+const { NONE } = await import('../src/options.js');
+const { MenuCancelled } = await import('../src/prompts.js');
 const { runTeamMenu } = await import('../src/team/menu.js');
 const { NO_PROFILE } = await import('../src/profile-menu.js');
 const { builtinPersonaDir, loadPersonas } = await import('../src/personas.js');

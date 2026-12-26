@@ -5,7 +5,7 @@
 import { multiselect, select, text } from '@clack/prompts';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ask, askStep, BACK, MenuCancelled, waitStep } from '../src/interactive.js';
+import { ask, askStep, BACK, MenuCancelled, waitStep } from '../src/prompts.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 
 const ESC = '\u001b';

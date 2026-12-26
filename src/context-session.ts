@@ -10,7 +10,7 @@ import { contextNewLaunch, contextNewSession, maintainerOffer, withNotices, type
 import type { ContextLayer } from './context.js';
 import { reviewPending, reviewSession, takeSnapshot, terminalReviewIo } from './context-review.js';
 import { claudeBin, prepare, runSession, type LaunchHooks, type PrepareExtras, type SessionEnd } from './launch.js';
-import { menuLanguage } from './interactive.js';
+import { menuLanguage } from './menu-language.js';
 import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, type LaunchOptions } from './options.js';
 import { complementNames, type PersonaCatalog } from './personas.js';

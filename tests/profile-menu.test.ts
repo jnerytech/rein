@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BACK } from '../src/interactive.js';
+import { BACK } from '../src/prompts.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { addProfile, type ProfileFlags } from '../src/profile-command.js';
 import {
@@ -18,7 +18,7 @@ import {
   type Screen,
   type TeamPick,
 } from '../src/profile-menu.js';
-import { walk } from '../src/interactive.js';
+import { walk } from '../src/prompts.js';
 import { savedProfile, saveTeamProfileChoice, teamProfileChoice } from '../src/project-answers.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
 import { sh } from './fakes/repo.js';

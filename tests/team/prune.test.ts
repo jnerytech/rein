@@ -4,7 +4,7 @@ import { MULTISELECT_INSTRUCTIONS } from '@clack/prompts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
 import { projectKey } from '../../src/context.js';
-import { wordKeyHints } from '../../src/interactive.js';
+import { wordKeyHints } from '../../src/prompts.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';

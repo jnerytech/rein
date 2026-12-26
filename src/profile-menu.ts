@@ -10,7 +10,7 @@ import { basename, join, resolve } from 'node:path';
 import { multiselect, password, select, text, confirm, log } from '@clack/prompts';
 import { LocalizedError, RefusedError } from './errors.js';
 import { chooseProfile, isProfileName, readEnvProfiles, type EnvProfiles, type Profile } from './env-profile.js';
-import { askStep, BACK, walk, type Step } from './interactive.js';
+import { askStep, BACK, walk, type Step } from './prompts.js';
 import { checkoutRoot } from './locations.js';
 import type { Send } from './gateway-call.js';
 import type { MenuTexts } from './menu-texts.js';

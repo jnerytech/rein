@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { lastChoicesPath, menuLanguage } from '../src/interactive.js';
+import { lastChoicesPath } from '../src/interactive.js';
+import { menuLanguage } from '../src/menu-language.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { tmpDir } from './fakes/tmp.js';
