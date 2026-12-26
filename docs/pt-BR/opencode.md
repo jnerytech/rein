@@ -149,4 +149,7 @@ O que ele não protege:
   opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Não há limite em dinheiro: o
   hub mostra o custo.
 - Um membro no opencode não é retomado depois de parar.
+- **Ninguém testou se um membro consegue deixar no banco do opencode dele algo que aja quando você digitar uma chave
+  da próxima vez,** então só rode `rein opencode login` de novo num projeto em cujos membros opencode você confia, ou
+  antes remova esses membros e apague `db/<provider>/` e `data/<provider>/` em `~/.local/state/rein/opencode/<key>/`.
 - Um arquivo de equipe não pode nomear um membro no opencode: adicione-o à equipe em execução.

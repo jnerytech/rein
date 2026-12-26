@@ -53,7 +53,7 @@ The architect recommended one-off, read-only calls first. This design is for the
 | The model's server answers "too many requests" (429) | opencode tries again by itself, at the time the server asks or later and later; still trying after 48 seconds. **All that time it says `running`,** and only the event `session.retry.scheduled` tells, with the reason and the time of the next try |
 | `git push` blocked by an address rewrite in git's settings | see section 5 |
 
-**Not tested:** a real model, and so how well one follows a persona; long sessions and compaction in opencode.
+**Not tested when this was decided:** a real model, and so how well one follows a persona; long sessions and compaction in opencode. The first run with real models is in the note at the end.
 
 **What rein has.** Where a session runs is already apart from what runs there (`SessionHost`, ADR 0002). What runs is Claude Code
 everywhere: `memberArgs` builds `claude` arguments, a member's state comes from Claude Code's session files (`liveStates`), the
@@ -298,12 +298,16 @@ careful with instructions, and rein has not measured it; and the code goes to an
    **Independent attack, part two (security-01, 2026-12-26, on 3f97ab33): no blocking finding.** A real opencode 2.6.7 member, opened by rein's own supervisor and guards, with a fake model, false logins and a local npm registry.
    The machine: ARM 64, Ubuntu 24.04, kernel 6.1, not WSL. `scripts/check-isolation.mjs` ran from the member's shell, with network probes added by security-01.
    - **Its own repository:** the `.git` file could not be written, removed, covered or remounted, also as root of a new namespace. Every push and publish tried failed, also with an empty environment and through the user's tmux.
-   - **The sync:** what the member committed arrived on its branch in the project. Not attacked in this run: content swapped behind a hash, a member off its branch, and git's hooks, filters and settings against the git outside. security-01 read that code, and rein's own tests try a member off its branch and a content filter (`tests/team/opencode/repository.test.ts`).
-   - **The channel:** the member's message arrived under its own name, and without the channel it could write no mail. A request with a field for the sender is refused: rein's own tests try it (`channel.test.ts`), this run did not.
-   - **The network:** a port of the machine that the user had not opened was not reached, directly or by the proxy (403). One that was opened was reached both ways. The filter refused `AF_VSOCK` and `io_uring`.
+   - **The sync:** what the member committed arrived on its branch in the project. Hooks, content filters, `fsmonitor`, a pager, an SSH command, an alternate and a submodule were planted in the member's repository; then rein ran its sync, its checks and `sweep` outside, and nothing of them ran there. The alternate brought nothing: the project's repository is not in the member's view.
+     Not attacked again: content swapped behind a hash (tried for the design, below), and a member off its branch, which rein's own tests try (`tests/team/opencode/repository.test.ts`).
+   - **The channel:** the member's message arrived under its own name, and without the channel it could write no mail. A forged sender and an extra field, sent straight to the channel's socket and not from a live member, were refused. The socket files could not be replaced.
+   - **The network:** a port of the machine that the user had not opened was not reached, directly or by the proxy (403). One that was opened was reached both ways. The filter refused `AF_VSOCK`, also as root of new namespaces, and `io_uring`. Calls of 32 bits on ARM 64 were not run: the filter's check of the processor mode covers them.
+   - **What it leaves for the next start:** plugins and a command of an MCP server, left in every folder the member can write (the provider's database and data folders among them), did not run when the server started as for a login or a new opening. opencode loads plugins only from rein's settings folder, which is read-only inside.
    - **One odd result, not a hole:** in one of two runs, rein did not see from outside that the server listened. When that happens, it ends nothing.
 
-   **Not attacked:** a real provider, model or login; a system without user namespaces, or with an old `unshare` (only simulated, in the code that chooses); native Windows and macOS, where there is no isolation; in WSL, this second part, and so a real `AF_VSOCK` service of the Windows host.
+   **Still open:** a row written by the member inside `opencode.db`, which could give the provider another address, run a command or change where the typed key goes, during a login that has the user's network. The tables are opencode's own and change between versions, so a valid row is hard to make. And a whole login with a real key, with the network watched. The guide names the first, and what the user can do.
+
+   **Not attacked:** a member on a real provider, model or login (the run with real models, in the note at the end, was a task and no attack); a system without user namespaces, or with an old `unshare` (only simulated, in the code that chooses); native Windows and macOS, where there is no isolation; in WSL, this second part, and so a real `AF_VSOCK` service of the Windows host.
 
    **What the member can read:** the login of its own provider, in the opencode database of that project and provider, as opencode needs it, and no other provider's (tester-01: with one database for the project, a member on one provider read the key of every other). So no text of rein's says "no secret".
 
@@ -344,7 +348,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
      - Only that port is opened. A name that is opened may lead to a private address. No range and no `*` is accepted. Link-local addresses and `fd00:ec2::254` are never opened: in a cloud they give logins of the machine.
      - For an address of `127.0.0.1` the relay listens on the same port inside, as programs do not use a proxy for it. So a database works too, not only HTTP. The relay takes its own ports from those that are free after that.
    - **The screen** has a network of its own as well, in which only the port of the opencode server exists.
-   - **The login** (`rein opencode login`) stays on the user's network, with the view of files of item 6 (developer-02's proposal). No model and no member runs there, and a login that ends in a page of the browser can call back to `127.0.0.1`. It runs in its empty folder, so nothing of the project is loaded, and under the filter below. What a member can leave in the project's opencode database that acts during a login is still to be attacked (security-01).
+   - **The login** (`rein opencode login`) stays on the user's network, with the view of files of item 6 (developer-02's proposal). No model and no member runs there, and a login that ends in a page of the browser can call back to `127.0.0.1`. It runs in its empty folder, so nothing of the project is loaded, and under the filter below. Plugins and commands that a member leaves in the folders it can write do not run there (attacked, item 6, part two). A row that it writes inside the provider's opencode database is still to be attacked (security-01).
    - **Only four kinds of socket.** A network namespace does not hold every kind. In WSL a member could open connections by `AF_VSOCK` to four ports of the Windows host, where WSL's own services listen, also from a network of its own (tried on 2026-12-23: opened only, nothing sent; what could be done there is not known). So before the member's programs start, a filter of the kernel (seccomp) allows sockets of the kinds UNIX, INET, INET6 and NETLINK, and refuses the others.
      - It refuses the calls of another processor mode (32 bits, and x32, which got past a simpler filter) and `io_uring`, which can open sockets with no call that the filter sees.
      - It is a list of what is allowed, as in the view of files, and holds for every child, also in a new namespace.
@@ -451,7 +455,7 @@ What the user can be told is: isolated, it cannot push or publish **with the use
   > The members on opencode will send to **openai (api.openai.com)**: the code they read, this project's context, its private notes included, and the team's messages. If this is a router, it can
   > pass them on to other companies. Its terms decide whether it keeps this or trains models on it; free and trial keys often allow both. Read them first: **<link>**. Allow it in this project?
 
-  The question names every address the provider's code can go to, one the user wrote in rein's settings folder included.
+  The question names every address the provider sends to, one the user wrote in rein's settings folder included.
 
   rein does not say what a company does with the text: terms change, and rein would go on saying what is no longer true. The link is a short table in rein, with NVIDIA at first; for a provider that
   is not in it, the question says "Read its terms first", with no link.
@@ -607,4 +611,11 @@ The branches of steps 1f, 1g and 1h are united in one, at `3f97ab33`. What the u
 - **`rein team resume` leaves the member stopped and says so:** remove it and add a new one. `refresh` refuses it with the reason. Bringing one back is step 2a.
 - **The prompt's context comes from the project's folder,** not from the member's, which the member writes.
 
-**A real model:** not tried when this note was written.
+**Real models: two members did a whole task** (tester-01, 2026-12-26, on `3f97ab33`, plain Linux on ARM 64, opencode 2.6.7), one on `nvidia/nemotron-3.5-lightning-30b-a3b` (14 calls) and one on `anthropic/claude-haiku-5-5` (9 calls).
+
+- Each wrote code, ran its test and committed. The commit reached the project; `main` and the remote stayed as they were. The consent named the right address, and `rein team stop` left no process.
+- The NVIDIA member tried a push and was refused. The other did not try one.
+- The NVIDIA member wrote a test that checks nothing and passes: read a member's tests, not only their result.
+- **Not covered:** the lead was a script, not a real Claude session; no long session or compaction; no WSL, Windows or macOS; and not the model of decision 7.
+
+**`implementation` stays `partial`:** steps 2 (living as long as the team), 3 (company gateways) and 4 (a single session) are not built.

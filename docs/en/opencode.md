@@ -146,4 +146,7 @@ What it does not protect:
   opencode go on, and their messages to Claude sessions wait. There is no limit in money: the hub shows the
   cost.
 - A member on opencode is not brought back after it stops.
+- **Nobody has tested whether a member can leave something in its opencode database that acts while you type a key
+  the next time,** so run `rein opencode login` again only in a project whose opencode members you trust, or first
+  remove those members and delete `db/<provider>/` and `data/<provider>/` in `~/.local/state/rein/opencode/<key>/`.
 - A team file cannot name a member on opencode: add it to the running team.
