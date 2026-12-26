@@ -32,7 +32,7 @@ export interface HostCommand {
 
 /**
  * What `stopMine` did. `'closed'`: the session was the caller's and was ended. `'absent'`: no session of
- * the id. `'other'`: a session of the id runs something else, so it was left as it is.
+ * the id. `'other'`: a session of the id runs something else, or its command could not be read, so it was left as it is.
  */
 export type SessionClose = 'closed' | 'absent' | 'other';
 
