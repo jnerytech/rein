@@ -13,7 +13,7 @@ const guided = vi.hoisted(() => [] as unknown[]);
 vi.mock('../src/launch.js', async (original) => ({ ...(await original<object>()), launch: (_bin: string, args: string[]) => void started.push(args) }));
 vi.mock('../src/interactive.js', async (original) => ({
   ...(await original<object>()),
-  openSessionProject: async (...args: unknown[]) => void guided.push(args[8]),
+  openSessionProject: async (...args: unknown[]) => void guided.push((args[3] as { guided?: boolean }).guided ?? false),
   runInteractive: async () => ({ confirmed: true, options: { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: [] } }),
 }));
 

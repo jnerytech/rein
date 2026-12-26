@@ -131,7 +131,7 @@ async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bi
   const profile = await soloProfile(flags, options.passthrough, texts);
   options = { ...options, profile };
   checkSoloProject(options.passthrough, texts);
-  await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough, undefined, true);
+  await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, guided: true });
   const guard = creatorGuard(target, catalog, bin, texts, options.permission);
   await openGuided({ bin, catalog, options, guard, refreshPrompt: true, userFlags: options.passthrough }, (args, hooks) =>
     runOpened(bin, args, hooks, target, catalog, texts, options.permission),
@@ -319,7 +319,7 @@ async function main(): Promise<void> {
       const options = { ...result.options, profile };
       checkSoloProject(options.passthrough, language.texts);
       const target = { context: contextNew, persona: personaNew };
-      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, process.env, undefined, undefined, options.passthrough, { profile: options.profile?.name }, Boolean(contextNew || personaNew));
+      if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, account: { profile: options.profile?.name }, guided: Boolean(contextNew ?? personaNew) });
       // No reading copies from the menu: offering them is the user's decision.
       const guard = creatorGuard(target, catalog, bin, language.texts, options.permission);
       const unguarded = guard ? undefined : soloSession(options.persona, options.lang);
@@ -337,7 +337,7 @@ async function main(): Promise<void> {
       const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd);
       if (note) console.log(`# ${note}`);
       // Only a session with a persona has project context; --print-cmd records nothing about the project.
-      if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, process.env, undefined, undefined, parsed.options.passthrough, { profile: parsed.options.profile?.name });
+      if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name } });
       const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), soloSession(parsed.options.persona, parsed.options.lang));
       if (parsed.printCmd) printCommand(bin, args);
       else {

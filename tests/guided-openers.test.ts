@@ -29,7 +29,7 @@ vi.mock('../src/launch.js', async (original) => ({
 }));
 vi.mock('../src/interactive.js', async (original) => ({
   ...(await original<object>()),
-  openSessionProject: async (...args: unknown[]) => void (seen.opened++, seen.guided.push(args[8])),
+  openSessionProject: async (...args: unknown[]) => void (seen.opened++, seen.guided.push((args[3] as { guided?: boolean }).guided ?? false)),
   runInteractive: async () => seen.menu!(),
 }));
 vi.mock('../src/profile-session.js', async (original) => {

@@ -136,7 +136,7 @@ describe('a start', () => {
 });
 
 describe('a session that opens from a terminal', () => {
-  const open = (t: ReturnType<typeof sandbox>, guided?: boolean) => openSessionProject(t.root, new Map(), 'en', t.env, false, undefined, [], undefined, guided);
+  const open = (t: ReturnType<typeof sandbox>, guided?: boolean) => openSessionProject(t.root, new Map(), 'en', { env: t.env, tty: false, guided });
 
   it('installs where nobody can answer, and a guided one installs nothing', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -152,7 +152,7 @@ describe('a session that opens from a terminal', () => {
     const t = sandbox();
     const plain = join(t.base, 'plain');
     mkdirSync(plain);
-    await openSessionProject(plain, new Map(), 'en', t.env, false);
+    await openSessionProject(plain, new Map(), 'en', { env: t.env, tty: false });
     expect(existsSync(join(plain, '.claude'))).toBe(false);
   });
 });

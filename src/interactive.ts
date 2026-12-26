@@ -59,23 +59,27 @@ const START_CHOICES: StartChoice[] = ['persona', 'context', 'newPersona', 'team'
 
 const PERMISSION_CHOICES: PermissionMode[] = ['yolo', 'default', 'acceptEdits', 'auto', 'plan'];
 
+/** What opening a session's project takes from the session and its terminal. */
+export interface OpenedSession {
+  env?: NodeJS.ProcessEnv;
+  /** Whether someone can answer: by default, whether this is a terminal. */
+  tty?: boolean;
+  answer?: (message: string) => Promise<boolean>;
+  /** What the session gives claude. */
+  passthrough?: string[];
+  account?: ReviewAccount;
+  /** A session that only writes context or personas. */
+  guided?: boolean;
+}
+
 /**
  * `openProject` as a session opens from this terminal, in the session's language: it asks only when
  * someone can answer, which is never in a team's session. Then what the user is told and asked about the memory
  * (ADR 0026, section 2): `passthrough` is what the session gives claude. Then rein's memory files are installed in the
  * repository (section 4), but not for a `guided` session, which only writes context or personas.
  */
-export async function openSessionProject(
-  cwd: string,
-  catalog: PersonaCatalog,
-  lang: string,
-  env: NodeJS.ProcessEnv = process.env,
-  tty: boolean = Boolean(process.stdin.isTTY && process.stdout.isTTY),
-  answer?: (message: string) => Promise<boolean>,
-  passthrough: string[] = [],
-  account?: ReviewAccount,
-  guided = false,
-): Promise<void> {
+export async function openSessionProject(cwd: string, catalog: PersonaCatalog, lang: string, session: OpenedSession = {}): Promise<void> {
+  const { env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer, passthrough = [], account, guided = false } = session;
   const texts = textsFor(lang);
   const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
   await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
