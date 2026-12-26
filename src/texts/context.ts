@@ -200,7 +200,7 @@ export const contextPt: typeof contextEn = {
     notBuiltIn: (name: string): string => `${name} não é uma persona embutida. Uma persona sua ou do projeto é sua para traduzir onde ela está.`,
   },
   contextNew: {
-    hooksOff: (file: string): string => `rein: ${file} desliga os hooks ou permite só os gerenciados, então a proteção que mantém esta sessão no próprio arquivo pode não rodar. Toda escrita ainda pergunta: leia cada uma antes de responder sim.`,
+    hooksOff: (file: string): string => `rein: ${file} desliga os hooks ou permite só os gerenciados, então a proteção que mantém esta sessão no próprio arquivo pode não rodar. Leia cada pergunta antes de responder sim; a revisão depois da sessão mostra o que mudou.`,
     yolo: 'rein: no modo yolo nada pergunta antes de escrever: redireções, cp, sed -i e parecidos rodam dentro do projeto, e só a revisão depois da sessão olha os arquivos de contexto e de persona.',
     auto: 'rein: no modo auto um classificador decide o que pergunta: uma redireção ou um comando de arquivo dentro do projeto pode passar sem pergunta, e só os arquivos de contexto e de persona são cobertos pela revisão depois da sessão.',
     remoteControl: 'rein: o Remote Control está desligado nesta sessão, então ela não é oferecida a outro aparelho.',
