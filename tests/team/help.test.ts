@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { textsFor } from '../../src/menu-texts.js';
 import { teamHelpText } from '../../src/team/help.js';
+import { expectSameHelp } from '../fakes/help.js';
 
 describe('rein team --help', () => {
+  it.each([true, false])('lists the same commands and flags in Portuguese as in English (advanced: %s)', (advanced) => {
+    expectSameHelp(teamHelpText(advanced), teamHelpText(advanced, textsFor('pt-BR')));
+  });
+
   it('lists the profile flags of start and of add (ADR 0018, item 8)', () => {
     const text = teamHelpText();
     expect(text).toMatch(/^ {2}--profile <name> .*Gateway profile/m);

@@ -3,6 +3,7 @@ import { requireClaude } from '../claude-bin.js';
 import { nearCommand } from '../near-command.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs, type TeamArgs } from './args.js';
+import { languageFlag } from '../args.js';
 import { intro, select } from '@clack/prompts';
 import { openSessionProject } from '../interactive.js';
 import { menuLanguage } from '../menu-language.js';
@@ -263,7 +264,7 @@ type ArgsOf<K extends TeamArgs['kind']> = Extract<TeamArgs, { kind: K }>;
 /** `rein team` with no command: the menu in a terminal, the help elsewhere. */
 async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    printOut(teamHelpText());
+    printOut(teamHelpText(true, menuLanguage(args.lang).texts));
     return;
   }
   const language = menuLanguage(args.lang);
@@ -356,7 +357,8 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
   if (args.kind !== 'help' && !(args.kind === 'resume' && args.printCmd)) finishRemovals();
   switch (args.kind) {
     case 'help':
-      printOut(teamHelpText());
+      // `rein team --help --pt` names the language after the word.
+      printOut(teamHelpText(true, menuLanguage(languageFlag(argv) ?? lang).texts));
       return;
     case 'menu':
       await showMenu(args, catalog);
