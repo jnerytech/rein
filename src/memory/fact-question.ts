@@ -28,11 +28,13 @@ export interface AskFacts {
   now?: Date;
 }
 
+/** What was said of a fact as it was then: no, or left since `later`. */
+type Said = { hash: string; no?: boolean; later?: string };
+
 interface Answers {
   /** The user's "only tell me what changed", for this repository. */
   tell?: boolean;
-  /** What was said of a fact as it was then: no, or left since `later`. */
-  facts?: Record<string, { hash: string; no?: boolean; later?: string }>;
+  facts?: Record<string, Said>;
 }
 
 const answersFile = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'answers.json');
@@ -75,6 +77,41 @@ function origin(folder: string, fact: FactFile, texts: MenuTexts['memory']['fact
   return same(fact.text) || same(fact.text.replace(/\r\n/g, '\n')) ? texts.committed(committer) : texts.edited(committer);
 }
 
+/** What was answered of a fact's text as it is now. */
+function saidOf(answers: Answers, fact: FactFile): Said | undefined {
+  const answer = answers.facts?.[fact.name];
+  return answer?.hash === factHash(fact.text) ? answer : undefined;
+}
+
+/** Writes down what the user answered of the facts asked about. True when they cancelled. */
+function takeAnswer(
+  answer: FactsAnswer,
+  due: readonly FactFile[],
+  { file, answers, accept, now, io }: { file: string; answers: Answers; accept: (facts: readonly FactFile[]) => void; now: Date; io: AskFacts },
+): boolean {
+  const texts = io.texts.facts;
+  const facts = { ...answers.facts };
+  if (answer === 'yes' || answer === 'tell') {
+    accept(due);
+    // A yes takes back what was said before, or an old no would return with the old text.
+    for (const fact of due) delete facts[fact.name];
+    writeJsonAtomic(file, { ...answers, facts, ...(answer === 'tell' ? { tell: true } : {}) });
+    io.say(answer === 'tell' ? texts.telling : texts.accepted);
+    return false;
+  }
+  // Leaving a refused fact for later takes nothing back: no start asks of that text again.
+  const refused = (fact: FactFile): boolean => answer === 'no' || !!saidOf(answers, fact)?.no;
+  for (const fact of due) facts[fact.name] = { hash: factHash(fact.text), ...(refused(fact) ? { no: true } : { later: now.toISOString() }) };
+  writeJsonAtomic(file, { ...answers, facts });
+  io.say(due.every(refused) ? texts.declined : texts.later);
+  return answer === 'cancel';
+}
+
+/** Whether what was answered of a fact's text asks to hear of it again now. */
+function isDue(answer: Said | undefined, now: Date): boolean {
+  return !answer?.no && (!answer?.later || !(now.getTime() - Date.parse(answer.later) < LATER_DAYS * 24 * 60 * 60 * 1000));
+}
+
 /** Asks about the facts of the project of `cwd` that wait. True when the user cancelled, and what asked should stop. */
 export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts): Promise<boolean> {
   const folder = notesFolder({ cwd, options: {} }, env);
@@ -91,47 +128,29 @@ export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts
     recordAccepted(key, new Map(facts.map((fact) => [fact.name, factHash(fact.text)])), env);
     writeFactIndex(folder, thisMachine(root));
   };
-  const said = (fact: FactFile) => {
-    const answer = answers.facts?.[fact.name];
-    return answer?.hash === factHash(fact.text) ? answer : undefined;
-  };
-  // Not from inside a session, which could have changed the files by its shell and would then accept them itself.
-  if (answers.tell && !insideSession(env)) {
-    // What was answered of a text as it is now stands: "only tell me" is no yes to it.
+  const said = (fact: FactFile): Said | undefined => saidOf(answers, fact);
+  /** "Only tell me": what is new or changed loads and is named; what was answered of a text as it is now stands, as that is no yes to it. */
+  const loadFresh = (): void => {
     const fresh = pending.filter((fact) => !said(fact));
     if (fresh.length) {
       accept(fresh);
       io.say(texts.loaded(fresh.map((fact) => fact.name).join(', ')));
     }
     pending = pending.filter(said);
+  };
+  // Not from inside a session, which could have changed the files by its shell and would then accept them itself.
+  if (answers.tell && !insideSession(env)) {
+    loadFresh();
     if (!pending.length) return false;
   }
   const now = io.now ?? new Date();
-  const isDue = (fact: FactFile): boolean => {
-    const answer = said(fact);
-    return !answer?.no && (!answer?.later || !(now.getTime() - Date.parse(answer.later) < LATER_DAYS * 24 * 60 * 60 * 1000));
-  };
   const open = pending.filter((fact) => !said(fact)?.no);
-  const due = io.all ? pending : pending.filter(isDue);
+  const due = io.all ? pending : pending.filter((fact) => isDue(said(fact), now));
   if (!io.ask || !due.length) {
     if (open.length) io.say(texts.waiting(open.length));
     return false;
   }
   const lines = due.map((fact) => texts.line({ name: fact.name, about: oneLine(summary(fact.note)), from: origin(folder, fact, texts), changed: accepted.has(fact.name) }));
   const answer = await io.ask(texts.question(lines, join(folder, FACTS)));
-  const facts = { ...answers.facts };
-  if (answer === 'yes' || answer === 'tell') {
-    accept(due);
-    // A yes takes back what was said before, or an old no would return with the old text.
-    for (const fact of due) delete facts[fact.name];
-    writeJsonAtomic(answersFile(key, env), { ...answers, facts, ...(answer === 'tell' ? { tell: true } : {}) });
-    io.say(answer === 'tell' ? texts.telling : texts.accepted);
-    return false;
-  }
-  // Leaving a refused fact for later takes nothing back: no start asks of that text again.
-  const refused = (fact: FactFile): boolean => answer === 'no' || !!said(fact)?.no;
-  for (const fact of due) facts[fact.name] = { hash: factHash(fact.text), ...(refused(fact) ? { no: true } : { later: now.toISOString() }) };
-  writeJsonAtomic(answersFile(key, env), { ...answers, facts });
-  io.say(due.every(refused) ? texts.declined : texts.later);
-  return answer === 'cancel';
+  return takeAnswer(answer, due, { file: answersFile(key, env), answers, accept, now, io });
 }
