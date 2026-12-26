@@ -1,4 +1,4 @@
-import { LocalizedError, UsageError } from './errors.js';
+import { LocalizedError, type Worded } from './errors.js';
 import { shownSettings } from './connection.js';
 import type { LaunchOptions } from './options.js';
 import { parseAutocompact } from './shared/session-record.js';
@@ -50,7 +50,7 @@ export const AUTOCOMPACT_FORMATS = 'tokens from 100k (e.g. 200000, 500k, 1M), au
  * A window as rein records and passes it: tokens as written, 'auto', or 'off'. Anything else is a
  * UsageError that says where it came from (`source`) and what is accepted.
  */
-export function parseWindow(value: unknown, source: string): string {
+export function parseWindow(value: unknown, source: string, said: Worded = () => source): string {
   const text = String(value).trim();
   const lower = text.toLowerCase();
   if (OFF_VALUES.has(lower)) return 'off';
@@ -59,7 +59,8 @@ export function parseWindow(value: unknown, source: string): string {
   const written = /^\d{1,3}$/.test(text) ? `${text}k` : text;
   const tokens = parseAutocompact(written);
   if (typeof tokens === 'number' && tokens >= MIN_AUTOCOMPACT) return written;
-  throw new UsageError(`Invalid auto-compact window "${text}" ${source}. Use ${AUTOCOMPACT_FORMATS}.`);
+  // Not `usage` of say.ts: the texts import this file.
+  throw new LocalizedError(`Invalid auto-compact window "${text}" ${source}. Use ${AUTOCOMPACT_FORMATS}.`, (t) => t.problems.badWindow(text, said(t)));
 }
 
 /**
@@ -68,14 +69,10 @@ export function parseWindow(value: unknown, source: string): string {
  */
 export function resolveWindow(env: NodeJS.ProcessEnv, ...chosen: (string | undefined)[]): string {
   const set = chosen.find((window) => window !== undefined);
-  if (set !== undefined) return parseWindow(set, 'in the team');
+  if (set !== undefined) return parseWindow(set, 'in the team', (t) => t.commandErrors.inTheTeam);
   const fromEnv = env.REIN_AUTOCOMPACT?.trim();
   if (!fromEnv) return DEFAULT_AUTOCOMPACT;
-  try {
-    return parseWindow(fromEnv, 'in REIN_AUTOCOMPACT');
-  } catch (err) {
-    throw new LocalizedError((err as Error).message, (t) => t.problems.badWindow(fromEnv, t.problems.windowInEnv));
-  }
+  return parseWindow(fromEnv, 'in REIN_AUTOCOMPACT', (t) => t.problems.windowInEnv);
 }
 
 /**

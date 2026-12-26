@@ -13,6 +13,7 @@ import { nextSessionName } from '../session-name.js';
 import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
 import { normalizeModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { LEAD_PERSONA } from '../personas.js';
+import { usage } from '../say.js';
 
 /** One member of a team; `name` is how teammates and the lead refer to it. */
 export interface MemberDef {
@@ -388,7 +389,7 @@ export function saveTeam(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   if (!isValidName(name) || RESERVED_TEAM_NAMES.has(name)) {
-    throw new UsageError(`Invalid team name "${name}": use lowercase letters, digits and hyphens, not a subcommand.`);
+    throw usage((t) => t.commandErrors.badTeamName(name));
   }
   const dir = where === 'project' ? projectTeamDir(cwd) : userDir;
   const path = join(dir, `${name}.json`);

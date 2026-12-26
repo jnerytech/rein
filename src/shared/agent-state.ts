@@ -104,17 +104,35 @@ function parseProcess(input: unknown): AgentProcess | undefined {
  * `..`, and there is no space, control character or `*` (which opencode's rules read as any).
  */
 const PROGRAM_MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9@_.~][A-Za-z0-9._:@+~-]*)+$/;
-const MAX_PROGRAM_MODEL = 200;
+export const MAX_PROGRAM_MODEL = 200;
+
+export type ModelFault = 'long' | 'space' | 'noProvider' | 'dash' | 'emptyPart' | 'character';
+
+/** What each fault of a model's name says in English. */
+export const MODEL_PROBLEMS: Record<ModelFault, string> = {
+  long: `it is longer than ${MAX_PROGRAM_MODEL} characters`,
+  space: 'it has a space or a control character',
+  noProvider: 'it names no provider (provider/model)',
+  dash: 'a part of it starts with a dash',
+  emptyPart: 'a part of it is empty, "." or ".."',
+  character: 'it has a character rein does not take',
+};
 
 /** Why rein does not take `model` as the model of a member on another program; undefined when it does. */
-export function programModelProblem(model: string): string | undefined {
-  if (model.length > MAX_PROGRAM_MODEL) return `it is longer than ${MAX_PROGRAM_MODEL} characters`;
-  if (/[\s\p{Cc}\p{Cf}]/u.test(model)) return 'it has a space or a control character';
-  if (!model.includes('/')) return 'it names no provider (provider/model)';
-  if (model.split('/').some((part) => part.startsWith('-'))) return 'a part of it starts with a dash';
-  if (model.split('/').some((part) => part === '' || part === '.' || part === '..')) return 'a part of it is empty, "." or ".."';
-  return PROGRAM_MODEL.test(model) ? undefined : 'it has a character rein does not take';
+export function programModelFault(model: string): ModelFault | undefined {
+  if (model.length > MAX_PROGRAM_MODEL) return 'long';
+  if (/[\s\p{Cc}\p{Cf}]/u.test(model)) return 'space';
+  if (!model.includes('/')) return 'noProvider';
+  if (model.split('/').some((part) => part.startsWith('-'))) return 'dash';
+  if (model.split('/').some((part) => part === '' || part === '.' || part === '..')) return 'emptyPart';
+  return PROGRAM_MODEL.test(model) ? undefined : 'character';
 }
+
+/** Why rein does not take `model`, in English; undefined when it does. */
+export const programModelProblem = (model: string): string | undefined => {
+  const fault = programModelFault(model);
+  return fault && MODEL_PROBLEMS[fault];
+};
 
 /** A number as long as an account's: a name that holds one starts a member, but is not shown. */
 const ACCOUNT_NUMBER = /\d{9}/;

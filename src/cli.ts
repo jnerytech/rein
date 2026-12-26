@@ -11,7 +11,7 @@ import { requireClaude } from './claude-bin.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, ignoredFolderVariables, keepGitPlaces } from './locations.js';
-import { saidIn } from './say.js';
+import { refused, saidIn } from './say.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
@@ -94,7 +94,7 @@ async function reviewMemory(argv: string[]): Promise<void> {
   printOut(
     await runMemoryReview(argv, {
       // Two at once never: a lock of a process that died is taken over.
-      lock: (file) => takeLock(file, () => new RefusedError('another review is running'), { timeoutMs: 0, staleMs: 10_000 }),
+      lock: (file) => takeLock(file, () => refused((t) => t.commandErrors.reviewRunning), { timeoutMs: 0, staleMs: 10_000 }),
       reviewer: async (flags) => {
         const profile = await soloProfile(flags, [], menuLanguage().texts);
         return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
