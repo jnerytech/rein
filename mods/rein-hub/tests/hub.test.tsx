@@ -71,25 +71,19 @@ const FILES: Record<string, string> = {
 
 const enc = new TextEncoder()
 /**
- * The bytes of a file's text and the time the fake disk gives it, for the text asked last: the fake disk is asked
- * for the same file again and again (every read, stat and listing), and a test with a 40 MiB line would
- * otherwise encode and add up all of it each time.
+ * The bytes of a file's text, for the text asked last: the fake disk is asked for the same file again and again (every
+ * read, stat and listing), and a test with a 40 MiB line would otherwise encode all of it each time.
  */
-let measured: { text: string; bytes: Uint8Array; written?: number } | undefined
+let measured: { text: string; bytes: Uint8Array } | undefined
 function measure(text: string) {
   if (measured?.text !== text) measured = { text, bytes: enc.encode(text) }
   return measured
 }
-/** A file written again shows a new time, as on disk: here, one that follows its text. */
+/** A file written again shows a new time, as on disk: each text has its own, the same whenever it is asked. */
+const written = new Map<string, number>()
 function writtenAt(text: string): number {
-  const m = measure(text)
-  if (m.written === undefined) {
-    // A loop over the code units: spreading a 40 MiB text into an array would take seconds and hundreds of MB.
-    let sum = 0
-    for (let i = 0; i < text.length; i++) sum += text.charCodeAt(i)
-    m.written = NOW + sum
-  }
-  return m.written
+  if (!written.has(text)) written.set(text, NOW + written.size + 1)
+  return written.get(text)!
 }
 /** How many directory listings the hub made: one round per collection. */
 let listings = 0

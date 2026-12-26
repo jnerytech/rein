@@ -3,6 +3,7 @@ import type { On } from 'claude-code'
 
 import { followWaits, isAsking, waitLines } from '../hooks/waits'
 import type { HubRow } from '../types'
+import { clockThatSkips } from './later'
 import { slashed } from './slashed'
 
 const NOW = Date.parse('2026-12-26T12:00:00.000Z')
@@ -38,15 +39,10 @@ function world(on: On, { selfName = LEAD, lang = 'en', drops = 0 } = {}) {
   const status = (name: string, value: string) => set(NAMES.indexOf(name) + 2, `${RUN}-${name}`, value)
 
   const told: string[] = []
-  // Time that went by with no timer run: two minutes of the hub's ticks, one by one, take seconds of a real clock.
-  let skipped = 0
-  type Answer = (...args: unknown[]) => { value: number } | Promise<{ value: number }>
-  const later = (answer: Answer): Answer => async (...args) => ({ value: (await answer(...args)).value + skipped })
-  const onLater = ((event: string, answer: Answer) => (on as (event: string, answer: Answer) => unknown)(event, event === 'clock.now' ? later(answer) : answer)) as unknown as On
-  const clock = mock.clock(onLater, { now: NOW })
+  const { clock, skip } = clockThatSkips(on, NOW)
   /** `ms` go by at once, and then what the hub does every few seconds runs once. */
   const pass = async (ms: number) => {
-    skipped += ms
+    skip(ms)
     await clock.advance(5000)
   }
   mock.env(on, { HOME, REIN_TEAM_RUN: RUN })
@@ -162,8 +158,9 @@ test('the line comes after two minutes, and stays until the wait ends', async ($
   await start($)
   w.status('devops-01', 'waiting')
   await w.clock.advance(5000)
+  await w.pass(MINUTE + 50_000)
   expect(await said($, { columns: 150, rows: 50 })).toBeUndefined()
-  await w.pass(2 * MINUTE)
+  await w.pass(1000)
   // In the table and in the one line.
   for (const size of [{ columns: 150, rows: 50 }, { columns: 70, rows: 20 }]) expect(await said($, size)).toBe('devops-01 waits for an answer, 2m · rein team attach devops-01')
 
