@@ -135,6 +135,235 @@ function languagesOf(catalog: PersonaCatalog, personas: string[]): string[] {
   return [...new Set(personas.flatMap((p) => [...catalog.get(p)!.variants.keys()]))];
 }
 
+/** The teams the menu can offer: those saved, and the runs of this folder that can be resumed. */
+interface Offered {
+  saved: SavedTeam[];
+  firstUsable: SavedTeam | undefined;
+  resumable: ReturnType<typeof resumableHere>;
+}
+
+/** The first question: resume a run, start a saved team or build one. `back` offers to leave the menu. */
+async function askGroup(t: MenuTexts, { saved, firstUsable, resumable }: Offered, back: boolean | undefined): Promise<Group | typeof BACK> {
+  const words = t.team;
+  const groups: Choice<Group>[] = [];
+  if (resumable.length) {
+    groups.push({ value: 'resume', label: words.resume, hint: words.resumeHint(resumable.length) });
+  }
+  // Shown even when none can start, so the invalid ones and their reasons stay reachable.
+  if (saved.length) {
+    groups.push({ value: 'saved', label: words.saved, hint: firstUsable ? saved.map((s) => s.name).join(', ') : words.noneCanStart });
+  }
+  groups.push({ value: 'build', label: words.build, hint: words.buildHint });
+  const withoutRuns: Group = firstUsable ? 'saved' : 'build';
+  wordKeyHints(t, back);
+  const first = select<Group>({
+    message: words.message,
+    options: groups as Option<Group>[],
+    initialValue: resumable.length ? 'resume' : withoutRuns,
+  });
+  return back ? askStep(first, t) : ask(first, t);
+}
+
+type ResumeChoice = 'resume' | 'context' | 'tier' | 'continue';
+
+/** `--continue` from the menu: a team held by its quota limit is freed at once (ADR 0013). */
+function continueQuota(t: MenuTexts, run: TeamRun): void {
+  try {
+    // The menu is a terminal's own prompt, so a person answers here; a Claude Code session is still refused inside `setQuota`.
+    const ports = realPorts();
+    setQuota(run, { continue: true }, { ...ports, ask: ports.ask ?? (() => true) });
+  } catch (err) {
+    note(t.team.continueFailed((err as Error).message), t.team.resume);
+  }
+}
+
+function resumed(t: MenuTexts, run: TeamRun, { tier, context }: { tier: Tier | undefined; context: boolean }): MenuResult {
+  outro(t.team.resuming(run.run));
+  return { kind: 'resume', run, ...(tier !== undefined ? { tier } : {}), ...(context ? { context: true as const } : {}) };
+}
+
+/**
+ * What to do with the run picked, until it is resumed. Nothing is written here: the tier goes to the resume, which
+ * writes it after its questions. The quota's `--continue` is the one exception.
+ */
+async function askResume(t: MenuTexts, catalog: PersonaCatalog, run: TeamRun): Promise<MenuResult | typeof BACK> {
+  const words = t.team;
+  const was = run.options.tier ?? DEFAULT_TIER;
+  let tier = was;
+  for (;;) {
+    const next = await choose<ResumeChoice>(
+      t,
+      words.resumeWith(run.run, tier),
+      [
+        { value: 'resume', label: words.resumeChoice },
+        { value: 'context', label: words.resumeContextChoice },
+        { value: 'tier', label: words.changeTier },
+        ...(run.options.quota && isHeld(cleanState(run.quotaState)?.level ?? 'ok') ? [{ value: 'continue' as const, label: words.continueChoice }] : []),
+      ],
+      'resume',
+    );
+    if (next === BACK) return BACK;
+    if (next === 'resume' || next === 'context') return resumed(t, run, { tier: tier !== was ? tier : undefined, context: next === 'context' });
+    if (next === 'continue') {
+      continueQuota(t, run);
+      continue;
+    }
+    const picked = await askTier(t, defOfRun(run), catalog, tier);
+    if (picked !== BACK) tier = picked;
+  }
+}
+
+async function resumeFromMenu(t: MenuTexts, catalog: PersonaCatalog, resumable: Offered['resumable']): Promise<MenuResult | typeof BACK> {
+  for (;;) {
+    const names = runLabels(resumable, t);
+    const id = await choose(
+      t,
+      t.team.resume,
+      resumable.map((r, i) => ({ value: r.run, label: names[i]!, hint: resumeHint(r, new Date(), realPorts(), t) })),
+      resumable[0]!.run,
+    );
+    if (id === BACK) return BACK;
+    const result = await askResume(t, catalog, resumable.find((r) => r.run === id)!);
+    if (result !== BACK) return result;
+  }
+}
+
+/** A saved team as the list shows it: where it is from, and who it has or why it cannot start. */
+function savedOption(t: MenuTexts, team: SavedTeam): Choice<string> & { disabled: boolean } {
+  const words = t.team;
+  const members = (): string => [team.def!.dynamic ? words.dynamic : '', team.def!.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · ');
+  return {
+    value: team.name,
+    label: `${team.name} · ${words.sources[team.source]}`,
+    hint: [sourceDir(team.source), team.error ? words.invalid(team.error) : members()].filter(Boolean).join(' · '),
+    disabled: team.error !== undefined,
+  };
+}
+
+/** The screen of one saved team, and what the user changes on it before it starts. */
+interface SavedScreen {
+  t: MenuTexts;
+  catalog: PersonaCatalog;
+  cwd: string;
+  team: SavedTeam & { def: TeamDef };
+  /** The team as it is to start. */
+  def: TeamDef;
+  langs: string[];
+  /** The language as the screen first showed it: one only filled in for a file without it is not a change. */
+  shownLang: string | undefined;
+  pick: TeamPick;
+  profileSteps: Step[];
+  hasProfiles: boolean;
+}
+
+type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'profiles' | 'cancel';
+
+function openSaved(t: MenuTexts, catalog: PersonaCatalog, cwd: string, team: SavedScreen['team'], language: MenuLanguage): SavedScreen {
+  const def: TeamDef = { ...team.def, members: numberMembers(team.def.members) };
+  const recruitable = def.dynamic ? (def.dynamic.allow ?? [...catalog.keys()]) : [];
+  const langs = languagesOf(catalog, [LEAD_PERSONA, ...def.members.map((m) => m.persona), ...recruitable]);
+  // As `rein team <name>` does, a language given on the way in wins over the team file's. A file
+  // that names none takes the menu's.
+  if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
+  const pick = teamPickOf(cwd, team.name, process.env);
+  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => def.members, () => team.name);
+  const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
+  return { t, catalog, cwd, team, def, langs, shownLang: def.lang, pick, profileSteps, hasProfiles };
+}
+
+/** What this screen changed, to be written back to the team's file. */
+function savedEdits({ team, def, shownLang }: SavedScreen): Partial<TeamDef> | undefined {
+  const lang = def.lang !== shownLang ? def.lang : undefined;
+  const tier = (def.tier ?? DEFAULT_TIER) !== (team.def.tier ?? DEFAULT_TIER) ? def.tier : undefined;
+  const worktrees = (def.worktrees !== false) !== (team.def.worktrees !== false) ? def.worktrees !== false : undefined;
+  if (lang === undefined && tier === undefined && worktrees === undefined) return undefined;
+  return { ...changedTeam(team.def, { tier, worktrees }), ...(lang !== undefined ? { lang } : {}) };
+}
+
+/** Shows the team and asks what to do with it. */
+function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }: SavedScreen): Promise<SavedChoice | typeof BACK> {
+  const words = t.team;
+  const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
+  const shown = summary(t, def, `${runFolderName(cwd)}-${team.name}-NN`, warnings, catalog);
+  const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
+  const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
+  note(fold(`${shown}${spoken}${profiles}`), t.summary.title);
+  return choose<SavedChoice>(
+    t,
+    words.launch,
+    [
+      { value: 'launch', label: words.launchChoice },
+      ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
+      { value: 'tier', label: words.changeTier },
+      { value: 'worktrees', label: words.worktrees, hint: def.worktrees === false ? words.worktreesOff : undefined },
+      ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles }] : []),
+      { value: 'cancel', label: words.cancel, hint: words.cancelHint },
+    ],
+    'launch',
+  );
+}
+
+async function changeSaved({ t, catalog, def, langs, pick, profileSteps }: SavedScreen, what: Exclude<SavedChoice, 'launch' | 'cancel'>): Promise<void> {
+  if (what === 'language') {
+    const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
+    const picked = await choose(t, t.team.language, langOptions(langs), current);
+    if (picked !== BACK) def.lang = picked;
+  } else if (what === 'tier') {
+    const tier = await askTier(t, def, catalog, def.tier ?? DEFAULT_TIER);
+    if (tier !== BACK) def.tier = tier;
+  } else if (what === 'worktrees') {
+    const on = await askWorktrees(t, def.worktrees !== false);
+    if (on === true) delete def.worktrees;
+    if (on === false) def.worktrees = false;
+  } else {
+    // Going back out of the steps leaves the pick as it was.
+    const before = structuredClone(pick);
+    if ((await walk(profileSteps)) === 'back') Object.assign(pick, before);
+  }
+}
+
+/** The team's screen until the user launches or cancels it, and whether what they changed is to be saved. */
+async function reviewSaved(screen: SavedScreen): Promise<{ decision: 'launch' | 'cancel'; after: SaveChoice } | typeof BACK> {
+  for (;;) {
+    const decision = await askSavedChoice(screen);
+    if (decision === BACK) return BACK;
+    if (decision !== 'launch' && decision !== 'cancel') {
+      await changeSaved(screen, decision);
+      continue;
+    }
+    if (!savedEdits(screen)) return { decision, after: 'none' };
+    const answer = await askSave(screen.t, tildePath(screen.team.path, home()), decision === 'launch');
+    // Back from the question: the team again, changes and all.
+    if (answer !== BACK) return { decision, after: answer };
+  }
+}
+
+/** Writes what is to be kept, and says what happens. */
+function finishSaved(screen: SavedScreen, { decision, after }: { decision: 'launch' | 'cancel'; after: SaveChoice }): MenuResult {
+  const { t, cwd, team, def, pick } = screen;
+  const { name } = team;
+  if (after === 'saveStart' || after === 'saveOnly') note(savedNote(t, saveTeam(name, { ...team.def, ...savedEdits(screen) }, team.source, cwd), team.source === 'project'), t.team.savedTitle);
+  const confirmed = decision === 'launch' && after !== 'saveOnly';
+  outro(confirmed ? t.team.starting : t.team.notLaunched);
+  const profile = teamPickFlags(pick);
+  // The choices are written at the last step, in the private record of the project, never in the team's file.
+  if (confirmed && profile) saveTeamProfileChoice(cwd, name, teamPickChoice(pick), process.env);
+  return { kind: 'start', def, name, confirmed, ...(profile ? { profile } : {}), ...(team.source === 'project' ? { projectFile: team.path } : {}) };
+}
+
+async function savedFromMenu(t: MenuTexts, catalog: PersonaCatalog, cwd: string, { saved, firstUsable }: Offered, language: MenuLanguage): Promise<MenuResult | typeof BACK> {
+  for (;;) {
+    const name = await choose(t, t.team.saved, saved.map((team) => savedOption(t, team)), firstUsable?.name);
+    if (name === BACK) return BACK;
+    const team = saved.find((s) => s.name === name)!;
+    // With none that can start, the cursor rests on a disabled team, and clack lets Enter take it.
+    if (team.error !== undefined) continue;
+    const screen = openSaved(t, catalog, cwd, team as SavedScreen['team'], language);
+    const outcome = await reviewSaved(screen);
+    if (outcome !== BACK) return finishSaved(screen, outcome);
+  }
+}
+
 /**
  * Walks through picking or building a team: first what to do (resume, a saved team, a new one),
  * then that group's list. Esc goes one step back; on a first screen with nothing to go back to, it
@@ -148,197 +377,42 @@ export async function runTeamMenu(
 ): Promise<MenuResult> {
   const language = opts.language ?? menuLanguage();
   const t = language.texts;
-  const words = t.team;
   // Teams that cannot start stay listed, disabled, with the reason.
   const saved = listTeams(cwd, undefined, new Set(catalog.keys()), t.problems);
-  const firstUsable = saved.find((t) => !t.error);
-  const resumable = resumableHere(cwd);
+  const offered: Offered = { saved, firstUsable: saved.find((t) => !t.error), resumable: resumableHere(cwd) };
 
-  let group: Group | undefined;
   for (;;) {
-    if (group === undefined) {
-      const groups: Choice<Group>[] = [];
-      if (resumable.length) {
-        groups.push({ value: 'resume', label: words.resume, hint: words.resumeHint(resumable.length) });
-      }
-      // Shown even when none can start, so the invalid ones and their reasons stay reachable.
-      if (saved.length) {
-        groups.push({ value: 'saved', label: words.saved, hint: firstUsable ? saved.map((s) => s.name).join(', ') : words.noneCanStart });
-      }
-      groups.push({ value: 'build', label: words.build, hint: words.buildHint });
-      const initial: Group = resumable.length ? 'resume' : firstUsable ? 'saved' : 'build';
-      wordKeyHints(t, opts.back);
-      const first = select<Group>({
-        message: words.message,
-        options: groups as Option<Group>[],
-        initialValue: initial,
-      });
-      const picked = await (opts.back ? askStep(first, t) : ask(first, t));
-      if (picked === BACK) return { kind: 'back' };
-      wordKeyHints(t, true);
-      group = picked;
-      continue;
-    }
-
-    if (group === 'resume') {
-      const id = await choose(
-        t,
-        words.resume,
-        (() => {
-          const names = runLabels(resumable, t);
-          return resumable.map((r, i) => ({ value: r.run, label: names[i]!, hint: resumeHint(r, new Date(), realPorts(), t) }));
-        })(),
-        resumable[0]!.run,
-      );
-      if (id === BACK) {
-        group = undefined;
-        continue;
-      }
-      const run = resumable.find((r) => r.run === id)!;
-      const was = run.options.tier ?? DEFAULT_TIER;
-      let tier = was;
-      let next: 'resume' | 'context' | 'tier' | 'continue' | typeof BACK;
-      // Nothing is written here: the tier goes to the resume, which writes it after its questions.
-      // The quota's `--continue` is the one exception: a team held by its quota limit is freed at once (ADR 0013).
-      while (
-        (next = await choose<'resume' | 'context' | 'tier' | 'continue'>(
-          t,
-          words.resumeWith(run.run, tier),
-          [
-            { value: 'resume', label: words.resumeChoice },
-            { value: 'context', label: words.resumeContextChoice },
-            { value: 'tier', label: words.changeTier },
-            ...(run.options.quota && isHeld(cleanState(run.quotaState)?.level ?? 'ok') ? [{ value: 'continue' as const, label: words.continueChoice }] : []),
-          ],
-          'resume',
-        )) !== 'resume' && next !== 'context' && next !== BACK
-      ) {
-        if (next === 'continue') {
-          try {
-            // The menu is a terminal's own prompt, so a person answers here; a Claude Code session is still refused inside `setQuota`.
-            const ports = realPorts();
-            setQuota(run, { continue: true }, { ...ports, ask: ports.ask ?? (() => true) });
-          } catch (err) {
-            note(words.continueFailed((err as Error).message), words.resume);
-          }
-          continue;
-        }
-        const picked = await askTier(t, defOfRun(run), catalog, tier);
-        if (picked !== BACK) tier = picked;
-      }
-      if (next === BACK) continue;
-      outro(words.resuming(run.run));
-      return { kind: 'resume', run, ...(tier !== was ? { tier } : {}), ...(next === 'context' ? { context: true as const } : {}) };
-    }
-
-    if (group === 'saved') {
-      const name = await choose(
-        t,
-        words.saved,
-        saved.map((team) => ({
-          value: team.name,
-          label: `${team.name} · ${words.sources[team.source]}`,
-          hint: [
-            sourceDir(team.source),
-            team.error
-              ? words.invalid(team.error)
-              : [team.def.dynamic ? words.dynamic : '', team.def.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · '),
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          disabled: team.error !== undefined,
-        })),
-        firstUsable?.name,
-      );
-      if (name === BACK) {
-        group = undefined;
-        continue;
-      }
-      const team = saved.find((s) => s.name === name)!;
-      // With none that can start, the cursor rests on a disabled team, and clack lets Enter take it.
-      if (team.error !== undefined) continue;
-      const def: TeamDef = { ...team.def, members: numberMembers(team.def.members) };
-      const recruitable = def.dynamic ? (def.dynamic.allow ?? [...catalog.keys()]) : [];
-      const langs = languagesOf(catalog, [LEAD_PERSONA, ...def.members.map((m) => m.persona), ...recruitable]);
-      // As `rein team <name>` does, a language given on the way in wins over the team file's. A file
-      // that names none takes the menu's.
-      if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
-      // The language as the screen first showed it: one only filled in for a file without it is not a change.
-      const shownLang = def.lang;
-      type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'profiles' | 'cancel';
-      const savedPick = teamPickOf(cwd, name, process.env);
-      const savedProfileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, savedPick, () => def.members, () => name);
-      const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
-      let decision: SavedChoice | typeof BACK;
-      let after: SaveChoice = 'none';
-      /** What this screen changed, to be written back to the team's file. */
-      const edits = (): Partial<TeamDef> | undefined => {
-        const lang = def.lang !== shownLang ? def.lang : undefined;
-        const tier = (def.tier ?? DEFAULT_TIER) !== (team.def.tier ?? DEFAULT_TIER) ? def.tier : undefined;
-        const worktrees = (def.worktrees !== false) !== (team.def.worktrees !== false) ? def.worktrees !== false : undefined;
-        if (lang === undefined && tier === undefined && worktrees === undefined) return undefined;
-        return { ...changedTeam(team.def, { tier, worktrees }), ...(lang !== undefined ? { lang } : {}) };
-      };
-      for (;;) {
-        const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
-        const shown = summary(t, def, `${runFolderName(cwd)}-${name}-NN`, warnings, catalog);
-        const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
-        const profiles = hasProfiles ? `\n${teamPickState(t, savedPick, sessionProfiles(cwd, process.env).first)}` : '';
-        note(fold(`${shown}${spoken}${profiles}`), t.summary.title);
-        decision = await choose<SavedChoice>(
-          t,
-          words.launch,
-          [
-            { value: 'launch', label: words.launchChoice },
-            ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
-            { value: 'tier', label: words.changeTier },
-            { value: 'worktrees', label: words.worktrees, hint: def.worktrees === false ? words.worktreesOff : undefined },
-            ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles }] : []),
-            { value: 'cancel', label: words.cancel, hint: words.cancelHint },
-          ],
-          'launch',
-        );
-        if (decision === 'language') {
-          const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
-          const picked = await choose(t, words.language, langOptions(langs), current);
-          if (picked !== BACK) def.lang = picked;
-        } else if (decision === 'tier') {
-          const tier = await askTier(t, def, catalog, def.tier ?? DEFAULT_TIER);
-          if (tier !== BACK) def.tier = tier;
-        } else if (decision === 'worktrees') {
-          const on = await askWorktrees(t, def.worktrees !== false);
-          if (on === true) delete def.worktrees;
-          if (on === false) def.worktrees = false;
-        } else if (decision === 'profiles') {
-          // Going back out of the steps leaves the pick as it was.
-          const before = structuredClone(savedPick);
-          if ((await walk(savedProfileSteps)) === 'back') Object.assign(savedPick, before);
-        } else {
-          if (decision === BACK || !edits()) break;
-          const answer = await askSave(t, tildePath(team.path, home()), decision === 'launch');
-          // Back from the question: the team again, changes and all.
-          if (answer === BACK) continue;
-          after = answer;
-          break;
-        }
-      }
-      if (decision === BACK) continue;
-      if (after === 'saveStart' || after === 'saveOnly') note(savedNote(t, saveTeam(team.name, { ...team.def, ...edits() }, team.source, cwd), team.source === 'project'), words.savedTitle);
-      const confirmed = decision === 'launch' && after !== 'saveOnly';
-      outro(confirmed ? words.starting : words.notLaunched);
-      const profile = teamPickFlags(savedPick);
-      // The choices are written at the last step, in the private record of the project, never in the team's file.
-      if (confirmed && profile) saveTeamProfileChoice(cwd, name, teamPickChoice(savedPick), process.env);
-      return { kind: 'start', def, name, confirmed, ...(profile ? { profile } : {}), ...(team.source === 'project' ? { projectFile: team.path } : {}) };
-    }
-
-    const built = await buildTeam(catalog, cwd, saved, language);
-    if (built === BACK) {
-      group = undefined;
-      continue;
-    }
-    return built;
+    const group = await askGroup(t, offered, opts.back);
+    if (group === BACK) return { kind: 'back' };
+    wordKeyHints(t, true);
+    let result: MenuResult | typeof BACK;
+    if (group === 'resume') result = await resumeFromMenu(t, catalog, offered.resumable);
+    else if (group === 'saved') result = await savedFromMenu(t, catalog, cwd, offered, language);
+    else result = await buildTeam(catalog, cwd, saved, language);
+    if (result !== BACK) return result;
   }
+}
+
+/** The quota limit the user types, none for an empty answer; `BACK` leaves it as it was. */
+async function askQuota(t: MenuTexts, current: QuotaOptions | undefined): Promise<QuotaOptions | undefined | typeof BACK> {
+  const typed = await askStep(
+    text({
+      message: t.team.quotaFor,
+      placeholder: '5h=80,7d=60',
+      ...(current ? { initialValue: quotaText(current) } : {}),
+      validate: (input) => {
+        try {
+          if (input?.trim()) normalizeQuota({ limits: parseLimits(input.trim()) });
+          return undefined;
+        } catch (err) {
+          return t.team.badQuotaInput((err as Error).message);
+        }
+      },
+    }),
+    t,
+  );
+  if (typed === BACK) return BACK;
+  return typed.trim() ? normalizeQuota({ ...current, limits: parseLimits(typed.trim()) }) : undefined;
 }
 
 /** What a persona declares for the team's language and cost tier; nothing for a persona that is not there. */
@@ -510,6 +584,12 @@ interface Draft {
   chosen: Record<string, SessionChoice>;
   name?: string;
   save: TeamSource | 'none';
+}
+
+/** What is set for `key`, as the advanced list shows it. */
+function chosenHint(d: Draft, key: string): string | undefined {
+  const { model, effort, autocompact } = d.chosen[key] ?? {};
+  return [model, effort, autocompact && shortWindow(autocompact)].filter(Boolean).join(' · ') || undefined;
 }
 
 /** The definition the draft describes. */
@@ -800,10 +880,6 @@ async function buildTeam(
       })),
       ...(d.dynamic ? [{ key: 'recruits', who: words.who.recruits, label: words.entry.recruits, persona: {} as Tuning }] : []),
     ];
-    const hint = (key: string): string | undefined => {
-      const { model, effort, autocompact } = d.chosen[key] ?? {};
-      return [model, effort, autocompact && shortWindow(autocompact)].filter(Boolean).join(' · ') || undefined;
-    };
     for (;;) {
       const picked = await choose<string>(
         t,
@@ -815,7 +891,7 @@ async function buildTeam(
           ...entries.map(({ key, label }) => ({
             value: key,
             label,
-            hint: hint(key) ?? (key === 'everyone' ? words.everyoneHint : undefined),
+            hint: chosenHint(d, key) ?? (key === 'everyone' ? words.everyoneHint : undefined),
           })),
         ],
         'done',
@@ -823,40 +899,30 @@ async function buildTeam(
       );
       if (picked === BACK) return 'back';
       if (picked === 'done') return 'done';
-      if (picked === 'worktrees') {
-        const on = await askWorktrees(t, d.worktrees);
-        if (on !== BACK) d.worktrees = on;
-        continue;
-      }
-      if (picked === 'quota') {
-        const typed = await askStep(
-          text({
-            message: words.quotaFor,
-            placeholder: '5h=80,7d=60',
-            ...(d.quota ? { initialValue: quotaText(d.quota) } : {}),
-            validate: (input) => {
-              try {
-                if (input?.trim()) normalizeQuota({ limits: parseLimits(input.trim()) });
-                return undefined;
-              } catch (err) {
-                return words.badQuotaInput((err as Error).message);
-              }
-            },
-          }),
-          t,
-        );
-        if (typed !== BACK) d.quota = typed.trim() ? normalizeQuota({ ...d.quota, limits: parseLimits(typed.trim()) }) : undefined;
-        continue;
-      }
-      const { key, who, persona } = entries.find((e) => e.key === picked)!;
-      const questions = [
-        ...(['model', 'effort'] as const).map((field) => tuningQuestion(key, who, field, persona)),
-        windowQuestion(key, who),
-      ];
-      // Going back out of an entry leaves it as it was.
-      const before = structuredClone(d.chosen);
-      if ((await walk(questions)) === 'back') d.chosen = before;
+      await editSetting(picked, entries);
     }
+  };
+
+  /** One line of that list: the worktrees, the quota limit, or the model, effort and window of who it names. */
+  const editSetting = async (picked: string, entries: { key: string; who: string; persona: Tuning }[]): Promise<void> => {
+    if (picked === 'worktrees') {
+      const on = await askWorktrees(t, d.worktrees);
+      if (on !== BACK) d.worktrees = on;
+      return;
+    }
+    if (picked === 'quota') {
+      const quota = await askQuota(t, d.quota);
+      if (quota !== BACK) d.quota = quota;
+      return;
+    }
+    const { key, who, persona } = entries.find((e) => e.key === picked)!;
+    const questions = [
+      ...(['model', 'effort'] as const).map((field) => tuningQuestion(key, who, field, persona)),
+      windowQuestion(key, who),
+    ];
+    // Going back out of an entry leaves it as it was.
+    const before = structuredClone(d.chosen);
+    if ((await walk(questions)) === 'back') d.chosen = before;
   };
 
   /** Closed unless the user opens it. */
@@ -930,18 +996,23 @@ async function buildTeam(
   ];
 
   let decision: 'launch' | 'cancel' | undefined;
+  /** The team as the review shows it. */
+  const showReview = (): void => {
+    // A change elsewhere can leave the language out of reach (or the only one).
+    const langs = langsOf();
+    if (langs.length <= 1 || !langs.includes(d.lang)) d.lang = langs.includes(DEFAULT_LANG) || langs.length <= 1 ? DEFAULT_LANG : langs[0]!;
+    const def = draftDef(d);
+    const saving =
+      d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
+    const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
+    const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
+    const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
+    note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}${profiles}\n${saving}`), t.summary.title);
+  };
+
   const reviewStep: Step = async () => {
     for (;;) {
-      // A change elsewhere can leave the language out of reach (or the only one).
-      const langs = langsOf();
-      if (langs.length <= 1 || !langs.includes(d.lang)) d.lang = langs.includes(DEFAULT_LANG) || langs.length <= 1 ? DEFAULT_LANG : langs[0]!;
-      const def = draftDef(d);
-      const saving =
-        d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
-      const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
-      const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
-      const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
-      note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}${profiles}\n${saving}`), t.summary.title);
+      showReview();
       const options = changes();
       const picked = await choose<Review>(
         t,
