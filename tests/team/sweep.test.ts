@@ -645,14 +645,6 @@ describe('sweep and prune: what the review of worktrees found (SP-10)', () => {
     expect(existsSync(t.wt('developer-01'))).toBe(true);
   });
 
-  it('does not offer to make again the folder of a member on another program', () => {
-    const t = team(['developer-01']);
-    mergeIn(t, 'developer-01');
-    rmSync(t.wt('developer-01'), { recursive: true });
-    t.ports.runs.update(RUN, (latest) => void (latest.members[0]!.program = { name: 'opencode', session: 'ses_1' }));
-    expect(sweepRun(RUN, t.ports)[0]!.note).toBe('its worktree is gone; a member on another program is not brought back: rein team remove developer-01 drops it');
-  });
-
   it('does not warn about a merged member whose folder was deleted by hand: resume makes it again', () => {
     const t = team(['developer-01']);
     mergeIn(t, 'developer-01');

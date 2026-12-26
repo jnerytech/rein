@@ -16,6 +16,7 @@ const installed = () => existsSync(join(root, '.claude', 'settings.local.json'))
 
 vi.mock('../../src/team/start.js', async (original) => ({ ...(await original<typeof import('../../src/team/start.js')>()), startTeam: () => void seen.push(installed()) }));
 vi.mock('../../src/team/resume.js', async (original) => ({ ...(await original<typeof import('../../src/team/resume.js')>()), resumeTeam: () => void seen.push(installed()) }));
+vi.mock('../../src/team/add-opencode.js', async (original) => ({ ...(await original<typeof import('../../src/team/add-opencode.js')>()), checkOpencodeResume: async () => new Map() }));
 vi.mock('../../src/team/context-offer.js', () => ({ offerSetup: async () => undefined, offerUpdate: async () => undefined }));
 
 const { carryOutChoice, runTeam } = await import('../../src/team/index.js');

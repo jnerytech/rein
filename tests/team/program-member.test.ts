@@ -14,7 +14,7 @@ import { tmpDir } from '../fakes/tmp.js';
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
 const NOW = new Date('2026-12-23T12:00:00Z');
-const REFUSED = 'developer-01 runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.';
+const REFUSED = 'developer-01 runs on another program than Claude Code and is not started from here: `rein team refresh developer-01` restarts it.';
 
 /** A started team whose `developer-01` the record says runs on opencode. Its members are idle. */
 function team() {
