@@ -305,13 +305,13 @@ function showWindows(run: TeamRun, state: QuotaState, out: TeamPorts['out']): vo
   }
 }
 
-/** What each member wrote when the checkpoint level came: shown here, never given to a model. */
+/** What the lead and each member wrote when the checkpoint level came: shown here, never given to a model. */
 function showCheckpoints(run: TeamRun, level: QuotaState['level'], ports: TeamPorts): void {
   if (level !== 'checkpoint' && level !== 'checkpointed' && level !== 'stopped') return;
   const t = textsFor(run.options.lang).quota;
-  for (const member of activeMembers(run)) {
-    const note = readCheckpoint(run.run, ports.env, member.name);
-    if (note) ports.out.info(t.checkpointLine(member.name, note.text));
+  for (const name of ['lead', ...activeMembers(run).map((member) => member.name)]) {
+    const note = readCheckpoint(run.run, ports.env, name);
+    if (note) ports.out.info(t.checkpointLine(name, note.text));
   }
 }
 

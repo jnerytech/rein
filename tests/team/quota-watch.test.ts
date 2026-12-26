@@ -382,7 +382,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     for (const member of claude) t.fake.claude.live.set(member.session, 'busy');
     t.pct(76);
     quotaTick(RUN, 'lead', t.ports);
-    // With no member on Claude Code there is nothing to wait for, as in a team with no members.
+    // With no Claude Code session open there is nothing to wait for.
     expect(t.run().quotaState?.level).toBe(claude.length ? 'checkpoint' : 'checkpointed');
     for (const member of claude) t.fake.claude.live.set(member.session, 'idle');
     const dir = join(quotaDir(RUN, t.env), 'checkpoints');
@@ -390,6 +390,48 @@ describe('checkpoint, flag file, brake and wake', () => {
     for (const member of claude) writeFileSync(join(dir, `${member.name}.md`), 'saved\n');
     quotaTick(RUN, 'lead', t.ports);
     expect(t.run().quotaState?.level).toBe('checkpointed');
+  });
+
+  // The note to save reaches the lead only while the level is `checkpoint`: it is waited for like a member.
+  it.each([
+    { team: 'all on Claude Code, idle', others: [] },
+    { team: 'mixed', others: ['developer-01'] },
+    { team: 'all members on opencode', others: ['developer-01', 'reviewer-01'] },
+  ])('waits for a lead that works to save: $team', ({ others }) => {
+    const t = team({ ...teamFromPersonas(['developer', 'reviewer']), quota: { limits: { '5h': 80 } } });
+    t.ports.runs.update(RUN, (latest) => {
+      for (const member of latest.members) if (others.includes(member.name)) member.program = { name: 'opencode', session: 'ses_1' };
+    });
+    for (const member of t.run().members) if (!member.program) t.fake.claude.live.set(member.session, 'idle');
+    const lead = t.run().lead.session;
+    t.fake.claude.live.set(lead, 'busy');
+    t.pct(76);
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpoint');
+    // Idle without a checkpoint: not yet.
+    t.fake.claude.live.set(lead, 'idle');
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpoint');
+    const dir = join(quotaDir(RUN, t.env), 'checkpoints');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'lead.md'), 'saved\n');
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpointed');
+  });
+
+  it.each([
+    { others: [], says: 'the team is idle until' },
+    { others: ['developer-01'], says: 'the Claude Code sessions are idle until' },
+  ])('says who is idle once the work is saved: $says', ({ others, says }) => {
+    const t = team(limited(), { TMUX: '/tmp/sock,1,0', TMUX_PANE: '%3' });
+    t.ports.runs.update(RUN, (latest) => {
+      for (const member of latest.members) if (others.includes(member.name)) member.program = { name: 'opencode', session: 'ses_1' };
+    });
+    const shown: string[] = [];
+    for (const member of t.run().members) if (!member.program) t.fake.claude.live.set(member.session, 'idle');
+    t.pct(76);
+    quotaTick(RUN, 'lead', t.ports, (_, text) => shown.push(text));
+    expect(shown.join()).toContain(says);
   });
 
   it.skipIf(!FILE_LINKS)('counts a member that was idle when the checkpoint level began, and ignores an old or linked checkpoint', () => {
