@@ -651,7 +651,7 @@ today; now it lasts longer. What holds: the history gives no permission, address
 5. `rein team add <name>`: a folder that sweep removed is made again **with its own repository** (`worktreeOnReturn` leaves `own` out today, which would give the member a worktree of the project).
 6. The automatic resume, then the guides in both languages and the note of 2026-12-26 below.
 
-Naming such a member in a saved team is step 2c and keeps its own design: there the question is who accepts the provider when somebody else's file asks for it.
+Naming such a member in a saved team is step 2c, designed below.
 
 **Tests**
 
@@ -665,6 +665,57 @@ Naming such a member in a saved team is step 2c and keeps its own design: there 
 - When an address changed, a "yes" also sends the old conversation there. Should the question say so? Proposed answer: yes, one sentence, when the project has conversations on that provider.
 - Does putting back the agent, the model or the folder wake a prompt that waits in the inbox? **Answered** (developer-02, 2.6.7, fake model): only the folder does, with one call to the model; the agent, the model and the removal of permissions do not. The folder is put back last, after every check, and only when it differs from the record, so what runs has rein's agent and model, no permissions of its own and a checked address.
   It need not be a message of rein's: another member on that provider can write the inbox too. The inbox is not emptied, since that would lose real messages.
+
+#### Step 2c in detail: a saved team with a member on opencode
+
+Design of 2026-12-26, proposed, for security-01 to read before any code. It needs step 2a's shared checks (its step 3).
+
+**The question:** `.rein/teams/<name>.json` comes with the repository. When it asks for a member on `nvidia/<model>`, who accepts that the project's code goes to that company?
+
+**The answer: the person who starts the team, on their own machine, by the question of section 6. A file never accepts anything.** The file only asks. The rule is the same for every file, the user's own too, so rein does not
+have to know who wrote it.
+
+- `rein team <name>` does, before any record, folder or session is made, what `rein team add --program opencode` does: the checks of the system, the yes to work less isolated where it applies, and one consent for each provider in
+  the file. A yes given before in this project, for the same provider and address, is not asked again. The supervisor checks the consent once more at each start.
+- **Inside a session, or without a terminal,** nothing is asked. What is not accepted is refused, with the command for a person to run: the same `rein team <name>`.
+- **A no, a missing login or no opencode stops the whole start,** and nothing was made. The message names the member and the two ways on: do what is missing, or save the team under another name without that member. A team that
+  silently started smaller would not be the one the person asked for.
+- **What the file asks for is said before the questions,** also when everything was accepted before: `reviewer-02 runs on opencode, model nvidia/<model>`, a line for each, beside today's notice that the repository defines the team. The line says
+  whether its provider was **accepted before in this project** or will be asked now.
+
+**What the file may say:** in a member, `program: "opencode"`, `model` (required, `provider/model`) and `effort`, under the rules of `--model` and `--effort`. Nothing else about the provider: no address, login, variable, opened address, folder or
+yes. Such a field stops the start with its name; it is not skipped. So do another `program`, one in `lead` or `dynamic`, a persona that may not run there, and `worktrees: false`. Today's rein skips `program` and would start that member on Claude: step 1
+ends that.
+
+| A file from somebody else tries to | What happens |
+|---|---|
+| send the code to a company the user never accepted | asked, with the company's address; refused in a session. The same for a provider of opencode's own catalog and for one of the user's settings folder |
+| name a provider that has no address rein can tell | refused, as `rein team add` does (`noAddress`): with no address there is nothing to accept, and no member is started to see where it goes |
+| use a name the user knows for another address | it cannot: addresses come from opencode and the user's own settings folder, and the consent is kept by address |
+| put text in the question or the screen by a name | the rule of `--model` and `plain` |
+| choose a dearer model, or many members, on an accepted provider | **It can.** Many members also take memory and disk, as with Claude's today. It is said before the start. It is so today for Claude's models, and that same file already chooses personas that run in `yolo`. A limit in money is ADR 0013's |
+| choose, on an accepted router, a model of another company | **It can.** The question of section 6 says so in words, before the yes: "If this is a router, it can pass them on to other companies" |
+
+**Alternatives**
+
+- *Refuse `program` in the repository's teams, as a profile name is (ADR 0018):* the safest, and no use: a team is saved in the repository by default, the user's own too. A profile chooses the account with no question; here there is one.
+- *The file says `opencode` and each person chooses the model:* each could use the provider they have, for one more question and one more setting to keep. It can come later without breaking a file.
+- *A yes for each file and its content:* asks again at each edit, and people learn to say yes. The yes is about the company, not the file.
+
+**Saving:** `--save` and the menu write `program`, `model` and `effort`, and nothing about the login, the address or the yes. A provider the user named in their own settings goes into the file by that name. In the menu, the program of a
+member shows only where the project already uses opencode (ADR 0025) or the team has such a member.
+
+**Steps**
+
+1. `team/definition.ts` reads and checks the three fields, and `rein team list` shows them. The start refuses such a team by name until step 2. Verify: each wrong field, alone.
+2. The start: the checks before anything is made (`team/start.ts`, `team/index.ts`), the record (`run-factory.ts`), the member's step in the plan. `--print-cmd` starts no server and says what it did not check. Verify: a no, a missing login and
+   a session each leave no record, branch, folder or yes behind; two members on one provider make one question; a changed address asks again; the real opencode with the fake model, once.
+3. The menu and `--save`, and the guides in both languages.
+
+**Open questions**
+
+- Offer to start without that member when the person says no? Proposed answer: not now; the message says how. Add it if people who share a team miss it.
+- Ask again when a file changes the model on an accepted provider? Proposed answer: no, it is said and not asked, for the reasons in the table.
 
 ### Step 3: company gateways
 
