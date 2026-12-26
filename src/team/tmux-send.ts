@@ -25,15 +25,22 @@ const MAX_SETTINGS_BYTES = 1024 * 1024;
 const MAX_GLOBAL_CONFIG_BYTES = 16 * 1024 * 1024;
 
 const RULE = /^─{10,}$/;
-/**
- * The upper rule of a named session (`--name`, `/rename`): Claude Code writes the name near its right end. Not the
- * rule of a long draft scrolled out of sight, which says how many lines are above (`↑ 31 more`).
- */
-const NAMED_RULE = /^─{2,} [^\s↑][^↑]*? ─+$/;
-/** Claude Code's prompt mark, then a space or a no-break space, then what is typed. */
-const PROMPT = /^❯[\s\u00a0]*(.*)$/;
+/** How the upper rule of a named session starts: dashes, a space, and no `↑`. */
+const NAMED_RULE_START = /^─{2,} [^\s↑]/;
+/** Claude Code's prompt mark; a space or a no-break space, then what is typed, follow it. */
+const PROMPT = '❯';
 /** The mode line Claude Code draws under the box while a vim editor mode is on. */
 const VIM_LINE = /--\s*(INSERT|NORMAL|VISUAL|VISUAL LINE|REPLACE)\s*--/;
+
+/**
+ * Whether `line` is the upper rule of a named session (`--name`, `/rename`): Claude Code writes the name near its right
+ * end. Not the rule of a long draft scrolled out of sight, which says how many lines are above (`↑ 31 more`). In two
+ * steps, so neither pattern backtracks.
+ */
+function isNamedRule(line: string): boolean {
+  const start = NAMED_RULE_START.exec(line);
+  return start !== null && !line.includes('↑') && / ─+$/.test(line.slice(start[0].length));
+}
 
 /**
  * The lines of Claude Code's input box, from the last prompt line: it has a rule right above it, which may carry
@@ -43,15 +50,15 @@ const VIM_LINE = /--\s*(INSERT|NORMAL|VISUAL|VISUAL LINE|REPLACE)\s*--/;
 function inputBox(screen: string): string[] | undefined {
   const lines = screen.split('\n').map((line) => line.trimEnd());
   let at = -1;
-  for (let i = lines.length - 1; i >= 0; i--) if (PROMPT.test(lines[i]!)) {
+  for (let i = lines.length - 1; i >= 0; i--) if (lines[i]!.startsWith(PROMPT)) {
     at = i;
     break;
   }
-  if (at < 1 || !(RULE.test(lines[at - 1]!) || NAMED_RULE.test(lines[at - 1]!))) return undefined;
+  if (at < 1 || !(RULE.test(lines[at - 1]!) || isNamedRule(lines[at - 1]!))) return undefined;
   let end = at + 1;
   while (end < lines.length && (lines[end] === '' || lines[end]!.startsWith(' '))) end++;
   if (end >= lines.length || !RULE.test(lines[end]!) || lines.slice(end + 1).some((line) => VIM_LINE.test(line))) return undefined;
-  return [PROMPT.exec(lines[at]!)![1]!, ...lines.slice(at + 1, end)];
+  return [lines[at]!.slice(PROMPT.length).trimStart(), ...lines.slice(at + 1, end)];
 }
 
 /** Whether the input box has nothing in it: a draft, and a second line even when empty, both fail it. */
@@ -62,7 +69,7 @@ export function inputBoxEmpty(screen: string): boolean {
 
 /** Whether the input box holds `text` and no more, however the box wraps it. */
 function inputBoxHolds(screen: string, text: string): boolean {
-  const bare = (s: string) => s.replace(/\s/g, '');
+  const bare = (s: string) => s.replaceAll(/\s/g, '');
   const box = inputBox(screen);
   return box !== undefined && bare(box.join('')) === bare(text);
 }
@@ -106,7 +113,7 @@ export function editorModeIsVim(projectDir: string | undefined, env: NodeJS.Proc
   // `editorMode` lives in settings.json and, in newer versions, in the global config `.claude.json`.
   const files = [join(claudeConfigDir(env), 'settings.json'), join(claudeConfigDir(env), '.claude.json')];
   if (env.HOME) files.push(join(env.HOME, '.claude.json'));
-  if (projectDir !== undefined && projectDir.startsWith('/')) files.push(join(projectDir, '.claude', 'settings.json'), join(projectDir, '.claude', 'settings.local.json'));
+  if (projectDir?.startsWith('/')) files.push(join(projectDir, '.claude', 'settings.json'), join(projectDir, '.claude', 'settings.local.json'));
   return files.some(vimIn);
 }
 

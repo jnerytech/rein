@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSy
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
-import { activeMembers, memberCwd, migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type TeamRun } from '../../src/shared/run-record.js';
+import { activeMembers, memberCwd, migrateRun, nameAndHost, NewerRunError, RUN_SCHEMA_VERSION, type TeamRun } from '../../src/shared/run-record.js';
 import { stopRun } from '../../src/team/commands.js';
 import { claimRun, listRuns, readRun, resolveRun, stateDir, updateRun, writeRun } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -270,5 +270,16 @@ describe('memberCwd', () => {
 
   it('is the run\'s folder for the lead, which never has a worktree', () => {
     expect(memberCwd(run, run.lead)).toBe(run.cwd);
+  });
+});
+
+describe('nameAndHost', () => {
+  it.each([
+    ['https://user:se@cret@host.example:8443/v1?key=abc#top', 'work (host.example:8443)'],
+    ['host.example', 'work (host.example)'],
+    ['https://host.example\n/path', 'work (host.example)'],
+    [undefined, 'work'],
+  ])('keeps the host alone of %s', (origin, shown) => {
+    expect(nameAndHost('work', origin)).toBe(shown);
   });
 });
