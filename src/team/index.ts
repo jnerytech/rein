@@ -27,6 +27,7 @@ import {
   runLabels,
   stopRun,
 } from './commands.js';
+import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamHelpText } from './help.js';
@@ -110,9 +111,18 @@ function sourceAsked(args: { user?: boolean; project?: boolean }): TeamSource {
   return args.project ? 'project' : defaultTeamSource();
 }
 
+/** The name of a team made of personas with no --name: a random one, said here. One being saved goes by the name it is saved as. */
+function nameOfNewTeam({ name, save, lang }: StartArgs): string {
+  if (name !== undefined) return name;
+  if (save !== undefined) return save;
+  const drawn = randomTeamName(takenTeamNames(process.cwd()));
+  printErr(menuLanguage(lang).texts.team.namedAtRandom(drawn));
+  return drawn;
+}
+
 /** The team a start asks for: a saved one, else one made of the personas named. */
 function namedTeam(args: StartArgs): { def: TeamDef; name: string; projectFile?: string } {
-  if (!args.team) return { def: teamFromPersonas(args.members ?? []), name: args.name ?? (args.dynamic ? 'dynamic' : 'team') };
+  if (!args.team) return { def: teamFromPersonas(args.members ?? []), name: nameOfNewTeam(args) };
   const saved = findTeam(args.team);
   if (!saved) throw new UsageError(`No saved team "${args.team}". See rein team list.`);
   return { def: saved.def, name: saved.name, projectFile: saved.source === 'project' ? saved.path : undefined };

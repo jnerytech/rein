@@ -74,7 +74,7 @@ Usage:
 
 Options for starting a team:
   --members a,b,c        Member personas; members are numbered per persona (architect-01, architect-02)
-  --name <team>          Team name used in session names (default: team, or the saved team's name)
+  --name <team>          Team name used in session names (default: the saved team's name, else a random one)
   --lang <tag>, --pt     Persona language for every session; alone, the menu in that language
   --tier <t>             Cost tier: low, medium (default) or high; picks each persona's model and effort
                          (see rein --list; a team file can set "tier")
@@ -133,8 +133,8 @@ set --max changes a dynamic team's limit from the next rein team add, restarting
 under the active members removes nobody, and add refuses until there is room. Raising it (set or
 edit) takes your own terminal: a session, or a command with no terminal, can only lower it. The
 lead keeps its instructions until rein team resume.
-A dynamic team (default name "dynamic") can start with the lead alone; it recruits with
-rein team add within the limits above, after you approve the first team, and announces each change.
+A dynamic team can start with the lead alone; it recruits with rein team add within the limits
+above, after you approve the first team, and announces each change.
 resume brings a team back after its terminal closed or the machine restarted: members that are
 down start again in tmux resuming their own conversation (or as new sessions if they never saved
 one), members still up are left alone, and the lead reopens here with its conversation, the
