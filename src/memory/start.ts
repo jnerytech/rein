@@ -24,13 +24,11 @@ import { type Answer, askPreferences, listPreferences, preferencesDir } from './
 type Texts = MenuTexts['memory'];
 
 export interface MemoryIo extends Pick<ReviewIo, 'interactive' | 'out'> {
-  /** Asks about a preference: only `y` is yes and only `n` is no. Ctrl+C is cancel; anything else is later. */
+  /** Asks about a preference: only the yes words of the language are yes, and only `n` or `no` is no. Ctrl+C is cancel; anything else is later. */
   ask(question: string): Promise<Answer>;
   /** The same for the facts that wait, where `t` is a yes to what changes later too. */
   askFacts(question: string): Promise<FactsAnswer>;
 }
-
-const YES_NO = { y: 'yes', yes: 'yes', n: 'no', no: 'no' } as const;
 
 /** Asks `question` and takes the word of `words` that was typed; `later` for anything else, `cancel` for Ctrl+C. */
 async function askTerminal<T extends FactsAnswer>(question: string, hint: string, words: Readonly<Record<string, T>>): Promise<T | 'later' | 'cancel'> {
@@ -63,15 +61,17 @@ async function askTerminal<T extends FactsAnswer>(question: string, hint: string
   }
 }
 
-export function terminalMemoryIo(): MemoryIo {
+export function terminalMemoryIo(texts: Texts): MemoryIo {
   const review = terminalReviewIo();
+  const { yes, hint, factsHint } = texts.answers;
+  const yesNo: Record<string, 'yes' | 'no'> = { ...Object.fromEntries(['y', 'yes', ...yes].map((word) => [word, 'yes' as const])), n: 'no', no: 'no' };
   return {
     get interactive() {
       return review.interactive;
     },
     out: review.out,
-    ask: (question) => askTerminal<'yes' | 'no'>(question, 'y/n', YES_NO),
-    askFacts: (question) => askTerminal<'yes' | 'no' | 'tell'>(question, 'y/t/n', { ...YES_NO, t: 'tell' }),
+    ask: (question) => askTerminal<'yes' | 'no'>(question, hint, yesNo),
+    askFacts: (question) => askTerminal<'yes' | 'no' | 'tell'>(question, factsHint, { ...yesNo, t: 'tell' }),
   };
 }
 
@@ -154,7 +154,7 @@ export async function startMemory(
   env: NodeJS.ProcessEnv,
   texts: Texts,
   passthrough: string[] = [],
-  io: MemoryIo = terminalMemoryIo(),
+  io: MemoryIo = terminalMemoryIo(texts),
   account?: ReviewAccount,
   start?: StartReview,
 ): Promise<boolean> {
@@ -179,7 +179,7 @@ export async function startMemory(
  * `rein memory`: asks about the preferences and the facts that wait, or says that no preference does and where the
  * accepted ones are. It is also where "only tell me" about facts is turned off. True when the user cancelled.
  */
-export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo = terminalMemoryIo()): Promise<boolean> {
+export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo = terminalMemoryIo(texts)): Promise<boolean> {
   const dir = preferencesDir(lookupProject(cwd, env).key, env);
   const ask = asking(env, texts, io, []);
   let cancelled = false;

@@ -1,11 +1,12 @@
 /** One memory, and the preferences the user says yes to (ADR 0026, section 2). */
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
-import { type MemoryIo, reviewPreferences, startMemory } from '../../src/memory/start.js';
+import { type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject } from '../../src/project.js';
@@ -192,5 +193,38 @@ describe("a preference of the user's", () => {
     const t = p.terminal('yes');
     await reviewPreferences(p.cwd, p.env, TEXTS, t.io);
     expect(t.said).toEqual([`rein: ${TEXTS.none(0, p.dir)}`]);
+  });
+});
+
+describe('the question on a terminal', () => {
+  /** What the terminal's question gets from a line typed after it is drawn, and how the question was drawn. */
+  async function answer(lang: 'en' | 'pt-BR', typed: string, which: 'ask' | 'askFacts' = 'ask') {
+    const input = new PassThrough();
+    let drawn = '';
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      drawn += String(chunk);
+      if (drawn.endsWith('] ')) input.write(`${typed}\n`);
+      return true;
+    });
+    try {
+      return { got: await terminalMemoryIo(MENU_TEXTS[lang].memory)[which]('Keep?'), drawn };
+    } finally {
+      vi.restoreAllMocks();
+    }
+  }
+
+  it.each([
+    ['pt-BR', 's', 'yes'], ['pt-BR', ' SIM ', 'yes'], ['pt-BR', 'y', 'yes'], ['pt-BR', 'n', 'no'], ['pt-BR', '', 'later'],
+    ['en', 'y', 'yes'], ['en', 's', 'later'], ['en', 'n', 'no'],
+  ] as const)('in %s takes "%s" as %s', async (lang, typed, got) => {
+    expect((await answer(lang, typed)).got).toBe(got);
+    expect((await answer(lang, typed, 'askFacts')).got).toBe(got);
+  });
+
+  it('shows the letters of the language', async () => {
+    expect((await answer('en', 'n')).drawn).toBe('Keep? [y/n] ');
+    expect((await answer('pt-BR', 'n')).drawn).toBe('Keep? [s/n] ');
+    expect((await answer('pt-BR', 't', 'askFacts'))).toEqual({ got: 'tell', drawn: 'Keep? [s/t/n] ' });
   });
 });
