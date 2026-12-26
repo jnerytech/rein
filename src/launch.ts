@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
 import { readBlock, replyLanguage } from './blocks.js';
-import { claudeBin, claudeProgram } from './claude-bin.js';
+import { claudeProgram } from './claude-bin.js';
 import { buildClaudeArgs, detachFlag, forwardsFlag, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
 import {
   ADDRESS_VAR,
@@ -43,7 +43,7 @@ import { mergeSettings, personaSettings } from './claude-settings.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
-export { claudeBin };
+export { claudeBin } from './claude-bin.js';
 
 export interface LaunchHooks {
   /** Extra environment for claude, merged over the current one; `undefined` values are removed. */

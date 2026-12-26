@@ -2,7 +2,7 @@
 import { basename } from 'node:path';
 import { clean } from '../shared/clean-text.js';
 
-export { clean };
+export { clean } from '../shared/clean-text.js';
 
 /** What is shown in place of a name outside its pattern. */
 export const INVALID_NAME = 'invalid name';
