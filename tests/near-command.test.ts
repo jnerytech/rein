@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMMANDS, LocalizedError, parseArgs } from '../src/args.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
@@ -33,7 +34,7 @@ describe('a lone word that is almost a command of rein', () => {
 });
 
 describe('a mistyped command before one of its subcommands', () => {
-  it.each([[['tema', 'status'], 'rein team status?', 'rein -- tema status'], [['tema', 'stop', 'shop-team-01'], 'rein team stop?', 'rein -- tema stop'], [['profle', 'list'], 'rein profile list?', 'rein -- profle list']])('stops: %j', (argv, meant, asPrompt) => {
+  it.each([[['tema', 'status'], 'rein team status?', 'rein -- tema status'], [['tema', 'stop', 'shop-team-01'], 'rein team stop?', 'rein -- tema stop shop-team-01'], [['profle', 'list'], 'rein profile list?', 'rein -- profle list']])('stops: %j', (argv, meant, asPrompt) => {
     let said = '';
     try {
       parseArgs(argv, PERSONAS, {});
@@ -45,6 +46,8 @@ describe('a mistyped command before one of its subcommands', () => {
   });
 
   it('knows the subcommands of a team that a person types', () => {
+    const read = /^export function parseTeamArgs[\s\S]*?^}/m.exec(readFileSync(new URL('../src/team/args.ts', import.meta.url), 'utf8'))![0];
+    expect([...read.matchAll(/^    case '([a-z-]+)'/gm)].map(([, name]) => name!).filter((name) => !RESERVED_TEAM_NAMES.has(name))).toEqual([]);
     expect([...COMMANDS.team!, 'member', 'lead-session'].toSorted()).toEqual([...RESERVED_TEAM_NAMES].toSorted());
   });
 });

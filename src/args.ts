@@ -340,7 +340,7 @@ function parseCommand(
 
 /** The commands of rein with their subcommands, for a word that is almost one of them. */
 export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
-  team: ['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'prune', 'sweep', 'edit', 'set', 'help', 'tell', 'copy'],
+  team: ['add', 'attach', 'status', 'stop', 'resume', 'remove', 'refresh', 'list', 'prune', 'sweep', 'edit', 'set', 'help', 'tell', 'copy', 'quota', 'calls'],
   context: ['status', 'new', 'review', 'edit', 'promote', 'link', 'decline'],
   persona: ['new', 'copy'],
   profile: ['list', 'add', 'edit', 'key', 'remove', 'use', 'import', 'test'],
@@ -355,11 +355,12 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
  * Stops at a word that is almost a command, alone or before a subcommand of it, which would open claude with it as the prompt.
  * Any other words after it are a prompt, and so is what comes after `--`.
  */
-function refuseMistyped([word, next]: readonly string[]): void {
+function refuseMistyped(words: readonly string[]): void {
+  const [word, next] = words;
   const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;
   const [meant, typed] = next === undefined ? [command, word!] : [`${command} ${next}`, `${word} ${next}`];
-  throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, meant));
+  throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, meant, words.join(' ')));
 }
 
 export function unknownPersona(name: string, personaNames: ReadonlySet<string>): UsageError {
