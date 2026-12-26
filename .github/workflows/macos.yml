@@ -1,0 +1,52 @@
+# The tests on macOS, on their own: a failure here holds back neither a merge nor a release until this has been green once.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Apple silicon, the Macs sold today.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The oldest version package.json's engines allows.
+          node-version: 26.15.0
+          cache: npm
+      # The runner has no tmux, and a team needs it: without it the tests of real tmux skip themselves. Homebrew gives
+      # the version of the day, which is what a user of a Mac gets.
+      - run: brew install tmux
+      - run: tmux -V
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      # Before the tests: those of the built command line run only where dist/ exists.
+      - run: npm run build
+      - run: npm test
+
+  hub:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # The same version as ci.yml and release.yml. Only the package's own install script runs, by name.
+      - run: |
+          npm install -g --ignore-scripts @anthropic-ai/claude-code@2.1.357
+          node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs"
+      - run: npm run test:hub
