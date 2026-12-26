@@ -213,9 +213,12 @@ export function buildClaudeArgs(
   return args;
 }
 
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 export function shellQuote(arg: string): string {
   if (/^[\w@%+=:,./-]+$/.test(arg)) return arg;
-  return `'${arg.replaceAll("'", "'\\''")}'`;
+  return `'${arg.replaceAll("'", ESCAPED_QUOTE)}'`;
 }
 
 /** The shell a printed command is pasted in. Git Bash sets MSYSTEM on Windows, and its lines are those of a Unix shell. */

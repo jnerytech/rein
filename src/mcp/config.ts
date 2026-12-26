@@ -126,8 +126,11 @@ function report(dropped: readonly Dropped[], t: MenuTexts): string[] {
   ];
 }
 
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 /** `value` as one word of a POSIX shell. */
-const quoted = (value: string): string => (/^[\w./:=@,+-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`);
+const quoted = (value: string): string => (/^[\w./:=@,+-]+$/.test(value) ? value : `'${value.replaceAll("'", ESCAPED_QUOTE)}'`);
 
 /** The folders of `PATH` the server gets, and those left out of it. */
 function pathFolders(inputs: ConfigInputs, roots: readonly string[]): { folders: string[]; dropped: Dropped[] } {

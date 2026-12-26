@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join, sep, win32 } from 'node:path';
 import { readRegular } from './fs-util.js';
 import { home, realRoot, repositoryRoot, comparable } from './locations.js';
 import { customTitles, encodeProjectDir, isStoppedStat, parseProcStart } from './shared/claude-paths.js';
@@ -110,7 +110,7 @@ function onDriveOf(root: string, opened: string): string {
  * reads that key alone: one with `\`, or with another drive letter's case, does not count, whatever it says.
  */
 function trustKey(folder: string): string {
-  return process.platform === 'win32' ? folder.replaceAll('\\', '/') : folder;
+  return process.platform === 'win32' ? folder.replaceAll(win32.sep, '/') : folder;
 }
 
 /** Claude Code's global config, where folder trust is recorded. */

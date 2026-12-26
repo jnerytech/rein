@@ -23,14 +23,17 @@ export function absoluteRulePath(path: string): string {
  * forms (`\\?\…`) included. Any other path as it is: on Linux a backslash is part of a name.
  */
 function forwardSlashed(path: string): string {
-  const short = path.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc: string | undefined) => (unc ? '\\\\' : ''));
+  const short = path.replace(/^\\\\\?\\(UNC\\)?/i, (_, unc: string | undefined) => (unc ? String.raw`\\` : ''));
   if (!/^([A-Za-z]:[\\/]|\\\\)/.test(short)) return short;
   return short.replaceAll(win32.sep, '/').replace(/^([A-Za-z]):\//, (_, drive: string) => `${drive.toLowerCase()}/`);
 }
 
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 /** A word for `sh`, quoted only when it needs to be. */
 export function shWord(word: string): string {
-  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
+  return /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", ESCAPED_QUOTE)}'`;
 }
 
 /**

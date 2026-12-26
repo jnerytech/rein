@@ -312,9 +312,12 @@ export function resolveConnection(env: NodeJS.ProcessEnv, user: Json, flag: Json
   return { address, origin, credentials, network, secrets };
 }
 
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 /** A word for `sh`, quoted only when it needs to be: the helpers' commands pass through tmux and `sh`. */
 function shellWord(text: string): string {
-  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
+  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", ESCAPED_QUOTE)}'`;
 }
 
 /**
