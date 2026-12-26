@@ -6,7 +6,6 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { UsageError } from '../../errors.js';
 import { usage } from '../../say.js';
 
 const MIN_VERSION = [2, 6, 7] as const;

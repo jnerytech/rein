@@ -33,7 +33,6 @@ import {
   activeMembers,
   fsRunStore,
   listRuns,
-  olderRunMessage,
   refuseOlder,
   resolveResumableRun,
   resolveRun,
@@ -195,7 +194,8 @@ function printRunLines(run: TeamRun, ports: TeamPorts): void {
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
   // Nothing else of an older record is read (ADR 0008).
   if (isOlder(run)) {
-    ports.out.info(olderRunMessage(run.run, run.schemaVersion ?? 0));
+    // Its record says nothing of a language (ADR 0008): the command's own.
+    ports.out.info(menuLanguage(undefined, ports.env).texts.teamErrors.olderRun(run.run, run.schemaVersion ?? 0));
     return;
   }
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.

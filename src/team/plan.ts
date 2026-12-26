@@ -25,7 +25,7 @@ import { runDir, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { translatorBefore } from './profiles.js';
 import { RUN_ENV } from './session-args.js';
 import { ensureWorktree, undoWorktree, worktreeSpec, WorktreeError, type EnsureMode } from './workspace.js';
-import { usage } from '../say.js';
+import { saidIn, usage } from '../say.js';
 
 /** A command shown, not run: what a member's session runs inside the host (for --print-cmd). */
 export interface Shown {
@@ -333,7 +333,7 @@ function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, pro
     if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
   } catch (err) {
     if (goesOnWithout && err instanceof FolderError) {
-      result.unentered.push({ name: step.member.name, why: err.message });
+      result.unentered.push({ name: step.member.name, why: saidIn(err, textsFor(step.lang)) });
       return;
     }
     undo(progress, ports);
