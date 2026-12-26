@@ -24,6 +24,7 @@ import {
   type RunNaming,
   resolveResumable,
   resumeHint,
+  stoppedLines,
   runLabels,
   stopRun,
 } from './commands.js';
@@ -417,7 +418,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await endLeftoverServers(run, run.members);
       const stopped = stopRun(run);
       await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
-      printOut(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
+      for (const line of stoppedLines(run, stopped)) printOut(line);
       return;
     }
     case 'resume':
