@@ -169,7 +169,7 @@ export const storagePt: typeof storageEn = {
     writeIgnore: 'Escrever o .rein/.gitignore, para o git ignorar o .rein/ em todo clone?',
     modes: { external: 'fora do repositório', repo: 'no repositório (.rein/)' },
     ignored: { tracked: 'rastreado', ignored: 'ignorado', 'ignored-tracked': 'ignorado, arquivos ainda rastreados' },
-    moves: 'Movimentos',
+    moves: 'Arquivos a mover',
     nothingToMove: 'Nenhum arquivo para mover.',
     confirm: (mode: string): string => `Guardar os arquivos deste projeto ${mode}?`,
     shareContext: 'O git vê o .rein/: mover também os arquivos privados citados acima? Um commit os publicaria.',

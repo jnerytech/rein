@@ -41,7 +41,7 @@ describe('rein team edit', () => {
     expect(t.edit({ tier: 'low', worktrees: false })).toBe(`Saved team review to ${t.file('user')}: tier low, worktrees off.`);
     expect(t.read('user')).toEqual({ ...DEF, tier: 'low', worktrees: false });
 
-    expect(t.edit({ worktrees: true }, 'pt-BR')).toBe(`Time review salvo em ${t.file('user')}: tier low, worktrees ligadas.`);
+    expect(t.edit({ worktrees: true }, 'pt-BR')).toBe(`Equipe review salva em ${t.file('user')}: tier low, worktrees ligadas.`);
     expect(t.read('user')).toEqual({ ...DEF, tier: 'low' });
   });
 

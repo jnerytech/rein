@@ -230,7 +230,7 @@ export const menuPt: typeof menuEn = {
     nothing: (usage) => `Nada para mudar. Uso: ${usage}`,
     saved: (team, file, tier, worktrees, max) => {
       const members = max === undefined ? '' : `, limite de membros ${max}`;
-      return `Time ${team} salvo em ${file}: tier ${tier}, worktrees ${worktrees ? 'ligadas' : 'desligadas'}${members}.`;
+      return `Equipe ${team} salva em ${file}: tier ${tier}, worktrees ${worktrees ? 'ligadas' : 'desligadas'}${members}.`;
     },
     max: (run, max, was) => `Equipe ${run}: limite de membros ${max} (era ${was}).`,
     maxBelow: (active, max) => `Há ${active} membros ativos, acima do limite de ${max}: ninguém é removido, e membros novos são recusados até a equipe ficar abaixo dele.`,
@@ -254,7 +254,7 @@ export const menuPt: typeof menuEn = {
       bare: (cwd) => `${cwd} está num repositório bare, então não pode ter worktrees.`,
       detached: (cwd) => `O HEAD está solto em ${cwd}: faça checkout de uma branch primeiro.`,
       unborn: (cwd) => `O repositório de ${cwd} ainda não tem commit: faça um commit primeiro.`,
-      linked: (cwd) => `${cwd} é um git worktree ligado, então a equipe o divide.`,
+      linked: (cwd) => `${cwd} já é uma worktree de outro checkout, então toda a equipe trabalha nela.`,
     },
     leadKeeps: 'A líder mantém as instruções atuais até o rein team resume: retome a equipe ou avise a líder.',
   },
@@ -266,17 +266,17 @@ export const menuPt: typeof menuEn = {
     stale: (folder) => `${folder} sobrou de uma worktree que o git não tem mais: mova essa pasta para outro lugar e rode o comando de novo.`,
     notRecorded: (folder, branch) => `o registro da run não aponta ${folder} e ${branch} como a worktree deste membro`,
     linked: (folder) => `o caminho ${folder} passa por um link`,
-    branchInUse: (branch, folder) => `o git mostra o branch ${branch} em uso em ${folder}`,
+    branchInUse: (branch, folder) => `o git mostra a branch ${branch} em uso em ${folder}`,
     notWorktree: (folder) => `o git não confirma que ${folder} é a worktree deste membro (veja git worktree list)`,
     changed: (folder) =>
       `${folder}: os arquivos do git dessa pasta não estão como o rein os criou, então o rein não roda git ali e mantém a pasta. git worktree repair conserta um repositório ou uma pasta que mudou de lugar; senão, mova a pasta para outro lugar e rode o comando de novo.`,
     ownSettings: (folder, file, keys) =>
       `${folder}: o arquivo de configuração próprio ${file} define ${keys}, então o rein não roda git ali e mantém a pasta. O rein aceita ali o que o git sparse-checkout grava e o que a configuração própria do seu checkout tem com o mesmo valor. Deixe o arquivo assim, ou mova a pasta para outro lugar, e rode o comando de novo.`,
-    gitRefused: (cwd) => `O git não responde por ${cwd} como por um repositório (git status ali diz o motivo).`,
+    gitRefused: (cwd) => `O git não reconhece ${cwd} como um repositório (git status ali diz o motivo).`,
     shared: (cwd) => `Nenhum membro ganha worktree: todos mexem nos arquivos do próprio ${cwd}.`,
     badFolder: (folder) => `o registro da run aponta ${folder} como a pasta das worktrees, e o rein não cria essa pasta para esta run`,
     garbled: (value) =>
-      `O tmux no Windows estraga letras com acento e de outros alfabetos, então um membro do time não consegue abrir com ${value}. Use pastas sem essas letras no nome, ou rode o rein no WSL.`,
+      `O tmux no Windows estraga letras com acento e de outros alfabetos, então um membro da equipe não consegue abrir com ${value}. Use pastas sem essas letras no nome, ou rode o rein no WSL.`,
     linkKept: (folder) => `${folder} é um link, então o rein mantém o link e a pasta para onde ele aponta`,
     notFolder: (path) => `${path} não é uma pasta.`,
     otherOwner: (path) => `${path} é de outro usuário, que poderia trocar o que está abaixo dela.`,

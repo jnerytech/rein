@@ -20,6 +20,7 @@ import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglish
 import { declineSetup, prepareContextFile, type ContextTarget } from './context-command.js';
 import { copyItems, englishAt, finishCopies, watchCopies } from './prompt-copy.js';
 import { soloHooks, withTranslator, type ProfileSession } from './profile-session.js';
+import { saidIn } from './say.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { printErr } from './terminal.js';
 
@@ -45,13 +46,13 @@ export async function runReviewed(bin: string, args: string[], hooks: LaunchHook
   try {
     kept = await reviewSession(snapshot, io, texts.contextReview);
   } catch (err) {
-    printErr(`rein: ${(err as Error).message}`);
+    printErr(`rein: ${saidIn(err, texts)}`);
   }
   const keptPaths = new Set(targets.filter((target) => kept.some((item) => item.layer === target.layer && `${item.name}.md` === basename(target.path))).map((target) => target.path));
   try {
     finishCopies(copyItems(entries, watch, written, keptPaths), texts.promptCopy, printErr);
   } catch (err) {
-    printErr(`rein: ${(err as Error).message}`);
+    printErr(`rein: ${saidIn(err, texts)}`);
   }
   clearDeclineAfter(end, kept, process.cwd(), process.env);
   return { end, kept };
@@ -70,7 +71,7 @@ export async function runPersonaReviewed(bin: string, args: string[], hooks: Lau
   try {
     await reviewSession(snapshot, io, texts.contextReview);
   } catch (err) {
-    printErr(`rein: ${(err as Error).message}`);
+    printErr(`rein: ${saidIn(err, texts)}`);
   }
   return end;
 }
@@ -143,7 +144,7 @@ export async function runPersonaCopy(request: PersonaCopyRequest, catalog: Perso
   try {
     finishCopies(items, texts.promptCopy, printErr);
   } catch (err) {
-    printErr(`rein: ${(err as Error).message}`);
+    printErr(`rein: ${saidIn(err, texts)}`);
   }
   return end;
 }

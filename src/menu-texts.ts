@@ -5,7 +5,9 @@
  */
 import { matchLang } from './lang.js';
 import { accountEn, accountPt } from './texts/account.js';
+import { commandErrorsEn, commandErrorsPt } from './texts/command-errors.js';
 import { commonEn, commonPt } from './texts/common.js';
+import { contextErrorsEn, contextErrorsPt } from './texts/context-errors.js';
 import { contextEn, contextPt } from './texts/context.js';
 import { launchEn, launchPt } from './texts/launch.js';
 import { memoryEn, memoryPt } from './texts/memory.js';
@@ -13,6 +15,7 @@ import { menuEn, menuPt } from './texts/menu.js';
 import { personasEn, personasPt } from './texts/personas.js';
 import { profilesEn, profilesPt } from './texts/profiles.js';
 import { storageEn, storagePt } from './texts/storage.js';
+import { teamErrorsEn, teamErrorsPt } from './texts/team-errors.js';
 import { teamEn, teamPt } from './texts/team.js';
 
 const en = {
@@ -26,6 +29,9 @@ const en = {
   ...launchEn,
   ...accountEn,
   ...profilesEn,
+  ...commandErrorsEn,
+  ...teamErrorsEn,
+  ...contextErrorsEn,
 };
 
 export type MenuTexts = typeof en;
@@ -49,6 +55,9 @@ const ptBR: MenuTexts = {
   ...launchPt,
   ...accountPt,
   ...profilesPt,
+  ...commandErrorsPt,
+  ...teamErrorsPt,
+  ...contextErrorsPt,
 };
 
 export const MENU_TEXTS = { en, 'pt-BR': ptBR } satisfies Record<string, MenuTexts>;

@@ -4,13 +4,14 @@ import './program-lookup.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClient } from './args.js';
-import { LocalizedError, RefusedError, UsageError } from './errors.js';
+import { RefusedError, UsageError } from './errors.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { requireClaude } from './claude-bin.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, ignoredFolderVariables, keepGitPlaces } from './locations.js';
+import { saidIn } from './say.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
@@ -412,8 +413,9 @@ async function main(): Promise<void> {
 main().catch((err: unknown) => {
   if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {
-    const texts = err instanceof LocalizedError ? menuLanguage(languageFlag(process.argv.slice(2))).texts : MENU_TEXTS.en;
-    const message = err instanceof LocalizedError ? err.localized(texts) : err.message;
+    // What the catalog does not word stays English, with its hint.
+    const texts = err.localized ? menuLanguage(languageFlag(process.argv.slice(2))).texts : MENU_TEXTS.en;
+    const message = saidIn(err, texts);
     const help = err instanceof RefusedError ? '' : `\n${texts.problems.usageHint}`;
     printErr(`rein: ${message}${help}`);
     process.exit(2);

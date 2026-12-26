@@ -12,6 +12,7 @@ import { textsFor } from '../menu-texts.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { setGitignore } from '../project-storage.js';
 import { contextInUse, declineSetup, gitQuestionRoot, pendingSetup } from '../context-command.js';
+import { saidIn } from '../say.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers } from './refresh.js';
 import { activeMembers, type TeamRun } from './registry.js';
@@ -74,7 +75,7 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
       out.info(t.gitDone);
     } catch (err) {
       if (!(err instanceof RefusedError)) throw err;
-      out.warn(t.gitRefused(err.message));
+      out.warn(t.gitRefused(saidIn(err, words)));
     }
   }
   const { end } = await deps.session(contextNames(personas));

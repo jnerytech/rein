@@ -4,7 +4,18 @@
  */
 import type { MenuTexts } from './menu-texts.js';
 
-export class UsageError extends Error {}
+/** How an error is worded from the catalog of a language; `say.ts` makes and reads these. */
+export type Worded = (texts: MenuTexts) => string;
+
+export class UsageError extends Error {
+  /** `message` is the English text; `localized`, when the catalog words it, says it in the user's language. */
+  constructor(
+    message?: string,
+    readonly localized?: Worded,
+  ) {
+    super(message);
+  }
+}
 
 /** A session could not start because its folder cannot be entered: nothing was started. */
 export class FolderError extends UsageError {}
@@ -13,9 +24,9 @@ export class FolderError extends UsageError {}
 export class LocalizedError extends UsageError {
   constructor(
     message: string,
-    readonly localized: (texts: MenuTexts) => string,
+    override readonly localized: Worded,
   ) {
-    super(message);
+    super(message, localized);
   }
 }
 

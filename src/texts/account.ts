@@ -246,12 +246,12 @@ export const accountPt: typeof accountEn = {
     modelsRemoved: (names) => `A equipe não usa ${names.join(', ')} (nomes de modelo): saem das sessões dela.`,
     sessionHome: (recorded, seen) =>
       `Esta equipe gravou a pasta padrão (~/.claude) como ${recorded}, e o ~/.claude que este processo vê é ${seen}. O rein não abre a sessão.`,
-    willAskExported: (names) => `O rein vai perguntar, ao começar, se segue sem ${names.join(', ')} (exportadas aqui; e para quando não há terminal).`,
+    willAskExported: (names) => `O rein vai perguntar, ao começar, se segue sem ${names.join(', ')} (exportadas aqui; sem terminal para perguntar, ele não inicia).`,
     willAsk: (what) => {
       let own = 'o proxy ou certificado próprio';
       if (what === 'gateway') own = 'o gateway próprio';
       if (what === 'credential') own = 'a credencial própria';
-      return `O rein vai perguntar, ao começar, se segue sem ${own} deste projeto (e para quando não há terminal).`;
+      return `O rein vai perguntar, ao começar, se segue sem ${own} deste projeto (sem terminal para perguntar, ele não inicia).`;
     },
     willStop: (message) => `O rein vai parar aqui: ${message}`,
   },

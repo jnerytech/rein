@@ -34,6 +34,7 @@ import {
 } from './personas.js';
 import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, projectPaths } from './project.js';
+import { saidIn } from './say.js';
 import { printErr, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
@@ -211,7 +212,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       program = claudeProgram(bin, env);
     } catch (err) {
       // No claude that rein may start (native Windows): said before any file is written.
-      printErr(`rein: ${err instanceof LocalizedError ? err.localized(textsFor(env.REIN_LANG || DEFAULT_LANG)) : (err as Error).message}`);
+      printErr(`rein: ${saidIn(err, textsFor(env.REIN_LANG ?? DEFAULT_LANG))}`);
       hooks.onNotStarted?.();
       void (hooks.close?.() ?? Promise.resolve()).catch(() => {}).then(() => resolve({ code: 127 }));
       return;
@@ -299,7 +300,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
 /** Runs claude in the foreground and exits rein as claude ended: with its exit code, or by the same signal. */
 export function launch(bin: string, args: string[], hooks: LaunchHooks = {}): void {
   void runSession(bin, args, hooks).then(endLike, (err: unknown) => {
-    printErr(`rein: ${err instanceof Error ? err.message : String(err)}`);
+    printErr(`rein: ${saidIn(err, textsFor(process.env.REIN_LANG ?? DEFAULT_LANG))}`);
     process.exit(1);
   });
 }

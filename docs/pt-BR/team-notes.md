@@ -134,7 +134,7 @@ quando você roda:
 rein memory
 ```
 
-Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam. `y`
+Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam. `s`
 guarda a preferência e `n` a descarta. Qualquer outra coisa, como Enter ou Esc, a deixa esperando: um início pergunta de
 novo depois de 14 dias, e `rein memory` pergunta na hora. Ctrl+C também a deixa esperando, e cancela o início. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
 sessão com persona deste projeto a partir daí. Para tirar uma, apague o arquivo dela na pasta `accepted`.
@@ -197,13 +197,13 @@ uma vez:
 
 | Resposta | O que acontece |
 | --- | --- |
-| `y` | Eles carregam. |
+| `s` | Eles carregam. |
 | `t` | Eles carregam, e daí em diante um fato novo ou mudado deste projeto também; uma linha no início diz o nome. |
 | `n` | Eles não carregam. Nenhum início pergunta de novo sobre aquele texto; o `rein memory` pergunta. |
 | Enter ou Esc | Eles esperam: um início pergunta de novo depois de 14 dias. Ctrl+C também cancela o início. |
 
 Depois do `t`, o que você recusou ou deixou esperando continua sem carregar. Para voltar a ser perguntado, rode
-`rein memory` no seu terminal e responda `y` à pergunta dele; o que já carregou continua aceito. Um sim vale para o
+`rein memory` no seu terminal e responda `s` à pergunta dele; o que já carregou continua aceito. Um sim vale para o
 arquivo inteiro do fato como foi mostrado. Um fato com o que parece uma chave nunca carrega. Para deixar de carregar um que você
 aceitou, apague o arquivo dele.
 
@@ -263,7 +263,7 @@ configurações da raiz do projeto. Abra-o na raiz do projeto.
 
 **O script é conferido a cada início.** Quando `.claude/hooks/rein-memory.mjs` não é uma versão que o rein escreveu,
 como depois de um pull que o mudou, o rein diz o nome dele antes de abrir uma sessão com persona ou uma equipe, e
-pergunta no seu terminal se deve continuar. `y` continua, e o rein não pergunta de novo sobre aquele texto nesta máquina;
+pergunta no seu terminal se deve continuar. `s` continua, e o rein não pergunta de novo sobre aquele texto nesta máquina;
 qualquer outra resposta não inicia nada. Onde ninguém pode responder, uma linha avisa e a sessão abre. Uma versão nova
 do próprio rein não pergunta nada. Quem pode fazer push no repositório pode mudar o script, como qualquer hook de um
 projeto, então revise `.claude/` e `.rein/memory/` nos pull requests, com `CODEOWNERS`, por exemplo.

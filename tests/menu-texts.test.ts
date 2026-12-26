@@ -60,7 +60,9 @@ describe('the subjects in src/texts', () => {
     const keys: string[] = [];
     for (const subject of subjects) {
       const module = (await import(`../src/texts/${subject}.ts`)) as Record<string, object>;
-      keys.push(...Object.keys(module[`${subject}${suffix}`]!));
+      // The export is the file's name in camel case.
+      const name = subject.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+      keys.push(...Object.keys(module[`${name}${suffix}`]!));
     }
     expect(keys.toSorted(byCode)).toEqual(Object.keys(MENU_TEXTS[lang]).toSorted(byCode));
   });

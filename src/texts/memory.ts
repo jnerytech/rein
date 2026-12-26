@@ -38,6 +38,8 @@ export const memoryEn = {
       later: 'Not now: they wait. rein asks again in 14 days, or at once with `rein memory`.',
       loaded: (names: string) => `facts new or changed since your yes, loaded now: ${names}.`,
     },
+    /** What the questions take for a yes besides `y` and `yes`, and what they show in brackets. */
+    answers: { yes: ['y', 'yes'], hint: 'y/n', factsHint: 'y/t/n' },
     /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
     install: {
       done: (hidden: boolean) => `installed its memory in this repository, ${hidden ? 'and its files are hidden from git' : 'not committed'}. Undo: \`rein memory uninstall\`.`,
@@ -66,7 +68,7 @@ export const memoryPt: typeof memoryEn = {
         `rein: uma sessão propõe uma preferência sua para todas as próximas sessões deste projeto (${name}, de ${author}; origem: ${source}):`,
         `  ${rule}`,
         ...(replaced === undefined ? [] : ['Ela substitui:', `  ${replaced}`]),
-        'Guardar? y guarda, n descarta; Enter ou Esc a deixa esperando.',
+        'Guardar? s guarda, n descarta; Enter ou Esc a deixa esperando.',
       ].join('\n'),
     accepted: 'Guardada. As próximas sessões deste projeto a carregam.',
     discarded: 'Descartada.',
@@ -83,7 +85,7 @@ export const memoryPt: typeof memoryEn = {
         [
           `rein: nenhuma sessão carrega estes fatos do projeto antes do seu sim nesta máquina. Cada um é um arquivo em ${folder}:`,
           ...lines,
-          'Carregar? y carrega; t carrega, e daqui em diante também o que for novo ou mudar, só avisando; n não carrega. Enter ou Esc os deixa esperando.',
+          'Carregar? s carrega; t carrega, e daqui em diante também o que for novo ou mudar, só avisando; n não carrega. Enter ou Esc os deixa esperando.',
         ].join('\n'),
       accepted: 'Aceitos. As próximas sessões deste projeto os carregam.',
       telling: 'Aceitos. Daqui em diante um fato novo ou que mudar carrega, e o rein diz o nome no início. `rein memory` desliga isso.',
@@ -93,6 +95,7 @@ export const memoryPt: typeof memoryEn = {
       later: 'Agora não: eles esperam. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
       loaded: (names: string) => `fatos novos ou mudados desde o seu sim, carregados agora: ${names}.`,
     },
+    answers: { yes: ['s', 'sim'], hint: 's/n', factsHint: 's/t/n' },
     install: {
       done: (hidden: boolean) => `instalou a memória dele neste repositório, ${hidden ? 'e os arquivos ficam escondidos do git' : 'sem commit'}. Para desfazer: \`rein memory uninstall\`.`,
       left: (files: string) => `deixou estes como estavam, então a memória dele neste repositório não está completa: ${files}. Quando estiverem certos, rode \`rein memory install\`.`,
@@ -101,7 +104,7 @@ export const memoryPt: typeof memoryEn = {
     },
     script: {
       unknown: (path: string) => `${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui.`,
-      question: (path: string) => `rein: ${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui. Leia antes. Continuar? y continua, e o rein não pergunta de novo sobre este texto; n ou Enter não inicia nada.`,
+      question: (path: string) => `rein: ${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui. Leia antes. Continuar? s continua, e o rein não pergunta de novo sobre este texto; n ou Enter não inicia nada.`,
       stopped: 'Nada foi iniciado. Leia o script e veja quem o mudou, e então inicie de novo.',
     },
   },
