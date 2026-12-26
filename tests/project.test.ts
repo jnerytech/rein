@@ -1,3 +1,4 @@
+import { MENU_TEXTS } from '../src/menu-texts.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -373,6 +374,13 @@ describe('the commands that change the context, inside a session and with no ter
     runContext(['status'], PERSONAS, root, { ...env, CLAUDECODE: '1' }, (line) => out.push(line), false);
     expect(out.length).toBeGreaterThan(0);
   });
+
+  it('prints status in the language asked for', () => {
+    const { env, repo } = sandbox();
+    const out: string[] = [];
+    runContext(['status'], PERSONAS, repo('shop', ''), env, (line) => out.push(line), false, { texts: MENU_TEXTS['pt-BR'] });
+    expect(out.join('\n')).toMatch(/^Projeto: [\s\S]*^Raiz: [\s\S]*\(nenhum arquivo\)[\s\S]*^Contexto composto por persona:\n {2}demais personas +0 linhas$/m);
+  });
 });
 
 describe('rein context link', () => {
@@ -497,7 +505,7 @@ function contextSandbox() {
   const out: string[] = [];
   // `done` stands for the person pressing Enter after the editor; `null`, for nobody to ask.
   const run = (argv: string[], vars: NodeJS.ProcessEnv = {}, cwd = root, done: (() => void) | null = () => {}) =>
-    runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line), true, done ?? undefined);
+    runContext(argv, PERSONAS, cwd, { ...env, ...vars }, (line) => out.push(line), true, { done: done ?? undefined });
   const config = join(box.env.XDG_CONFIG_HOME, 'rein');
   const dirs = {
     global: join(config, 'personas', 'en'),

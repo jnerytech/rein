@@ -16,6 +16,25 @@ export interface ReviewFigures {
 export const memoryEn = {
   /** What a person is told and asked about the memory (ADR 0026, section 2), `rein: ` first. */
   memory: {
+    /** What `rein memory status` prints. */
+    status: {
+      none: (folder: string) => `No note with a subject in ${folder}.`,
+      count: (notes: number, folder: string, toCheck: number, unchecked: number) => `${notes} ${notes === 1 ? 'note' : 'notes'} with a subject in ${folder}: ${toCheck} to check, ${unchecked} with no check.`,
+      line: (name: string, source: string, why: string) => `- ${name} (source: ${source}): ${why}`,
+      unsourced: 'written before reviews',
+      why: {
+        unchecked: 'rein could not check it',
+        notFound: (file: string) => `its check does not find the text in ${file} as committed`,
+        changed: 'a commit changed its paths since it was written',
+        older: (days: number) => `older than ${days} days`,
+      },
+      candidates: (candidates: number, left: number) => `${candidates} ${candidates === 1 ? 'candidate' : 'candidates'} in the inbox, ${left} left for you.`,
+      holdsKey: (name: string) => `${name} (holds what looks like a key)`,
+      notLoaded: (names: string) => `Not loaded until you accept them: ${names}.`,
+      reviews: (reviews: number, known: number, undone: number) => `Reviews: ${reviews}; already known: ${known}; undone: ${undone}.`,
+      outside: (count: number, folder: string) =>
+        `${count} ${count === 1 ? 'fact' : 'facts'} left outside the repository, in ${folder}, ${count === 1 ? 'does not load' : 'do not load'} here. rein project store repo, in a terminal, moves what can go: a fact with a key never does. rein project store external reads ${count === 1 ? 'it where it is' : 'them where they are'}.`,
+    },
     native: (count: number, folder: string) =>
       `Claude Code's memory is off in rein's sessions. Its ${count} ${count === 1 ? 'note' : 'notes'} in ${folder} ${count === 1 ? 'is' : 'are'} no longer read, and the rules and permissions in them no longer apply here.`,
     waiting: (count: number) => `${count} ${count === 1 ? 'preference waits' : 'preferences wait'} for your yes: run \`rein memory\` in a terminal.`,
@@ -86,6 +105,26 @@ export const memoryEn = {
 
 export const memoryPt: typeof memoryEn = {
   memory: {
+    status: {
+      none: (folder) => `Nenhuma nota com assunto em ${folder}.`,
+      count: (notes, folder, toCheck, unchecked) => `${notes} ${notes === 1 ? 'nota' : 'notas'} com assunto em ${folder}: ${toCheck} a conferir, ${unchecked} sem checagem.`,
+      line: (name, source, why) => `- ${name} (fonte: ${source}): ${why}`,
+      unsourced: 'escrita antes das revisões',
+      why: {
+        unchecked: 'o rein não conseguiu conferir',
+        notFound: (file) => `a checagem não acha o texto em ${file} como está no commit`,
+        changed: 'um commit mudou os caminhos dela depois que foi escrita',
+        older: (days) => `tem mais de ${days} dias`,
+      },
+      candidates: (candidates, left) => `${candidates} ${candidates === 1 ? 'candidata' : 'candidatas'} na caixa de entrada, ${left} para você.`,
+      holdsKey: (name) => `${name} (guarda algo que parece uma chave)`,
+      notLoaded: (names) => `Não são carregadas enquanto você não aceitar: ${names}.`,
+      reviews: (reviews, known, undone) => `Revisões: ${reviews}; já conhecidas: ${known}; desfeitas: ${undone}.`,
+      outside: (count, folder) => {
+        const [left, load, where] = count === 1 ? ['1 fato ficou', 'é carregado', 'onde está'] : [`${count} fatos ficaram`, 'são carregados', 'onde estão'];
+        return `${left} fora do repositório, em ${folder}, e não ${load} aqui. rein project store repo, num terminal, move o que pode ir: um fato com uma chave nunca vai. rein project store external lê ${where}.`;
+      },
+    },
     native: (count: number, folder: string) => {
       const notes = count === 1 ? 'A nota' : `As ${count} notas`;
       return `A memória do Claude Code fica desligada nas sessões do rein. ${notes} em ${folder} não ${count === 1 ? 'é mais lida' : 'são mais lidas'}, e as regras e permissões ${count === 1 ? 'dela' : 'delas'} não valem mais aqui.`;

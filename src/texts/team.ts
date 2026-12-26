@@ -223,7 +223,7 @@ export const teamEn = {
     managedHooksOnly: (file: string): string => `Your managed settings allow only managed hooks (allowManagedHooksOnly in ${file}), so the quota limit's hooks may not run. Turn the setting off, or leave the limit off.`,
     notice: {
       warn: (window: string, pct: number, limit: number): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: warning.`,
-      checkpoint: (window: string, pct: number, limit: number): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: checkpoint level, the members are saving their work.`,
+      checkpoint: (window: string, pct: number, limit: number): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: checkpoint level, the sessions are saving their work.`,
       checkpointed: (resets: string): string => `rein quota: the work is saved and the team is idle until ${resets}, or until rein team quota --continue (run it in another terminal).`,
       stopped: (window: string, pct: number, limit: number, resets: string): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: stop level, resets ${resets}. To go on earlier, run rein team quota --continue in another terminal.`,
       notWoken: (member: string, why: string): string => `rein quota: ${member} was not woken: ${why}. Run rein team attach ${member} and type in its session, or rein team quota --continue to try again.`,
@@ -459,7 +459,7 @@ export const teamPt: typeof teamEn = {
   },
   sweep: {
     newer: (run) => `a equipe ${run} foi gravada por um rein mais novo; as worktrees dela não foram limpas`,
-    undoKept: (member, path, branch, why) => `${member}: ${path} e o branch ${branch} foram mantidos: ${why}`,
+    undoKept: (member, path, branch, why) => `${member}: ${path} e a branch ${branch} foram mantidas: ${why}`,
     undoFolderGone: 'a pasta não está disponível',
     undoHoldsWork: (kind) => `há trabalho ali (${kind})`,
     undoKeptFolder: (member, path, why) => `${member}: ${path} foi mantida: ${why}`,
@@ -605,7 +605,7 @@ export const teamPt: typeof teamEn = {
   },
   teamStatus: {
     awayUnreadable: (code) => `o rein não consegue olhar a pasta (${code})`,
-    awayBadMount: 'o ponto de montagem no registro da execução não é um caminho',
+    awayBadMount: 'o ponto de montagem no registro da run não é um caminho',
     awayUnmounted: (mount) => `nada está montado em ${mount}`,
     head: (run, cwd, stoppedAt) => {
       const stopped = stoppedAt ? ` (parada em ${stoppedAt})` : '';
@@ -634,7 +634,7 @@ export const teamPt: typeof teamEn = {
     managedHooksOnly: (file: string): string => `Suas configurações gerenciadas só permitem hooks gerenciados (allowManagedHooksOnly em ${file}), então os hooks do limite de cota podem não rodar. Desligue a configuração, ou deixe o limite desligado.`,
     notice: {
       warn: (window: string, pct: number, limit: number): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: aviso.`,
-      checkpoint: (window: string, pct: number, limit: number): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: nível de ponto de salvamento, os membros estão salvando o trabalho.`,
+      checkpoint: (window: string, pct: number, limit: number): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: nível de ponto de salvamento, as sessões estão salvando o trabalho.`,
       checkpointed: (resets: string): string => `rein cota: o trabalho está salvo e a equipe fica parada até ${resets}, ou até rein team quota --continue (rode em outro terminal).`,
       stopped: (window: string, pct: number, limit: number, resets: string): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: nível de parada, renova em ${resets}. Para seguir antes, rode rein team quota --continue em outro terminal.`,
       notWoken: (member: string, why: string): string => `rein cota: ${member} não foi acordado: ${why}. Rode rein team attach ${member} e digite na sessão dele, ou rein team quota --continue para tentar de novo.`,

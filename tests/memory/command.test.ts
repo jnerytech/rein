@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runMemory } from '../../src/memory/command.js';
 import { installAtStart } from '../../src/memory/start.js';
-import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { MENU_TEXTS, type MenuTexts } from '../../src/menu-texts.js';
 import { noteText, type Note } from '../../src/notes.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -21,10 +21,20 @@ function project() {
   const folder = join(cwd, '.rein', 'memory');
   write(join(folder, '.gitignore'), '*\n');
   const add = (name: string, over: Partial<Note> = {}) => write(join(folder, `${name}.md`), noteText({ name, description: name, modified: '2026-12-23T12:00:00.000Z', ...over }, 'text'));
-  return { folder, add, status: () => runMemory(['status'], cwd, env, NOW) };
+  return { folder, add, status: (texts?: MenuTexts) => runMemory(['status'], cwd, env, NOW, texts) };
 }
 
 describe('rein memory status', () => {
+  it('prints in the language asked for, the reasons to check too', () => {
+    const p = project();
+    expect(p.status(MENU_TEXTS['pt-BR'])).toBe(`Nenhuma nota com assunto em ${p.folder}.`);
+    p.add('old', { modified: '2026-01-01T00:00:00.000Z' });
+    expect(p.status(MENU_TEXTS['pt-BR']).split('\n')).toEqual([
+      `1 nota com assunto em ${p.folder}: 1 a conferir, 1 sem checagem.`,
+      '- old (fonte: escrita antes das revisões): tem mais de 90 dias',
+    ]);
+  });
+
   it('counts the notes with a subject, and says why each to check is', () => {
     const p = project();
     expect(p.status()).toBe(`No note with a subject in ${p.folder}.`);

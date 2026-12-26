@@ -87,7 +87,7 @@ describe('the tick', () => {
     tick();
     expect(shown).toEqual([
       'rein quota: 5h at 71% of its 80% limit: warning.',
-      'rein quota: 5h at 76% of its 80% limit: checkpoint level, the members are saving their work.',
+      'rein quota: 5h at 76% of its 80% limit: checkpoint level, the sessions are saving their work.',
       expect.stringMatching(/^rein quota: 5h at 79% of its 80% limit: stop level, resets /),
       expect.stringMatching(/^rein quota: the team will resume by itself at /),
     ]);

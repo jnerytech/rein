@@ -9,6 +9,7 @@ import { timeLeft } from '../deadline.js';
 import { isUnder } from '../file-place.js';
 import { SECRET_NAME } from '../fs-util.js';
 import { git, home, runGit } from '../locations.js';
+import { MENU_TEXTS } from '../menu-texts.js';
 
 export const FACT_TYPES = ['decision', 'learning', 'reference'] as const;
 export type FactType = (typeof FACT_TYPES)[number];
@@ -21,7 +22,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_CHECKED_BYTES = 1024 * 1024;
 /** The longest one question to git holds up the start of a session. */
 const GIT_TIMEOUT_MS = 5000;
-const UNCHECKED = 'rein could not check it';
 
 /** git as the checks ask it: it is not waited for. */
 const ask = (root: string, args: readonly string[], input?: string) => runGit(root, args, { input, timeout: Math.min(GIT_TIMEOUT_MS, timeLeft() ?? GIT_TIMEOUT_MS) });
@@ -176,7 +176,7 @@ export function personalLine(text: string, who: Personal): { line: number; what:
  * Why each of `facts` is to check, by name; a fact that is not named holds as far as rein can tell, which does not mean
  * that it is true. `root` is the repository they are about, undefined where there is none.
  */
-export function toCheck(facts: readonly Fact[], root: string | undefined, now: Date): Map<string, string> {
+export function toCheck(facts: readonly Fact[], root: string | undefined, now: Date, words = MENU_TEXTS.en.memory.status.why): Map<string, string> {
   const why = new Map<string, string>();
   const written = (fact: Fact): number => Date.parse(fact.verified ?? fact.modified);
   const checks = facts.flatMap((fact) => (fact.check ? [fact.check.file] : []));
@@ -193,15 +193,15 @@ export function toCheck(facts: readonly Fact[], root: string | undefined, now: D
     const at = written(fact);
     const text = fact.check && texts?.get(fact.check.file);
     if (fact.check && (!texts || text === null)) {
-      why.set(fact.name, UNCHECKED);
+      why.set(fact.name, words.unchecked);
     } else if (fact.check && !text?.includes(fact.check.text)) {
-      why.set(fact.name, `its check does not find the text in ${fact.check.file} as committed`);
+      why.set(fact.name, words.notFound(fact.check.file));
     } else if (commits?.some((commit) => commit.at > at && commit.files.some((file) => fact.paths?.some((path) => isUnder(path, file, posix))))) {
-      why.set(fact.name, 'a commit changed its paths since it was written');
+      why.set(fact.name, words.changed);
     } else if (limit !== undefined && now.getTime() - at > limit * DAY_MS) {
-      why.set(fact.name, `older than ${limit} days`);
+      why.set(fact.name, words.older(limit));
     } else if (!commits && asked.has(fact)) {
-      why.set(fact.name, UNCHECKED);
+      why.set(fact.name, words.unchecked);
     }
   }
   return why;
