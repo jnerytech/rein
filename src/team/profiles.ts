@@ -4,6 +4,7 @@
  * (`options.gateway`, `options.gateways`, `gateway` of the lead and of each member), never a path or a key; the files are read again at
  * every start, and the member's process gets their paths on its command line.
  */
+import { saidIn } from '../say.js';
 import { pairs } from '../shared/pairs.js';
 import { LocalizedError, UsageError } from '../errors.js';
 import { chooseProfile, readEnvProfiles } from '../env-profile.js';
@@ -248,7 +249,7 @@ export function translatorBefore(
     try {
       live = (await withTranslator(session, env))!;
     } catch (err) {
-      throw err instanceof LocalizedError ? new Error(err.localized(textsFor(lang))) : err;
+      throw err instanceof UsageError && err.localized ? new Error(saidIn(err, textsFor(lang))) : err;
     }
     try {
       // The key of the session at the translator is the local one: the gateway's key stays in the translator.

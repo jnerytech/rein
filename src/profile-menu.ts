@@ -20,6 +20,7 @@ import type { Prompter } from './profile-prompts.js';
 import { userProfileFile } from './profile-session.js';
 import type { TeamProfileChoice } from './project.js';
 import { savedProfile, teamProfileChoice } from './project-answers.js';
+import { saidIn } from './say.js';
 import type { ProfileFlags as TeamProfileFlags } from './team/profiles.js';
 import { shWord } from './claude-settings.js';
 
@@ -144,8 +145,7 @@ async function attempt(menu: MenuIo, work: () => unknown): Promise<void> {
   try {
     await work();
   } catch (err) {
-    if (err instanceof LocalizedError) menu.screen.say(err.localized(menu.texts));
-    else if (err instanceof RefusedError) menu.screen.say(err.message);
+    if (err instanceof LocalizedError || err instanceof RefusedError) menu.screen.say(saidIn(err, menu.texts));
     else throw err;
   }
 }

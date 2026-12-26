@@ -5,6 +5,7 @@ import { requireClaude } from './claude-bin.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
+import { saidIn } from './say.js';
 import { withSoloHub } from './solo-hub.js';
 import type { ReviewAccount } from './memory/background.js';
 import { installAtStart, startMemory } from './memory/start.js';
@@ -294,7 +295,7 @@ async function settingsMenu(cwd: string, t: MenuTexts): Promise<void> {
       await changeSetting(picked, state, cwd, t);
     } catch (err) {
       if (!(err instanceof RefusedError)) throw err;
-      note(err.message, t.settings.refused);
+      note(saidIn(err, t), t.settings.refused);
     }
   }
 }

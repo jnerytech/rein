@@ -18,6 +18,7 @@ import {
   type Tuning,
 } from '../personas.js';
 import { matchLang } from '../lang.js';
+import { saidIn } from '../say.js';
 import { cleanState, isHeld, normalizeQuota, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
 import { setQuota } from './quota.js';
 import { parseAutocompact } from '../shared/session-record.js';
@@ -176,7 +177,7 @@ function continueQuota(t: MenuTexts, run: TeamRun): void {
     const ports = realPorts();
     setQuota(run, { continue: true }, { ...ports, ask: ports.ask ?? (() => true) });
   } catch (err) {
-    note(t.team.continueFailed((err as Error).message), t.team.resume);
+    note(t.team.continueFailed(saidIn(err, t)), t.team.resume);
   }
 }
 

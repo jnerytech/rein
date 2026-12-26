@@ -4,11 +4,12 @@
  * tmux server, and asks nothing: a member could type the answer in its pane.
  */
 import { fileURLToPath } from 'node:url';
-import { LocalizedError, UsageError } from '../errors.js';
+import { UsageError } from '../errors.js';
 import { claudeBin, type SessionEnd } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import type { PersonaCatalog } from '../personas.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
+import { saidIn } from '../say.js';
 import { folderHooks, sessionEnv } from './account.js';
 import { checkProjectUnasked } from './connection-check.js';
 import type { HostSpec } from './host.js';
@@ -124,7 +125,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     });
   } catch (err) {
     // Printed here, before the terminals are sent back: they show the last lines of this pane.
-    ports.out.warn(`rein: ${err instanceof LocalizedError && lang !== undefined ? err.localized(textsFor(lang)) : (err as Error).message}`);
+    ports.out.warn(`rein: ${lang === undefined ? (err as Error).message : saidIn(err, textsFor(lang))}`);
     process.exitCode = 1;
     notStarted(1);
   }

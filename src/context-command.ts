@@ -13,6 +13,7 @@ import { checkoutRoot, git, projectReinDir } from './locations.js';
 import { copyNewFile, writeFileAtomic, writeNewFile } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
+import { saidIn } from './say.js';
 import { printErr, printOut, shownPath } from './terminal.js';
 import { assertReinPath, inWorkTree, isIgnored, REIN_DIR } from './storage.js';
 import {
@@ -655,7 +656,7 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
       const { mode, root: main } = projectStorage(cwd, env, texts.storage);
       if (mode === 'repo') ignoreReinDir(main, env);
     } catch (err) {
-      warn(`rein: ${(err as Error).message}`);
+      warn(`rein: ${saidIn(err, texts)}`);
     }
     // A key given here was just written, so its record reads.
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
@@ -665,7 +666,7 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
     try {
       announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, new Set(Object.keys(news).map((file) => `repo/${basename(file)}`)));
     } catch (err) {
-      warn(`rein: ${(err as Error).message}`);
+      warn(`rein: ${saidIn(err, texts)}`);
     }
   };
   if (moved) {
