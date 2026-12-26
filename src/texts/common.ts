@@ -3,10 +3,13 @@ import { AGO_EN, type AgoWords } from '../session-name.js';
 
 /** What is said wherever a window is refused: the subjects that refuse one take both from here. */
 export { AUTOCOMPACT_FORMATS } from '../command.js';
+/** For a command a message suggests: a folder or a name with a space stays one word where it is pasted. */
+export { quotedFolder } from '../command.js';
 export const FORMATS_PT = 'tokens a partir de 100k (ex.: 200000, 500k, 1M), auto ou off (deixa com o Claude Code)';
 
 export const commonEn = {
   cancelled: 'Cancelled.',
+  inputClosed: 'Cancelled at the end of input (Ctrl+D).',
   yes: 'Yes',
   no: 'No',
   /** The key hints under a list. */
@@ -20,6 +23,7 @@ export const commonEn = {
 
 export const commonPt: typeof commonEn = {
   cancelled: 'Cancelado.',
+  inputClosed: 'Cancelado no fim da entrada (Ctrl+D).',
   yes: 'Sim',
   no: 'Não',
   keys: { navigate: 'navegar', space: 'Espaço:', select: 'marcar', enter: 'Enter:', confirm: 'confirmar', back: 'voltar' },

@@ -227,6 +227,11 @@ export function shellQuote(arg: string): string {
   return `'${arg.replaceAll("'", ESCAPED_QUOTE)}'`;
 }
 
+/** `folder` in a command a message suggests. A Windows path (`C:\\…`, `\\\\server\\…`) with no space stays bare: its backslashes need no quoting there. */
+export function quotedFolder(folder: string): string {
+  return /^(?:[A-Za-z]:)?\\/.test(folder) && !/\s/.test(folder) ? folder : shellQuote(folder);
+}
+
 /** The shell a printed command is pasted in. Git Bash sets MSYSTEM on Windows, and its lines are those of a Unix shell. */
 export type Shell = 'posix' | 'powershell';
 

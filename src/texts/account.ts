@@ -1,4 +1,5 @@
 /** The account and the connection of a session, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
+import { quotedFolder } from './common.js';
 
 /** Where the credential of a team's account comes from (ADR 0012, section 10): the folder's `apiKeyHelper`, its `CLAUDE_CODE_OAUTH_TOKEN`, a claude.ai sign-in, or a cloud provider's switch. */
 export type AccountSource = 'apiKeyHelper' | 'oauth-token' | 'claude.ai' | 'provider';
@@ -71,13 +72,13 @@ export const accountEn = {
       return source === 'provider' ? 'the cloud provider of the folder' : 'Anthropic, with the key of its apiKeyHelper';
     },
     folderMissing: (dir: string): string =>
-      `The Claude Code folder ${dir} does not exist, so a team cannot start in it. Open claude once with CLAUDE_CONFIG_DIR=${dir}, sign in, and run the command again.`,
+      `The Claude Code folder ${dir} does not exist, so a team cannot start in it. Open claude once with CLAUDE_CONFIG_DIR=${quotedFolder(dir)}, sign in, and run the command again.`,
     folderNoKey: (dir: string, host: string): string =>
       `The settings.json of ${dir} sets the gateway ${host}, and no apiKeyHelper gives it a key. A team goes to a gateway only with the key of an apiKeyHelper in that file: add one, and run the command again.`,
     folderUnknownSwitch: (file: string, names: string): string =>
       `${file} switches on ${names} in its "env", and rein does not know what that changes in the account: a team does not start with it. Take ${names} out of the "env", or set it to 0, and run the command again.`,
     folderNoAccount: (dir: string, own: boolean): string => {
-      const setting = own ? ` with CLAUDE_CONFIG_DIR=${dir}` : '';
+      const setting = own ? ` with CLAUDE_CONFIG_DIR=${quotedFolder(dir)}` : '';
       return `The Claude Code folder ${dir} has no account a team can use: no apiKeyHelper, no CLAUDE_CODE_OAUTH_TOKEN in its settings.json and no claude.ai sign-in. Open claude${setting}, sign in with /login, and run the command again.`;
     },
     claudeNotRun: (bin: string): string =>
@@ -92,7 +93,7 @@ export const accountEn = {
       }`;
     },
     folderOther: (recorded: string, terminal: string, leadOf?: string): string => {
-      const stop = `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${recorded}, or unset it for ~/.claude) and run the command again.`;
+      const stop = `This team runs in the Claude Code folder ${recorded}, and this terminal uses ${terminal}. Use the team's folder here (export CLAUDE_CONFIG_DIR=${quotedFolder(recorded)}, or unset it for ~/.claude) and run the command again.`;
       return leadOf === undefined ? stop : `${stop} The lead is running in tmux: "rein team attach lead --run ${leadOf}" also opens it, with no change here.`;
     },
     recordNoAccount: (run: string): string =>
@@ -196,13 +197,13 @@ export const accountPt: typeof accountEn = {
       return source === 'provider' ? 'o provedor de nuvem da pasta' : 'a Anthropic, com a chave do apiKeyHelper dela';
     },
     folderMissing: (dir) =>
-      `A pasta do Claude Code ${dir} não existe, então uma equipe não abre nela. Abra o claude uma vez com CLAUDE_CONFIG_DIR=${dir}, entre na conta e rode o comando de novo.`,
+      `A pasta do Claude Code ${dir} não existe, então uma equipe não abre nela. Abra o claude uma vez com CLAUDE_CONFIG_DIR=${quotedFolder(dir)}, entre na conta e rode o comando de novo.`,
     folderNoKey: (dir, host) =>
       `O settings.json de ${dir} define o gateway ${host}, e nenhum apiKeyHelper dá a chave dele. Uma equipe só vai a um gateway com a chave de um apiKeyHelper nesse arquivo: ponha um e rode o comando de novo.`,
     folderUnknownSwitch: (file, names) =>
       `${file} liga ${names} no "env", e o rein não sabe o que isso muda na conta: uma equipe não abre assim. Tire ${names} do "env", ou ponha 0, e rode o comando de novo.`,
     folderNoAccount: (dir, own) => {
-      const setting = own ? ` com CLAUDE_CONFIG_DIR=${dir}` : '';
+      const setting = own ? ` com CLAUDE_CONFIG_DIR=${quotedFolder(dir)}` : '';
       return `A pasta do Claude Code ${dir} não tem uma conta que a equipe possa usar: nem apiKeyHelper, nem CLAUDE_CODE_OAUTH_TOKEN no settings.json, nem login no claude.ai. Abra o claude${setting}, entre com /login e rode o comando de novo.`;
     },
     claudeNotRun: (bin) =>
@@ -217,7 +218,7 @@ export const accountPt: typeof accountEn = {
       }`;
     },
     folderOther: (recorded, terminal, leadOf) => {
-      const stop = `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${recorded}, ou unset para ~/.claude) e rode o comando de novo.`;
+      const stop = `Esta equipe roda na pasta do Claude Code ${recorded}, e este terminal usa ${terminal}. Use a pasta da equipe aqui (export CLAUDE_CONFIG_DIR=${quotedFolder(recorded)}, ou unset para ~/.claude) e rode o comando de novo.`;
       return leadOf === undefined ? stop : `${stop} A líder está rodando no tmux: "rein team attach lead --run ${leadOf}" também a abre, sem mudar nada aqui.`;
     },
     recordNoAccount: (run) =>
