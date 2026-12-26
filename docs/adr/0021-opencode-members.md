@@ -604,8 +604,11 @@ The server's password and port, the network of the isolation and the count of me
 The command's checks are for the person: the reason is seen in the terminal, before anything changes. The supervisor's are the ones that protect, since every way of starting ends there and time passes in between. A database that the member could write is opened only
 inside the isolation, where this system has one, as on the first day.
 
+**Agent, model, folder and permissions of the session are set by rein, never taken from the database.** `openSession` reads what is there only to know whether the session exists and what to put back; the session's own permissions are removed. A change of that code keeps this.
+
 **The order in the supervisor, up to the first call to a model:** settings folder and isolation → take the member (`claim`) → bring out what was not synced → start the server, inside → address and login → put the session back → follow it → the first message, only for a new session → deliver the mail, with the guards asked before each message.
-Only the last two can start a turn, so every check comes before the first call. The one moment that rests on opencode is between the start of its server and the address check: there an unfinished turn or a waiting inbox item must not run by itself. It does not in 2.6.7 (tried), nor does an automation or a job written in the database (section 5, item 6). The test with the real opencode checks it, and is run again for each new version rein takes.
+Only the last two can start a turn, so every check comes before the first call. One moment comes before the address check: the server is up, with a database that holds unfinished work. **The way out stays shut there.** All the traffic of an isolated member goes through rein's own proxy (section 5, item 6), which refuses every address until the guards' `ready` has passed.
+So it does not matter whether a later opencode, which rein takes without asking (section 7), starts a turn by itself. In 2.6.7 none did (tried), nor did an automation or a job written in the database (section 5, item 6). **Where the system does not isolate, there is no proxy, and this rests on opencode alone:** one more thing that the user's acceptance covers (section 5, item 7).
 
 **When a check fails, that member stays down and the others go on.** Nothing of it is deleted or changed: folder, branch, conversation and waiting messages stay, and the next `resume` tries again.
 
@@ -638,7 +641,7 @@ today; now it lasts longer. What holds: the history gives no permission, address
 **Steps, each one commit that ships alone**
 
 1. One name, `canComeBack(member)`, for the places that decide today that rein cannot bring this member back (in `refresh.ts`, `resume.ts`, `add.ts`, `quota-resume.ts`, `sweep.ts` and `start-checks.ts`). No change of behaviour. Each later step takes out the calls of its own command, and the last one the name. `refuseProgram` in `memberArgs` stays: it means that no `claude` command is ever built for such a member.
-2. The supervisor: the sync before the server, the reason of a missing login, `program.opened`, and the three notices in the mail, the hub and both languages. It already serves the first start.
+2. The supervisor: the proxy shut until the checks pass, the sync before the server, the reason of a missing login, `program.opened`, and the three notices in the mail, the hub and both languages. It already serves the first start.
 3. `rein team resume`, with the command's checks in one function shared with `add` (`add-opencode.ts`). The plan does not ask Claude for this member's conversation, nor build Claude's arguments for it. `--print-cmd` starts no server and says which checks it did not make.
 4. `rein team refresh`: idle and closed are read from the state file and the processes (`openState`), not from Claude's sessions. The new prompt goes in as the system text of the start, and the next request has it (tried).
 5. `rein team add <name>`: a folder that sweep removed is made again **with its own repository** (`worktreeOnReturn` leaves `own` out today, which would give the member a worktree of the project).
@@ -648,15 +651,16 @@ Naming such a member in a saved team is step 2c and keeps its own design: there 
 
 **Tests**
 
-- With the fake opencode of the tests: each row of the checks fails alone, the member stays down with its reason, the others start, and folder, branch, database and mail are byte for byte as they were; no request reaches the model before all checks pass; each notice comes once for a start; a refused `refresh` leaves the process running.
+- With the fake opencode of the tests: each row of the checks fails alone, the member stays down with its reason, the others start, and folder, branch, database and mail are byte for byte as they were; a request made before all checks pass is refused by the proxy, and the same one passes after; each notice comes once for a start; a refused `refresh` leaves the process running.
 - With the real opencode and the fake model, isolated, once: add, a task, stop in the middle of a turn, `resume`: same conversation, one `turn-cut`, no request before a new message, no push possible; the same after KILL of the supervisor and of the server, with a git lock left behind; logout and login, then `resume`; a changed address in the settings, then `resume` inside a session (refused) and in a terminal (asked).
 - From inside, by security-01: rows written in the database before the stop (permissions, agent, model and folder of the session, a child session, an inbox item that looks like the lead's) change nothing that rein sets after it.
 
 **Open questions**
 
+- **Do the top-level permissions hold for an old child session that has permissions of its own?** rein puts back only the member's own session. security-01 tries it before step 2. Proposed answer: if they hold, nothing changes; if they do not, rein takes the permissions off the child sessions too, or does not let them go on, and the inbox is looked at again.
 - Is the server start in `resume` acceptable, once for each provider? Proposed answer: yes; it is what `add` does. Step 3 measures it.
 - When an address changed, a "yes" also sends the old conversation there. Should the question say so? Proposed answer: yes, one sentence, when the project has conversations on that provider.
-- Does putting back the agent, the model or the folder wake a prompt that waits in the inbox? Not tried. Proposed answer: step 2 tries it; it comes after every check, so at worst the member goes on by itself with a message that rein had already delivered.
+- Does putting back the agent, the model or the folder wake a prompt that waits in the inbox? Not tried. Proposed answer: step 2 tries it; it comes after every check, so what runs has the session's permissions and a checked address. It need not be a message of rein's: another member on that provider can write the inbox too. The inbox is not emptied, since that would lose real messages.
 
 ### Step 3: company gateways
 
