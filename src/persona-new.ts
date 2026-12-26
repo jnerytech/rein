@@ -6,7 +6,6 @@
 import { mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { takeValue } from './args.js';
-import { UsageError } from './errors.js';
 import { type ContextLayer } from './context.js';
 import { configPathProblem, describeProblem } from './rein-path.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR, maintainerLines, type MaintainerOffer } from './context-new.js';

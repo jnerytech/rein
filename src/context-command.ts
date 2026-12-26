@@ -7,7 +7,6 @@ import { insideSession } from './connection.js';
 import { shellQuote } from './command.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
-import { UsageError } from './errors.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile } from './context.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';

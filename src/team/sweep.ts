@@ -344,7 +344,8 @@ function describeKept(e: SweepEntry, where: string, t: MenuTexts['sweep']): stri
   const why = e.work && e.note ? `; ${e.note}` : '';
   const hint = e.leaving ? t.submoduleLeaving : t.submoduleStays;
   const how = e.submodule ? `; ${hint(e.member)}` : '';
-  return `${t.keptWork(e.member, e.leaving, `${what}${why}`, where)}${how}`;
+  const detail = `${what}${why}`;
+  return `${t.keptWork(e.member, e.leaving, detail, where)}${how}`;
 }
 
 /** One line per worktree, for the lead to read. */

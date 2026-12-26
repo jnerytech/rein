@@ -6,7 +6,6 @@
  */
 import { join } from 'node:path';
 import { takeValue } from './args.js';
-import { UsageError } from './errors.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR } from './context-new.js';
 import { invalidLanguage, languageName, normalizeLang } from './lang.js';
 import type { MenuTexts } from './menu-texts.js';
