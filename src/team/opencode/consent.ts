@@ -245,7 +245,8 @@ function hostOf(address: unknown): string | undefined {
   // One with a placeholder opencode fills in says nothing yet.
   if (typeof address !== 'string' || address.includes('{') || !URL.canParse(address)) return undefined;
   const { protocol, host } = new URL(address);
-  return host === '' ? undefined : protocol === 'https:' ? host : `${protocol}//${host}`;
+  if (host === '') return undefined;
+  return protocol === 'https:' ? host : `${protocol}//${host}`;
 }
 
 /**

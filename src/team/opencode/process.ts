@@ -124,7 +124,11 @@ export function systemProcesses(platform: NodeJS.Platform = process.platform): P
     uid: process.getuid?.(),
     alive: isProcessAlive,
     startOf: (pid) => (mac ? command('ps', ['-o', 'lstart=', '-p', String(pid)]) : procStartTime(pid)),
-    inspect: (pid) => (mac ? psInspect(pid) : known ? procInspect(pid) : isProcessAlive(pid) ? 'unknown' : 'gone'),
+    inspect: (pid) => {
+      if (mac) return psInspect(pid);
+      if (known) return procInspect(pid);
+      return isProcessAlive(pid) ? 'unknown' : 'gone';
+    },
     listens: (pid, port) => (mac ? command('lsof', ['-nP', '-a', '-p', String(pid), `-iTCP:${port}`, '-sTCP:LISTEN', '-t']) !== undefined : procListens(pid, port)),
     signal: (pid, signal) => process.kill(pid, signal),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

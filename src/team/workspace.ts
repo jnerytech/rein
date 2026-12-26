@@ -388,7 +388,8 @@ export function discardDoubt(run: TeamRun, member: string, spec: WorktreeSpec, p
   const path = realFolder(spec.path);
   // A folder with a repository of its own is on the member's branch as far as the project knows.
   const listed = () => listedWorktrees(git, spec.repo)?.find((w) => w.path === path)?.branch?.replace(/^refs\/heads\//, '') ?? '';
-  const on = spec.own ? (spec.own.isOurs() ? branchFor(run.run, member) : '') : listed();
+  const ofOwn = () => (spec.own!.isOurs() ? branchFor(run.run, member) : '');
+  const on = spec.own ? ofOwn() : listed();
   if (on === branchFor(run.run, member) && ownRunFolders(run, spec.repo, ports.env).some((folder) => path === join(folder, member))) return undefined;
   return on;
 }

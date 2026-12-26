@@ -134,7 +134,8 @@ function runView(run: TeamRun, member: string, request: IsolationRequest, own: s
   // The board's folder is shown to be written only when it is a folder for the board: never one that holds more than that.
   const around = dirname(board);
   const forTheBoard = around !== folder && !existsSync(join(around, '.git')) && !within(run.cwd, around) && givesAway(around, seen) === undefined;
-  const written = [...theirs, ...(forTheBoard ? [around] : existsSync(board) ? [board] : [])];
+  const theBoard = existsSync(board) ? [board] : [];
+  const written = [...theirs, ...(forTheBoard ? [around] : theBoard)];
   return {
     shown: [{ path: mirror, dst: teams }, ...(request.channel ? [] : [{ path: folder }]), ...written.map((path) => ({ path, write: true }))],
     keep: () => {
