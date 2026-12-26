@@ -210,12 +210,8 @@ export function namedProfileSession(request: ProfileRequest, name: string): Prof
   return named;
 }
 
-/** The checks and the settings of a chosen profile; `name` is one `read` has. */
-function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via: ProfileSource): ProfileSession {
-  const { cwd, env, texts } = request;
-  const root = checkoutRoot(cwd);
-  const userFile = request.userFile ?? userProfileFile(env);
-  const profile = read.profiles.find((candidate) => candidate.name === name)!;
+/** Stops on what makes the files or the chosen profile unusable, before the first-use question, the key and the translator. */
+function refuseUnusable({ texts, passthrough }: ProfileRequest, read: EnvProfiles, profile: Profile): void {
   // A broken line of a file the session reads is not dropped: the session that uses the file stops (item 2).
   const broken = read.errors.filter((note) => note.code === 'syntax');
   if (broken.length) {
@@ -223,14 +219,15 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
     throw new LocalizedError('A profile file has a broken line.', (t) => t.profileSession.syntax(lines));
   }
   if (profile.problems.length) throw problems(profile.name, profile.problems);
-  // Refused before the first-use question, the key and the translator.
-  const detach = detachFlag(request.passthrough);
+  const detach = detachFlag(passthrough);
   if (detach && boundToStart(profile)) {
     throw new LocalizedError(`Profile ${profile.name} cannot start with ${detach}.`, (t) => t.profileSession.noBackground(profile.name, detach, profile.api === 'openai'));
   }
-  // A profile with no address is a problem above, and an address always has an origin.
-  const origin = profile.origin!;
+}
 
+/** The environment with the profile's own Claude Code folder, once checked; as it is for a profile without one. */
+function profileHome(request: ProfileRequest, profile: Profile): NodeJS.ProcessEnv {
+  const { env } = request;
   if (profile.configDir) {
     if (request.team) throw new LocalizedError(`Profile ${profile.name} has a Claude Code folder of its own.`, (t) => t.profileSession.teamConfigDir(profile.name));
     checkConfigDir(profile.configDir);
@@ -239,14 +236,11 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
       throw new LocalizedError('CLAUDE_CONFIG_DIR differs from the profile.', (t) => t.profileSession.configDirDiffers(exported, profile.configDir!));
     }
   }
-  const home = profile.configDir ? { ...env, CLAUDE_CONFIG_DIR: profile.configDir } : env;
-  // A folder with a gateway of its own at another host: rein does not choose between two.
-  // A team's session has the folder's settings.json alone: what the environment holds is what rein or the lead's `--settings` put there.
-  const connection = resolveConnection(home, readUserSettings(home), takeSettingsFlag(request.passthrough, cwd).object, { team: request.team });
-  const own = connection.address ? hostOf(connection.address) : '';
-  const theirs = hostOf(profile.url ?? '');
-  if (own && own !== theirs) throw new LocalizedError('The folder has a gateway of its own.', (t) => t.profileSession.ownGateway(profile.name, own, theirs));
+  return profile.configDir ? { ...env, CLAUDE_CONFIG_DIR: profile.configDir } : env;
+}
 
+/** Stops on a token in a settings file Claude Code reads, where it would beat the profile's. */
+function refuseOwnToken(profile: Profile, home: NodeJS.ProcessEnv, cwd: string): void {
   // In token mode, and with the translator, the pin of the token is gone, so a token in a settings file Claude Code reads (the user's, or the project's) would beat the profile's.
   if (profile.keyMode === 'token' || profile.api === 'openai') {
     const holder = [{ path: userSettingsFile(home) }, ...projectFiles(cwd)].find(({ path }) => {
@@ -256,6 +250,27 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
     });
     if (holder) throw new LocalizedError('A settings file has an ANTHROPIC_AUTH_TOKEN of its own.', (t) => t.profileSession.ownToken(profile.name, holder.path));
   }
+}
+
+/** The checks and the settings of a chosen profile; `name` is one `read` has. */
+function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via: ProfileSource): ProfileSession {
+  const { cwd, env } = request;
+  const root = checkoutRoot(cwd);
+  const userFile = request.userFile ?? userProfileFile(env);
+  const profile = read.profiles.find((candidate) => candidate.name === name)!;
+  refuseUnusable(request, read, profile);
+  // A profile with no address is a problem above, and an address always has an origin.
+  const origin = profile.origin!;
+
+  const home = profileHome(request, profile);
+  // A folder with a gateway of its own at another host: rein does not choose between two.
+  // A team's session has the folder's settings.json alone: what the environment holds is what rein or the lead's `--settings` put there.
+  const connection = resolveConnection(home, readUserSettings(home), takeSettingsFlag(request.passthrough, cwd).object, { team: request.team });
+  const own = connection.address ? hostOf(connection.address) : '';
+  const theirs = hostOf(profile.url ?? '');
+  if (own && own !== theirs) throw new LocalizedError('The folder has a gateway of its own.', (t) => t.profileSession.ownGateway(profile.name, own, theirs));
+
+  refuseOwnToken(profile, home, cwd);
 
   const willAsk = askFirstUse(request, read, profile, origin);
   const record = projectRecordPath(cwd, env);
