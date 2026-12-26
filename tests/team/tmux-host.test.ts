@@ -137,7 +137,7 @@ describe('TmuxHost', () => {
 
   /** Whether a lead's start sets rein's options, with a server that answers `#{config_files}` with `listed`. */
   const setsOptions = (listed: string): boolean => {
-    exec.mockImplementation((_, args) => ((args as string[])[0] === 'display-message' ? `${listed}\n` : ''));
+    exec.mockImplementation((_, args) => ((args as string[]).includes('display-message') ? `${listed}\n` : ''));
     const view = leadView(MENU_TEXTS.en);
     new TmuxHost().start('rein-x-lead-01', { ...spec, cwd: tmpDir('rein-conf-'), view });
     const started = exec.mock.calls.map(([, args]) => args as string[]).find((args) => args[0] === 'new-session')!;
@@ -511,6 +511,16 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
     expect(session).not.toMatch(/history-limit|mouse|status/);
     expect(window).toBe('remain-on-exit on');
     expect(keys).toBe('off');
+  });
+
+  it('keeps the settings of a configuration in a folder with non-ASCII letters, in a terminal without UTF-8', () => {
+    process.env.HOME = join(base, 'joão');
+    delete process.env.XDG_CONFIG_HOME;
+    mkdirSync(process.env.HOME);
+    writeFileSync(join(process.env.HOME, '.tmux.conf'), 'set -g history-limit 1234\n');
+    process.env.LC_ALL = 'C';
+    expect(new TmuxHost().start(id, sleeps())).toBe('started');
+    expect(show('#{history_limit}')).toBe('1234');
   });
 
   it('never replaces the command of a session that is there', () => {

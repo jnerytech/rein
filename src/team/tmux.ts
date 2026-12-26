@@ -134,7 +134,8 @@ export function newSessionArgs(name: string, command: string[], env: Record<stri
  */
 function tmuxConfigFiles(): string[] {
   try {
-    return execTmux(['display-message', '-p', '#{config_files}']).trim().split(',').filter(Boolean);
+    // `-u`: without it, a terminal that is not UTF-8 gets `_` for each letter of a path that is not ASCII.
+    return execTmux(['-u', 'display-message', '-p', '#{config_files}']).trim().split(',').filter(Boolean);
   } catch {
     const config = join(home(), '.config');
     return ['/etc/tmux.conf', join(home(), '.tmux.conf'), ...[process.env.XDG_CONFIG_HOME, config].flatMap((dir) => (dir ? [join(dir, 'tmux', 'tmux.conf')] : []))];
