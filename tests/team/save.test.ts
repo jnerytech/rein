@@ -50,6 +50,19 @@ describe('rein team --save', () => {
     expect(existsSync(userFile('broken'))).toBe(false);
   });
 
+  it('says why in the language the team would start in, however it was asked for', async () => {
+    startIn('plain');
+    const unknown = /Persona desconhecida "nope"/;
+    await expect(runTeam(['--members', 'nope', '--lang', 'pt-BR'], catalog)).rejects.toThrow(unknown);
+    // Marked as already worded, so the line that points to --help comes in the user's language.
+    await expect(runTeam(['--members', 'nope', '--pt'], catalog)).rejects.toMatchObject({ localized: expect.any(Function) });
+    await expect(runTeam(['--dynamic', '--allow', 'nope', '--pt'], catalog)).rejects.toThrow(unknown);
+    // As `rein --pt team` passes it on.
+    await expect(runTeam(['--members', 'nope'], catalog, 'pt-BR')).rejects.toThrow(unknown);
+    vi.stubEnv('REIN_LANG', 'pt-BR');
+    await expect(runTeam(['--members', 'nope'], catalog)).rejects.toThrow(unknown);
+  });
+
   it("keeps the recruits' window of --recruit-autocompact", async () => {
     startIn('plain');
     vi.spyOn(console, 'log').mockImplementation(() => {});

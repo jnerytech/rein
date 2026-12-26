@@ -51,6 +51,11 @@ describe("a team's", () => {
     expect(seen).toEqual([true]);
   });
 
+  it('start that names a persona rein does not have installs nothing', async () => {
+    await expect(runTeam(['--members', 'nobody', '--name', 'forge'], catalog, 'en')).rejects.toThrow('nobody');
+    expect(installed()).toBe(false);
+  });
+
   it('start from the menu', async () => {
     await carryOutChoice({ kind: 'start', confirmed: true, def: teamFromPersonas(['tester']), name: 'forge' } as never, catalog, 'en');
     expect(seen).toEqual([true]);

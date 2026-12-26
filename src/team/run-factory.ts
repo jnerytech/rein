@@ -20,6 +20,7 @@ import { NO_PROFILES, type TeamProfiles } from './profiles.js';
 import { normalizeModelCalls } from '../shared/model-calls.js';
 import { normalizeQuota } from '../shared/quota.js';
 import type { AccountMark, PinnedTuning } from '../shared/run-record.js';
+import { usage } from '../say.js';
 
 /** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
 export type TuningOf = (persona: string, lang: string, tier?: Tier) => Tuning;
@@ -217,10 +218,7 @@ const gatewayField = (name: string | undefined): { gateway?: string } => (name =
 export function limitError(run: TeamRun, max: number): UsageError {
   // The limit can be set under the members a team already has (`rein team set --max`).
   const active = activeMembers(run).length;
-  const full = active > max ? `has ${active} active members, more than its limit of ${max}` : `already has ${max} active members (its limit)`;
-  return new UsageError(
-    `Team ${run.run} ${full}. Remove one with rein team remove <member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n> --run ${run.run}`,
-  );
+  return usage((t) => t.teamErrors.atLimit(run.run, active, max));
 }
 
 /** Where a new member runs: its session's host, its environment, its folder and its profile. */
@@ -253,7 +251,8 @@ export function newMember(
   const dynamic = run.options.dynamic;
   if (dynamic) {
     if (dynamic.allow && !dynamic.allow.includes(persona)) {
-      throw new UsageError(`Persona "${persona}" is not allowed in team ${run.run}. Allowed: ${dynamic.allow.join(', ')}.`);
+      const allowed = dynamic.allow.join(', ');
+      throw usage((t) => t.teamErrors.notAllowed(persona, run.run, allowed));
     }
     if (activeMembers(run).length >= dynamic.max) throw limitError(run, dynamic.max);
   }
@@ -261,7 +260,7 @@ export function newMember(
   const numbered = (given: string): string => (/-\d+$/.test(given) ? given : nextSessionName(given, taken));
   const memberName = name ? numbered(name) : memberNameFor(persona, taken);
   if (!isValidName(memberName) || /^lead(-\d+)?$/.test(memberName) || taken.includes(memberName)) {
-    throw new UsageError(`Member name "${memberName}" is invalid or already in team ${run.run}.`);
+    throw usage((t) => t.teamErrors.takenMemberName(memberName, run.run));
   }
   const pinned = pinTuning(dynamic, run.options);
   const tuning = pickTuning(pinned, tuningOf(persona, run.options.lang, run.options.tier));

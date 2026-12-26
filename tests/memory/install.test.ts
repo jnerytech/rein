@@ -277,6 +277,13 @@ describe('the settings file', () => {
     expect(t.json(SHARED)).toEqual(mine);
   });
 
+  it('gets the entry when it starts with a byte order mark, which Windows PowerShell writes', () => {
+    const t = sandbox({ shown: true });
+    write(join(t.root, SHARED), '\uFEFF{"hooks":{}}');
+    expect(t.install()).toMatchObject({ left: [] });
+    expect(scripts(t.json(SHARED))).toHaveLength(1);
+  });
+
   it.each(['<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> side\n', '// mine\n{}\n', '[]\n', '{"hooks":{"SessionStart":{}}}\n'])('is left alone when rein cannot read it, the rest is installed: %j', (bad) => {
     const t = sandbox({ shown: true });
     write(join(t.root, SHARED), bad);

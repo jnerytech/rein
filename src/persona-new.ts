@@ -6,7 +6,6 @@
 import { mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { takeValue } from './args.js';
-import { UsageError } from './errors.js';
 import { type ContextLayer } from './context.js';
 import { configPathProblem, describeProblem } from './rein-path.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR, maintainerLines, type MaintainerOffer } from './context-new.js';
@@ -15,7 +14,7 @@ import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions, t
 import { complementNames, PERSONA_NAME, privatePersonaDir, projectPersonaDir, RESERVED_PERSONA_NAMES, userPersonaDir } from './personas.js';
 import { ignoreReinDir, isProject, lookupProject } from './project.js';
 import { assertPlainPath, defaultContextLayer } from './context-command.js';
-import { refused, usage } from './say.js';
+import { badLine, refused, usage } from './say.js';
 import { assertReinLayerPath, isIgnored } from './storage.js';
 
 /**
@@ -86,7 +85,7 @@ export function parsePersonaNew(args: string[]): PersonaNewRequest {
     else names.push(arg);
   }
   if (names.length > 1 || places.length > 1 || names[0] === '') {
-    throw new UsageError('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]');
+    throw badLine('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]');
   }
   const [name] = names;
   refuseName(name);

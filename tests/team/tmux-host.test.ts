@@ -166,7 +166,7 @@ describe('TmuxHost', () => {
   });
 
   it('says how to close a session that is in the way', () => {
-    expect(existsError(new TmuxHost(), 'rein-x', 'team x was not started').message).toBe(
+    expect(existsError(new TmuxHost(), 'rein-x', () => 'team x was not started').message).toBe(
       'A tmux session named rein-x already exists, so team x was not started. Close it (tmux kill-session -t =rein-x) and run the command again.',
     );
   });

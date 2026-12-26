@@ -434,9 +434,10 @@ const hasCommit = (git: Git, repo: string, commit: string): boolean => {
 const NOTHING: Held = { changes: [], submodules: [], onBranch: true };
 
 /** What the member's repository and folder hold that the project does not. Everything read inside is data. */
-function holds(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, limits: Limits): Held {
+function holds(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, lang: string | undefined, limits: Limits): Held {
+  const t = textsFor(lang).held;
   if (!existsSync(repositoryOf(spec))) {
-    return existsSync(spec.path) ? { ...NOTHING, other: ['its repository is gone, so what its folder holds cannot be told'] } : NOTHING;
+    return existsSync(spec.path) ? { ...NOTHING, other: [t.gone] } : NOTHING;
   }
   const folder = isOwnFolder(spec);
   const script = [
@@ -447,11 +448,11 @@ function holds(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, limits: Limits):
     "git for-each-ref --format='%(objectname) %(refname)' refs/heads/",
     'echo "$(git rev-parse -q --verify HEAD) HEAD"',
     'echo ====',
-    'if git rev-parse -q --verify refs/stash >/dev/null; then echo "a stash"; fi',
-    `if [ -n "$(ls -A ${GIT_INSIDE}/modules 2>/dev/null)" ]; then echo "commits of submodules"; fi`,
+    'if git rev-parse -q --verify refs/stash >/dev/null; then echo stash; fi',
+    `if [ -n "$(ls -A ${GIT_INSIDE}/modules 2>/dev/null)" ]; then echo submodules; fi`,
   ].join('\n');
   const looked = inside(spec, env, limits, script, [], { folder });
-  if (!looked.ok) return { ...NOTHING, other: [`what its repository holds could not be read: ${plain(looked.err)}`] };
+  if (!looked.ok) return { ...NOTHING, other: [t.unread(plain(looked.err))] };
   const sections: string[][] = [[]];
   for (const line of looked.out.split('\n')) {
     if (line === '====') sections.push([]);
@@ -462,15 +463,17 @@ function holds(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, limits: Limits):
   const other = refs.flatMap((line) => {
     const [commit = '', ref = ''] = line.split(' ');
     if (!HASH.test(commit) || hasCommit(git, spec.repo, commit)) return [];
-    if (ref === own) return [`commits of ${spec.branch} that were not brought over`];
-    return [ref === 'HEAD' ? 'commits that are not on a branch of the project' : `commits of its branch ${plain(ref.replace(/^refs\/heads\//, ''))}`];
+    if (ref === own) return [t.notBroughtOver(spec.branch)];
+    return [ref === 'HEAD' ? t.offBranch : t.otherBranch(plain(ref.replace(/^refs\/heads\//, '')))];
   });
+  // What the script found beside the branches: its two words are marks, said here in the team's language.
+  const marked: Record<string, string> = { stash: t.stash, submodules: t.submodules };
   const copied = includedFiles(git, spec.repo);
   return {
     changes: status.filter((line) => !line.startsWith('!! ')).map(plain),
     submodules: [],
     onBranch: !existsSync(spec.path) || head[0] === own,
-    other: [...new Set([...other, ...more.filter((line) => line === 'a stash' || line === 'commits of submodules')])],
+    other: [...new Set([...other, ...more.flatMap((line) => (Object.hasOwn(marked, line) ? [marked[line]!] : []))])],
     ignored: status
       .filter((line) => line.startsWith('!! '))
       .map((line) => plain(line.slice(3)))
@@ -482,7 +485,8 @@ function holds(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, limits: Limits):
 function resetOwn(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, lang: string | undefined, limits: Limits, tip: string, base: string): ResetResult {
   const failed = (reason: string): ResetResult => ({ ok: false, reason });
   const brought = bring(spec, git, env, limits);
-  if (!brought.ok) return failed(`its repository could not take ${spec.base} in: ${plain(brought.err)}`);
+  const t = textsFor(lang).reset;
+  if (!brought.ok) return failed(t.notTaken(spec.base, plain(brought.err)));
   // Only from where the checks left it; `--keep` refuses to overwrite a change made since.
   const moved = inside(
     spec,
@@ -492,10 +496,10 @@ function resetOwn(spec: OwnSpec, git: Git, env: NodeJS.ProcessEnv, lang: string 
     [`refs/heads/${spec.branch}`, tip, base],
     { write: true, folder: true },
   );
-  if (!moved.ok) return failed(`git reset in its repository: ${plain(moved.err) || 'the branch moved'}`);
+  if (!moved.ok) return failed(t.failed(plain(moved.err)));
   const synced = sync(spec, git, env, lang, limits);
   if (!synced.ok) return failed(synced.reason);
-  return synced.tip === base ? { ok: true } : failed(`the branch ${spec.branch} is not at ${base} after the reset`);
+  return synced.tip === base ? { ok: true } : failed(t.notAtBase(spec.branch, base));
 }
 
 /** The folder of an isolated member, as the worktree functions ask of it. */
@@ -513,7 +517,7 @@ export function ownFolder(spec: OwnSpec, env: NodeJS.ProcessEnv, lang?: string, 
       const done = sync(spec, git, env, lang, limits);
       return done.ok ? undefined : done.reason;
     },
-    holds: (git) => holds(spec, git, env, limits),
+    holds: (git) => holds(spec, git, env, lang, limits),
     reset: (git, tip, base) => resetOwn(spec, git, env, lang, limits, tip, base),
     delete() {
       if (existsSync(spec.path) && !isOwnFolder(spec)) return textsFor(lang).notOwnFolder(plain(spec.path));

@@ -1,9 +1,9 @@
 import type { SendRefusal } from './tmux-send.js';
-import { UsageError } from '../errors.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import type { RunMember } from '../shared/run-record.js';
 import { teamText } from './texts.js';
 import { TmuxHost } from './tmux-host.js';
+import { usage } from '../say.js';
 
 export type { HostProbe } from '../shared/host-probe.js';
 
@@ -107,7 +107,7 @@ export function hostMissing(kind: string): string {
 /** The host of a kind; a kind this rein does not have (e.g. from a newer rein) is a UsageError. */
 export function hostFor(kind: string): SessionHost {
   if (kind === 'tmux') return new TmuxHost();
-  throw new UsageError(hostMissing(kind));
+  throw usage((t) => t.teamErrors.noHost(kind));
 }
 
 /**

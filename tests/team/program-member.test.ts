@@ -2,7 +2,6 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RefusedError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
@@ -15,7 +14,7 @@ import { tmpDir } from '../fakes/tmp.js';
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
 const NOW = new Date('2026-12-23T12:00:00Z');
-const REFUSED = new RefusedError('developer-01 runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.');
+const REFUSED = 'developer-01 runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.';
 
 /** A started team whose `developer-01` the record says runs on opencode. Its members are idle. */
 function team() {

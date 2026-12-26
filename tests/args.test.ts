@@ -112,6 +112,19 @@ describe('parseArgs', () => {
     expect(parseArgs(['--architect', 'project'], personas, env)).toMatchObject({ action: 'launch' });
   });
 
+  it('takes the language after help and version as before them', () => {
+    expect(parseArgs(['help', '--pt'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['version', '--lang', 'pt-BR'], personas, env)).toEqual({ action: 'version' });
+    expect(parseArgs(['help', 'team', '--pt'], personas, env)).toEqual({ action: 'team', argv: ['--help'], lang: 'pt-BR' });
+    expect(launch(['help', 'me', '--pt']).options).toMatchObject({ lang: 'pt-BR', passthrough: ['help', 'me'] });
+  });
+
+  it('takes the language after a subcommand of the team, and leaves a start its own flags', () => {
+    expect(parseArgs(['team', 'list', '--pt'], personas, env)).toEqual({ action: 'team', argv: ['list'], lang: 'pt-BR' });
+    expect(parseArgs(['team', 'stop', 'shop-01', '--lang=pt-BR'], personas, env)).toEqual({ action: 'team', argv: ['stop', 'shop-01'], lang: 'pt-BR' });
+    expect(parseArgs(['team', 'web', '--pt'], personas, env)).toEqual({ action: 'team', argv: ['web', '--pt'] });
+  });
+
   it('handles --list, --help, --version and --print-cmd', () => {
     expect(parseArgs(['--list', '--pt'], personas, env)).toEqual({ action: 'list', lang: 'pt-BR' });
     expect(parseArgs(['--architect', '--help'], personas, env)).toEqual({ action: 'help' });

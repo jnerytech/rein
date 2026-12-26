@@ -129,7 +129,7 @@ Ele decide sem a trava da run e só muda uma worktree dentro dele, conferindo de
 | Integrada, limpa, membro ativo e ocioso | Reposiciona a branch na base. A worktree fica, então o membro mantém a sua preparação. |
 | Integrada e limpa, membro ocupado | Deixa para a próxima varredura. |
 | Integrada e limpa, membro saindo (`remove`, `stop`, `prune`) | Remove a worktree e a branch dela. |
-| Commits novos que não estão na base, mudanças não commitadas, ou HEAD fora da branch | Mantém e diz o que há ali, por exemplo `developer-01: kept in progress (3 commits not in main, 2 changed files) in <path> on rein/<run>/developer-01`; diz `kept unmerged work` quando o membro está saindo. |
+| Commits novos que não estão na base, mudanças não commitadas, ou HEAD fora da branch | Mantém e diz o que há ali, por exemplo `developer-01: mantida com trabalho em andamento (3 commits fora de main, 2 arquivos alterados) em <path>, branch rein/<run>/developer-01`; diz `mantida com trabalho não integrado` quando o membro está saindo. |
 | A sessão do membro ainda está aberta | Mantém: não se tira uma pasta de debaixo de uma sessão em execução. |
 
 O rein roda a mesma varredura sozinho em `rein team remove`, `stop`, `resume` e `prune`, então não há limpeza

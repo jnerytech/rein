@@ -266,9 +266,11 @@ personas que a têm.
 
 Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e
 a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta **Qual equipe?** e o erro de um
-`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. A maioria dos erros também
-sai nesse idioma. Ficam em inglês: o `--help`, as linhas `Usage:`, a maior parte dos erros e dos relatórios dos
-subcomandos de `rein team`, e alguns erros sobre membros no opencode e sobre os arquivos salvos de um projeto.
+`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. A maioria dos erros e dos relatórios, o
+`rein --help` e o `rein team --help` também saem nesse idioma, e uma equipe em execução responde no dela.
+Ficam em inglês: o `rein mcp`, as linhas `Usage:`, as mensagens do próprio git, o painel acima da líder ([o
+hub](hub.md)), as palavras de estado do `rein team status`, o relatório do `rein team copy`, e alguns erros e
+motivos, como os do `rein team tell` fora de uma equipe.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`
 (`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez (o idioma não é uma delas). Se o `last.json` for um link

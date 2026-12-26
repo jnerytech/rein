@@ -9,6 +9,7 @@ import { readStorage, storageFile } from '../src/storage.js';
 import { findTeam } from '../src/team/definition.js';
 import { parseJsonc } from '../src/team/opencode/settings.js';
 import { projectHasStatusLine } from '../src/team/quota.js';
+import { allProjectsChoice, userConfigFile } from '../src/worktrees-choice.js';
 import { tmpDir } from './fakes/tmp.js';
 
 const marked = (file: string, json: object): string => {
@@ -44,5 +45,9 @@ describe('a byte order mark at the start of a JSON file', () => {
     const source = marked(join(dir, 'source.json'), { env: { ANTHROPIC_BASE_URL: 'https://gateway.example.com' } });
     expect(readSource(source)).toMatchObject({ kind: 'json' });
     expect(parseJsonc('\uFEFF{ "a": 1, // one\n }')).toEqual({ a: 1 });
+    const env = { XDG_CONFIG_HOME: dir };
+    const worktrees = { dir: join(dir, 'worktrees'), mount: dir };
+    marked(userConfigFile(env), { worktrees });
+    expect(allProjectsChoice(env)).toEqual(worktrees);
   });
 });

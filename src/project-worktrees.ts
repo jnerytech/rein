@@ -12,6 +12,7 @@ import { realGit, type Git } from './git-port.js';
 import { allProjectsChoice, chosenRunFolder, isChosenFolder, saveAllProjectsChoice, type ChoiceSource, type WorktreesChoice } from './worktrees-choice.js';
 import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN_STORAGE_TEXTS, isProject, projectStorage } from './project.js';
 import { withProjectLock } from './project-storage.js';
+import { refused } from './say.js';
 
 /**
  * The user's choice of where the worktrees of the project of `cwd` go, and whose it is (ADR 0005, section 9.1):
@@ -23,7 +24,7 @@ export function worktreesChoice(cwd: string, env: NodeJS.ProcessEnv = process.en
   const own: unknown = record?.worktrees;
   const all = allProjectsChoice(env);
   if (own !== undefined) {
-    if (own !== 'repo' && !isChosenFolder(own)) throw new RefusedError(`${file}: "worktrees" is not a choice rein wrote; fix or delete it`);
+    if (own !== 'repo' && !isChosenFolder(own)) throw refused((t) => t.teamErrors.notAChoice(file));
     const copy = own === 'repo' ? record!.worktreesCopyIgnored : own.copyIgnored;
     return { choice: own, source: 'project', ...(copy === true ? { copyIgnored: true } : {}) };
   }

@@ -11,7 +11,8 @@ import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
 import type { SessionView } from './host.js';
 import { garbled, requirePassable } from './tmux-text.js';
-import { unenterable, usage } from '../say.js';
+import { errorOf, usage } from '../say.js';
+import { FolderError } from '../errors.js';
 
 /**
  * The environment tmux runs with. A tmux server keeps the environment of the command that opened it, and
@@ -163,7 +164,7 @@ function canEnter(folder: string): boolean {
 
 /** Throws when a session could not start in `cwd`. */
 export function requireEnterable(cwd: string): void {
-  if (!canEnter(cwd)) throw unenterable((t) => t.commandErrors.folderClosed(plain(cwd)));
+  if (!canEnter(cwd)) throw errorOf(FolderError, (t) => t.commandErrors.folderClosed(plain(cwd)));
 }
 
 /** What the session that opens the server runs until it is ended. Windows has no `/bin/sh`, so node waits there. */
@@ -253,7 +254,7 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
     // A folder that cannot be entered fails as a missing program does.
     const code = (err as NodeJS.ErrnoException).code;
     // Both the folder and the name come from the record, which a member can write.
-    if (code && !canEnter(cwd)) throw unenterable((t) => t.commandErrors.noSessionFolder(plain(cwd), code));
+    if (code && !canEnter(cwd)) throw errorOf(FolderError, (t) => t.commandErrors.noSessionFolder(plain(cwd), code));
     // A later command of the several may have failed: the session with the placeholder is not left behind.
     if (mark !== undefined) killMarkedSession(name, mark);
     throw err;

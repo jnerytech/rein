@@ -95,10 +95,13 @@ function newBlocks(messages) {
 const COMMIT = /\b[0-9a-f]{7}\b/;
 const MEMBERS = ['developer-01', 'reviewer-01'];
 
-/** What a session was just sent, and the ways to answer it. A tool call's id names the step that comes after it. */
+/** Numbers the tool calls: Claude Code drops a call whose id it has seen, result and all. */
+let calls = 0;
+
+/** What a session was just sent, and the ways to answer it. A tool call's id ends in the step that comes after it. */
 function turnOf(who, words, messages, folder, run, memo) {
   const blocks = newBlocks(messages);
-  const call = (name, tool, input) => ({ tool, input, id: `toolu_${who.replaceAll(/\W/g, '')}_${name}` });
+  const call = (name, tool, input) => ({ tool, input, id: `toolu_${who.replaceAll(/\W/g, '')}_${++calls}_${name}` });
   return {
     who,
     words,
@@ -157,6 +160,8 @@ function reviewer({ words, step, said, everything, folder, call, send, load }) {
 
 /** The next answer of one session: `{ text }` or `{ tool, input, id }`, from what it was sent since its last one. */
 function answer(turn) {
+  // A member that writes before the lead is ready is told its message was held, then released: nothing to do.
+  if (!turn.step && turn.said.includes('[Cross-session delivery notice]')) return { text: turn.words.waiting };
   if (turn.who === 'lead') return lead(turn);
   if (turn.step === 'hello') return turn.send('intro', 'lead-01', turn.words.intro(turn.who));
   if (turn.step === 'intro') return { text: turn.words.waiting };
@@ -171,6 +176,7 @@ export function startModel({ lang, gate, log = () => {} }) {
   const words = SCENE[lang];
   const context = { ...START_TOKENS };
   const memo = {};
+  const greeted = new Set(['lead']);
 
   const server = createServer((req, res) => {
     let body = '';
@@ -189,6 +195,12 @@ export function startModel({ lang, gate, log = () => {} }) {
       const folder = /Primary working directory: ([^\\"]+)/.exec(JSON.stringify(sent.messages) + system)?.[1];
       const next = sent.tools?.length ? answer(turnOf(who, words, sent.messages, folder, run, memo)) : { text: 'ok' };
       log(`${who}: ${next.tool ?? 'text'} ${next.id ?? ''}`);
+      // A real model takes seconds. A member that answers at once writes before the lead's screen is up, and the lead
+      // holds the message and says so on screen.
+      if (sent.tools?.length && !greeted.has(who)) {
+        greeted.add(who);
+        await new Promise((done) => setTimeout(done, 2000));
+      }
       if (next.id?.endsWith('_code')) while (!existsSync(gate)) await new Promise((done) => setTimeout(done, 200));
 
       const added = 900 + JSON.stringify(newBlocks(sent.messages)).length;

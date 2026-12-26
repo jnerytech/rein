@@ -82,7 +82,7 @@ A qualquer momento, `rein team status` lista as sessões e como abrir cada uma, 
 
 ## Personas
 
-As personas são escritas em inglês, porque orientam um modelo. `--pt` (ou `--lang <tag>`) faz o Claude responder a você nesse idioma e põe os menus do rein nele; uma cópia de uma persona para ler no seu idioma é feita sob pedido (veja [Personas](personas.md)).
+As personas são escritas em inglês, porque orientam um modelo. `--pt` (ou `--lang <tag>`) faz o Claude responder a você nesse idioma e põe nele os menus, a ajuda e a maioria das mensagens do rein; uma cópia de uma persona para ler no seu idioma é feita sob pedido (veja [Personas](personas.md)).
 
 | Flag | O que faz |
 | --- | --- |

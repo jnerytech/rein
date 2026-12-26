@@ -4,12 +4,11 @@
  * tmux server, and asks nothing: a member could type the answer in its pane.
  */
 import { fileURLToPath } from 'node:url';
-import { UsageError } from '../errors.js';
 import { claudeBin, type SessionEnd } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import type { PersonaCatalog } from '../personas.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
-import { saidIn } from '../say.js';
+import { saidIn, usage } from '../say.js';
 import { folderHooks, sessionEnv } from './account.js';
 import { checkProjectUnasked } from './connection-check.js';
 import type { HostSpec } from './host.js';
@@ -99,7 +98,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     checkProjectUnasked(run, run.cwd, ports);
     forgets = start.first === true;
     const { files } = start;
-    if (run.lead.gateway !== undefined && files === undefined) throw new UsageError(`The lead of ${run.run} has a profile, and its command line names no profile files: start it again with rein team resume.`);
+    if (run.lead.gateway !== undefined && files === undefined) throw usage((t) => t.teamErrors.leadProfileNoFiles(run.run));
     const profile = files === undefined ? undefined : sessionOf(run, run.lead, files, ports.env);
     ports.chdir(run.cwd);
     // Without the hub nobody delivers what a member on another program writes, and it cannot be told.

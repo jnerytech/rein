@@ -50,6 +50,16 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
     }
   });
 
+  it('rein team status takes the language flags, and says what it has none to show in that language', () => {
+    for (const flags of [['--pt'], ['--lang', 'pt-BR'], ['--lang=pt-BR']]) {
+      const run = loaded(['team', 'status', ...flags]);
+      const english = loaded(['team', 'status']);
+      expect([run.status, run.files.includes('dist/cli-commands.js')]).toEqual([english.status, false]);
+      expect(run.stderr).not.toBe(english.stderr);
+      expect(run.stderr).toContain('Rode "rein --help"');
+    }
+  });
+
   it('rein note loads what writes a note, and no menu, command line or other command', () => {
     const run = loaded(['note'], { REIN_SOLO_PERSONA: 'developer' }, '');
     // The files it needs today; a new one is a reason to look, and then to raise this.

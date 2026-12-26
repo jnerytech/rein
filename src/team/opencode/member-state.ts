@@ -11,6 +11,7 @@ import { agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { takeLock } from '../../file-lock.js';
 import { stateDir } from '../../run-paths.js';
+import { refused } from '../../say.js';
 
 export const statePathOf = (run: string, member: string, env: NodeJS.ProcessEnv): string => agentStatePath(stateDir(env), run, member);
 
@@ -46,7 +47,7 @@ export function lockMember(path: string, member: string): () => void {
   if (!isStateFolder(path)) throw new Error(`${dirname(path)} is not a folder`);
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   // No waiting: the other one has the member.
-  return takeLock(join(dirname(path), `${member}.lock`), () => new RefusedError(`${member} is not started: another process is starting it.`), { timeoutMs: 0, staleMs: 5_000 });
+  return takeLock(join(dirname(path), `${member}.lock`), () => refused((t) => t.teamErrors.startingElsewhere(member)), { timeoutMs: 0, staleMs: 5_000 });
 }
 
 /**

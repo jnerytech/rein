@@ -1,13 +1,13 @@
 /** Every command of `rein`, loaded by the entry (`cli.ts`) when what it was asked is not one it answers itself. */
 import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClient } from './args.js';
-import { MenuCancelled, UsageError } from './errors.js';
+import { MenuCancelled } from './errors.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { requireClaude } from './claude-bin.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, keepGitPlaces } from './locations.js';
-import { refused } from './say.js';
+import { badLine, refused } from './say.js';
 import { exportEffort, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
@@ -214,7 +214,7 @@ async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
 async function contextCommand(parsed: ActionOf<'context'>, catalog: PersonaCatalog, bin: string): Promise<void> {
   if (parsed.argv[0] === 'review') {
     const texts = menuLanguage(parsed.lang).texts;
-    if (parsed.argv.length > 1) throw new UsageError('Usage: rein context review');
+    if (parsed.argv.length > 1) throw badLine('Usage: rein context review');
     if (!(await reviewPending(process.cwd(), complementNames(), terminalReviewIo(), texts.contextReview))) printOut(texts.contextReview.nothingPending);
     return;
   }
@@ -254,7 +254,7 @@ async function personaCommand(parsed: ActionOf<'persona'>, catalog: PersonaCatal
     );
     return;
   }
-  if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
+  if (parsed.argv[0] !== 'new') throw badLine('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
   const request = parsePersonaNew(parsed.argv.slice(1));
   requireClaude();
   const { options, target } = personaNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
@@ -286,7 +286,7 @@ async function openChosen(result: InteractiveResult, parsed: ActionOf<'interacti
 
 async function interactiveCommand(parsed: ActionOf<'interactive'>, catalog: PersonaCatalog, bin: string): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    printOut(helpText());
+    printOut(helpText(menuLanguage(parsed.lang).texts));
     return;
   }
   const language = menuLanguage(parsed.lang);
@@ -341,7 +341,7 @@ export async function runCommand(entry: string): Promise<void> {
 
   switch (parsed.action) {
     case 'help':
-      printOut(helpText());
+      printOut(helpText(menuLanguage(languageFlag(process.argv.slice(2))).texts));
       return;
     case 'version':
       console.log(version());

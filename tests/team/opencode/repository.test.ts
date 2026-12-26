@@ -316,6 +316,18 @@ describe.skipIf(!CAN)('the sweep of a member with a repository of its own', () =
     expect([existsSync(s.folder), existsSync(repositoryOf(s.spec))]).toEqual([false, false]);
   });
 
+  it("says what keeps one in the team's language", () => {
+    const s = setup();
+    s.make();
+    s.inside('echo x >> file; git stash -q');
+    const ports = s.ports();
+    ports.runs.update(RUN, (run) => {
+      run.options.lang = 'pt-BR';
+    });
+    const [entry] = sweepRun(RUN, ports, { leaving: true });
+    expect(entry!.work).toContain('um stash');
+  });
+
   it('keeps one whose work cannot be brought over, and says why', () => {
     const s = setup();
     s.make();

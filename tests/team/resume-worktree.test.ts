@@ -9,8 +9,10 @@ import { realGit } from '../../src/git-port.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { FolderError } from '../../src/args.js';
+import { errorOf } from '../../src/say.js';
 
-// A resume in which the worktree of one member cannot be made again. Temporary repository and record, fake host.
+// A resume in which one member cannot be started: its worktree or its folder. Temporary record, fake host.
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
@@ -51,5 +53,22 @@ describe("rein team resume, a member's worktree that cannot be made again", () =
     expect(fake.warnings.join('\n')).toContain(`rein: ${first!.name}: its worktree could not be created again (`);
     expect(existsSync(second!.worktree!.root)).toBe(true);
     expect(fake.execs).toHaveLength(1);
+  });
+});
+
+describe("rein team resume, a member's folder that cannot be opened", () => {
+  it("says why in the team's language", () => {
+    const base = realpathSync(tmpDir('rein-resume-folder-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const fake = fakePorts(new Date('2026-12-11T12:00:00Z'), env);
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'pt-BR' }, 'team', catalog, { cwd }, fake);
+    const [member] = fake.runs.read(RUN).members;
+    fake.host.stop(member!.host.id);
+    fake.host.failNextStart(errorOf(FolderError, (t) => t.commandErrors.folderClosed('/gone')));
+    fake.warnings.length = 0;
+    resumeTeam(fake.runs.read(RUN), catalog, { interactive: true }, fake);
+    expect(fake.warnings).toContain(`rein: ${member!.name}: não foi possível abrir a pasta /gone`);
   });
 });

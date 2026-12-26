@@ -6,10 +6,11 @@
 import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { RefusedError } from '../errors.js';
 import { SECRET_NAME } from '../fs-util.js';
 import { SWITCHED_OFF } from '../git-port.js';
 import { runGit, type GitResult } from '../locations.js';
+import { refused } from '../say.js';
+import { type MenuTexts } from '../menu-texts.js';
 
 export const COPY_REFS = 'refs/rein/paused';
 
@@ -43,10 +44,13 @@ function git(folder: string, args: readonly string[], options: GitOptions = {}):
   return runGit(folder, [...SWITCHED_OFF, ...args], { env: { ...process.env, LC_ALL: 'C' }, ...options });
 }
 
+/** What a command of git was for, said when it fails. */
+type Step = (steps: MenuTexts['teamErrors']['gitSteps']) => string;
+
 /** `git`, whose failure ends the command. */
-function must(folder: string, what: string, args: readonly string[], options: GitOptions = {}): string {
+function must(folder: string, what: Step, args: readonly string[], options: GitOptions = {}): string {
   const run = git(folder, args, options);
-  if (!run.ok) throw new RefusedError(`git could not ${what} in ${folder}: ${run.err}`);
+  if (!run.ok) throw refused((t) => t.teamErrors.gitCouldNot(what(t.teamErrors.gitSteps), folder, run.err));
   return run.out;
 }
 
@@ -68,7 +72,7 @@ interface Repository {
 /** The repository `cwd` is in, and every submodule checked out below it, outermost first. */
 function repositories(cwd: string): Repository[] {
   const top = git(cwd, ['rev-parse', '--show-toplevel']);
-  if (!top.ok) throw new RefusedError(`${cwd} is in no git repository, or in one with no files of its own.`);
+  if (!top.ok) throw refused((t) => t.teamErrors.noRepository(cwd));
   return below(resolve(top.out.replace(/\r?\n$/, '')));
 }
 
@@ -76,7 +80,7 @@ function below(folder: string): Repository[] {
   const unopened: string[] = [];
   const brokenInside: string[] = [];
   const inner: Repository[] = [];
-  const links = pieces(must(folder, 'list the files', ['ls-files', '-s', '-z'])).filter((entry) => entry.startsWith('160000 '));
+  const links = pieces(must(folder, (s) => s.listFiles, ['ls-files', '-s', '-z'])).filter((entry) => entry.startsWith('160000 '));
   for (const path of new Set(links.map((entry) => entry.slice(entry.indexOf('\t') + 1)))) {
     const full = join(folder, path);
     if (!lstatSync(full, { throwIfNoEntry: false })?.isDirectory()) continue;
@@ -96,7 +100,7 @@ function below(folder: string): Repository[] {
 /** A copy of the index, for git to work on in place of the repository's. */
 function ownIndex(folder: string, dir: string): string {
   const index = join(dir, 'index');
-  const real = resolve(folder, must(folder, 'find the index', ['rev-parse', '--git-path', 'index']).replace(/\r?\n$/, ''));
+  const real = resolve(folder, must(folder, (s) => s.findIndex, ['rev-parse', '--git-path', 'index']).replace(/\r?\n$/, ''));
   if (existsSync(real)) {
     copyFileSync(real, index);
     // An earlier time than the original's: git then reads again every file changed as the index was written.
@@ -123,13 +127,13 @@ function present(folder: string, path: string, left: Left[]): boolean {
  */
 function lookAtEveryFile(folder: string, index: string, left: Left[]): void {
   // `ls-files -v` writes a small letter for assume-unchanged, and `S` for skip-worktree.
-  const entries = pieces(must(folder, 'list the files', ['ls-files', '-v', '-z'], { index })).map((entry) => ({ tag: entry[0]!, path: entry.slice(2) }));
+  const entries = pieces(must(folder, (s) => s.listFiles, ['ls-files', '-v', '-z'], { index })).map((entry) => ({ tag: entry[0]!, path: entry.slice(2) }));
   const assumed = entries.filter((e) => /[a-z]/.test(e.tag)).map((e) => e.path);
   const there = new Set([...new Set(entries.map((e) => e.path))].filter((path) => present(folder, path, left)));
   // Not the ones that are absent: a sparse checkout leaves files out, and those are not deletions.
   const skipped = entries.filter((e) => /s/i.test(e.tag) && there.has(e.path)).map((e) => e.path);
   for (const [bit, paths] of [['--no-assume-unchanged', assumed], ['--no-skip-worktree', skipped]] as const) {
-    if (paths.length) must(folder, 'prepare the copy', ['update-index', bit, '-z', '--stdin'], { index, input: nulls(paths) });
+    if (paths.length) must(folder, (s) => s.prepare, ['update-index', bit, '-z', '--stdin'], { index, input: nulls(paths) });
   }
 }
 
@@ -147,7 +151,7 @@ interface Version {
 
 /** What is staged of each file, next to what the last commit has. */
 function stagedChanges(folder: string, index: string): Map<string, { committed: Version; staged: Version }> {
-  const raw = pieces(must(folder, 'read what is staged', ['diff', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev', `--ignore-submodules=${NOT_INSIDE}`], { index }));
+  const raw = pieces(must(folder, (s) => s.readStaged, ['diff', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev', `--ignore-submodules=${NOT_INSIDE}`], { index }));
   const found = new Map<string, { committed: Version; staged: Version }>();
   // Two pieces for each file: `:<mode> <mode> <sha> <sha> <letter>`, then its path.
   for (let i = 0; i + 1 < raw.length; i += 2) {
@@ -160,7 +164,7 @@ function stagedChanges(folder: string, index: string): Map<string, { committed: 
 /** What is staged of `paths` that the copy, made of the files, does not hold. */
 function stagedOnly(folder: string, index: string, paths: readonly string[], before: ReturnType<typeof stagedChanges>): Left[] {
   const copied = new Map<string, Version>();
-  for (const entry of pieces(must(folder, 'list the copy', ['ls-files', '-s', '-z'], { index }))) {
+  for (const entry of pieces(must(folder, (s) => s.listCopy, ['ls-files', '-s', '-z'], { index }))) {
     const [mode = '', sha = ''] = entry.split(' ');
     copied.set(entry.slice(entry.indexOf('\t') + 1), { mode, sha });
   }
@@ -179,13 +183,13 @@ function stagedOnly(folder: string, index: string, paths: readonly string[], bef
 function unstage(folder: string, index: string, head: string, secrets: readonly string[]): void {
   if (!secrets.length) return;
   const back = head ? ['reset', '-q', head] : ['rm', '--cached', '-q', '-f', '--ignore-unmatch'];
-  must(folder, 'leave the secrets out', ['--literal-pathspecs', ...back, ...FROM_INPUT], { index, input: nulls(secrets) });
+  must(folder, (s) => s.leaveSecrets, ['--literal-pathspecs', ...back, ...FROM_INPUT], { index, input: nulls(secrets) });
 }
 
 /** Whether the written `tree` is that of the last commit, or empty in a repository without one. */
 function holdsNothingNew(folder: string, index: string, head: string, tree: string): boolean {
-  if (head) return tree === must(folder, 'read the last commit', ['rev-parse', `${head}^{tree}`]).trim();
-  return !must(folder, 'list the copy', ['ls-files'], { index }).trim();
+  if (head) return tree === must(folder, (s) => s.lastCommit, ['rev-parse', `${head}^{tree}`]).trim();
+  return !must(folder, (s) => s.listCopy, ['ls-files'], { index }).trim();
 }
 
 /** Makes the commit of one repository's folder; undefined when the commits already hold it all. */
@@ -195,7 +199,7 @@ function commitFolder(folder: string, index: string, run: string, broken: readon
   lookAtEveryFile(folder, index, left);
 
   const status = git(folder, ['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', `--ignore-submodules=${NOT_INSIDE}`], { index });
-  if (!status.ok) throw new RefusedError(`git could not read the state of ${folder}: ${status.err}`);
+  if (!status.ok) throw refused((t) => t.teamErrors.noState(folder, status.err));
   const changed = pieces(status.out).map((entry) => ({ state: entry.slice(0, 2), path: entry.slice(3) }));
   for (const [, path] of status.err.matchAll(/^warning: could not open directory '(.*)':/gm)) left.push({ path: path!, why: 'rein could not read it' });
   // With every untracked file listed, a folder is listed only when it is a repository.
@@ -216,19 +220,19 @@ function commitFolder(folder: string, index: string, run: string, broken: readon
   const add = ['-c', 'core.safecrlf=false', '-c', `diff.ignoreSubmodules=${NOT_INSIDE}`, 'add', '-A', '--ignore-errors', ...sparse, ...FROM_INPUT];
   const added = git(folder, add, { index, input: nulls(['.', ...out.map((path) => `:(exclude,literal)${path}`)]) });
   // 1: some file was not added, which is listed below. Anything else: nothing can be said to be copied.
-  if (added.status !== 0 && added.status !== 1) throw new RefusedError(`git could not copy ${folder}: ${added.err}`);
+  if (added.status !== 0 && added.status !== 1) throw refused((t) => t.teamErrors.notCopied(folder, added.err));
   unstage(folder, index, head, secrets);
   if (before) left.push(...stagedOnly(folder, index, twice, before));
   const differs = [
-    ...pieces(must(folder, 'compare the copy', ['diff', '--name-only', '-z', '--no-renames', `--ignore-submodules=${NOT_INSIDE}`], { index })),
-    ...pieces(must(folder, 'compare the copy', ['ls-files', '-o', '--exclude-standard', '-z'], { index })),
+    ...pieces(must(folder, (s) => s.compare, ['diff', '--name-only', '-z', '--no-renames', `--ignore-submodules=${NOT_INSIDE}`], { index })),
+    ...pieces(must(folder, (s) => s.compare, ['ls-files', '-o', '--exclude-standard', '-z'], { index })),
   ];
   const named = new Set([...secrets, ...nested, ...unseen]);
   for (const path of differs) if (!named.has(path)) left.push({ path, why: 'rein could not add it' });
 
-  const tree = must(folder, 'write the copy', ['write-tree'], { index }).trim();
+  const tree = must(folder, (s) => s.writeCopy, ['write-tree'], { index }).trim();
   if (holdsNothingNew(folder, index, head, tree)) return { left };
-  const commit = must(folder, 'commit the copy', ['-c', 'user.name=rein', '-c', 'user.email=rein@localhost', 'commit-tree', tree, ...(head ? ['-p', head] : []), '-m', `rein team copy: ${run}`]).trim();
+  const commit = must(folder, (s) => s.commitCopy, ['-c', 'user.name=rein', '-c', 'user.email=rein@localhost', 'commit-tree', tree, ...(head ? ['-p', head] : []), '-m', `rein team copy: ${run}`]).trim();
   return { commit, left };
 }
 
@@ -240,8 +244,8 @@ function copyRepository(folder: string, run: string, ref: string, broken: readon
     const { commit, left } = commitFolder(folder, ownIndex(folder, dir), run, broken);
     if (!commit) return { folder, left };
     // An empty old value: the reference must not be there, so no copy is ever replaced.
-    must(folder, `keep the copy at ${ref}`, ['update-ref', ref, commit, '']);
-    if (must(folder, `read ${ref}`, ['rev-parse', '--verify', ref]).trim() !== commit) throw new RefusedError(`git could not keep the copy at ${ref} in ${folder}.`);
+    must(folder, (s) => s.keepAt(ref), ['update-ref', ref, commit, '']);
+    if (must(folder, (s) => s.readRef(ref), ['rev-parse', '--verify', ref]).trim() !== commit) throw refused((t) => t.teamErrors.notKept(ref, folder));
     return { folder, ref, left };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -302,7 +306,7 @@ export interface Deletion {
 export function deleteCopies(cwd: string, run: string, which: { time?: string; all?: boolean }): Deletion {
   const prefix = `${COPY_REFS}/${run}/`;
   const found = repositories(cwd).filter((r) => !r.broken).flatMap(({ folder }) =>
-    must(folder, 'list the copies', ['for-each-ref', '--format=%(objectname) %(refname)', prefix])
+    must(folder, (s) => s.listCopies, ['for-each-ref', '--format=%(objectname) %(refname)', prefix])
       .split('\n')
       .filter(Boolean)
       .map((line): StoredCopy => {
@@ -312,7 +316,7 @@ export function deleteCopies(cwd: string, run: string, which: { time?: string; a
   );
   const only = new Set(found.map((c) => c.time)).size === 1;
   const deleted = found.filter((c) => (which.time ? c.time === which.time : which.all || only));
-  for (const { folder, ref, commit } of deleted) must(folder, `delete ${ref}`, ['update-ref', '-d', ref, commit]);
+  for (const { folder, ref, commit } of deleted) must(folder, (s) => s.deleteRef(ref), ['update-ref', '-d', ref, commit]);
   return { found, deleted };
 }
 

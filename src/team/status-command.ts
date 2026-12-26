@@ -1,6 +1,7 @@
 /**
  * `rein team status`. A module of its own: it is asked often, and loads no other command of `rein team`.
  */
+import { takeLanguage } from '../args.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { teamView } from '../mcp/view.js';
 import { printOut } from '../terminal.js';
@@ -33,7 +34,8 @@ export function showStatus(args: Extract<TeamArgs, { kind: 'status' }>): void {
 
 /** `rein team status` as the entry runs it, with what every `rein team` command does first. False: the arguments ask something else. */
 export function runStatus(argv: string[]): boolean {
-  const args = parseTeamArgs(argv, process.env);
+  // The lines are in the team's language; `--pt` and `--lang` still words what is said when there is none to show.
+  const args = parseTeamArgs(takeLanguage(argv, undefined).argv, process.env);
   if (args.kind !== 'status') return false;
   dropGitRepositoryEnv();
   finishRemovals();

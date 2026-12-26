@@ -176,7 +176,7 @@ printf %s "$(realpath .)" | sha256sum | cut -c1-8   # rode na raiz do projeto
 `rein context edit`, o rein grava `projects/<key>/project.json` com o nome do projeto, o caminho da raiz e a
 URL do `origin` (sem esquema, credenciais nem `.git`). É esse arquivo, e não o
 hash, que passa a decidir a chave daquele caminho. Se você inicia o rein num caminho novo cujo `origin` coincide com o de um projeto
-cuja pasta sumiu, ele pergunta uma vez, `Is this the project formerly at <path>?`: sim mantém a chave antiga e os
+cuja pasta sumiu, ele pergunta uma vez, `Este é o projeto que ficava em <path>?`: sim mantém a chave antiga e os
 arquivos dela, não começa uma nova. Sem terminal, e nas sessões de uma equipe, ele nunca pergunta: usa uma chave nova
 e imprime a antiga. Um segundo clone, com o primeiro ainda lá, sempre recebe a sua própria chave. Fora do git, uma
 pasta que mudou de lugar não é reconhecida.
@@ -243,8 +243,8 @@ novo. Depois da revisão:
 ## Contexto desatualizado
 
 Uma sessão em execução mantém o contexto com que começou. Cada sessão de uma equipe registra
-quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` a marca com `(context out of
-date)` e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
+quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` a marca com
+`(contexto desatualizado)` e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
 ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita `/exit` nela
 e roda `rein team resume`.
 
@@ -263,7 +263,7 @@ rein team refresh developer --force    # mesmo enquanto trabalha, o que o interr
 O rein não reinicia um membro no [opencode](opencode.md): para dar o contexto novo a ele, tire-o e adicione um novo.
 
 - Só reinicia um membro que está ocioso, ou cujo programa terminou. Qualquer outro é recusado
-  (`developer-01 is busy: try again when it is idle.`) e os demais ainda reiniciam; `--force` o reinicia.
+  (`developer-01 está ocupado: tente de novo quando ele estiver livre.`) e os demais ainda reiniciam; `--force` o reinicia.
 - Se um membro está parado mas não consegue iniciar de novo, o `rein team resume` o traz de volta, e os membros
   depois dele não são tentados, para que um tmux quebrado não pare todos.
 - A primeira mensagem do membro reiniciado diz que o rein o reiniciou com as configurações e o contexto do

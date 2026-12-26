@@ -171,7 +171,7 @@ export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env
 }
 
 /** The arguments without `--pt` and `--lang`, and the language they name, else `given`. */
-function takeLanguage(argv: string[], given: string | undefined): { argv: string[]; lang?: string } {
+export function takeLanguage(argv: string[], given: string | undefined): { argv: string[]; lang?: string } {
   const rest: string[] = [];
   let lang = given;
   for (let i = 0; i < argv.length; i++) {
@@ -187,11 +187,20 @@ function takeLanguage(argv: string[], given: string | undefined): { argv: string
 }
 
 /** `rein help`, and `rein help <command>`: the help of a command that has its own, else the general one. Other words after `help` are a prompt. */
-function parseHelp(after: string[], withLang: { lang?: string }): ParsedArgs | undefined {
-  const [command, ...more] = after;
+function parseHelp(after: string[], lang: string | undefined): ParsedArgs | undefined {
+  // The language flags count after the word as before it.
+  const { argv: [command, ...more], ...withLang } = takeLanguage(after, lang);
   if (command === undefined) return { action: 'help' };
   if (more.length || !Object.hasOwn(COMMANDS, command)) return undefined;
   return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help' };
+}
+
+/** `rein team …`: a subcommand takes the language flags after its word too; a start reads its own, with its other options. */
+function parseTeam(after: string[], lang: string | undefined): ParsedArgs {
+  const [word, ...more] = after;
+  if (word === undefined || !COMMANDS.team!.includes(word)) return { action: 'team', argv: after, ...(lang !== undefined ? { lang } : {}) };
+  const taken = takeLanguage(more, lang);
+  return { action: 'team', ...taken, argv: [word, ...taken.argv] };
 }
 
 /** A subcommand of rein, with the arguments after it; undefined when there is none. */
@@ -202,12 +211,12 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
   const withLang = lang !== undefined ? { lang } : {};
   switch (command) {
     case 'help':
-      return parseHelp(after, withLang);
+      return parseHelp(after, lang);
     case 'version':
-      // With more words it is a prompt.
-      return after.length ? undefined : { action: 'version' };
+      // With more words than a language it is a prompt.
+      return takeLanguage(after, lang).argv.length ? undefined : { action: 'version' };
     case 'team':
-      return { action: command, argv: after, ...withLang };
+      return parseTeam(after, lang);
     case 'note':
     case 'memory':
       return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: command, argv: after };

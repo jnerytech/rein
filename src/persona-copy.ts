@@ -6,7 +6,6 @@
  */
 import { join } from 'node:path';
 import { takeValue } from './args.js';
-import { UsageError } from './errors.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, creatorModeFlags, creatorSession, CREATOR } from './context-new.js';
 import { invalidLanguage, languageName, normalizeLang } from './lang.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -44,12 +43,12 @@ export function parsePersonaCopy(args: string[], builtins: ReadonlySet<string>, 
       const { value, used } = takeValue(args, i, '--lang');
       lang = value;
       i += used;
-    } else if (arg.startsWith('-')) throw new UsageError(texts.promptCopy.usage);
+    } else if (arg.startsWith('-')) throw usage((t) => t.promptCopy.usage);
     else names.push(arg);
   }
-  if (names.length === 0) throw new UsageError(texts.promptCopy.usage);
+  if (names.length === 0) throw usage((t) => t.promptCopy.usage);
   const unknown = names.find((name) => !builtins.has(name));
-  if (unknown !== undefined) throw new UsageError(texts.promptCopy.notBuiltIn(unknown));
+  if (unknown !== undefined) throw usage((t) => t.promptCopy.notBuiltIn(unknown));
   return { names: [...new Set(names)], ...(lang !== undefined ? { lang } : {}), ...(permission ? { permission } : {}) };
 }
 
@@ -81,7 +80,7 @@ export function personaCopyLaunch(
   const tag = copyLang(given);
   if (tag === undefined) {
     if (languageName(normalizeLang(given)) === undefined) throw invalidLanguage(given);
-    throw new UsageError(texts.promptCopy.english);
+    throw usage((t) => t.promptCopy.english);
   }
   const paths = request.names.map((name) => personaCopyPath(name, tag, env));
   const options: LaunchOptions = {

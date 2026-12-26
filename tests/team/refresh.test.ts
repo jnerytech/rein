@@ -321,7 +321,7 @@ describe('rein team refresh', () => {
   it('refuses with a Claude Code that cannot refresh a prompt, and stops nothing', () => {
     const { fake, id, refresh, started } = team();
     fake.unsupported.add(SNAPSHOT_FLAG);
-    expect(() => refresh(['developer-01'])).toThrow(new RefusedError("Claude Code is too old to refresh a session's prompt"));
+    expect(() => refresh(['developer-01'])).toThrow("Claude Code is too old to refresh a session's prompt");
     expect(fake.host.probe(id('developer-01'))).toBe('running');
     expect(started()).toEqual([]);
   });

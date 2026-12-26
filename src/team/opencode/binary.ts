@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { UsageError } from '../../errors.js';
+import { usage } from '../../say.js';
 
 const MIN_VERSION = [2, 6, 7] as const;
 const INSTALL = 'npm install -g @opencode/cli@2';
@@ -62,8 +62,11 @@ export function findOpencode(env: NodeJS.ProcessEnv, ports: BinaryPorts = {}): s
     if (!onWindowsDrive(realpathSync(file), mounts)) return file;
     windows ??= file;
   }
-  if (windows) throw new UsageError(`The opencode found (${windows}) is the Windows one. Install it inside WSL: ${INSTALL}`);
-  throw new UsageError(`opencode is not installed. Install it: ${INSTALL}`);
+  if (windows) {
+    const found = windows;
+    throw usage((t) => t.teamErrors.windowsOpencode(found, INSTALL));
+  }
+  throw usage((t) => t.teamErrors.opencodeMissing(INSTALL));
 }
 
 /** Whether rein takes this version: 2.6.7 or later, and only version 2. */
@@ -81,6 +84,5 @@ export function checkVersion(bin: string, env: NodeJS.ProcessEnv): void {
   const said = run.status === 0 ? run.stdout.trim() : '';
   if (isSupportedVersion(said)) return;
   const version = /(?<!\d)\d+\.\d+\.\d+[\w.-]*/.exec(said)?.[0];
-  const what = version ? `is version ${version}` : 'does not say its version';
-  throw new UsageError(`The opencode at ${bin} ${what}. rein needs version ${MIN_VERSION.join('.')} or a later version 2: ${INSTALL}`);
+  throw usage((t) => t.teamErrors.opencodeVersion(bin, version, MIN_VERSION.join('.'), INSTALL));
 }

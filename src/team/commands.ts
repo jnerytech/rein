@@ -33,7 +33,6 @@ import {
   activeMembers,
   fsRunStore,
   listRuns,
-  olderRunMessage,
   refuseOlder,
   resolveResumableRun,
   resolveRun,
@@ -43,6 +42,7 @@ import {
   type RunMember,
   type TeamRun,
 } from './registry.js';
+import { saidIn, usage } from '../say.js';
 
 const RESUMING: RunNaming = { command: 'rein team resume' };
 const SHOWING: RunNaming = { command: 'rein team status' };
@@ -187,14 +187,15 @@ function printRunLines(run: TeamRun, ports: TeamPorts): void {
     ports.out.info(`  ${quota}`);
     for (const { who, seconds } of silentWatchers(run.run, ports.env, ports.now().getTime())) ports.out.info(textsFor(run.options.lang).quota.watcherSilent(who, seconds));
   }
-  const failed = withMail(ports, () => failedNotices(run.run, ports.env));
+  const failed = withMail(run, ports, () => failedNotices(run.run, ports.env));
   if (failed) ports.out.info(`  ${opencodeTexts(run.options.lang).failedNotices(failed.count, plain(failed.folder))}`);
 }
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
   // Nothing else of an older record is read (ADR 0008).
   if (isOlder(run)) {
-    ports.out.info(olderRunMessage(run.run, run.schemaVersion ?? 0));
+    // Its record says nothing of a language (ADR 0008): the command's own.
+    ports.out.info(menuLanguage(undefined, ports.env).texts.teamErrors.olderRun(run.run, run.schemaVersion ?? 0));
     return;
   }
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
@@ -285,7 +286,8 @@ export async function endLeftoverServers(
       if (left.kept && (!left.running || waitMs > 0)) ports.out.warn(`rein: ${member.name}: ${left.kept}`);
     } catch (err) {
       // A stop and a removal must work.
-      ports.out.warn(`rein: ${member.name}: what it may have left running was not looked for: ${(err as Error).message}`);
+      const texts = textsFor(run.options.lang);
+      ports.out.warn(`rein: ${texts.removeMember.notLookedFor(member.name, saidIn(err, texts))}`);
     }
   }
 }
@@ -360,13 +362,13 @@ export function findMember(run: TeamRun, memberName: string): RunMember {
   const member = single(byPersona);
   if (member) return member;
   if (byPersona.length > 1) {
-    throw new UsageError(`"${memberName}" matches ${byPersona.map((m) => m.name).join(', ')}; pick one.`);
+    throw usage((t) => t.teamErrors.ambiguousMember(memberName, byPersona.map((m) => m.name).join(', ')));
   }
   if (/^lead(-\d+)?$/.test(memberName)) {
-    throw new UsageError(`The lead is not a member; stop the whole team with rein team stop ${run.run}.`);
+    throw usage((t) => t.teamErrors.leadNotMember(run.run));
   }
   const names = activeMembers(run).map((m) => m.name);
-  throw new UsageError(`Team ${run.run} has no member "${memberName}". Members: ${names.join(', ') || '(none)'}.`);
+  throw usage((t) => t.teamErrors.noMemberAmong(run.run, memberName, names.join(', ')));
 }
 
 /** Whether a name given to a command means the lead: its session name, or `lead` when no member has that name. */
@@ -394,11 +396,11 @@ export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts 
   refuseOlder(run);
   if (namesLead(run, memberName)) return attachLead(run, ports);
   const member = findMember(run, memberName);
-  if (member.removedAt) throw new UsageError(`${member.name} was removed from team ${run.run}.`);
+  if (member.removedAt) throw usage((t) => t.teamErrors.memberRemoved(member.name, run.run));
   const host = memberHost(member, ports);
   const { kind, id } = member.host;
   if (host.probe(id) === 'absent') {
-    throw new UsageError(`${memberName} is not running (${kind} session ${id} is gone).`);
+    throw usage((t) => t.teamErrors.notRunning(memberName, kind, id));
   }
   return host.attach(id);
 }
@@ -427,14 +429,14 @@ export function removeMember(
   const { result: member } = runs.update(run.run, (latest) => {
     const found = findMember(latest, memberName);
     if (found.removedAt) {
-      if (!isLeftRunning(found, ports)) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
+      if (!isLeftRunning(found, ports)) throw usage((t) => t.teamErrors.alreadyRemoved(found.name, run.run));
       // This one finishes that removal: what the record says of it stays.
       return found;
     }
     found.removedAt = removedAt;
     found.mailCountOwed = true;
     // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
-    const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
+    const kept = withMail(run, ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
     // Whatever the record held, a list that was not made here lets nothing through.
     if (kept.length > 0) found.lastMail = kept;
     else delete found.lastMail;
@@ -445,12 +447,13 @@ export function removeMember(
     kill ??
     ((id: string) => {
       const host = availableHost(member, ports);
-      if (!host) ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(member.host.kind)}`);
+      const t = textsFor(run.options.lang);
+      if (!host) ports.out.warn(`rein: ${t.removeMember.notStopped(member.name, t.teamErrors.noHost(member.host.kind))}`);
       else if (closeMemberSession(run.run, member.name, id, host) === 'other') ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(member.name, id)}`);
     });
   // The record is read again right before the kill: a member brought back since is no longer the one removed here.
   if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== member.removedAt) {
-    ports.out.warn(`rein: ${member.name} was brought back meanwhile, so its session was not stopped.`);
+    ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.broughtBack(member.name)}`);
     return member;
   }
   // What it left is counted once it is stopped, so that what it was sending is counted too. One that removes itself dies
@@ -478,7 +481,7 @@ function countRemovedMail(runs: RunStore, runId: string, memberName: string, por
   runs.update(runId, (latest) => {
     const member = latest.members.find((m) => m.name === memberName);
     if (!member?.removedAt) return;
-    withMail(ports, () => {
+    withMail(latest, ports, () => {
       dropMail(runId, member.name, member.lastMail ?? [], ports.env);
       delete member.mailCountOwed;
     });
@@ -499,11 +502,12 @@ export function finishRemovals(ports: TeamPorts = realPorts()): void {
 }
 
 /** A mail folder that cannot be used does not stop a removal: it is said, and the step is left out. */
-function withMail<T>(ports: TeamPorts, work: () => T): T | undefined {
+function withMail<T>(run: TeamRun, ports: TeamPorts, work: () => T): T | undefined {
   try {
     return work();
   } catch (err) {
-    ports.out.warn(`rein: the team's messages were left as they are: ${(err as Error).message}`);
+    const texts = textsFor(run.options.lang);
+    ports.out.warn(`rein: ${texts.removeMember.messagesLeft(saidIn(err, texts))}`);
     return undefined;
   }
 }
@@ -521,7 +525,8 @@ export function removeCommand(run: TeamRun, memberName: string, discard: boolean
   let member = discard && !leftRunning && found.removedAt && found.worktree ? found : undefined;
   if (!member) {
     member = removeMember(run, memberName, undefined, {}, undefined, ports);
-    ports.out.info(leftRunning ? `${member.name} had been removed from team ${run.run}, and its session was still running: stopped.` : `Removed ${member.name} from team ${run.run}.`);
+    const t = textsFor(run.options.lang).removeMember;
+    ports.out.info(leftRunning ? t.wasRunning(member.name, run.run) : t.removed(member.name, run.run));
   }
   // With the member as it was removed: one that `add` brought back since keeps its worktree.
   const asRead = { ...ports.runs.read(run.run), members: [member] };
@@ -529,56 +534,65 @@ export function removeCommand(run: TeamRun, memberName: string, discard: boolean
 }
 
 /** The team's default profile at the end of its line in `rein team list`; nothing for a team with none. */
-function profileOf(run: TeamRun): string {
+function profileOf(run: TeamRun, texts: MenuTexts): string {
   const label = profileLabel(run, run.options.gateway);
-  return label ? textsFor(run.options.lang).teamProfile.listed(label) : '';
+  return label ? texts.teamProfile.listed(label) : '';
 }
 
 /** `rein team list`; teams that cannot start, checked against `personas`, say why. */
-export function printList(personas?: ReadonlySet<string>, cwd: string = process.cwd(), ports: TeamPorts = realPorts()): void {
-  const saved = listTeams(cwd, undefined, personas);
-  ports.out.info('Saved teams:');
-  if (saved.length === 0) ports.out.info('  (none) — create one with rein team, or --save <name>');
+export function printList(personas?: ReadonlySet<string>, cwd: string = process.cwd(), ports: TeamPorts = realPorts(), texts: MenuTexts = MENU_TEXTS.en): void {
+  const t = texts.teamList;
+  const saved = listTeams(cwd, undefined, personas, texts.problems);
+  ports.out.info(t.saved);
+  if (saved.length === 0) ports.out.info(t.noSaved);
   for (const team of saved) {
+    const head = `  ${team.name} (${t.source[team.source]})`;
     if (team.error) {
-      ports.out.info(`  ${team.name} (${team.source})  invalid: ${team.error}`);
+      ports.out.info(`${head}  ${t.invalid(team.error)}`);
       continue;
     }
-    const members = team.def.members.map((m) => m.name).join(', ') || '(none)';
-    ports.out.info(`  ${team.name} (${team.source})  ${team.def.dynamic ? 'dynamic  ' : ''}members: ${members}`);
+    const members = team.def.members.map((m) => m.name).join(', ') || t.none;
+    ports.out.info(`${head}  ${team.def.dynamic ? t.dynamic : ''}${t.members(members)}`);
   }
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
   const running = listRuns().filter((r) => isRunActive(r, ports, states));
-  ports.out.info('\nRunning teams:');
-  if (running.length === 0) ports.out.info('  (none)');
+  ports.out.info(t.running);
+  if (running.length === 0) ports.out.info(t.noRunning);
   for (const run of running) {
-    const lead = isLeadUp(run, ports, states) ? '' : '  (lead not running)';
-    ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${profileOf(run)}${lead}`);
+    const lead = isLeadUp(run, ports, states) ? '' : t.leadDown;
+    const members = activeMembers(run).map((m) => m.name).join(', ') || t.none;
+    ports.out.info(`  ${run.run}  ${t.team(run.team)}  ${run.cwd}  ${t.members(members)}${profileOf(run, texts)}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
   const here = runsHere(cwd);
   const down = here.filter((r) => !r.stoppedAt && !isRunActive(r, ports, states));
   const resumable = down.filter((r) => !isOlder(r));
   if (resumable.length) {
-    ports.out.info('\nResumable here:');
-    for (const run of resumable) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
+    ports.out.info(t.resumable);
+    for (const run of resumable) ports.out.info(comeBackLine(run, texts));
   }
-  printStopped(here.filter((r) => r.stoppedAt && !isOlder(r) && !isRunActive(r, ports, states)), ports);
-  printOlder(cwd, ports);
+  printStopped(here.filter((r) => r.stoppedAt && !isOlder(r) && !isRunActive(r, ports, states)), ports, texts);
+  printOlder(cwd, ports, texts);
 }
 
+/** When a run started, as `rein team list` says it. */
+const startedAgo = (run: TeamRun, texts: MenuTexts): string => texts.teamList.started(timeAgo(new Date(run.startedAt), new Date(), texts.ago));
+
+/** A team that is down, and the command that brings it back. */
+const comeBackLine = (run: TeamRun, texts: MenuTexts): string => `  ${run.run}  ${texts.teamList.team(run.team)}  ${startedAgo(run, texts)}  rein team resume ${run.run}`;
+
 /** The teams stopped on purpose: only its name brings one back, so the names are here. */
-function printStopped(stopped: TeamRun[], ports: TeamPorts): void {
+function printStopped(stopped: TeamRun[], ports: TeamPorts, texts: MenuTexts): void {
   if (stopped.length === 0) return;
-  ports.out.info('\nStopped here:');
-  for (const run of stopped.slice(0, MAX_STOPPED)) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
-  if (stopped.length > MAX_STOPPED) ports.out.info(`  +${stopped.length - MAX_STOPPED} older`);
+  ports.out.info(texts.teamList.stopped);
+  for (const run of stopped.slice(0, MAX_STOPPED)) ports.out.info(comeBackLine(run, texts));
+  if (stopped.length > MAX_STOPPED) ports.out.info(texts.teamList.moreStopped(stopped.length - MAX_STOPPED));
 }
 
 /** The runs of an older rein: stopped or not, all that is left to do with them is to prune them (ADR 0008). */
-function printOlder(cwd: string, ports: TeamPorts): void {
+function printOlder(cwd: string, ports: TeamPorts, texts: MenuTexts): void {
   const older = runsHere(cwd).filter(isOlder);
   if (older.length === 0) return;
-  ports.out.info('\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):');
-  for (const run of older) ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}`);
+  ports.out.info(texts.teamList.older);
+  for (const run of older) ports.out.info(`  ${run.run}  ${startedAgo(run, texts)}`);
 }

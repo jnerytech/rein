@@ -1,9 +1,9 @@
 /** What must hold before a member's session starts, for every command that starts one (ADR 0005, section 9.4). */
-import { UsageError } from '../errors.js';
 import { repositoryRoot } from '../locations.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { refuseProgram, type RunMember, type TeamRun } from './registry.js';
 import { requirePlaces } from './workspace.js';
+import { usage } from '../say.js';
 
 /**
  * Background members can not answer Claude Code's trust prompt, so their folder must not raise it:
@@ -13,11 +13,7 @@ import { requirePlaces } from './workspace.js';
 export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): void {
   if (ports.claude.isTrusted(cwd)) return;
   const root = repositoryRoot(cwd);
-  const untrusted = root ? `the repository ${root}` : cwd;
-  throw new UsageError(
-    `Claude Code has not trusted ${untrusted} yet, and background members cannot answer its trust prompt. ` +
-      `Run "claude" in ${root ?? cwd} once, accept the prompt, exit, and run the command again.`,
-  );
+  throw usage((t) => t.teamErrors.notTrusted(root, cwd));
 }
 
 /** A check a command makes by itself or has no use for. */

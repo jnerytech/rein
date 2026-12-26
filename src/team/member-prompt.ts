@@ -6,7 +6,6 @@
 import { closeSync, existsSync, fstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { unknownPersona } from '../args.js';
-import { UsageError } from '../errors.js';
 import { readBlock, replyLanguage } from '../blocks.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, type ContextFile } from '../context.js';
 import { openPlain } from '../fs-util.js';
@@ -26,6 +25,7 @@ import { memberKickoff, memberPreamble } from './member.js';
 import type { MemberPrompt } from './program.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
+import { usage } from '../say.js';
 
 /** Built-in personas that drive Claude Code sessions and ask the person with its tools. */
 const CLAUDE_CODE_ONLY = new Set(['lead', 'persona-creator']);
@@ -69,9 +69,7 @@ function projectInstructions(checkout: string, warn: (line: string) => void): st
 /** Throws unless a member on another program can have the persona. A built-in's name is taken by no other persona. */
 export function requireProgramPersona(persona: string): void {
   if (!CLAUDE_CODE_ONLY.has(persona)) return;
-  throw new UsageError(
-    `The persona "${persona}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
-  );
+  throw usage((t) => t.teamErrors.claudeOnlyPersona(persona));
 }
 
 /**
@@ -86,7 +84,7 @@ function fitSystemPrompt(
 ): string {
   const compose = (first: string, taken: ContextFile[]): string => [own, first, contextBlock(taken), team, reply].filter(Boolean).join('\n\n');
   const fits = (text: string): boolean => Buffer.byteLength(JSON.stringify(text)) <= MAX_SYSTEM_BYTES;
-  if (!fits(compose('', []))) throw new UsageError(`The persona "${persona}" and the team's text are longer than a member on ${program} takes.`);
+  if (!fits(compose('', []))) throw usage((t) => t.teamErrors.promptTooLong(persona, String(program)));
   let kept = files.length;
   while (kept > 0 && !fits(compose(instructions, files.slice(0, kept)))) kept--;
   const first = fits(compose(instructions, files.slice(0, kept))) ? instructions : '';

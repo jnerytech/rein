@@ -13,7 +13,7 @@ import { nextSessionName } from '../session-name.js';
 import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
 import { normalizeModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { LEAD_PERSONA } from '../personas.js';
-import { usage } from '../say.js';
+import { errorOf, usage } from '../say.js';
 
 /** One member of a team; `name` is how teammates and the lead refer to it. */
 export interface MemberDef {
@@ -259,6 +259,16 @@ export function validateTeam(
   personaNames: ReadonlySet<string>,
   texts: MenuTexts['problems'] = MENU_TEXTS.en.problems,
 ): string[] {
+  try {
+    return checkTeam(def, personaNames, texts);
+  } catch (err) {
+    // Already said in the language asked for; marked so, the hint under it is said in the user's.
+    if (err instanceof UsageError) throw errorOf(UsageError, () => err.message);
+    throw err;
+  }
+}
+
+function checkTeam(def: TeamDef, personaNames: ReadonlySet<string>, texts: MenuTexts['problems']): string[] {
   const known = [...personaNames].join(', ') || '(none)';
   const checkPersona: CheckPersona = (persona, who) => {
     if (!personaNames.has(persona)) {
