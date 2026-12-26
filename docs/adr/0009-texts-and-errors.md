@@ -168,3 +168,21 @@ menu write text, in the user's language. L1, the translation of the 61 texts, fo
 - Should the English `message` of a `ReinError` be kept? Proposed answer: yes. Logs, tests and a
   crash report read better with a sentence than with a key. It is built from the `en` catalog, so
   it never drifts.
+
+## Note (2026-12-26)
+
+What is built, and where it differs from the text above:
+
+- **Decision 5, the texts, is built with other names.** `src/menu-texts.ts` stays and joins the subjects, so what imports it
+  did not change. `src/texts/` has `common`, `personas`, `menu`, `storage`, `context`, `memory`, `team`, `launch`, `account`
+  and `profiles`, each with both languages (`teamEn`, and `teamPt` with its type). There is no `index.ts`, `help.ts` or
+  `errors.ts`. The help is still in `src/help.ts` and `src/team/help.ts`. A file in `src/texts/` never imports
+  `menu-texts.ts`.
+- **Decisions 3 and 4, the errors, are built in part.** `src/errors.ts` has `UsageError`, `RefusedError` and
+  `LocalizedError`, not `ReinError` with a kind. The exit codes are the ones of the table, and a `RefusedError` does not
+  point at the help. A localized error is always a usage error, so it does.
+- **Decision 2, the language, is built in part.** `src/lang.ts` matches a language to the ones there are; `menuLanguage`
+  (`src/menu-language.ts`) and `languageFlag` still choose it, in more than one place.
+
+**Left:** most `UsageError` and `RefusedError` still carry an English sentence only, about 180 of them written in place; the
+test of decision 6; one place that chooses the language. It holds no release.
