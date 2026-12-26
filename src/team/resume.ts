@@ -217,16 +217,16 @@ interface Asked {
 /** The first stage: the folder's account and the profiles, and what a session needs of them. With `printCmd`, nothing is asked. */
 function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   // Before anything else: the folder, its account, and the question about what the terminal exports (ADR 0012, section 10).
-  const start = { kind: 'resume' as const, cwd: given.cwd, lang: given.options.lang, run: given, leadRuns: () => isLeadInTmux(given, ports) };
+  const about = { cwd: given.cwd, lang: given.options.lang, run: given, leadRuns: () => isLeadInTmux(given, ports) };
   let run = given;
   let source: AccountSource;
   let network: Record<string, string> | undefined;
   if (printCmd) {
-    const account = describeTeamAccount(ports, start);
+    const account = describeTeamAccount(ports, { kind: 'resume', ...about });
     if (account) ports.out.info(`# ${account}`);
     source = printedSource(run, ports.env);
   } else {
-    const account = checkTeamAccount(ports, start);
+    const account = checkTeamAccount(ports, { kind: 'resume', ...about });
     run = account.run!;
     network = account.network;
     source = account.account.source;
