@@ -30,7 +30,7 @@ revisando o trabalho do primeiro, ou para tirar trabalho da sua cota do Claude.
 ## Adicionar um membro
 
 ```sh
-rein opencode login nvidia    # uma vez por projeto: você digita a chave no opencode
+rein opencode login nvidia    # uma vez por projeto e provedor: você digita a chave no opencode
 rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra-550b-a55b
 ```
 
@@ -65,7 +65,8 @@ publicar com os seus logins. Isso precisa do `ip` (do iproute2) e do `perl`, num
 - Ele ainda pode ler uma senha que esteja dentro do projeto, um `.env` incluído, e enviá-la para qualquer
   lugar da internet.
 - Ele alcança a internet, mas não este computador nem a sua rede local: veja [a rede dele](#a-rede-dele).
-- Ele pode ler um login seu: o que você digitou no opencode para este projeto, porque o opencode precisa dele.
+- Ele pode ler um login seu: o que você digitou no opencode para o provedor dele neste projeto,
+  porque o opencode precisa dele.
 - O rein trata só os arquivos de publicação conhecidos de npm, Yarn, Python e Rust.
 - Ele não tem Docker, `sudo`, nem repositório ou pacote privado.
 - Ele não consegue alterar o arquivo `.git` do seu worktree.
