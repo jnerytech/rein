@@ -15,6 +15,7 @@ import { lookupProject } from '../../src/project.js';
 import { leadSettings } from '../../src/team/lead-settings.js';
 import { memberArgs } from '../../src/team/session-args.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { systemPrompt } from '../fakes/prompt.js';
 import { claimNewRun } from '../fakes/claim-run.js';
@@ -351,9 +352,9 @@ describe('scenarios', () => {
     const ports = fakePorts(LATER);
     const run = claimNewRun(teamFromPersonas(['tester', 'reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
     const [live, exited, never] = run.members;
-    ports.host.start(live!.host.id, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.start(live!.host.id, { cwd: CWD, argv: fakeMemberArgv(run.run, live!.name), env: {} });
     ports.claude.live.set(live!.session, 'idle');
-    ports.host.start(exited!.host.id, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.start(exited!.host.id, { cwd: CWD, argv: fakeMemberArgv(run.run, exited!.name), env: {} });
     ports.host.exit(exited!.host.id);
     ports.claude.save(CWD, exited!.session, 'conv-reviewer', LATER);
     ports.host.starts.length = 0;
@@ -362,7 +363,7 @@ describe('scenarios', () => {
 
     expect(ports.host.starts.map((s) => s.id)).toEqual([exited!.host.id, never!.host.id]);
     expect(ports.host.probe(exited!.host.id)).toBe('running');
-    expect(ports.host.sessions.get(live!.host.id)!.spec.argv).toEqual(['old']);
+    expect(ports.host.sessions.get(live!.host.id)!.spec.argv).toEqual(fakeMemberArgv(run.run, live!.name));
     expect(ports.info[0]).toBe('\n◇  Team imgx-team-01: kept tester-01 · resumed reviewer-01 · started fresh developer-01\n');
     expect(ports.runs.read(run.run)).toMatchObject({ stoppedAt: null, resumedAt: LATER.toISOString() });
     expect(ports.chdirs).toEqual([CWD]);

@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { HostProbe } from '../shared/host-probe.js';
-import type { HostCommand, HostSpec, SessionHost } from './host.js';
+import type { HostCommand, HostSpec, SessionClose, SessionHost } from './host.js';
 import {
   attachCommand,
   attachSession,
@@ -9,11 +9,13 @@ import {
   isOwnPane,
   isPaneDead,
   killSession,
+  killSessionId,
   killSessionIfDead,
   killSessionArgs,
   newDetachedSession,
   newSessionArgs,
   paneStartCommands,
+  sessionPanes,
   releaseClients,
   remainOnExitArgs,
   requireEnterable,
@@ -57,6 +59,20 @@ export class TmuxHost implements SessionHost {
   /** One tmux command: kill-session only while `#{pane_dead}` (see `killIfDeadArgs`). */
   stopIfExited(id: string): boolean {
     return killSessionIfDead(id);
+  }
+
+  /**
+   * Reads the id's panes (id and start command together, `sessionPanes`), and ends the session by its own
+   * id (`$n`) only when a pane runs a command `mine` accepts. A session of the name that no pane matches is
+   * left (`'other'`): in a folder opened without permission prompts, a session of a member's name is not
+   * proof it is the member. Ending by `$n` means a session started again under the name is never ended.
+   */
+  stopMine(id: string, mine: (command: string) => boolean): SessionClose {
+    const panes = sessionPanes(id);
+    if (panes.length === 0) return 'absent';
+    const own = panes.find((pane) => mine(pane.command));
+    if (!own) return 'other';
+    return killSessionId(own.session) ? 'closed' : 'absent';
   }
 
   /** Types the text after the checks of `sendText` (an empty input box, an editor mode that is not vim). */

@@ -17,6 +17,7 @@ import { bothTicks, leadSpec, type LeadStart } from './lead-session.js';
 import { removeLeadEnd } from './lead-end.js';
 import { closingNotice, openLead } from './lead-open.js';
 import { isLeadThere, leadSessionId, stopExitedLead } from './lead-place.js';
+import { closeMemberSession } from './member-session.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
@@ -69,7 +70,7 @@ export type Step =
    */
   | { kind: 'create-worktree'; run: TeamRun; member: RunMember; mode: EnsureMode }
   /** Ends a member's session; with `onlyIfExited`, only when its command is not running (else the member's start is skipped too). */
-  | { kind: 'stop-session'; member: RunMember; hostId: string; onlyIfExited?: boolean; note?: string }
+  | { kind: 'stop-session'; member: RunMember; hostId: string; run: string; lang: string; onlyIfExited?: boolean; note?: string }
   /**
    * Changes the run record under its lock. Later session steps of a member the record has removed are skipped.
    * `takes`: the run whose board this update marks as used again (`takeBoard`).
@@ -307,7 +308,9 @@ function stopSession(step: StepOf<'stop-session'>, { result, skip }: Progress, p
     result.running.push(step.member.name);
     return;
   }
-  host.stop(step.hostId);
+  if (closeMemberSession(step.run, step.member.name, step.hostId, host) === 'other') {
+    ports.out.warn(`rein: ${textsFor(step.lang).leadTmux.memberLeftAlone(step.member.name, step.hostId)}`);
+  }
 }
 
 function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, progress: Progress, ports: TeamPorts): void {

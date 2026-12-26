@@ -14,6 +14,7 @@ import { boardPath, deleteRun, fsRunStore, listRuns, readRun, runDir, RUN_SCHEMA
 import { renderBoard } from '../../src/templates.js';
 import { sh, write } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { claimNewRun } from '../fakes/claim-run.js';
@@ -58,7 +59,7 @@ function machine(): FakePorts {
   const running = add(CWD, 'live', (r) => {
     r.startedAt = hoursAgo(1);
   });
-  ports.host.start(running.members[0]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
+  ports.host.start(running.members[0]!.host.id, { argv: fakeMemberArgv(running.run, running.members[0]!.name), cwd: CWD, env: {} } as never);
   add('/repos/other', 'elsewhere', (r) => {
     r.startedAt = hoursAgo(200);
     r.stoppedAt = hoursAgo(190);
@@ -114,7 +115,7 @@ describe('rein team prune', () => {
     const readState = vi.spyOn(ports.claude, 'liveState');
     const probe = vi.spyOn(ports.host, 'probe');
     const old = ports.runs.read('imgx-old-01');
-    ports.host.start(old.members[1]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    ports.host.start(old.members[1]!.host.id, { argv: fakeMemberArgv(old.run, old.members[1]!.name), cwd: CWD, env: {} } as never);
     ports.host.sessions.get(old.members[1]!.host.id)!.state = 'exited';
     probe.mockClear();
 
@@ -216,7 +217,7 @@ describe('rein team prune', () => {
 
   it('a stopped run with a member still up counts as running', () => {
     const ports = machine();
-    ports.host.start(ports.runs.read('imgx-old-01').members[1]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    ports.host.start(ports.runs.read('imgx-old-01').members[1]!.host.id, { argv: fakeMemberArgv('imgx-old-01', ports.runs.read('imgx-old-01').members[1]!.name), cwd: CWD, env: {} } as never);
     expect(pruneCandidates(CWD, ports)[0]!.state).toBe('running');
   });
 
@@ -298,16 +299,15 @@ describe('rein team prune', () => {
 });
 
 describe('rein team prune: sessions whose program exited', () => {
-  const SPEC = { argv: ['claude'], cwd: CWD, env: {} } as never;
   /** imgx-crashed-01 with both members' programs exited, their tmux panes kept by remain-on-exit. */
   function crashedWithDeadPanes(): { ports: FakePorts; ids: string[] } {
     const ports = machine();
-    const ids = ports.runs.read('imgx-crashed-01').members.map((m) => m.host.id);
-    for (const id of ids) {
-      ports.host.start(id, SPEC);
-      ports.host.exit(id);
+    const members = ports.runs.read('imgx-crashed-01').members;
+    for (const m of members) {
+      ports.host.start(m.host.id, { argv: fakeMemberArgv('imgx-crashed-01', m.name), cwd: CWD, env: {} } as never);
+      ports.host.exit(m.host.id);
     }
-    return { ports, ids };
+    return { ports, ids: members.map((m) => m.host.id) };
   }
 
   it('do not make a run running; the picker and the confirmation say they close with it', async () => {
@@ -580,7 +580,7 @@ describe('rein team prune: the run folder in the repository', () => {
   it('keeps the folder with a run that is kept', async () => {
     const { run, workDir, ports } = withBoard((r, id) => join(r, '.rein', 'runs', id), false);
     mkdirSync(workDir, { recursive: true });
-    ports.host.start(ports.runs.read(run)!.members[0]!.host.id, { argv: ['claude'], cwd: CWD, env: {} } as never);
+    ports.host.start(ports.runs.read(run)!.members[0]!.host.id, { argv: fakeMemberArgv(run, ports.runs.read(run)!.members[0]!.name), cwd: CWD, env: {} } as never);
     expect(await prune({ runs: [run], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports }).catch(() => [])).toEqual([]);
     expect(existsSync(workDir)).toBe(true);
   });

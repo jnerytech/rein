@@ -165,7 +165,7 @@ export function planResumeSteps(
     if (action === 'keep') continue;
     const hostId = member.host.id;
     const id = resumeIds.get(member.name);
-    if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, onlyIfExited: true });
+    if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: run.options.lang, onlyIfExited: true });
     // A worktree that is gone (deleted by hand, or removed with the member) is made again from the member's branch.
     if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: 'again' });
     const how = id ? `resuming session ${id}` : 'as a new session';

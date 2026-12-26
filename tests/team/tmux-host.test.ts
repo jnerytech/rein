@@ -19,7 +19,7 @@ const { FolderError, UsageError } = await import('../../src/args.js');
 const { hostFor } = await import('../../src/team/host.js');
 const { existsError } = await import('../../src/team/plan.js');
 const { TmuxHost } = await import('../../src/team/tmux-host.js');
-const { hasTmux, keeperCommand } = await import('../../src/team/tmux.js');
+const { hasTmux, keeperCommand, sessionPanes, SESSION_PANES_FORMAT } = await import('../../src/team/tmux.js');
 const { reinStateDir } = await import('../../src/locations.js');
 const { enterMemberFolder } = await import('../../src/team/launch.js');
 const { memberCommand } = await import('../../src/team/session-args.js');
@@ -41,6 +41,22 @@ describe('TmuxHost', () => {
     // Back to the real calls (the implementation given to vi.fn).
     exec.mockReset();
     spawn.mockReset();
+  });
+
+  it('sessionPanes reads a list-panes format with no control character, so it parses without a UTF-8 locale', () => {
+    // A tab in the format would be printed as `_` to a client whose locale is not UTF-8, losing the divider;
+    // the test mocks tmux and cannot see that rendering, so it checks the format carries no control byte.
+    let format: string | undefined;
+    exec.mockImplementation(((_file: string, args: readonly string[]) => {
+      const at = args.indexOf('-F');
+      if (args.includes('list-panes') && at >= 0) format = args[at + 1];
+      return '$0 /usr/bin/node /opt/rein/cli.js team member run-x mem\n';
+    }) as never);
+    const panes = sessionPanes('rein-run-x-mem');
+    expect(format).toBe(SESSION_PANES_FORMAT);
+    expect(SESSION_PANES_FORMAT).not.toMatch(/[\u0000-\u001f]/);
+    // The divider is the first space; the command keeps its own spaces.
+    expect(panes).toEqual([{ session: '$0', command: '/usr/bin/node /opt/rein/cli.js team member run-x mem' }]);
   });
 
   it('describeStart is exactly the commands start runs', () => {

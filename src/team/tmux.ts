@@ -310,6 +310,40 @@ export function killSession(name: string): boolean {
   return tmuxSays(killSessionArgs(name));
 }
 
+/**
+ * The `list-panes` format `sessionPanes` reads. A space divides the fields, never a control character: to a
+ * client whose locale is not UTF-8, tmux prints a tab (any control byte) as `_`, which would lose the divider
+ * and empty the command. A session id is `$` and digits, so it has no space; the command is the rest of the line.
+ */
+export const SESSION_PANES_FORMAT = '#{session_id} #{pane_start_command}';
+
+/**
+ * The session id (`$n`) and start command of each pane of the session named `name`, read in one call;
+ * empty when there is no such session. `pane_start_command` is read with `list-panes` on purpose: tmux
+ * leaves it empty in the `display-message`/`if-shell -F` context, so the identity cannot be checked there.
+ */
+export function sessionPanes(name: string): { session: string; command: string }[] {
+  try {
+    return execTmux(['list-panes', '-s', '-t', paneTarget(name), '-F', SESSION_PANES_FORMAT])
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const space = line.indexOf(' ');
+        return space < 0 ? { session: line, command: '' } : { session: line.slice(0, space), command: line.slice(space + 1) };
+      });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Ends the session with this id (`$n`), not a name, so a different session that took the name is never
+ * ended: a session id is never reused in a server, so a kill of a gone one fails without touching another.
+ */
+export function killSessionId(session: string): boolean {
+  return tmuxSays(['kill-session', '-t', session]);
+}
+
 /** This process's terminal, as a device; undefined when its input is not one. */
 export function terminalDevice(): number | undefined {
   return isatty(0) ? fstatSync(0).rdev : undefined;

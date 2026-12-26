@@ -8,7 +8,10 @@ import { claimRun, listRuns, readRun, resolveRun, stateDir, updateRun, writeRun 
 import { tmpDir } from '../fakes/tmp.js';
 
 // `rein team stop` kills tmux sessions; never touch real ones.
-const tmux = vi.hoisted(() => ({ killSession: vi.fn((_name: string) => true) }));
+const tmux = vi.hoisted(() => ({
+  killSessionId: vi.fn((_session: string) => true),
+  sessionPanes: vi.fn((_id: string) => [] as { session: string; command: string }[]),
+}));
 vi.mock('../../src/team/tmux.js', async (original) => ({ ...(await original<object>()), ...tmux }));
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures', 'runs');
@@ -226,11 +229,15 @@ describe('registry and record versions', () => {
     const { dir, path } = ownState(record);
     const before = snapshot(path);
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    tmux.killSession.mockClear();
+    tmux.killSessionId.mockClear();
     try {
       const run = readRun((record as unknown as TeamRun).run);
+      tmux.sessionPanes.mockImplementation((id) => {
+        const m = run.members.find((mm) => mm.host.id === id);
+        return m ? [{ session: id, command: `node /opt/rein/cli.js team member ${run.run} ${m.name}` }] : [];
+      });
       expect(stopRun(run)).toBe(run.members.length);
-      expect(tmux.killSession.mock.calls.map(([name]) => name)).toEqual(run.members.map((m) => m.host.id));
+      expect(tmux.killSessionId.mock.calls.map(([session]) => session)).toEqual(run.members.map((m) => m.host.id));
       expect(errors).toHaveBeenCalledWith(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
       expect(snapshot(path)).toEqual(before);
       expect(readdirSync(dir)).toEqual([`${run.run}.json`]);
@@ -244,11 +251,11 @@ describe('registry and record versions', () => {
     const record = raw('v0-0.14-removed-revived.json');
     const { dir, path } = ownState(record);
     const before = snapshot(path);
-    tmux.killSession.mockClear();
+    tmux.killSessionId.mockClear();
     try {
       const run = readRun(record.run as string);
       expect(() => stopRun(run)).toThrow(refusal(run.run, 0));
-      expect(tmux.killSession).not.toHaveBeenCalled();
+      expect(tmux.killSessionId).not.toHaveBeenCalled();
       expect(snapshot(path)).toEqual(before);
       expect(readdirSync(dir)).toEqual([`${run.run}.json`]);
     } finally {
