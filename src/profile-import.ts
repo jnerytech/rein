@@ -56,6 +56,26 @@ function toolSearchOf(value: unknown): 'on' | 'off' | undefined {
   return undefined;
 }
 
+const text1 = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+
+/** The `modelOverrides` of a settings file: each names a model for the family of its id; the rest goes to `ignored`. */
+function readOverrides(overrides: Record<string, unknown>, values: ProfileValues, ignored: string[]): void {
+  const earlier: [string, Suffix, string][] = [];
+  for (const [id, name] of Object.entries(overrides)) {
+    const current = MODEL_ID_FAMILY.get(id);
+    const family = current ?? PREVIOUS_ID_FAMILY.get(id);
+    const given = text1(name);
+    if (!family || !given) ignored.push(`modelOverrides.${id}`);
+    else if (current) values.set(`MODEL_${family.toUpperCase()}` as Suffix, given);
+    else earlier.push([id, `MODEL_${family.toUpperCase()}` as Suffix, given]);
+  }
+  // An earlier id only fills a family nothing else named: the current id and the alias variable are the newer word.
+  for (const [id, suffix, given] of earlier) {
+    if (!values.has(suffix)) values.set(suffix, given);
+    else if (values.get(suffix) !== given) ignored.push(`modelOverrides.${id}`);
+  }
+}
+
 function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[]; hasOther: boolean } | undefined {
   let data: unknown;
   try {
@@ -68,7 +88,6 @@ function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[];
   const env = root.env && typeof root.env === 'object' && !Array.isArray(root.env) ? (root.env as Record<string, unknown>) : {};
   const values: ProfileValues = new Map();
   const ignored: string[] = [];
-  const text1 = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
   const url = text1(env.ANTHROPIC_BASE_URL);
   if (url) values.set('GATEWAY_URL', url);
   const key = text1(env.ANTHROPIC_AUTH_TOKEN) ?? text1(env.ANTHROPIC_API_KEY);
@@ -78,22 +97,7 @@ function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[];
     if (name) values.set(`MODEL_${family.toUpperCase()}` as Suffix, name);
   }
   const overrides = root.modelOverrides;
-  if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) {
-    const earlier: [string, Suffix, string][] = [];
-    for (const [id, name] of Object.entries(overrides as Record<string, unknown>)) {
-      const current = MODEL_ID_FAMILY.get(id);
-      const family = current ?? PREVIOUS_ID_FAMILY.get(id);
-      const given = text1(name);
-      if (!family || !given) ignored.push(`modelOverrides.${id}`);
-      else if (current) values.set(`MODEL_${family.toUpperCase()}` as Suffix, given);
-      else earlier.push([id, `MODEL_${family.toUpperCase()}` as Suffix, given]);
-    }
-    // An earlier id only fills a family nothing else named: the current id and the alias variable are the newer word.
-    for (const [id, suffix, given] of earlier) {
-      if (!values.has(suffix)) values.set(suffix, given);
-      else if (values.get(suffix) !== given) ignored.push(`modelOverrides.${id}`);
-    }
-  }
+  if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) readOverrides(overrides as Record<string, unknown>, values, ignored);
   const search = env.ENABLE_TOOL_SEARCH === undefined ? undefined : toolSearchOf(env.ENABLE_TOOL_SEARCH);
   if (search) values.set('TOOL_SEARCH', search);
   // Everything else a settings file holds (apiKeyHelper, hooks, permissions, availableModels, model, ...) is left alone.
