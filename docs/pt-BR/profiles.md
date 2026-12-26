@@ -254,8 +254,9 @@ Você pode fazer tudo isso sem decorar um comando. Toda tela que escreve ou inic
 | `rein profile add [nome]` | Perfil novo. As opções respondem à pergunta delas: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <família>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--api anthropic\|openai`, `--thinking on\|off`, `--in user\|project`. Precisa de terminal |
 | `rein profile edit <nome>` | Muda o que as opções nomeiam, as mesmas do `add` (também `--api` e `--thinking`). Sem nenhuma, num terminal, pergunta |
 | `rein profile key <nome>` | Troca a chave, num campo oculto |
-| `rein profile remove <nome>` | Remove as linhas do perfil, depois de perguntar. O resto do arquivo fica |
+| `rein profile remove <nome>` | Remove as linhas do perfil, depois de perguntar. O resto do arquivo fica. Se projetos ou equipes usam o perfil, ele diz antes quais: eles não começam até terem outro |
 | `rein profile use <nome>` | As sessões deste projeto usam o perfil |
+| `rein profile use --none` | Este projeto não tem mais perfil salvo. Ele diz para qual conta as sessões voltam, e é recusado dentro de uma sessão |
 | `rein profile import <arquivo>` | Copia perfis para o seu arquivo de usuário. `--name` escolhe um, `--as` o renomeia, `--overwrite` troca um que já existe, no mesmo endereço. Precisa de terminal |
 | `rein profile test <nome>` | Um pedido mínimo por nome de modelo, para saber se o gateway o aceita. Com `openai`, também um pedido em fluxo e um com ferramenta, pelo tradutor |
 

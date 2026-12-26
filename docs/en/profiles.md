@@ -254,8 +254,9 @@ You can do all of this without remembering a command. Every screen that writes o
 | `rein profile add [name]` | New profile. The flags answer their question: `--url`, `--opus`, `--sonnet`, `--haiku`, `--fable`, `--default <family>`, `--tool-search on\|off`, `--key-mode helper\|token`, `--api anthropic\|openai`, `--thinking on\|off`, `--in user\|project`. Needs a terminal |
 | `rein profile edit <name>` | Changes what the flags name, the same flags as `add` (also `--api` and `--thinking`). With none, in a terminal, it asks |
 | `rein profile key <name>` | Replaces the key, in a hidden field |
-| `rein profile remove <name>` | Removes the profile's lines, after asking. The rest of the file stays |
+| `rein profile remove <name>` | Removes the profile's lines, after asking. The rest of the file stays. If projects or teams use the profile, it names them first: they do not start until they have another |
 | `rein profile use <name>` | This project's sessions use the profile |
+| `rein profile use --none` | This project has no saved profile any more. It says the account its sessions go back to, and is refused inside a session |
 | `rein profile import <file>` | Copies profiles into your user file. `--name` picks one, `--as` renames it, `--overwrite` replaces one that exists, at the same address. Needs a terminal |
 | `rein profile test <name>` | One tiny request for each model name, to learn whether the gateway accepts it. With `openai`, also a streamed request and one with a tool, through the translator |
 

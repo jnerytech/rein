@@ -504,6 +504,9 @@ export function chooseProfile(read: EnvProfiles, given: { flag?: string; saved?:
   return known.includes(pick.name) ? pick : { unknown: pick.name, known };
 }
 
+/** The file whose `REIN_PROFILE` picks the profile when nothing else does: a project's file before the user's. */
+export const choiceFile = (read: EnvProfiles): string => (read.choice.project ?? read.choice.user)?.file ?? '';
+
 /** A note in the user's language. It carries names, files and line numbers, never a value. */
 export function describeNote(note: Note, texts: EnvProfileTexts): string {
   return texts.notes[note.code](note);

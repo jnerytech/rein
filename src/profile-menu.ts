@@ -14,7 +14,7 @@ import { askStep, BACK, walk, type Step } from './prompts.js';
 import { checkoutRoot } from './locations.js';
 import type { Send } from './gateway-call.js';
 import type { MenuTexts } from './menu-texts.js';
-import { fileNotes, importProfiles, addProfile, editProfile, removeProfile, testProfile, useProfile, type ProfileFlags, type ProfileIo } from './profile-command.js';
+import { fileNotes, importProfiles, addProfile, editProfile, removeProfile, testProfile, useNoProfile, useProfile, type ProfileFlags, type ProfileIo } from './profile-command.js';
 import { readSource } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
 import { userProfileFile } from './profile-session.js';
@@ -288,6 +288,7 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
   const t = menu.texts.profileMenu;
   const NEW = '\u0000new';
   const IMPORT = '\u0000import';
+  const NONE = '\u0000none';
   let at: string | undefined;
   for (;;) {
     const read = readProfiles(menu);
@@ -307,6 +308,7 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
         }),
         { value: NEW, label: t.newProfile },
         { value: IMPORT, label: t.importFrom },
+        ...(inUse ? [{ value: NONE, label: t.useNone(inUse) }] : []),
       ],
       at ?? (read.profiles.length ? read.profiles[0]!.name : NEW),
     );
@@ -316,6 +318,11 @@ export async function profilesMenu(menu: MenuIo): Promise<void> {
       same(menu, 'rein', 'profile', 'add', '[<name>]');
       await attempt(menu, () => runFlow(menu.screen, (prompter) => addProfile(ioOf(menu, prompter), undefined, noFlags()), (message) => message === menu.texts.profileCmd.qTest));
     } else if (picked === IMPORT) await importScreen(menu);
+    else if (picked === NONE) {
+      same(menu, 'rein', 'profile', 'use', '--none');
+      await attempt(menu, () => useNoProfile(ioOf(menu)));
+      at = undefined;
+    }
     else await profileScreen(menu, picked);
   }
 }

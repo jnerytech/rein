@@ -6,14 +6,17 @@
  */
 import { basename, join, resolve } from 'node:path';
 import { LocalizedError, UsageError } from './errors.js';
-import { ENV_PROFILE, FAMILIES, gitChecks, isProfileName, keyNameOf, originOf, readEnvProfiles, describeNote, valueProblem, type EnvProfiles, type Family, type Profile, type Suffix } from './env-profile.js';
+import { ENV_PROFILE, FAMILIES, gitChecks, chooseProfile, choiceFile, isProfileName, keyNameOf, originOf, readEnvProfiles, describeNote, valueProblem, type EnvProfiles, type Family, type Profile, type Suffix } from './env-profile.js';
 import { checksModes, unprotectedPlace } from './file-place.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
-import { acceptProfile, saveProfile } from './project-answers.js';
+import { insideSession } from './connection.js';
+import { acceptProfile, savedProfile, saveProfile } from './project-answers.js';
+import { profileUsers } from './profile-users.js';
 import { brokenKeys, cleanSource, readSource, sameOrigin, wholeProfile, type SourceProfile } from './profile-import.js';
 import type { Prompter } from './profile-prompts.js';
-import { userProfileFile } from './profile-session.js';
+import { soloAccount, userProfileFile } from './profile-session.js';
+import { nameAndHost } from './shared/run-record.js';
 import { type Send } from './gateway-call.js';
 import { runProfileTest } from './profile-test.js';
 import { addToExclude, fieldProblems, ProfileWriteRefused, writeProfile, type ProfileFields, type ProfileTarget } from './profile-write.js';
@@ -48,6 +51,8 @@ export interface ProfileFlags {
   name?: string;
   as?: string;
   overwrite: boolean;
+  /** `rein profile use --none`. */
+  none?: boolean;
 }
 
 export interface ProfileArgs {
@@ -107,6 +112,7 @@ export function parseProfileArgs(argv: string[]): ProfileArgs {
     const flag = token.startsWith('--') ? token.split('=')[0]! : undefined;
     if (!flag) positional.push(token);
     else if (flag === '--overwrite') flags.overwrite = true;
+    else if (token === '--none' && sub === 'use') flags.none = true;
     else {
       const taken = flagValue(rest, i, flag);
       i += taken.used;
@@ -434,18 +440,41 @@ export async function replaceKey(io: ProfileIo, given: string | undefined): Prom
   io.say(t.keySaved(name, profile.file));
 }
 
-/** `rein profile remove <name>`: only that profile's lines go. */
+/** `rein profile remove <name>`: only that profile's lines go. Who uses it is said before the question, and what they can do after it. */
 export async function removeProfile(io: ProfileIo, given: string | undefined): Promise<void> {
   const t = io.texts.profileCmd;
   const name = nameOf(io, given);
   const prompter = prompterOf(io, (x) => x.profileCmd.noTerminalRemove, 'remove needs a terminal.');
   const profile = knownProfile(io, name);
+  const { projects, teams } = profileUsers(name, io.env, profile.source === 'project' ? placeOf(io).root : undefined);
+  const inUse = projects.length + teams.length > 0;
+  if (inUse) io.say(t.inUseBy(name, projects, teams));
   if (!(await prompter.confirm(t.qRemove(name, profile.file), false))) {
     io.say(t.notRemoved);
     return;
   }
   writeProfile({ ...targetOf(io, profile.source), file: profile.file }, name, 'remove');
   io.say(t.removed(name, profile.file));
+  if (inUse) io.say(t.afterRemoval(name));
+}
+
+/**
+ * `rein profile use --none`: this project has no profile saved any more, and the account its sessions go back to is named. Like the
+ * other choices of account, a person makes it: inside a session it is refused.
+ */
+export function useNoProfile(io: ProfileIo): void {
+  const t = io.texts.profileCmd;
+  if (insideSession(io.env)) throw new LocalizedError('Inside a session the account is not changed.', (x) => x.profileCmd.noneInSession);
+  if (savedProfile(io.cwd, io.env) !== undefined) saveProfile(io.cwd, undefined, io.env);
+  const read = readProfiles(io);
+  const next = chooseProfile(read);
+  if ('unknown' in next) {
+    io.say(t.usingNone(undefined));
+    io.say(io.texts.profileSession.unknownInFile(next.unknown, choiceFile(read), next.known));
+    return;
+  }
+  const profile = read.profiles.find((candidate) => candidate.name === next.name);
+  io.say(t.usingNone(profile ? t.account(nameAndHost(profile.name, profile.origin?.text)) : (soloAccount(undefined, [], io.env) ?? t.ownAccount)));
 }
 
 /** `rein profile use <name>`: the profile this project's sessions use. */
@@ -599,7 +628,9 @@ export async function runProfile(argv: string[], io: ProfileIo): Promise<void> {
     case 'remove':
       return removeProfile(io, first);
     case 'use':
-      return useProfile(io, first);
+      if (!flags.none) return useProfile(io, first);
+      if (first) throw new UsageError('rein profile use takes a name or --none, not both.');
+      return useNoProfile(io);
     case 'import':
       return importProfiles(io, first, flags);
     case 'test':

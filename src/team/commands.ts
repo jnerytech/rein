@@ -46,6 +46,8 @@ import {
 const RESUMING: RunNaming = { command: 'rein team resume' };
 const SHOWING: RunNaming = { command: 'rein team status' };
 const LEFTOVER_POLL_MS = 200;
+/** The stopped teams `rein team list` names, the newest first; the others are counted. */
+const MAX_STOPPED = 5;
 
 /** `waiting (rate limit · 40s)`: the state as a listing shows it. */
 function programState(row: ProgramRow, now: number): string {
@@ -321,6 +323,12 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
   return stopped;
 }
 
+/** What `rein team stop` ends with: how many sessions it stopped, and how to come back to a team this rein can open. */
+export function stoppedLines(run: TeamRun & { readonly newer?: true }, stopped: number): string[] {
+  const t = textsFor(run.options.lang).stopTeam;
+  return [t.stopped(stopped, run.run), ...(run.newer ? [] : [t.comeBack(run.run)])];
+}
+
 function single<T>(items: T[]): T | undefined {
   return items.length === 1 ? items[0] : undefined;
 }
@@ -530,13 +538,23 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
     ports.out.info(`  ${run.run}  (team: ${run.team})  ${run.cwd}  members: ${activeMembers(run).map((m) => m.name).join(', ') || '(none)'}${profileOf(run)}${lead}`);
   }
   // Not stopped, yet nothing is up (e.g. after a reboot): only resume can bring these back.
-  const down = runsHere(cwd).filter((r) => !r.stoppedAt && !isRunActive(r, ports, states));
+  const here = runsHere(cwd);
+  const down = here.filter((r) => !r.stoppedAt && !isRunActive(r, ports, states));
   const resumable = down.filter((r) => !isOlder(r));
   if (resumable.length) {
     ports.out.info('\nResumable here:');
     for (const run of resumable) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
   }
+  printStopped(here.filter((r) => r.stoppedAt && !isOlder(r) && !isRunActive(r, ports, states)), ports);
   printOlder(cwd, ports);
+}
+
+/** The teams stopped on purpose: only its name brings one back, so the names are here. */
+function printStopped(stopped: TeamRun[], ports: TeamPorts): void {
+  if (stopped.length === 0) return;
+  ports.out.info('\nStopped here:');
+  for (const run of stopped.slice(0, MAX_STOPPED)) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
+  if (stopped.length > MAX_STOPPED) ports.out.info(`  +${stopped.length - MAX_STOPPED} older`);
 }
 
 /** The runs of an older rein: stopped or not, all that is left to do with them is to prune them (ADR 0008). */

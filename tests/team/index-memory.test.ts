@@ -33,6 +33,7 @@ beforeEach(() => {
   vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
   vi.stubEnv('XDG_STATE_HOME', join(base, 'state'));
   vi.stubEnv('CI', '');
+  vi.stubEnv('REIN_CLAUDE_BIN', process.execPath);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   process.chdir(root);
   seen.length = 0;

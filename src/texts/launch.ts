@@ -36,9 +36,14 @@ export const launchEn = {
     },
     pasteCode: 'Run this line in your shell: it adds rein to Claude Code, in every folder.',
   },
+  /** A word that is almost a command. */
+  mistyped: {
+    command: (word: string, command: string): string => `"${word}" is not a command of rein. Did you mean: rein ${command}? To send that word to Claude as the prompt: rein -- ${word}`,
+    team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
+  },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
-    notFound: (name: string): string => `"${name}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`,
+    notFound: (name: string): string => `"${name}" not found. Install Claude Code (npm install -g @anthropic-ai/claude-code, or see https://docs.claude.com/en/docs/claude-code/setup), run "claude" once to sign in, and try again. If it is already installed, set REIN_CLAUDE_BIN to its full path.`,
     noProgram: (cmd: string): string => `${cmd} is the launcher npm writes, and the claude.exe it starts is not where npm puts it. Set REIN_CLAUDE_BIN to the full path of a claude.exe.`,
     unfinished: (program: string): string => `${program} is not a program yet: the npm installation of Claude Code did not finish. Run npm install -g @anthropic-ai/claude-code again, or set REIN_CLAUDE_BIN to the full path of a claude.exe.`,
     unusable: (value: string): string => `rein cannot start REIN_CLAUDE_BIN (${value}) on Windows: give the full path of a claude.exe, or a name to look up in PATH.`,
@@ -164,8 +169,12 @@ export const launchPt: typeof launchEn = {
     },
     pasteCode: 'Rode esta linha no seu shell: ela adiciona o rein ao Claude Code, em todas as pastas.',
   },
+  mistyped: {
+    command: (word, command) => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}? Para mandar essa palavra ao Claude como pedido: rein -- ${word}`,
+    team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,
+  },
   claudeBin: {
-    notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code ou defina REIN_CLAUDE_BIN.`,
+    notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code (npm install -g @anthropic-ai/claude-code, ou veja https://docs.claude.com/en/docs/claude-code/setup), rode "claude" uma vez para entrar na sua conta e tente de novo. Se ele já está instalado, defina REIN_CLAUDE_BIN com o caminho completo dele.`,
     noProgram: (cmd: string): string => `${cmd} é o lançador que o npm escreve, e o claude.exe que ele inicia não está onde o npm o põe. Defina REIN_CLAUDE_BIN com o caminho completo de um claude.exe.`,
     unfinished: (program: string): string => `${program} ainda não é um programa: a instalação do Claude Code pelo npm não terminou. Rode npm install -g @anthropic-ai/claude-code de novo, ou defina REIN_CLAUDE_BIN com o caminho completo de um claude.exe.`,
     unusable: (value: string): string => `o rein não consegue iniciar REIN_CLAUDE_BIN (${value}) no Windows: informe o caminho completo de um claude.exe, ou um nome para procurar no PATH.`,

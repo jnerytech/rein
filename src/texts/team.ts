@@ -25,6 +25,11 @@ export const teamEn = {
     leftAlone: (session: string): string => `The tmux session ${session} does not run the lead of this team, so rein left it as it is. If it is not yours, close it with "tmux kill-session -t =${session}".`,
     memberLeftAlone: (member: string, session: string): string => `The tmux session ${session} runs something other than ${member}'s session, so rein left it running rather than close it. If it is not yours, close it with "tmux kill-session -t =${session}".`,
   },
+  /** What `rein team stop` ends with. */
+  stopTeam: {
+    stopped: (count: number, run: string): string => `Stopped ${count} member session${count === 1 ? '' : 's'} of team ${run}.`,
+    comeBack: (run: string): string => `To come back to it, with its conversations: rein team resume ${run}`,
+  },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
     teamLine: (label: string): string => `  profile ${label}`,
@@ -266,6 +271,10 @@ export const teamPt: typeof teamEn = {
     notOurs: (session) => `A sessão ${session} do tmux não roda a líder desta equipe, então o rein não se conecta a ela. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
     leftAlone: (session) => `A sessão ${session} do tmux não roda a líder desta equipe, então o rein a deixou como está. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
     memberLeftAlone: (member, session) => `A sessão ${session} do tmux roda outra coisa, não a sessão de ${member}, então o rein a deixou rodando em vez de fechá-la. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
+  },
+  stopTeam: {
+    stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
+    comeBack: (run) => `Para voltar a ela, com as conversas: rein team resume ${run}`,
   },
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,

@@ -1,15 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { attachMember, printList, printStatus, resumeHint, stopRun } from '../../src/team/commands.js';
+import { attachMember, printList, printStatus, resumeHint, stoppedLines, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { launchLead } from '../../src/team/start.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
 import { leadSpec } from '../../src/team/lead-session.js';
 import { pruneEntry, pruneRuns } from '../../src/team/prune.js';
-import { sessionNameFor, tmuxNameFor } from '../../src/team/registry.js';
+import { sessionNameFor, tmuxNameFor, writeRun } from '../../src/team/registry.js';
 import { createRun } from '../../src/team/run-factory.js';
 import { isResumable, isRunActive } from '../../src/team/run-state.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -100,6 +100,26 @@ describe('stop', () => {
     const f = fixture({ hosted: false });
     stopRun(f.run(), f.ports);
     expect(said(f.ports)).not.toContain('lead');
+  });
+
+  it('ends with the command that brings the team back, in its language, except for a team of a newer rein', () => {
+    const run = fixture().run();
+    expect(stoppedLines(run, 1)).toEqual([`Stopped 1 member session of team ${run.run}.`, `To come back to it, with its conversations: rein team resume ${run.run}`]);
+    expect(stoppedLines({ ...run, options: { ...run.options, lang: 'pt-BR' } }, 2)[1]).toBe(`Para voltar a ela, com as conversas: rein team resume ${run.run}`);
+    expect(stoppedLines({ ...run, newer: true }, 1)).toHaveLength(1);
+  });
+
+  it('leaves the team in the list with that command, the newest first and the older ones counted', () => {
+    vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-stopped-state-'));
+    const f = fixture({ hosted: false });
+    f.ports.host.stop(f.member);
+    for (let i = 1; i <= 7; i++) writeRun({ ...f.run(), run: `shop-team-0${i}`, startedAt: `2026-12-2${i}T10:00:00.000Z`, stoppedAt: NOW.toISOString() });
+    f.ports.info.length = 0;
+    printList(undefined, f.cwd, f.ports);
+    const list = said(f.ports).split('Stopped here:')[1]!;
+    expect([...list.matchAll(/rein team resume (\S+)/g)].map((m) => m[1])).toEqual(['shop-team-07', 'shop-team-06', 'shop-team-05', 'shop-team-04', 'shop-team-03']);
+    expect(list).toContain('+2 older');
+    vi.unstubAllEnvs();
   });
 });
 

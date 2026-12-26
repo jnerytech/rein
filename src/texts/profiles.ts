@@ -28,6 +28,15 @@ export const profilesEn = {
     terminalIgnored: (names: string[]): string => `${names.join(', ')} in this terminal is not a source of a profile and is ignored: profiles come from the files (.env.local, .env and your user file).`,
     flagsTogether: '--profile and --no-env cannot be used together.',
     unknown: (name: string, known: string[]): string => `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}.`,
+    /** The profile of `rein profile use`, which no file has any more. */
+    unknownSaved: (name: string, known: string[]): string =>
+      `This project uses profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Choose another with rein profile use <name>, or stop using one here with rein profile use --none, which says the account the sessions go back to.`,
+    unknownForTeam: (name: string, known: string[]): string =>
+      `This team was set to use profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Start it with --profile <name>, with --no-env for none, or add the profile again: rein profile add ${name}.`,
+    unknownInFile: (name: string, file: string, known: string[]): string =>
+      `REIN_PROFILE in ${file} names profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Change that line or take it out.`,
+    unknownNamed: (name: string, known: string[]): string =>
+      `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}. A team keeps the profile it started with: to go on with it, add one of the same name and address with rein profile add ${name}.`,
     problems: (name: string, lines: string[]): string => {
       const listed = lines.map((line) => `  ${line}`).join('\n');
       return `Profile ${name} cannot be used:\n${listed}`;
@@ -152,9 +161,17 @@ export const profilesEn = {
     envByHand: 'The unnamed profile (REIN_GATEWAY_URL and the like) is not changed by these commands: edit the file by hand, or copy it with rein profile import <file> --as <name>.',
     keySaved: (name: string, file: string): string => `The key of profile ${name} was replaced in ${file}.`,
     qRemove: (name: string, file: string): string => `Remove profile ${name} from ${file}? Only its lines go; the rest of the file stays.`,
+    inUseBy: (name: string, projects: string[], teams: string[]): string =>
+      [`Profile ${name} is in use. Without it, these do not start until they have another:`, ...projects.map((folder) => `  project ${folder}`), ...teams.map((team) => `  team ${team}`)].join('\n'),
+    afterRemoval: (name: string): string => `In each project that used it: rein profile use <name> for another profile, or rein profile use --none for no profile. A team goes on with it only if you add it again: rein profile add ${name}.`,
     notRemoved: 'Nothing was removed.',
     removed: (name: string, file: string): string => `Profile ${name} removed from ${file}.`,
     using: (name: string): string => `This project's sessions use profile ${name}.`,
+    /** `account`: what the sessions go back to; undefined when a file's choice stops them, which the next line says. */
+    usingNone: (account: string | undefined): string => 'This project has no profile saved now.' + (account ? ` Its sessions use: ${account}.` : ''),
+    account: (label: string): string => `profile ${label}, from the profile files`,
+    ownAccount: 'your own Claude Code account',
+    noneInSession: 'The account of a project is not changed from inside a session. Run rein profile use --none in your own terminal.',
     listNone: 'No profiles. Add one with rein profile add or rein profile import.',
     listRow: (name: string, origin: string, where: string, api: string): string => `${name}  ${origin}  [${where}]  ${api}`,
     hasProblem: 'has a problem:',
@@ -216,6 +233,7 @@ export const profilesEn = {
       'rein profile key <name>                  replaces the key (hidden field)',
       'rein profile remove <name>               removes the profile\'s lines (asks)',
       'rein profile use <name>                  this project\'s sessions use it',
+      'rein profile use --none                  this project\'s sessions use no saved profile; says the account they go back to',
       'rein profile import <file> [--name p] [--as n] [--overwrite]',
       '                                         copies profiles of a .env or settings.json into your user file (asks)',
       'rein profile test <name>                 one tiny request for each model name, to learn whether the gateway accepts it',
@@ -230,6 +248,7 @@ export const profilesEn = {
     what: (name: string): string => `What to do with ${name}?`,
     edit: 'Edit',
     use: 'Use in this project',
+    useNone: (name: string): string => `Stop using a profile in this project (now: ${name})`,
     inUse: 'used in this project',
     test: 'Test the models now',
     remove: 'Remove',
@@ -303,6 +322,14 @@ export const profilesPt: typeof profilesEn = {
     terminalIgnored: (names) => `${names.join(', ')} neste terminal não é fonte de perfil e é ignorado: os perfis vêm dos arquivos (.env.local, .env e o seu arquivo de usuário).`,
     flagsTogether: '--profile e --no-env não podem ser usados juntos.',
     unknown: (name, known) => `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}.`,
+    unknownSaved: (name, known) =>
+      `Este projeto usa o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Escolha outro com rein profile use <nome>, ou deixe de usar um aqui com rein profile use --none, que diz para qual conta as sessões voltam.`,
+    unknownForTeam: (name, known) =>
+      `Esta equipe foi configurada para usar o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Comece a equipe com --profile <nome>, com --no-env para nenhum, ou crie o perfil de novo: rein profile add ${name}.`,
+    unknownInFile: (name, file, known) =>
+      `O REIN_PROFILE de ${file} nomeia o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Mude essa linha ou tire-a.`,
+    unknownNamed: (name, known) =>
+      `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}. Uma equipe fica com o perfil com que começou: para seguir com ele, crie um com o mesmo nome e endereço, com rein profile add ${name}.`,
     problems: (name, lines) => {
       const listed = lines.map((line) => `  ${line}`).join('\n');
       return `O perfil ${name} não pode ser usado:\n${listed}`;
@@ -427,9 +454,16 @@ export const profilesPt: typeof profilesEn = {
     envByHand: 'O perfil sem nome (REIN_GATEWAY_URL e afins) não é mudado por estes comandos: edite o arquivo à mão, ou copie-o com rein profile import <arquivo> --as <nome>.',
     keySaved: (name, file) => `A chave do perfil ${name} foi trocada em ${file}.`,
     qRemove: (name, file) => `Remover o perfil ${name} de ${file}? Só as linhas dele saem; o resto do arquivo fica.`,
+    inUseBy: (name, projects, teams) =>
+      [`O perfil ${name} está em uso. Sem ele, estes não começam até terem outro:`, ...projects.map((folder) => `  projeto ${folder}`), ...teams.map((team) => `  equipe ${team}`)].join('\n'),
+    afterRemoval: (name) => `Em cada projeto que o usava: rein profile use <nome> para outro perfil, ou rein profile use --none para nenhum. Uma equipe só segue com ele se você o criar de novo: rein profile add ${name}.`,
     notRemoved: 'Nada foi removido.',
     removed: (name, file) => `Perfil ${name} removido de ${file}.`,
     using: (name) => `As sessões deste projeto usam o perfil ${name}.`,
+    usingNone: (account) => 'Este projeto não tem mais perfil salvo.' + (account ? ` As sessões dele usam: ${account}.` : ''),
+    account: (label) => `perfil ${label}, dos arquivos de perfil`,
+    ownAccount: 'a sua própria conta do Claude Code',
+    noneInSession: 'A conta de um projeto não muda de dentro de uma sessão. Rode rein profile use --none no seu terminal.',
     listNone: 'Nenhum perfil. Crie um com rein profile add ou rein profile import.',
     listRow: (name, origin, where, api) => `${name}  ${origin}  — ${where}  ${api}`,
     hasProblem: 'tem um problema:',
@@ -491,6 +525,7 @@ export const profilesPt: typeof profilesEn = {
       'rein profile key <nome>                  troca a chave (campo oculto)',
       'rein profile remove <nome>               remove as linhas do perfil (pergunta)',
       'rein profile use <nome>                  as sessões deste projeto o usam',
+      'rein profile use --none                  as sessões deste projeto não usam perfil salvo; diz para qual conta voltam',
       'rein profile import <arquivo> [--name p] [--as n] [--overwrite]',
       '                                         copia perfis de um .env ou settings.json para o seu arquivo de usuário (pergunta)',
       'rein profile test <nome>                 um pedido mínimo por nome de modelo, para saber se o gateway o aceita',
@@ -504,6 +539,7 @@ export const profilesPt: typeof profilesEn = {
     what: (name: string): string => `O que fazer com ${name}?`,
     edit: 'Editar',
     use: 'Usar neste projeto',
+    useNone: (name: string): string => `Deixar de usar perfil neste projeto (agora: ${name})`,
     inUse: 'usado neste projeto',
     test: 'Testar os modelos agora',
     remove: 'Remover',

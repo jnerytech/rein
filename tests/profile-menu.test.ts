@@ -19,7 +19,7 @@ import {
   type TeamPick,
 } from '../src/profile-menu.js';
 import { walk } from '../src/prompts.js';
-import { savedProfile, saveTeamProfileChoice, teamProfileChoice } from '../src/project-answers.js';
+import { savedProfile, saveProfile, saveTeamProfileChoice, teamProfileChoice } from '../src/project-answers.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
 import { sh } from './fakes/repo.js';
 
@@ -138,6 +138,22 @@ describe('the profile list', () => {
 });
 
 describe('Use in this project', () => {
+  it('offers to stop using a profile while one is saved, also one that is gone', async () => {
+    const w = profileSetup();
+    saveProfile(w.root, 'gone', w.env);
+    const labels: string[][] = [];
+    const screen = fakeScreen(['\u0000none', BACK]);
+    const select = screen.select;
+    screen.select = (async (message: string, o: Array<{ label: string }>, initial: unknown) => {
+      labels.push(o.map((x) => x.label));
+      return select(message, o as never, initial as never);
+    }) as Screen['select'];
+    await profilesMenu(menuOf(w, screen));
+    expect(labels.map((list) => list.includes(t.profileMenu.useNone('gone')))).toEqual([true, false]);
+    expect(savedProfile(w.root, w.env)).toBeUndefined();
+    expect(screen.said).toContain(t.profileCmd.usingNone('claude.ai'));
+  });
+
   it('saves the profile for this folder, says so, and goes back to the list with the profile marked', async () => {
     const w = profileSetup();
     w.put(w.userFile, `REIN_ACME_GATEWAY_URL='${URL}'\nREIN_ACME_GATEWAY_KEY='${KEY}'\n`);

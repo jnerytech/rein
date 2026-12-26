@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../src/args.js';
@@ -8,9 +8,10 @@ import { MENU_TEXTS } from '../src/menu-texts.js';
 import { startProfileSession } from '../src/profile-session.js';
 import { addProfile, editProfile, equivalentCommand, listProfiles, parseProfileArgs, removeProfile, replaceKey, runProfile, useProfile } from '../src/profile-command.js';
 import { addToExclude, editProfileText, ProfileWriteRefused, writeProfile } from '../src/profile-write.js';
-import { acceptedProfiles, projectRecordPath, savedProfile } from '../src/project-answers.js';
+import { acceptedProfiles, projectRecordPath, savedProfile, saveProfile, saveTeamProfileChoice } from '../src/project-answers.js';
 import { parseDotenv } from '../src/shared/dotenv.js';
-import { sh } from './fakes/repo.js';
+import { RUN_SCHEMA_VERSION } from '../src/shared/run-record.js';
+import { sh, write } from './fakes/repo.js';
 import { profileSetup, scripted } from './fakes/profile-io.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 
@@ -239,6 +240,86 @@ describe('edit, key, remove, use and list', () => {
     useProfile(w.io(), 'b');
     expect(savedProfile(w.root, w.env)).toBe('b');
     expect(readFileSync(projectRecordPath(w.root, w.env), 'utf8')).not.toContain('sk-FAKE');
+  });
+
+  it('remove says who uses the profile before it asks, and what they can do after it', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    const other = join(w.base, 'other');
+    mkdirSync(other);
+    useProfile(w.io(), 'a');
+    saveTeamProfileChoice(other, 'forge', { byMember: { tester: 'a' } }, w.env);
+    const team = (run: string, more: object) => w.put(join(w.base, 'state', 'rein', 'teams', `${run}.json`), JSON.stringify({ schemaVersion: RUN_SCHEMA_VERSION, run, team: 't', cwd: w.root, startedAt: '2026-12-26T10:00:00.000Z', lead: { persona: 'lead', session: 'l' }, members: [{ name: 'x', persona: 'tester', session: 'x', gateway: 'a' }], options: {}, stoppedAt: null, ...more }));
+    team('repo-t-01', {});
+    team('repo-t-02', { stoppedAt: '2026-12-26T11:00:00.000Z' });
+    w.lines.length = 0;
+    const said: string[][] = [];
+    const prompter = { ...scripted([]), confirm: async () => (said.push([...w.lines]), true) };
+    await removeProfile(w.io({ terminal: true, prompter }), 'a');
+    const t = MENU_TEXTS.en.profileCmd;
+    expect(said).toEqual([[t.inUseBy('a', [other, w.root].map((dir) => realpathSync(dir)).sort(), ['repo-t-01'])]]);
+    expect(w.lines.at(-1)).toBe(t.afterRemoval('a'));
+    // The choice stays: a project never goes to another account by itself.
+    expect(savedProfile(w.root, w.env)).toBe('a');
+  });
+
+  it('remove says nothing of use for a profile nobody uses, nor of other projects for one in this project\'s own file', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    w.put(join(w.root, '.env.local'), "REIN_C_GATEWAY_URL='https://c.example.com'\nREIN_C_GATEWAY_KEY='sk-FAKE-c'\n");
+    sh(w.root, 'config', 'core.excludesFile', join(w.base, 'ignore'));
+    write(join(w.base, 'ignore'), '.env.local\n');
+    const other = join(w.base, 'other');
+    mkdirSync(other);
+    saveProfile(other, 'c', w.env);
+    for (const name of ['b', 'c']) await removeProfile(w.io({ terminal: true, prompter: scripted([true]) }), name);
+    expect(w.lines.join('\n')).not.toMatch(/in use|rein profile use/);
+  });
+
+  it('use --none takes the choice back and names the account, or the profile the files give', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    const t = MENU_TEXTS.en.profileCmd;
+    useProfile(w.io(), 'a');
+    await runProfile(['use', '--none'], w.io());
+    expect(savedProfile(w.root, w.env)).toBeUndefined();
+    expect(w.lines.at(-1)).toBe(t.usingNone('claude.ai'));
+    w.put(w.userFile, `${content}REIN_PROFILE=b\n`);
+    await runProfile(['use', '--none'], w.io());
+    expect(w.lines.at(-1)).toBe(t.usingNone(t.account('b (b.example.com:443)')));
+    w.put(w.userFile, `${content}REIN_PROFILE=gone\n`);
+    await runProfile(['use', '--none'], w.io());
+    expect(w.lines.at(-1)).toContain(`REIN_PROFILE in ${w.userFile} names profile gone`);
+  });
+
+  it('use --none changes nothing inside a session, nor with a name, and --none is only of use', async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    useProfile(w.io(), 'a');
+    for (const name of ['CLAUDECODE', 'REIN_TEAM_MEMBER']) await expect(runProfile(['use', '--none'], w.io({ env: { ...w.env, [name]: '1' } }))).rejects.toBeInstanceOf(LocalizedError);
+    await expect(runProfile(['use', 'b', '--none'], w.io())).rejects.toThrow('not both');
+    await expect(runProfile(['remove', 'a', '--none'], w.io())).rejects.toThrow();
+    expect(savedProfile(w.root, w.env)).toBe('a');
+  });
+
+  it.each([
+    ['saved for the project', { saved: 'gone' }, 'unknownSaved', 'rein profile use --none'],
+    ['kept for a team', { saved: 'gone', savedForTeam: true }, 'unknownForTeam', '--no-env'],
+    ['given by the flag', { flags: { name: 'gone' } }, 'unknown', 'Profiles: a, b'],
+  ] as const)('a session stops at a profile that is gone, %s, and says the way out', (_, given, text, way) => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    for (const lang of ['en', 'pt-BR'] as const) {
+      const texts = MENU_TEXTS[lang];
+      let said = '';
+      try {
+        startProfileSession({ cwd: w.root, env: w.env, flags: {}, passthrough: [], texts, say: () => {}, ...given });
+      } catch (err) {
+        said = (err as LocalizedError).localized(texts);
+      }
+      expect(said).toBe(texts.profileSession[text]('gone', ['a', 'b']));
+      if (lang === 'en') expect(said).toContain(way);
+    }
   });
 
   it('list shows name, address and place, a problem with its reason, and no key', () => {

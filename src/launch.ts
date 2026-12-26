@@ -277,7 +277,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       release();
       cleanUp();
       if (err.code === 'ENOENT') {
-        console.error(`rein: "${bin}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
+        console.error(`rein: ${textsFor(env.REIN_LANG || DEFAULT_LANG).claudeBin.notFound(bin)}`);
       } else {
         console.error(`rein: could not start ${bin}: ${err.message}`);
       }

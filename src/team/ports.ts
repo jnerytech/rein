@@ -6,6 +6,7 @@ import { terminalAsk } from '../ask-sync.js';
 import type { StartReview } from '../memory/background.js';
 import { autocompactWindow } from '../command.js';
 import { sleepSync } from '../fs-util.js';
+import { requireClaude } from '../claude-bin.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
 import { claudeSignedIn, claudeSupports } from '../claude-cli.js';
 import type { Ask } from '../project-connection.js';
@@ -61,6 +62,8 @@ export interface TeamPorts {
   writeNew(file: string, text: string): void;
   /** `notice` goes where `info` does, drawn for the terminal and never fitted to it. */
   out: { info(line: string): void; warn(line: string): void; notice(notice: Notice): void };
+  /** Stops when the `claude` that `env` names is not installed. */
+  requireClaude(): void;
   /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
   claudeSupports(flag: string): boolean | undefined;
   /** Whether the Claude Code folder `dir` has a claude.ai sign-in (`claude auth status`, run in it without any account variable). */
@@ -138,6 +141,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
       // `console.log` and not `printOut`: fitting would break a command in two.
       notice: (notice) => console.log(noticeText(notice, terminalWidth(process.stdout, env), env)),
     },
+    requireClaude: () => requireClaude(env),
     claudeSupports: (flag) => claudeSupports(claudeBin(env), flag),
     signedIn: (dir) => {
       const bin = claudeBin(env);

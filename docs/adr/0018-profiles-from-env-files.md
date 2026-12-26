@@ -673,3 +673,16 @@ Decided in the text, with the user's agreement to correct them:
 
 `profile` and `no-env` are reserved persona names: `--profile` and `--no-env` are rein's own flags, so such a persona could
 never be opened by its flag. The user's choice.
+
+## Note (2026-12-26): removing a profile in use
+
+A removed profile left every project that had it saved with no way to start a session, and no command took the choice back. Now:
+
+- `rein profile remove` still removes a profile in use. Before its question it names the projects and the teams that are not
+  stopped that use it, read from the private records.
+- Those projects keep the choice, so their sessions stop. rein never moves a project to another account by itself: code meant for a
+  company's gateway would leave by the user's own login without a word. Refusing the removal was the other option: it needs the
+  same way out, and holds back someone who only wants the key gone.
+- `rein profile use --none` (in the menu's Profiles too) takes the choice back and names the account the sessions go back to: a
+  profile the files choose, or the user's own. A person decides it, so it is refused inside a session.
+- The error of a profile that is gone says the way out for where the choice is: the project, a team, or `REIN_PROFILE` in a file.

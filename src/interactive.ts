@@ -1,6 +1,7 @@
 import { confirm, intro, note, outro, select, text } from '@clack/prompts';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { requireClaude } from './claude-bin.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
@@ -77,10 +78,12 @@ export interface OpenedSession {
  * `openProject` as a session opens from this terminal, in the session's language: it asks only when
  * someone can answer, which is never in a team's session. Then what the user is told and asked about the memory
  * (ADR 0026, section 2): `passthrough` is what the session gives claude. Then rein's memory files are installed in the
- * repository (section 4), but not for a `guided` session, which only writes context or personas.
+ * repository (section 4), but not for a `guided` session, which only writes context or personas. With no claude
+ * installed it stops first, so nothing is asked or written for a session that cannot start.
  */
 export async function openSessionProject(cwd: string, catalog: PersonaCatalog, lang: string, session: OpenedSession = {}): Promise<void> {
   const { env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer, passthrough = [], account, guided = false } = session;
+  requireClaude(env);
   const texts = textsFor(lang);
   const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
   await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });

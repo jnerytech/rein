@@ -28,7 +28,7 @@ describe('runSession (ADR 0015)', () => {
   it('says that claude is missing and resolves with 127', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(await runSession(missing, [])).toEqual({ code: 127 });
-    expect(error).toHaveBeenCalledWith(`rein: "${missing}" not found. Install Claude Code or set REIN_CLAUDE_BIN.`);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining(`rein: "${missing}" not found. Install Claude Code (npm install -g @anthropic-ai/claude-code`));
   });
 
   it('runs onExit once and leaves no signal handler of its own behind', async () => {

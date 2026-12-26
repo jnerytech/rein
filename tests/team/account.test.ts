@@ -74,6 +74,30 @@ function expectUntouched(f: Fixture) {
   expect(f.ports.execs).toEqual([]);
 }
 
+describe('a team without claude installed', () => {
+  it('stops before anything is made or asked, and says so in the language of the team', () => {
+    const f = fixture({ ANTHROPIC_API_KEY: KEY });
+    f.ports.isClaudeMissing = true;
+    expect(stopped(() => start(f))).toContain('"claude" not found. Install Claude Code');
+    expect(stopped(() => start(f), 'pt-BR')).toContain('"claude" não encontrado. Instale o Claude Code');
+    expect(f.asked).toEqual([]);
+    expect(f.ports.asked).toEqual([]);
+    expectUntouched(f);
+  });
+
+  it('is not resumed and gets no member, and its record stays as it was', () => {
+    const f = fixture();
+    start(f);
+    const before = JSON.stringify(f.ports.runs.read(RUN));
+    const starts = f.ports.host.starts.length;
+    f.ports.isClaudeMissing = true;
+    expect(stopped(() => resume(f))).toContain('"claude" not found');
+    expect(stopped(() => addMember(f.ports.runs.read(RUN), 'tester', {}, catalog, NOW, f.ports))).toContain('"claude" not found');
+    expect(JSON.stringify(f.ports.runs.read(RUN))).toBe(before);
+    expect(f.ports.host.starts).toHaveLength(starts);
+  });
+});
+
 /** Every file under `dir`, its content joined: to look for a value that must not be written. */
 function everything(dir: string): string {
   if (!existsSync(dir)) return '';

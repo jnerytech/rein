@@ -1,4 +1,5 @@
-import { RefusedError, UsageError } from '../errors.js';
+import { LocalizedError, RefusedError, UsageError } from '../errors.js';
+import { nearCommand } from '../near-command.js';
 import { SOLO_PERSONA_ENV } from '../solo-notes.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs, type TeamArgs } from './args.js';
@@ -24,12 +25,13 @@ import {
   type RunNaming,
   resolveResumable,
   resumeHint,
+  stoppedLines,
   runLabels,
   stopRun,
 } from './commands.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
-import { defaultTeamSource, findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
+import { defaultTeamSource, findTeam, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamHelpText } from './help.js';
 import { addsNewMember, describeAdd, type AddResult } from './add.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
@@ -120,11 +122,19 @@ function nameOfNewTeam({ name, save, lang }: StartArgs): string {
   return drawn;
 }
 
+/** The subcommands rein gives itself, which nobody types. */
+const OF_REIN = new Set(['member', 'lead-session']);
+
 /** The team a start asks for: a saved one, else one made of the personas named. */
 function namedTeam(args: StartArgs): { def: TeamDef; name: string; projectFile?: string } {
   if (!args.team) return { def: teamFromPersonas(args.members ?? []), name: nameOfNewTeam(args) };
   const saved = findTeam(args.team);
-  if (!saved) throw new UsageError(`No saved team "${args.team}". See rein team list.`);
+  if (!saved) {
+    const word = args.team;
+    const command = nearCommand(word, [...RESERVED_TEAM_NAMES].filter((name) => !OF_REIN.has(name)));
+    if (command) throw new LocalizedError(`No saved team "${word}".`, (t) => t.mistyped.team(word, command));
+    throw new UsageError(`No saved team "${word}". See rein team list.`);
+  }
   return { def: saved.def, name: saved.name, projectFile: saved.source === 'project' ? saved.path : undefined };
 }
 
@@ -417,7 +427,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await endLeftoverServers(run, run.members);
       const stopped = stopRun(run);
       await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
-      printOut(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
+      for (const line of stoppedLines(run, stopped)) printOut(line);
       return;
     }
     case 'resume':

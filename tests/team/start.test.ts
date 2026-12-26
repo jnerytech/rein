@@ -35,12 +35,15 @@ describe('startTeam', () => {
     process.env.XDG_STATE_HOME = state;
     // No Claude config there: the folder counts as trusted.
     process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-claude-');
+    // A machine with no claude, such as GitHub's, starts no team.
+    vi.stubEnv('REIN_CLAUDE_BIN', process.execPath);
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
   afterEach(() => {
     process.env.XDG_STATE_HOME = saved.state;
     process.env.CLAUDE_CONFIG_DIR = saved.config;
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     tmux.newDetachedSession.mockReset().mockReturnValue(true);
     tmux.killSession.mockClear();
   });
