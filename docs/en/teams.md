@@ -150,6 +150,8 @@ The lead runs in your terminal itself, not in tmux, in these cases:
 
 **In the lead's tmux session:**
 
+Members' sessions have the same mouse scrolling and history, and their status line says how to leave them running.
+
 - **Scrolling and copying.** The mouse wheel scrolls the session's history. Dragging selects and copies through tmux;
   for your terminal's own selection, hold `Shift` while you drag (`Option` on some Macs).
 - **`Ctrl+B` twice.** Claude Code uses `Ctrl+B` to send a command to the background: in tmux, press it twice.

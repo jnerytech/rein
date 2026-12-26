@@ -132,7 +132,7 @@ rein team remove tester-01 --run imgx-review-01
 
 O membro continua no registro da equipe como removido:
 
-- O `rein team status` o mostra como `removed <time> ago` (por exemplo `removed 2 h ago`), sem comando
+- O `rein team status` o mostra como `removido <quando>` (por exemplo `removido há 2 h`), sem comando
   de attach; o `attach` o recusa.
 - O `rein team resume` não o traz de volta. O `rein team list`, o prompt de equipe de uma líder retomada
   e o preâmbulo dos membros iniciados depois o omitem.
@@ -340,7 +340,7 @@ fresh: z`, ou `no member needed reviving`) e deixa a líder em paz:
 
 Os dois casos terminam com o código 0. Rodar o `resume` de novo quando tudo está ativo não muda nada.
 
-O rein mostra onde dá para retomar: o `rein team status` termina com `Resume with: rein team resume
+O rein mostra onde dá para retomar: o `rein team status` termina com `Para retomar: rein team resume
 <run>`, o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
 ativo (depois de uma reinicialização, por exemplo) em **Resumable here**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
 **Equipe** no `rein`) oferece **Retomar uma equipe** primeiro. O tmux e uma pasta confiável são necessários só quando um membro

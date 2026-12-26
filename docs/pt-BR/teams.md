@@ -150,6 +150,9 @@ A líder roda no próprio terminal, e não no tmux, nestes casos:
 
 **Na sessão tmux da líder:**
 
+As sessões dos membros têm a mesma rolagem pelo mouse e o mesmo histórico, e a linha de status delas diz como sair
+deixando-as rodando.
+
 - **Rolar e copiar.** A roda do mouse rola o histórico da sessão. Arrastar seleciona e copia pelo tmux; para a seleção
   do próprio terminal, segure `Shift` enquanto arrasta (`Option` em alguns Macs).
 - **`Ctrl+B` duas vezes.** O Claude Code usa `Ctrl+B` para mandar um comando para o segundo plano: no tmux, pressione
