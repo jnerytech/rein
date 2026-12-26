@@ -213,7 +213,8 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       .filter(sendable)
       .slice(0, BATCH);
     // The day is taken before the call: a review that dies is not tried again today.
-    writeJsonAtomic(file, { ...state, day: now.toISOString().slice(0, 10) });
+    // Read again: `--off` may have been given while a question waited.
+    writeJsonAtomic(file, { ...readState(file), day: now.toISOString().slice(0, 10) });
     const facts = factsOf(folder, key, env).accepted.filter((fact) => !personalLine(fact.text, who));
     const repository = factRoot(folder, cwd);
     const checks = checksOf(candidates, repository);

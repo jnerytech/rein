@@ -184,6 +184,13 @@ describe('a review that runs by itself', () => {
     expect(r.asked()).toHaveLength(10);
   });
 
+  it('keeps the review by itself off when it was turned off while a review asked its question', async () => {
+    const r = review();
+    r.put('inbox', 'a-host', 'the database is at 192.168.1.20');
+    await r.run({ auto: false, allowPersonal: () => (setAutoReview(false, r.root, r.env), false) });
+    expect(await r.run({ now: TOMORROW })).toEqual({ ran: false, why: 'the review by itself is off' });
+  });
+
   it('sends nothing with a key or something personal, and no member’s candidate of another program', async () => {
     const r = review();
     r.candidates(10);
