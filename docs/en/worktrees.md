@@ -144,8 +144,8 @@ When a worktree is created, removed or swept, rein also looks after what could g
   `rein team remove <member> --discard` or `rein team prune --discard`: a plain removal keeps refusing while the
   git folder of a submodule is left, since commits in it would go with it. Both ways delete what was not pushed.
 - **Ignored files** that git does not keep (build output, say) go with a removed worktree. They do not hold the
-  removal back; the sweep names the first five in a warning. Files that `.worktreeinclude` copied are not named,
-  because the project still has them.
+  removal back; the sweep names the first five in a warning. Files that `.worktreeinclude` copied are not named
+  while they are still the same as in your checkout, which has them.
 - **Your own worktrees stay.** rein drops only the entry of a member's worktree from git's list, never the
   ones you made with `git worktree add`, even when their folder is missing.
 - **A renamed or deleted base.** When the base branch is gone (`master` renamed to `main`, say), a branch of
