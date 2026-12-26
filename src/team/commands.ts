@@ -542,14 +542,16 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
     ports.out.info('\nResumable here:');
     for (const run of resumable) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
   }
-  // Stopped on purpose: only its name brings one back, so the names are here.
-  const stopped = here.filter((r) => r.stoppedAt && !isOlder(r) && !isRunActive(r, ports, states));
-  if (stopped.length) {
-    ports.out.info('\nStopped here:');
-    for (const run of stopped.slice(0, MAX_STOPPED)) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
-    if (stopped.length > MAX_STOPPED) ports.out.info(`  +${stopped.length - MAX_STOPPED} older`);
-  }
+  printStopped(here.filter((r) => r.stoppedAt && !isOlder(r) && !isRunActive(r, ports, states)), ports);
   printOlder(cwd, ports);
+}
+
+/** The teams stopped on purpose: only its name brings one back, so the names are here. */
+function printStopped(stopped: TeamRun[], ports: TeamPorts): void {
+  if (stopped.length === 0) return;
+  ports.out.info('\nStopped here:');
+  for (const run of stopped.slice(0, MAX_STOPPED)) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
+  if (stopped.length > MAX_STOPPED) ports.out.info(`  +${stopped.length - MAX_STOPPED} older`);
 }
 
 /** The runs of an older rein: stopped or not, all that is left to do with them is to prune them (ADR 0008). */
