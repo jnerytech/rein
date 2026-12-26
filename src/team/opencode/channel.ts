@@ -8,8 +8,7 @@ import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { plain } from '../../fs-util.js';
-import { lastHour, MAIL_PER_HOUR, MAX_MAIL_TEXT } from '../../shared/mail.js';
-import type { Told } from '../tell.js';
+import { lastHour, MAIL_PER_HOUR, MAX_MAIL_TEXT, type Told } from '../../shared/mail.js';
 
 /** Names the socket, in the environment of an isolated member: `rein team tell` then asks the supervisor. */
 export const CHANNEL_ENV = 'REIN_TEAM_CHANNEL';

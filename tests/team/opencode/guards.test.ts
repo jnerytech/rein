@@ -40,7 +40,7 @@ function setup(seen: NodeJS.ProcessEnv = {}) {
   const person = { HOME: home, XDG_STATE_HOME: env.XDG_STATE_HOME, XDG_CONFIG_HOME: env.XDG_CONFIG_HOME };
   acceptUnisolated({ cwd: project, env: person, ask: () => true, command: '' }, reasons());
   const member = { run: { run: 'shop-team-01', cwd: project } as TeamRun, member: { name: 'reviewer-01' } as RunMember };
-  const options: MemberGuardOptions = { cwd: project, folders: ['/work/board'], provider: 'fake', env, member, command: 'rein team add reviewer', reasons };
+  const options: MemberGuardOptions = { cwd: project, folders: ['/work/board'], provider: 'fake', env, member, command: 'rein team add reviewer', reasons, tell: async () => ({ line: 'delivered', isOnItsWay: true }) };
   const pushed = () => run('git', ['--git-dir', remote, 'branch', '--list'], project, env).out.trim();
   return { home, project, remote, env, git, options, pushed };
 }

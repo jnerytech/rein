@@ -37,6 +37,8 @@ const noIsolation = () => ['platform'];
 async function member(base, name, kickoff) {
   const { opencodeProgram } = await import('../dist/team/opencode/supervisor.js');
   const { opencodeGuards } = await import('../dist/team/opencode/guards.js');
+  const { tellFor } = await import('../dist/team/tell.js');
+  const { realPorts } = await import('../dist/team/ports.js');
   const env = seenBy(base);
   const say = (line) => writeFileSync(join(base, 'said.log'), `${name}: ${line}\n`, { flag: 'a' });
   const program = opencodeProgram({ say, beatMs: 500 });
@@ -46,7 +48,7 @@ async function member(base, name, kickoff) {
       member: recordOf(name),
       cwd: join(base, 'project'),
       env,
-      guards: opencodeGuards({ cwd: join(base, 'project'), folders: foldersOf(base), provider: 'fake', env, member: { run: runIn(base), member: recordOf(name) }, command: 'rein team add', reasons: noIsolation }),
+      guards: opencodeGuards({ cwd: join(base, 'project'), folders: foldersOf(base), provider: 'fake', env, member: { run: runIn(base), member: recordOf(name) }, command: 'rein team add', reasons: noIsolation, tell: (from, to, text) => tellFor(from, to, text, realPorts(env)) }),
       prompt: { system: 'PERSONA-OF-THE-CHECK', kickoff },
     });
     say(`ended with ${code}`);

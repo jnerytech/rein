@@ -29,7 +29,8 @@ export async function prepareOpencodeMember(
   const { cwd } = latest;
   const { env, ask } = ports;
   const { lang } = latest.options;
-  const command = `rein team add ${target} --program opencode --model ${model}${effort === undefined ? '' : ` --effort ${effort}`} --run ${latest.run}`;
+  const variant = effort === undefined ? '' : ` --effort ${effort}`;
+  const command = `rein team add ${target} --program opencode --model ${model}${variant} --run ${latest.run}`;
   // What this system can hide decides the folder the member gets: settled before anything is recorded. Isolated, its work
   // comes back by its branch, so the team needs worktrees.
   const missing = reasons();

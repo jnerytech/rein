@@ -15,7 +15,8 @@ import { hasSecret, PROXY_ENV } from '../../connection.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { home, runGit } from '../../locations.js';
 import type { GuardedSettings, MemberGuards, PermissionRule } from '../program.js';
-import type { RunMember, TeamRun } from '../registry.js';
+import type { Told } from '../../shared/mail.js';
+import type { RunMember, TeamRun } from '../../shared/run-record.js';
 import type { Api } from './api.js';
 import { findOpencode, onWindowsDrive } from './binary.js';
 import { acceptedNames, openedFor, projectStateDir, requireConsent } from './consent.js';
@@ -25,8 +26,6 @@ import { memberNetwork } from './network.js';
 import { serveProxy } from './proxy.js';
 import { quoted } from './jail.js';
 import { channelFolder, serveChannel } from './channel.js';
-import { realPorts, type TeamPorts } from '../ports.js';
-import { tellFor } from '../tell.js';
 import { bring, incoming, ownSpecOf, removeLocks, sync as syncRepository } from './repository.js';
 import { realGit } from '../../git-port.js';
 import { withoutLogin } from './project-logins.js';
@@ -68,7 +67,7 @@ const ALLOWED = [
   'REIN_LANG',
 ];
 
-export { parseJsonc, settingsDir };
+export { parseJsonc, settingsDir } from './settings.js';
 
 export interface GuardOptions {
   /** The folder the member works in. */
@@ -97,8 +96,16 @@ export interface MemberGuardOptions extends GuardOptions {
   command: string;
   /** Why this system cannot hide the user's logins whole, instead of looking. */
   reasons?: () => Reason[];
-  /** What writes the messages of a member that has a channel. */
-  ports?: TeamPorts;
+  /** Writes a message of a member that has a channel, which cannot write the team's mail itself. */
+  tell: (from: ChannelMember, to: string, text: string) => Promise<Told>;
+}
+
+/** An isolated member whose request came over its own channel: the name is a fact there. */
+export interface ChannelMember {
+  run: string;
+  member: string;
+  /** Brings the member's commits into the project before the message can speak of them; why not, when it cannot. */
+  bringOver(): string | undefined;
 }
 
 const SERVER_KEYS = ['$schema', 'providers'];
@@ -409,10 +416,9 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
   };
   /** Writes what the member asks over its channel, under its own name. */
   const serve = (folder: string): (() => void) => {
-    const ports = options.ports ?? realPorts(options.env);
     const outside = { run: run.run, member: member.name, bringOver: () => sync({ out: true }) };
     return serveChannel(folder, {
-      send: ({ send, text }) => tellFor(outside, send, text, ports),
+      send: ({ send, text }) => options.tell(outside, send, text),
       say: (line) => console.error(line),
     });
   };

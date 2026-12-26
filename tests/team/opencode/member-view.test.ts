@@ -23,6 +23,8 @@ import { WINDOWS } from '../../fakes/machine.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
 const RUN = 'shop-team-01';
+/** No test here writes over the member's channel. */
+const noTell = async () => ({ line: 'not delivered', isOnItsWay: false });
 
 /** A project under git with the worktree of a member, and the record of its run and of another. */
 function setup() {
@@ -285,7 +287,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       mkdirSync(s.at('bin'));
       writeFileSync(s.at('bin', 'opencode'), '#!/bin/sh\n', { mode: 0o755 });
       const env = { ...s.seen, PATH: `${s.at('bin')}:${process.env.PATH}` };
-      return opencodeGuards({ cwd: s.folder, folders: [], provider: 'fake', env, member: { run: s.run, member: s.member }, command: 'rein team add reviewer', reasons });
+      return opencodeGuards({ cwd: s.folder, folders: [], provider: 'fake', env, member: { run: s.run, member: s.member }, command: 'rein team add reviewer', reasons, tell: noTell });
     };
 
     it('refuse to start with less protection than a person accepted', () => {
@@ -308,7 +310,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       s.member.name = 'dev-01';
       s.run.options = { ...s.run.options, worktrees: { base: 'main' } };
       createOwn({ repo: s.project, path: folder, branch: s.member.worktree.branch, base: 'main', run: RUN, member: 'dev-01', state: projectStateDir(s.project, s.seen) }, realGit(s.seen), s.seen);
-      const given = opencodeGuards({ cwd: folder, folders: [], provider: 'fake', env: { ...s.seen, PATH: `${s.at('bin')}:${process.env.PATH}` }, member: { run: s.run, member: s.member }, command: '', reasons: () => [] });
+      const given = opencodeGuards({ cwd: folder, folders: [], provider: 'fake', env: { ...s.seen, PATH: `${s.at('bin')}:${process.env.PATH}` }, member: { run: s.run, member: s.member }, command: '', reasons: () => [], tell: noTell });
       const settings = given.prepare();
       expect(settings.env).toBe(settings.isolation!.env);
       expect(settings.env.HOME).toBe(join(projectStateDir(s.project, s.seen), 'home'));

@@ -11,17 +11,17 @@ import { join, relative } from 'node:path';
 import { RefusedError } from '../../errors.js';
 import { plain, writeFileAtomic } from '../../fs-util.js';
 import { contextRoot, runGit, type GitResult } from '../../locations.js';
-import { messageFile } from '../member.js';
+import { messageFile } from '../../shared/mail.js';
 import { programPath } from '../../program-path.js';
 import { SWITCHED_OFF, type Git } from '../../git-port.js';
-import { copyIncluded, includedFiles, type Created, type CreateOptions, type Held, type OwnFolder, type ResetResult } from '../worktree.js';
+import { copyIncluded, includedFiles, type Created, type CreateOptions, type Held, type OwnFolder, type ResetResult } from '../../member-folder.js';
 import { memberView, writeMarker, type Shown } from './isolation.js';
 import { whileNotRunning } from './member-state.js';
 import { jailCommand, quoted, type JailedCommand, type JailPlan } from './jail.js';
 import { SYSTEM_SETTINGS, systemCopies } from './settings-copies.js';
 import { textsFor, type OpencodeTexts } from './texts.js';
 import { projectStateDir } from './consent.js';
-import type { RunMember, TeamRun } from '../registry.js';
+import type { RunMember, TeamRun } from '../../shared/run-record.js';
 import { withoutLogin } from './project-logins.js';
 
 /** Where the repository and what rein gives it are, inside. */

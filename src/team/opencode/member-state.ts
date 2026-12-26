@@ -9,7 +9,8 @@ import { isSessionAlive } from '../../claude-store.js';
 import { safeRead, writeJsonAtomic } from '../../fs-util.js';
 import { agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
-import { stateDir, takeLock } from '../registry.js';
+import { takeLock } from '../../file-lock.js';
+import { stateDir } from '../../run-paths.js';
 
 export const statePathOf = (run: string, member: string, env: NodeJS.ProcessEnv): string => agentStatePath(stateDir(env), run, member);
 

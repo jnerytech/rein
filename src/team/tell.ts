@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../errors.js';
 import { clean } from '../shared/clean-text.js';
-import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender } from '../shared/mail.js';
+import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender, type Told } from '../shared/mail.js';
 import { isStopped } from '../shared/quota.js';
 import { findMember } from './commands.js';
 import { countSent, finishMail, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, takeMail, tellDropped, writeMail } from './mail.js';
@@ -24,11 +24,7 @@ export interface Party {
   member?: RunMember;
 }
 
-/** What `rein team tell` prints, and whether the message is on its way. */
-export interface Told {
-  line: string;
-  isOnItsWay: boolean;
-}
+export type { Told } from '../shared/mail.js';
 
 /** A refusal of `tell`, with a code: the team's tools have a sentence of their own for each (ADR 0022). */
 export class TellRefusal extends RefusedError {

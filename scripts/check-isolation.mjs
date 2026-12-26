@@ -72,6 +72,8 @@ async function member(base) {
   const { opencodeProgram } = await import('../dist/team/opencode/supervisor.js');
   const { opencodeGuards } = await import('../dist/team/opencode/guards.js');
   const { boardPath, specsPath } = await import('../dist/team/registry.js');
+  const { tellFor } = await import('../dist/team/tell.js');
+  const { realPorts } = await import('../dist/team/ports.js');
   const env = seenBy(base);
   const say = (line) => writeFileSync(join(base, 'said.log'), `${NAME}: ${line}\n`, { flag: 'a' });
   const run = runIn(base);
@@ -82,7 +84,7 @@ async function member(base) {
       member: memberOf(base),
       cwd: worktreeOf(base),
       env,
-      guards: opencodeGuards({ cwd: worktreeOf(base), folders: [dirname(board), specsPath(run, board)], provider: 'fake', env, member: { run, member: memberOf(base) }, command: 'rein team add' }),
+      guards: opencodeGuards({ cwd: worktreeOf(base), folders: [dirname(board), specsPath(run, board)], provider: 'fake', env, member: { run, member: memberOf(base) }, command: 'rein team add', tell: (from, to, text) => tellFor(from, to, text, realPorts(env)) }),
       prompt: { system: 'PERSONA-OF-THE-CHECK', kickoff: 'T:' },
     });
     say(`ended with ${code}`);

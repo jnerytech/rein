@@ -4,6 +4,7 @@ import { isUnder } from '../file-place.js';
 import { copyNewFile } from '../fs-util.js';
 import { SWITCHED_OFF, type Git } from '../git-port.js';
 import { type GitResult, onDiskName } from '../locations.js';
+import { copyIncluded, includedFiles, type Created, type CreateOptions, type Held, type OwnFolder, type ResetResult } from '../member-folder.js';
 
 /**
  * A git worktree per team member (ADR 0005, section 4 and step 2): create it, say what is in it, reset
@@ -15,6 +16,9 @@ import { type GitResult, onDiskName } from '../locations.js';
  * Git in a member's worktree runs through `inWorktree` alone: only in the worktree rein made (ADR 0005,
  * section 9.5).
  */
+
+export { copyIncluded, includedFiles } from '../member-folder.js';
+export type { Created, CreateOptions, Held, OwnFolder, ResetResult } from '../member-folder.js';
 
 /**
  * Asked by name for the calls that make or move a member's worktree, and need what a partial clone may not have yet
@@ -34,38 +38,6 @@ export interface WorktreeSpec {
   base: string;
   /** The folder is not a git worktree of the project but has a repository of its own: what is asked of it goes here. */
   own?: OwnFolder;
-}
-
-/** What a folder and its repository hold. */
-export interface Held {
-  changes: string[];
-  submodules: string[];
-  onBranch: boolean;
-  /** Work that is no changed file and that removing would lose, each said in words. */
-  other?: string[];
-  /** The ignored files that removing would take with it. */
-  ignored?: string[];
-}
-
-/**
- * The folder of an isolated member (ADR 0021): a repository of its own, which shares nothing with the project's, so git
- * of the project is never run in it. The functions below ask this instead of git, and keep their rules: nothing that
- * holds work is removed or reset.
- */
-export interface OwnFolder {
-  /** Makes the folder and its repository, as `create` makes a worktree. */
-  make(git: Git, options: CreateOptions): Created;
-  /** Brings the member's commits into the project's branch; why not, when it did not. `closed`: no process of the member runs. */
-  sync(git: Git, closed: boolean): string | undefined;
-  holds(git: Git): Held;
-  /** Moves the member's branch and its files from `tip` to `base`. */
-  reset(git: Git, tip: string, base: string): ResetResult;
-  /** Deletes the folder and the repository; why not, when it did not. */
-  delete(): string | undefined;
-  /** Whether the folder or the repository is still there. */
-  exists(): boolean;
-  /** Whether what is at the folder's place is what rein made there, or nothing. */
-  isOurs(): boolean;
 }
 
 /** The trimmed output of a git command that succeeded, else undefined. */
@@ -243,54 +215,6 @@ function hasMergeTree(git: Git, repo: string): boolean {
   return has;
 }
 
-/** Files that `.worktreeinclude` lists and that are ignored by git: the ones that are copied (Claude Code's convention). */
-export function includedFiles(git: Git, repo: string): string[] {
-  const file = join(repo, '.worktreeinclude');
-  if (!existsSync(file)) return [];
-  const listed = git(repo, ['ls-files', '-z', '--others', '--ignored', `--exclude-from=${file}`]);
-  const candidates = listed.ok ? listed.out.split('\0').filter(Boolean) : [];
-  if (!candidates.length) return [];
-  // Only what git ignores: a file the project tracks, or has not decided about, is not copied.
-  const ignored = git(repo, ['check-ignore', '-z', '--stdin'], candidates.join('\0') + '\0');
-  return ignored.out.split('\0').filter(Boolean);
-}
-
-/** Copies `files` (relative to `repo`) into `path`, with their modes. Links and anything else that is not a file are left out. */
-export function copyIncluded(repo: string, path: string, files: string[]): string[] {
-  const copied: string[] = [];
-  for (const file of files) {
-    const from = join(repo, file);
-    const to = join(path, file);
-    const stat = lstatSync(from, { throwIfNoEntry: false });
-    if (!stat?.isFile()) continue;
-    mkdirSync(dirname(to), { recursive: true });
-    copyNewFile(from, to);
-    chmodSync(to, stat.mode & 0o7777);
-    copied.push(file);
-  }
-  return copied;
-}
-
-export interface CreateOptions {
-  /** Why the worktree is locked (`git worktree list` shows it): `rein team <run>`. */
-  lockReason: string;
-  /** The folder the team runs in. A subfolder of `repo` gives the same subfolder of the worktree. Default: `repo`. */
-  cwd?: string;
-  /** Check out the branch, which exists, instead of making it off `base`: a member's worktree made again (ADR 0005, section 4). */
-  existingBranch?: boolean;
-  /** Leave the ignored files out: the worktree's folder cannot protect them (ADR 0005, section 9.6). */
-  skipIgnored?: boolean;
-}
-
-export interface Created {
-  /** Where the member's session runs: the worktree, or its subfolder that matches `options.cwd`. */
-  cwd: string;
-  /** The files copied from `.worktreeinclude`, relative to the repository. */
-  copied: string[];
-  /** The ones `skipIgnored` left out. */
-  skipped: string[];
-}
-
 /**
  * Creates the worktree on a new branch off `base`, locks it, and copies the ignored files that the
  * project's `.worktreeinclude` lists. Throws when git refuses, for instance because the branch or the
@@ -422,8 +346,6 @@ function worktreeHolds(git: Git, spec: WorktreeSpec, folderMissing: boolean): He
   const onBranch = !head || (head.ok && head.out.trim() === `refs/heads/${branch}`);
   return { changes, submodules, onBranch };
 }
-
-export type ResetResult = { ok: true } | { ok: false; reason: string };
 
 /**
  * Moves the branch to the base, and the worktree's files with it, after `state` found the worktree

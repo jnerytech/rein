@@ -14,6 +14,7 @@ import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { translatorBefore } from './profiles.js';
 import { sessionOf, type ProfileFiles } from './profiles.js';
 import { programMemberPrompt } from './member-prompt.js';
+import { tellFor } from './tell.js';
 import { loadPersonas, projectPersonaDir } from '../personas.js';
 import { privatePersonasOf } from '../project.js';
 import { opencodeGuards } from './opencode/guards.js';
@@ -62,7 +63,7 @@ async function runProgramMember(run: TeamRun, member: RunMember, catalog: Person
   const prompt = programMemberPrompt(run, member, personas, env);
   // What a person runs to be asked again, when less can be hidden than when it was accepted.
   const command = `rein team add ${member.persona} --program opencode --model ${member.model} --run ${run.run}`;
-  const guards = opencodeGuards({ cwd, folders: [dirname(board), specsPath(run, board)], provider, env, lang: run.options.lang, member: { run, member }, command, ports });
+  const guards = opencodeGuards({ cwd, folders: [dirname(board), specsPath(run, board)], provider, env, lang: run.options.lang, member: { run, member }, command, tell: (from, to, text) => tellFor(from, to, text, ports) });
   process.exitCode = await opencodeProgram().run({ run, member, cwd, env, prompt, guards });
 }
 
