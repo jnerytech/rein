@@ -1,6 +1,7 @@
 import { mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { LocalizedError } from '../../src/errors.js';
 import type { LaunchHooks } from '../../src/launch.js';
 import { noticeText } from '../../src/team/closing-notice.js';
 import type { TeamPorts } from '../../src/team/ports.js';
@@ -34,6 +35,8 @@ export interface FakePorts extends TeamPorts {
   unsupported: Set<string>;
   /** True: the fake `claude` does not run, so nothing is known of its flags. */
   isUnrunnable: boolean;
+  /** `claude` is not installed. */
+  isClaudeMissing: boolean;
   /** Whether `claude auth status` answers a claude.ai sign-in for a folder. */
   login: boolean;
   /** Every folder asked about. */
@@ -80,6 +83,9 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     writeNew: (file, text) => void writes.push({ file, text }),
     // A notice is recorded as a terminal of no width would show it: plain.
     out: { info: (line) => info.push(line), warn: (line) => warnings.push(line), notice: (notice) => info.push(noticeText(notice, undefined, env)) },
+    requireClaude() {
+      if (this.isClaudeMissing) throw new LocalizedError('"claude" not found.', (t) => t.claudeBin.notFound('claude'));
+    },
     claudeSupports(flag) {
       return this.isUnrunnable ? undefined : !unsupported.has(flag);
     },
@@ -106,6 +112,7 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     warnings,
     sleeps,
     unsupported,
+    isClaudeMissing: false,
     isUnrunnable: false,
     login: true,
     asked,

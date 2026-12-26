@@ -3,7 +3,7 @@
  * (program-path.ts). On native Windows npm installs `claude.cmd`, which only a shell runs, and rein starts no shell: it
  * starts the `.exe`. The `.cmd` is never read; the program it stands for has one place.
  */
-import { closeSync, openSync, readSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { LocalizedError } from './errors.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
@@ -124,4 +124,12 @@ export function claudeProgram(bin: string, env: NodeJS.ProcessEnv = process.env,
   const found = platform === 'win32' ? findOnce(asked) : findUnix(asked, platform);
   if ('problem' in found) throw found.problem;
   return found.path;
+}
+
+/** Stops when there is no `claude` to start, saying how to install it: asked before a command makes anything. */
+export function requireClaude(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): void {
+  const asked = env.REIN_CLAUDE_BIN || 'claude';
+  const program = claudeProgram(asked, env, platform);
+  if (existsSync(program)) return;
+  throw new LocalizedError(textsFor('en').claudeBin.notFound(shown(asked)), (t) => t.claudeBin.notFound(shown(asked)));
 }

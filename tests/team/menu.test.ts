@@ -92,6 +92,8 @@ beforeEach(() => {
   cwd = tmpDir('rein-cwd-');
   process.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
   process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-claude-');
+  // A machine with no claude, such as GitHub's, starts no team and has no name ideas.
+  process.env.REIN_CLAUDE_BIN = process.execPath;
   process.env.XDG_STATE_HOME = tmpDir('rein-state-');
 });
 

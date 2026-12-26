@@ -1146,10 +1146,10 @@ describe('a session', () => {
     renameSync(was, now);
     const answer = vi.fn(async () => true);
 
-    await openSessionProject(now, new Map(), 'en', { env, tty: false, answer });
-    await openSessionProject(now, new Map(), 'en', { env: { ...env, REIN_TEAM_RUN: 'shop-team-01' }, tty: true, answer });
+    await openSessionProject(now, new Map(), 'en', { env: { ...env, REIN_CLAUDE_BIN: process.execPath }, tty: false, answer });
+    await openSessionProject(now, new Map(), 'en', { env: { ...env, REIN_CLAUDE_BIN: process.execPath, REIN_TEAM_RUN: 'shop-team-01' }, tty: true, answer });
     expect(answer).not.toHaveBeenCalled();
-    await openSessionProject(now, new Map(), 'en', { env, tty: true, answer });
+    await openSessionProject(now, new Map(), 'en', { env: { ...env, REIN_CLAUDE_BIN: process.execPath }, tty: true, answer });
     expect(answer).toHaveBeenCalledExactlyOnceWith(`Is this the project formerly at ${was}?`);
   });
 
@@ -1162,9 +1162,9 @@ describe('a session', () => {
     renameSync(was, now);
     const answer = vi.fn(async () => false);
 
-    await openSessionProject(now, new Map(), 'pt-BR', { env, tty: false, answer });
+    await openSessionProject(now, new Map(), 'pt-BR', { env: { ...env, REIN_CLAUDE_BIN: process.execPath }, tty: false, answer });
     expect(said.mock.calls.flat().join('\n')).toContain(`rein: este parece ser o projeto que ficava em ${was}; para manter o contexto dele, rode: rein context link `);
-    await openSessionProject(now, new Map(), 'pt-BR', { env, tty: true, answer });
+    await openSessionProject(now, new Map(), 'pt-BR', { env: { ...env, REIN_CLAUDE_BIN: process.execPath }, tty: true, answer });
     expect(answer).toHaveBeenCalledExactlyOnceWith(`Este é o projeto que ficava em ${was}?`);
   });
 

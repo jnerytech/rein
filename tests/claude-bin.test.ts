@@ -1,10 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../src/args.js';
-import { claudeProgram, findClaude, type ProgramFiles } from '../src/claude-bin.js';
+import { claudeProgram, findClaude, requireClaude, type ProgramFiles } from '../src/claude-bin.js';
 import { checkGuardVersion, claudeSignedIn, claudeSupports, claudeVersion } from '../src/claude-cli.js';
 import { claudeBin, runSession } from '../src/launch.js';
 import { textsFor } from '../src/menu-texts.js';
+import { tmpDir } from './fakes/tmp.js';
 
 vi.mock('node:child_process', async (actual) => ({ ...(await actual<typeof import('node:child_process')>()), spawn: vi.fn(), spawnSync: vi.fn() }));
 
@@ -143,5 +146,20 @@ describe('a start on Windows with no claude found', () => {
     expect(onNotStarted).toHaveBeenCalledOnce();
     expect(spawn).not.toHaveBeenCalled();
     expect(spawnSync).not.toHaveBeenCalled();
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('whether claude is installed, asked before anything is made', () => {
+  const none = tmpDir('rein-no-claude-');
+
+  it.each([['no claude in PATH', {}], ['a REIN_CLAUDE_BIN that is not there', { REIN_CLAUDE_BIN: join(none, 'claude') }]])('stops with %s, and says how to install it', (_, more) => {
+    expect(() => requireClaude({ PATH: none, ...more })).toThrow(/not found\. Install Claude Code \(npm install -g @anthropic-ai\/claude-code/);
+  });
+
+  it('goes on with one in PATH, and with a REIN_CLAUDE_BIN that is there', () => {
+    const dir = tmpDir('rein-claude-');
+    writeFileSync(join(dir, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+    expect(() => requireClaude({ PATH: dir })).not.toThrow();
+    expect(() => requireClaude({ PATH: none, REIN_CLAUDE_BIN: join(dir, 'claude') })).not.toThrow();
   });
 });

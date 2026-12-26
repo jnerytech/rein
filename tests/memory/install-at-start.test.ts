@@ -136,7 +136,7 @@ describe('a start', () => {
 });
 
 describe('a session that opens from a terminal', () => {
-  const open = (t: ReturnType<typeof sandbox>, guided?: boolean) => openSessionProject(t.root, new Map(), 'en', { env: t.env, tty: false, guided });
+  const open = (t: ReturnType<typeof sandbox>, guided?: boolean) => openSessionProject(t.root, new Map(), 'en', { env: { ...t.env, REIN_CLAUDE_BIN: process.execPath }, tty: false, guided });
 
   it('installs where nobody can answer, and a guided one installs nothing', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -148,11 +148,19 @@ describe('a session that opens from a terminal', () => {
     expect(said.mock.calls.flat()).toContain(`rein: ${TEXTS.install.done(true)}`);
   });
 
+  it('writes nothing when claude is not installed: the session cannot start', async () => {
+    const t = sandbox();
+    const env = { ...t.env, REIN_CLAUDE_BIN: join(t.base, 'no-claude') };
+    await expect(openSessionProject(t.root, new Map(), 'en', { env, tty: false })).rejects.toThrow('not found. Install Claude Code');
+    expect(t.has('.claude')).toBe(false);
+    expect(t.has('.rein')).toBe(false);
+  });
+
   it('installs nothing in a folder with no git', async () => {
     const t = sandbox();
     const plain = join(t.base, 'plain');
     mkdirSync(plain);
-    await openSessionProject(plain, new Map(), 'en', { env: t.env, tty: false });
+    await openSessionProject(plain, new Map(), 'en', { env: { ...t.env, REIN_CLAUDE_BIN: process.execPath }, tty: false });
     expect(existsSync(join(plain, '.claude'))).toBe(false);
   });
 });

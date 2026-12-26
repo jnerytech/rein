@@ -328,6 +328,8 @@ function changedNetwork(ports: TeamPorts, run: TeamRun, now: Record<string, stri
  * (the same one, or with the new network of a `resume`). Throws `LocalizedError` where rein must not go on.
  */
 export function checkTeamAccount(ports: TeamPorts, start: TeamStart): { folder: RunProfile; account: FolderAccount; run?: TeamRun; /** The new network of a `resume`, in `run` but not yet in the record. */ network?: Record<string, string> } {
+  // First: without it nothing is made, and no account is asked for.
+  ports.requireClaude();
   const t = textsFor(start.lang).connection;
   const env = ports.env;
   const terminal = teamFolder(env);
