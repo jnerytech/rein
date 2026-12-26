@@ -1,0 +1,31 @@
+/**
+ * The command a mistyped word stands for. `rein` hands what it does not know to claude, so `rein tema` would open a session
+ * with permissions skipped and "tema" as its first prompt; the same word is told apart here before anything starts.
+ */
+
+/** Letters that differ between two words: one put in, left out or changed, or two neighbours swapped, counts as one. */
+function distance(a: string, b: string): number {
+  let before: number[] = [];
+  let last = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const same = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(last[j]! + 1, row[j - 1]! + 1, last[j - 1]! + same);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j]!, before[j - 2]! + 1);
+    }
+    before = last;
+    last = row;
+  }
+  return last[b.length]!;
+}
+
+/**
+ * The one of `commands` nearest to `word`, when it is a slip of the keyboard away: one letter for a command of up to four
+ * letters (`test` is a prompt, not `team`), two for a longer one. Only for a word of letters and hyphens.
+ */
+export function nearCommand(word: string, commands: Iterable<string>): string | undefined {
+  if (!/^[a-z-]+$/i.test(word)) return undefined;
+  const near = [...commands].map((command) => ({ command, off: distance(word.toLowerCase(), command) })).filter(({ command, off }) => off <= (command.length <= 4 ? 1 : 2));
+  return near.toSorted((a, b) => a.off - b.off)[0]?.command;
+}

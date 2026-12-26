@@ -1,4 +1,5 @@
-import { UsageError } from './errors.js';
+import { LocalizedError, UsageError } from './errors.js';
+import { nearCommand } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 
@@ -313,6 +314,7 @@ function parseCommand(
   const lang = flags.lang ?? (env.REIN_LANG || DEFAULT_LANG);
   if (flags.list) return { action: 'list', lang };
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
+  if (!persona && passthrough.length === 1) refuseMistyped(passthrough[0]!);
   if (last && !persona) throw new UsageError('--last needs a persona, e.g. rein --architect --last.');
 
   return {
@@ -321,6 +323,15 @@ function parseCommand(
     last,
     options: { persona, lang, permission, session: 'new', passthrough },
   };
+}
+
+/** The commands of rein, for a word that is almost one of them. */
+const COMMANDS = ['team', 'context', 'persona', 'profile', 'project', 'memory', 'note', 'opencode', 'mcp'];
+
+/** Stops at a lone word that is almost a command, which would open claude with it as the prompt. After `--` it is a prompt. */
+function refuseMistyped(word: string): void {
+  const command = nearCommand(word, COMMANDS);
+  if (command) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, command));
 }
 
 export function unknownPersona(name: string, personaNames: ReadonlySet<string>): UsageError {

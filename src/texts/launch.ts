@@ -36,6 +36,11 @@ export const launchEn = {
     },
     pasteCode: 'Run this line in your shell: it adds rein to Claude Code, in every folder.',
   },
+  /** A word that is almost a command. */
+  mistyped: {
+    command: (word: string, command: string): string => `"${word}" is not a command of rein. Did you mean: rein ${command}? To send that word to Claude as the prompt: rein -- ${word}`,
+    team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
+  },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
     notFound: (name: string): string => `"${name}" not found. Install Claude Code (npm install -g @anthropic-ai/claude-code, or see https://docs.claude.com/en/docs/claude-code/setup), run "claude" once to sign in, and try again. If it is already installed, set REIN_CLAUDE_BIN to its full path.`,
@@ -163,6 +168,10 @@ export const launchPt: typeof launchEn = {
       return `Cole no Claude Desktop: Settings, Developer, Edit Config${at}. Se o arquivo já tiver "mcpServers", acrescente só a entrada "rein". Depois feche o aplicativo por completo e abra de novo.`;
     },
     pasteCode: 'Rode esta linha no seu shell: ela adiciona o rein ao Claude Code, em todas as pastas.',
+  },
+  mistyped: {
+    command: (word, command) => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}? Para mandar essa palavra ao Claude como pedido: rein -- ${word}`,
+    team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,
   },
   claudeBin: {
     notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code (npm install -g @anthropic-ai/claude-code, ou veja https://docs.claude.com/en/docs/claude-code/setup), rode "claude" uma vez para entrar na sua conta e tente de novo. Se ele já está instalado, defina REIN_CLAUDE_BIN com o caminho completo dele.`,
