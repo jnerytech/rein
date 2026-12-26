@@ -66,6 +66,12 @@ export function refuseOlder(run: TeamRun): void {
   if ((run as ReadRun).older) throw usage((t) => t.teamErrors.olderRun(run.run, run.schemaVersion ?? 0));
 }
 
+/**
+ * Whether rein can bring a member back, by `resume`, `add` or a restart: not one on another program, yet (ADR 0021, step 2a).
+ * Each way back stops asking this once it can do it.
+ */
+export const canComeBack = (member: RunMember): boolean => member.program === undefined;
+
 /** Why a member that runs on another program is not started (ADR 0021): this rein would start `claude` in its place. */
 export const programRefusal =
   (name: string): Worded =>

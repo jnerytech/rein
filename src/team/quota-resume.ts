@@ -9,6 +9,7 @@ import { checkTeamAccount } from './account.js';
 import type { TeamPorts } from './ports.js';
 import { checkPersonas, planResume, planResumeSteps } from './resume.js';
 import { runPlan } from './plan.js';
+import { canComeBack } from './registry.js';
 import { sessionResumeId } from './session-args.js';
 import { requireNoQuestions } from './start-checks.js';
 
@@ -24,7 +25,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   const t = textsFor(run.options.lang).quota.notice;
   const whole = planResume(run, undefined, ports);
   // A member on another program is not started yet (ADR 0021): it is left out of the plan, and the lead is told that.
-  const other = whole.members.filter((p) => p.action !== 'keep' && p.member.program !== undefined);
+  const other = whole.members.filter((p) => p.action !== 'keep' && !canComeBack(p.member));
   const decision = { ...whole, members: whole.members.filter((p) => !other.includes(p)) };
   const note = other.length > 0 ? t.reviveOtherProgram(other.map((p) => p.member.name).join(', ')) : undefined;
   // One message: tmux shows one at a time, and a second would cover the first.

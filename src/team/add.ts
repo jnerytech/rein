@@ -13,7 +13,7 @@ import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import type { ProgramChoice } from './program.js';
 import { teamProfileChoice } from '../project-answers.js';
-import { activeMembers, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, canComeBack, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
@@ -77,8 +77,7 @@ export function resolveAddTarget(
     throw usage((t) => t.teamErrors.unknownTarget(target, [...personas].join(', ')));
   }
   if (opts.fresh || opts.name || opts.program) return { kind: 'new', persona: target };
-  // One on another program is not brought back yet.
-  const removed = run.members.filter((m) => m.persona === target && m.removedAt && m.program === undefined);
+  const removed = run.members.filter((m) => m.persona === target && m.removedAt && canComeBack(m));
   if (removed.length === 0) return { kind: 'new', persona: target };
   if (removed.length === 1) return { kind: 'revive', member: removed[0]! };
   throw usage((t) => {

@@ -10,7 +10,7 @@ import { checkConnection } from './connection-check.js';
 import { viewOfMember } from './lead-place.js';
 import { closeMemberSession, isMemberThere } from './member-session.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, canComeBack, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
@@ -108,7 +108,7 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
   const { name } = member;
   if (member.removedAt) return { kind: 'gone', refused: words(run).removedBringBack(member.name, run.run) };
   // Checked before the stop: the member's process could not start again.
-  if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name)(teamTexts(run)) };
+  if (!canComeBack(member)) return { kind: 'failed', refused: programRefusal(name)(teamTexts(run)) };
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: words(run).personaGone(name, member.persona) };
   // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {

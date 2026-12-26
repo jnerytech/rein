@@ -16,7 +16,7 @@ import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { hubPluginArgs } from './hub.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
-import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, canComeBack, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { accountLabel } from '../shared/run-record.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
@@ -297,7 +297,7 @@ function withoutRefused(run: TeamRun, planned: ResumePlan, printCmd: boolean, po
 
 /** The decision without the members on another program, which are not brought back yet (ADR 0021): each is said. */
 function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boolean, ports: TeamPorts): ResumePlan {
-  const leftDown = planned.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
+  const leftDown = planned.members.filter((p) => !canComeBack(p.member) && p.action !== 'keep');
   const t = opencodeTexts(run.options.lang);
   const notes = leftDown.map((p) => t.leftDown(p.member.name));
   // Without the hub nobody delivers what such a member writes.
