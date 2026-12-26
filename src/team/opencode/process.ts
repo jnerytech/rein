@@ -112,7 +112,7 @@ function procListens(pid: number, port: number): boolean {
 }
 
 function psInspect(pid: number): Inspected {
-  const found = /^\s*(\d+)\s+(.+)$/.exec(command('ps', ['-o', 'uid=,command=', '-p', String(pid)]) ?? '');
+  const found = /^\s*(\d+)\s+(\S.*)$/.exec(command('ps', ['-o', 'uid=,command=', '-p', String(pid)]) ?? '');
   if (found) return { uid: Number(found[1]), args: found[2]!.split(' ') };
   return isProcessAlive(pid) ? 'unknown' : 'gone';
 }

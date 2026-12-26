@@ -16,7 +16,7 @@ const OTHERS = /(^|\/)node_modules\//;
 
 /** The settings that log in by themselves, in the spelling of each file: a name or an address alone does not. */
 const KEY = /^(_authToken|_auth|_password|npmAuthToken|npmAuthIdent|password|token|secret-key)$/i;
-const USER_IN_ADDRESS = /:\/\/[^/\s"']+:[^/\s"']*@/;
+const USER_IN_ADDRESS = /:\/\/[^/\s"'][^/\s"':]*:[^/\s"']*@/;
 /** A value that only names variables is no login: they are not passed to a member. */
 const REFERENCES = /^(\$\{[^}]*\})+$/;
 
@@ -24,14 +24,14 @@ const REFERENCES = /^(\$\{[^}]*\})+$/;
  * `url` without a login written in it: of an http address anything before the host, of another one a password. What is
  * left is its scheme, which as a rewrite of git's is still the longest one that takes the address.
  */
-export const withoutLogin = (url: string): string => url.replace(/^(https?:\/\/)[^/]*@/is, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*:[^/]*@/is, '$1');
+export const withoutLogin = (url: string): string => url.replace(/^(https?:\/\/)[^/]*@/is, '$1').replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/:]*:[^/]*@/is, '$1');
 
 /** Whether a line of one of these files gives a login. */
 export function givesLogin(line: string): boolean {
   const trimmed = line.trim();
   if (trimmed === '' || trimmed.startsWith('#') || trimmed.startsWith(';')) return false;
   if (USER_IN_ADDRESS.test(trimmed)) return true;
-  const found = /^([^=:]*(?::[^=]*:)?[^=:]*)[=:](.*)$/.exec(trimmed.replace(/^\/\/[^=]*:(?=_)/, ''));
+  const found = /^([^=:]*(?::(?:[^=:]*:)+[^=:]*)?)[=:](.*)$/.exec(trimmed.replace(/^\/\/[^=]*:(?=_)/, ''));
   if (!found) return false;
   const key = found[1]!.trim().replaceAll(/^["']|["']$/g, '');
   const value = found[2]!.trim().replaceAll(/^["']|["']$/g, '');

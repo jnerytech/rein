@@ -27,9 +27,13 @@ const SECTIONS = new Set(
   'add advice alias am apply blame branch checkout clean color column commit core diff difftool feature fetch filter format gc grep help http i18n index init interactive log merge mergetool notes pack pager protocol pull push rebase rerere safe sequence stash status submodule switch tag trailer transfer url user versionsort'.split(' '),
 );
 /** A setting, by its own name, that holds a secret in one of those sections. */
-const SECRET_NAME = /pass|token|secret|cookie|extraheader|key$/i;
+const SECRET_NAME = /(?:pass|token|secret|cookie|extraheader)|(?:key$)/i;
 /** A value or a name that carries one: in an address, with or without its scheme, or in a header. */
-const SECRET_TEXT = /:\/\/[^/\s]*:[^/\s]*@|https?:\/\/[^/\s]+@|[^\s/:@"']+:[^\s/@"']+@[\w[]|authorization:|\bbearer\s|(token|password|secret)=/i;
+/** A login written in an address, or as `user:password@host`. */
+const LOGIN_TEXT = /:\/\/[^/\s:]*:[^/\s]*@|https?:\/\/[^/\s]+@|[^\s/:@"']:[^\s/@"']+@[\w[]/i;
+/** A header or an assignment that carries one. */
+const SECRET_WORD = /authorization:|\bbearer\s|(token|password|secret)=/i;
+const holdsSecretText = (text: string): boolean => LOGIN_TEXT.test(text) || SECRET_WORD.test(text);
 /** Settings whose value git runs. A command line can hold anything. */
 const COMMAND_NAME = /^(sshcommand|askpass|gitproxy|command|cmd|driver|clean|smudge|process|textconv|helper|editor|pager|fsmonitor|program|external|difffilter|alternaterefscommand)$/i;
 /** A command that is a program and flags without values: no password is written in it. */
@@ -45,7 +49,7 @@ const hasLfs = (): boolean => programPath('git-lfs', { PATH: SYSTEM_PATH }) !== 
 function maySecret(key: string, value: string): boolean {
   const section = key.slice(0, key.indexOf('.')).toLowerCase();
   const name = key.slice(key.lastIndexOf('.') + 1).toLowerCase();
-  if (!SECTIONS.has(section) || SECRET_NAME.test(name) || SECRET_TEXT.test(key) || SECRET_TEXT.test(value)) return true;
+  if (!SECTIONS.has(section) || SECRET_NAME.test(name) || holdsSecretText(key) || holdsSecretText(value)) return true;
   if (section === 'filter' && key.startsWith('filter.lfs.')) return !hasLfs() || !(name === 'required' || LFS_COMMAND.test(value));
   // A proxy takes a name without a password as its login, and the scheme may be left out.
   if (name === 'proxy') return value.includes('@');

@@ -174,7 +174,7 @@ const npmKey = (line: string): string => line.split('=')[0]!.trim().replaceAll(/
 const NPM_VARIABLE = /^npm_config_(?:registry|@[a-z0-9._-]+:registry|ignore_scripts|strict_ssl|cafile)$/i;
 
 /** A user and password written into an address go; the address stays. */
-const withoutUser = (text: string): string => text.replaceAll(/([a-z][a-z0-9+.-]*:\/\/)[^/\s"']*@/gi, '$1');
+const withoutUser = (text: string): string => text.replaceAll(/(?<![a-z0-9+.-])([0-9+.-]*[a-z][a-z0-9+.-]*:\/\/)[^/\s"']*@/gi, '$1');
 
 /** The user's npm settings without tokens, passwords, user names, certificates and keys: the rest, the registry among it, stays. */
 export function withoutNpmCredentials(text: string): string {
