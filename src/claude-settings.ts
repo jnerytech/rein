@@ -4,7 +4,9 @@
  * and the settings that turn hooks off (ADR 0013, decision 5) or allow writing with no question (ADR 0017, section 9).
  * Reading here writes nothing. No team in here.
  */
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { release, userInfo } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
@@ -157,8 +159,36 @@ export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: 
  */
 export type BypassWarning = 'settled' | 'asks' | 'unknown';
 
-/** Where a policy of the system may be that rein does not read: the one Claude Code fetches for an account, and a Mac's. */
-const unreadPolicies = (claudeDir: string): string[] => [join(claudeDir, 'remote-settings.json'), '/Library/Managed Preferences/com.anthropic.claudecode.plist'];
+/** The company policies of a system, as far as they matter here. */
+export interface Policies {
+  /** The managed file, where rein knows it. */
+  managed?: string;
+  /** Files that Claude Code takes a policy from and rein does not read. */
+  unread: readonly string[];
+  /** Whether Windows' registry has one, asked last: it starts a program. */
+  inRegistry(): boolean;
+}
+
+/** The policies of this system. Only the places are known here: those of a Mac and of Windows seen from WSL come from the texts of Claude Code 2.1.358 and its documentation, and were not tried. */
+export function policiesOf(claudeDir: string, system: { platform?: NodeJS.Platform; wsl?: boolean; user?: string } = {}): Policies {
+  const { platform = process.platform } = system;
+  const wsl = system.wsl ?? (platform === 'linux' && /microsoft/i.test(release()));
+  // Asked only on a Mac: a container may run as a user the system has no name for.
+  const mac = (): string[] => ['', `/${system.user ?? userInfo().username}`].map((folder) => `/Library/Managed Preferences${folder}/com.anthropic.claudecode.plist`);
+  return {
+    managed: managedSettingsFile(platform),
+    // The one it fetched for the account, and the system's own. A policy may ask that WSL takes Windows' too.
+    unread: [join(claudeDir, 'remote-settings.json'), ...(platform === 'darwin' ? mac() : []), ...(wsl ? ['/mnt/c/Program Files/ClaudeCode'] : [])],
+    inRegistry: () => wsl && ['HKLM', 'HKCU'].some(hasPolicyKey),
+  };
+}
+
+/** Whether `hive` of Windows, seen from WSL, has Claude Code's policy. A Windows that does not start programs from here gives Claude Code none either. */
+function hasPolicyKey(hive: string): boolean {
+  const { status, error } = spawnSync('/mnt/c/Windows/System32/reg.exe', ['query', String.raw`${hive}\SOFTWARE\Policies\ClaudeCode`], { stdio: 'ignore', timeout: 5000 });
+  // No answer in time says nothing: it is not taken for a no.
+  return status === 0 || (error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
+}
 
 /**
  * Whether Claude Code's warning about skipped permission checks was accepted (ADR 0012, section 5). Tried with 2.1.358:
@@ -166,17 +196,19 @@ const unreadPolicies = (claudeDir: string): string[] => [join(claudeDir, 'remote
  * managed ones, and no `false` elsewhere takes it back; in the project's shared `settings.json` it does not count. With
  * `disableBypassPermissionsMode` in any of them there is no such mode, so no warning. `project` are the project's files.
  */
-export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], managed: string | undefined = managedSettingsFile()): BypassWarning {
-  const policies = managed === undefined ? [] : [managed, ...dropIns(`${managed.replace(/\.json$/, '')}.d`)];
-  const own = [join(claudeDir, 'settings.json'), ...policies];
-  let unread = managed === undefined || unreadPolicies(claudeDir).some((file) => existsSync(file));
-  for (const { path, accepts } of [...own.map((file) => ({ path: file, accepts: true })), ...project.map((file) => ({ path: file.path, accepts: file.local }))]) {
+export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], policies: Policies = policiesOf(claudeDir)): BypassWarning {
+  const { managed } = policies;
+  const admin = managed === undefined ? [] : [managed, ...dropIns(`${managed.replace(/\.json$/, '')}.d`)];
+  const own = [join(claudeDir, 'settings.json'), ...admin].map((path) => ({ path, local: true }));
+  let unread = managed === undefined || policies.unread.some((file) => existsSync(file));
+  for (const { path, local } of [...own, ...project]) {
     const settings = settingsOf(path);
-    if (accepts && settings?.skipDangerousModePermissionPrompt === true) return 'settled';
+    if (local && settings?.skipDangerousModePermissionPrompt === true) return 'settled';
     if ((settings?.permissions as { disableBypassPermissionsMode?: unknown } | null | undefined)?.disableBypassPermissionsMode === 'disable') return 'settled';
-    unread ||= settings === undefined && existsSync(path);
+    // A policy may come from a program that a managed file names.
+    unread ||= (settings === undefined && existsSync(path)) || (admin.includes(path) && settings?.policyHelper !== undefined);
   }
-  return unread ? 'unknown' : 'asks';
+  return unread || policies.inRegistry() ? 'unknown' : 'asks';
 }
 
 /** The settings files of a folder of managed ones; none when it is not there. */
