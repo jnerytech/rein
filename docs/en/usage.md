@@ -234,7 +234,8 @@ rein then shows the resulting `claude` command and asks before launching.
 In both menus (this one and `rein team`), Esc goes back one step: on lists, text
 fields, the Launch question and the wait for Claude's team name ideas. When you build a session or a
 team, a step asked again starts on your earlier answer. On a first screen, with nothing to go back to,
-Esc leaves the menu. Ctrl+C leaves it from any step.
+Esc leaves the menu. Ctrl+C leaves it from any step. So does Ctrl+D (the end of the input), at a yes or no
+question too, where it is not a "no": rein says the input ended and exits.
 
 ### Menu language
 
@@ -261,7 +262,9 @@ personas that have it.
 
 Outside the menus, what the terminal says after a team starts or resumes is in the team's language, and
 the question about a moved project is in the session's. The **Which team?** question and the error for an
-invalid `REIN_AUTOCOMPACT` pick their language as the menu does. `--help`, most command-line errors and the reports of `rein team` subcommands stay in English.
+invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Most errors are in that language too.
+These stay in English: `--help`, the `Usage:` lines, most errors and reports of the `rein team` subcommands, and some
+errors about members on opencode and about a project's saved files.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
 (`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (the language is not one of them). If `last.json` is a symbolic

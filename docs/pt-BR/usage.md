@@ -237,7 +237,9 @@ Em seguida o rein mostra o comando `claude` resultante e pergunta antes de inici
 Nos dois menus (este e o do `rein team`), o Esc volta uma etapa: nas listas, nos campos
 de texto, na pergunta Iniciar e na espera pelas ideias de nome de equipe do Claude. Quando você monta uma sessão ou uma
 equipe, uma etapa perguntada de novo começa na sua resposta anterior. Em uma primeira tela, sem para onde voltar,
-o Esc sai do menu. O Ctrl+C sai dele em qualquer etapa.
+o Esc sai do menu. O Ctrl+C sai dele em qualquer etapa. O Ctrl+D (o fim da
+entrada) também, inclusive numa pergunta de sim ou não, onde ele não conta como "não": o rein diz que a entrada acabou
+e encerra.
 
 ### Idioma do menu
 
@@ -264,8 +266,9 @@ personas que a têm.
 
 Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e
 a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta **Qual equipe?** e o erro de um
-`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. `--help`, a maioria dos erros de linha de comando
-e os relatórios dos subcomandos de `rein team` ficam em inglês.
+`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. A maioria dos erros também
+sai nesse idioma. Ficam em inglês: o `--help`, as linhas `Usage:`, a maior parte dos erros e dos relatórios dos
+subcomandos de `rein team`, e alguns erros sobre membros no opencode e sobre os arquivos salvos de um projeto.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`
 (`$XDG_CONFIG_HOME` é respeitado) e oferecidas como padrão na próxima vez (o idioma não é uma delas). Se o `last.json` for um link
