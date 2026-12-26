@@ -309,6 +309,97 @@ export interface InteractiveResult {
   personaNew?: PersonaTarget;
 }
 
+/** A step's one question: Esc goes back a step, an answer is taken. */
+async function answered<T>(question: Promise<T | typeof BACK>, take: (answer: T) => void): Promise<'next' | 'back'> {
+  const answer = await question;
+  if (answer === BACK) return 'back';
+  take(answer);
+  return 'next';
+}
+
+/** A row the start screen's cursor can be on. */
+type MenuRow = StartChoice | 'settings' | 'profiles';
+
+/** The first screen: what to start, and the settings and profiles when there are some to open. */
+function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, t: MenuTexts): Promise<MenuRow> {
+  const project = isProject(cwd) ? storageState(cwd) : undefined;
+  return ask(
+    select<MenuRow>({
+      message: t.start.message,
+      options: [
+        { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
+        ...(catalog.has(CREATOR)
+          ? [
+              { value: 'context' as const, label: t.start.context, hint: t.start.contextHint },
+              { value: 'newPersona' as const, label: t.start.newPersona, hint: t.start.newPersonaHint },
+            ]
+          : []),
+        { value: 'team', label: t.start.team, hint: t.start.teamHint },
+        ...(hasProfilesFile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
+        ...(project
+          ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
+          : []),
+      ],
+      initialValue: at,
+    }),
+    t,
+  );
+}
+
+/** Shows the command that would run. */
+function showCommand(options: LaunchOptions, { catalog, claudeBin, lang }: { catalog: PersonaCatalog; claudeBin: string; lang: string }, t: MenuTexts): void {
+  const { persona } = options;
+  const promptLabel = persona ? t.session.prompt(persona, resolveVariant(catalog.get(persona)!, lang).variant.lang) : undefined;
+  // The persona's model and effort as prepare() adds them; its warnings print at launch.
+  // The session's `--settings` (the address and credential rein fixes) shows as a label: it has no effect here.
+  const args = buildClaudeArgs(withPersonaTuning(catalog, withSoloHub(options)).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
+  note(formatCommand(claudeBin, args, promptLabel, 'rein settings', terminalShell()), t.session.command);
+}
+
+/** The last question: a yes or no, or with `offerLanguage` also a change of the language given on the way in. */
+async function askLaunch(offerLanguage: boolean, t: MenuTexts): Promise<'launch' | 'language' | 'cancel' | typeof BACK> {
+  if (!offerLanguage) {
+    const answer = await askStep(confirm({ message: t.session.launch, initialValue: true, active: t.yes, inactive: t.no }), t);
+    if (answer === BACK) return BACK;
+    return answer ? 'launch' : 'cancel';
+  }
+  return askStep(
+    select<'launch' | 'language' | 'cancel'>({
+      message: t.session.launch,
+      options: [
+        { value: 'launch', label: t.session.launchChoice },
+        { value: 'language', label: t.session.changeLanguage },
+        { value: 'cancel', label: t.session.cancel, hint: t.session.cancelHint },
+      ],
+      initialValue: 'launch',
+    }),
+    t,
+  );
+}
+
+/** What the profile chosen means to the launch: nothing when it is the files' own, `--no-env` for none, else the name. */
+function profileFlags(cwd: string, choice: string | undefined): ProfileFlags | undefined {
+  if (choice === undefined) return undefined;
+  const { first } = sessionProfiles(cwd, process.env);
+  if (choice === first) return undefined;
+  return choice === NO_PROFILE ? { noEnv: true } : { name: choice };
+}
+
+function resultOf(
+  options: LaunchOptions,
+  confirmed: boolean,
+  profile: ProfileFlags | undefined,
+  guided: { target?: ContextTarget[]; persona?: PersonaTarget } | undefined,
+): InteractiveResult {
+  return {
+    options,
+    confirmed,
+    ...(profile ? { profile } : {}),
+    ...(guided?.target ? { contextNew: guided.target } : {}),
+    ...(guided?.persona ? { personaNew: guided.persona } : {}),
+  };
+}
+
 /**
  * Walks the user through the session settings. Esc goes one step back; on the first step it throws
  * `MenuCancelled`, as Ctrl+C does anywhere.
@@ -368,7 +459,7 @@ export async function runInteractive(
   const sessionOf = (): SessionMode => (resumeIdOf() ? 'resume' : (sessionChoice as SessionMode));
 
   const personaStep: Step = async () => {
-    const picked = await askStep(
+    const picked = askStep(
       select<string>({
         message: t.session.persona,
         options: [
@@ -383,11 +474,11 @@ export async function runInteractive(
       }),
       t,
     );
-    if (picked === BACK) return 'back';
-    // A name typed for another persona would mislead.
-    if (picked !== persona) typedName = undefined;
-    persona = picked;
-    return 'next';
+    return answered(picked, (chosen) => {
+      // A name typed for another persona would mislead.
+      if (chosen !== persona) typedName = undefined;
+      persona = chosen;
+    });
   };
 
   /** Saved sessions of this persona here, newest first; `id:` marks a choice of one. */
@@ -468,7 +559,7 @@ export async function runInteractive(
 
   const modelStep: Step = async () => {
     if (quick) return 'skip';
-    const picked = await askStep(
+    const picked = askStep(
       select<string>({
         message: t.session.model,
         options: MODEL_CHOICES.map((value) => ({ value, label: label(value, t.defaultValue(declared().model)) })),
@@ -476,14 +567,12 @@ export async function runInteractive(
       }),
       t,
     );
-    if (picked === BACK) return 'back';
-    model = picked;
-    return 'next';
+    return answered(picked, (chosen) => (model = chosen));
   };
 
   const effortStep: Step = async () => {
     if (quick) return 'skip';
-    const picked = await askStep(
+    const picked = askStep(
       select<string>({
         message: t.session.effort,
         options: EFFORT_CHOICES.map((value) => ({ value, label: label(value, t.defaultValue(declared().effort)) })),
@@ -491,15 +580,13 @@ export async function runInteractive(
       }),
       t,
     );
-    if (picked === BACK) return 'back';
-    effort = picked;
-    return 'next';
+    return answered(picked, (chosen) => (effort = chosen));
   };
 
   const sessionStep: Step = async () => {
     if (quick || fresh) return 'skip';
     const saved = savedSessions();
-    const picked = await askStep(
+    const picked = askStep(
       select<string>({
         message: t.session.message,
         options: [
@@ -516,15 +603,13 @@ export async function runInteractive(
       }),
       t,
     );
-    if (picked === BACK) return 'back';
-    sessionChoice = picked;
-    return 'next';
+    return answered(picked, (chosen) => (sessionChoice = chosen));
   };
 
   const nameStep: Step = async () => {
     if (quick || !persona || sessionOf() !== 'new') return 'skip';
     const suggested = suggestSessionName(cwd, persona, undefined, undefined, notedNames(cwd, persona));
-    const typed = await askStep(
+    const typed = askStep(
       text({
         message: t.session.name,
         initialValue: typedName ?? suggested,
@@ -532,9 +617,7 @@ export async function runInteractive(
       }),
       t,
     );
-    if (typed === BACK) return 'back';
-    typedName = typed.trim() || undefined;
-    return 'next';
+    return answered(typed, (chosen) => (typedName = chosen.trim() || undefined));
   };
 
   const launchStep: Step = async () => {
@@ -555,33 +638,8 @@ export async function runInteractive(
       // Here, so the command shown below is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);
 
-      const promptLabel = persona ? t.session.prompt(persona, resolveVariant(catalog.get(persona)!, lang).variant.lang) : undefined;
-      // The persona's model and effort as prepare() adds them; its warnings print at launch.
-      // The session's `--settings` (the address and credential rein fixes) shows as a label: it has no effect here.
-      const args = buildClaudeArgs(withPersonaTuning(catalog, withSoloHub(options)).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
-      note(formatCommand(claudeBin, args, promptLabel, 'rein settings', terminalShell()), t.session.command);
-
-      if (!givenLang()) {
-        const answer = await askStep(
-          confirm({ message: t.session.launch, initialValue: true, active: t.yes, inactive: t.no }),
-          t,
-        );
-        if (answer === BACK) return 'back';
-        confirmed = answer;
-        return 'next';
-      }
-      const decision = await askStep(
-        select<'launch' | 'language' | 'cancel'>({
-          message: t.session.launch,
-          options: [
-            { value: 'launch', label: t.session.launchChoice },
-            { value: 'language', label: t.session.changeLanguage },
-            { value: 'cancel', label: t.session.cancel, hint: t.session.cancelHint },
-          ],
-          initialValue: 'launch',
-        }),
-        t,
-      );
+      showCommand(options, { catalog, claudeBin, lang }, t);
+      const decision = await askLaunch(Boolean(givenLang()), t);
       if (decision === BACK) return 'back';
       if (decision !== 'language') {
         confirmed = decision === 'launch';
@@ -593,9 +651,21 @@ export async function runInteractive(
     }
   };
 
+  /** Sets the answers a guided session of the creator takes for granted. */
+  const startGuided = (plan: NonNullable<typeof guided>): void => {
+    guidedPermission = CONTEXT_NEW_PERMISSION;
+    guided = plan;
+    persona = CREATOR;
+    lang = language.lang;
+    model = NONE;
+    effort = NONE;
+    sessionChoice = 'new';
+    typedName = undefined;
+  };
+
   /** Which persona's project instructions the guided session writes: one, or all. */
   const contextStep: Step = async () => {
-    const picked = await askStep(
+    const picked = askStep(
       select<string>({
         message: t.context.message,
         options: [
@@ -611,24 +681,17 @@ export async function runInteractive(
       }),
       t,
     );
-    if (picked === BACK) return 'back';
-    const target = contextTarget(cwd, picked, undefined);
-    guidedPermission = CONTEXT_NEW_PERMISSION;
-    // The maintainer is offered in the default mode only, so the prompt is made once the mode is chosen.
-    guided = { prompt: (mode) => contextNewPrompt([picked], [target], [], undefined, maintainerOffer(cwd, catalog, mode)), target: [target] };
-    persona = CREATOR;
-    lang = language.lang;
-    model = NONE;
-    effort = NONE;
-    sessionChoice = 'new';
-    typedName = undefined;
-    return 'next';
+    return answered(picked, (chosen) => {
+      const target = contextTarget(cwd, chosen, undefined);
+      // The maintainer is offered in the default mode only, so the prompt is made once the mode is chosen.
+      startGuided({ prompt: (mode) => contextNewPrompt([chosen], [target], [], undefined, maintainerOffer(cwd, catalog, mode)), target: [target] });
+    });
   };
 
   let newPersona: { place: PersonaPlace; name?: string } = { place: 'global' };
   /** Where a persona made with Claude goes. */
   const personaPlaceStep: Step = async () => {
-    const picked = await askStep(
+    const picked = askStep(
       select<PersonaPlace>({
         message: t.newPersona.place,
         options: [
@@ -640,14 +703,12 @@ export async function runInteractive(
       }),
       t,
     );
-    if (picked === BACK) return 'back';
-    newPersona = { ...newPersona, place: picked };
-    return 'next';
+    return answered(picked, (place) => (newPersona = { ...newPersona, place }));
   };
 
   /** The name, or none: Claude and the user choose it. Checked here; it goes into the prompt. */
   const personaNameStep: Step = async () => {
-    const typed = await askStep(
+    const typed = askStep(
       text({
         message: t.newPersona.name,
         initialValue: newPersona.name ?? '',
@@ -655,19 +716,12 @@ export async function runInteractive(
       }),
       t,
     );
-    if (typed === BACK) return 'back';
-    const name = typed.trim() || undefined;
-    newPersona = { ...newPersona, ...(name ? { name } : { name: undefined }) };
-    const target = personaTarget(cwd, newPersona.place, process.env, name);
-    guidedPermission = CONTEXT_NEW_PERMISSION;
-    guided = { prompt: (mode) => personaNewPrompt(name, target, new Set(catalog.keys()), maintainerOffer(cwd, catalog, mode)), persona: target };
-    persona = CREATOR;
-    lang = language.lang;
-    model = NONE;
-    effort = NONE;
-    sessionChoice = 'new';
-    typedName = undefined;
-    return 'next';
+    return answered(typed, (chosen) => {
+      const name = chosen.trim() || undefined;
+      newPersona = { ...newPersona, name };
+      const target = personaTarget(cwd, newPersona.place, process.env, name);
+      startGuided({ prompt: (mode) => personaNewPrompt(name, target, new Set(catalog.keys()), maintainerOffer(cwd, catalog, mode)), persona: target });
+    });
   };
 
   /** The Profile step: which profile the session uses, starting on the one the files give (ADR 0018, item 4). */
@@ -690,16 +744,6 @@ export async function runInteractive(
     profileChoice = picked;
     return 'next';
   };
-  /** What the choice means to the launch: nothing when it is the files' own, `--no-env` for none, else the name. */
-  const profileFlags = (): ProfileFlags | undefined => {
-    if (profileChoice === undefined || quick) return undefined;
-    const { first } = sessionProfiles(cwd, process.env);
-    if (profileChoice === first) return undefined;
-    return profileChoice === NO_PROFILE ? { noEnv: true } : { name: profileChoice };
-  };
-
-  /** A row the start screen's cursor can be on. */
-  type MenuRow = StartChoice | 'settings' | 'profiles';
   const steps = [personaStep, continueStep, langStep, permissionStep, modelStep, effortStep, profileStep, sessionStep, nameStep, launchStep];
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
@@ -707,28 +751,7 @@ export async function runInteractive(
   for (;;) {
     // Nothing to go back to here: Esc leaves the menu.
     wordKeyHints(t);
-    const project = isProject(cwd) ? storageState(cwd) : undefined;
-    const picked: MenuRow = await ask(
-      select<MenuRow>({
-        message: t.start.message,
-        options: [
-          { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
-          ...(catalog.has(CREATOR)
-            ? [
-                { value: 'context' as const, label: t.start.context, hint: t.start.contextHint },
-                { value: 'newPersona' as const, label: t.start.newPersona, hint: t.start.newPersonaHint },
-              ]
-            : []),
-          { value: 'team', label: t.start.team, hint: t.start.teamHint },
-          ...(hasProfilesFile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
-          ...(project
-            ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
-            : []),
-        ],
-        initialValue: at,
-      }),
-      t,
-    );
+    const picked = await askStart(cwd, catalog, at, t);
     if (picked === 'profiles') {
       at = picked;
       await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
@@ -775,6 +798,6 @@ export async function runInteractive(
     }, t);
   }
   outro(confirmed ? t.session.starting : t.session.notLaunched);
-  const profile = profileFlags();
-  return { options, confirmed, ...(profile ? { profile } : {}), ...(chosen?.target ? { contextNew: chosen.target } : {}), ...(chosen?.persona ? { personaNew: chosen.persona } : {}) };
+  const profile = quick ? undefined : profileFlags(cwd, profileChoice);
+  return resultOf(options, confirmed, profile, chosen);
 }
