@@ -1,5 +1,6 @@
 import { closeSync, existsSync, linkSync, mkdirSync, readdirSync, rmSync, unlinkSync, writeSync } from 'node:fs';
-import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
+import { dirname, join, posix, resolve, win32 } from 'node:path';
+import { runFolderName } from '../place-rules.js';
 import { RefusedError, UsageError } from '../errors.js';
 import { takeLock, type TakeLockOptions } from '../file-lock.js';
 import { isUnder } from '../file-place.js';
@@ -251,21 +252,6 @@ export function listRuns(dir: string = stateDir()): ReadRun[] {
     }
   }
   return runs.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-}
-
-/**
- * The folder part of a run id: the folder's name in lowercase letters, digits and single hyphens
- * (as member and team names), accents dropped, or 'root'. Run ids end up in tmux names, attach commands and prompts.
- */
-export function runFolderName(cwd: string): string {
-  const name = basename(cwd)
-    .normalize('NFD')
-    .replaceAll(/[\u0300-\u036f]/g, '') // Accents dropped: "projeção" → "projecao".
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, '-')
-    // The line above left no two hyphens together.
-    .replaceAll(/^-|-$/g, '');
-  return name || 'root';
 }
 
 /**

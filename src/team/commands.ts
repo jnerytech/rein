@@ -1,4 +1,5 @@
 import { UsageError } from '../errors.js';
+import { runFolderName } from '../place-rules.js';
 import { heldByWindows, plain } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
@@ -31,7 +32,6 @@ import {
   refuseOlder,
   resolveResumableRun,
   resolveRun,
-  runFolderName,
   runsHere,
   RunBusyError,
   type LockOptions,

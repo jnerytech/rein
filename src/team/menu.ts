@@ -46,7 +46,8 @@ import { realPorts } from './ports.js';
 import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf, teamPickState, teamProfileSteps, type TeamPick } from '../profile-menu.js';
 import { saveTeamProfileChoice } from '../project-answers.js';
 import { ideasProfile, type ProfileFlags } from './profiles.js';
-import { activeMembers, runFolderName, sessionNameFor, type TeamRun } from './registry.js';
+import { runFolderName } from '../place-rules.js';
+import { activeMembers, sessionNameFor, type TeamRun } from './registry.js';
 
 export type MenuResult =
   | {

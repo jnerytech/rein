@@ -82,7 +82,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'menu-texts.ts -> session-name.ts',
   'options.ts -> profile-session.ts',
   'profile-menu.ts -> team/profiles.ts',
-  'project-worktrees.ts -> team/registry.ts',
   'solo-hub.ts -> team/hub.ts',
   'team/context-offer.ts -> context-session.ts',
   'team/index.ts -> context-session.ts',
@@ -102,7 +101,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'team/opencode/supervisor.ts -> team/session-args.ts',
   'team/session-args.ts -> manual.ts',
   'team/session-args.ts -> mcp/team-tools.ts',
-  'worktrees-choice.ts -> team/registry.ts',
 ];
 
 /** Imports that are part of a circle today, by the file that imports. Only remove names. */

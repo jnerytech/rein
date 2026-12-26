@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { runFolderName } from '../../src/place-rules.js';
 import { runDir } from '../../src/team/registry.js';
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,6 @@ import {
   readRun,
   resolveResumableRun,
   resolveRun,
-  runFolderName,
   runIdAfter,
   runsHere,
   sameProject,

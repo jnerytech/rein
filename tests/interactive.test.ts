@@ -70,7 +70,7 @@ const { runTeamMenu } = await import('../src/team/menu.js');
 const { NO_PROFILE } = await import('../src/profile-menu.js');
 const { builtinPersonaDir, loadPersonas } = await import('../src/personas.js');
 const { home } = await import('../src/locations.js');
-const { runFolderName } = await import('../src/team/registry.js');
+const { runFolderName } = await import('../src/place-rules.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
 // has another. A user's file named like a built-in is a complement (ADR 0017), so the test's built-in folder

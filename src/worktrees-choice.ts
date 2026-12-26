@@ -8,7 +8,7 @@ import { isAbsolute, join } from 'node:path';
 import { writeJsonAtomic } from './fs-util.js';
 import { home, reinConfigDir } from './locations.js';
 import { RefusedError } from './errors.js';
-import { runFolderName } from './team/registry.js';
+import { runFolderName } from './place-rules.js';
 
 /** A folder the user chose: its real path and the mount point of its disk, found when it was chosen. */
 export interface ChosenFolder {

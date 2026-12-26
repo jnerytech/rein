@@ -3,7 +3,7 @@
  * chooses a place and again before a worktree is made. None of it is for native Windows, where teams do not run.
  */
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
-import { delimiter, dirname, join, posix, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, join, posix, resolve, sep } from 'node:path';
 import { isUnder } from './file-place.js';
 import { plain } from './fs-util.js';
 import { home, physical, realRoot, reinConfigDir, reinStateDir, sameFolder } from './locations.js';
@@ -206,6 +206,21 @@ export function makeOwnFolder(folder: string, uid: number | undefined, drive = f
   }
   const stat = lstatSync(folder);
   return stat.isDirectory() && (drive || uid === undefined || stat.uid === uid) ? undefined : folder;
+}
+
+/**
+ * The folder part of a run id: the folder's name in lowercase letters, digits and single hyphens
+ * (as member and team names), accents dropped, or 'root'. Run ids end up in tmux names, attach commands and prompts.
+ */
+export function runFolderName(cwd: string): string {
+  const name = basename(cwd)
+    .normalize('NFD')
+    .replaceAll(/[\u0300-\u036f]/g, '') // Accents dropped: "projeção" → "projecao".
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    // The line above left no two hyphens together.
+    .replaceAll(/^-|-$/g, '');
+  return name || 'root';
 }
 
 /** `.rein/worktrees` of `repo`, the place `repo` chooses. */
