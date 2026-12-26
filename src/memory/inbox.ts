@@ -28,7 +28,8 @@ function folderFor(folder: string, done: boolean): string {
 /** `name`, or the first of `name-2`, `name-3`… that `taken` does not refuse. */
 export function freeName(name: string, taken: (name: string) => boolean): string {
   let free = name;
-  for (let n = 2; taken(free); n++) free = `${name}-${n}`;
+  let n = 2;
+  while (taken(free)) free = `${name}-${n++}`;
   return free;
 }
 

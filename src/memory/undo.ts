@@ -60,7 +60,8 @@ export function keepCopies(key: string, plan: Plan, now: Date, env: NodeJS.Proce
   const before = listReviews(key, env);
   const day = now.toISOString().slice(0, 10);
   let id = day;
-  for (let n = 2; before.some((review) => review.id === id); n++) id = `${day}-${n}`;
+  let n = 2;
+  while (before.some((review) => review.id === id)) id = `${day}-${n++}`;
   const { changes, closed: _, ...report } = plan;
   save(key, env, { id, at: now.toISOString(), changes, report });
   for (const old of before.slice(0, Math.max(0, before.length + 1 - KEPT))) removeFile(copyFile(key, env, old.id));
