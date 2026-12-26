@@ -188,7 +188,7 @@ Each step ships alone. **Steps 1 to 4 can start now on 62dc1e8:** they do not to
    security-01 saw `Bash(tmux *rein-shop-team-01-lead-01*)` work in the real Claude Code 2.1.358, in `bypassPermissions`: `send-keys` and `capture-pane` were refused, also after `cd /tmp &&` and through `/usr/bin/env`; another server, another member's session and `-t %3` ran.
    *Verify:* the same with the shorter form that ends at `-lead`, and the PowerShell form.
 7. **Docs,** in both languages: `teams.md`, `team-lifecycle.md`, `README.md`, and the lead's manual where it says "this terminal". Leaving, coming back, copying text, Ctrl+B twice, the environment, and the two lines for a user with a tmux configuration (`mouse`, `extended-keys`).
-8. **The guard against closing the team** (section 5, last part). `src/team/lead-place.ts`, `src/team/lead-settings.ts`, the prompts of members and lead in both languages, and `teams.md` in both. In the same release as step 5. Its commit sets `implementation: done`.
+8. **The guard against closing the team** (section 5, last part). `src/team/lead-place.ts`, `src/team/lead-settings.ts`, the prompts of members and lead, and `teams.md` in both. In the same release as step 5. Its commit sets `implementation: done`.
    *Verify:* the exact rules of a member and of the lead in `tests/team/quota.test.ts`, and the prompts' snapshots.
 
 **Later, if asked for:** `attach lead` that finds a lead in the user's own tmux pane; the same settings for members; a server of rein's own.

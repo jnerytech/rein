@@ -1293,3 +1293,29 @@ The question for a run with no recorded folder is gone (sections 3 and 10, and i
 the folder is older than the version rein reads (ADR 0008), and every record rein writes has the folder and the proxies and
 certificates. One without them stops every command that starts a session, `resume` included, and nothing is guessed
 (`recordedFolder`, `src/team/account.ts`). `stop` still works. The question about an account the terminal exports stands.
+
+## Note (2026-12-26): what is built, step by step
+
+Checked in the code at `284ab48f`. `implementation` stays `partial`.
+
+| Step | State |
+|---|---|
+| 1, 2, 6 | Built: the fixed address, credential, providers, proxies and certificates (`src/connection.ts`, `src/team/account.ts`) |
+| 3 | In part. The record has the folder (`options.profile`), and every session of the team starts in it. **Not built:** `portsFor`, so a command from a terminal in another folder still stops (`refuseRecord`), and `kind` and `origin` with their stops and question |
+| 4 | In part. A folder that is missing, not signed in, or on a gateway with no `apiKeyHelper` stops the start, and so does a project that is not trusted. **Not built:** the check of `hasCompletedOnboarding`, a missing `.claude.json` read as not ready (`isTrusted` reads it as trusted), and the accepted bypass warning |
+| 5 | Not built as written: there is no `profiles.json` and no claude.ai account with a name. ADR 0018 built `--profile` and `rein profile list`, `use`, `remove` and `add` for gateways |
+| 7, 8, 10 | Replaced by ADR 0018 for gateways: the form, the key, the import, the connection test and the menu. Not built for claude.ai accounts |
+| 9 | In part. The hub shows the account of each session. **Not built:** leaving `--remote-control` out for a gateway. Claude Code opens the session with Remote Control off |
+
+**Decision 13 does not hold yet for a team with no profile.** If the `settings.json` of its folder changes to another
+gateway or another kind of account, `resume`, `add`, `refresh` and `set` go on in the new one and say nothing:
+`checkFolder` works out the account, and nothing compares it with the one the team started in. The record has only
+its label for the hub (`options.account`). A team on profiles of ADR 0018 is covered: its hosts are recorded and compared
+(`src/team/profiles.ts`).
+
+What is left, in this order:
+
+1. `kind` and `origin` in the record, with the stops of section 3. It closes the gap above, and security reviews it.
+2. The rest of step 4.
+3. Named claude.ai accounts (step 5), only if the user still wants two of them on one machine. Until then, an exported
+   `CLAUDE_CONFIG_DIR` chooses the folder.
