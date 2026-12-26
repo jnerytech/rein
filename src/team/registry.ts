@@ -4,13 +4,13 @@ import { runFolderName } from '../place-rules.js';
 import { RefusedError, UsageError } from '../errors.js';
 import { takeLock, type TakeLockOptions } from '../file-lock.js';
 import { isUnder } from '../file-place.js';
-import { reinStateDir, comparable } from '../locations.js';
+import { comparable } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
 import { openPlain, plain, readPlain, tempPathOf, writeJsonAtomic, writeNewFile } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
-import { boardPath, runDir, runWorkDir, specsPath, stateDir } from '../run-paths.js';
+import { stateDir } from '../run-paths.js';
 
 export { activeMembers, memberCwd, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';

@@ -1,7 +1,6 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isUnder } from '../file-place.js';
-import { copyNewFile } from '../fs-util.js';
 import { SWITCHED_OFF, type Git } from '../git-port.js';
 import { type GitResult, onDiskName } from '../locations.js';
 import { copyIncluded, includedFiles, type Created, type CreateOptions, type Held, type OwnFolder, type ResetResult } from '../member-folder.js';
