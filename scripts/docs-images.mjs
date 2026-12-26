@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { diagram } from './docs-images/diagram.mjs';
+import { diagram, opencodeDiagram } from './docs-images/diagram.mjs';
 import { animate, terminalSvg } from './docs-images/svg.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
@@ -122,5 +122,6 @@ for (const lang of LANGS) {
   if (process.argv.includes('--keep')) console.log(`docs-images: screens kept in ${work}/out`);
   else rmSync(work, { recursive: true, force: true });
   writeFileSync(join(OUT, `how-a-team-works.${lang}.svg`), diagram(lang));
+  writeFileSync(join(OUT, `opencode-member.${lang}.svg`), opencodeDiagram(lang));
 }
 console.log(`docs-images: written to ${OUT}`);
