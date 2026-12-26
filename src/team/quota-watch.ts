@@ -538,7 +538,7 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
   if (result === 'sent' ? noted !== undefined : result !== undefined && (noted?.reason !== result || noted.wakeAt !== at)) {
     ports.runs.update(run.run, (current) => {
       const latest = cleanState(current.quotaState);
-      if (!latest || latest.wakeAt !== at) return;
+      if (latest?.wakeAt !== at) return;
       const { [who]: _gone, ...rest } = latest.notWoken ?? {};
       const notWoken = result === 'sent' ? rest : { ...rest, [who]: { reason: result as NotWokenReason, at: now, wakeAt: at } };
       const { notWoken: _old, ...others } = latest;
@@ -579,7 +579,7 @@ export function quotaWatcher(runId: string, who: string, ports: TeamPorts): (() 
     if (gone) return;
     const result = quotaTick(runId, who, ports, undefined, (message) => {
       const at = ports.now().getTime();
-      if (last && last.message === message && at - last.at < WARN_AGAIN_MS) return;
+      if (last?.message === message && at - last.at < WARN_AGAIN_MS) return;
       last = { message, at };
       ports.out.warn(message);
     }, memory);
