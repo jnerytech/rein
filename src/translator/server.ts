@@ -134,6 +134,9 @@ function discard(req: IncomingMessage, ms: number): Promise<void> {
 /** The field that asks for reasoning or not, by either of its names, in the body of a refusal. */
 const THINKING_FIELD = /chat_template_kwargs|enable_thinking/;
 
+/** The statuses that refuse a field: `400`, and the `422` of a server that validates the body against its own schema. */
+const REFUSES_FIELD = new Set([400, 422]);
+
 // A value that is not empty: some gateways send `"finish_reason":""` in the pieces of the middle.
 const FINISHED = /"finish_reason"\s*:\s*"[^"]/;
 
@@ -275,7 +278,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
   let offRefused = false;
 
   /**
-   * The gateway's answer to `parsed`, the characters sent, and the start of the body of a `400`. A gateway that refuses, by its
+   * The gateway's answer to `parsed`, the characters sent, and the start of the body of a `400` or a `422`. A gateway that refuses, by its
    * name, the field that turns reasoning off is asked once more without it; when that works, the field is not sent again.
    */
   const ask = async (parsed: unknown, signal: AbortSignal, without = offRefused): Promise<{ response: IncomingMessage; sent: number; body: string }> => {
@@ -284,7 +287,7 @@ export async function startTranslator(options: StartOptions): Promise<Translator
     if (off && without) delete asked.chat_template_kwargs;
     const text = JSON.stringify(asked);
     const response = await callGateway(text, signal);
-    const body = response.statusCode === 400 ? await prefixOf(response, 64 * 1024) : '';
+    const body = REFUSES_FIELD.has(response.statusCode ?? 0) ? await prefixOf(response, 64 * 1024) : '';
     if (!off || without || !THINKING_FIELD.test(body)) return { response, sent: text.length, body };
     const again = await ask(parsed, signal, true);
     const status = again.response.statusCode ?? 0;

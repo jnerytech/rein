@@ -67,7 +67,7 @@ export async function startFakeGateway(): Promise<FakeGateway> {
       const mode = (word: string): boolean => body.includes(word);
       // A gateway that knows nothing of the field that turns reasoning on or off, and says its name when it refuses it.
       if (mode('NOFIELD') && mode('chat_template_kwargs')) {
-        res.writeHead(400, { 'content-type': 'application/json' });
+        res.writeHead(mode('NOFIELD422') ? 422 : 400, { 'content-type': 'application/json' });
         return void res.end('{"error":{"message":"SECRET-ECHO Unrecognized request argument supplied: chat_template_kwargs"}}');
       }
       // A model that reasons until the answer reaches its limit.
