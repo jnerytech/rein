@@ -166,43 +166,25 @@ export function suggestTeamNames(def: TeamDef): string[] {
   return [...new Set(candidates)].filter((n) => isValidName(n) && !RESERVED_TEAM_NAMES.has(n));
 }
 
-/**
- * Throws a UsageError for an unusable team; returns warnings for a usable but questionable one.
- * `texts` words both: English, or the menu's language.
- */
-export function validateTeam(
-  def: TeamDef,
-  personaNames: ReadonlySet<string>,
-  texts: MenuTexts['problems'] = MENU_TEXTS.en.problems,
-): string[] {
-  const known = [...personaNames].join(', ') || '(none)';
-  const checkPersona = (persona: string, who: string): void => {
-    if (!personaNames.has(persona)) {
-      throw new UsageError(texts.unknownPersona(persona, who, known));
-    }
-  };
+/** Refuses a persona that is not there, naming who asks for it. */
+type CheckPersona = (persona: string, who: string) => void;
 
-  if ('coordinator' in def || (def.lead !== undefined && 'persona' in def.lead)) {
-    throw new UsageError(texts.chosenLeader);
+function checkDynamic({ dynamic, members }: TeamDef, texts: MenuTexts['problems'], checkPersona: CheckPersona): void {
+  if (!dynamic) return;
+  const { max = DEFAULT_DYNAMIC_MAX, allow } = dynamic;
+  if (!Number.isInteger(max) || max < 1) throw new UsageError(texts.badLimit(max));
+  if (members.length > max) {
+    throw new UsageError(texts.overLimit(members.length, max));
   }
-  checkPersona(LEAD_PERSONA, texts.theLead);
-  if (!Array.isArray(def.members)) throw new UsageError(texts.noMemberList);
-  if (def.members.length === 0 && !def.dynamic) {
-    throw new UsageError(texts.noMembers);
+  if (allow !== undefined) {
+    if (!Array.isArray(allow) || allow.length === 0) throw new UsageError(texts.emptyAllow);
+    for (const persona of allow) checkPersona(persona, texts.allowedRecruits);
   }
-  if (def.dynamic) {
-    const { max = DEFAULT_DYNAMIC_MAX, allow } = def.dynamic;
-    if (!Number.isInteger(max) || max < 1) throw new UsageError(texts.badLimit(max));
-    if (def.members.length > max) {
-      throw new UsageError(texts.overLimit(def.members.length, max));
-    }
-    if (allow !== undefined) {
-      if (!Array.isArray(allow) || allow.length === 0) throw new UsageError(texts.emptyAllow);
-      for (const persona of allow) checkPersona(persona, texts.allowedRecruits);
-    }
-  }
+}
+
+function checkMembers(members: TeamDef['members'], texts: MenuTexts['problems'], checkPersona: CheckPersona): void {
   const seen = new Set<string>();
-  for (const member of def.members) {
+  for (const member of members) {
     if (!member.name || !isValidName(member.name)) {
       throw new UsageError(texts.badMemberName(member.name));
     }
@@ -211,11 +193,19 @@ export function validateTeam(
     seen.add(member.name);
     checkPersona(member.persona, texts.member(member.name));
   }
+}
+
+/** The team's own settings, each in the form rein takes. */
+function checkSettings(def: TeamDef, texts: MenuTexts['problems']): void {
   if (def.permission !== undefined && !isPermissionMode(def.permission)) {
     throw new UsageError(texts.badPermission(def.permission));
   }
   if (def.tier !== undefined && !isTier(def.tier)) throw new UsageError(texts.badTier(def.tier));
   if (def.worktrees !== undefined && typeof def.worktrees !== 'boolean') throw new UsageError(texts.badWorktrees);
+  checkLimits(def, texts);
+}
+
+function checkLimits(def: TeamDef, texts: MenuTexts['problems']): void {
   if (def.quota !== undefined) {
     try {
       normalizeQuota(def.quota);
@@ -232,6 +222,9 @@ export function validateTeam(
       throw err;
     }
   }
+}
+
+function checkWindows(def: TeamDef, texts: MenuTexts['problems']): void {
   const windows: [string | undefined, string][] = [
     [def.autocompact, texts.windowOfTeam],
     [def.lead?.autocompact, texts.windowOfLead],
@@ -246,17 +239,46 @@ export function validateTeam(
       throw new UsageError(texts.badWindow(window.trim(), who));
     }
   }
+}
 
-  const warnings: string[] = [];
-  if (def.dynamic) {
-    const max = def.dynamic.max ?? DEFAULT_DYNAMIC_MAX;
-    if (max > DYNAMIC_WARNING_THRESHOLD) {
-      warnings.push(texts.highLimit(max));
-    }
-  } else if (def.members.length > MEMBER_WARNING_THRESHOLD) {
-    warnings.push(texts.manyMembers(def.members.length));
+/** A team that can start, but is likely larger than the user wants. */
+function sizeWarnings({ dynamic, members }: TeamDef, texts: MenuTexts['problems']): string[] {
+  if (dynamic) {
+    const max = dynamic.max ?? DEFAULT_DYNAMIC_MAX;
+    return max > DYNAMIC_WARNING_THRESHOLD ? [texts.highLimit(max)] : [];
   }
-  return warnings;
+  return members.length > MEMBER_WARNING_THRESHOLD ? [texts.manyMembers(members.length)] : [];
+}
+
+/**
+ * Throws a UsageError for an unusable team; returns warnings for a usable but questionable one.
+ * `texts` words both: English, or the menu's language.
+ */
+export function validateTeam(
+  def: TeamDef,
+  personaNames: ReadonlySet<string>,
+  texts: MenuTexts['problems'] = MENU_TEXTS.en.problems,
+): string[] {
+  const known = [...personaNames].join(', ') || '(none)';
+  const checkPersona: CheckPersona = (persona, who) => {
+    if (!personaNames.has(persona)) {
+      throw new UsageError(texts.unknownPersona(persona, who, known));
+    }
+  };
+
+  if ('coordinator' in def || (def.lead !== undefined && 'persona' in def.lead)) {
+    throw new UsageError(texts.chosenLeader);
+  }
+  checkPersona(LEAD_PERSONA, texts.theLead);
+  if (!Array.isArray(def.members)) throw new UsageError(texts.noMemberList);
+  if (def.members.length === 0 && !def.dynamic) {
+    throw new UsageError(texts.noMembers);
+  }
+  checkDynamic(def, texts, checkPersona);
+  checkMembers(def.members, texts, checkPersona);
+  checkSettings(def, texts);
+  checkWindows(def, texts);
+  return sizeWarnings(def, texts);
 }
 
 export function userTeamDir(env: NodeJS.ProcessEnv = process.env): string {
