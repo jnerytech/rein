@@ -426,6 +426,69 @@ export interface PruneArgs {
   discard?: boolean;
 }
 
+/** What a prune is asked for, and what answering it takes. */
+interface PruneAsk {
+  args: PruneArgs;
+  cwd: string;
+  interactive: boolean;
+  now: Date;
+  ports: TeamPorts;
+  home?: string;
+}
+
+function sayDryRun(entries: PruneEntry[], withFolder: boolean, { args, now, ports, home }: PruneAsk): void {
+  for (const e of entries) ports.out.info(dryRunLine(e, now, withFolder, ports, args.discard, home));
+}
+
+/** The runs named on the command line; none with `--dry-run`, which only says. */
+function namedChoice(asked: PruneAsk): PruneEntry[] {
+  const { args, interactive, cwd, ports } = asked;
+  const named = namedRuns(args.runs, ports, cwd);
+  if (args.dryRun) {
+    sayDryRun(named, true, asked);
+    return [];
+  }
+  // Deleting cannot be undone: without a terminal to ask in, a script says --yes.
+  if (!interactive && !args.yes) throw new UsageError('not a terminal: add --yes to delete without asking');
+  return named;
+}
+
+/** The runs picked in the terminal, among this folder's or every folder's; none with `--dry-run`. */
+async function pickedChoice(asked: PruneAsk): Promise<PruneEntry[]> {
+  const { args, interactive, cwd, now, ports, home } = asked;
+  if (!interactive && !args.dryRun) throw new UsageError('Which runs? Name them: rein team prune <run>... --yes (see rein team list), or run it in a terminal to pick.');
+  const entries = pruneCandidates(args.all ? undefined : cwd, ports);
+  if (!entries.length) {
+    ports.out.info(args.all ? 'No team runs.' : 'No team runs in this folder.');
+    return [];
+  }
+  if (args.dryRun) {
+    sayDryRun(entries, args.all, asked);
+    return [];
+  }
+  // The hints are shared by every list: no "Esc: back" here, where Esc cancels.
+  wordKeyHints(MENU_TEXTS.en);
+  const ids = await ask(
+    multiselect<string>({
+      message: 'Team runs to delete (space selects, enter confirms)',
+      options: entries.map((e) => pruneOption(e, now, args.all, home)),
+      initialValues: [],
+      required: false,
+    }),
+  );
+  const chosen = entries.filter((e) => ids.includes(e.run.run));
+  if (!chosen.length) ports.out.info('Nothing deleted.');
+  return chosen;
+}
+
+/** Asks whether these runs go; a no is said. */
+async function confirmedToDelete(chosen: PruneEntry[], { args, ports, home }: PruneAsk): Promise<boolean> {
+  const list = chosen.map((e) => `  ${e.run.run}  ${tildePath(e.run.cwd, home ?? userHome())}`).join('\n');
+  const ok = await ask(confirm({ message: `Delete these team runs?\n${list}\n${confirmNote(chosen, args.discard)}`, initialValue: false }));
+  if (!ok) ports.out.info('Nothing deleted.');
+  return ok;
+}
+
 /**
  * `rein team prune`: pick this folder's runs (every folder's with `all`) in a terminal, or name
  * them. Returns the runs deleted.
@@ -437,55 +500,13 @@ export async function prune(
   const ports = opts.ports ?? realPorts();
   const cwd = opts.cwd ?? process.cwd();
   const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  const now = ports.now();
-  let chosen: PruneEntry[];
-  if (args.runs.length) {
-    const named = namedRuns(args.runs, ports, cwd);
-    if (args.dryRun) {
-      for (const e of named) ports.out.info(dryRunLine(e, now, true, ports, args.discard, opts.home));
-      return [];
-    }
-    // Deleting cannot be undone: without a terminal to ask in, a script says --yes.
-    if (!interactive && !args.yes) throw new UsageError('not a terminal: add --yes to delete without asking');
-    chosen = named;
-  } else if (!interactive && !args.dryRun) {
-    throw new UsageError('Which runs? Name them: rein team prune <run>... --yes (see rein team list), or run it in a terminal to pick.');
-  } else {
-    const entries = pruneCandidates(args.all ? undefined : cwd, ports);
-    if (!entries.length) {
-      ports.out.info(args.all ? 'No team runs.' : 'No team runs in this folder.');
-      return [];
-    }
-    if (args.dryRun) {
-      for (const e of entries) ports.out.info(dryRunLine(e, now, args.all, ports, args.discard, opts.home));
-      return [];
-    }
-    // The hints are shared by every list: no "Esc: back" here, where Esc cancels.
-    wordKeyHints(MENU_TEXTS.en);
-    const ids = await ask(
-      multiselect<string>({
-        message: 'Team runs to delete (space selects, enter confirms)',
-        options: entries.map((e) => pruneOption(e, now, args.all, opts.home)),
-        initialValues: [],
-        required: false,
-      }),
-    );
-    chosen = entries.filter((e) => ids.includes(e.run.run));
-    if (!chosen.length) {
-      ports.out.info('Nothing deleted.');
-      return [];
-    }
-  }
-  if (interactive && !args.yes) {
-    const list = chosen.map((e) => `  ${e.run.run}  ${tildePath(e.run.cwd, opts.home ?? userHome())}`).join('\n');
-    const ok = await ask(confirm({ message: `Delete these team runs?\n${list}\n${confirmNote(chosen, args.discard)}`, initialValue: false }));
-    if (!ok) {
-      ports.out.info('Nothing deleted.');
-      return [];
-    }
-  }
+  const asked: PruneAsk = { args, cwd, interactive, now: ports.now(), ports, home: opts.home };
+  const chosen = args.runs.length ? namedChoice(asked) : await pickedChoice(asked);
+  if (!chosen.length) return [];
+  const asks = interactive && !args.yes;
+  if (asks && !(await confirmedToDelete(chosen, asked))) return [];
   const pruned = pruneRuns(chosen.map((e) => e.run), ports, { discard: args.discard });
   // Unless the confirmation already said it.
-  if (pruned.length && !(interactive && !args.yes)) ports.out.info(STAYS_NOTE);
+  if (pruned.length && !asks) ports.out.info(STAYS_NOTE);
   return pruned;
 }
