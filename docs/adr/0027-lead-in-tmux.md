@@ -28,7 +28,7 @@ Members run in detached tmux sessions. The lead is a child of `rein team` in the
 | The hook `pane-died`, to send the clients away when the lead ends | Did not run in two of two trials with a client attached, and the exit status was empty. **Not used** |
 | The process itself sends its clients away before it ends | Works: an attached client exits with 0, and one that came by `switch-client` goes back to its session |
 | `TERM` unknown to the machine (a new terminal over SSH) | Attach fails with "missing or unsuitable terminal" |
-| `#{config_files}` | Empty with no tmux configuration, else the files |
+| `#{config_files}` | tmux 3.4: empty with no tmux configuration, else the files. tmux 3.6: every file it looks for, there or not |
 | Another process of the user types with `tmux send-keys` | It arrives as if the user had typed it |
 
 From the docs: in tmux, Shift+Enter submits unless `extended-keys` is on; Claude Code's own Ctrl+B needs two presses.
@@ -97,7 +97,7 @@ The provider's row is about opening a lead. One that already runs in tmux is att
 - **Inside tmux, attaching** uses `switch-client`, as for members; when the lead ends, the user goes back to the session they came from.
 - **An attach that fails for `TERM`** is tried once more with `xterm-256color`. If that fails too, rein says that the lead is running and how to reach it.
 
-**Settings of the session.** `remain-on-exit` always, as for members. The status line has only fixed text and formats such as `#{session_name}` and `#{prefix}`, never text of the record: tmux runs a `#(command)` written there. The rest only when tmux loaded no configuration file; a user who has one keeps their own:
+**Settings of the session.** `remain-on-exit` always, as for members. The status line has only fixed text and formats such as `#{session_name}` and `#{prefix}`, never text of the record: tmux runs a `#(command)` written there. The rest only when none of the configuration files the server names exists; a user who has one keeps their own:
 
 - on the session or window: 50,000 lines of history, the mouse on, the status line above, `allow-passthrough on` (not `all`) for notifications;
 - on the server: `extended-keys on`, so Shift+Enter makes a new line. This is the one setting other sessions see, and only programs that ask for it are affected.
