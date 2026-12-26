@@ -360,7 +360,7 @@ lista as runs, cada uma com o comando que a nomeia por inteiro. Um nome curto nu
 pasta. Sem nome nenhum, as regras acima continuam: a equipe da sessão em que você roda o comando, senão a que
 roda nesta pasta.
 
-Se nada serve, o rein diz `Nenhuma run de equipe "<nome>". Veja rein team list.`, depois `Did you mean ...?` quando o nome de uma run
+Se nada serve, o rein diz `Nenhuma run de equipe "<nome>". Veja rein team list.`, depois `Você quis dizer ...?` quando o nome de uma run
 contém o que você digitou e, quando uma equipe salva tem esse nome, que ela é uma equipe salva, não está rodando,
 e como iniciá-la: `rein team <nome>`.
 

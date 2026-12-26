@@ -262,10 +262,10 @@ personas that have it.
 
 Outside the menus, what the terminal says after a team starts or resumes is in the team's language, and
 the question about a moved project is in the session's. The **Which team?** question and the error for an
-invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Errors, `rein --help`, `rein team --help`
+invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Most errors, `rein --help`, `rein team --help`
 and most reports are in that language too, and a running team reports in its own. These stay in English: `rein mcp`,
-the `Usage:` lines, git's own messages, the panel above the lead ([the hub](hub.md)) and some lines that `rein team`
-subcommands such as `add`, `sweep` and `prune` print.
+the `Usage:` lines, git's own messages, the panel above the lead ([the hub](hub.md)) and some errors and lines of
+`rein team` subcommands such as `add`, `sweep`, `tell` and `prune`.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
 (`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (the language is not one of them). If `last.json` is a symbolic
