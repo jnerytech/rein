@@ -111,6 +111,10 @@ export const launchEn = {
     badMemberName: (name: string): string => `Invalid member name "${name}": use lowercase letters, digits and hyphens.`,
     leadName: (name: string): string => `"${name}" is reserved for the lead.`,
     twice: (name: string): string => `Member name "${name}" is used twice.`,
+    programOutsideMember: 'The team file has a "program" outside a member. Only a member can run on another program: remove it.',
+    unknownProgram: (member: string, program: string): string => `Member "${member}" asks for the program ${program}, which rein does not know. Remove "program" to run it on Claude Code.`,
+    programInFile: (member: string, persona: string, model: string): string =>
+      `Member "${member}" runs on opencode, and rein does not start such a member from a team file yet. Take it out of the file, start the team, then add it: rein team add ${persona} --program opencode --model ${model}`,
     badPermission: (permission: string): string => `Invalid permission "${permission}".`,
     badTier: (tier: string): string => `Invalid tier "${tier}". Use low, medium or high.`,
     badWorktrees: 'The team\'s "worktrees" must be true or false.',
@@ -240,6 +244,10 @@ export const launchPt: typeof launchEn = {
     badMemberName: (name) => `Nome de membro inválido "${name}": use letras minúsculas, números e hífens.`,
     leadName: (name) => `"${name}" é reservado para a líder.`,
     twice: (name) => `O nome de membro "${name}" aparece duas vezes.`,
+    programOutsideMember: 'O arquivo da equipe tem um "program" fora de um membro. Só um membro pode rodar em outro programa: tire esse campo.',
+    unknownProgram: (member, program) => `O membro "${member}" pede o programa ${program}, que o rein não conhece. Tire "program" para rodá-lo no Claude Code.`,
+    programInFile: (member, persona, model) =>
+      `O membro "${member}" roda no opencode, e o rein ainda não inicia um membro assim a partir de um arquivo de equipe. Tire-o do arquivo, inicie a equipe e depois adicione-o: rein team add ${persona} --program opencode --model ${model}`,
     badPermission: (permission) => `Permissão inválida "${permission}".`,
     badTier: (tier) => `Tier inválido "${tier}". Use low, medium ou high.`,
     badWorktrees: 'O campo "worktrees" da equipe deve ser true ou false.',

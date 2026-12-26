@@ -82,6 +82,30 @@ describe('team definitions', () => {
     ).toThrow(/used twice/);
   });
 
+  it('refuses a team that asks for another program, and does not start that member on Claude Code (ADR 0021, step 2c)', () => {
+    const member = (fields: object) => ({ members: [{ name: 'tester-01', persona: 'tester' }, { name: 'reviewer-01', persona: 'reviewer', ...fields }] }) as TeamDef;
+    const said = (def: object, texts = MENU_TEXTS.en.problems): string => {
+      try {
+        validateTeam(def as TeamDef, personas, texts);
+        return 'accepted';
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    expect(said(member({ program: 'opencode', model: 'nvidia/some-model' }))).toBe(
+      'Member "reviewer-01" runs on opencode, and rein does not start such a member from a team file yet. Take it out of the file, start the team, then add it: rein team add reviewer --program opencode --model nvidia/some-model',
+    );
+    expect(said(member({ program: 'opencode', model: 'nvidia/some-model' }), MENU_TEXTS['pt-BR'].problems)).toContain('rein team add reviewer --program opencode --model nvidia/some-model');
+    // A model rein would not take is not put in a command to copy.
+    for (const model of [undefined, 'opus', 'a/b; touch x', 7]) expect(said(member({ program: 'opencode', model }))).toMatch(/--model <provider\/model>$/);
+    expect(said(member({ program: 'other\u001b[2J' }))).toContain(String.raw`the program "other\u001b[2J", which rein does not know`);
+    expect(said(member({ program: '\u009b\u202e' }))).toContain('the program "??", which');
+    for (const program of ['', null, 1, ['opencode'], 'OpenCode']) expect(said(member({ program }))).toContain('which rein does not know');
+    for (const part of [{ program: 'opencode' }, { lead: { program: 'opencode' } }, { dynamic: { program: 'opencode' } }]) expect(said({ ...member({}), ...part })).toContain('outside a member');
+    expect(said(member({}))).toBe('accepted');
+    expect(said({ ...member({}), dynamic: null })).toBe('accepted');
+  });
+
   it('validates dynamic teams', () => {
     const core = (personas: string[], dynamic: TeamDef['dynamic']) => ({ ...teamFromPersonas(personas), dynamic });
     // Zero members only in a dynamic team.

@@ -163,4 +163,5 @@ What it does not protect:
   there were tried on Linux with the isolation, and nothing ran. Without the isolation this was not tried, and
   nothing holds a member back there. To start clean, remove the members on that provider and run
   `rein opencode logout <provider>` first; it also deletes the saved login and their conversations.
-- A team file cannot name a member on opencode: add it to the running team.
+- A team file cannot name a member on opencode yet: the team does not start, and rein says how to add the member
+  to the running team.
