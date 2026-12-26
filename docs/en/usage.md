@@ -49,8 +49,8 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it; it may write [`.rein/.gitignore`](project-files.md#where-rein-keeps-project-files) |
-| `-h`, `--help` | Show the help (`rein team --help` for teams) |
-| `--version` | Show rein's version |
+| `-h`, `--help` | Show the help (`rein team --help` for teams); `rein help [<command>]` too |
+| `--version` | Show rein's version; `rein version` too |
 
 rein exits with code 2 when it refuses, with a one-line message and no "see rein --help" line. That covers a
 busy team lock, a worktree that cannot be made, a project record that cannot be read and an editor that fails.
@@ -62,8 +62,8 @@ whole line, so that both versions hand it on the same way. Two arguments of your
 PowerShell drops one that is only `--%`, and PowerShell 7 splits one that holds `\"` and a space and is not JSON. A name
 in `<…>` stands for a text rein writes or builds when it runs: replace it before you run the line.
 
-Everything else is passed to `claude` unchanged, in order. One exception protects you from a typo: a lone word that is
-almost a command, such as `rein tem`, is refused with the nearest command. `rein -- tem` sends it as the prompt.
+Everything else is passed to `claude` unchanged, in order. One exception protects you from a typo: a word that is almost a command, alone or before its subcommand
+(`rein tem`, `rein tema status`), is refused with the nearest command. `rein -- tem` sends the word as the prompt.
 
 ```sh
 rein --architect -c                       # continue the last session as the architect
@@ -261,8 +261,7 @@ personas that have it.
 
 Outside the menus, what the terminal says after a team starts or resumes is in the team's language, and
 the question about a moved project is in the session's. The **Which team?** question and the error for an
-invalid `REIN_AUTOCOMPACT` pick their language as the menu does. `--help`, the other command-line errors
-and the reports of `rein team` subcommands stay in English.
+invalid `REIN_AUTOCOMPACT` pick their language as the menu does. `--help`, most command-line errors and the reports of `rein team` subcommands stay in English.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`
 (`$XDG_CONFIG_HOME` is respected) and offered as defaults next time (the language is not one of them). If `last.json` is a symbolic

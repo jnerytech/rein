@@ -49,8 +49,8 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
 | `--print-cmd` | Mostra o comando `claude` em vez de rodá-lo; pode escrever o [`.rein/.gitignore`](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
-| `-h`, `--help` | Mostra a ajuda (`rein team --help` para equipes) |
-| `--version` | Mostra a versão do rein |
+| `-h`, `--help` | Mostra a ajuda (`rein team --help` para equipes); `rein help [<command>]` também |
+| `--version` | Mostra a versão do rein; `rein version` também |
 
 O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha "see rein --help". Isso vale
 para uma trava de equipe ocupada, uma worktree que não pode ser criada, um registro de projeto que não pode ser lido e um editor que falha.
@@ -64,8 +64,9 @@ não seja JSON. Um nome entre `<…>` representa um texto que o rein grava ou mo
 linha.
 
 Todo o resto é repassado ao `claude` sem mudança, na mesma ordem. Há uma exceção, que protege de um erro de digitação:
-uma palavra sozinha que é quase um comando, como `rein tem`, é recusada com o comando mais próximo. `rein -- tem` a
-manda como pedido.
+uma palavra que é quase um comando, sozinha ou antes do
+subcomando dele (`rein tem`, `rein tema status`), é recusada com o comando mais próximo. `rein -- tem` manda a palavra
+como pedido.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto
@@ -263,7 +264,7 @@ personas que a têm.
 
 Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomada está no idioma da equipe, e
 a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta **Qual equipe?** e o erro de um
-`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. `--help`, os outros erros de linha de comando
+`REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. `--help`, a maioria dos erros de linha de comando
 e os relatórios dos subcomandos de `rein team` ficam em inglês.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`
