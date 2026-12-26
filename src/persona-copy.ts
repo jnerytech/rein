@@ -104,7 +104,7 @@ export function personaCopySession(
   env: NodeJS.ProcessEnv = process.env,
 ): ReturnType<typeof creatorSession> {
   prepareCopyDirs(paths, env);
-  return creatorSession({ files: paths, personaFolders: true }, personas, bin, texts, permission, cwd, env);
+  return creatorSession({ files: paths, personaFolders: true }, personas, bin, texts, { permission, cwd, env });
 }
 
 /** What `finishCopies` takes after the session: each persona's English file, as it is now. */

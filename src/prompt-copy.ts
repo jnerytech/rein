@@ -251,6 +251,33 @@ export interface FinishedCopy {
   pending?: boolean;
 }
 
+/** Deletes the copy of an English file the user undid. */
+function dropUndone(item: FinishedCopy, texts: MenuTexts['promptCopy'], out: (line: string) => void, env: NodeJS.ProcessEnv): void {
+  try {
+    if (dropCopy(item.path, env)) out(item.pending ? texts.pending(item.path) : texts.dropped(item.path));
+  } catch {
+    out(texts.unusable(item.path));
+  }
+}
+
+/** Checks and marks one copy, or deletes it; says what it did, and whether a copy is saved. */
+function finishCopy(item: FinishedCopy, texts: MenuTexts['promptCopy'], out: (line: string) => void, date: string, env: NodeJS.ProcessEnv): boolean {
+  let done: ReturnType<typeof stampCopy>;
+  try {
+    done = stampCopy(item.path, item.source, date, env);
+  } catch {
+    // A folder or a link the session left in the place of the copy: it is not a copy, so it goes, and the others are still checked.
+    removeUnusable(item.path, env);
+    out(texts.unusable(item.path));
+    return false;
+  }
+  const { result, chars } = done;
+  if (result === 'stamped') out(texts.stamped(item.path));
+  else if (result === 'refused') out(texts.refused(item.path, (chars ?? []).join(' ') || '?'));
+  else if (result === 'no-source') out(texts.noSource(item.path));
+  return result === 'stamped';
+}
+
 /**
  * The end of a session that may have made copies, in the order of ADR 0016, section 3: the session and the review are
  * over, so each English file is as the review left it. A copy of an undone file is deleted; the others are checked and
@@ -259,29 +286,8 @@ export interface FinishedCopy {
 export function finishCopies(items: readonly FinishedCopy[], texts: MenuTexts['promptCopy'], out: (line: string) => void, date: string = new Date().toISOString().slice(0, 10), env: NodeJS.ProcessEnv = process.env): void {
   let saved = false;
   for (const item of items) {
-    if (item.undone) {
-      try {
-        if (dropCopy(item.path, env)) out(item.pending ? texts.pending(item.path) : texts.dropped(item.path));
-      } catch {
-        out(texts.unusable(item.path));
-      }
-      continue;
-    }
-    let done: ReturnType<typeof stampCopy>;
-    try {
-      done = stampCopy(item.path, item.source, date, env);
-    } catch {
-      // A folder or a link the session left in the place of the copy: it is not a copy, so it goes, and the others are still checked.
-      removeUnusable(item.path, env);
-      out(texts.unusable(item.path));
-      continue;
-    }
-    const { result, chars } = done;
-    if (result === 'stamped') {
-      saved = true;
-      out(texts.stamped(item.path));
-    } else if (result === 'refused') out(texts.refused(item.path, (chars ?? []).join(' ') || '?'));
-    else if (result === 'no-source') out(texts.noSource(item.path));
+    if (item.undone) dropUndone(item, texts, out, env);
+    else if (finishCopy(item, texts, out, date, env)) saved = true;
   }
   if (saved) out(texts.note);
 }

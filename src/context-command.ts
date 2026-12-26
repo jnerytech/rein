@@ -134,6 +134,16 @@ function assertNoLinkAt(path: string, layer: ContextLayer): void {
   if (problem) throw new RefusedError(`${problem.path} is a symbolic link, and rein does not write through one. Nothing changed.`);
 }
 
+/** After an edit that left a file: says when only this machine has it, or records the project whose private folder holds it. */
+function keepEdited(cwd: string, layer: ContextLayer, path: string, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+  if (layer === 'repo' && isIgnored(path)) out(EN_STORAGE_TEXTS.onlyHere);
+  if (layer !== 'project') return;
+  // So the file is still found if the folder moves. A project that seems to have moved is left
+  // unrecorded, or no session would ask about it again.
+  const project = lookupProject(cwd, env);
+  if (!project.moved) recordProject(project, env, out);
+}
+
 function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, done?: EditorDone): void {
   const { paths, notes } = contextFiles(cwd, name, env);
   const layer = chosen ?? defaultContextLayer(cwd, env);
@@ -165,13 +175,7 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   } finally {
     // An edit that wrote nothing leaves nothing, which would otherwise block a later `promote`.
     if (created && !open && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
-    else if (layer === 'repo' && isIgnored(path)) out(EN_STORAGE_TEXTS.onlyHere);
-    else if (layer === 'project') {
-      // So the file is still found if the folder moves. A project that seems to have moved is left
-      // unrecorded, or no session would ask about it again.
-      const project = lookupProject(cwd, env);
-      if (!project.moved) recordProject(project, env, out);
-    }
+    else keepEdited(cwd, layer, path, env, out);
     // This text came from the user's own hand: it is not a change made outside rein.
     markEdited(cwd, layer, name, path, env, out);
   }
@@ -453,6 +457,18 @@ export function refuseContextWrite(command: string, env: NodeJS.ProcessEnv, term
   }
 }
 
+/** The name of a context file: `all` or a persona's. */
+function fileName(name: string, personas: ReadonlySet<string>): string {
+  const names = new Set(['all', ...personas]);
+  if (!names.has(name)) throw unknownPersona(name, names);
+  return name;
+}
+
+function printStatus(cwd: string, personas: ReadonlySet<string>, persona: string | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+  if (persona !== undefined && !personas.has(persona)) throw unknownPersona(persona, personas);
+  for (const line of contextStatus(cwd, personas, persona, env)) out(line);
+}
+
 /**
  * `rein context …`, from the arguments after "context". `terminal` is whether stdin and stdout are terminals, false unless the
  * caller says so; the real command passes it. `done` asks the person after `edit`; without it, a new file is never removed
@@ -472,27 +488,20 @@ export function runContext(
   const known = new Map([['edit', ['--repo', '--global', '--project']], ['decline', ['--undo']], ['promote', ['--replace']]]).get(command) ?? [];
   const flags = args.filter((arg) => known.includes(arg));
   const [argument, ...rest] = args.filter((arg) => !flags.includes(arg));
-  // The name of a context file: `all` or a persona's.
-  const fileName = (name: string): string => {
-    const names = new Set(['all', ...personas]);
-    if (!names.has(name)) throw unknownPersona(name, names);
-    return name;
-  };
   const named = argument !== undefined && !argument.startsWith('-');
   if (command === 'edit' || command === 'promote' || command === 'link' || command === 'decline') refuseContextWrite(`context ${command}`, env, terminal);
 
   if (!rest.length && command === 'status') {
-    if (argument !== undefined && !personas.has(argument)) throw unknownPersona(argument, personas);
-    for (const line of contextStatus(cwd, personas, argument, env)) out(line);
+    printStatus(cwd, personas, argument, env, out);
     return;
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {
     const layer = (['repo', 'global', 'project'] as const).find((name) => flags[0] === `--${name}`);
-    editContext(cwd, fileName(argument), layer, env, out, done);
+    editContext(cwd, fileName(argument, personas), layer, env, out, done);
     return;
   }
   if (!rest.length && command === 'promote' && named && flags.length <= 1) {
-    promoteContext(cwd, fileName(argument), flags.length === 1, env, out);
+    promoteContext(cwd, fileName(argument, personas), flags.length === 1, env, out);
     return;
   }
   if (command === 'decline' && argument === undefined && flags.length <= 1) {
@@ -539,6 +548,22 @@ export function markContextSeen(cwd: string, files: readonly { layer: ContextLay
   trySave(() => writeRecord(env, project.key, { name: projectName(project.root), path: project.root, remote: originRemote(project.root), seenContext, ...(seenRepo ? { seenRepo } : {}) }), warn);
 }
 
+/** The hash of each context file of every layer that can be used, by `<layer>/<name>.md`. */
+function contextHashes(cwd: string, personas: ReadonlySet<string>, key: string, env: NodeJS.ProcessEnv): Record<string, string> {
+  const hashes: Record<string, string> = {};
+  for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
+    for (const name of contextNames(dir, (n) => personas.has(n))) {
+      try {
+        const text = readContextFile(join(dir, `${name}.md`));
+        if (text !== undefined) hashes[`${layer}/${name}.md`] = textHash(text);
+      } catch {
+        // A file that cannot be used is not instructions; `rein context status` says why.
+      }
+    }
+  }
+  return hashes;
+}
+
 /**
  * Tells of a context file of any layer that is not as rein last saw it, whoever wrote it (ADR 0015, step 7). The first
  * time there is nothing recorded: the files are taken as they are, in one line, so a user with hand-written context hears of
@@ -548,17 +573,7 @@ export function markContextSeen(cwd: string, files: readonly { layer: ContextLay
 export function announceContextChanges(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv, texts: MenuTexts['contextReview']['announce'], warn: (line: string) => void, told: ReadonlySet<string> = new Set()): void {
   const project = lookupProject(cwd, env);
   if (project.moved) return;
-  const now: Record<string, string> = {};
-  for (const [layer, dir] of contextDirs(checkoutRoot(cwd), project.key, env)) {
-    for (const name of contextNames(dir, (n) => personas.has(n))) {
-      try {
-        const text = readContextFile(join(dir, `${name}.md`));
-        if (text !== undefined) now[`${layer}/${name}.md`] = textHash(text);
-      } catch {
-        // A file that cannot be used is not instructions; `rein context status` says why.
-      }
-    }
-  }
+  const now = contextHashes(cwd, personas, project.key, env);
   const keys = Object.keys(now);
   if (!keys.length) return;
   const record = readRecord(recordFile(env, project.key));

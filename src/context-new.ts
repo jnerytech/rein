@@ -75,7 +75,7 @@ export function withNotices(session: LaunchOptions, guard: { notes: readonly str
   const options: LaunchOptions = { ...session, remoteControl: false };
   const prompt = options.passthrough.at(-1);
   if (notes.length === 0 || prompt === undefined) return options;
-  const lines = notes.map((note) => `- ${note.replace(/\p{Cc}/gu, ' ')}`);
+  const lines = notes.map((note) => `- ${note.replaceAll(/\p{Cc}/gu, ' ')}`);
   const notice = ['Notices from rein for the user: in your first reply, before anything else, say each of these lines to the user once, as written:', ...lines].join('\n');
   return { ...options, passthrough: [...options.passthrough.slice(0, -1), `${prompt}\n${notice}`] };
 }
@@ -261,6 +261,14 @@ export function contextNewGuard(
   };
 }
 
+/** The mode the creator's session runs in, and where it is prepared: by default the safe mode, this folder and this process. */
+export interface CreatorOptions {
+  permission?: PermissionMode;
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+}
+
 /**
  * What a creator's session needs besides its options: the guard (`settings` and `env` for the launch) and the lines to
  * tell the user before it starts (the installed Claude Code differs from the measured one; their own settings allow
@@ -273,10 +281,7 @@ export function creatorSession(
   personas: ReadonlySet<string>,
   bin: string,
   texts: MenuTexts,
-  permission: PermissionMode = CONTEXT_NEW_PERMISSION,
-  cwd: string = process.cwd(),
-  env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform,
+  { permission = CONTEXT_NEW_PERMISSION, cwd = process.cwd(), env = process.env, platform = process.platform }: CreatorOptions = {},
 ): { settings: object; env: Record<string, string>; notes: string[] } {
   // Before anything else is read: on Windows an older Claude Code would open the session with a guard that lets edits through.
   const unread = checkGuardVersion(bin, texts, platform);
@@ -296,7 +301,7 @@ export function creatorSession(
   const installed = claudeVersion(bin);
   if (installed !== undefined && installed !== MEASURED_CLAUDE_VERSION) notes.push(texts.contextNew.versionDiffers(installed, MEASURED_CLAUDE_VERSION));
   const broad = broadAllow(claudeDir, watchedDirs(cwd, env), checkoutRoot(cwd));
-  if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ').replace(/\p{Cc}/gu, ' ')));
+  if (broad) notes.push(texts.contextNew.broadAllow(broad.file, broad.rules.join(', ').replaceAll(/\p{Cc}/gu, ' ')));
   return { ...guard, notes };
 }
 
@@ -306,13 +311,10 @@ export function contextNewSession(
   personas: ReadonlySet<string>,
   bin: string,
   texts: MenuTexts,
-  permission: PermissionMode = CONTEXT_NEW_PERMISSION,
-  cwd: string = process.cwd(),
-  env: NodeJS.ProcessEnv = process.env,
-  copies: readonly string[] = [],
-  maintainer?: MaintainerOffer,
+  { copies = [], maintainer, ...options }: CreatorOptions & { copies?: readonly string[]; maintainer?: MaintainerOffer } = {},
 ): { settings: object; env: Record<string, string>; notes: string[] } {
+  const { permission = CONTEXT_NEW_PERMISSION, env = process.env } = options;
   // `copies` is where the reading copies of a language other than English go (ADR 0016, section 3): `copyPaths` in `src/prompt-copy.ts`.
   prepareCopyDirs(copies, env);
-  return creatorSession({ files: [...targets.map((target) => target.path), ...copies, ...(maintainer && permission === CONTEXT_NEW_PERMISSION ? [maintainer.path] : [])], personaFolders: true }, personas, bin, texts, permission, cwd, env);
+  return creatorSession({ files: [...targets.map((target) => target.path), ...copies, ...(maintainer && permission === CONTEXT_NEW_PERMISSION ? [maintainer.path] : [])], personaFolders: true }, personas, bin, texts, options);
 }

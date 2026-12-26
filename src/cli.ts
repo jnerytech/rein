@@ -112,7 +112,7 @@ async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[
 function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
   const personas = complementNames();
   const guard = target.context
-    ? contextNewSession(target.context, personas, bin, texts, permission, process.cwd(), process.env, target.copies, maintainerOffer(process.cwd(), catalog, permission))
+    ? contextNewSession(target.context, personas, bin, texts, { permission, copies: target.copies, maintainer: maintainerOffer(process.cwd(), catalog, permission) })
     : target.persona
       ? personaNewSession(target.persona, personas, bin, texts, permission)
       : undefined;

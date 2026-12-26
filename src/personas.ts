@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configPathProblem, describeProblem, type FileProblem, layerPathProblem } from './rein-path.js';
 import { readBlock } from './blocks.js';
+import { byCode } from './by-code.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 import { readPlain } from './fs-util.js';
@@ -84,7 +85,7 @@ export function builtinPersonaNames(dir: string = builtinPersonaDir()): string[]
   return readdirSync(join(dir, 'en'))
     .filter((file) => file.endsWith('.md'))
     .map((file) => file.slice(0, -3))
-    .sort();
+    .toSorted(byCode);
 }
 
 /** The names a file of a persona folder has as a complement of a built-in persona; `all` is the one of every persona (ADR 0017). */
@@ -131,6 +132,32 @@ export interface ParsedPersona extends Tuning {
 /** Aliases (opus, sonnet[1m]), full ids (claude-opus-5-6): Claude Code checks the model itself. */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._\-[\]]*$/;
 
+/** The model and effort that are usable; a bad one goes to `invalid`. `label` says where it is: '' for the `model:`/`effort:` lines, else e.g. `tier-low `. */
+function checkedTuning(invalid: string[], model: string | undefined, effort: string | undefined, label = ''): Tuning {
+  const tuning: Tuning = {};
+  if (model) {
+    if (model === 'default' || MODEL.test(model)) tuning.model = model;
+    else invalid.push(`invalid ${label}model "${model}"`);
+  }
+  if (effort) {
+    if (effort === 'default' || isEffort(effort)) tuning.effort = effort;
+    else invalid.push(`invalid ${label}effort "${effort}" (expected ${EFFORT_LEVELS.join(', ')})`);
+  }
+  return tuning;
+}
+
+/** A `tier-*:` line as a model and an effort. The line is one choice: with a bad half, none of it is used. */
+function tierTuning(invalid: string[], tier: Tier, line: string): Tuning | undefined {
+  const words = line.split(/\s+/);
+  if (words.length !== 2) {
+    invalid.push(`invalid tier-${tier} "${line}" (expected "<model> <effort>")`);
+    return undefined;
+  }
+  const problems = invalid.length;
+  const tuning = checkedTuning(invalid, words[0], words[1], `tier-${tier} `);
+  return invalid.length === problems ? tuning : undefined;
+}
+
 /** Splits `---` frontmatter from the prompt body. Reads `name:`, `description:`, `model:`, `effort:`, `workspace:` and the `tier-*:` lines. */
 export function parsePersonaFile(text: string): ParsedPersona {
   // Some editors start a file with a byte order mark, which would hide the frontmatter.
@@ -139,25 +166,12 @@ export function parsePersonaFile(text: string): ParsedPersona {
   const [, header = '', body = ''] = match;
   const field = (key: string): string | undefined => {
     const line = header.split(/\r?\n/).find((l) => new RegExp(String.raw`^${key}\s*:`).test(l));
-    return line?.replace(new RegExp(String.raw`^${key}\s*:\s*`), '').replace(/^["']|["']$/g, '').trim();
+    return line?.replace(new RegExp(String.raw`^${key}\s*:\s*`), '').replaceAll(/^["']|["']$/g, '').trim();
   };
   const parsed: ParsedPersona = { description: field('description') ?? '', body: body.trim(), invalid: [] };
   const name = field('name');
   if (name) parsed.name = name;
-  // `label` says where a bad value is: '' for the `model:`/`effort:` lines, else e.g. `tier-low `.
-  const checked = (model: string | undefined, effort: string | undefined, label = ''): Tuning => {
-    const tuning: Tuning = {};
-    if (model) {
-      if (model === 'default' || MODEL.test(model)) tuning.model = model;
-      else parsed.invalid.push(`invalid ${label}model "${model}"`);
-    }
-    if (effort) {
-      if (effort === 'default' || isEffort(effort)) tuning.effort = effort;
-      else parsed.invalid.push(`invalid ${label}effort "${effort}" (expected ${EFFORT_LEVELS.join(', ')})`);
-    }
-    return tuning;
-  };
-  Object.assign(parsed, checked(field('model'), field('effort')));
+  Object.assign(parsed, checkedTuning(parsed.invalid, field('model'), field('effort')));
   const workspace = field('workspace');
   if (workspace) {
     if (isWorkspace(workspace)) parsed.workspace = workspace;
@@ -167,15 +181,8 @@ export function parsePersonaFile(text: string): ParsedPersona {
     if (tier === DEFAULT_TIER) continue;
     const line = field(`tier-${tier}`);
     if (!line) continue;
-    const words = line.split(/\s+/);
-    if (words.length !== 2) {
-      parsed.invalid.push(`invalid tier-${tier} "${line}" (expected "<model> <effort>")`);
-      continue;
-    }
-    // The line is one choice: with a bad half, none of it is used.
-    const problems = parsed.invalid.length;
-    const tuning = checked(words[0], words[1], `tier-${tier} `);
-    if (parsed.invalid.length === problems) {
+    const tuning = tierTuning(parsed.invalid, tier, line);
+    if (tuning) {
       parsed.tiers ??= {};
       parsed.tiers[tier] = tuning;
     }
@@ -370,7 +377,7 @@ export function loadPersonas(
   if (privateDir) addVariants(catalog, refused, unreadable, privateDir, 'private', builtinNames);
   if (projectDir) addVariants(catalog, refused, unreadable, projectDir, 'project', builtinNames);
   // A file or folder name is chosen by whoever wrote the layer, a repository included: no control character reaches the terminal.
-  const printable = refused.map((line) => line.replace(/[\u0000-\u001f\u007f-\u009f]/g, (char) => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`));
+  const printable = refused.map((line) => line.replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, (char) => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`));
   return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable, unreadable: unreadable.length });
 }
 
@@ -482,7 +489,7 @@ export function personaList(
       cells: tunings.map(tuningCell),
       workspace,
       warns: tunings.some((t) => t.warnings.length),
-      declares: tunings.some((t) => t.model || t.effort || t.warnings.length),
+      declares: tunings.some((t) => Boolean(t.model) || Boolean(t.effort) || t.warnings.length > 0),
       declaresWorkspace: declared,
       mark: width === undefined ? '' : (context.get(persona.name) ?? ''),
       description: width === undefined ? [description, context.has(persona.name) ? `[${context.get(persona.name)}]` : ''].filter(Boolean).join(' ') : description,

@@ -291,7 +291,7 @@ describe('the Claude Code the guard of a guided session needs on Windows', () =>
   const creator = (platform: NodeJS.Platform, version?: string) => {
     const base = realpathSync(tmpDir('rein-winguided-'));
     const env = { HOME: base, XDG_CONFIG_HOME: join(base, 'config'), CLAUDE_CONFIG_DIR: join(base, 'claude') };
-    return creatorSession({ files: [join(base, 'a.md')], personaFolders: false }, new Set(catalog.keys()), fakeClaude(base, version), textsFor('en'), 'default', base, env, platform);
+    return creatorSession({ files: [join(base, 'a.md')], personaFolders: false }, new Set(catalog.keys()), fakeClaude(base, version), textsFor('en'), { permission: 'default', cwd: base, env, platform });
   };
 
   it('a guided session does not open with an older one', () => {
