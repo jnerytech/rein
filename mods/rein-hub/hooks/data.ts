@@ -483,6 +483,25 @@ async function isOutOfDate(context: SessionContext, textOf: (path: string) => Pr
   return contextDigest(taken) !== context.digest
 }
 
+/** One session file, as kept while its process is known to be gone, else read again; the last good reading while it is half written. */
+async function sessionFile($: EngineInterface, hub: Hub, dir: string, { name, mtimeMs, size }: { name: string; mtimeMs?: number; size?: number }): Promise<Seen | undefined> {
+  const known = hub.dead.get(name)
+  if (known && known.mtimeMs === mtimeMs && known.size === size) return known
+  try {
+    const data = JSON.parse(await $.fs.read(`${dir}/${name}`)) as SessionFile
+    if (typeof data.pid !== 'number') data.pid = Number.parseInt(name, 10)
+    const file: Seen = { ...data, ...(await seenOf($, hub, data)), mtimeMs, size }
+    if (file.isDead) hub.dead.set(name, file)
+    else hub.dead.delete(name)
+    hub.readings.set(name, file)
+    return file
+  } catch {
+    // Half-written or foreign. The last good reading stands in for it, unless its process is gone by now.
+    const last = hub.readings.get(name)
+    return last ? { ...last, ...(await seenOf($, hub, last)) } : undefined
+  }
+}
+
 /**
  * The session files, each read again unless its process is known to be gone. A live one changes (status,
  * update time), so it is read every refresh; a dead one is read once. Entries of files that vanished go.
@@ -495,26 +514,10 @@ async function sessionFiles($: EngineInterface, hub: Hub): Promise<Seen[]> {
   for (const name of hub.dead.keys()) if (!names.has(name)) hub.dead.delete(name)
   for (const name of hub.readings.keys()) if (!names.has(name)) hub.readings.delete(name)
   const files: Seen[] = []
-  for (const { name, mtimeMs, size } of entries) {
-    if (!name.endsWith('.json')) continue
-    const known = hub.dead.get(name)
-    if (known && known.mtimeMs === mtimeMs && known.size === size) {
-      files.push(known)
-      continue
-    }
-    try {
-      const data = JSON.parse(await $.fs.read(`${dir}/${name}`)) as SessionFile
-      if (typeof data.pid !== 'number') data.pid = Number.parseInt(name, 10)
-      const file: Seen = { ...data, ...(await seenOf($, hub, data)), mtimeMs, size }
-      if (file.isDead) hub.dead.set(name, file)
-      else hub.dead.delete(name)
-      hub.readings.set(name, file)
-      files.push(file)
-    } catch {
-      // Half-written or foreign. The last good reading stands in for it, unless its process is gone by now.
-      const last = hub.readings.get(name)
-      if (last) files.push({ ...last, ...(await seenOf($, hub, last)) })
-    }
+  for (const entry of entries) {
+    if (!entry.name.endsWith('.json')) continue
+    const file = await sessionFile($, hub, dir, entry)
+    if (file) files.push(file)
   }
   return files
 }
