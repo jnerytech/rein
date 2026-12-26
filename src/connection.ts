@@ -262,6 +262,25 @@ export function userNetworkValue(name: string, env: NodeJS.ProcessEnv, user: Jso
   return networkNone(name);
 }
 
+/** Inside a session, an address, credential or proxy that only the environment has may be the project's: rein stops. */
+function refuseOnlyInEnvironment(env: NodeJS.ProcessEnv, flagEnv: Record<string, string>, userEnv: Record<string, string>): void {
+  for (const name of [ADDRESS_VAR, ...CREDENTIAL_ENV, ...NETWORK_ENV]) {
+    // A proxy that the other spelling gives with the same value is no news: rein fixes both spellings.
+    const same = (place: Record<string, string>): boolean => place[name] !== undefined || (PROXY_ENV.includes(name) && place[otherCase(name)] === env[name]);
+    if (env[name] && !isNone(name, env[name]) && !same(flagEnv) && !same(userEnv)) {
+      throw new LocalizedError(`This session's environment has ${name}, which neither --settings nor your settings.json set.`, (t) => t.connection.onlyInEnvironment(name));
+    }
+  }
+}
+
+/** The first place that sets the address decides it, an empty one too: it is how a claude.ai account is chosen. */
+function addressOf(flagEnv: Record<string, string>, userEnv: Record<string, string>, shell: NodeJS.ProcessEnv): { origin: AddressOrigin; address: string } {
+  if (flagEnv[ADDRESS_VAR] !== undefined) return { origin: 'flag', address: flagEnv[ADDRESS_VAR] };
+  if (userEnv[ADDRESS_VAR] !== undefined) return { origin: 'settings', address: userEnv[ADDRESS_VAR] };
+  if (shell[ADDRESS_VAR]) return { origin: 'shell', address: shell[ADDRESS_VAR]! };
+  return { origin: 'none', address: '' };
+}
+
 /**
  * Which address and credentials the user chose. For each variable, the first that has it: the
  * `--settings` the user typed, the `settings.json` of the Claude Code folder, rein's own environment
@@ -274,38 +293,15 @@ export function resolveConnection(env: NodeJS.ProcessEnv, user: Json, flag: Json
   const flagEnv = team ? {} : settingsEnv(flag);
   const userEnv = settingsEnv(user);
   const shell = team ? {} : env;
-  if (!team && insideSession(env)) {
-    for (const name of [ADDRESS_VAR, ...CREDENTIAL_ENV, ...NETWORK_ENV]) {
-      // A proxy that the other spelling gives with the same value is no news: rein fixes both spellings.
-      const same = (place: Record<string, string>): boolean => place[name] !== undefined || (PROXY_ENV.includes(name) && place[otherCase(name)] === env[name]);
-      if (env[name] && !isNone(name, env[name]) && !same(flagEnv) && !same(userEnv)) {
-        throw new LocalizedError(`This session's environment has ${name}, which neither --settings nor your settings.json set.`, (t) => t.connection.onlyInEnvironment(name));
-      }
-    }
-  }
-
-  let origin: AddressOrigin = 'none';
-  let address = '';
-  // The first place that sets the address decides it, an empty one too: it is how a claude.ai account is chosen.
-  if (flagEnv[ADDRESS_VAR] !== undefined) {
-    ({ origin, address } = { origin: 'flag', address: flagEnv[ADDRESS_VAR] });
-  } else if (userEnv[ADDRESS_VAR] !== undefined) {
-    ({ origin, address } = { origin: 'settings', address: userEnv[ADDRESS_VAR] });
-  } else if (shell[ADDRESS_VAR]) {
-    ({ origin, address } = { origin: 'shell', address: shell[ADDRESS_VAR]! });
-  }
+  if (!team && insideSession(env)) refuseOnlyInEnvironment(env, flagEnv, userEnv);
+  const { origin, address } = addressOf(flagEnv, userEnv, shell);
   if (address) checkAddress(address);
 
-  const credentials: string[] = [];
-  for (const name of CREDENTIAL_ENV) {
+  // Set to nothing in the user's own settings: the user has none, and the terminal's does not count.
+  const credentials = CREDENTIAL_ENV.filter((name) => {
     const written = flagEnv[name] ?? userEnv[name];
-    // Set to nothing in the user's own settings: the user has none, and the terminal's does not count.
-    if (written !== undefined) {
-      if (written !== '') credentials.push(name);
-    } else if (shell[name]) {
-      credentials.push(name);
-    }
-  }
+    return written === undefined ? Boolean(shell[name]) : written !== '';
+  });
   const network: Record<string, string> = {};
   const secrets: string[] = [];
   for (const name of NETWORK_ENV) {
