@@ -223,6 +223,7 @@ const COPIES: { copy: [string, string]; original: [string, string]; as?: (origin
   { copy: ['hooks/quota-guard.ts', 'LEVELS'], original: ['shared/quota.ts', 'LEVELS'] },
   { copy: ['hooks/quota-guard.ts', 'MEMBER'], original: ['shared/hub-status.ts', 'MEMBER_NAME'] },
   { copy: ['hooks/quota-meter.ts', 'MEMBER'], original: ['shared/hub-status.ts', 'MEMBER_NAME'] },
+  { copy: ['hooks/lead-guard.ts', 'RUN_ENV'], original: ['team/session-args.ts', 'RUN_ENV'] },
   { copy: ['hooks/lead-guard.ts', 'PERSONA_FILE'], original: ['personas.ts', 'PERSONA_NAME'], as: (name) => name.replace('$/', String.raw`\.md$/`) },
 ];
 

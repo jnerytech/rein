@@ -272,6 +272,10 @@ rein team resume --context        # a guided session updates the project's conte
 rein team resume --tier low       # come back in another cost tier (also --worktrees, --no-worktrees)
 ```
 
+**Updating rein.** Stop the team first (`rein team stop <run>`), update, then `rein team resume <run>`. A session left
+open keeps what it was started with and runs the new files: its edits can be refused, and a team tool can ask for an
+argument it does not offer. If you updated with the team open, stop it and resume it right after.
+
 Typing only `rein team`, the menu's "Resume a team" shows the team's cost tier, with "Resume", "Resume and update the context first" and "Change cost tier"; Esc goes back to the list.
 
 What comes back:

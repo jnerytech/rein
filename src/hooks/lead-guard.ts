@@ -24,6 +24,19 @@ export const DIRS_ENV = 'REIN_GUARD_DIRS';
  */
 export const KEEP_ENV = 'REIN_GUARD_KEEP';
 
+/** The run of a team's session (`RUN_ENV` in `team/session-args.ts`, which this script cannot import). */
+const RUN_ENV = 'REIN_TEAM_RUN';
+
+/**
+ * A session with no list was opened by another version of rein: rein sets `FILES_ENV` for every guard it starts, and an
+ * older one set this file as the guard of a team's lead. `team` is that session's run, if it is one of a team.
+ */
+function outdatedRefusal(team: string | undefined): string {
+  const run = /^[\w.-]+$/.test(team ?? '') ? ` ${team}` : '';
+  const todo = team === undefined ? 'close this session and open it again' : `close this session (/exit) and run \`rein team resume${run}\``;
+  return `rein: rein was updated while this session was open, and the guard it was started with cannot check edits any more, so every one is refused. Tell the user to ${todo}.`;
+}
+
 /** What a persona's file is called: lowercase letters, digits and hyphens (`PERSONA_NAME` in `personas.ts`, which this script cannot import). */
 const PERSONA_FILE = /^[a-z0-9][a-z0-9-]*\.md$/;
 
@@ -112,7 +125,7 @@ function main(): void {
     } catch {
       input = undefined;
     }
-    why = filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[KEEP_ENV]);
+    why = FILES_ENV in process.env ? filesRefusal(input, process.env[FILES_ENV], process.env[DIRS_ENV], process.env[KEEP_ENV]) : outdatedRefusal(process.env[RUN_ENV]);
   } catch (err) {
     why = `rein: the guard could not check this edit (${err instanceof Error ? err.message : String(err)}), so it is blocked.`;
   }

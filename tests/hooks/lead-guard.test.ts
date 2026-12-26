@@ -146,6 +146,23 @@ describe('the guard as a hook process', () => {
     expect(spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script], { input: JSON.stringify(edit(join(writable, 'a.md'))), env: env0 }).status).toBe(2);
   });
 
+  it('with no list, as a session opened before an update of rein has none, blocks and says what to do', () => {
+    // What rein 0.56 set for a team's lead: a folder, and no list.
+    const refused = (team?: string) => {
+      const env: NodeJS.ProcessEnv = { ...process.env, REIN_LEAD_MEMORY: writable, ...(team === undefined ? {} : { REIN_TEAM_RUN: team }) };
+      delete env[FILES_ENV];
+      const run = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', script], { input: JSON.stringify(edit(join(writable, 'a.md'))), env, encoding: 'utf8' });
+      expect(run.status).toBe(2);
+      return run.stderr;
+    };
+    expect(refused('imgx-team-01')).toContain('rein was updated while this session was open');
+    expect(refused('imgx-team-01')).toContain('close this session (/exit) and run `rein team resume imgx-team-01`.');
+    expect(refused()).toContain('close this session and open it again.');
+    expect(refused()).not.toContain('rein team');
+    // The variable is the session's to change: only a run's name is shown.
+    expect(refused('x`; rm -rf ~`')).toContain('run `rein team resume`.');
+  });
+
   describe('when the check itself fails', () => {
     let locked: string | undefined;
     afterEach(() => {

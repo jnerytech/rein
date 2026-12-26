@@ -543,6 +543,8 @@ describe('where a note with a subject came from (ADR 0026)', () => {
   it('has to be said, and is stored with what checks it', () => {
     const w = world();
     expect(w.code('developer-01', { text: 'x', subject: 'build', source: ' ' })).toBe('bad_source');
+    // A tool server started before an update of rein offers no `source` to give.
+    expect(() => w.as('developer-01', { text: 'x', subject: 'build', source: undefined })).toThrow('A `write_note` with no `source` argument is from before an update of rein');
     expect(w.code('developer-01', { text: 'x', subject: 'build', source: 'x'.repeat(101) })).toBe('bad_source');
     write(join(w.cwd, 'ci.yml'), 'node: 26\n');
     sh(w.cwd, 'add', 'ci.yml');

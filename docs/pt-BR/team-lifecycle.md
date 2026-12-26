@@ -271,6 +271,11 @@ rein team resume --context        # uma sessão guiada atualiza o contexto do pr
 rein team resume --tier low       # volta em outro tier de custo (também --worktrees, --no-worktrees)
 ```
 
+**Atualizar o rein.** Pare a equipe antes (`rein team stop <run>`), atualize e então `rein team resume <run>`. Uma
+sessão deixada aberta continua com o que recebeu ao iniciar e passa a rodar os arquivos novos: as edições dela podem ser
+recusadas, e uma ferramenta da equipe pode pedir um argumento que ela não oferece. Se você atualizou com a equipe
+aberta, pare e retome logo em seguida.
+
 Digitando só `rein team`, o "Retomar uma equipe" do menu mostra o tier de custo da equipe, com "Retomar", "Retomar e atualizar o contexto antes" e "Mudar o tier de custo"; Esc volta à lista.
 
 O que volta:

@@ -253,7 +253,8 @@ function originOf(request: NoteRequest): Origin {
   const source = oneLine(request.source ?? '');
   if (!source || [...source].length > MAX_SOURCE) {
     const how = `\`source\`, one line of 1 to ${MAX_SOURCE} characters; with \`rein note\`, a line \`source: …\` right after the description`;
-    throw new NoteRefusal('bad_source', `A note with a subject says where it comes from: ${how}.`);
+    const older = 'A `write_note` with no `source` argument is from before an update of rein: use `rein note` until the session is restarted.';
+    throw new NoteRefusal('bad_source', `A note with a subject says where it comes from: ${how}. ${older}`);
   }
   const asked = oneLine(request.type ?? '');
   const type = FACT_TYPES.find((one) => one === asked);
