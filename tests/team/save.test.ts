@@ -13,6 +13,8 @@ const folder = process.cwd();
 beforeEach(() => {
   process.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
   process.env.XDG_STATE_HOME = tmpDir('rein-state-');
+  // A machine with no claude, such as GitHub's, starts no team.
+  process.env.REIN_CLAUDE_BIN = process.execPath;
 });
 afterEach(() => {
   process.chdir(folder);

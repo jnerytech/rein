@@ -267,7 +267,7 @@ export const register: Register = on => {
 
     if (!isOpen) {
       const now = await $.clock.now()
-      const waiting = waitLines(s.waits, now)
+      const waiting = waitLines(s.waits, now, e.props.bodyColumns)
       if (waiting.length === 0) return teamLine(Text, s, now)
       return (
         <Box flexDirection="column">
@@ -326,7 +326,7 @@ function openTable(
     ],
     columns,
   )
-  const waiting = waitLines(s.waits, now)
+  const waiting = waitLines(s.waits, now, columns)
   // Short of room the table drops its blank lines, then the rule, the totals and members, and says
   // what it left out: never a silent cut.
   const totals = modelLines(s.models)

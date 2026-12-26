@@ -292,11 +292,23 @@ describe('edit, key, remove, use and list', () => {
     expect(w.lines.at(-1)).toContain(`REIN_PROFILE in ${w.userFile} names profile gone`);
   });
 
-  it('use --none changes nothing inside a session, nor with a name, and --none is only of use', async () => {
+  it("remove of the project's own profile says where the sessions go when the user's file has one of the same name", async () => {
+    const w = profileSetup();
+    w.put(w.userFile, content);
+    w.put(join(w.root, '.env.local'), "REIN_B_GATEWAY_URL='https://project.example.com'\nREIN_B_GATEWAY_KEY='sk-FAKE-p'\n");
+    write(join(w.root, '.gitignore'), '.env.local\n');
+    useProfile(w.io(), 'b');
+    const before = w.lines.length;
+    await removeProfile(w.io({ terminal: true, prompter: scripted([true]) }), 'b');
+    const t = MENU_TEXTS.en.profileCmd;
+    expect(w.lines.slice(before)).toEqual([t.sameNameNext('b', 'https://b.example.com:443'), t.removed('b', join(w.root, '.env.local'))]);
+  });
+
+  it('use changes nothing inside a session, nor with a name, and --none is only of use', async () => {
     const w = profileSetup();
     w.put(w.userFile, content);
     useProfile(w.io(), 'a');
-    for (const name of ['CLAUDECODE', 'REIN_TEAM_MEMBER']) await expect(runProfile(['use', '--none'], w.io({ env: { ...w.env, [name]: '1' } }))).rejects.toBeInstanceOf(LocalizedError);
+    for (const name of ['CLAUDECODE', 'REIN_TEAM_MEMBER']) for (const to of ['--none', 'b']) await expect(runProfile(['use', to], w.io({ env: { ...w.env, [name]: '1' } }))).rejects.toBeInstanceOf(LocalizedError);
     await expect(runProfile(['use', 'b', '--none'], w.io())).rejects.toThrow('not both');
     await expect(runProfile(['remove', 'a', '--none'], w.io())).rejects.toThrow();
     expect(savedProfile(w.root, w.env)).toBe('a');

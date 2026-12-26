@@ -38,6 +38,8 @@ export const profilesEn = {
       `This team was set to use profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Start it with --profile <name>, with --no-env for none, or add the profile again: rein profile add ${name}.`,
     unknownInFile: (name: string, file: string, known: string[]): string =>
       `REIN_PROFILE in ${file} names profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Change that line or take it out.`,
+    unknownForMember: (member: string, name: string, known: string[]): string =>
+      `Member ${member} is set to use profile ${name}, and no profile file has it. Profiles: ${known.join(', ') || '(none)'}. Give it another with --profiles ${member}=<name>, or choose again in the menu of rein team.`,
     unknownNamed: (name: string, known: string[]): string =>
       `No profile named ${name} in the profile files. Profiles: ${known.join(', ') || '(none)'}. A team keeps the profile it started with: to go on with it, add one of the same name and address with rein profile add ${name}.`,
     problems: (name: string, lines: string[]): string => {
@@ -166,7 +168,7 @@ export const profilesEn = {
     qRemove: (name: string, file: string): string => `Remove profile ${name} from ${file}? Only its lines go; the rest of the file stays.`,
     inUseBy: (name: string, projects: string[], teams: string[]): string =>
       [`Profile ${name} is in use. Without it, these do not start until they have another:`, ...projects.map((folder) => `  project ${folder}`), ...teams.map((team) => `  team ${team}`)].join('\n'),
-    afterRemoval: (name: string): string => `In each project that used it: rein profile use <name> for another profile, or rein profile use --none for no profile. A team goes on with it only if you add it again: rein profile add ${name}.`,
+    afterRemoval: (name: string): string => `In each project that used it: rein profile use <name> for another profile, or rein profile use --none for no profile. A running team goes on with it only if you add it again: rein profile add ${name}. A saved team that used it asks for another when it starts: --profile <name>, or --profiles <member>=<name>.`,
     notRemoved: 'Nothing was removed.',
     removed: (name: string, file: string): string => `Profile ${name} removed from ${file}.`,
     using: (name: string): string => `This project's sessions use profile ${name}.`,
@@ -174,7 +176,9 @@ export const profilesEn = {
     usingNone: (account: string | undefined): string => 'This project has no profile saved now.' + (account ? ` Its sessions use: ${account}.` : ''),
     account: (label: string): string => `profile ${label}, from the profile files`,
     ownAccount: 'your own Claude Code account',
-    noneInSession: 'The account of a project is not changed from inside a session. Run rein profile use --none in your own terminal.',
+    notInSession: (command: string): string => `The account of a project is not changed from inside a session. Run it in your own terminal: ${command}`,
+    /** Removing the project's own profile when the user's file has one of the same name. */
+    sameNameNext: (name: string, origin: string): string => `Your user file has a profile ${name} too. Without this one, the sessions of this project that use ${name} go to that one: ${origin || 'no address'}.`,
     listNone: 'No profiles. Add one with rein profile add or rein profile import.',
     listRow: (name: string, origin: string, where: string, api: string): string => `${name}  ${origin}  [${where}]  ${api}`,
     hasProblem: 'has a problem:',
@@ -226,7 +230,7 @@ export const profilesEn = {
     settingsKept: (file: string): string => `${file} is a settings file, so rein does not edit or delete it.`,
     /** With what was not copied, which stays in the file: the names, and the lines rein could not read. */
     qDeleteSource: (file: string, names: string[], lines: number[]): string =>
-      (names.length + lines.length ? `Take only the copied lines out of ${file}? These were not copied and stay: ${firstOf([...names, ...lines.map((n) => `line ${n}`)])}.` : `Delete ${file}?`),
+      (names.length + lines.length ? `Take only the copied lines out of ${file}? These were not copied and stay: ${firstOf([...names, ...lines.map((n) => 'line ' + n)])}.` : `Delete ${file}?`),
     cleaned: (file: string, result: string): string =>
       ({ deleted: `${file} deleted.`, trimmed: `The copied lines are out of ${file}.`, changed: `${file} changed since it was read, or is not the same file, so rein left it alone.`, gone: `${file} is already gone.` } as Record<string, string>)[result] ?? `${file}: ${result}`,
     usage: [
@@ -333,6 +337,8 @@ export const profilesPt: typeof profilesEn = {
       `Esta equipe foi configurada para usar o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Comece a equipe com --profile <nome>, com --no-env para nenhum, ou crie o perfil de novo: rein profile add ${name}.`,
     unknownInFile: (name, file, known) =>
       `O REIN_PROFILE de ${file} nomeia o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Mude essa linha ou tire-a.`,
+    unknownForMember: (member, name, known) =>
+      `O membro ${member} está configurado para usar o perfil ${name}, e nenhum arquivo de perfil o tem. Perfis: ${known.join(', ') || '(nenhum)'}. Dê outro a ele com --profiles ${member}=<nome>, ou escolha de novo no menu do rein team.`,
     unknownNamed: (name, known) =>
       `Nenhum perfil chamado ${name} nos arquivos de perfil. Perfis: ${known.join(', ') || '(nenhum)'}. Uma equipe fica com o perfil com que começou: para seguir com ele, crie um com o mesmo nome e endereço, com rein profile add ${name}.`,
     problems: (name, lines) => {
@@ -461,14 +467,15 @@ export const profilesPt: typeof profilesEn = {
     qRemove: (name, file) => `Remover o perfil ${name} de ${file}? Só as linhas dele saem; o resto do arquivo fica.`,
     inUseBy: (name, projects, teams) =>
       [`O perfil ${name} está em uso. Sem ele, estes não começam até terem outro:`, ...projects.map((folder) => `  projeto ${folder}`), ...teams.map((team) => `  equipe ${team}`)].join('\n'),
-    afterRemoval: (name) => `Em cada projeto que o usava: rein profile use <nome> para outro perfil, ou rein profile use --none para nenhum. Uma equipe só segue com ele se você o criar de novo: rein profile add ${name}.`,
+    afterRemoval: (name) => `Em cada projeto que o usava: rein profile use <nome> para outro perfil, ou rein profile use --none para nenhum. Uma equipe em andamento só segue com ele se você o criar de novo: rein profile add ${name}. Uma equipe salva que o usava pede outro ao começar: --profile <nome>, ou --profiles <membro>=<nome>.`,
     notRemoved: 'Nada foi removido.',
     removed: (name, file) => `Perfil ${name} removido de ${file}.`,
     using: (name) => `As sessões deste projeto usam o perfil ${name}.`,
     usingNone: (account) => 'Este projeto não tem mais perfil salvo.' + (account ? ` As sessões dele usam: ${account}.` : ''),
     account: (label) => `perfil ${label}, dos arquivos de perfil`,
     ownAccount: 'a sua própria conta do Claude Code',
-    noneInSession: 'A conta de um projeto não muda de dentro de uma sessão. Rode rein profile use --none no seu terminal.',
+    notInSession: (command) => `A conta de um projeto não muda de dentro de uma sessão. Rode no seu terminal: ${command}`,
+    sameNameNext: (name, origin) => `O seu arquivo de usuário também tem um perfil ${name}. Sem este, as sessões deste projeto que usam ${name} vão para aquele: ${origin || 'sem endereço'}.`,
     listNone: 'Nenhum perfil. Crie um com rein profile add ou rein profile import.',
     listRow: (name, origin, where, api) => `${name}  ${origin}  — ${where}  ${api}`,
     hasProblem: 'tem um problema:',
@@ -519,7 +526,7 @@ export const profilesPt: typeof profilesEn = {
     deleteWarning: 'Apagar não tira o arquivo do disco nem do histórico do git: uma chave que já foi commitada ou compartilhada tem de ser trocada no gateway.',
     settingsKept: (file) => `${file} é um arquivo de configurações, então o rein não o edita nem o apaga.`,
     qDeleteSource: (file, names, lines) =>
-      (names.length + lines.length ? `Tirar de ${file} só as linhas copiadas? Estas não foram copiadas e ficam: ${firstOf([...names, ...lines.map((n) => `linha ${n}`)])}.` : `Apagar ${file}?`),
+      (names.length + lines.length ? `Tirar de ${file} só as linhas copiadas? Estas não foram copiadas e ficam: ${firstOf([...names, ...lines.map((n) => 'linha ' + n)])}.` : `Apagar ${file}?`),
     cleaned: (file, result) =>
       ({ deleted: `${file} apagado.`, trimmed: `As linhas copiadas saíram de ${file}.`, changed: `${file} mudou desde a leitura, ou não é o mesmo arquivo, então o rein não mexeu.`, gone: `${file} já não existe.` } as Record<string, string>)[result] ?? `${file}: resultado ${result}`,
     usage: [

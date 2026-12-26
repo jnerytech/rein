@@ -138,6 +138,8 @@ export interface ProfileRequest {
   saved?: string;
   /** `saved` was chosen for a team, not for the project (`rein profile use`). */
   savedForTeam?: boolean;
+  /** The member of a team about to start that `namedProfileSession` reads the profile for. */
+  starting?: string;
   /** The user's profile file, when the caller was given its path (a team member's process: it is on its command line); else `userProfileFile(env)`. */
   userFile?: string;
   /** A team's session (item 8): the whole team has one Claude Code folder, so a profile with `REIN_CONFIG_DIR` is refused. */
@@ -216,7 +218,7 @@ export function namedProfileSession(request: ProfileRequest, name: string): Prof
   const read = readEnvProfiles({ root: checkoutRoot(cwd), userFile: request.userFile ?? userProfileFile(env) });
   sayNotes(read, texts, say);
   const chosen = chooseProfile(read, { flag: name });
-  if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, (t) => t.profileSession.unknownNamed(chosen.unknown, chosen.known));
+  if ('unknown' in chosen) throw new LocalizedError(`No profile named ${chosen.unknown}.`, ({ profileSession: t }) => (request.starting === undefined ? t.unknownNamed(chosen.unknown, chosen.known) : t.unknownForMember(request.starting, chosen.unknown, chosen.known)));
   const named = sessionOf(request, read, name, 'source' in chosen ? chosen.source : 'flag');
   return named;
 }

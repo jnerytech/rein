@@ -28,6 +28,7 @@ export const teamEn = {
   /** What `rein team stop` ends with. */
   stopTeam: {
     stopped: (count: number, run: string): string => `Stopped ${count} member session${count === 1 ? '' : 's'} of team ${run}.`,
+    already: (run: string): string => `Team ${run} is already stopped.`,
     comeBack: (run: string): string => `To come back to it, with its conversations: rein team resume ${run}`,
   },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
@@ -274,6 +275,7 @@ export const teamPt: typeof teamEn = {
   },
   stopTeam: {
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
+    already: (run) => `A equipe ${run} já está parada.`,
     comeBack: (run) => `Para voltar a ela, com as conversas: rein team resume ${run}`,
   },
   teamProfile: {

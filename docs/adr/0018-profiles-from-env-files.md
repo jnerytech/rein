@@ -684,5 +684,8 @@ A removed profile left every project that had it saved with no way to start a se
   company's gateway would leave by the user's own login without a word. Refusing the removal was the other option: it needs the
   same way out, and holds back someone who only wants the key gone.
 - `rein profile use --none` (in the menu's Profiles too) takes the choice back and names the account the sessions go back to: a
-  profile the files choose, or the user's own. A person decides it, so it is refused inside a session.
+  profile the files choose, or the user's own. A person decides it, so it is refused inside a session, and so is
+  `rein profile use <name>`.
+- When the project's own profile goes and the user's file has one of the same name, the sessions find that one: the removal says
+  its address before the question.
 - The error of a profile that is gone says the way out for where the choice is: the project, a team, or `REIN_PROFILE` in a file.

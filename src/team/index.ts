@@ -1,4 +1,5 @@
 import { LocalizedError, RefusedError, UsageError } from '../errors.js';
+import { requireClaude } from '../claude-bin.js';
 import { nearCommand } from '../near-command.js';
 import { SOLO_PERSONA_ENV } from '../solo-notes.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -26,6 +27,8 @@ import {
   resolveResumable,
   resumeHint,
   stoppedLines,
+  alreadyStoppedLines,
+  isAlreadyStopped,
   runLabels,
   stopRun,
 } from './commands.js';
@@ -139,6 +142,8 @@ function namedTeam(args: StartArgs): { def: TeamDef; name: string; projectFile?:
 }
 
 async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
+  // Before a name is drawn and said. A saved team is looked for first: its name may be a typing mistake.
+  if (!args.printCmd && !args.team) requireClaude();
   let { def, name, projectFile } = namedTeam(args);
   if (args.team && args.name) name = args.name;
   def = withOverrides(def, args);
@@ -157,6 +162,20 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     if (ended) return endLike(ended);
   }
   startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile });
+}
+
+/** `rein team stop`. */
+async function stop(id: string | undefined): Promise<void> {
+  const run = await pickRun(id, 'rein team stop');
+  // Twice: a server nobody keeps goes before its worktree is looked at, and a stopped keeper is given time to end its own.
+  await endLeftoverServers(run, run.members);
+  if (isAlreadyStopped(run)) {
+    for (const line of alreadyStoppedLines(run)) printOut(line);
+    return;
+  }
+  const stopped = stopRun(run);
+  await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
+  for (const line of stoppedLines(run, stopped)) printOut(line);
 }
 
 /** Asks which of several teams a subcommand means, in the menu's language. */
@@ -421,15 +440,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     case 'status':
       showStatus(args);
       return;
-    case 'stop': {
-      const run = await pickRun(args.run, 'rein team stop');
-      // Twice: a server nobody keeps goes before its worktree is looked at, and a stopped keeper is given time to end its own.
-      await endLeftoverServers(run, run.members);
-      const stopped = stopRun(run);
-      await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
-      for (const line of stoppedLines(run, stopped)) printOut(line);
+    case 'stop':
+      await stop(args.run);
       return;
-    }
     case 'resume':
       await resumeCommand(args, catalog);
       return;

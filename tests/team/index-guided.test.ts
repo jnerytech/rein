@@ -18,6 +18,8 @@ vi.mock('../../src/interactive.js', async (original) => ({ ...(await original<ty
 vi.mock('../../src/launch.js', async (original) => ({ ...(await original<typeof import('../../src/launch.js')>()), endLike: () => {} }));
 
 const { carryOutChoice, runTeam } = await import('../../src/team/index.js');
+// A machine with no claude, such as GitHub's, starts no team.
+process.env.REIN_CLAUDE_BIN = process.execPath;
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const run = { run: 'repo-team-01', cwd: '/work/repo', options: { lang: 'en' } } as unknown as TeamRun;
 

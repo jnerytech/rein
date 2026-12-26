@@ -113,7 +113,7 @@ export function startProfiles(
   const of = (persona: string, member: string): string | undefined => startMemberProfile(persona, member, flags, saved, lead?.name);
   for (const { persona, name } of members) {
     const wanted = of(persona, name);
-    if (wanted !== undefined && !sessions.has(wanted)) sessions.set(wanted, namedProfileSession(request, wanted));
+    if (wanted !== undefined && !sessions.has(wanted)) sessions.set(wanted, namedProfileSession({ ...request, starting: name }, wanted));
   }
   const hosts = Object.fromEntries([...sessions].map(([name, session]) => [name, gatewayOf(session)]));
   return { team: lead?.name, of, hosts, lines: [...sessions.values()].flatMap((session) => profileLines(session, texts)) };
@@ -210,10 +210,11 @@ export function recordHosts(run: TeamRun, moved: Record<string, RunGateway>, por
  */
 export function guidedProfile(from: { run: TeamRun } | { team: string; cwd: string; flags: ProfileFlags }, ports: TeamPorts, texts: MenuTexts): ProfileSession | undefined {
   const say = (line: string) => ports.out.warn(`rein: ${line}`);
+  const chosen = 'run' in from ? undefined : teamProfileChoice(from.cwd, from.team, ports.env).default;
   const session =
     'run' in from
       ? sessionOf(from.run, from.run.lead, profileFilesOf(from.run, ports.env), ports.env, false, true)
-      : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: teamProfileChoice(from.cwd, from.team, ports.env).default ?? savedProfile(from.cwd, ports.env), team: true });
+      : startProfileSession({ cwd: from.cwd, env: ports.env, flags: { name: from.flags.name, noEnv: from.flags.noEnv }, passthrough: [], texts, ask: ports.ask, say, saved: chosen ?? savedProfile(from.cwd, ports.env), savedForTeam: chosen !== undefined, team: true });
   if (session) for (const line of profileLines(session, texts)) say(line);
   return session;
 }

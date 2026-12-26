@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
@@ -233,8 +233,12 @@ describe('keeping and undoing', () => {
     const { repo, env, target } = sandbox();
     const t = target('developer');
     writeFileSync(t.path, 'the only original\n');
+    chmodSync(t.path, 0o640);
+    const other = join(t.path, '..', 'notes.md');
+    writeFileSync(other, 'untouched\n');
     const snapshot = takeSnapshot(repo, [t], env);
     writeFileSync(t.path, 'of the session\n');
+    writeFileSync(join(contextPrevDir(repo, env), 'f0.md'), 'tampered\n');
     // The session changed the copy too: what rein has in memory counts.
     const copy = join(contextPrevDir(repo, env), '0-repo-developer.md');
     writeFileSync(copy, 'tampered\n');
@@ -246,8 +250,10 @@ describe('keeping and undoing', () => {
     expect(readFileSync(copy, 'utf8')).toBe('the only original\n');
     expect(said.slice(-2)).toEqual([texts.originalKept(t.path, copy), texts.stillOpen]);
     expect(hasPendingReview(repo, env)).toBe(true);
+    expect(readFileSync(join(contextPrevDir(repo, env), 'f0.md'), 'utf8')).toBe('untouched\n');
     await reviewPending(repo, personas, fakeIo([false]).io, texts, env);
     expect(readFileSync(t.path, 'utf8')).toBe('the only original\n');
+    expect(statSync(t.path).mode & 0o777).toBe(0o640);
     expect(hasPendingReview(repo, env)).toBe(false);
   });
 

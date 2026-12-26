@@ -7,6 +7,7 @@ import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClie
 import { LocalizedError, RefusedError, UsageError } from './errors.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
+import { requireClaude } from './claude-bin.js';
 import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, ignoredFolderVariables, keepGitPlaces } from './locations.js';
@@ -234,6 +235,8 @@ async function contextCommand(parsed: ActionOf<'context'>, catalog: PersonaCatal
   }
   if (parsed.argv[0] === 'new') {
     refuseContextWrite('context new', process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
+    // Before the file and its folders are made.
+    requireClaude();
     await finishPendingReview(complementNames(), menuLanguage(parsed.lang).texts);
     const request = parseContextNew(parsed.argv.slice(1), complementNames());
     const { options, targets, copies } = contextNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
@@ -268,6 +271,7 @@ async function personaCommand(parsed: ActionOf<'persona'>, catalog: PersonaCatal
   }
   if (parsed.argv[0] !== 'new') throw new UsageError('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
   const request = parsePersonaNew(parsed.argv.slice(1));
+  requireClaude();
   const { options, target } = personaNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
   for (const line of preparePersonaDir(target)) printErr(line);
   await launchCreator(options, catalog, bin, parsed.lang, { persona: target }, parsed.profile);
@@ -279,6 +283,7 @@ async function openChosen(result: InteractiveResult, parsed: ActionOf<'interacti
   if (!confirmed) return;
   if (contextNew) refuseContextWrite('context new', process.env, true);
   if (personaNew) refuseContextWrite('persona new', process.env, true);
+  requireClaude();
   if (contextNew) await finishPendingReview(complementNames(), texts);
   for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
   if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
