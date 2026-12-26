@@ -45,7 +45,7 @@ export function editTeam(
   if (edit.max !== undefined) {
     const { dynamic } = saved.def;
     if (!dynamic) throw new RefusedError(texts.change.notDynamic(saved.name));
-    const before = dynamic.max === undefined ? DEFAULT_DYNAMIC_MAX : dynamic.max;
+    const before = dynamic.max ?? DEFAULT_DYNAMIC_MAX;
     refuseRaise(before, edit.max, `rein team edit ${saved.name} ${changeFlags(edit)}${edit.project ? ' --project' : ''}`, texts.change, who);
     warning = raisedLimitWarning(before, edit.max, texts.problems);
     def.dynamic = { ...dynamic, max: edit.max };

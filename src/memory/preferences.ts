@@ -72,7 +72,7 @@ export function listPreferences(dir: string, state: PreferenceState): Preference
   }
   return names.toSorted(byCode).flatMap((file) => {
     const name = FILE_NAME.exec(file)?.[1];
-    return (name && readOne(dir, state, name)) || [];
+    return (name ? readOne(dir, state, name) : undefined) ?? [];
   });
 }
 
