@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { takeLock } from '../../src/file-lock.js';
 import { MAX_HANDOFF_BYTES, MAX_NOTE_BYTES, MAX_NOTES, noteText } from '../../src/notes.js';
-import { TRIGGER_COUNT } from '../../src/memory/auto.js';
+import { START_MS, TRIGGER_COUNT } from '../../src/memory/auto.js';
 import { listPreferences, preferencesDir } from '../../src/memory/preferences.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../../src/project.js';
 import { withProjectLock } from '../../src/project-storage.js';
@@ -574,6 +574,15 @@ describe('the review a team asks for by itself', () => {
     expect(w.started).toEqual([['memory', 'review', '--auto', '--profile', 'work']]);
   });
 
+  it('starts one for many notes written while it has not begun, and another only if it never marks its day', () => {
+    const w = due();
+    for (let i = 1; i <= TRIGGER_COUNT + 5; i++) w.propose('lead', i);
+    expect(w.started).toHaveLength(1);
+    const later = new Date(NOW.getTime() + START_MS);
+    writeNote({ subject: 'late', description: 'd', text: 't', source: 'x' }, { ...w.inside('lead'), now: () => later, startReview: (_cwd, _env, args) => void w.started.push(args) });
+    expect(w.started).toHaveLength(2);
+  });
+
   it('starts none while the team is stopped over its quota limit', () => {
     const w = due();
     w.ports.runs.update(RUN, (latest) => {
@@ -587,7 +596,9 @@ describe('the review a team asks for by itself', () => {
     const w = due();
     for (let i = 1; i <= TRIGGER_COUNT; i++) w.propose('lead', i);
     w.started.length = 0;
-    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd: w.cwd }, { ...w.ports, startReview: (_cwd, _env, args) => void w.started.push(args) });
+    // Long after the one the tenth note started, which here never ran.
+    const later = new Date(NOW.getTime() + START_MS);
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd: w.cwd }, { ...w.ports, now: () => later, startReview: (_cwd, _env, args) => void w.started.push(args) });
     expect(w.started).toEqual([['memory', 'review', '--auto', '--no-env']]);
   });
 });

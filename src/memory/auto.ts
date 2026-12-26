@@ -5,7 +5,8 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { safeRead, writeJsonAtomic } from '../fs-util.js';
+import { takeLock } from '../file-lock.js';
+import { safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { reinConfigDir } from '../locations.js';
 import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
 import { lookupProject, notesFolder } from '../project.js';
@@ -142,6 +143,30 @@ export function reviewDue(cwd: string, env: NodeJS.ProcessEnv, now: Date, overQu
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return false;
   return notDue(readState(stateFile(key, env)), readState(everywhereFile(env)), listCandidates(folder), { env, overQuota }, now) === undefined;
+}
+
+/** How long a review that was started has to mark its day, before another may be started in its place. */
+export const START_MS = 5 * 60_000;
+
+/**
+ * Whether the one who asks starts the review that is due: of many at once, one (ADR 0026, section 3). The review marks
+ * its day only when its own process runs, and until then every note written would start one more.
+ */
+export function claimStart(cwd: string, env: NodeJS.ProcessEnv, now: Date): boolean {
+  const dir = reviewDir(lookupProject(cwd, env).key, env);
+  mkdirSync(dir, { recursive: true });
+  const mark = join(dir, 'started');
+  // Held only while the mark is read and written: whoever has it is claiming this same review.
+  const release = takeLock(`${mark}.lock`, () => new Error('another is starting the review'), { timeoutMs: 0, staleMs: 10_000 });
+  try {
+    const read = safeRead(mark, 64);
+    const at = 'text' in read ? Date.parse(read.text.trim()) : Number.NaN;
+    if (Math.abs(now.getTime() - at) < START_MS) return false;
+    writeFileAtomic(mark, `${now.toISOString()}\n`);
+    return true;
+  } finally {
+    release();
+  }
 }
 
 /** Runs one review of the project of `cwd`, or says why not. */
