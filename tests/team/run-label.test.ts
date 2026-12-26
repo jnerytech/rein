@@ -37,7 +37,7 @@ describe('the name of a run in a list', () => {
   });
 
   it('adds the profile the team uses, and nothing for a team with none', () => {
-    expect(runLabels([makeRun('anima', ['anima'])])[0]).toBe('review-01 · profile anima');
+    expect(runLabels([makeRun('acme', ['acme'])])[0]).toBe('review-01 · profile acme');
     expect(runLabels([makeRun(undefined, [undefined])])[0]).toBe('review-01');
   });
 
@@ -55,7 +55,7 @@ describe('the name of a run in a list', () => {
   });
 
   it('speaks pt-BR, and shows no address, user, password or path', () => {
-    expect(runLabels([makeRun('anima', [])], MENU_TEXTS['pt-BR'])[0]).toBe('review-01 · perfil anima');
+    expect(runLabels([makeRun('acme', [])], MENU_TEXTS['pt-BR'])[0]).toBe('review-01 · perfil acme');
     const odd = makeRun('https://user:pw@host/x?k=1', []);
     expect(runProfiles(odd)).not.toMatch(/[/@?=]/);
   });

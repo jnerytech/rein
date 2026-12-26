@@ -166,15 +166,15 @@ test('the details draw the figures', async ($, on) => {
 })
 
 test('the details and the line say the account rein gave, and only its characters', async ($, on) => {
-  solo(on, { HOME: '/home/u', REIN_EFFORT: 'high', REIN_ACCOUNT: 'anima (gateway.example.com:443)\u001b[31m' })
+  solo(on, { HOME: '/home/u', REIN_EFFORT: 'high', REIN_ACCOUNT: 'acme (gateway.example.com:443)\u001b[31m' })
   await start($)
   await hub($)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high · anima (gateway.example.com:443)[31m')
+  expect((await ui.find({ type: 'Text', text: /^rein · / }))?.text).toBe('rein · opus-5-5 · high · acme (gateway.example.com:443)[31m')
   await ui.unmount()
   await hub($)
   const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 200 }, surface: 'terminal' })
-  expect((await band.find({ type: 'Text', text: /^rein ·/ }))?.text).toContain('anima (gateway.example.com:443)')
+  expect((await band.find({ type: 'Text', text: /^rein ·/ }))?.text).toContain('acme (gateway.example.com:443)')
   await band.unmount()
 })
 

@@ -36,8 +36,8 @@ describe('the profile of the guided session, by the way into it', () => {
   });
 
   it('the menu\'s start gives the team, its choice of profile and the folder', async () => {
-    await carryOutChoice({ kind: 'start', confirmed: true, def: teamFromPersonas(['tester']), name: 'forge', profile: { name: 'anima' } } as never, catalog, 'en');
-    expect(await asked()).toEqual({ team: 'forge', cwd: process.cwd(), flags: { name: 'anima' } });
+    await carryOutChoice({ kind: 'start', confirmed: true, def: teamFromPersonas(['tester']), name: 'forge', profile: { name: 'acme' } } as never, catalog, 'en');
+    expect(await asked()).toEqual({ team: 'forge', cwd: process.cwd(), flags: { name: 'acme' } });
   });
 
   it('the menu\'s resume gives the run, so its lead\'s recorded profile', async () => {
@@ -46,7 +46,7 @@ describe('the profile of the guided session, by the way into it', () => {
   });
 
   it('rein team with --profile gives the same as the menu: the name and the flags', async () => {
-    await runTeam(['--members', 'tester', '--name', 'forge', '--profile', 'anima'], catalog, 'en');
-    expect(await asked()).toEqual({ team: 'forge', cwd: process.cwd(), flags: { name: 'anima' } });
+    await runTeam(['--members', 'tester', '--name', 'forge', '--profile', 'acme'], catalog, 'en');
+    expect(await asked()).toEqual({ team: 'forge', cwd: process.cwd(), flags: { name: 'acme' } });
   });
 });
