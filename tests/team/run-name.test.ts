@@ -23,7 +23,7 @@ function run(id: string, team: string, cwd: string): TeamRun {
 
 const HERE = '/repos/agent-runtime';
 const runs = [
-  run('agent-runtime-coe-gen-ia-01', 'coe-gen-ia', HERE),
+  run('agent-runtime-web-shop-ui-01', 'web-shop-ui', HERE),
   run('agent-runtime-review-01', 'review', HERE),
   run('agent-runtime-review-02', 'review', HERE),
   run('other-docs-01', 'docs', '/repos/other'),
@@ -40,11 +40,11 @@ describe('resolveRunName', () => {
   });
 
   it("takes the team's name when this folder has one run of it", () => {
-    expect(resolve('coe-gen-ia')).toBe('agent-runtime-coe-gen-ia-01');
+    expect(resolve('web-shop-ui')).toBe('agent-runtime-web-shop-ui-01');
   });
 
   it("takes the team's name with the run's number", () => {
-    expect(resolve('coe-gen-ia-01')).toBe('agent-runtime-coe-gen-ia-01');
+    expect(resolve('web-shop-ui-01')).toBe('agent-runtime-web-shop-ui-01');
     expect(resolve('review-02')).toBe('agent-runtime-review-02');
   });
 
@@ -68,7 +68,7 @@ describe('resolveRunName', () => {
   });
 
   it('says what it may have meant when a run name contains it', () => {
-    expect(() => resolve('coe-gen')).toThrow('No team run "coe-gen". See rein team list.\nDid you mean agent-runtime-coe-gen-ia-01?');
+    expect(() => resolve('web-shop')).toThrow('No team run "web-shop". See rein team list.\nDid you mean agent-runtime-web-shop-ui-01?');
   });
 
   it('says a saved team of that name is not running, and how to start it', () => {
@@ -92,14 +92,14 @@ describe('the commands that take a run', () => {
 
   it('--run and the team of the session take the short name', () => {
     stored();
-    expect(resolveActiveRun('coe-gen-ia', false, HERE).run).toBe('agent-runtime-coe-gen-ia-01');
+    expect(resolveActiveRun('web-shop-ui', false, HERE).run).toBe('agent-runtime-web-shop-ui-01');
     expect(resolveActiveRun('review-02', false, HERE).run).toBe('agent-runtime-review-02');
     expect(() => resolveActiveRun('review', false, HERE)).toThrow(/rein team status --run agent-runtime-review-01/);
   });
 
   it('resume takes it, also a stopped run, and refuses a name that is not here', () => {
     stored();
-    expect(resolveResumable('coe-gen-ia', undefined, HERE).run).toBe('agent-runtime-coe-gen-ia-01');
+    expect(resolveResumable('web-shop-ui', undefined, HERE).run).toBe('agent-runtime-web-shop-ui-01');
     expect(() => resolveResumable('docs', undefined, HERE)).toThrow(/other folders/);
   });
 
@@ -125,9 +125,9 @@ describe('the commands that take a run', () => {
     const ports = fakePorts(new Date('2026-12-10T12:00:00Z'));
     printList(new Set(), HERE, ports);
     // Running or resumable, each run says its team.
-    const lines = ports.info.filter((line) => line.includes('agent-runtime-coe-gen-ia-01'));
+    const lines = ports.info.filter((line) => line.includes('agent-runtime-web-shop-ui-01'));
     expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) expect(line).toContain('(team: coe-gen-ia)');
+    for (const line of lines) expect(line).toContain('(team: web-shop-ui)');
   });
 });
 

@@ -140,7 +140,7 @@ export const menuEn = {
       `${member}: not copied: ${files}. The folder ${folder} ${why}. To have them copied for teams started from now on: rein project store --worktrees <folder>|repo --copy-ignored.`,
     ignoredExposed: (member: string, files: string, folder: string, why: string): string => `${member}: copied: ${files}. The folder ${folder} ${why}.`,
   },
-  /** A run named by its team (`rein team stop coe-gen-ia`): what is said when the name does not point at one run. */
+  /** A run named by its team (`rein team stop web-shop-ui`): what is said when the name does not point at one run. */
   runName: {
     several: (name: string): string => `"${name}" is the team of several runs in this project; name the one you mean:`,
     elsewhere: (name: string): string => `"${name}" is the team of runs in other folders, not in this one; name the one you mean:`,

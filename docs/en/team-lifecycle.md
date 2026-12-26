@@ -348,8 +348,8 @@ may type the team's name wherever a `<run>` or `--run` is taken: `resume`, `stat
 `refresh`, `add`, `remove`, `attach`, `sweep` and `prune`. rein looks, in this order:
 
 1. A run with exactly that name.
-2. The team of that name, among the runs of this folder (or one above or below it): `rein team resume coe-gen-ia`.
-3. The team with its number, among the same runs: `rein team stop coe-gen-ia-01`.
+2. The team of that name, among the runs of this folder (or one above or below it): `rein team resume web-shop-ui`.
+3. The team with its number, among the same runs: `rein team stop web-shop-ui-01`.
 
 If the name fits more than one run (`-01` and `-02`), or only runs of other folders, rein picks nothing: it
 lists the runs, each with the command that names it in full. A short name never takes a run of another
