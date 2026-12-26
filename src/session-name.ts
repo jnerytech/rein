@@ -100,6 +100,12 @@ export const AGO_EN: AgoWords = {
   days: (n) => `${n} d ago`,
 };
 
+/** A recorded time as a person reads it: in this machine's time zone and the form of `lang`. One that is no time stays as written. */
+export function localDate(recorded: string, lang: string): string {
+  const at = new Date(recorded);
+  return Number.isNaN(at.getTime()) ? recorded : at.toLocaleString(lang);
+}
+
 /** "just now", "5 min ago", "3 h ago", "2 d ago". */
 export function timeAgo(date: Date, now: Date = new Date(), words: AgoWords = AGO_EN): string {
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);

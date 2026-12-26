@@ -5,6 +5,7 @@ import {
   encodeProjectDir,
   isSessionAlive,
   latestOrNewSession,
+  localDate,
   parseProcStart,
   procStartTime,
   nextSessionName,
@@ -225,5 +226,11 @@ describe('timeAgo', () => {
     expect(timeAgo(new Date('2026-12-08T11:55:00Z'), now)).toBe('5 min ago');
     expect(timeAgo(new Date('2026-12-08T09:00:00Z'), now)).toBe('3 h ago');
     expect(timeAgo(new Date('2026-12-06T12:00:00Z'), now)).toBe('2 d ago');
+  });
+});
+
+describe('localDate', () => {
+  it('leaves what is no time as it is written', () => {
+    expect(localDate('yesterday', 'en')).toBe('yesterday');
   });
 });

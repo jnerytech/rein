@@ -3,7 +3,7 @@ import { runFolderName } from '../place-rules.js';
 import { heldByWindows, plain } from '../fs-util.js';
 import { menuLanguage } from '../menu-language.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
-import { timeAgo } from '../session-name.js';
+import { localDate, timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { programName, waitingWords, type ProgramRow } from '../shared/program-row.js';
@@ -174,7 +174,7 @@ function printWorktreeLines(run: TeamRun, ports: TeamPorts): void {
 /** What `status` says of the run as a whole, above its sessions. */
 function printRunLines(run: TeamRun, ports: TeamPorts): void {
   const t = textsFor(run.options.lang).teamStatus;
-  ports.out.info(t.head(run.run, run.cwd, run.stoppedAt));
+  ports.out.info(t.head(run.run, run.cwd, run.stoppedAt && localDate(run.stoppedAt, run.options.lang)));
   const dynamic = run.options.dynamic ? t.dynamic(activeMembers(run).length, run.options.dynamic.max) : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
   const profileTexts = textsFor(run.options.lang).teamProfile;
