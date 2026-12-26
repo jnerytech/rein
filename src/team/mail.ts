@@ -129,27 +129,35 @@ export function nextForProgram(run: TeamRun, member: string, env: NodeJS.Process
       continue;
     }
     const mail = takeMail(run.run, member, id, env);
-    if (!mail) continue;
-    const refuse = (reason: string): void => finishMail(run.run, member, id, { status: 'not-delivered', reason }, env);
-    if ('notice' in mail) {
-      if (mail.notice !== 'not-delivered') refuse('a notice goes to the lead only');
-      else if (!isReportOfTeam(mail, run.members)) refuse('the notice names no session of this team');
-      else {
-        count(reportsOf(mail.sender));
-        return { id, text: noticeText(mail, member, run.options.lang) };
-      }
-      continue;
-    }
-    const sender = 'member' in mail.from ? mail.from.member : undefined;
-    const role = sender === 'lead' ? 'lead' : run.members.find((m) => m.name === sender)?.persona;
-    if (sender === undefined || sender === member || role === undefined) {
-      refuse('the sender is not another session of this team');
-      continue;
-    }
-    count(sender);
-    return { id, text: frameForProgram(sender, isMailName(role) ? role : 'member', mail.text, randomBytes(6).toString('hex')) };
+    const next = mail && intoProgram(run, member, id, mail, env, count);
+    if (next) return next;
   }
   return undefined;
+}
+
+/**
+ * What goes into the program for a message just taken. One that is from no session of the team is answered as not
+ * delivered, and nothing goes. `count` notes it for its sender's hourly limit.
+ */
+function intoProgram(run: TeamRun, member: string, id: string, mail: Mail, env: NodeJS.ProcessEnv, count: (key: string) => void): { id: string; text: string } | undefined {
+  const refuse = (reason: string): void => finishMail(run.run, member, id, { status: 'not-delivered', reason }, env);
+  if ('notice' in mail) {
+    if (mail.notice !== 'not-delivered') refuse('a notice goes to the lead only');
+    else if (!isReportOfTeam(mail, run.members)) refuse('the notice names no session of this team');
+    else {
+      count(reportsOf(mail.sender));
+      return { id, text: noticeText(mail, member, run.options.lang) };
+    }
+    return undefined;
+  }
+  const sender = 'member' in mail.from ? mail.from.member : undefined;
+  const role = sender === 'lead' ? 'lead' : run.members.find((m) => m.name === sender)?.persona;
+  if (sender === undefined || sender === member || role === undefined) {
+    refuse('the sender is not another session of this team');
+    return undefined;
+  }
+  count(sender);
+  return { id, text: frameForProgram(sender, isMailName(role) ? role : 'member', mail.text, randomBytes(6).toString('hex')) };
 }
 
 /** Whether `mail` stays waiting: over the hourly limit, or of a removed member and not on its list. */
