@@ -612,9 +612,12 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
   In a git repository it is the repository's root that counts (worktrees and subfolders follow it; a
   trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run
   `claude` at that root once and accept the prompt.
-- In yolo mode, Claude Code asks you once on each machine to accept Bypass Permissions mode, and rein does not check
-  it. Accept it in a session on its own, such as `rein --developer`, before your first team. If members already wait
-  at that warning, open each one with `rein team attach <member>` and choose `Yes, I accept`.
+- In yolo mode, Claude Code asks you once to accept that it skips permission checks, and members in the background
+  cannot answer. While nobody has accepted it, rein starts no member and says what to run: `rein --developer` once in
+  the project. Read the warning, accept it if you agree, exit, and run the command again. One acceptance covers the
+  later sessions with the same Claude Code folder. A new team in another mode, as with `--safe`, needs none of this.
+  Where rein cannot tell, as with some company policies, it warns and goes on. If members then stay at `starting`,
+  answer the warning in `rein --developer`, then run `rein team stop` and `rein team resume <team>`.
 - Ending the lead does not stop the members (their work may be half done); rein prints the
   `rein team stop` command. To reopen the lead later, use [`rein team resume`](team-lifecycle.md#resuming-a-team).
   Leaving a lead that runs in tmux ends nothing: see [Where the lead runs](#where-the-lead-runs).
