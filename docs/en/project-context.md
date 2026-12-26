@@ -268,7 +268,8 @@ rein does not restart a member on [opencode](opencode.md): to give it new contex
   context, and which context files it has; it waits for work instead of continuing on its own.
 - A member that is not running is left alone, since `rein team resume` starts it with the current files.
   A removed one cannot be refreshed, and `--all` skips it.
-- The lead is not restarted, as it is the terminal you are in.
+- The lead is not restarted. It takes the new files when it starts again: type `/exit` in it, then run
+  `rein team resume`.
 - It needs a Claude Code that can compose a resumed session's prompt again (`--system-prompt-snapshot`);
   with an older one nothing is restarted.
 - A restart loses the member's prompt cache: its next request writes the whole conversation to the cache

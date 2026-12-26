@@ -270,7 +270,8 @@ O rein não reinicia um membro no [opencode](opencode.md): para dar o contexto n
   projeto atuais, e quais arquivos de contexto ele tem; ele espera por trabalho em vez de continuar por conta própria.
 - Um membro que não está rodando é deixado em paz, já que o `rein team resume` o inicia com os arquivos atuais.
   Um membro removido não pode receber refresh, e o `--all` o pula.
-- A líder não é reiniciada, pois é o terminal em que você está.
+- A líder não é reiniciada. Ela pega os arquivos novos quando inicia de novo: digite `/exit` nela e rode
+  `rein team resume`.
 - É preciso um Claude Code capaz de compor de novo o prompt de uma sessão retomada (`--system-prompt-snapshot`);
   com um mais antigo, nada é reiniciado.
 - Um reinício faz o membro perder o cache do prompt: a próxima requisição dele grava a conversa inteira no cache
