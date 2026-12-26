@@ -96,6 +96,23 @@ function names(profile: string): { url: string; key: string } {
 
 type Opened = { text: string; uid: number; mode: number } | { refused: string };
 
+/** Whether the file that opened is the one that was looked at. A file system that gives no number leaves nothing to compare. */
+function isSame(fd: number, seen: BigIntStats): boolean {
+  const opened = fstatSync(fd, { bigint: true });
+  return opened.ino !== 0n && opened.dev === seen.dev && opened.ino === seen.ino;
+}
+
+function readText(fd: number, size: number): string {
+  const buffer = Buffer.alloc(size);
+  let read = 0;
+  while (read < buffer.length) {
+    const n = readSync(fd, buffer, read, buffer.length - read, read);
+    if (n === 0) break;
+    read += n;
+  }
+  return buffer.subarray(0, read).toString('utf8');
+}
+
 /** `file` opened as `readDotenvFile` does: no link followed, no pipe waited on, `fstat` on the descriptor that is read. */
 function open(file: string): Opened {
   // Native Windows has neither flag: a link is looked for before the open, and what opens must be what was looked at.
@@ -118,20 +135,9 @@ function open(file: string): Opened {
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) return { refused: `${file} is not a regular file, so no key is given.` };
-    if (seen) {
-      const opened = fstatSync(fd, { bigint: true });
-      // A file system that gives no number leaves nothing to compare.
-      if (opened.ino === 0n || opened.dev !== seen.dev || opened.ino !== seen.ino) return { refused: `${file} changed while it was read, so no key is given.` };
-    }
+    if (seen && !isSame(fd, seen)) return { refused: `${file} changed while it was read, so no key is given.` };
     if (stat.size > MAX_BYTES) return { refused: `${file} is over 64 KB, so no key is given.` };
-    const buffer = Buffer.alloc(stat.size);
-    let read = 0;
-    while (read < buffer.length) {
-      const n = readSync(fd, buffer, read, buffer.length - read, read);
-      if (n === 0) break;
-      read += n;
-    }
-    return { text: buffer.subarray(0, read).toString('utf8'), uid: stat.uid, mode: stat.mode };
+    return { text: readText(fd, stat.size), uid: stat.uid, mode: stat.mode };
   } catch {
     return { refused: `${file} cannot be read, so no key is given.` };
   } finally {
@@ -223,6 +229,22 @@ function gitProblem(file: string, env: NodeJS.ProcessEnv): string | undefined {
   return undefined;
 }
 
+/** The lines of a profile file that may still give a key: it is looked at again, as it was when the session started. */
+function believedEntries(file: string, env: NodeJS.ProcessEnv): { entries: ReturnType<typeof entriesOf>['entries'] } | { refused: string } {
+  const opened = open(file);
+  if ('refused' in opened) return opened;
+  if (typeof process.getuid === 'function' && opened.uid !== process.getuid()) return { refused: `${file} belongs to another user now, so no key is given.` };
+  // Windows makes the mode up.
+  if (process.platform !== 'win32' && opened.mode & 0o022) return { refused: `${file} can be written by other users now, so no key is given.` };
+  if (PROJECT_FILES.includes(basename(file))) {
+    const problem = gitProblem(file, env);
+    if (problem) return { refused: problem };
+  }
+  const { entries, broken } = entriesOf(opened.text);
+  if (broken !== undefined) return { refused: `Line ${broken} of ${file} is not a NAME=value line, so no key is given.` };
+  return { entries };
+}
+
 /**
  * The key of `profile`, or why there is none. `files` are the profile files the session started with, in reading order
  * (the user's file, `.env`, `.env.local`); the profile comes whole from the last one that sets its address, as at the
@@ -232,19 +254,10 @@ export function readProfileKey(files: string[], origin: string, profile: string,
   const { url: urlName, key: keyName } = names(profile);
   let winner: { url: string; key?: string } | undefined;
   for (const file of files) {
-    const opened = open(file);
-    if ('refused' in opened) return opened;
-    if (typeof process.getuid === 'function' && opened.uid !== process.getuid()) return { refused: `${file} belongs to another user now, so no key is given.` };
-    // Windows makes the mode up.
-    if (process.platform !== 'win32' && opened.mode & 0o022) return { refused: `${file} can be written by other users now, so no key is given.` };
-    if (PROJECT_FILES.includes(basename(file))) {
-      const problem = gitProblem(file, env);
-      if (problem) return { refused: problem };
-    }
-    const { entries, broken } = entriesOf(opened.text);
-    if (broken !== undefined) return { refused: `Line ${broken} of ${file} is not a NAME=value line, so no key is given.` };
+    const believed = believedEntries(file, env);
+    if ('refused' in believed) return believed;
     // A name set twice: the last counts.
-    const last = (name: string): string | undefined => entries.filter((e) => e.name === name).pop()?.value;
+    const last = (name: string): string | undefined => believed.entries.findLast((e) => e.name === name)?.value;
     const url = last(urlName);
     if (url) winner = { url, key: last(keyName) };
   }
