@@ -66,6 +66,29 @@ function projectInstructions(checkout: string, warn: (line: string) => void): st
 }
 
 /**
+ * The system prompt of a member on another program: rein's own text, the repository's instructions, the context files
+ * and the team's text. What does not fit is left out whole: the context files from the last one, then the instructions.
+ */
+function fitSystemPrompt(
+  { own, team, instructions, files, reply }: { own: string; team: string; instructions: string; files: ContextFile[]; reply: string },
+  persona: string,
+  program: string | undefined,
+  warn: (line: string) => void,
+): string {
+  const compose = (first: string, taken: ContextFile[]): string => [own, first, contextBlock(taken), team, reply].filter(Boolean).join('\n\n');
+  const fits = (text: string): boolean => Buffer.byteLength(JSON.stringify(text)) <= MAX_SYSTEM_BYTES;
+  if (!fits(compose('', []))) throw new UsageError(`The persona "${persona}" and the team's text are longer than a member on ${program} takes.`);
+  let kept = files.length;
+  while (kept > 0 && !fits(compose(instructions, files.slice(0, kept)))) kept--;
+  const first = fits(compose(instructions, files.slice(0, kept))) ? instructions : '';
+  if (instructions && !first) warn('rein: leaving out the repository\'s instructions: the system prompt would pass the longest rein builds');
+  const taken = files.slice(0, kept);
+  for (const file of taken) warn(`rein: context ${file.path} (${file.layer}, ${linesLabel(file.lines)})`);
+  for (const file of files.slice(kept)) warn(`rein: skipping context file ${file.path}: the system prompt would pass the longest rein builds`);
+  return compose(first, taken);
+}
+
+/**
  * The system text and first message of `member`. Left out: the user's own `CLAUDE.md`, which the program is told not to
  * read, and rein's `global` context layer. Throws a UsageError for a persona that only Claude Code can run.
  */
@@ -119,16 +142,6 @@ export function programMemberPrompt(
   for (const warning of loaded.warnings) warn(`rein: ${warning}`);
   const files = loaded.files.filter((file) => file.layer !== 'global');
   const instructions = projectInstructions(checkoutRoot(cwd), warn);
-  const compose = (first: string, taken: ContextFile[]): string => [own, first, contextBlock(taken), team, replyLanguage(lang)].filter(Boolean).join('\n\n');
-  const fits = (text: string): boolean => Buffer.byteLength(JSON.stringify(text)) <= MAX_SYSTEM_BYTES;
-  if (!fits(compose('', []))) throw new UsageError(`The persona "${persona.name}" and the team's text are longer than a member on ${member.program?.name} takes.`);
-  // What does not fit is left out whole: the context files from the last one, then the repository's instructions.
-  let kept = files.length;
-  while (kept > 0 && !fits(compose(instructions, files.slice(0, kept)))) kept--;
-  const first = fits(compose(instructions, files.slice(0, kept))) ? instructions : '';
-  if (instructions && !first) warn('rein: leaving out the repository\'s instructions: the system prompt would pass the longest rein builds');
-  const taken = files.slice(0, kept);
-  for (const file of taken) warn(`rein: context ${file.path} (${file.layer}, ${linesLabel(file.lines)})`);
-  for (const file of files.slice(kept)) warn(`rein: skipping context file ${file.path}: the system prompt would pass the longest rein builds`);
-  return { system: compose(first, taken), kickoff: memberKickoff(run, member) };
+  const system = fitSystemPrompt({ own, team, instructions, files, reply: replyLanguage(lang) }, persona.name, member.program?.name, warn);
+  return { system, kickoff: memberKickoff(run, member) };
 }
