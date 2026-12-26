@@ -108,6 +108,14 @@ function worktreeOnReturn(run: TeamRun, member: RunMember, ports: TeamPorts): Ru
   return memberWorktree(runWorktreesDir(run, ports.env), run.run, member.name, run.cwd, repoRootOf(run.cwd, ports));
 }
 
+/** What `recordAdd` reads besides the record; each has the default a test needs. */
+interface RecordContext {
+  tuningOf?: TuningOf;
+  ports?: TeamPorts;
+  workspaceOf?: WorkspaceOf;
+  profile?: AddProfile;
+}
+
 /**
  * Resolves `rein team add` against `run` and records the result in it: a new member pushed, or a
  * removed one active again. Bringing back ignores the allowed personas (it joined legitimately)
@@ -119,10 +127,7 @@ export function recordAdd(
   opts: AddOptions,
   personas: ReadonlySet<string>,
   now: Date = new Date(),
-  tuningOf: TuningOf = NO_TUNING,
-  ports: TeamPorts = realPorts(),
-  workspaceOf: WorkspaceOf = ALL_WORKTREES,
-  profile: AddProfile = {},
+  { tuningOf = NO_TUNING, ports = realPorts(), workspaceOf = ALL_WORKTREES, profile = {} }: RecordContext = {},
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
   const repoOf = (cwd: string) => repoRootOf(cwd, ports);
@@ -133,7 +138,7 @@ export function recordAdd(
     // Where the profile sends its key is recorded with the member that first uses it. (Another process that recorded an address for
     // the same profile between the check and this lock is overwritten: a rare race, and the next start compares with this one.)
     if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf, repoOf, profile.gateway);
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf, repoOf, gateway: profile.gateway });
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -231,7 +236,7 @@ export function describeAdd(
   const latest = structuredClone(ports.runs.read(run.run));
   const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
   const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
-  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports, catalogWorkspace(catalog), profile);
+  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), { tuningOf: catalogTuning(catalog, ports), ports, workspaceOf: catalogWorkspace(catalog), profile });
   const what = added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`;
   return [...(account ? [`# ${account}`] : []), `# record: ${what} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
 }
@@ -258,7 +263,7 @@ export function addMember(
   const profile = addProfile(ports.runs.read(run.run), target, opts, new Set(catalog.keys()), ports);
   const { result } = ports.runs.update(run.run, (latest) => {
     if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
-    const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog), profile);
+    const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, { tuningOf, ports, workspaceOf: catalogWorkspace(catalog), profile });
     // Before the record is written: a member that could not start is not recorded.
     // The host was asked before the lock: nothing slow runs while it is held.
     requireCanStart(latest, [added.member], ports, ['host']);

@@ -221,6 +221,17 @@ export function limitError(run: TeamRun, max: number): UsageError {
   );
 }
 
+/** Where a new member runs: its session's host, its environment, its folder and its profile. */
+interface NewMemberContext {
+  hostKind?: string;
+  env?: NodeJS.ProcessEnv;
+  autocompact?: string;
+  workspaceOf?: WorkspaceOf;
+  repoOf?: (cwd: string) => string;
+  /** The address of the member's profile; the team's when left out. */
+  gateway?: string;
+}
+
 /**
  * The record of a member `rein team add` would start, or a UsageError. Its name is never one used
  * before in the run, removed members included: the name is what `findSaved` resumes by. In a
@@ -235,12 +246,7 @@ export function newMember(
   name?: string,
   now: Date = new Date(),
   tuningOf: TuningOf = NO_TUNING,
-  hostKind = 'tmux',
-  env: NodeJS.ProcessEnv = process.env,
-  autocompact?: string,
-  workspaceOf: WorkspaceOf = ALL_WORKTREES,
-  repoOf: (cwd: string) => string = contextRoot,
-  gateway: string | undefined = run.options.gateway,
+  { hostKind = 'tmux', env = process.env, autocompact, workspaceOf = ALL_WORKTREES, repoOf = contextRoot, gateway = run.options.gateway }: NewMemberContext = {},
 ): RunMember {
   const dynamic = run.options.dynamic;
   if (dynamic) {
