@@ -28,8 +28,8 @@ export interface SweepOptions {
   /** The worktrees the user said yes to deleting (see `confirmDiscard`); `discard` keeps the others it would ask about. */
   confirmed?: ReadonlySet<string>;
   /**
-   * The record the caller decided on, when it read it before the sweep. A worktree stays if since then its run was resumed
-   * or stopped, or its member added, removed or brought back. Default: the record the sweep reads.
+   * The record the caller decided on, when it read it before the sweep. A worktree stays if since then its run was
+   * resumed, or its member added, removed or brought back. Default: the record the sweep reads.
    */
   asRead?: TeamRun;
   /** Only decides: nothing is changed or printed. */
@@ -420,7 +420,8 @@ function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: 
   try {
     if (!needsLock) return apply(d, run, ports, git, confirmed);
     return ports.runs.update(id, (latest) => {
-      if (resumedSince(asRead, latest)) return entry(d, 'kept', RESUMED);
+      // A stop that came since the caller's read is no reason to keep: it sweeps the same way.
+      if (resumedSince(run, latest) || latest.resumedAt !== asRead.resumedAt) return entry(d, 'kept', RESUMED);
       // Not called work: what the sweep read of the worktree may no longer be so.
       if (memberChanged(asRead, latest, d.member.name)) return entry({ ...d, work: undefined, refused: true }, 'kept', MEMBER_CHANGED);
       return apply(d, latest, ports, git, confirmed);

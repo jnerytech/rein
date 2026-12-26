@@ -556,6 +556,13 @@ describe('stop, prune and status', () => {
     expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept`);
   });
 
+  it('prune deletes a run that was only stopped after it was listed', () => {
+    const t = team(['developer-01']);
+    const listed = t.ports.runs.read(RUN);
+    stopRun(listed, t.ports);
+    expect(pruneRuns([listed], t.ports)).toEqual([RUN]);
+  });
+
   it('prune keeps the record of a run resumed after its worktrees were looked at', () => {
     const t = team(['developer-01']);
     t.run.stoppedAt = '2026-12-11T02:00:00Z';
