@@ -534,8 +534,7 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
   const now = ports.now().getTime();
   const sent = live(member) === 'idle' ? memberHost(member, ports).send?.(member.host.id, textsFor(run.options.lang).quota.wakeText) : undefined;
   const result = sent === 'text' ? 'failed' : sent;
-  if (result === 'sent') memory.woken = at;
-  else if (now - at > WAKE_GIVE_UP_MS) memory.woken = at;
+  if (result === 'sent' || now - at > WAKE_GIVE_UP_MS) memory.woken = at;
   // A refusal is written to the record, so the lead's pane, `status` and `quota` say that this member sleeps; a success clears it.
   const noted = state?.notWoken?.[who];
   if (result === 'sent' ? noted !== undefined : result !== undefined && (noted?.reason !== result || noted.wakeAt !== at)) {
