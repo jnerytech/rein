@@ -26,7 +26,7 @@ export interface StartArgs {
   /** `--autocompact`: the window of every session that sets none of its own. */
   autocompact?: string;
   permission?: PermissionMode;
-  /** Team name for the run id of an ad hoc team (default `team`). */
+  /** Team name for the run id of an ad hoc team (default: a random one). */
   name?: string;
   save?: string;
   /** `--project`: save in the project's `.rein/teams`, even where that is not the default. */
