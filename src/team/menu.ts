@@ -1055,7 +1055,7 @@ async function chooseName(
   saved: SavedTeam[],
   claudeNames: Promise<string[]>,
   current?: string,
-): Promise<string | typeof BACK> {
+): Promise<string> {
   let pending = true;
   void claudeNames.then(() => (pending = false));
   await Promise.resolve();

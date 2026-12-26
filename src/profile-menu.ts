@@ -26,9 +26,9 @@ import { shWord } from './claude-settings.js';
 /** What the screens ask the terminal: each answer, or `BACK` for Esc. The one place that touches clack here, so tests drive the rest without a terminal. */
 export interface Screen {
   select<T extends string>(message: string, options: Array<{ value: T; label: string; hint?: string; disabled?: boolean }>, initial?: T): Promise<T | typeof BACK>;
-  text(message: string, options?: { initial?: string; validate?: (value: string) => string | undefined }): Promise<string | typeof BACK>;
+  text(message: string, options?: { initial?: string; validate?: (value: string) => string | undefined }): Promise<string>;
   confirm(message: string, initial: boolean): Promise<boolean | typeof BACK>;
-  password(message: string, options?: { validate?: (value: string) => string | undefined }): Promise<string | typeof BACK>;
+  password(message: string, options?: { validate?: (value: string) => string | undefined }): Promise<string>;
   multiselect<T extends string>(message: string, options: Array<{ value: T; label: string; hint?: string }>, initial: T[]): Promise<T[] | typeof BACK>;
   /** A line shown above the next question. */
   say(line: string): void;
@@ -215,7 +215,7 @@ async function importScreen(menu: MenuIo): Promise<void> {
 
   const fileStep: Step = async () => {
     const found = envFilesWithKeys(root);
-    let picked: string | typeof BACK = PATH;
+    let picked: string = PATH;
     if (found.length) {
       picked = await menu.screen.select<string>(t.whichFile, [...found.map((name) => ({ value: name, label: name })), { value: PATH, label: t.typePath }], found[0]);
       if (picked === BACK) return 'back';
@@ -429,7 +429,7 @@ export function teamProfileSteps(menu: Pick<MenuIo, 'cwd' | 'env' | 'texts' | 's
 }
 
 /** The profile of a new member of a running team, starting on the team's: a name, `undefined` for the team's (no flag), or `BACK`. Only asked with a choice to make. */
-export async function askNewMemberProfile(menu: Pick<MenuIo, 'cwd' | 'env' | 'texts' | 'screen'>, teamProfile: string | undefined, persona: string): Promise<string | undefined | typeof BACK> {
+export async function askNewMemberProfile(menu: Pick<MenuIo, 'cwd' | 'env' | 'texts' | 'screen'>, teamProfile: string | undefined, persona: string): Promise<string | undefined> {
   const t = menu.texts.profileMenu;
   const profiles = readProfiles(menu as MenuIo).profiles;
   if (teamProfile === undefined || profiles.length < 2) return undefined;
