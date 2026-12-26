@@ -113,6 +113,30 @@ function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
   return dir === undefined ? ports.runs : fsRunStore({ dir });
 }
 
+/** The board and specs go where the project's storage mode says, and stay there for this run (ADR 0007, ADR 0011). */
+function workDirOf(paths: ReturnType<typeof projectPaths>, id: string, env: NodeJS.ProcessEnv): string {
+  if (paths.runs === undefined) return runDir(id, env);
+  assertReinPath(paths.root, 'runs');
+  assertReinPath(paths.root, 'specs');
+  assertReinPath(paths.root, 'board');
+  const inProject = join(paths.runs, id);
+  return keepsOut(inProject) ? inProject : runDir(id, env);
+}
+
+/** `id`, or the next number of it that no older run left anything under: a host session, a branch, a worktree folder or work. */
+function freeRunId(id: string, cwd: string, members: readonly string[], repo: string | undefined, ports: TeamPorts): string {
+  const kept = leftWork(cwd, ports.env);
+  const sessionLeft = (name: string): boolean => ports.host.probe(name) !== 'absent';
+  const used = (run: string): boolean =>
+    kept(run) || sessionLeft(leadSessionId(run)) || members.some((name) => sessionLeft(tmuxNameFor(run, name))) || (repo !== undefined && hasLeftovers(run, repo, ports, cwd));
+  let free = id;
+  while (used(free)) {
+    const n = Number(/-(\d+)$/.exec(free)?.[1] ?? '0') + 1;
+    free = free.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
+  }
+  return free;
+}
+
 /**
  * Turns a definition into a run record for `cwd`, picking a run id whose host sessions are free,
  * past the ids in the registry and in `taken`. The lead and each member record the model
@@ -132,22 +156,10 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   const folder = teamFolder(ports.env);
   const members = numberMembers(def.members);
   const base = worktreeBase(cwd, def.worktrees !== false, ports.git);
-  let id = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
-  // What an older run of the same id left, a host session, a branch, a worktree folder or work: move on to the next number.
-  const kept = leftWork(cwd, ports.env);
-  const sessionLeft = (name: string): boolean => ports.host.probe(name) !== 'absent';
-  while (kept(id) || sessionLeft(leadSessionId(id)) || members.some((m) => sessionLeft(tmuxNameFor(id, m.name))) || ('base' in base && hasLeftovers(id, base.repo, ports, cwd))) {
-    const n = Number(/-(\d+)$/.exec(id)?.[1] ?? '0') + 1;
-    id = id.replace(/-\d+$/, `-${String(n).padStart(2, '0')}`);
-  }
-  // The board and specs go where the project's storage mode says, and stay there for this run (ADR 0007, ADR 0011).
+  const first = runIdAfter(cwd, team, [...runsFor(opts.dir, ports).list().map((r) => r.run), ...taken]);
+  const id = freeRunId(first, cwd, members.map((m) => m.name), 'base' in base ? base.repo : undefined, ports);
   const paths = projectPaths(cwd, ports.env);
-  if (paths.runs !== undefined) {
-    assertReinPath(paths.root, 'runs');
-    assertReinPath(paths.root, 'specs');
-    assertReinPath(paths.root, 'board');
-  }
-  const workDir = paths.runs !== undefined && keepsOut(join(paths.runs, id)) ? join(paths.runs, id) : runDir(id, ports.env);
+  const workDir = workDirOf(paths, id, ports.env);
   const addedAt = now.toISOString();
   const inWorktree = members.filter((m) => workspaceOf(m.persona, lang) === 'worktree').map((m) => m.name);
   const place = 'base' in base ? choosePlace(id, lang, ports, { cwd, repo: base.repo, members: inWorktree, claude: folder.dir }) : undefined;
