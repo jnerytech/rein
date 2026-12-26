@@ -448,11 +448,11 @@ describe('sweep: a member brought back while it is removed', () => {
     const t = team(['developer-01']);
     commit(t.wt('developer-01'), 'wip.txt', 'wip');
     if (during === 'host') {
-      const stop = t.ports.host.stop.bind(t.ports.host);
-      t.ports.host.stop = (id) => {
-        const stopped = stop(id);
+      const stop = t.ports.host.stopMine!.bind(t.ports.host);
+      t.ports.host.stopMine = (id, mine) => {
+        const closed = stop(id, mine);
         bringBack(t);
-        return stopped;
+        return closed;
       };
     } else {
       const liveStates = t.ports.claude.liveStates.bind(t.ports.claude);
