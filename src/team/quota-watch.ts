@@ -147,6 +147,9 @@ export interface WatchMemory {
   reopened?: number;
 }
 
+/** What a watch knows before its first look. */
+const noMemory = (): WatchMemory => ({ samples: [] });
+
 /** How fast each window climbs, in percentage points per millisecond, from the first to the last of `samples`. */
 export function climbOf(samples: Pick<WatchMemory['samples'][number], 'at' | 'pct'>[]): Partial<Record<QuotaWindow, number>> {
   const out: Partial<Record<QuotaWindow, number>> = {};
@@ -442,7 +445,7 @@ export function quotaTick(
   ports: TeamPorts,
   display: (pane: { socket: string; pane: string }, text: string) => void = displayInPane,
   warn: (message: string) => void = (message) => ports.out.warn(message),
-  memory: WatchMemory = { samples: [] },
+  memory: WatchMemory = noMemory(),
 ): 'on' | 'gone' {
   try {
     let run: TeamRun;
@@ -574,7 +577,7 @@ export function quotaWatcher(runId: string, who: string, ports: TeamPorts): (() 
   // A failure is told once per message, and a record that is gone ends the looking: the screen is Claude Code's.
   let last: { message: string; at: number } | undefined;
   let gone = false;
-  const memory: WatchMemory = { samples: [] };
+  const memory = noMemory();
   return () => {
     if (gone) return;
     const result = quotaTick(runId, who, ports, undefined, (message) => {
