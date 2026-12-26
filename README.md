@@ -28,7 +28,7 @@ rein team --members architect,reviewer   # a lead here, two members in the backg
 > menu) when you want approval prompts, and prefer yolo in repositories you trust.
 > A `--permission-mode <mode>` or `--dangerously-skip-permissions` you pass on to claude replaces rein's own choice.
 > The first time on a machine, Claude Code asks you to accept this mode. Accept it in a session on its own, such as
-> `rein --developer`, before your first team: members run in the background and wait at that question.
+> `rein --developer`, before your first team: members run in the background and cannot answer that question.
 
 ## Install
 
