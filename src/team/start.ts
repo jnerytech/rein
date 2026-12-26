@@ -233,7 +233,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   const tuningOf = catalogTuning(catalog, ports);
   const workspaceOf = catalogWorkspace(catalog);
-  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account) }, ports);
+  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account), mark: account.mark }, ports);
   startRun(make, def, catalog, inTmux, ports);
 }
 

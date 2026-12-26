@@ -1,4 +1,4 @@
-import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { type Accepted, checkTeamAccount, describeTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
 import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
@@ -17,6 +17,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { hubPluginArgs } from './hub.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { accountLabel } from '../shared/run-record.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
@@ -217,6 +218,8 @@ interface Asked {
   network?: Record<string, string>;
   /** The profiles whose address changed. */
   moved: ReturnType<typeof checkTeamProfiles>;
+  /** The folder's account, when the record is to take it, and the name the hub gives it. */
+  accepted?: Accepted & { label: string };
 }
 
 /** The first stage: the folder's account and the profiles, and what a session needs of them. With `printCmd`, nothing is asked. */
@@ -226,6 +229,8 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   let run = given;
   let source: AccountSource;
   let network: Record<string, string> | undefined;
+  let accepted: Accepted | undefined;
+  let label: string | undefined;
   if (printCmd) {
     const account = describeTeamAccount(ports, { kind: 'resume', ...about });
     if (account) ports.out.info(`# ${account}`);
@@ -235,6 +240,8 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
     run = account.run!;
     network = account.network;
     source = account.account.source;
+    accepted = account.accepted;
+    label = accountLabel(account.account);
   }
   run = followMoves(run, ports);
   // The profiles of the team are read again: an address that changed is asked about, and written with the other changes after the last question (ADR 0018, item 8).
@@ -247,7 +254,7 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
     const unmeasured = nodeMissing(run, ports);
     if (unmeasured) ports.out.warn(unmeasured);
   }
-  return { run, source, network, moved };
+  return { run, source, network, moved, accepted: accepted && { ...accepted, label: label! } };
 }
 
 /** What a resume has decided before anything is written or started. */
@@ -356,26 +363,40 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
  * The third stage: returns the record with what the resume changes. The project's files are asked about first, and only
  * then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
  */
-function writeResume({ run, revive, decision, plan, moved, network, change, retuned, tuningOf }: Resume, catalog: PersonaCatalog, ports: TeamPorts): TeamRun {
+function writeResume({ run, revive, decision, plan, moved, network, accepted, change, retuned, tuningOf }: Resume, catalog: PersonaCatalog, ports: TeamPorts): TeamRun {
   // Before the record changes or a session starts: the members to bring back, and those a new tier restarts (ADR 0005, section 9.4).
   requirePlaces(run, retuned?.members ?? [], ports);
   requireCanStart(run, revive.map((p) => p.member), ports);
   if (!revive.length) warnNoHost(run, ports);
-  const writes = Object.keys(moved).length > 0 || network !== undefined || retuned !== undefined || change?.worktrees !== undefined;
+  const writes = Object.keys(moved).length > 0 || network !== undefined || accepted !== undefined || retuned !== undefined || change?.worktrees !== undefined;
   if (!writes) return run;
   for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
   if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
   const written = ports.runs.update(run.run, (latest) => {
     if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };
     if (network) latest.options.network = network;
+    if (accepted) Object.assign(latest.options, { profile: { ...latest.options.profile!, ...accepted.mark }, account: accepted.label });
     if (change?.worktrees !== undefined) switchWorktrees(latest, change.worktrees, ports);
     if (change?.tier !== undefined) retune(latest, change.tier, catalog, tuningOf);
   }).run;
   const words = textsFor(written.options.lang).change;
+  if (accepted) tellAccepted(written, run, decision, accepted, ports);
   if (retuned) ports.out.info(words.tier(written.run, change!.tier!, retuned.was));
   if (change?.worktrees === false) ports.out.info(words.worktreesOff(written.run, written.cwd));
   if (change?.worktrees === true) ports.out.info(words.worktreesOn(written.run, written.options.worktrees!.base));
   return written;
+}
+
+/** What follows the writing of an accepted account: said when nobody was asked, or when sessions keep the old address. */
+function tellAccepted(written: TeamRun, before: TeamRun, decision: ResumePlan, { mark, unasked }: Accepted, ports: TeamPorts): void {
+  const t = textsFor(written.options.lang).connection;
+  if (unasked) ports.out.warn(`rein: ${t.unrecordedNote(written.run, t.accountOf(mark.kind, mark.origin))}`);
+  if (before.options.profile?.kind === undefined) return;
+  // A session left open keeps the address it started with, where its key helper now gives it no key. One with a profile,
+  // or on another program, does not use the folder's address.
+  const open = decision.members.filter((p) => p.action === 'keep' && p.member.gateway === undefined && p.member.program === undefined).map((p) => p.member.name);
+  if (open.length) ports.out.warn(`rein: ${t.openKeepOld(written.run, open.join(' '))}`);
+  if (decision.lead.action !== 'open' && written.lead.gateway === undefined) ports.out.warn(`rein: ${t.leadKeepsOld(written.run)}`);
 }
 
 /** The members as the resume left them. */

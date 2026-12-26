@@ -94,7 +94,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     const run = first.runs.read(runId);
     refuseOlder(run);
     lang = run.options.lang;
-    const { folder, env } = sessionEnv(run, first.env);
+    const { folder, env } = sessionEnv(run, first.env, run.lead);
     ports = given ? { ...given, env } : realPorts(env);
     checkProjectUnasked(run, run.cwd, ports);
     forgets = start.first === true;

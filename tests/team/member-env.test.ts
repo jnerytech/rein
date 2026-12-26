@@ -93,7 +93,7 @@ describe('the environment a member starts with', () => {
     const folder = realpathSync(tmpDir('rein-claude-'));
     const ports = fakePorts(NOW, { ...ENV, CLAUDE_CONFIG_DIR: folder });
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD }, ports);
-    expect(ports.runs.read(RUN).options.profile).toEqual({ dir: folder });
+    expect(ports.runs.read(RUN).options.profile).toMatchObject({ dir: folder });
     // What the tmux server held when the member's process began: an account of someone else, and another folder.
     const held = {
       ANTHROPIC_BASE_URL: 'https://server.example.com',

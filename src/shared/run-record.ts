@@ -14,8 +14,22 @@ import type { ModelCallsOptions, ModelCallsOver } from './model-calls.js';
  */
 export const RUN_SCHEMA_VERSION = 7;
 
-/** The Claude Code folder of a team: the one its sessions take their address, credential and sign-in from. */
-export interface RunProfile {
+/**
+ * What the Claude Code folder of a team gave when it started, to compare with what it gives now (ADR 0012, section 3): no
+ * key, and nothing made from one.
+ */
+export interface AccountMark {
+  /** `gateway`, the switches of the cloud providers, `apiKeyHelper` (a key at Anthropic) or `claude.ai`. */
+  kind: string;
+  /** `scheme://host:port` of the gateway, or of the address the folder sets for a provider (a Foundry resource by its name); empty without one. */
+  origin: string;
+}
+
+/**
+ * The Claude Code folder of a team: the one its sessions take their address, credential and sign-in from. A record from
+ * before rein kept the account has no `kind` and no `origin`.
+ */
+export interface RunProfile extends Partial<AccountMark> {
   name?: string;
   dir: string;
 }

@@ -19,7 +19,7 @@ import { activeMembers, fsRunStore, runDir, runIdAfter, sessionNameFor, tmuxName
 import { NO_PROFILES, type TeamProfiles } from './profiles.js';
 import { normalizeModelCalls } from '../shared/model-calls.js';
 import { normalizeQuota } from '../shared/quota.js';
-import type { PinnedTuning } from '../shared/run-record.js';
+import type { AccountMark, PinnedTuning } from '../shared/run-record.js';
 
 /** The model and effort a persona declares for sessions in a language and cost tier (see `personaTuning`). */
 export type TuningOf = (persona: string, lang: string, tier?: Tier) => Tuning;
@@ -99,6 +99,8 @@ export interface CreateRunOptions {
   profiles?: TeamProfiles;
   /** What the sessions with no profile run in, as `accountLabel` tells it: written to the record for the hub. */
   account?: string;
+  /** What the folder's account is, kept with the folder to compare with later. */
+  mark?: AccountMark;
 }
 
 function runsFor(dir: string | undefined, ports: TeamPorts): RunStore {
@@ -191,7 +193,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       workDir,
       board,
       // The Claude Code folder the team's sessions take their account from (ADR 0012, section 10): written before the first starts.
-      profile: folder,
+      profile: { ...folder, ...opts.mark },
       // The terminal's proxies and certificates that the folder does not set: every session of the team takes them from here (ADR 0012, section 10).
       network: terminalNetwork(ports.env, folder).network,
       ...(profiles.team !== undefined ? { gateway: profiles.team } : {}),

@@ -254,10 +254,10 @@ No key is kept, and no hash of one. rein compares them with the folder before a 
   no key (T54). rein names the open members and says to run `rein team refresh`. If the lead is open, it
   says to close it and run `resume` again.
 - `status`, `attach`, `stop` and `remove` work in every case.
-- **A run with a folder and no `kind`** comes from between steps 2 and 3 of the plan. `resume` in a terminal
-  shows the account that the folder has now and asks once, as section 10 says for a run with no folder. The
-  other commands stop and say to run it. From step 3 on, the "yes" for a run with no folder records the
-  folder, `kind` and `origin` together, so there is no second question.
+- **A run with a folder and no `kind`** was made before rein kept the account. `resume` in a terminal says
+  that the record does not name the account, shows what the folder has now and asks once. With no terminal to
+  ask in, it says so, goes on and keeps what it finds. `add`, `refresh`, `set` and a member's own process go
+  on and record nothing (changed on 2026-12-26, see the note at the end: they were to stop).
 
 **Limits.** rein does not see these changes, and the team goes on in the other account:
 
@@ -1305,22 +1305,30 @@ Checked in the code at `284ab48f`. `implementation` stays `partial`.
 | Step | State |
 |---|---|
 | 1, 2, 6 | Built: the fixed address, credential, providers, proxies and certificates (`src/connection.ts`, `src/team/account.ts`) |
-| 3 | In part. The record has the folder (`options.profile`), and every session of the team starts in it. **Not built:** `portsFor`, so a command from a terminal in another folder still stops (`refuseRecord`), and `kind` and `origin` with their stops and question |
+| 3 | In part. The record has the folder (`options.profile`) with `kind` and `origin`, every session of the team starts in it, and a change of account stops or asks. **Not built:** `portsFor`, so a command from a terminal in another folder still stops (`refuseRecord`) |
 | 4 | In part. A folder that is missing, not signed in, or on a gateway with no `apiKeyHelper` stops the start, and so does a project that is not trusted. **Not built:** the check of `hasCompletedOnboarding`, a missing `.claude.json` read as not ready (`isTrusted` reads it as trusted), and the accepted bypass warning |
 | 5 | Not built as written: there is no `profiles.json` and no claude.ai account with a name. ADR 0018 built `--profile` and `rein profile list`, `use`, `remove` and `add` for gateways |
 | 7, 8, 10 | Replaced by ADR 0018 for gateways: the form, the key, the import, the connection test and the menu. Not built for claude.ai accounts |
 | 9 | In part. The hub shows the account of each session. **Not built:** leaving `--remote-control` out for a gateway. Claude Code opens the session with Remote Control off |
 
-**Decision 13 does not hold yet for a team with no profile.** If the `settings.json` of its folder changes to another
-gateway or another kind of account, `resume`, `add`, `refresh` and `set` go on in the new one and say nothing:
-`checkFolder` works out the account, and nothing compares it with the one the team started in. Neither do the resume
-that runs by itself after a quota stop (`src/team/quota-resume.ts`) and a member's own start (`sessionEnv`), so the
-check belongs in all of them. The record has only its label for the hub (`options.account`). A team on profiles of ADR 0018 is covered: its hosts are recorded and compared
-(`src/team/profiles.ts`).
+**Decision 13 holds for a team with no profile** since `kind` and `origin` are in the record (`src/team/account.ts`).
+`resume`, `add`, `refresh`, `set` with a cost tier, the automatic resume after a quota stop and each session's own
+start compare them with the folder. A team on profiles of ADR 0018 is compared by its hosts (`src/team/profiles.ts`).
+
+Three points differ from section 3 as it was first written:
+
+- **The record's version did not change.** The two fields are inside `options.profile`, which an older rein keeps as it
+  is. The user resumes running teams after an update, and a new version would have stopped that.
+- **A record without the two fields does not stop `add`, `refresh` or `set`**, and a `resume` with nobody to ask goes on
+  and records what it finds. Stopping there would have stopped every running team at the update, with nothing changed.
+- **The origin of an address is all that is kept of it:** never its user, password, path or query.
+
+The two fields stop an accident; they are no boundary against a session that writes the record. One that removes them
+gets a `resume` that asks again, and members that start unchecked. To gain by it, it must also change the folder, and
+whoever writes the folder reaches its key already.
 
 What is left, in this order:
 
-1. `kind` and `origin` in the record, with the stops of section 3. It closes the gap above, and security reviews it.
-2. The rest of step 4.
-3. Named claude.ai accounts (step 5), only if the user still wants two of them on one machine. Until then, an exported
+1. The rest of step 4.
+2. Named claude.ai accounts (step 5), only if the user still wants two of them on one machine. Until then, an exported
    `CLAUDE_CONFIG_DIR` chooses the folder.
