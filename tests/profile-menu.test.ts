@@ -140,19 +140,19 @@ describe('the profile list', () => {
 describe('Use in this project', () => {
   it('saves the profile for this folder, says so, and goes back to the list with the profile marked', async () => {
     const w = profileSetup();
-    w.put(w.userFile, `REIN_ANIMA_GATEWAY_URL='${URL}'\nREIN_ANIMA_GATEWAY_KEY='${KEY}'\n`);
+    w.put(w.userFile, `REIN_ACME_GATEWAY_URL='${URL}'\nREIN_ACME_GATEWAY_KEY='${KEY}'\n`);
     const labels: string[][] = [];
-    const screen = fakeScreen(['anima', 'use', BACK]);
+    const screen = fakeScreen(['acme', 'use', BACK]);
     const select = screen.select;
     screen.select = (async (message: string, o: Array<{ label: string }>, initial: unknown) => {
       if (message === t.profileMenu.title) labels.push(o.map((x) => x.label));
       return select(message, o as never, initial as never);
     }) as Screen['select'];
     await profilesMenu(menuOf(w, screen));
-    expect(savedProfile(w.root, w.env)).toBe('anima');
+    expect(savedProfile(w.root, w.env)).toBe('acme');
     // The action menu is asked once; the next question is the list, where the profile says it is in use.
-    expect(screen.asked).toEqual([t.profileMenu.title, t.profileMenu.what('anima'), t.profileMenu.title]);
-    expect(screen.said.join('\n')).toContain(t.profileCmd.using('anima'));
+    expect(screen.asked).toEqual([t.profileMenu.title, t.profileMenu.what('acme'), t.profileMenu.title]);
+    expect(screen.said.join('\n')).toContain(t.profileCmd.using('acme'));
     expect(labels[0]![0]).not.toContain(t.profileMenu.inUse);
     expect(labels[1]![0]).toContain(t.profileMenu.inUse);
   });

@@ -348,8 +348,8 @@ digitar o nome da equipe onde um `<run>` ou `--run` é aceito: `resume`, `status
 `refresh`, `add`, `remove`, `attach`, `sweep` e `prune`. O rein procura, nesta ordem:
 
 1. Uma run com exatamente esse nome.
-2. A equipe com esse nome, entre as runs desta pasta (ou de uma acima ou abaixo dela): `rein team resume coe-gen-ia`.
-3. A equipe com o número, entre as mesmas runs: `rein team stop coe-gen-ia-01`.
+2. A equipe com esse nome, entre as runs desta pasta (ou de uma acima ou abaixo dela): `rein team resume web-shop-ui`.
+3. A equipe com o número, entre as mesmas runs: `rein team stop web-shop-ui-01`.
 
 Se o nome serve para mais de uma run (`-01` e `-02`), ou só para runs de outras pastas, o rein não escolhe nenhuma: ele
 lista as runs, cada uma com o comando que a nomeia por inteiro. Um nome curto nunca pega a run de outra

@@ -11,7 +11,7 @@ export type RunNameTexts = MenuTexts['runName'];
 /** The number a run id ends with (`01` of `imgx-team-01`), or ''. */
 const numberOf = (run: TeamRun): string => /-(\d+)$/.exec(run.run)?.[1] ?? '';
 
-/** Whether `name` is this run's team, or its team with the run's number (`coe-gen-ia-01`). */
+/** Whether `name` is this run's team, or its team with the run's number (`web-shop-ui-01`). */
 const calledBy = (run: TeamRun, name: string): 'team' | 'numbered' | undefined => {
   if (run.team === name) return 'team';
   return numberOf(run) && `${run.team}-${numberOf(run)}` === name ? 'numbered' : undefined;

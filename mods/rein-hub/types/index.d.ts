@@ -139,7 +139,7 @@ export type SoloSnapshot = {
   model: string
   /** The effort the session started with, when rein knows it. */
   effort?: string
-  /** The account it runs in: `anima (host:443)`, `claude.ai`, `gateway host`; when rein knows it. */
+  /** The account it runs in: `acme (host:443)`, `claude.ai`, `gateway host`; when rein knows it. */
   account?: string
   /** True when rein says the cost of this session is not measured (a gateway of the OpenAI API): the hub shows a dash, not `costUsd`. */
   costUnknown?: true

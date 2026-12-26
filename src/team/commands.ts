@@ -56,7 +56,7 @@ export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
   return runsHere(cwd).filter((r) => !r.stoppedAt && isResumable(r));
 }
 
-/** A run id without its folder: `docgen-01` for `agent-runtime-code-doc-generator-docgen-01`. The id itself stays what commands take. */
+/** A run id without its folder: `review-01` for `online-store-backend-review-01`. The id itself stays what commands take. */
 export function shortRunName(run: TeamRun): string {
   const prefix = `${runFolderName(run.cwd)}-`;
   return run.run.startsWith(prefix) && run.run.length > prefix.length ? run.run.slice(prefix.length) : run.run;
@@ -75,7 +75,7 @@ export function runProfiles(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): str
 
 /**
  * How the runs of one list are named: the short name and its profiles. Two runs of folders that have the same short name (a project and
- * a subfolder of it, each with its `docgen-01`) keep their whole id, so the list never shows two equal lines.
+ * a subfolder of it, each with its `review-01`) keep their whole id, so the list never shows two equal lines.
  */
 export function runLabels(runs: readonly TeamRun[], texts: MenuTexts = MENU_TEXTS.en): string[] {
   const counts = new Map<string, number>();
