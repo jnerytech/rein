@@ -11,6 +11,7 @@ import { isIgnored } from '../storage.js';
 import { DEFAULT_DYNAMIC_MAX, findTeam, invalidReason, saveTeam, userTeamDir, type TeamDef } from './definition.js';
 import type { TeamPorts } from './ports.js';
 import { changeFlags, raisedLimitWarning, refuseRaise, type TeamChange, type TeamSetting } from './set.js';
+import { usage } from '../say.js';
 
 export interface TeamEdit extends TeamSetting {
   team: string;
@@ -39,9 +40,9 @@ export function editTeam(
   who: Pick<TeamPorts, 'env' | 'ask'> = thisTerminal(),
 ): string {
   const saved = findTeam(edit.team, cwd, userDir);
-  if (!saved) throw new UsageError(`No saved team "${edit.team}". See rein team list.`);
+  if (!saved) throw usage((t) => t.commandErrors.noSavedTeam(edit.team));
   // A project team already comes first: the flag only refuses to fall back to the user's file.
-  if (edit.project && saved.source !== 'project') throw new UsageError(`No project team "${edit.team}". See rein team list.`);
+  if (edit.project && saved.source !== 'project') throw usage((t) => t.teamErrors.noProjectTeam(edit.team));
   const def = changedTeam(saved.def, edit);
   let warning: string | undefined;
   if (edit.max !== undefined) {

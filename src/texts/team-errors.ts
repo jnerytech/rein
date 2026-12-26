@@ -36,6 +36,34 @@ export const teamErrorsEn = {
     memberRemoved: (name: string, run: string): string => `${name} was removed from team ${run}.`,
     profileNoFiles: (name: string): string => `${name} has a profile, and its command line names no profile files: start it again with rein team resume.`,
     leadProfileNoFiles: (run: string): string => `The lead of ${run} has a profile, and its command line names no profile files: start it again with rein team resume.`,
+    // Adding, finding and attaching members.
+    startsNew: (flag: string, example: string, target: string): string => `${flag} starts a new member; pass a persona (rein team add ${example}), not the member ${target}.`,
+    namesNew: (example: string, target: string): string => `--name names a new member; pass a persona (rein team add ${example}), not the member ${target}.`,
+    alreadyIn: (target: string, run: string, state: string): string => `${target} is already in team ${run} (${state}).`,
+    unknownTarget: (target: string, personas: string): string => `Unknown persona or member "${target}". Personas: ${personas}.`,
+    severalRemoved: (run: string, persona: string, list: string): string =>
+      `Team ${run} has several removed ${persona} members: ${list}. Bring one back with rein team add <name>, or start a new one with rein team add ${persona} --new.`,
+    keepsProfile: (name: string): string => `${name} keeps its profile: --profile is for a new member.`,
+    personaGone: (name: string, persona: string): string => `${name} uses the persona "${persona}", which no longer exists.`,
+    removedWhileStarting: (name: string, run: string): string => `${name} was removed from team ${run} while it started: its session was stopped.`,
+    sessionExists: (kind: string, id: string, what: string, stop: string): string => `A ${kind} session named ${id} already exists, so ${what}. Close it (${stop}) and run the command again.`,
+    notStarted: (run: string): string => `team ${run} was not started`,
+    notAdded: (name: string, revived: boolean): string => {
+      const how = revived ? 'brought back' : 'added';
+      return `${name} was not ${how}`;
+    },
+    ambiguousMember: (name: string, matches: string): string => `"${name}" matches ${matches}; pick one.`,
+    leadNotMember: (run: string): string => `The lead is not a member; stop the whole team with rein team stop ${run}.`,
+    noMemberAmong: (run: string, name: string, members: string): string => {
+      const list = members || '(none)';
+      return `Team ${run} has no member "${name}". Members: ${list}.`;
+    },
+    alreadyRemoved: (name: string, run: string): string => `${name} was already removed from team ${run}.`,
+    notRunning: (name: string, kind: string, id: string): string => `${name} is not running (${kind} session ${id} is gone).`,
+    claudeOnlyPersona: (persona: string): string =>
+      `The persona "${persona}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
+    promptTooLong: (persona: string, program: string): string => `The persona "${persona}" and the team's text are longer than a member on ${program} takes.`,
+    noProjectTeam: (name: string): string => `No project team "${name}". See rein team list.`,
   },
 };
 
@@ -74,5 +102,33 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     memberRemoved: (name, run) => `${name} foi removido da equipe ${run}.`,
     profileNoFiles: (name) => `${name} tem um perfil, e a linha de comando dele não nomeia os arquivos do perfil: abra-o de novo com rein team resume.`,
     leadProfileNoFiles: (run) => `A líder de ${run} tem um perfil, e a linha de comando dela não nomeia os arquivos do perfil: abra-a de novo com rein team resume.`,
+    // Adding, finding and attaching members.
+    startsNew: (flag, example, target) => `${flag} cria um membro novo; passe uma persona (rein team add ${example}), e não o membro ${target}.`,
+    namesNew: (example, target) => `--name dá nome a um membro novo; passe uma persona (rein team add ${example}), e não o membro ${target}.`,
+    alreadyIn: (target, run, state) => `${target} já está na equipe ${run} (${state}).`,
+    unknownTarget: (target, personas) => `Persona ou membro desconhecido "${target}". Personas: ${personas}.`,
+    severalRemoved: (run, persona, list) =>
+      `A equipe ${run} tem vários membros ${persona} removidos: ${list}. Traga um de volta com rein team add <name>, ou crie um novo com rein team add ${persona} --new.`,
+    keepsProfile: (name) => `${name} mantém o perfil que tem: --profile é para um membro novo.`,
+    personaGone: (name, persona) => `${name} usa a persona "${persona}", que não existe mais.`,
+    removedWhileStarting: (name, run) => `${name} foi removido da equipe ${run} enquanto abria: a sessão dele foi encerrada.`,
+    sessionExists: (kind, id, what, stop) => `Já existe uma sessão ${kind} chamada ${id}, então ${what}. Feche-a (${stop}) e rode o comando de novo.`,
+    notStarted: (run) => `a equipe ${run} não foi aberta`,
+    notAdded: (name, revived) => {
+      const how = revived ? 'trazido de volta' : 'adicionado';
+      return `${name} não foi ${how}`;
+    },
+    ambiguousMember: (name, matches) => `"${name}" serve para ${matches}; escolha um.`,
+    leadNotMember: (run) => `A líder não é um membro; pare a equipe inteira com rein team stop ${run}.`,
+    noMemberAmong: (run, name, members) => {
+      const list = members || '(nenhum)';
+      return `A equipe ${run} não tem o membro "${name}". Membros: ${list}.`;
+    },
+    alreadyRemoved: (name, run) => `${name} já tinha sido removido da equipe ${run}.`,
+    notRunning: (name, kind, id) => `${name} não está rodando (a sessão ${kind} ${id} não existe mais).`,
+    claudeOnlyPersona: (persona) =>
+      `A persona "${persona}" só roda no Claude Code: o texto dela trata de sessões do Claude Code e faz perguntas a você com as ferramentas desse programa. Qualquer outra persona roda no opencode, as suas também.`,
+    promptTooLong: (persona, program) => `A persona "${persona}" e o texto da equipe são mais longos do que um membro no ${program} aceita.`,
+    noProjectTeam: (name) => `Nenhuma equipe de projeto "${name}". Veja rein team list.`,
   },
 };

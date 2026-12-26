@@ -43,6 +43,7 @@ import {
   type RunMember,
   type TeamRun,
 } from './registry.js';
+import { usage } from '../say.js';
 
 const RESUMING: RunNaming = { command: 'rein team resume' };
 const SHOWING: RunNaming = { command: 'rein team status' };
@@ -360,13 +361,13 @@ export function findMember(run: TeamRun, memberName: string): RunMember {
   const member = single(byPersona);
   if (member) return member;
   if (byPersona.length > 1) {
-    throw new UsageError(`"${memberName}" matches ${byPersona.map((m) => m.name).join(', ')}; pick one.`);
+    throw usage((t) => t.teamErrors.ambiguousMember(memberName, byPersona.map((m) => m.name).join(', ')));
   }
   if (/^lead(-\d+)?$/.test(memberName)) {
-    throw new UsageError(`The lead is not a member; stop the whole team with rein team stop ${run.run}.`);
+    throw usage((t) => t.teamErrors.leadNotMember(run.run));
   }
   const names = activeMembers(run).map((m) => m.name);
-  throw new UsageError(`Team ${run.run} has no member "${memberName}". Members: ${names.join(', ') || '(none)'}.`);
+  throw usage((t) => t.teamErrors.noMemberAmong(run.run, memberName, names.join(', ')));
 }
 
 /** Whether a name given to a command means the lead: its session name, or `lead` when no member has that name. */
@@ -394,11 +395,11 @@ export function attachMember(run: TeamRun, memberName: string, ports: TeamPorts 
   refuseOlder(run);
   if (namesLead(run, memberName)) return attachLead(run, ports);
   const member = findMember(run, memberName);
-  if (member.removedAt) throw new UsageError(`${member.name} was removed from team ${run.run}.`);
+  if (member.removedAt) throw usage((t) => t.teamErrors.memberRemoved(member.name, run.run));
   const host = memberHost(member, ports);
   const { kind, id } = member.host;
   if (host.probe(id) === 'absent') {
-    throw new UsageError(`${memberName} is not running (${kind} session ${id} is gone).`);
+    throw usage((t) => t.teamErrors.notRunning(memberName, kind, id));
   }
   return host.attach(id);
 }
@@ -427,7 +428,7 @@ export function removeMember(
   const { result: member } = runs.update(run.run, (latest) => {
     const found = findMember(latest, memberName);
     if (found.removedAt) {
-      if (!isLeftRunning(found, ports)) throw new UsageError(`${found.name} was already removed from team ${run.run}.`);
+      if (!isLeftRunning(found, ports)) throw usage((t) => t.teamErrors.alreadyRemoved(found.name, run.run));
       // This one finishes that removal: what the record says of it stays.
       return found;
     }

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { RefusedError, UsageError } from '../errors.js';
+import { RefusedError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
@@ -57,30 +57,33 @@ export function resolveAddTarget(
   const exact = run.members.find((m) => m.name === target);
   if (exact) {
     if (opts.program) {
-      throw new UsageError(`--program starts a new member; pass a persona (rein team add ${exact.persona} --program opencode), not the member ${target}.`);
+      throw usage((t) => t.teamErrors.startsNew('--program', `${exact.persona} --program opencode`, target));
     }
     if (opts.fresh) {
-      throw new UsageError(`--new starts a new member; pass a persona (rein team add ${exact.persona} --new), not the member ${target}.`);
+      throw usage((t) => t.teamErrors.startsNew('--new', `${exact.persona} --new`, target));
     }
     if (opts.name) {
-      throw new UsageError(`--name names a new member; pass a persona (rein team add ${exact.persona} --name ${opts.name}), not the member ${target}.`);
+      const example = `${exact.persona} --name ${opts.name}`;
+      throw usage((t) => t.teamErrors.namesNew(example, target));
     }
-    if (!exact.removedAt) throw new UsageError(`${target} is already in team ${run.run} (${shownState(stateOf(exact))}).`);
+    if (!exact.removedAt) {
+      const state = shownState(stateOf(exact));
+      throw usage((t) => t.teamErrors.alreadyIn(target, run.run, state));
+    }
     return { kind: 'revive', member: exact };
   }
   if (!personas.has(target)) {
-    throw new UsageError(`Unknown persona or member "${target}". Personas: ${[...personas].join(', ')}.`);
+    throw usage((t) => t.teamErrors.unknownTarget(target, [...personas].join(', ')));
   }
   if (opts.fresh || opts.name || opts.program) return { kind: 'new', persona: target };
   // One on another program is not brought back yet.
   const removed = run.members.filter((m) => m.persona === target && m.removedAt && m.program === undefined);
   if (removed.length === 0) return { kind: 'new', persona: target };
   if (removed.length === 1) return { kind: 'revive', member: removed[0]! };
-  const list = removed.map((m) => `${m.name} (removed ${timeAgo(new Date(m.removedAt!), now)})`).join(', ');
-  throw new UsageError(
-    `Team ${run.run} has several removed ${target} members: ${list}. ` +
-      `Bring one back with rein team add <name>, or start a new one with rein team add ${target} --new.`,
-  );
+  throw usage((t) => {
+    const list = removed.map((m) => `${m.name} (${t.teamStatus.removed(timeAgo(new Date(m.removedAt!), now, t.ago))})`).join(', ');
+    return t.teamErrors.severalRemoved(run.run, target, list);
+  });
 }
 
 /** Whether `rein team add <target>` makes a new member (it is asked for a profile), and not one brought back, which keeps its own. A target that cannot be resolved is left to `addMember` to refuse. */
@@ -176,13 +179,13 @@ export function recordAdd(
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
   if (resolved.kind === 'revive' && opts.profile !== undefined) {
-    throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
+    throw usage((t) => t.teamErrors.keepsProfile(resolved.member.name));
   }
   if (resolved.kind === 'new') return { member: recordNew(run, resolved.persona, opts, now, { tuningOf, ports, workspaceOf, profile }), revived: false };
   const member = resolved.member;
   refuseProgram(member);
   if (!personas.has(member.persona)) {
-    throw new UsageError(`${member.name} uses the persona "${member.persona}", which no longer exists.`);
+    throw usage((t) => t.teamErrors.personaGone(member.name, member.persona));
   }
   const max = run.options.dynamic?.max;
   if (max !== undefined && activeMembers(run).length >= max) throw limitError(run, max);
@@ -209,7 +212,7 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
   if (resolved.kind === 'revive') {
     // Before its profile is read: a refusal asks nothing and changes nothing.
     refuseProgram(resolved.member);
-    if (opts.profile !== undefined) throw new UsageError(`${resolved.member.name} keeps its profile: --profile is for a new member.`);
+    if (opts.profile !== undefined) throw usage((t) => t.teamErrors.keepsProfile(resolved.member.name));
     // Before the profile's address is recorded: a refusal changes nothing (ADR 0005, section 9.4).
     const worktree = worktreeOnReturn(run, resolved.member, ports);
     if (!printCmd && worktree) {
@@ -384,12 +387,12 @@ export function addMember(
     // Some other process owns a session with this name: never record a member pointing at it.
     unrecord();
     if (!revived) undoWorktree(run, member, ports);
-    throw existsError(memberHost(member, ports), member.host.id, `${member.name} was not ${revived ? 'brought back' : 'added'}`);
+    throw existsError(memberHost(member, ports), member.host.id, (t) => t.teamErrors.notAdded(member.name, revived));
   }
   // A `rein team remove` between the record and the start ended no session (there was none yet): end it here.
   if (ports.runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt) {
     memberHost(member, ports).stop(member.host.id);
-    throw new UsageError(`${member.name} was removed from team ${run.run} while it started: its session was stopped.`);
+    throw usage((t) => t.teamErrors.removedWhileStarting(member.name, run.run));
   }
   return { member, revived, removedAt, resumes: revived && sessionResumeId(run, member, ports) !== undefined };
 }

@@ -90,7 +90,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     hostId: m.host.id,
     spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
     // Some other process took a session with this name since createRun checked.
-    ifExists: `team ${run.run} was not started`,
+    ifExists: (t) => t.teamErrors.notStarted(run.run),
     shows: () => ({ bin, args: memberArgs(run, m, catalog, undefined, undefined, ports, { printCmd }), label: `${m.persona} persona + team preamble` }),
   }));
   return {

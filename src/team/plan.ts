@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
-import { FolderError, UsageError } from '../errors.js';
+import { FolderError, UsageError, type Worded } from '../errors.js';
 import { formatCommand, inFolder, shellQuote, terminalShell, withEnv } from '../command.js';
 import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
@@ -25,6 +25,7 @@ import { runDir, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { translatorBefore } from './profiles.js';
 import { RUN_ENV } from './session-args.js';
 import { ensureWorktree, undoWorktree, worktreeSpec, WorktreeError, type EnsureMode } from './workspace.js';
+import { usage } from '../say.js';
 
 /** A command shown, not run: what a member's session runs inside the host (for --print-cmd). */
 export interface Shown {
@@ -62,7 +63,7 @@ export type Step =
    * (e.g. "team x was not started"): the plan then fails, undoing what it started and claimed.
    * Without it, `runPlan` reports the member in `existed` and goes on.
    */
-  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; lang: string; network?: Record<string, string>; ifExists?: string; note?: string; shows?: () => Shown }
+  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; lang: string; network?: Record<string, string>; ifExists?: Worded; note?: string; shows?: () => Shown }
   /**
    * Makes the member's git worktree (ADR 0005), under the run's lock, before its session starts. `new`
    * fails when the branch or the folder exists and, when the plan fails later, takes the worktree away
@@ -150,9 +151,9 @@ export class ClaimTakenError extends Error {
 }
 
 /** A session is already there under the id rein wanted; tells how to end it, in the host's own terms. */
-export function existsError(host: SessionHost, id: string, what: string): UsageError {
+export function existsError(host: SessionHost, id: string, what: Worded): UsageError {
   const stop = host.describeStop(id).map(([bin, ...args]) => formatCommand(bin!, args)).join(' && ');
-  return new UsageError(`A ${host.kind} session named ${id} already exists, so ${what}. Close it (${stop}) and run the command again.`);
+  return usage((t) => t.teamErrors.sessionExists(host.kind, id, what(t), stop));
 }
 
 /** The board a team starts with: the project's template or rein's, with the run and the date filled in. */
@@ -382,7 +383,7 @@ function openInTmux(step: StepOf<'open-lead'>, progress: Progress, ports: TeamPo
     if (ports.host.probe(step.hostId) === 'absent') removeLeadEnd(step.run, ports.env);
     // The session's name is the lock: of two resumes at once, the second one opens what the first started.
     if (ports.host.start(step.hostId, step.spec) === 'exists') {
-      if (progress.claimed !== undefined) throw existsError(ports.host, step.hostId, `team ${step.run} was not started`);
+      if (progress.claimed !== undefined) throw existsError(ports.host, step.hostId, (t) => t.teamErrors.notStarted(step.run));
       // A member can make a session of this name: attached to only when it runs the lead of this run.
       if (!isLeadThere(step.run, ports.host)) throw new UsageError(textsFor(step.lang).leadTmux.notOurs(step.hostId));
     }
