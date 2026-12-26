@@ -415,6 +415,7 @@ const en = {
     noSession: (run: string): string => `The lead of ${run} has no tmux session: it has ended, or it is open in a terminal. If it has ended, "rein team resume ${run}" starts it again.`,
     ended: (run: string): string => `The lead of ${run} has ended. "rein team resume ${run}" starts it again.`,
     notOurs: (session: string): string => `The tmux session ${session} does not run the lead of this team, so rein does not attach to it. If it is not yours, close it with "tmux kill-session -t =${session}".`,
+    leftAlone: (session: string): string => `The tmux session ${session} does not run the lead of this team, so rein left it as it is. If it is not yours, close it with "tmux kill-session -t =${session}".`,
   },
   /** The profile of a team's sessions in `rein team status` and `rein team list` (ADR 0018, item 9): the label is the name and the host. */
   teamProfile: {
@@ -1622,6 +1623,7 @@ const ptBR: MenuTexts = {
     noSession: (run) => `A líder de ${run} não tem sessão no tmux: ela terminou, ou está aberta num terminal. Se terminou, "rein team resume ${run}" abre de novo.`,
     ended: (run) => `A líder de ${run} terminou. "rein team resume ${run}" abre de novo.`,
     notOurs: (session) => `A sessão ${session} do tmux não roda a líder desta equipe, então o rein não se conecta a ela. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
+    leftAlone: (session) => `A sessão ${session} do tmux não roda a líder desta equipe, então o rein a deixou como está. Se ela não for sua, feche com "tmux kill-session -t =${session}".`,
   },
   teamProfile: {
     teamLine: (label: string): string => `  perfil ${label}`,

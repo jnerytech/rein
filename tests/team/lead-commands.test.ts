@@ -5,9 +5,10 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { attachMember, printList, printStatus, resumeHint, stopRun } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
+import { launchLead } from '../../src/team/start.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
 import { leadSpec } from '../../src/team/lead-session.js';
-import { pruneEntry } from '../../src/team/prune.js';
+import { pruneEntry, pruneRuns } from '../../src/team/prune.js';
 import { sessionNameFor, tmuxNameFor } from '../../src/team/registry.js';
 import { createRun } from '../../src/team/run-factory.js';
 import { isResumable, isRunActive } from '../../src/team/run-state.js';
@@ -117,6 +118,28 @@ describe("a session of the lead's name that runs something else", () => {
     expect(pruneEntry(f.run(), f.ports).state).not.toBe('running');
     // It is somebody else's: rein leaves it running.
     expect(f.ports.host.probe(f.lead)).toBe('running');
+  });
+});
+
+describe("a session of the lead's name that is not the lead is never closed", () => {
+  it.each(['running', 'exited'] as const)('by stop or prune, while its program is %s', (state) => {
+    const f = fixture({ hosted: false });
+    f.ports.host.start(f.lead, { cwd: f.cwd, argv: ['bash'], env: {} });
+    if (state === 'exited') f.ports.host.exit(f.lead);
+    stopRun(f.run(), f.ports);
+    expect(f.ports.host.probe(f.lead)).toBe(state);
+    expect(said(f.ports)).toContain(`The tmux session ${f.lead} does not run the lead of this team, so rein left it as it is.`);
+    expect(pruneEntry(f.run(), f.ports).dead).not.toContain(f.lead);
+    pruneRuns([f.run()], f.ports);
+    expect(f.ports.host.probe(f.lead)).toBe(state);
+  });
+
+  it('by a resume in the terminal', () => {
+    const f = fixture({ hosted: false });
+    f.ports.host.start(f.lead, { cwd: f.cwd, argv: ['bash'], env: {} });
+    f.ports.host.exit(f.lead);
+    launchLead(f.run(), catalog, undefined, undefined, f.ports);
+    expect(f.ports.host.probe(f.lead)).toBe('exited');
   });
 });
 

@@ -73,3 +73,6 @@ export function isLeadSession(run: string, commands: readonly string[]): boolean
 
 /** Whether the session that has the lead's name runs the lead of this run (`isLeadSession`). */
 export const isLeadThere = (run: string, host: SessionHost): boolean => isLeadSession(run, host.startCommands?.(leadSessionId(run)) ?? []);
+
+/** Closes what is left of this run's lead once its program exited. A session of its name that is not the lead stays. */
+export const stopExitedLead = (run: string, host: SessionHost): boolean => isLeadThere(run, host) && (host.stopIfExited?.(leadSessionId(run)) ?? false);

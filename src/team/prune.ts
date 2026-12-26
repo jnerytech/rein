@@ -15,7 +15,7 @@ import { renderBoard } from '../templates.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { findTeam } from './definition.js';
 import type { SessionHost } from './host.js';
-import { leadSessionId } from './lead-place.js';
+import { isLeadThere, leadSessionId } from './lead-place.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { isLeadUp, isOlder } from './run-state.js';
@@ -81,7 +81,11 @@ function probeOnce(ports: TeamPorts): Probe {
   };
 }
 
-const probeLead = (run: TeamRun, ports: TeamPorts): HostProbe => ports.host.probe(leadSessionId(run.run));
+const probeLead = (run: TeamRun, ports: TeamPorts): HostProbe => {
+  const found = ports.host.probe(leadSessionId(run.run));
+  // A session of the lead's name that is not the lead counts as none: it is not rein's to close.
+  return found !== 'absent' && !isLeadThere(run.run, ports.host) ? 'absent' : found;
+};
 
 /**
  * The host sessions of members whose program has exited. Removed members count on purpose, here

@@ -12,7 +12,7 @@ import type { ProfileSession } from '../profile-session.js';
 import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
-import { leadSessionId } from './lead-place.js';
+import { stopExitedLead } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -244,6 +244,6 @@ export function leadStep(run: TeamRun, catalog: PersonaCatalog, bin: string, res
 /** Runs the lead, with the team's run id in its environment: in this terminal, or in tmux and opened here. */
 export function launchLead(run: TeamRun, catalog: PersonaCatalog, resumeId: string | undefined, note: ResumeNote | undefined, ports: TeamPorts = realPorts(), inTmux = false): void {
   // What is left in tmux of a lead that ended goes, also when the next one runs in the terminal.
-  if (!inTmux) ports.host.stopIfExited?.(leadSessionId(run.run));
+  if (!inTmux) stopExitedLead(run.run, ports.host);
   runPlan({ steps: [leadStep(run, catalog, claudeBin(ports.env), resumeId, note, ports, { inTmux: inTmux ? {} : undefined })] }, ports);
 }

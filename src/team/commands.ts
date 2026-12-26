@@ -238,14 +238,16 @@ function stuckLines(run: TeamRun, ports: TeamPorts, states: LiveStates, others: 
 
 /**
  * Ends the lead's tmux session, after the members: a lead nobody sees must not stay behind (ADR 0027, section 4).
- * Run from inside the team it stays, as what runs the command could end before it reports.
+ * Run from inside the team it stays, as what runs the command could end before it reports. A session of the lead's
+ * name that runs something else is somebody else's: it stays, and that is said.
  */
 function stopLead(run: TeamRun, ports: TeamPorts): void {
   const id = leadSessionId(run.run);
   const texts = textsFor(run.options.lang).leadTmux;
   const probe = ports.host.probe(id);
   if (probe === 'absent') return;
-  if (probe === 'running' && ports.env[RUN_ENV] === run.run) ports.out.info(texts.stillUp(run.run));
+  if (!isLeadThere(run.run, ports.host)) ports.out.warn(`rein: ${texts.leftAlone(id)}`);
+  else if (probe === 'running' && ports.env[RUN_ENV] === run.run) ports.out.info(texts.stillUp(run.run));
   else if (ports.host.stop(id)) ports.out.info(texts.stopped);
 }
 

@@ -411,12 +411,21 @@ describe('the lead in tmux, as a step of the plan (ADR 0027, section 3)', () => 
 
   it('closes what is left of a lead that ended, and takes nothing it said for the new one', () => {
     const t = opened();
-    t.ports.host.start(t.id, { cwd: CWD, argv: ['bash'], env: {} });
+    const step = t.plan.steps.at(-1) as Extract<Plan['steps'][number], { kind: 'open-lead' }>;
+    t.ports.host.start(t.id, step.spec);
     t.ports.host.exit(t.id);
     writeLeadEnd(t.run.run, { code: 3 }, NOW, t.ports.env);
     t.open();
     expect(readLeadEnd(t.run.run, t.ports.env)).toBeUndefined();
     expect(t.said()).toContain('goes on in tmux');
+  });
+
+  it('leaves an ended session of the name that ran something else, and says so', () => {
+    const t = opened();
+    t.ports.host.start(t.id, { cwd: CWD, argv: ['bash'], env: {} });
+    t.ports.host.exit(t.id);
+    expect(() => t.open()).toThrow('does not run the lead of this team');
+    expect(t.ports.host.probe(t.id)).toBe('exited');
   });
 
   it('--print-cmd shows the session as it is started, what runs in it, then the attach', () => {

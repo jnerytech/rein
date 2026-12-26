@@ -16,7 +16,7 @@ import { quotaWatcher } from './quota-watch.js';
 import { bothTicks, leadSpec, type LeadStart } from './lead-session.js';
 import { removeLeadEnd } from './lead-end.js';
 import { closingNotice, openLead } from './lead-open.js';
-import { isLeadThere, leadSessionId } from './lead-place.js';
+import { isLeadThere, leadSessionId, stopExitedLead } from './lead-place.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
 import { profileEnv, type ProfileSession } from '../profile-session.js';
@@ -360,7 +360,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
         try {
           prepareLeadFolders(step, ports);
           // What is left of a lead that ended goes, and with it what said how: that is not of the one that starts now.
-          ports.host.stopIfExited?.(step.hostId);
+          stopExitedLead(step.run, ports.host);
           if (ports.host.probe(step.hostId) === 'absent') removeLeadEnd(step.run, ports.env);
           // The session's name is the lock: of two resumes at once, the second one opens what the first started.
           if (ports.host.start(step.hostId, step.spec) === 'exists') {
