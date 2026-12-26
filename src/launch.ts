@@ -386,68 +386,56 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
   return { options: { ...options, model: tuning.model, effort: tuning.effort }, warnings };
 }
 
+/** The persona's text with the writing rules and its project context, and the context files it took. */
+function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptions, extras: PrepareExtras): { prompt: string | undefined; files: string[] } {
+  const persona = catalog.get(id);
+  if (!persona) throw unknownPersona(id, new Set(catalog.keys()));
+  const { variant, fellBack } = resolveVariant(persona, options.lang);
+  // A built-in persona is English only: the language of the session steers the reply, not the text (ADR 0016).
+  if (fellBack && variant.source !== 'built-in') {
+    printErr(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
+  }
+  if (variant.source === 'project') {
+    // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
+    printErr(`rein: using project persona ${variant.path}`);
+  }
+  // A project not yet recorded gets its record when its session opens (openSessionProject), not here.
+  const paths = projectPaths(extras.cwd ?? process.cwd(), extras.env);
+  // A prompt that names .rein/ is built only once git leaves it out, under --print-cmd too: the
+  // printed command opens the same session (ADR 0011, section 1).
+  // So is a session that can write the project's personas or templates there, whatever the storage mode: they live in .rein/ in both.
+  const keepsInRein = paths.context === contextFolder(join(paths.root, REIN_DIR)) || variant.body.includes('{{PROJECT_PERSONA_DIR}}') || existsSync(join(paths.root, REIN_DIR));
+  if (keepsInRein) ignoreReinDir(paths.root, extras.env);
+  // And nothing is written in .rein/research before git leaves it out (ADR 0011, section 2).
+  if (variant.body.includes('{{RESEARCH_DIR}}') && paths.research === join(paths.root, REIN_DIR, 'research')) prepareSelfIgnored(paths.root, 'research');
+  // Only a persona that names the spec template hears that the project's own is not used.
+  const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
+  const refused = spec && templateWarning(spec, options.lang);
+  if (refused) printErr(`rein: ${refused}`);
+  const rendered = renderPersona(variant.body, {
+    userDir: userPersonaDir(),
+    projectDir: projectPersonaDir(),
+    privateDir: privatePersonaDir(paths.key, extras.env),
+    catalog,
+    team: extras.team,
+    manual: extras.manual,
+    board: extras.board,
+    specs: extras.specs,
+    specTemplate: spec?.path,
+    research: paths.research,
+    adrDir: paths.adr,
+    tier: extras.tier,
+    lang: options.lang,
+  });
+  const text = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
+  return withProjectContext(text, persona.name, options.lang, paths.key, extras, replyLanguage(options.lang));
+}
+
 /**
- * Resolves the persona text, its project context and the session name, then builds the claude argv.
- * Every persona's text is followed by the writing rules (`blocks/en/writing.md`), which no
- * persona file has to ask for, so a user's or a project's persona gets them too.
+ * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
+ * which is taken into it.
  */
-export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
-  let prompt: string | undefined;
-  let files: string[] = [];
-  if (extras.personaTuning !== false) {
-    const tuned = withPersonaTuning(catalog, options);
-    for (const warning of tuned.warnings) printErr(`rein: ${warning}`);
-    options = tuned.options;
-  }
-  if (options.persona) {
-    const persona = catalog.get(options.persona);
-    if (!persona) throw unknownPersona(options.persona, new Set(catalog.keys()));
-    const { variant, fellBack } = resolveVariant(persona, options.lang);
-    // A built-in persona is English only: the language of the session steers the reply, not the text (ADR 0016).
-    if (fellBack && variant.source !== 'built-in') {
-      printErr(`rein: no "${options.lang}" version of ${persona.name}; using "${variant.lang}".`);
-    }
-    if (variant.source === 'project') {
-      // Project personas come from the repository; say so, since they shape a session that may run in yolo mode.
-      printErr(`rein: using project persona ${variant.path}`);
-    }
-    // A project not yet recorded gets its record when its session opens (openSessionProject), not here.
-    const paths = projectPaths(extras.cwd ?? process.cwd(), extras.env);
-    // A prompt that names .rein/ is built only once git leaves it out, under --print-cmd too: the
-    // printed command opens the same session (ADR 0011, section 1).
-    // So is a session that can write the project's personas or templates there, whatever the storage mode: they live in .rein/ in both.
-    const keepsInRein = paths.context === contextFolder(join(paths.root, REIN_DIR)) || variant.body.includes('{{PROJECT_PERSONA_DIR}}') || existsSync(join(paths.root, REIN_DIR));
-    if (keepsInRein) ignoreReinDir(paths.root, extras.env);
-    // And nothing is written in .rein/research before git leaves it out (ADR 0011, section 2).
-    if (variant.body.includes('{{RESEARCH_DIR}}') && paths.research === join(paths.root, REIN_DIR, 'research')) prepareSelfIgnored(paths.root, 'research');
-    // Only a persona that names the spec template hears that the project's own is not used.
-    const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', options.lang) : undefined;
-    const refused = spec && templateWarning(spec, options.lang);
-    if (refused) printErr(`rein: ${refused}`);
-    const rendered = renderPersona(variant.body, {
-      userDir: userPersonaDir(),
-      projectDir: projectPersonaDir(),
-      privateDir: privatePersonaDir(paths.key, extras.env),
-      catalog,
-      team: extras.team,
-      manual: extras.manual,
-      board: extras.board,
-      specs: extras.specs,
-      specTemplate: spec?.path,
-      research: paths.research,
-      adrDir: paths.adr,
-      tier: extras.tier,
-      lang: options.lang,
-    });
-    const text = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
-    ({ prompt, files } = withProjectContext(text, persona.name, options.lang, paths.key, extras, replyLanguage(options.lang)));
-  } else {
-    // `rein --plain` has no text of rein's to add to; a session with an appendix (a team's, a creator's) ends with the reply language.
-    prompt = extras.appendix ? [extras.appendix, replyLanguage(options.lang)].filter(Boolean).join('\n\n') : undefined;
-  }
-  if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
-  const name =
-    !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
+function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value: string; passthrough: string[] } {
   const env = extras.env ?? process.env;
   const taken = takeSettingsFlag(options.passthrough, extras.cwd);
   const user = readUserSettings(env);
@@ -479,5 +467,31 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
   if (options.persona) settings.autoMemoryEnabled = false;
   const value = JSON.stringify(settings);
-  return buildClaudeArgs({ ...options, passthrough: taken.passthrough }, prompt, name, undefined, fromFile ? SETTINGS_FILE_PREFIX + value : value);
+  return { value: fromFile ? SETTINGS_FILE_PREFIX + value : value, passthrough: taken.passthrough };
+}
+
+/**
+ * Resolves the persona text, its project context and the session name, then builds the claude argv.
+ * Every persona's text is followed by the writing rules (`blocks/en/writing.md`), which no
+ * persona file has to ask for, so a user's or a project's persona gets them too.
+ */
+export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
+  let prompt: string | undefined;
+  let files: string[] = [];
+  if (extras.personaTuning !== false) {
+    const tuned = withPersonaTuning(catalog, options);
+    for (const warning of tuned.warnings) printErr(`rein: ${warning}`);
+    options = tuned.options;
+  }
+  if (options.persona) {
+    ({ prompt, files } = personaPrompt(catalog, options.persona, options, extras));
+  } else {
+    // `rein --plain` has no text of rein's to add to; a session with an appendix (a team's, a creator's) ends with the reply language.
+    prompt = extras.appendix ? [extras.appendix, replyLanguage(options.lang)].filter(Boolean).join('\n\n') : undefined;
+  }
+  if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
+  const name =
+    !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
+  const { value, passthrough } = sessionSettings(options, extras);
+  return buildClaudeArgs({ ...options, passthrough }, prompt, name, undefined, value);
 }
