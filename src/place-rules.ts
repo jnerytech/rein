@@ -55,7 +55,7 @@ export function isWindowsDrive(path: string, mounts: string): boolean {
   for (const line of mounts.split('\n')) {
     const [, written, type, options = ''] = line.split(' ');
     if (!written || !type) continue;
-    const mount = written.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)));
+    const mount = written.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCodePoint(Number.parseInt(octal, 8)));
     if (mount.length < at.length || !isUnder(mount, path, posix)) continue;
     at = mount;
     windows = type === 'drvfs' || (type === '9p' && /(^|,)aname=drvfs(;|,|$)/.test(options));
