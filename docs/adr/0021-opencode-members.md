@@ -297,7 +297,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
 
    **Not attacked yet:** a real member opened by rein from start to end, and its own repository, the sync and the channel (step 1g, part 2). The gate of step 1f stays closed until they are.
 
-   **What the member can read:** the login of its own provider, in the project's opencode database, as opencode needs it. So no text of rein's says "no secret".
+   **What the member can read:** the login of its own provider, in the opencode database of that project and provider, as opencode needs it, and no other provider's (tester-01: with one database for the project, a member on one provider read the key of every other). So no text of rein's says "no secret".
 
    **Open by design,** and said to the user in the guide:
    1. **Services of this machine.** In the attacked build the network is the user's, so the member reaches what listens on `127.0.0.1`, and on the local network. One without a password, such as a development database, is open to it: it can read it, change it, or use it to act outside. "A network of its own" below closes this, except for the addresses that the user opens.
@@ -317,7 +317,7 @@ careful with instructions, and rein has not measured it; and the code goes to an
    | git | a complete repository of its own, see below. The project's is not there |
    | The run | a `teams` folder with only its own run: a copy of the record, which the supervisor renews every second, read-only; the board and specs folders, writable. The mail folders are not there: it writes through its channel, below |
    | rein's opencode settings | read-only. The consent and the added names are not there |
-   | The project's opencode database | writable: opencode needs it, so the member can read that login |
+   | The opencode database and data folder of the project and the member's provider | writable: opencode needs them, so the member can read that login |
    | Tools | the folders of the PATH, rein's `node` and `rein`, read-only. The user adds others for the project; a folder that is the home, holds it, or holds a known login, npm's `etc/npmrc` among them, is refused. Of Node's own folder only `bin` and `lib` are shown. A folder that holds the project or a `.git` is not |
    | `$HOME` | a folder of rein's, kept for the project so that caches last. What is shown of the real home keeps its real path, and a link made from inside leads there, so tools that look under `$HOME` find it |
 
@@ -455,10 +455,11 @@ What the user can be told is: isolated, it cannot push or publish **with the use
   (and the screen's own settings, without plugins) stops the start.
 - **opencode's screen runs the plugins of the folder it starts in,** with project settings off too (measured). It starts in an empty folder of rein's.
 - **Logins:** `rein opencode login <provider>`, run in the project outside any session, starts a private server for a moment and opens opencode's own login against it (`opencode auth login <provider> --server …`),
-  so the user types the key into opencode, not into rein. It goes to that project's database (`<state folder>/opencode/<project key>/`), used by its opencode members. **rein never reads, copies or exports a credential.**
+  so the user types the key into opencode, not into rein. It goes to the database of that project and provider (`<state folder>/opencode/<project key>/db/<provider>/`, with opencode's data folder beside it in `data/<provider>/`), used by its members on that provider. **rein never reads, copies or exports a credential.**
   - **Every server rein starts, and the login program, get the settings a member gets:** the repository's opencode settings off, rein's settings folder, plugins denied, the password by environment. Otherwise a
     downloaded project's plugin could run while the user types the key, or a file of it could choose the address the consent shows. The server ends when the login ends or is cancelled.
   - One for each project, not one for all: a member of one project could otherwise read another's conversations and send them to a company that project never accepted. The cost is one login per project.
+  - One for each provider too: the whole database is in a member's view, so with one for the project a member on a trial provider could read, and send anywhere, the key of another.
   - Not the user's own database: opencode's background service resumes unfinished turns it finds there, without the member's guards. The researcher found an open report of exactly that.
 - The hosts in the question come from the server's lists (`/api/provider` and `/api/model`, the address only) and from every `baseURL` that a file of rein's settings folder gives the provider. For a provider opencode
   already knows, the lists go on reporting the address of its own catalog while opencode sends to the one in the file (tester-01, opencode 2.6.7). A placeholder that opencode fills in, such as `{env:NAME}`, is refused there.

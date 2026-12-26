@@ -263,6 +263,19 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
 
   const CAN = canIsolate(isolationReasons());
 
+  it.skipIf(!CAN)('shows a member the database of its provider, and that of no other', () => {
+    const s = setup();
+    const other = memberEnvironment({ cwd: s.folder, env: s.seen, provider: 'paid', folders: [] });
+    writeFileSync(other.OPENCODE_DB!, 'FALSE-KEY-OF-PAID');
+    writeFileSync(join(other.XDG_DATA_HOME!, 'auth.json'), 'FALSE-KEY-OF-PAID');
+    const request = s.request();
+    const view = isolate(request);
+    writeFileSync(request.env.OPENCODE_DB!, 'own');
+    const command = view.wrap('/bin/sh', ['-c', `cat "${request.env.OPENCODE_DB}"; echo; grep -r FALSE-KEY "${projectStateDir(s.folder, s.seen)}" 2>/dev/null || echo none`], { cwd: s.folder, detached: true });
+    const done = spawnSync(command.file, command.args, { env: view.env, encoding: 'utf8', timeout: 30_000 });
+    expect(done.stdout.split('\n').filter(Boolean)).toEqual(['own', 'none']);
+  });
+
   it.skipIf(!CAN).each([[['home/state', 'home/config']], [['home']]])('works where %j are links, as dotfiles make them', (links) => {
     const s = setup();
     for (const name of links) {

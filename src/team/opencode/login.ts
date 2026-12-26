@@ -11,13 +11,11 @@ import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
 import { checkVersion, findOpencode } from './binary.js';
 import { listed, projectStateDir, recordLogin } from './consent.js';
-import { checkSettingsFolder, memberEnvironment, memberPolicies, screenFolder, settingsDir } from './guards.js';
+import { checkSettingsFolder, memberEnvironment, memberPolicies, PROVIDER_NAME, screenFolder, settingsDir } from './guards.js';
 import { canIsolate, isolationReasons, type Reason } from './isolation.js';
 import { isolate, type Isolation } from './member-view.js';
 import { startServer, type OpencodeServer } from './server.js';
 import { textsFor } from './texts.js';
-
-const PROVIDER = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** What a server for a project's members is started with: a member's settings, and nothing of the repository's. */
 export interface SettingsOptions {
@@ -58,7 +56,7 @@ export interface ServerHere {
  */
 export function serverHere({ cwd, provider, env: seen, lang, reasons = isolationReasons }: SettingsOptions): ServerHere {
   const t = textsFor(lang);
-  if (!PROVIDER.test(provider)) throw new RefusedError(t.badProvider(plain(provider)));
+  if (!PROVIDER_NAME.test(provider)) throw new RefusedError(t.badProvider(plain(provider)));
   checkSettingsFolder(settingsDir(seen), t);
   const guarded = memberEnvironment({ cwd, env: seen, lang, provider, folders: [] });
   const bin = findOpencode(guarded);

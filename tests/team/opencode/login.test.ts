@@ -32,7 +32,7 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     const [server] = s.logged('start');
     const [login] = s.logged('login') as { args?: string[]; cwd?: string; db?: string; data?: string; settings?: string; noProject?: string; token?: string }[];
     expect(login!.args).toEqual(['auth', 'login', 'nvidia', '--server', expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/)]);
-    expect(login).toMatchObject({ db: join(s.dir, 'db', 'opencode.db'), data: join(s.dir, 'data'), settings: settingsDir(s.env), noProject: '1' });
+    expect(login).toMatchObject({ db: join(s.dir, 'db', 'nvidia', 'opencode.db'), data: join(s.dir, 'data', 'nvidia'), settings: settingsDir(s.env), noProject: '1' });
     expect(login!.token).toBeUndefined();
     expect(login!.cwd).toBe(realpathSync(join(s.dir, 'screen')));
     expect(usesOtherProgram(s.options.cwd, s.env)).toBe(true);

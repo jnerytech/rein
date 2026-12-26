@@ -69,6 +69,9 @@ const ALLOWED = [
 
 export { parseJsonc, settingsDir } from './settings.js';
 
+/** A provider's name as opencode writes it, and safe as the name of a folder. */
+export const PROVIDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 export interface GuardOptions {
   /** The folder the member works in. */
   cwd: string;
@@ -257,7 +260,12 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
     else if (NPM_VARIABLE.test(name)) env[name] = withoutUser(value);
   }
   const at = (...parts: string[]): string => join(dir, ...parts);
-  for (const folder of [dir, at('bin'), at('data'), at('db'), at('tools'), at('tools', 'gh'), at('tools', 'docker'), settingsDir(seen)]) mkdirSync(folder, { recursive: true, mode: 0o700 });
+  // One database and one data folder for each provider: a member reads the key it works with, and no other (section 6).
+  // The name becomes part of a path, and the record that gives it can be written by a member.
+  if (!PROVIDER_NAME.test(options.provider)) throw new RefusedError(textsFor(options.lang).badProvider(plain(options.provider)));
+  const data = at('data', options.provider);
+  const db = at('db', options.provider);
+  for (const folder of [dir, at('bin'), data, db, at('tools'), at('tools', 'gh'), at('tools', 'docker'), settingsDir(seen)]) mkdirSync(folder, { recursive: true, mode: 0o700 });
   // Emptied at each start: what a member wrote there does not stay.
   for (const file of ['gh/hosts.yml', 'gh/config.yml', 'docker/config.json']) if (existsSync(at('tools', file))) writeFileAtomic(at('tools', file), '', 0o600);
   for (const file of ['aws-config', 'aws-credentials', 'kubeconfig']) writeFileAtomic(at('tools', file), '', 0o600);
@@ -304,9 +312,9 @@ export function memberEnvironment(options: GuardOptions): NodeJS.ProcessEnv {
     // Not the user's shell: zsh reads the user's startup file for every command, which may set the tokens again.
     SHELL: '/bin/bash',
     // Not the user's database, nor their data folder: opencode copies the logins of an older version from there.
-    XDG_DATA_HOME: at('data'),
+    XDG_DATA_HOME: data,
     // In a folder of its own: opencode writes beside it, and the project's folder also holds what only a person decides.
-    OPENCODE_DB: at('db', 'opencode.db'),
+    OPENCODE_DB: join(db, 'opencode.db'),
     OPENCODE_CONFIG_DIR: settingsDir(seen),
     OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_CLAUDE_CODE: '1',

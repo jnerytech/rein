@@ -42,8 +42,8 @@ rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra
   for you. After that the lead can add members on that provider. A changed address is asked again. The answer
   is kept in your own state folder, never in the repository.
 
-rein never reads, copies or exports your key. The login goes to a database of this project alone, so each
-project needs its own.
+rein never reads, copies or exports your key. The login goes to a database of this project and this provider
+alone, so each project needs its own, and a member on one provider does not see the key of another.
 
 ## What the provider receives
 

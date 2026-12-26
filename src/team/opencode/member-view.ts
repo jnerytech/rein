@@ -170,8 +170,9 @@ export function isolate(request: IsolationRequest): Isolation {
   const shown: Shown[] = [
     { path: at('bin') },
     { path: at('tools') },
-    { path: at('data'), write: true },
-    { path: at('db'), write: true },
+    // The provider's own, of its login and its conversations: no other provider's is in the view.
+    { path: env.XDG_DATA_HOME!, write: true },
+    { path: dirname(env.OPENCODE_DB!), write: true },
     { path: request.screen },
     { path: request.settings },
     ...rein.folders.map((path) => ({ path })),

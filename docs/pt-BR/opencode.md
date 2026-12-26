@@ -42,8 +42,8 @@ rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra
   pode responder por você. Depois disso a líder pode adicionar membros desse provedor. Se o endereço mudar, a
   pergunta volta. A resposta fica na sua pasta de estado, nunca no repositório.
 
-O rein nunca lê, copia ou exporta a sua chave. O login vai para um banco só deste projeto, então cada projeto
-precisa do seu.
+O rein nunca lê, copia ou exporta a sua chave. O login vai para um banco só deste projeto e deste provedor,
+então cada projeto precisa do seu, e um membro em um provedor não vê a chave de outro.
 
 ## O que o provedor recebe
 
