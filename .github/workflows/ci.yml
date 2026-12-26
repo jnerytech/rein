@@ -15,17 +15,21 @@ jobs:
       # One job's failure must not cancel the others.
       fail-fast: false
       matrix:
-        # The suite takes several times longer on Windows, so its test files are split over four jobs there.
+        # The suite takes several times longer on Windows, so its test files are split over six jobs there.
         include:
           - os: ubuntu-26.04
           - os: windows-2025
-            shard: 1/4
+            shard: 1/6
           - os: windows-2025
-            shard: 2/4
+            shard: 2/6
           - os: windows-2025
-            shard: 3/4
+            shard: 3/6
           - os: windows-2025
-            shard: 4/4
+            shard: 4/6
+          - os: windows-2025
+            shard: 5/6
+          - os: windows-2025
+            shard: 6/6
     runs-on: ${{ matrix.os }}
     # Starting a process is slow on Windows.
     timeout-minutes: 30
