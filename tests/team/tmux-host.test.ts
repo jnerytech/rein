@@ -628,15 +628,16 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
     mkdirSync(join(cli, '..'));
     writeFileSync(cli, 'setTimeout(() => {}, 30000);\n');
     host.start(id, sleeps([process.execPath, cli, 'team', 'lead-session', 'imgx-team-01', '--files', base, 'a b']));
-    expect(isLeadSession('imgx-team-01', host.startCommands(id))).toBe(true);
-    expect(isLeadSession('imgx-team-0', host.startCommands(id))).toBe(false);
+    expect(isLeadSession('imgx-team-01', host.startCommands(id) ?? [])).toBe(true);
+    expect(isLeadSession('imgx-team-0', host.startCommands(id) ?? [])).toBe(false);
     host.stop(id);
     for (const argv of [['sleep', '30'], ['sh', '-c', 'sleep 30 # team lead-session imgx-team-01']]) {
       host.start(id, sleeps(argv));
-      expect(isLeadSession('imgx-team-01', host.startCommands(id)), argv.join(' ')).toBe(false);
+      expect(isLeadSession('imgx-team-01', host.startCommands(id) ?? []), argv.join(' ')).toBe(false);
       host.stop(id);
     }
-    expect(host.startCommands(id)).toEqual([]);
+    // The session is gone now: the read fails, which is undefined (not an answer of no command).
+    expect(host.startCommands(id)).toBeUndefined();
   });
 });
 

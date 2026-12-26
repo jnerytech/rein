@@ -15,8 +15,8 @@ import { renderBoard } from '../templates.js';
 import type { HostProbe } from '../shared/host-probe.js';
 import { findTeam } from './definition.js';
 import type { SessionHost } from './host.js';
-import { isLeadThere, leadSessionId } from './lead-place.js';
-import { isMemberThere } from './member-session.js';
+import { isLeadSession, leadSessionId } from './lead-place.js';
+import { isMemberSession, readsAsOwn } from './member-session.js';
 import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
@@ -71,7 +71,9 @@ function probeOf(run: TeamRun, member: RunMember, ports: TeamPorts): HostProbe {
   try {
     const host = memberHost(member, ports);
     const found = host.probe(member.host.id);
-    if (found !== 'absent' && !isMemberThere(run.run, member.name, member.host.id, host)) {
+    // A session of the member's name whose command was read and is not the member's counts as none; a doubtful
+    // read keeps the probe's answer, so a team at work is never offered for deletion over a blip (readsAsOwn).
+    if (found !== 'absent' && !readsAsOwn(host, member.host.id, (commands) => isMemberSession(run.run, member.name, commands))) {
       ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(member.name, member.host.id)}`);
       return 'absent';
     }
@@ -95,9 +97,10 @@ function probeOnce(run: TeamRun, ports: TeamPorts): Probe {
 }
 
 const probeLead = (run: TeamRun, ports: TeamPorts): HostProbe => {
-  const found = ports.host.probe(leadSessionId(run.run));
-  // A session of the lead's name that is not the lead counts as none: it is not rein's to close.
-  return found !== 'absent' && !isLeadThere(run.run, ports.host) ? 'absent' : found;
+  const id = leadSessionId(run.run);
+  const found = ports.host.probe(id);
+  // As in probeOf: a look-alike that was read counts as none; a doubtful read keeps the lead's probe answer.
+  return found !== 'absent' && !readsAsOwn(ports.host, id, (commands) => isLeadSession(run.run, commands)) ? 'absent' : found;
 };
 
 /**

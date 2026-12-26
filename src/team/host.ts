@@ -85,8 +85,12 @@ export interface SessionHost {
   release?(id: string): void;
   /** The last lines on the session's screen, fit to print; none when it cannot be read. */
   lastLines?(id: string): string[];
-  /** What the panes of the session were started with, as the host writes it; none when there is no session. */
-  startCommands?(id: string): string[];
+  /**
+   * What the panes of the session were started with, as the host writes it: `[]` when the host answered but a pane
+   * has no command (a session opened with none, which is not rein's), and `undefined` when the read failed, so a
+   * caller can tell a nameless session from a doubtful read.
+   */
+  startCommands?(id: string): string[] | undefined;
   /** One line telling a person (or the lead) how to open it, e.g. `tmux attach -t rein-x`. */
   attachHint(id: string): string;
   /** The commands `start` runs, for --print-cmd. Must be exactly what start executes. */

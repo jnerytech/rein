@@ -154,6 +154,24 @@ describe('rein team refresh', () => {
     expect(fake.host.probe(id('developer-01'))).toBe('running');
   });
 
+  it('refuses to restart over a running session that only took the member\'s name, and leaves it', () => {
+    const { fake, id, refresh, started } = team();
+    fake.host.sessions.get(id('developer-01'))!.spec.argv = ['vim', 'notes.txt'];
+    expect(() => refresh(['developer-01'])).toThrow('is not its own');
+    expect(fake.host.sessions.has(id('developer-01'))).toBe(true);
+    expect(started()).toEqual([]);
+  });
+
+  it('refuses to restart over an exited session that only took the member\'s name, and leaves it', () => {
+    const { fake, session, id, refresh, started } = team();
+    fake.claude.live.delete(session('developer-01'));
+    fake.host.sessions.get(id('developer-01'))!.spec.argv = ['vim', 'notes.txt'];
+    fake.host.exit(id('developer-01'));
+    expect(() => refresh(['developer-01'])).toThrow('is not its own');
+    expect(fake.host.sessions.has(id('developer-01'))).toBe(true);
+    expect(started()).toEqual([]);
+  });
+
   it('leaves a member with no session for resume to start', () => {
     const { fake, session, id, refresh, started } = team();
     fake.host.stop(id('developer-01'));

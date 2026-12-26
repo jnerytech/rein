@@ -4,7 +4,8 @@
  */
 import type { HostProbe } from '../shared/host-probe.js';
 import { deriveMemberState } from '../shared/member-state.js';
-import { isLeadThere, leadSessionId } from './lead-place.js';
+import { isLeadSession, leadSessionId } from './lead-place.js';
+import { readsAsOwn } from './member-session.js';
 import { availableHost } from './member-row.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { activeMembers, type ReadRun, type RunMember, type TeamRun } from './registry.js';
@@ -42,7 +43,9 @@ export const shownState = (state: string): string => (state === 'shell' ? 'idle'
  * lead: anyone can make one (ADR 0027, section 5). `probed` is what the host said of that session, when the caller asked.
  */
 export function isLeadInTmux(run: TeamRun, ports: TeamPorts, probed?: HostProbe): boolean {
-  return (probed ?? ports.host.probe(leadSessionId(run.run))) === 'running' && isLeadThere(run.run, ports.host);
+  // A doubtful read (no command) counts as the lead, so a blip never makes a running lead look gone; only a command
+  // that was read and is not the lead's is a look-alike (readsAsOwn, as prune's probes).
+  return (probed ?? ports.host.probe(leadSessionId(run.run))) === 'running' && readsAsOwn(ports.host, leadSessionId(run.run), (commands) => isLeadSession(run.run, commands));
 }
 
 /**

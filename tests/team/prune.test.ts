@@ -15,6 +15,7 @@ import { renderBoard } from '../../src/templates.js';
 import { sh, write } from '../fakes/repo.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { fakeMemberArgv } from '../fakes/fake-host.js';
+import { leadSessionId } from '../../src/team/lead-place.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { claimNewRun } from '../fakes/claim-run.js';
@@ -295,6 +296,56 @@ describe('rein team prune', () => {
     await expect(prune({ runs: [], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports: machine() })).rejects.toThrow(
       /Name them: rein team prune <run>/,
     );
+  });
+});
+
+describe('rein team prune: a doubtful tmux read keeps the session running', () => {
+  // A read that gives no command (a tmux blip, not a look-alike) must not downgrade a live session to absent,
+  // or a team at work would be offered for deletion. Only a command that was read and is not ours counts as none.
+  it('a running member whose command cannot be read keeps its team running', () => {
+    const ports = machine();
+    ports.host.blindRead.add(ports.runs.read('imgx-live-01').members[0]!.host.id);
+    const entry = pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-live-01');
+    expect(entry!.state).toBe('running');
+  });
+
+  it('a running lead whose command cannot be read keeps its team running', () => {
+    const ports = machine();
+    ports.host.inThisPane = false;
+    const old = ports.runs.read('imgx-old-01');
+    const leadId = leadSessionId(old.run);
+    ports.host.start(leadId, { argv: ['/usr/bin/node', '/opt/rein/cli.js', 'team', 'lead-session', old.run], cwd: CWD, env: {} } as never);
+    ports.host.blindRead.add(leadId);
+    const entry = pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-old-01');
+    expect(entry!.state).toBe('running');
+  });
+
+  it('a running member whose command is read and is not ours counts as a look-alike, not running', () => {
+    const ports = machine();
+    const live = ports.runs.read('imgx-live-01');
+    ports.host.sessions.get(live.members[0]!.host.id)!.spec.argv = ['vim', 'notes.txt'];
+    const entry = pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-live-01');
+    expect(entry!.state).not.toBe('running');
+    expect(ports.warnings.some((w) => w.includes(live.members[0]!.name))).toBe(true);
+  });
+
+  // A session opened with no command (tmux new -s <name>, a plain shell) reads as [], not undefined: the most
+  // common look-alike, and it must not keep a team running - only a failed read (undefined) does.
+  it('a session with the member\'s name but no command (a plain shell) is a look-alike, not running', () => {
+    const ports = machine();
+    const live = ports.runs.read('imgx-live-01');
+    ports.host.sessions.get(live.members[0]!.host.id)!.spec.argv = [];
+    const entry = pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-live-01');
+    expect(entry!.state).not.toBe('running');
+  });
+
+  it('a session with the lead\'s name but no command (a plain shell) is a look-alike, not running', () => {
+    const ports = machine();
+    ports.host.inThisPane = false;
+    const old = ports.runs.read('imgx-old-01');
+    ports.host.start(leadSessionId(old.run), { argv: [], cwd: CWD, env: {} } as never);
+    const entry = pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-old-01');
+    expect(entry!.state).not.toBe('running');
   });
 });
 
