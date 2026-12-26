@@ -1050,3 +1050,8 @@ the one of 2026-12-11).
 - `npm test`, `npm run test:hub`, `npm run build` and `npm pack` generate the folder with `sync:hub`.
 - The test that failed on a stale copy gave way to a test of the sync script
   (`tests/shared-sync.test.ts`).
+
+## Note (2026-12-26)
+
+The exception of section 9.3 for teams with a version 5 record is over: rein reads as a team only the version it writes
+(ADR 0008). Such a run is listed and pruned, and its worktrees are left for the user to remove by hand.

@@ -2,7 +2,7 @@
 id: "0008"
 title: "Run record version 4, without reading older records"
 status: accepted
-implementation: not-started
+implementation: done
 date: 2026-12-11
 related: ["0001", "0002", "0004", "0005", "0007"]
 supersedes: []
@@ -149,3 +149,17 @@ more expensive once people have runs on disk.
 - Should `options.autocompact` also become required, resolved at the start, so a recruit does not
   depend on the environment of whoever runs `rein team add`? Proposed answer: no, not in this ADR. It
   changes behaviour, not just shape. Raise it on its own if it bites.
+
+## Note (2026-12-26)
+
+Built, with version **7** as the only one rein reads as a team: other decisions used 4, 5 and 6 first (ADR 0012, ADR 0018,
+ADR 0005 section 9.3), and 7 is the one of ADR 0021. Read "version 4" here as "the version rein writes" (`RUN_SCHEMA_VERSION`).
+What differs from the text above:
+
+- The stub also has an empty lead, an empty list of members and default options, so the types stay whole. None of it comes
+  from the file.
+- The hub does not skip an older run: it shows no rows and says why, with the sentence of the other commands.
+- The offer to move an old run's board and specs into `.rein/` on resume is gone too (`src/team/adopt-repo.ts`).
+- **Left:** the stop, and the question on `rein team resume`, for a record with no Claude Code folder or no proxies
+  (`src/team/account.ts`). ADR 0012 owns it and it guards the account. Every new record has both, so the question can go in a
+  later clean-up, reviewed by security; the stop stays.

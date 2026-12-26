@@ -91,3 +91,7 @@ without touching the domain code. Without tmux there are no teams at all.
   required.
 - The port in `src/team/host.ts` grew since this ADR: `check?`, `stopIfExited?` and `describeStop`,
   and `HostProbe` moved to `src/shared/host-probe.ts`. The decisions are unchanged.
+
+## Note (2026-12-26)
+
+The `tmux` mirror is gone, and `hostOf` with it: `host` is required, and readers use `member.host` (ADR 0008).
