@@ -1,6 +1,7 @@
 /** The project and the two teams the tests of the team's notes start from. */
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { forgetGitPlaces, keepGitPlaces } from '../../src/locations.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
@@ -25,8 +26,12 @@ export function world() {
   const fake: FakePorts = fakePorts(NOW, env);
   const { runs, sessions } = realPorts(env);
   const ports: TeamPorts = { ...fake, runs, sessions };
+  // As the command keeps them: nothing changes which repository a folder is in while the teams start, and it is most of
+  // what a test here costs. Dropped before the test's own steps, which may.
+  keepGitPlaces();
   startTeam({ ...teamFromPersonas(['devops', 'developer', 'reviewer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
   startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+  forgetGitPlaces();
   runs.update(RUN, (latest) => {
     latest.members[2]!.program = { name: 'opencode', session: 'ses_1' };
   });
