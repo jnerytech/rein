@@ -138,7 +138,7 @@ function pathFolders(inputs: ConfigInputs, roots: readonly string[]): { folders:
   const dropped: Dropped[] = [];
   const seen = new Set<string>();
   for (const entry of (inputs.env.PATH ?? '').split(':')) {
-    const folder = entry.replace(/(?<=.)\/+$/, '') || '.';
+    const folder = entry.replace(/(?<=^.|[^/])\/+$/, '') || '.';
     if (seen.has(folder)) continue;
     seen.add(folder);
     const problem = folderProblem(folder, inputs, roots);

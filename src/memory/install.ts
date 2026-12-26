@@ -230,7 +230,7 @@ function exclude(root: string, paths: readonly string[]): void {
   const end = lines.indexOf(EXCLUDE_END, begin + 1);
   // What someone else wrote between the marks stays.
   const rest = begin < 0 || end < 0 ? lines : [...lines.slice(0, begin), ...lines.slice(begin + 1, end).filter((line) => !own.has(line)), ...lines.slice(end + 1)];
-  const kept = rest.join('\n').replace(/\n*$/, '');
+  const kept = rest.join('\n').replace(/(?<!\n)\n*$/, '');
   const block = paths.length ? [EXCLUDE_BEGIN, ...paths.map((path) => `/${prefix}${path}`), EXCLUDE_END].join('\n') : '';
   const after = [kept, block].filter(Boolean).join('\n');
   const text = after ? `${after}\n` : '';

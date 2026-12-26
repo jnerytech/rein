@@ -269,8 +269,8 @@ function powershellArg(arg: string): string {
   if (/^-{0,2}[A-Za-z0-9][A-Za-z0-9_-]*$/.test(arg)) return arg;
   if (!needsOwnQuotes(arg)) return psString(arg);
   const inner = quoteSafeJson(arg)
-    .replaceAll(/(\\*)"/g, '$1$1""')
-    .replace(/\\+$/, '$&$&');
+    .replaceAll(/(?<!\\)(\\*)"/g, '$1$1""')
+    .replace(/(?<!\\)\\+$/, '$&$&');
   return psString(`"${inner}"`);
 }
 

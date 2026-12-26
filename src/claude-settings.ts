@@ -15,7 +15,7 @@ export const EDIT_TOOLS = ['Edit', 'Write', 'NotebookEdit'];
 
 /** `path` as a permission rule writes an absolute one: `//` first, no trailing slash; a Windows path as Claude Code matches it. */
 export function absoluteRulePath(path: string): string {
-  return `//${forwardSlashed(path).replace(/^\/+/, '').replace(/\/+$/, '')}`;
+  return `//${forwardSlashed(path).replace(/^\/+/, '').replace(/(?<!\/)\/+$/, '')}`;
 }
 
 /**

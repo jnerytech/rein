@@ -162,7 +162,7 @@ export function chain(command: string, input: string): Promise<string | undefine
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      done(text?.trim() ? text.replace(/\n+$/, '') : undefined);
+      done(text?.trim() ? text.replace(/(?<!\n)\n+$/, '') : undefined);
     };
     const timer = setTimeout(() => {
       try {

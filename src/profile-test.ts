@@ -62,7 +62,7 @@ function classify(answer: { status: number; text: string }): Outcome {
 /** The address of the messages endpoint under the profile's own address. */
 function endpoint(url: string): string {
   const base = new URL(url);
-  base.pathname = `${base.pathname.replace(/\/+$/, '')}/v1/messages`;
+  base.pathname = `${base.pathname.replace(/(?<!\/)\/+$/, '')}/v1/messages`;
   return base.toString();
 }
 

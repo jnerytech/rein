@@ -149,7 +149,7 @@ const TEAM_WORDS: Record<string, string> = {
 };
 
 function trimName(name: string): string {
-  return name.slice(0, 40).replace(/-+$/, '');
+  return name.slice(0, 40).replace(/(?<!-)-+$/, '');
 }
 
 /** Team name suggestions from the members' personas; the first one is the menu's default. */

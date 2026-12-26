@@ -41,7 +41,7 @@ function hasHaiku(profile: ProfileSession): boolean {
 export function parseNames(output: string, max = 4): string[] {
   const names = output
     .split('\n')
-    .map((line) => line.trim().replace(/^[-*\d.)\s`"']+/, '').replace(/[`"'.,]+$/, '').toLowerCase())
+    .map((line) => line.trim().replace(/^[-*\d.)\s`"']+/, '').replace(/(?<![`"'.,])[`"'.,]+$/, '').toLowerCase())
     .filter((n) => n.length <= 20 && isValidName(n) && !RESERVED_TEAM_NAMES.has(n));
   return [...new Set(names)].slice(0, max);
 }
