@@ -272,6 +272,10 @@ describe('keyLine', () => {
     ['an AWS key id', `AKIA${'F'.repeat(16)}`],
     ['a Google key', `AIza${fill(35)}`],
     ['a Slack token', `xoxb-${fill(20)}`],
+    ['an NVIDIA key', `nvapi-${fill(64)}`],
+    ['a Groq key', `gsk_${fill(52)}`],
+    ['a Hugging Face token', `hf_${fill(34)}`],
+    ['an xAI key', `xai-${fill(80)}`],
     ['a JSON web token', `eyJ${fill(12)}.eyJ${fill(12)}.${fill(12)}`],
     ['a private key', `-----BEGIN RSA ${'PRIVATE'} KEY-----`],
   ])('finds %s, and says its line', (_what, key) => {
@@ -279,7 +283,7 @@ describe('keyLine', () => {
   });
 
   it('takes text that only names keys', () => {
-    expect(keyLine('Keys start with sk- or ghp_.\nSet npm_config_cache; the variable is REIN_GATEWAY_KEY.\ntask-runner-with-a-very-long-name-of-many-words')).toBeUndefined();
+    expect(keyLine('Keys start with sk- or ghp_.\nSet npm_config_cache; the variable is REIN_GATEWAY_KEY.\ntask-runner-with-a-very-long-name-of-many-words\nhf_hub_download, nvapi-key and xai-sdk are names.')).toBeUndefined();
   });
 });
 
