@@ -160,6 +160,5 @@ What differs from the text above:
   from the file.
 - The hub does not skip an older run: it shows no rows and says why, with the sentence of the other commands.
 - The offer to move an old run's board and specs into `.rein/` on resume is gone too (`src/team/adopt-repo.ts`).
-- **Left:** the stop, and the question on `rein team resume`, for a record with no Claude Code folder or no proxies
-  (`src/team/account.ts`). ADR 0012 owns it and it guards the account. Every new record has both, so the question can go in a
-  later clean-up, reviewed by security; the stop stays.
+- A record of version 7 with no Claude Code folder or no proxies stops the command (ADR 0012, note of 2026-12-26). `resume` no
+  longer asks about it.

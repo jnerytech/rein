@@ -1286,3 +1286,10 @@ At the end the user registers the real gateway once and confirms a session in ea
   they want; the docs list the files.
 - Should this wait for ADR 0008? Proposed answer: no. Build either one first; each release that changes
   the record takes its own version number (section 3).
+
+## Note (2026-12-26)
+
+The question for a run with no recorded folder is gone (sections 3 and 10, and its cases in the plan). A record from before
+the folder is older than the version rein reads (ADR 0008), and every record rein writes has the folder and the proxies and
+certificates. One without them stops every command that starts a session, `resume` included, and nothing is guessed
+(`recordedFolder`, `src/team/account.ts`). `stop` still works. The question about an account the terminal exports stands.
