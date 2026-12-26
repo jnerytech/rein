@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, constants, fstatSync, mkdirSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { accessSync, constants, existsSync, fstatSync, mkdirSync, statSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
 import { isatty } from 'node:tty';
 import { FolderError, UsageError } from '../errors.js';
 import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
 import { plain } from '../fs-util.js';
-import { reinStateDir } from '../locations.js';
+import { home, reinStateDir } from '../locations.js';
 import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
 import type { SessionView } from './host.js';
@@ -107,31 +107,42 @@ export function newSessionArgs(name: string, command: string[], env: Record<stri
   const session = ['new-session', '-d', '-s', name, '-x', '200', '-y', '50', ...envArgs, '--'];
   if (!view) return [...session, ...command.map(literalArg)];
   const target = paneTarget(name);
+  // A user who has a tmux configuration keeps their own settings.
+  const own = hasOwnTmuxConfig();
   // `-q`: an option this tmux does not have is left out, not an error.
-  const option = (scope: string, key: string, value: string): string[] => ['set-option', scope, ...(scope === '-qs' ? [] : ['-t', target]), key, value];
+  const option = (scope: string, key: string, value: string): string[] =>
+    own ? [] : [';', 'set-option', scope, ...(scope === '-qs' ? [] : ['-t', target]), key, literalArg(value)];
   return [
     ...session, ...keeperCommand().map(literalArg),
-    ';', ...ifUnconfigured([option('-q', 'history-limit', String(view.history))]),
+    ...option('-q', 'history-limit', String(view.history)),
     // `^` is the first window, whatever number the server gives it.
     ';', 'new-window', '-k', '-t', `${target}^`, '--', ...command.map(literalArg),
     ';', ...remainOnExitArgs(name),
-    ';', ...ifUnconfigured([
-      option('-q', 'mouse', view.mouse ? 'on' : 'off'),
-      option('-q', 'status', 'on'),
-      option('-q', 'status-left-length', '120'),
-      option('-q', 'status-left', view.status),
-      option('-qw', 'allow-passthrough', 'on'),
-      // On the server, the one setting other sessions see: Shift+Enter then makes a new line.
-      option('-qs', 'extended-keys', 'on'),
-    ]),
+    ...option('-q', 'mouse', view.mouse ? 'on' : 'off'),
+    ...option('-q', 'status', 'on'),
+    ...option('-q', 'status-left-length', '120'),
+    ...option('-q', 'status-left', view.status),
+    ...option('-qw', 'allow-passthrough', 'on'),
+    // On the server, the one setting other sessions see: Shift+Enter then makes a new line.
+    ...option('-qs', 'extended-keys', 'on'),
   ];
 }
 
-/** One tmux command that runs `commands` only where the server loaded no configuration file: a user who has one keeps their own. */
-function ifUnconfigured(commands: string[][]): string[] {
-  const script = commands.map((command) => command.map(tmuxCommandArg).join(' ')).join(' ; ');
-  return ['if-shell', '-F', '#{config_files}', '', script];
+/**
+ * The configuration files the tmux server names. In tmux 3.4 `#{config_files}` holds those it loaded; in 3.6, every
+ * file it looks for, there or not. With no server up, as for `--print-cmd`, the ones a new server looks for.
+ */
+function tmuxConfigFiles(): string[] {
+  try {
+    return execTmux(['display-message', '-p', '#{config_files}']).trim().split(',').filter(Boolean);
+  } catch {
+    const config = join(home(), '.config');
+    return ['/etc/tmux.conf', join(home(), '.tmux.conf'), ...[process.env.XDG_CONFIG_HOME, config].flatMap((dir) => (dir ? [join(dir, 'tmux', 'tmux.conf')] : []))];
+  }
 }
+
+/** A relative name is a file given with `-f`, or a piece of a path with a comma: both count as the user's own. */
+const hasOwnTmuxConfig = (): boolean => tmuxConfigFiles().some((file) => !isAbsolute(file) || existsSync(file));
 
 /** The `tmux` arguments that keep a session's pane open after its command exits. */
 export function remainOnExitArgs(name: string): string[] {
@@ -233,9 +244,9 @@ export function newDetachedSession(name: string, cwd: string, command: string[],
   // What this call writes in the session it makes, with the command that makes it.
   const mark = view === undefined ? undefined : randomUUID();
   try {
-    const args = newSessionArgs(name, command, env, view, mark);
     if (from !== cwd) mkdirSync(from, { recursive: true });
-    withServer(() => createSession(args, from));
+    // Composed once a server is up: with a view it asks the server for its configuration.
+    withServer(() => createSession(newSessionArgs(name, command, env, view, mark), from));
   } catch (err) {
     if (/duplicate session/.test(stderrOf(err))) return false;
     // A folder that cannot be entered fails as a missing program does.

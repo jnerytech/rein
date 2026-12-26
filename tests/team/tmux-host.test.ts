@@ -134,6 +134,35 @@ describe('TmuxHost', () => {
       'A tmux session named rein-x already exists, so team x was not started. Close it (tmux kill-session -t =rein-x) and run the command again.',
     );
   });
+
+  /** Whether a lead's start sets rein's options, with a server that answers `#{config_files}` with `listed`. */
+  const setsOptions = (listed: string): boolean => {
+    exec.mockImplementation((_, args) => ((args as string[])[0] === 'display-message' ? `${listed}\n` : ''));
+    const view = leadView(MENU_TEXTS.en);
+    new TmuxHost().start('rein-x-lead-01', { ...spec, cwd: tmpDir('rein-conf-'), view });
+    const started = exec.mock.calls.map(([, args]) => args as string[]).find((args) => args[0] === 'new-session')!;
+    exec.mockClear();
+    return started.includes('history-limit');
+  };
+
+  // In tmux 3.4 `#{config_files}` names what was loaded; in 3.6 (Ubuntu 26.04), every file it looks for.
+  it('sets its options where no file the server names is there', () => {
+    const folder = tmpDir('rein-conf-');
+    expect(setsOptions('')).toBe(true);
+    expect(setsOptions(`${join(folder, 'tmux.conf')},${join(folder, '.tmux.conf')}`)).toBe(true);
+  });
+
+  it('sets none where one of them is there', () => {
+    const folder = tmpDir('rein-conf-');
+    const file = join(folder, 'mine, too', '.tmux.conf');
+    mkdirSync(join(folder, 'mine, too'));
+    writeFileSync(file, '');
+    writeFileSync(join(folder, '.tmux.conf'), '');
+    expect(setsOptions(`${join(folder, 'tmux.conf')},${join(folder, '.tmux.conf')}`)).toBe(false);
+    expect(setsOptions('/dev/null')).toBe(false);
+    // A comma in a path cannot be told from the one between two: rein then leaves the settings alone.
+    expect(setsOptions(file)).toBe(false);
+  });
 });
 
 /**
