@@ -35,7 +35,8 @@ import {
   writeIndex,
   type Note,
 } from '../notes.js';
-import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../project.js';
+import { ignoreReinDir, lookupProject, notesFolder } from '../project.js';
+import { withProjectLock } from '../project-storage.js';
 import { clean } from '../shared/clean-text.js';
 import { maySoloNoteBe, SOLO_FOLDER_ENV, SOLO_PERSONA_ENV, soloNoteName } from '../solo-notes.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';

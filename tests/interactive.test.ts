@@ -722,7 +722,7 @@ describe('Project settings (ADR 0007, step 3)', () => {
     writeFileSync(mine, 'Mine.\n');
     writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
     // This machine chose to have git track .rein/: rein writes no .gitignore there by itself.
-    const { setGitignore } = await import('../src/project.js');
+    const { setGitignore } = await import('../src/project-storage.js');
     setGitignore(cwd, false);
     const second = 'git sees .rein/: move the private files named above too? A commit would publish them.';
 

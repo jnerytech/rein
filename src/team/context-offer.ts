@@ -10,7 +10,7 @@ import type { ContextSessionResult } from '../context-session.js';
 import type { SessionEnd } from '../launch.js';
 import { textsFor } from '../menu-texts.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
-import { setGitignore } from '../project.js';
+import { setGitignore } from '../project-storage.js';
 import { contextInUse, declineSetup, gitQuestionRoot, pendingSetup } from '../context-command.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { restartMembers } from './refresh.js';

@@ -48,6 +48,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
   project: [
     'ask-sync', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
     'gateway-call', 'launch', 'notes', 'personas', 'profile-import', 'profile-session', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
+    'project-storage',
     'project-worktrees', 'prompt-copy', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
   base: ['args', 'by-code', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-status', 'lang', 'locations', 'menu-language', 'menu-texts', 'options', 'program-lookup', 'program-path', 'prompts', 'terminal'],
@@ -84,7 +85,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'project-worktrees.ts -> team/place-rules.ts',
   'project-worktrees.ts -> team/registry.ts',
   'project-worktrees.ts -> team/worktree.ts',
-  'project.ts -> team/registry.ts',
   'solo-hub.ts -> team/hub.ts',
   'team/context-offer.ts -> context-session.ts',
   'team/index.ts -> context-session.ts',

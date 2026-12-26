@@ -13,7 +13,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { claudeConfigDir } from '../claude-store.js';
 import { removeFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { checkoutRoot, git, type GitResult, home, realRoot, reinConfigDir, runGit, sameFolder } from '../locations.js';
-import { lookupProject, projectKeyDir, projectStorage, withProjectLock } from '../project.js';
+import { lookupProject, projectKeyDir, projectStorage } from '../project.js';
+import { withProjectLock } from '../project-storage.js';
 import { ignoreFileOf, ignoreState, inWorkTree, REIN_DIR, writeNew } from '../storage.js';
 
 export const SCRIPT_PATH = '.claude/hooks/rein-memory.mjs';

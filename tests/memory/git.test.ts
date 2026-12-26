@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { notesProblem } from '../../src/notes.js';
-import { setGitignore } from '../../src/project.js';
+import { setGitignore } from '../../src/project-storage.js';
 import { keepsOut, prepareSelfIgnored, writeReinIgnore } from '../../src/storage.js';
 import { memoryProject } from '../fakes/memory.js';
 import { sh, write } from '../fakes/repo.js';

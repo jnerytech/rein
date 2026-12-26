@@ -11,7 +11,8 @@ import { diskOf, isWindowsDrive, judgePlace, machineOf, repoPlace, repoPlaceRefu
 import { runFolderName } from './team/registry.js';
 import { realGit, type Git } from './team/worktree.js';
 import { allProjectsChoice, chosenRunFolder, isChosenFolder, saveAllProjectsChoice, type ChoiceSource, type WorktreesChoice } from './worktrees-choice.js';
-import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN_STORAGE_TEXTS, isProject, withProjectLock, projectStorage } from './project.js';
+import { originRemote, recordFile, readRecord, writeRecord, lookupProject, type StorageTexts, EN_STORAGE_TEXTS, isProject, projectStorage } from './project.js';
+import { withProjectLock } from './project-storage.js';
 
 /**
  * The user's choice of where the worktrees of the project of `cwd` go, and whose it is (ADR 0005, section 9.1):

@@ -32,16 +32,13 @@ import {
   linkProject,
   lookupProject,
   normalizeRemote,
-  planStorage,
   projectKeyDir,
   projectPaths,
   projectStorage,
-  setGitignore,
-  setStorage,
   storageState,
-  type StorageOptions,
   ignoreReinDir,
 } from '../src/project.js';
+import { planStorage, setGitignore, setStorage, type StorageOptions } from '../src/project-storage.js';
 import { openProject, runContext } from '../src/context-command.js';
 import { runProject, storageStatus } from '../src/project-command.js';
 import { installMemory } from '../src/memory/install.js';

@@ -23,6 +23,8 @@ import {
   storageDirs,
   storedFiles,
   filesBelow,
+} from './project.js';
+import {
   type StorageOptions,
   setStorage,
   planStorage,
@@ -30,7 +32,7 @@ import {
   setBoardMode,
   setSpecsMode,
   setGitignore,
-} from './project.js';
+} from './project-storage.js';
 
 /** The names of the teams saved in `dir`, sorted; none when the folder is not there. */
 function savedTeamNames(dir: string): string[] {

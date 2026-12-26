@@ -6,7 +6,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, s
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installMemory, memorySource, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
-import { lookupProject, projectKeyDir, withProjectLock } from '../../src/project.js';
+import { lookupProject, projectKeyDir } from '../../src/project.js';
+import { withProjectLock } from '../../src/project-storage.js';
 import { writeStorage } from '../../src/storage.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';

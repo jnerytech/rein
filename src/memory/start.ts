@@ -10,7 +10,8 @@ import { dropTypedInput, terminalReviewIo, type ReviewIo } from '../context-revi
 import { plain } from '../fs-util.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
-import { ignoreReinDir, lookupProject, notesFolder, withProjectLock } from '../project.js';
+import { ignoreReinDir, lookupProject, notesFolder } from '../project.js';
+import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
 import { takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';

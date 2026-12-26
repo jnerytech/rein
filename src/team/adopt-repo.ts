@@ -8,7 +8,8 @@
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { textsFor } from '../menu-texts.js';
-import { copyMoves, filesBelow, projectPaths, projectStorage, shown, specsTracked, type StorageMove } from '../project.js';
+import { filesBelow, projectPaths, projectStorage, shown, specsTracked } from '../project.js';
+import { copyMoves, type StorageMove } from '../project-storage.js';
 import { assertReinPath, keepsOut, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { contextRoot } from '../locations.js';
 import type { TeamPorts } from './ports.js';
