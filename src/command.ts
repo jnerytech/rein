@@ -295,7 +295,7 @@ export function formatCommand(bin: string, args: string[], promptLabel?: string,
     if (flag !== '--settings') return literal(arg);
     return settingsLabel ? placeholder(settingsLabel) : literal(shownSettings(arg));
   };
-  const shown = args.map(shownArg);
+  const shown = args.map((arg, i) => shownArg(arg, i));
   const line = [quote(bin), ...shown].join(' ');
   if (shell === 'posix') return line;
   // A quoted name is only a string unless `&` calls it.
