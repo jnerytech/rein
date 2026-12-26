@@ -9,6 +9,7 @@ import { commandErrorsEn, commandErrorsPt } from './texts/command-errors.js';
 import { commonEn, commonPt } from './texts/common.js';
 import { contextErrorsEn, contextErrorsPt } from './texts/context-errors.js';
 import { contextEn, contextPt } from './texts/context.js';
+import { helpEn, helpPt } from './texts/help.js';
 import { launchEn, launchPt } from './texts/launch.js';
 import { memoryEn, memoryPt } from './texts/memory.js';
 import { menuEn, menuPt } from './texts/menu.js';
@@ -31,6 +32,7 @@ const en = {
   ...profilesEn,
   ...commandErrorsEn,
   ...teamErrorsEn,
+  ...helpEn,
   ...contextErrorsEn,
 };
 
@@ -57,6 +59,7 @@ const ptBR: MenuTexts = {
   ...profilesPt,
   ...commandErrorsPt,
   ...teamErrorsPt,
+  ...helpPt,
   ...contextErrorsPt,
 };
 

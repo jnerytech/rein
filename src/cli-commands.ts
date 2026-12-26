@@ -286,7 +286,7 @@ async function openChosen(result: InteractiveResult, parsed: ActionOf<'interacti
 
 async function interactiveCommand(parsed: ActionOf<'interactive'>, catalog: PersonaCatalog, bin: string): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    printOut(helpText());
+    printOut(helpText(menuLanguage(parsed.lang).texts));
     return;
   }
   const language = menuLanguage(parsed.lang);
@@ -341,7 +341,7 @@ export async function runCommand(entry: string): Promise<void> {
 
   switch (parsed.action) {
     case 'help':
-      printOut(helpText());
+      printOut(helpText(menuLanguage(languageFlag(process.argv.slice(2))).texts));
       return;
     case 'version':
       console.log(version());

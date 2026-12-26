@@ -1,0 +1,247 @@
+/** The text of `rein --help`, which the lead's manual shares in part (ADR 0009). Commands, flags and values keep their names in every language. */
+export const helpEn = {
+  help: {
+    /** The `rein context` and `rein project` lines. */
+    context: `  rein context [status [<persona>]]
+                              Show this project's context files and their size
+  rein context new [<all|persona>...] [--repo|--project|--global] [--mode <mode>|--safe]
+                              Have Claude write this project's instructions for a persona: it reads
+                              the project and asks. Saved in .rein/personas/en (git ignores it), or in
+                              your private folder for this project when rein keeps the files outside
+                              the repository; --project and --global choose a private layer. It starts in
+                              the default mode (every write asks), and when it ends rein shows
+                              what changed and asks whether to keep it
+  rein context review         Finish the review a closed terminal left
+  rein context edit <all|persona> [--repo|--project|--global]
+                              Edit a context file by hand, in the same place (--global: yours for
+                              every project)
+  rein context promote <all|persona> [--replace]
+                              Move your file for this project into the repository
+                              (--replace: take the place of the one there, as the user approved it)
+  rein context link <key>     Use that project's private context in this one, e.g. after it moved
+  rein context decline [--undo]
+                              Do not have a team's lead set this project up (--undo: offer it again)
+  rein project store [repo|external] [--gitignore|--no-gitignore]
+                     [--specs ignored|tracked] [--board run|project]
+                              Show where this project's rein files are kept, or move them: outside
+                              the repository, or in its .rein/ (--gitignore: git ignores .rein/;
+                              --specs tracked: git tracks the specs; --board project: the
+                              project's teams share one task board)
+  rein project store --worktrees <folder>|repo|default [--all-projects] [--copy-ignored]
+                              Choose where the worktrees of new teams go, for this project or all
+                              (default: remove the choice, back to the project's .rein/worktrees, or
+                              ~/rein/<project>/worktrees when that cannot be used;
+                              --copy-ignored: ignored files such as .env go there too, also when
+                              the folder cannot protect them)`,
+    /** `userDir`: where the user's own personas are; `context`: the lines above. */
+    main: (userDir: string, context: string): string => `rein - launch Claude Code with a persona
+
+Usage:
+  rein                        Interactive menu: one persona session, project instructions, a new persona or a team
+  rein --<persona> [args...]  Start claude with that persona (yolo by default)
+  rein --plain [args...]      Start claude with rein's defaults, no persona
+  rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]
+                              Have Claude write a new persona: it reads the project and asks. It goes
+                              where this project keeps its files (.rein/personas, or your private folder for it),
+                              else in your own personas; --global, --project and --repo choose. It starts in
+                              the default mode (every write asks)
+  rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]
+                              Have Claude write a copy of built-in personas in your language to read. rein
+                              never sends it to a model; it is a translation and may differ from the English
+  rein team [...]             Start or manage a team of personas (rein team --help)
+  rein note [<subject>]       Inside a session of a team, or one started with a persona: write a note of the project
+                              from standard input (first line: its description). Without <subject>, the session's
+                              own; an empty input deletes. For a session without the write_note tool. With a
+                              <subject>, lines right after the description say where it comes from and how to
+                              check it: source: (needed), type:, paths:, check_file:, check_text:
+  rein memory                 Say yes or no to the preferences and facts that wait, in a terminal
+  rein memory status          The notes with a subject that are to check, and why
+  rein memory review          Review the candidates now; --off and --on the review that runs by itself
+  rein memory undo [<review>] Take back a review, the last one when none is named
+  rein memory install         Write rein's memory files in this repository, as its first start does;
+                              --all-projects: let rein do that by itself again
+  rein memory uninstall       Take them out and keep them out; --all-projects: install by itself nowhere
+${context}
+
+Options:
+  --persona <name>   Same as --<name>
+  --lang <tag>       Persona language (default: en, or $REIN_LANG); e.g. pt-BR
+  --pt               Shortcut for --lang pt-BR
+                     With no persona and no other argument, either one opens the menu in
+                     that language (the menu speaks en and pt-BR)
+  --safe             Keep Claude's normal permission prompts (same as --mode default)
+  --mode <mode>      yolo | default | acceptEdits | auto | plan
+  -i, --interactive  Open the menu even with other arguments
+  --list             List available personas, with their model and effort in each team cost tier
+                     and where a team member with it works
+  --last             With a persona: resume this folder's latest saved session of it
+                     (starts a new one if there is none)
+  --print-cmd        Print the claude command instead of running it
+  -h, --help         Show this help; so do rein help and rein help <command>
+  --version          Show rein's version; so does rein version
+
+Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
+A persona can set a default --model and --effort (see --list); passing either replaces it.
+New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
+A session only keeps its number once you send it a message; empty ones are not saved.
+Every session compacts at 400K tokens (--autocompact 400000); pass --autocompact to change it.
+Interactive sessions start with Remote Control on (--remote-control), so claude.ai and the app can drive them;
+in a team, only the lead does.
+
+Personas: built-in, then <lang>/<name>.md files in ${userDir} (yours),
+then in .rein/personas of the current project (shared through its repository); later ones win.
+A persona file declares its file name as "name:" in its frontmatter; without it, rein does not load it.
+Environment: REIN_LANG (default persona and menu language), REIN_CLAUDE_BIN (claude binary),
+             REIN_AUTOCOMPACT (auto-compact window, default 400000; off = leave it to claude),
+             REIN_REMOTE_CONTROL (off = no Remote Control),
+             REIN_HUB (off = no rein hub above the prompt of a team lead or a single session),
+             REIN_UPDATE_NOTICE (off = never ask npm for a newer rein, nor say there is one)
+
+Advanced:
+  rein mcp [--only <folder>]...
+                              Serve your teams and personas to another AI program (MCP, over standard
+                              input and output): the teams, their status and boards, and the text of a
+                              persona. Without --only, the program sees every team
+  rein mcp config [--client claude-desktop|claude-code] [--only <folder>]...
+                              Print the configuration that has Claude Desktop or Claude Code start it
+  rein profile <list|add|edit|key|remove|use|import|test>
+                              Keep the gateway profiles of the REIN_* files; the key is asked in a hidden
+                              field in a terminal (rein profile --help)
+  rein opencode login <provider>
+                              Log in to a model provider for the opencode members of this project's
+                              teams; run it in the project, in a terminal of your own
+  rein opencode logout <provider> [--yes]
+                              Delete the key saved for a provider and the members' conversations on it, in this
+                              project; --yes where there is no terminal to ask in
+  rein opencode allow [<host:port> | --remove <host:port>]
+                              Let the opencode members of this project reach an address of this machine or
+                              of your network, or list and close them; in a terminal of your own
+
+  --profile <name>   Use a gateway profile from the REIN_* files (.env, .env.local, user profiles.env).
+                     rein team takes it too (rein team --help)
+  --no-env           Ignore those files in this session`,
+  },
+};
+
+export const helpPt: typeof helpEn = {
+  help: {
+    context: `  rein context [status [<persona>]]
+                              Mostra os arquivos de contexto do projeto e o tamanho
+  rein context new [<all|persona>...] [--repo|--project|--global] [--mode <mode>|--safe]
+                              O Claude escreve as instruções do projeto para uma persona: lê
+                              o projeto e pergunta. Ficam em .rein/personas/en (o git ignora), ou na
+                              sua pasta privada deste projeto quando o rein guarda os arquivos fora
+                              do repositório; --project e --global escolhem uma camada privada.
+                              Começa no modo default (toda escrita pergunta) e, no fim, o rein
+                              mostra o que mudou e pergunta se é para manter
+  rein context review         Termina a revisão que um terminal fechado deixou
+  rein context edit <all|persona> [--repo|--project|--global]
+                              Edita à mão um arquivo de contexto, no mesmo lugar (--global: o seu,
+                              para todo projeto)
+  rein context promote <all|persona> [--replace]
+                              Leva o seu arquivo deste projeto para o repositório
+                              (--replace: no lugar do que está lá, como o usuário aprovou)
+  rein context link <key>     Usa neste projeto o contexto privado daquele, p. ex. depois de movê-lo
+  rein context decline [--undo]
+                              A liderança de uma equipe não prepara este projeto (--undo: oferecer
+                              de novo)
+  rein project store [repo|external] [--gitignore|--no-gitignore]
+                     [--specs ignored|tracked] [--board run|project]
+                              Mostra onde ficam os arquivos do rein deste projeto, ou os move: fora
+                              do repositório, ou no .rein/ dele (--gitignore: o git ignora .rein/;
+                              --specs tracked: o git rastreia as specs; --board project: as equipes
+                              do projeto usam o mesmo quadro de tarefas)
+  rein project store --worktrees <folder>|repo|default [--all-projects] [--copy-ignored]
+                              Escolhe onde ficam as worktrees das equipes novas, deste projeto ou
+                              de todos (default: desfaz a escolha e volta para .rein/worktrees do
+                              projeto, ou ~/rein/<projeto>/worktrees quando essa não serve;
+                              --copy-ignored: arquivos ignorados como .env vão junto, mesmo quando
+                              a pasta não os protege)`,
+    main: (userDir, context) => `rein - abre o Claude Code com uma persona
+
+Uso:
+  rein                        Menu interativo: sessão de uma persona, instruções do projeto, persona nova ou equipe
+  rein --<persona> [args...]  Abre o claude com essa persona (yolo por padrão)
+  rein --plain [args...]      Abre o claude com os padrões do rein, sem persona
+  rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]
+                              O Claude escreve uma persona nova: lê o projeto e pergunta. Ela vai
+                              para onde o projeto guarda os arquivos (.rein/personas, ou a sua pasta privada dele),
+                              senão para as suas personas; --global, --project e --repo escolhem. Começa no
+                              modo default (toda escrita pergunta)
+  rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]
+                              O Claude escreve, para você ler, uma cópia de personas embutidas no seu idioma. O rein
+                              nunca a envia a um modelo; é uma tradução e pode diferir do inglês
+  rein team [...]             Abre ou gerencia uma equipe de personas (rein team --help)
+  rein note [<subject>]       Numa sessão de uma equipe, ou aberta com uma persona: grava uma nota do projeto
+                              a partir da entrada padrão (primeira linha: a descrição). Sem <subject>, a nota
+                              da própria sessão; entrada vazia apaga. Para quem não tem a ferramenta write_note. Com
+                              um <subject>, as linhas logo depois da descrição dizem de onde vem e como
+                              conferir: source: (obrigatória), type:, paths:, check_file:, check_text:
+  rein memory                 Num terminal, diga sim ou não às preferências e fatos que esperam
+  rein memory status          As notas com assunto que estão por conferir, e por quê
+  rein memory review          Revisa agora as candidatas; --off e --on: a revisão que roda sozinha
+  rein memory undo [<review>] Desfaz uma revisão, a última quando nenhuma é indicada
+  rein memory install         Grava os arquivos de memória do rein neste repositório, como no primeiro uso;
+                              --all-projects: o rein volta a fazer isso sozinho
+  rein memory uninstall       Tira os arquivos e não os regrava; --all-projects: não instala sozinho em lugar nenhum
+${context}
+
+Opções:
+  --persona <name>   O mesmo que --<name>
+  --lang <tag>       Idioma da persona (padrão: en, ou $REIN_LANG); p. ex. pt-BR
+  --pt               Atalho para --lang pt-BR
+                     Sem persona e sem outro argumento, qualquer um dos dois abre o menu
+                     nesse idioma (o menu fala en e pt-BR)
+  --safe             Mantém os pedidos de permissão normais do Claude (o mesmo que --mode default)
+  --mode <mode>      yolo | default | acceptEdits | auto | plan
+  -i, --interactive  Abre o menu, mesmo com outros argumentos
+  --list             Lista as personas, com o modelo e o effort de cada uma em cada tier de custo
+                     de equipe e onde trabalha um membro com ela
+  --last             Com uma persona: retoma a última sessão salva dela nesta pasta
+                     (abre uma nova se não houver)
+  --print-cmd        Mostra o comando claude em vez de rodá-lo
+  -h, --help         Mostra esta ajuda; rein help e rein help <command> também
+  --version          Mostra a versão do rein; rein version também
+
+Qualquer outro argumento vai para o claude sem mudança (p. ex. -c, --model opus, "um pedido").
+Uma persona pode definir um --model e um --effort padrão (veja --list); passar um deles o substitui.
+Sessões novas de persona se chamam <pasta>-<persona>-<NN>, a menos que você passe --name, -c ou --resume.
+Uma sessão só guarda o número depois que você manda uma mensagem; as vazias não são salvas.
+Toda sessão compacta em 400 mil tokens (--autocompact 400000); passe --autocompact para mudar.
+Sessões interativas começam com o Remote Control ligado (--remote-control), para o claude.ai e o app
+as conduzirem; numa equipe, só a liderança.
+
+Personas: embutidas, depois <lang>/<name>.md em ${userDir} (suas),
+depois em .rein/personas do projeto atual (compartilhadas pelo repositório); a de depois vence.
+O arquivo de uma persona declara o nome dele em "name:" no cabeçalho; sem isso, o rein não o carrega.
+Ambiente: REIN_LANG (idioma padrão da persona e do menu), REIN_CLAUDE_BIN (binário do claude),
+          REIN_AUTOCOMPACT (janela de compactação, padrão 400000; off = fica por conta do claude),
+          REIN_REMOTE_CONTROL (off = sem Remote Control),
+          REIN_HUB (off = sem o rein hub acima do prompt da liderança ou de uma sessão avulsa),
+          REIN_UPDATE_NOTICE (off = não perguntar ao npm por um rein mais novo, nem avisar)
+
+Avançado:
+  rein mcp [--only <folder>]...
+                              Serve as suas equipes e personas a outro programa de IA (MCP, pela entrada e
+                              saída padrão): as equipes, o estado e os quadros delas, e o texto de uma
+                              persona. Sem --only, o programa vê todas as equipes
+  rein mcp config [--client claude-desktop|claude-code] [--only <folder>]...
+                              Mostra a configuração para o Claude Desktop ou o Claude Code abrirem isso
+  rein profile <list|add|edit|key|remove|use|import|test>
+                              Cuida dos perfis de gateway dos arquivos REIN_*; a chave é pedida num campo
+                              oculto, num terminal (rein profile --help)
+  rein opencode login <provider>
+                              Faz login num provedor de modelos para os membros em opencode das equipes
+                              deste projeto; rode no projeto, num terminal seu
+  rein opencode logout <provider> [--yes]
+                              Apaga a chave salva de um provedor e as conversas dos membros nele, neste
+                              projeto; --yes onde não há terminal para perguntar
+  rein opencode allow [<host:port> | --remove <host:port>]
+                              Deixa os membros em opencode deste projeto alcançarem um endereço desta máquina
+                              ou da sua rede, ou lista e fecha; num terminal seu
+
+  --profile <name>   Usa um perfil de gateway dos arquivos REIN_* (.env, .env.local, profiles.env do usuário).
+                     rein team também aceita (rein team --help)
+  --no-env           Ignora esses arquivos nesta sessão`,
+  },
+};
