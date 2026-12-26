@@ -1,12 +1,14 @@
 /**
  * A yes or no question in this terminal, answered before a session starts (ADR 0012, section 6). It is
- * synchronous because a team's start is: it waits for a line on the terminal. The default is no.
+ * synchronous because a team's start is: it waits for a line on the terminal. The default is no, and the end of the
+ * input (Ctrl+D) is a cancel, not a no.
  */
 import { readSync } from 'node:fs';
 import type { Ask } from './project-connection.js';
+import { InputClosed } from './prompts.js';
 
-/** One line from the terminal, without its line break; empty at the end of input. */
-function readLine(fd: number): string {
+/** One line from the terminal, without its line break; undefined when the input ends with nothing typed. */
+function readLine(fd: number): string | undefined {
   const byte = Buffer.alloc(1);
   let line = '';
   for (;;) {
@@ -19,10 +21,11 @@ function readLine(fd: number): string {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
         continue;
       }
-      if ((err as NodeJS.ErrnoException).code === 'EOF') break;
+      if ((err as NodeJS.ErrnoException).code === 'EOF') return line.trim() || undefined;
       throw err;
     }
-    if (n === 0 || byte[0] === 0x0a) break;
+    if (n === 0) return line.trim() || undefined;
+    if (byte[0] === 0x0a) break;
     line += String.fromCodePoint(byte[0]!);
   }
   return line.trim();
@@ -33,6 +36,9 @@ export function terminalAsk(): Ask | undefined {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
   return (question, hint, yes) => {
     process.stdout.write(`${question} [${hint}] `);
-    return yes.includes(readLine(0).toLowerCase());
+    const line = readLine(0);
+    // A question with no "yes" only waits for the person, and goes on.
+    if (line === undefined && yes.length > 0) throw new InputClosed();
+    return yes.includes((line ?? '').toLowerCase());
   };
 }

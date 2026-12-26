@@ -12,6 +12,9 @@ export class MenuCancelled extends Error {
   override name = 'MenuCancelled';
 }
 
+/** A cancel at a question whose input ended (Ctrl+D): unlike clack's cancel, nothing has been said of it yet. */
+export class InputClosed extends MenuCancelled {}
+
 /** Unwraps a prompt answer, turning clack's cancel symbol into `MenuCancelled`. */
 export async function ask<T>(answer: Promise<T>, texts: MenuTexts = MENU_TEXTS.en): Promise<Exclude<T, symbol>> {
   const value = await answer;

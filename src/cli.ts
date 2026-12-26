@@ -16,7 +16,7 @@ import { exportEffort, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
 import { menuLanguage } from './menu-language.js';
-import { MenuCancelled } from './prompts.js';
+import { InputClosed, MenuCancelled } from './prompts.js';
 import { terminalAsk } from './ask-sync.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from './menu-texts.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
@@ -428,6 +428,7 @@ process.once('beforeExit', () => {
 main().then(() => {
   over = true;
 }).catch((err: unknown) => {
+  if (err instanceof InputClosed) sayInputClosed();
   if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {
     // What the catalog does not word stays English, with its hint.

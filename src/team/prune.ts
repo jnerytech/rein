@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../errors.js';
 import { tildePath } from '../file-place.js';
 import { plain } from '../fs-util.js';
-import { ask, wordKeyHints } from '../prompts.js';
+import { ask, MenuCancelled, wordKeyHints } from '../prompts.js';
 import { contextRoot, home as userHome } from '../locations.js';
 import { MENU_TEXTS, textsFor } from '../menu-texts.js';
 import { goneProjectKey, projectKeyDir, projectPaths } from '../project.js';
@@ -399,6 +399,7 @@ function pruneRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined):
   try {
     done = keptBecause(run, ports, discard) ?? removeRun(run, ports, discard);
   } catch (err) {
+    if (err instanceof MenuCancelled) throw err; // Ctrl+D at the question about its worktrees: nothing more is deleted.
     // One bad run (busy, gone, unreadable) is reported; the others are still deleted.
     if (err instanceof RunBusyError) ports.out.warn(`rein: ${run.run} is busy (another rein holds its lock); try again`);
     else ports.out.warn(`rein: ${run.run} kept: ${err instanceof Error ? err.message : String(err)}`);
