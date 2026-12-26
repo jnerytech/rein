@@ -314,6 +314,8 @@ describe('bringing a member back', () => {
     const target = (t: string, opts = {}) => resolveAddTarget(run, t, opts, personas, () => 'idle', now);
     expect(target('architect-01')).toMatchObject({ kind: 'revive', member: { name: 'architect-01' } });
     expect(() => target('architect-02')).toThrow('architect-02 is already in team imgx-team-01 (idle).');
+    // A session with a command of its own running is told as idle, as `rein team status` shows it.
+    expect(() => resolveAddTarget(run, 'architect-02', {}, personas, () => 'shell', now)).toThrow('(idle).');
     expect(() => target('architect-01', { fresh: true })).toThrow(
       '--new starts a new member; pass a persona (rein team add architect --new), not the member architect-01.',
     );
