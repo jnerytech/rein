@@ -144,8 +144,8 @@ A líder roda no próprio terminal, e não no tmux, nestes casos:
   então um comando como `aws` pode rodar com o login de quem abriu esse servidor.
 - **A sua configuração do tmux** fica como está, e com um arquivo de configuração o rein não define nada do que está
   acima. Para o mesmo comportamento, acrescente `set -g mouse on`, `set -s extended-keys on` (faz `Shift+Enter` pular
-  de linha), `set -g history-limit 50000` e `set -g allow-passthrough on` (notificações). A barra de status continua a
-  sua.
+  de linha) e `set -g history-limit 50000`. Só para as notificações, acrescente `set -g allow-passthrough on`: aí ele
+  vale para todas as janelas, e você pode deixá-lo de fora. A barra de status continua a sua.
 - **O aviso sobre `focus-events`.** O Claude Code pode dizer que o `focus-events` do tmux está desligado:
   `set -g focus-events on` no `~/.tmux.conf` o encerra. Se isso criar o arquivo, ponha nele também as linhas acima.
 

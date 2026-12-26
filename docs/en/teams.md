@@ -142,8 +142,9 @@ The lead runs in your terminal itself, not in tmux, in these cases:
   the `settings.json` of your Claude Code folder. What it does see is the tmux server's environment, so a command such
   as `aws` can run with the login of whoever started that server.
 - **Your own tmux configuration** stays as it is, and with a configuration file rein sets none of the above. For the
-  same behaviour, add `set -g mouse on`, `set -s extended-keys on` (it lets `Shift+Enter` make a new line),
-  `set -g history-limit 50000` and `set -g allow-passthrough on` (notifications). The status line stays yours.
+  same behaviour, add `set -g mouse on`, `set -s extended-keys on` (it lets `Shift+Enter` make a new line) and
+  `set -g history-limit 50000`. For notifications only, add `set -g allow-passthrough on`: it then holds for every
+  window, and you can leave it out. The status line stays yours.
 - **A hint about `focus-events`.** Claude Code may say that tmux's `focus-events` is off: `set -g focus-events on` in
   `~/.tmux.conf` ends it. If that creates the file, add the lines above to it too.
 
