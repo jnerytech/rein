@@ -535,6 +535,39 @@ describe('the profile `rein profile use` saved for the project', () => {
   });
 });
 
+describe('a choice saved for a team whose profile is gone', () => {
+  const texts = MENU_TEXTS.en;
+  const said = (work: () => unknown): string => {
+    try {
+      work();
+    } catch (err) {
+      return (err as LocalizedError).localized(texts);
+    }
+    return '';
+  };
+
+  it('for one member: says which, and --profiles is a way out', () => {
+    const w = world();
+    w.two();
+    saveTeamProfileChoice(w.cwd, 'team', { byMember: { tester: 'gone' } }, w.ports.env);
+    const start = (members?: Record<string, string>) => startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd, profile: { name: 'a', ...(members ? { members } : {}) } }, w.ports);
+    const text = said(() => start());
+    expect(text).toBe(texts.profileSession.unknownForMember('tester-01', 'gone', ['a', 'b']));
+    expect(text).toContain('--profiles tester-01=');
+    start({ 'tester-01': 'b' });
+    expect(run(w.ports).members[0]!.gateway).toBe('b');
+  });
+
+  it('for the team: the guided session before the start says the same as the start', () => {
+    const w = world();
+    w.two();
+    saveTeamProfileChoice(w.cwd, 'team', { default: 'gone', byMember: {} }, w.ports.env);
+    const expected = texts.profileSession.unknownForTeam('gone', ['a', 'b']);
+    expect(said(() => guidedProfile({ team: 'team', cwd: w.cwd, flags: {} }, w.ports, texts))).toBe(expected);
+    expect(said(() => startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: w.cwd }, w.ports))).toBe(expected);
+  });
+});
+
 describe('the profile of the guided context session before a team starts or comes back', () => {
   const texts = MENU_TEXTS.en;
 

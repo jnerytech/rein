@@ -448,14 +448,17 @@ export async function removeProfile(io: ProfileIo, given: string | undefined): P
   const profile = knownProfile(io, name);
   const { projects, teams } = profileUsers(name, io.env, profile.source === 'project' ? placeOf(io).root : undefined);
   const inUse = projects.length + teams.length > 0;
-  if (inUse) io.say(t.inUseBy(name, projects, teams));
+  // Without the project's own, the user's profile of the same name is the one its sessions find.
+  const next = profile.source === 'project' ? readEnvProfiles({ ...placeOf(io), onlyUserFile: true }).profiles.find((other) => other.name === name) : undefined;
+  if (next) io.say(t.sameNameNext(name, next.origin?.text ?? ''));
+  else if (inUse) io.say(t.inUseBy(name, projects, teams));
   if (!(await prompter.confirm(t.qRemove(name, profile.file), false))) {
     io.say(t.notRemoved);
     return;
   }
   writeProfile({ ...targetOf(io, profile.source), file: profile.file }, name, 'remove');
   io.say(t.removed(name, profile.file));
-  if (inUse) io.say(t.afterRemoval(name));
+  if (inUse && !next) io.say(t.afterRemoval(name));
 }
 
 /**
@@ -464,7 +467,7 @@ export async function removeProfile(io: ProfileIo, given: string | undefined): P
  */
 export function useNoProfile(io: ProfileIo): void {
   const t = io.texts.profileCmd;
-  if (insideSession(io.env)) throw new LocalizedError('Inside a session the account is not changed.', (x) => x.profileCmd.noneInSession);
+  refuseInSession(io, 'rein profile use --none');
   if (savedProfile(io.cwd, io.env) !== undefined) saveProfile(io.cwd, undefined, io.env);
   const read = readProfiles(io);
   const next = chooseProfile(read);
@@ -477,8 +480,14 @@ export function useNoProfile(io: ProfileIo): void {
   io.say(t.usingNone(profile ? t.account(nameAndHost(profile.name, profile.origin?.text)) : (soloAccount(undefined, [], io.env) ?? t.ownAccount)));
 }
 
+/** Stops a change of the account a project's sessions use, asked from inside a session: a person makes it. */
+function refuseInSession(io: ProfileIo, command: string): void {
+  if (insideSession(io.env)) throw new LocalizedError('Inside a session the account is not changed.', (t) => t.profileCmd.notInSession(command));
+}
+
 /** `rein profile use <name>`: the profile this project's sessions use. */
 export function useProfile(io: ProfileIo, given: string | undefined): void {
+  refuseInSession(io, `rein profile use ${given ?? '<name>'}`);
   const name = nameOf(io, given);
   knownProfile(io, name);
   saveProfile(io.cwd, name, io.env);
