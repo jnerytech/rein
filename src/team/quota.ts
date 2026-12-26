@@ -68,7 +68,7 @@ export function samplesFile(env: NodeJS.ProcessEnv): string {
 function windowsLine(words: readonly string[], lang: string): string {
   const bad = words.find((word) => /['\u2018-\u201b\p{Cc}]/u.test(word));
   if (bad !== undefined) {
-    const shown = bad.replaceAll(/\p{Cc}/gu, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+    const shown = bad.replaceAll(/\p{Cc}/gu, (char) => `\\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`);
     throw new UsageError(textsFor(lang).quota.unquotable(shown));
   }
   return ['node', ...words.map((word) => `'${word || '-'}'`)].join(' ');
