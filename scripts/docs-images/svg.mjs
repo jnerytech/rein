@@ -12,7 +12,8 @@ const FG = '#d6d6d6';
 const BG = '#16181d';
 const PALETTE = ['#3b3f4a', '#f14c4c', '#23d18b', '#e5e510', '#3b8eea', '#d670d6', '#29b8db', '#d6d6d6', '#7f848e', '#f57373', '#4ce5a6', '#f5f543', '#6cb0f7', '#e28fe2', '#5ed0ea', '#ffffff'];
 
-const WIDE = /\p{Emoji_Presentation}|[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦]/u;
+// Two columns wide in a terminal: emoji, Chinese, Japanese and Korean letters, and full width forms.
+const WIDE = /\p{Emoji_Presentation}|[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]/u;
 
 const hex = (n) => Math.round(n).toString(16).padStart(2, '0');
 
@@ -24,36 +25,49 @@ function color256(n) {
   return `#${level(Math.floor(i / 36))}${level(Math.floor(i / 6) % 6)}${level(i % 6)}`;
 }
 
+/** What each code of `ESC [ ... m` changes, but for the colors. */
+const ATTRIBUTES = {
+  1: { bold: true },
+  2: { dim: true },
+  3: { italic: true },
+  4: { underline: true },
+  7: { reverse: true },
+  22: { bold: false, dim: false },
+  23: { italic: false },
+  24: { underline: false },
+  27: { reverse: false },
+  39: { fg: undefined },
+  49: { bg: undefined },
+};
+
+/** The first color of each run of codes, and where it starts in the palette. */
+const COLORS = [
+  ['fg', 30, 0],
+  ['fg', 90, 8],
+  ['bg', 40, 0],
+  ['bg', 100, 8],
+];
+
+/** A color given as `38;5;n` or `38;2;r;g;b`, from the codes after the 38 or 48: the color and how many it took. */
+function extended([kind, a, b, c]) {
+  if (kind === 5) return [color256(a), 2];
+  return [`#${hex(a)}${hex(b)}${hex(c)}`, 4];
+}
+
 /** Applies one `ESC [ ... m` to the style. */
 function sgr(style, params) {
   const codes = params === '' ? [0] : params.split(/[;:]/).map(Number);
   let next = { ...style };
-  for (let i = 0; i < codes.length; i++) {
-    const c = codes[i];
-    const extended = () => {
-      if (codes[i + 1] === 5) return color256(codes[(i += 2)]);
-      const [r, g, b] = codes.slice(i + 2, i + 5);
-      i += 4;
-      return `#${hex(r)}${hex(g)}${hex(b)}`;
-    };
-    if (c === 0) next = {};
-    else if (c === 1) next.bold = true;
-    else if (c === 2) next.dim = true;
-    else if (c === 3) next.italic = true;
-    else if (c === 4) next.underline = true;
-    else if (c === 7) next.reverse = true;
-    else if (c === 22) next.bold = next.dim = false;
-    else if (c === 23) next.italic = false;
-    else if (c === 24) next.underline = false;
-    else if (c === 27) next.reverse = false;
-    else if (c >= 30 && c <= 37) next.fg = PALETTE[c - 30];
-    else if (c >= 90 && c <= 97) next.fg = PALETTE[c - 82];
-    else if (c === 38) next.fg = extended();
-    else if (c === 39) next.fg = undefined;
-    else if (c >= 40 && c <= 47) next.bg = PALETTE[c - 40];
-    else if (c >= 100 && c <= 107) next.bg = PALETTE[c - 92];
-    else if (c === 48) next.bg = extended();
-    else if (c === 49) next.bg = undefined;
+  while (codes.length) {
+    const code = codes.shift();
+    const color = COLORS.find(([, first]) => code >= first && code < first + 8);
+    if (code === 0) next = {};
+    else if (color) next[color[0]] = PALETTE[color[2] + code - color[1]];
+    else if (code === 38 || code === 48) {
+      const [value, taken] = extended(codes);
+      next[code === 38 ? 'fg' : 'bg'] = value;
+      codes.splice(0, taken);
+    } else Object.assign(next, ATTRIBUTES[code]);
   }
   return next;
 }
@@ -61,7 +75,7 @@ function sgr(style, params) {
 /** The screen as rows of cells `{ char, column, width, style }`, with the empty rows at the end left out. */
 export function parse(ansi) {
   let style = {};
-  const rows = ansi.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').split('\n').map((line) => {
+  const rows = ansi.replaceAll(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').split('\n').map((line) => {
     const cells = [];
     let column = 0;
     for (const [, params, char] of line.matchAll(/\x1b\[([0-9;:]*)m|\x1b\[[0-9;?]*[A-Za-z]|(.)/gu)) {
@@ -115,65 +129,83 @@ const BLOCKS = {
   '▟': [[1, 0, 1, 1], [0, 1, 2, 1]],
 };
 
-function drawRow(cells, top) {
+const left = (column) => n(PAD + column * CELL);
+
+function colorsOf({ style }) {
+  const fg = style.fg ?? FG;
+  return style.reverse ? { fg: style.bg ?? BG, bg: fg } : { fg, bg: style.bg };
+}
+
+/** One rectangle for each stretch of cells with the same background. */
+function backgrounds(cells, top) {
   const out = [];
-  const x = (column) => n(PAD + column * CELL);
-  const colors = ({ style }) => {
-    const fg = style.fg ?? FG;
-    return style.reverse ? { fg: style.bg ?? BG, bg: fg } : { fg, bg: style.bg };
-  };
+  let start = 0;
+  cells.forEach((cell, i) => {
+    const { bg } = colorsOf(cell);
+    if (i + 1 < cells.length && colorsOf(cells[i + 1]).bg === bg) return;
+    const width = cell.column + cell.width - cells[start].column;
+    if (bg) out.push(`<rect x="${left(cells[start].column)}" y="${top}" width="${n(width * CELL)}" height="${LINE}" fill="${bg}"/>`);
+    start = i + 1;
+  });
+  return out;
+}
 
-  for (let i = 0; i < cells.length; ) {
-    const { bg } = colors(cells[i]);
-    let j = i + 1;
-    while (j < cells.length && colors(cells[j]).bg === bg) j++;
-    const width = cells[j - 1].column + cells[j - 1].width - cells[i].column;
-    if (bg) out.push(`<rect x="${x(cells[i].column)}" y="${top}" width="${n(width * CELL)}" height="${LINE}" fill="${bg}"/>`);
-    i = j;
-  }
+const blank = (cell) => cell?.char === ' ' && !cell.style.underline;
 
-  let text = [];
+/** Cells of one style as one piece of text, or nothing when they show none. */
+function textRun(cells, top) {
+  let [from, to] = [0, cells.length];
+  while (from < to && blank(cells[from])) from++;
+  while (to > from && blank(cells[to - 1])) to--;
+  const run = cells.slice(from, to);
+  if (!run.length) return '';
+  const [{ style, column }] = run;
+  const attrs = [
+    `x="${left(column)}"`,
+    `y="${n(top + LINE * 0.72)}"`,
+    `textLength="${n((run.at(-1).column + run.at(-1).width - column) * CELL)}"`,
+    'lengthAdjust="spacingAndGlyphs"',
+    `fill="${colorsOf(run[0]).fg}"`,
+    style.bold ? 'font-weight="bold"' : '',
+    style.italic ? 'font-style="italic"' : '',
+    style.underline ? 'text-decoration="underline"' : '',
+    style.dim ? 'opacity=".6"' : '',
+  ].filter(Boolean);
+  // A viewer may collapse two spaces into one, whatever the document asks; a no-break space stays.
+  const words = run.map((c) => c.char).join('').replaceAll(' ', '\u00a0');
+  return `<text ${attrs.join(' ')}>${escape(words)}</text>`;
+}
+
+/** A box or block character as a shape, or nothing for any other character. */
+function shape(cell, top) {
+  const { char, column, style } = cell;
+  const { fg } = colorsOf(cell);
+  const faded = style.dim ? ' opacity=".6"' : '';
+  if (LINES[char]) return `<path d="${LINES[char](CELL, LINE)}" transform="translate(${left(column)} ${top})" stroke="${fg}" fill="none"${faded}/>`;
+  return BLOCKS[char]
+    ?.map(([x, y, w, h]) => `<rect x="${n(PAD + (column + x / 2) * CELL)}" y="${top + (y * LINE) / 2}" width="${n((w * CELL) / 2)}" height="${(h * LINE) / 2}" fill="${fg}"${faded}/>`)
+    .join('');
+}
+
+function drawRow(cells, top) {
+  const out = backgrounds(cells, top);
+  let run = [];
   const flush = () => {
-    while (text.length && text[0].char === ' ' && !text[0].style.underline) text.shift();
-    while (text.length && text.at(-1).char === ' ' && !text.at(-1).style.underline) text.pop();
-    if (!text.length) return;
-    const [{ style, column }] = text;
-    const width = text.at(-1).column + text.at(-1).width - column;
-    const attrs = [
-      `x="${x(column)}"`,
-      `y="${n(top + LINE * 0.72)}"`,
-      `textLength="${n(width * CELL)}"`,
-      'lengthAdjust="spacingAndGlyphs"',
-      `fill="${colors(text[0]).fg}"`,
-      style.bold ? 'font-weight="bold"' : '',
-      style.italic ? 'font-style="italic"' : '',
-      style.underline ? 'text-decoration="underline"' : '',
-      style.dim ? 'opacity=".6"' : '',
-    ].filter(Boolean);
-    // A viewer may collapse two spaces into one, whatever the document asks; a no-break space stays.
-    out.push(`<text ${attrs.join(' ')}>${escape(text.map((c) => c.char).join('').replaceAll(' ', '\u00a0'))}</text>`);
-    text = [];
+    out.push(textRun(run, top));
+    run = [];
   };
-
   for (const cell of cells) {
-    const { char, column, style } = cell;
-    const fg = colors(cell).fg;
-    const faded = style.dim ? ' opacity=".6"' : '';
-    if (LINES[char]) {
+    const drawn = shape(cell, top);
+    if (drawn !== undefined) {
       flush();
-      out.push(`<path d="${LINES[char](CELL, LINE)}" transform="translate(${x(column)} ${top})" stroke="${fg}" fill="none"${faded}/>`);
-    } else if (BLOCKS[char]) {
-      flush();
-      for (const [bx, by, bw, bh] of BLOCKS[char]) {
-        out.push(`<rect x="${n(PAD + (column + bx / 2) * CELL)}" y="${top + (by * LINE) / 2}" width="${n((bw * CELL) / 2)}" height="${(bh * LINE) / 2}" fill="${fg}"${faded}/>`);
-      }
-    } else {
-      // A character outside ASCII may come from another font: on its own, it moves nothing beside it.
-      const alone = char.codePointAt(0) > 0x7e && !/\p{Script=Latin}/u.test(char);
-      if (alone || (text.length && text[0].style !== style)) flush();
-      text.push(cell);
-      if (alone) flush();
+      out.push(drawn);
+      continue;
     }
+    // A character outside ASCII may come from another font: on its own, it moves nothing beside it.
+    const alone = cell.char.codePointAt(0) > 0x7e && !/\p{Script=Latin}/u.test(cell.char);
+    if (alone || (run.length && run[0].style !== cell.style)) flush();
+    run.push(cell);
+    if (alone) flush();
   }
   flush();
   return out.join('');
@@ -194,7 +226,7 @@ const caption = (width, text) => `<text x="${n(width / 2)}" y="${BAR / 2 + 4}" t
 
 const body = (rows) => rows.map((cells, i) => drawRow(cells, BAR + PAD + i * LINE)).join('');
 
-function document(size, title, content) {
+function svgDocument(size, title, content) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}" viewBox="0 0 ${size.width} ${size.height}" role="img" aria-label="${escape(title)}" font-family="${FONT}" font-size="14"><title>${escape(title)}</title>${content}</svg>\n`;
 }
 
@@ -202,7 +234,13 @@ function document(size, title, content) {
 export function terminalSvg(ansi, title) {
   const rows = parse(ansi);
   const size = frame(columnsOf([rows]), rows.length);
-  return document(size, title, chrome(size) + body(rows));
+  return svgDocument(size, title, chrome(size) + body(rows));
+}
+
+/** When one frame of the animation is seen: from and to are percentages of the whole round. */
+function keyframes(from, to) {
+  const start = from === 0 ? '0%{opacity:1}' : `0%{opacity:0}${from}%{opacity:1}`;
+  return to >= 100 ? `${start}100%{opacity:1}` : `${start}${to}%,100%{opacity:0}`;
 }
 
 /**
@@ -214,15 +252,16 @@ export function animate(frames, title) {
   const size = frame(columnsOf(screens), Math.max(...screens.map((rows) => rows.length)));
   const total = frames.reduce((sum, [, , seconds]) => sum + seconds, 0);
   const percent = (seconds) => n((seconds / total) * 100);
-  let at = 0;
+  let elapsed = 0;
   const css = [];
   const groups = frames.map(([, text, seconds], i) => {
-    const [from, to] = [percent(at), percent((at += seconds))];
-    const steps = i === 0 ? `0%{opacity:1}${to}%,100%{opacity:0}` : `0%{opacity:0}${from}%{opacity:1}${to >= 100 ? '100%' : `${to}%,100%`}{opacity:${to >= 100 ? 1 : 0}}`;
-    css.push(`@keyframes k${i}{${steps}}.f${i}{animation:k${i} ${total}s step-end infinite}`);
-    const last = i === frames.length - 1;
-    return `<g class="f${i}" opacity="${last ? 1 : 0}">${caption(size.width, `${i + 1}/${frames.length}  ${text}`)}${body(screens[i])}</g>`;
+    const from = percent(elapsed);
+    elapsed += seconds;
+    css.push(`@keyframes k${i}{${keyframes(from, percent(elapsed))}}.f${i}{animation:k${i} ${total}s step-end infinite}`);
+    const shown = i === frames.length - 1 ? 1 : 0;
+    const label = caption(size.width, `${i + 1}/${frames.length}  ${text}`);
+    return `<g class="f${i}" opacity="${shown}">${label}${body(screens[i])}</g>`;
   });
   const style = `<style>${css.join('')}@media (prefers-reduced-motion:reduce){g{animation:none!important}}</style>`;
-  return document(size, title, style + chrome(size) + groups.join(''));
+  return svgDocument(size, title, style + chrome(size) + groups.join(''));
 }

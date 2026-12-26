@@ -30,7 +30,6 @@ const TITLES = {
     working: 'The lead delegated the task: developer-01 is busy in the hub table',
     done: 'The lead reports the change that reviewer-01 verified',
     status: 'rein team status',
-    member: 'The terminal of developer-01, opened with rein team attach',
     worktrees: 'git worktree list shows the folder and branch of the developer',
     animation: 'From rein team to a verified change',
     command: 'Start a team from your terminal',
@@ -42,7 +41,6 @@ const TITLES = {
     working: 'A líder delegou a tarefa: developer-01 aparece ocupado na tabela do hub',
     done: 'A líder relata a mudança que reviewer-01 verificou',
     status: 'rein team status',
-    member: 'O terminal do developer-01, aberto com rein team attach',
     worktrees: 'git worktree list mostra a pasta e o branch do developer',
     animation: 'Do rein team à mudança verificada',
     command: 'Inicie um time no seu terminal',
@@ -101,7 +99,6 @@ function render(work, lang) {
   shot('team-working', 'team-4-working', titles.working);
   shot('team-done', 'team-5-done', titles.done);
   shot('team-status', 'status', titles.status);
-  shot('team-member', 'member', titles.member);
   shot('worktrees', 'worktrees', titles.worktrees);
   const frames = [
     [read('team-1-command'), titles.command, 2.5],

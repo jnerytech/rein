@@ -100,7 +100,7 @@ writeFileSync(GATE, '');
 await seen(lang === 'en' ? /Should I add a devops/ : /membro devops/, { timeout: 120_000, settle: 8000 });
 keep('team-5-done');
 
-// The developer's own terminal, and back.
+// Leave the lead running, and look at the team from the terminal.
 press('C-b', 'd');
 await seen(/ana@demo[^\n]*\$\s*$/m);
 keep('start-output');
@@ -115,13 +115,6 @@ await type('git worktree list');
 await seen(/locked[\s\S]*ana@demo/);
 keep('worktrees');
 tmux('resize-window', '-t', 'user', '-x', String(SIZE.columns));
-await clear();
-await type('rein team attach developer-01');
-await seen(/bypass permissions on/, { settle: 4000 });
-keep('member');
-press('C-b', 'd');
-await seen(/ana@demo[^\n]*\$\s*$/m);
-
 run('rein', ['team', 'stop'], { cwd: PROJECT, env: { ...process.env, TMUX: '' } });
 // The last session of this server: ending it ends the server.
 end();

@@ -13,6 +13,7 @@ export const PORT = 8080;
 export const SCENE = {
   en: {
     request: 'Add a discount code to the cart, with tests.',
+    first: 'Waiting for the other member.',
     hello: 'developer-01 and reviewer-01 are ready. What are we building?',
     delegated: 'developer-01 builds it and reviewer-01 checks it. I will tell you when it is verified.',
     brief: 'discount: add the code SAVE10 (10% off) to total() in src/cart.js; other codes change nothing. Add tests. Verify by: reviewer-01. Report "ready at <commit>".',
@@ -29,10 +30,11 @@ export const SCENE = {
   },
   'pt-BR': {
     request: 'Adicione um cupom de desconto ao carrinho, com testes.',
+    first: 'Esperando o outro membro.',
     hello: 'developer-01 e reviewer-01 estão prontos. O que vamos construir?',
     delegated: 'developer-01 faz e reviewer-01 confere. Aviso quando estiver verificado.',
     brief: 'discount: adicione o cupom SAVE10 (10% de desconto) a total() em src/cart.js; outros códigos não mudam nada. Com testes. Verify by: reviewer-01. Avise "ready at <commit>".',
-    intro: (member) => `${member} entrou no time (joined) e espera trabalho.`,
+    intro: (member) => `${member} entrou no time e espera trabalho.`,
     waiting: 'Esperando trabalho.',
     ready: (id) => `discount: ready at ${id}. total(items, "SAVE10") dá 10% de desconto, com 2 testes novos; npm test passa.`,
     handedOff: 'Enviado ao reviewer-01.',
@@ -90,54 +92,75 @@ function newBlocks(messages) {
     .flatMap((m) => (Array.isArray(m.content) ? m.content : [{ type: 'text', text: m.content }]));
 }
 
-/**
- * The next answer of one session: `{ text }` or `{ tool, input, id }`, from what its last message holds.
- * A tool call's id names the step, so the result tells which step comes next.
- */
-function answer(who, words, messages, folder, run, memo) {
+const COMMIT = /\b[0-9a-f]{7}\b/;
+const MEMBERS = ['developer-01', 'reviewer-01'];
+
+/** What a session was just sent, and the ways to answer it. A tool call's id names the step that comes after it. */
+function turnOf(who, words, messages, folder, run, memo) {
   const blocks = newBlocks(messages);
-  const result = blocks.find((b) => b.type === 'tool_result');
-  const said = textOf(blocks);
-  const step = result?.tool_use_id.split('_').at(-1);
-  const everything = messages.map((m) => textOf(m.content)).join('\n');
-  const [, id] = /ready at ([0-9a-f]{7})/.exec(everything) ?? [];
-  const call = (name, tool, input) => ({ tool, input, id: `toolu_${who.replace(/\W/g, '')}_${name}` });
-  const send = (name, to, message) => call(name, 'SendMessage', { to: `${run}-${to}`, summary: 'discount', message });
-  const load = (name) => call(name, 'ToolSearch', { query: 'select:SendMessage', max_results: 1 });
+  const call = (name, tool, input) => ({ tool, input, id: `toolu_${who.replaceAll(/\W/g, '')}_${name}` });
+  return {
+    who,
+    words,
+    folder,
+    memo,
+    said: textOf(blocks),
+    step: blocks.find((b) => b.type === 'tool_result')?.tool_use_id.split('_').at(-1),
+    everything: messages.map((m) => textOf(m.content)).join('\n'),
+    call,
+    send: (name, to, message) => call(name, 'SendMessage', { to: `${run}-${to}`, summary: 'discount', message }),
+    load: (name) => call(name, 'ToolSearch', { query: 'select:SendMessage', max_results: 1 }),
+  };
+}
 
-  if (who === 'lead') {
-    if (step === 'load') return send('brief', 'developer-01', words.brief);
-    if (step === 'brief') return { text: words.delegated };
-    if (said.includes('verified at')) return { text: words.done(/verified at ([0-9a-f]{7})/.exec(said)[1]) };
-    if (said.includes('ready at')) return { text: words.seen };
-    if (said.includes(words.request)) return load('load');
-    return { text: words.hello };
-  }
+function lead({ words, step, said, everything, send, load }) {
+  if (step === 'load') return send('brief', 'developer-01', words.brief);
+  if (step === 'brief') return { text: words.delegated };
+  if (said.includes('verified at')) return { text: words.done(COMMIT.exec(said)[0]) };
+  if (said.includes('ready at')) return { text: words.seen };
+  if (said.includes(words.request)) return load('load');
+  // Each member introduces itself; the two messages may come together or one by one.
+  const here = MEMBERS.filter((member) => everything.includes(words.intro(member)));
+  return { text: here.length < 2 ? words.first : words.hello };
+}
 
-  if (step === 'hello') return send('intro', 'lead-01', words.intro(who));
-  if (step === 'intro') return { text: words.waiting };
+/** The developer's steps after it has read the file it is to change, by the step that ended. */
+const BUILD = {
+  cart: ({ call, folder }) => call('tests', 'Read', { file_path: `${folder}/tests/cart.test.js` }),
+  tests: ({ call, folder }) => call('code', 'Write', { file_path: `${folder}/src/cart.js`, content: CART }),
+  code: ({ call, folder, words }) => call('cases', 'Write', { file_path: `${folder}/tests/cart.test.js`, content: testFile(words.test) }),
+  cases: ({ call }) => call('run', 'Bash', { command: 'npm test 2>&1 | tail -9', description: 'Run the tests' }),
+  run: ({ call, words }) => call('commit', 'Bash', { command: `git commit -qam '${words.commit}' && git rev-parse --short=7 HEAD`, description: 'Commit' }),
+  commit: ({ send, words, memo, said }) => {
+    [memo.commit] = COMMIT.exec(said);
+    return send('review', 'reviewer-01', words.ready(memo.commit));
+  },
+  review: ({ send, words, memo }) => send('report', 'lead-01', words.ready(memo.commit)),
+  report: ({ words }) => ({ text: words.handedOff }),
+};
 
-  if (who === 'developer-01') {
-    if (step === 'cart') return call('tests', 'Read', { file_path: `${folder}/tests/cart.test.js` });
-    if (step === 'tests') return call('code', 'Write', { file_path: `${folder}/src/cart.js`, content: CART });
-    if (step === 'code') return call('cases', 'Write', { file_path: `${folder}/tests/cart.test.js`, content: testFile(words.test) });
-    if (step === 'cases') return call('run', 'Bash', { command: 'npm test 2>&1 | tail -9', description: 'Run the tests' });
-    if (step === 'run') return call('commit', 'Bash', { command: `git commit -qam '${words.commit}' && git rev-parse --short=7 HEAD`, description: 'Commit' });
-    if (step === 'commit') {
-      [memo.commit] = /\b[0-9a-f]{7}\b/.exec(said);
-      return send('review', 'reviewer-01', words.ready(memo.commit));
-    }
-    if (step === 'review') return send('report', 'lead-01', words.ready(memo.commit));
-    if (step === 'report') return { text: words.handedOff };
-    if (said.includes('discount:')) return call('cart', 'Read', { file_path: `${folder}/src/cart.js` });
-    return load('hello');
-  }
+function developer(turn) {
+  const next = BUILD[turn.step];
+  if (next) return next(turn);
+  if (turn.said.includes('discount:')) return turn.call('cart', 'Read', { file_path: `${turn.folder}/src/cart.js` });
+  return turn.load('hello');
+}
 
-  if (step === 'diff') return call('check', 'Bash', { command: 'git -C ' + folder + ` show ${id}:tests/cart.test.js | grep "^test"`, description: 'List the tests' });
+function reviewer({ words, step, said, everything, folder, call, send, load }) {
+  const id = COMMIT.exec(/ready at [0-9a-f]{7}/.exec(everything)?.[0] ?? '')?.[0];
+  if (step === 'diff') return call('check', 'Bash', { command: `git -C ${folder} show ${id}:tests/cart.test.js | grep "^test"`, description: 'List the tests' });
   if (step === 'check') return send('verdict', 'lead-01', words.verified(id));
   if (step === 'verdict') return { text: words.reviewed };
   if (said.includes('ready at')) return call('diff', 'Bash', { command: `git diff main...${id} --stat`, description: 'Read the change' });
   return load('hello');
+}
+
+/** The next answer of one session: `{ text }` or `{ tool, input, id }`, from what it was sent since its last one. */
+function answer(turn) {
+  if (turn.who === 'lead') return lead(turn);
+  if (turn.step === 'hello') return turn.send('intro', 'lead-01', turn.words.intro(turn.who));
+  if (turn.step === 'intro') return { text: turn.words.waiting };
+  return turn.who === 'developer-01' ? developer(turn) : reviewer(turn);
 }
 
 /**
@@ -164,7 +187,7 @@ export function startModel({ lang, gate, log = () => {} }) {
       // The sessions' names, `<run>-<member>`, are what a message is sent to.
       const [, run] = /(acme-shop-[a-z-]+?-\d\d)-(?:lead|developer|reviewer)-\d\d/.exec(system) ?? [];
       const folder = /Primary working directory: ([^\\"]+)/.exec(JSON.stringify(sent.messages) + system)?.[1];
-      const next = sent.tools?.length ? answer(who, words, sent.messages, folder, run, memo) : { text: 'ok' };
+      const next = sent.tools?.length ? answer(turnOf(who, words, sent.messages, folder, run, memo)) : { text: 'ok' };
       log(`${who}: ${next.tool ?? 'text'} ${next.id ?? ''}`);
       if (next.id?.endsWith('_code')) while (!existsSync(gate)) await new Promise((done) => setTimeout(done, 200));
 

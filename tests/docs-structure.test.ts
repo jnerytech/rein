@@ -188,7 +188,8 @@ describe('docs in two languages', () => {
 
   // npm shows the README without the repository around it, so its images are linked by full address.
   it('names images that exist in the README that npm shows', () => {
-    const images = [...read(READMES.en).matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1]!);
+    // The badges at the top are other sites' pictures.
+    const images = [...read(READMES.en).matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1]!).filter((url) => url.includes('docs/images/'));
     const hosted = 'https://raw.githubusercontent.com/jnerytech/rein/main/';
     expect(images.length).toBeGreaterThan(0);
     expect(images.filter((url) => !url.startsWith(hosted) || !existsSync(join(root, url.slice(hosted.length))))).toEqual([]);
