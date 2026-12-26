@@ -50,41 +50,64 @@ export function openPlain(file: string, mode: OpenMode, permissions?: number, po
   if (platform !== 'win32') return open(file, mode === 'create' ? FLAGS.create : FLAGS[mode] | constants.O_NOFOLLOW | constants.O_NONBLOCK, permissions);
   for (let look = 1; ; look++) {
     const seen = entryAt(file);
-    if (seen && mode === 'create') throw refused('EEXIST', file);
-    if (seen?.isSymbolicLink()) throw refused('ELOOP', file);
-    if (seen && !seen.isFile()) throw refused('EISDIR', file);
-    if (!seen && mode === 'read') throw refused('ENOENT', file);
+    refuseEntry(seen, mode, file);
     // Without O_CREAT when the file is there, so that a link put in its place creates nothing at its target.
     const flags = seen ? FLAGS[mode] & ~constants.O_CREAT : FLAGS[mode] | constants.O_EXCL;
-    let fd: number;
-    try {
-      fd = open(file, flags, permissions);
-    } catch (err) {
-      // It appeared or went away since the look: an appender looks again.
-      const code = (err as NodeJS.ErrnoException).code;
-      if (mode === 'append' && look < LOOKS && (code === 'EEXIST' || code === 'ENOENT')) continue;
-      throw err;
-    }
-    // As big integers: a file's number on NTFS does not fit a double.
-    let opened: BigIntStats;
-    let now: BigIntStats | undefined;
-    try {
-      opened = fstatSync(fd, { bigint: true });
-      // With no number there is nothing to compare, and looking again would not help.
-      if (opened.ino === 0n) throw refused('ENOFILEID', file, 'the file system gives no file number to tell a link by:');
-      now = seen ?? entryAt(file);
-    } catch (err) {
-      closeSync(fd);
-      // What this call made does not stay empty: a lock would be held by nobody.
-      if (!seen) rmSync(file, { force: true });
-      throw err;
-    }
-    if (opened.isFile() && now?.isFile() && now.dev === opened.dev && now.ino === opened.ino) return fd;
+    const fd = openUnlessMoved(open, [file, flags, permissions], mode === 'append' && look < LOOKS);
+    if (fd === undefined) continue;
+    if (isStillAt(fd, file, seen)) return fd;
     closeSync(fd);
     if (mode === 'create') throw refused('EEXIST', file);
     // Another writer renamed a new file into place: look again. A link put there is refused by that look.
     if (look >= LOOKS) throw refused('ECHANGED', file);
   }
+}
+
+/**
+ * Opens as the look found the name. `undefined` when it appeared or went away since, for a caller that may look again:
+ * only an appender does.
+ */
+function openUnlessMoved(open: typeof openSync, args: Parameters<typeof openSync>, mayLookAgain: boolean): number | undefined {
+  try {
+    return open(...args);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (mayLookAgain && (code === 'EEXIST' || code === 'ENOENT')) return undefined;
+    throw err;
+  }
+}
+
+/** Refuses what the name holds, or that it holds nothing, when `mode` cannot open it. */
+function refuseEntry(seen: BigIntStats | undefined, mode: OpenMode, file: string): void {
+  if (!seen) {
+    if (mode === 'read') throw refused('ENOENT', file);
+    return;
+  }
+  if (mode === 'create') throw refused('EEXIST', file);
+  if (seen.isSymbolicLink()) throw refused('ELOOP', file);
+  if (!seen.isFile()) throw refused('EISDIR', file);
+}
+
+/**
+ * Whether what opened is a file and still what the name holds. Closes `fd`, and throws, when that cannot be told:
+ * `seen` is what the name held before the open.
+ */
+function isStillAt(fd: number, file: string, seen: BigIntStats | undefined): boolean {
+  // As big integers: a file's number on NTFS does not fit a double.
+  let opened: BigIntStats;
+  let now: BigIntStats | undefined;
+  try {
+    opened = fstatSync(fd, { bigint: true });
+    // With no number there is nothing to compare, and looking again would not help.
+    if (opened.ino === 0n) throw refused('ENOFILEID', file, 'the file system gives no file number to tell a link by:');
+    now = seen ?? entryAt(file);
+  } catch (err) {
+    closeSync(fd);
+    // What this call made does not stay empty: a lock would be held by nobody.
+    if (!seen) rmSync(file, { force: true });
+    throw err;
+  }
+  return opened.isFile() && now?.isFile() === true && now.dev === opened.dev && now.ino === opened.ino;
 }
 
 /** Writes `data` to a new file: whatever is at `path`, a link included, is refused with `EEXIST`, as the flag `wx` does on Linux. */
