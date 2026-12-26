@@ -220,11 +220,13 @@ export function olderRunMessage(run: string, version: number): string {
 
 /** A record written by a newer rein than this one: it can be read, but not written back. */
 export class NewerRunError extends Error {
-  constructor(
-    readonly run: string,
-    readonly version: number,
-  ) {
+  readonly run: string;
+  readonly version: number;
+
+  constructor(run: string, version: number) {
     super(`run ${run} was written by a newer rein; upgrade rein`);
+    this.run = run;
+    this.version = version;
   }
 }
 

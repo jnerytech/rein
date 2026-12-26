@@ -168,8 +168,11 @@ export const QUOTA_PROBLEMS = {
 
 /** A refused or malformed quota setting; the message is for the person who typed it. `said` words it in a language. */
 export class QuotaError extends Error {
-  constructor(readonly said: (words: typeof QUOTA_PROBLEMS) => string) {
+  readonly said: (words: typeof QUOTA_PROBLEMS) => string;
+
+  constructor(said: (words: typeof QUOTA_PROBLEMS) => string) {
     super(said(QUOTA_PROBLEMS));
+    this.said = said;
   }
 }
 

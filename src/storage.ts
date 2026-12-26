@@ -47,14 +47,17 @@ export type ConfigProblem = { file: string; kind: 'unreadable'; message: string 
 
 /** A `.rein` path that `assertReinPath` refuses: `link` (a symbolic link) or `leaves` (a real path outside the project). */
 export class PathRefusal extends RefusedError {
-  constructor(
-    worded: Worded,
-    readonly kind: 'link' | 'leaves',
-    readonly path: string,
-    readonly root: string,
-    readonly real?: string,
-  ) {
+  readonly kind: 'link' | 'leaves';
+  readonly path: string;
+  readonly root: string;
+  readonly real?: string;
+
+  constructor(worded: Worded, kind: 'link' | 'leaves', path: string, root: string, real?: string) {
     super(worded(MENU_TEXTS.en), worded);
+    this.kind = kind;
+    this.path = path;
+    this.root = root;
+    this.real = real;
   }
 }
 

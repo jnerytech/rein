@@ -33,8 +33,11 @@ export const MAX_CONTEXT_LINES = 80;
 
 /** The problem of a context file that `readContextFile` refuses; `problem` is what a caller words in the user's language. */
 export class ContextFileError extends Error {
-  constructor(readonly problem: FileProblem) {
+  readonly problem: FileProblem;
+
+  constructor(problem: FileProblem) {
     super(describeProblem(problem));
+    this.problem = problem;
   }
 }
 
