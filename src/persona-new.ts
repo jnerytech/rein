@@ -53,6 +53,19 @@ export function personaNameProblem(name: string): string | undefined {
   return undefined;
 }
 
+const PLACE_FLAGS: ReadonlyMap<string, PersonaPlace> = new Map([
+  ['--global', 'global'],
+  ['--project', 'project'],
+  ['--repo', 'repo'],
+]);
+
+/** Refuses a name no persona may have; none at all is the session's to choose. */
+function refuseName(name: string | undefined): void {
+  if (name === undefined) return;
+  const problem = personaNameProblem(name);
+  if (problem) throw new UsageError(problem);
+}
+
 /** The arguments after `new`. */
 export function parsePersonaNew(args: string[]): PersonaNewRequest {
   let permission: PermissionMode | undefined;
@@ -60,9 +73,8 @@ export function parsePersonaNew(args: string[]): PersonaNewRequest {
   const names: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === '--global') places.push('global');
-    else if (arg === '--project') places.push('project');
-    else if (arg === '--repo') places.push('repo');
+    const place = PLACE_FLAGS.get(arg);
+    if (place) places.push(place);
     else if (arg === '--safe') permission = 'default';
     else if (arg === '--mode' || arg.startsWith('--mode=')) {
       const { value, used } = takeValue(args, i, '--mode');
@@ -76,10 +88,7 @@ export function parsePersonaNew(args: string[]): PersonaNewRequest {
     throw new UsageError('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]');
   }
   const [name] = names;
-  if (name !== undefined) {
-    const problem = personaNameProblem(name);
-    if (problem) throw new UsageError(problem);
-  }
+  refuseName(name);
   return { ...(name ? { name } : {}), ...(places[0] ? { place: places[0] } : {}), ...(permission ? { permission } : {}) };
 }
 
