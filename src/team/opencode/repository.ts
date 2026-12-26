@@ -305,6 +305,7 @@ export function createOwn(
     mkdirSync(spec.path, { recursive: true });
     writeFileSync(join(spec.path, '.git'), GIT_FILE, { flag: 'wx' });
     bundle(spec, git);
+    const anyMessage = `/**/${messageFile('*', '*')}`;
     const made = inside(
       spec,
       env,
@@ -316,7 +317,7 @@ export function createOwn(
         'git config core.bare false',
         'git symbolic-ref HEAD "$1"',
         // The files a member writes its messages in stay out of its commits.
-        String.raw`mkdir -p ${GIT_INSIDE}/info && printf '%s\n' ${quoted(`/**/${messageFile('*', '*')}`)} >> ${GIT_INSIDE}/info/exclude`,
+        String.raw`mkdir -p ${GIT_INSIDE}/info && printf '%s\n' ${quoted(anyMessage)} >> ${GIT_INSIDE}/info/exclude`,
         `git fetch -q --update-head-ok ${IN_INSIDE}/${BUNDLE} '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'`,
         'git reset -q --hard',
         'shift',

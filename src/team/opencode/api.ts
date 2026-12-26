@@ -64,7 +64,8 @@ function isSocket(path: string): boolean {
 
 export function opencodeApi(at: ServerAt, password: string, timeoutMs = CALL_MS): Api {
   const agent = new Agent({ keepAlive: false });
-  const authorization = `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`;
+  const login = Buffer.from(`opencode:${password}`).toString('base64');
+  const authorization = `Basic ${login}`;
 
   const open = (method: Method, path: string, body: unknown, signal: AbortSignal): Promise<IncomingMessage> =>
     new Promise((resolve, reject) => {

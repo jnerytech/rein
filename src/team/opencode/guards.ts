@@ -221,7 +221,8 @@ const gitQuoted = (value: string): string => `"${value.replaceAll('\\', String.r
 function gitConfigFile(seen: NodeJS.ProcessEnv, settings: readonly [string, string][]): string {
   const userHome = seen.HOME || home();
   const users = seen.GIT_CONFIG_GLOBAL ? [seen.GIT_CONFIG_GLOBAL] : [join(seen.XDG_CONFIG_HOME || join(userHome, '.config'), 'git', 'config'), join(userHome, '.gitconfig')];
-  const include = `[include]\n${users.map((path) => `\tpath = ${gitQuoted(path)}\n`).join('')}`;
+  const paths = users.map((path) => `\tpath = ${gitQuoted(path)}\n`).join('');
+  const include = `[include]\n${paths}`;
   const rewrites = settings.filter(([name]) => name.startsWith('url.')).map(([, address]) => `\tpushInsteadOf = ${gitQuoted(address)}\n`);
   // Of two rewrites of one length git takes the first it reads, so rein's come before the user's. The helpers are reset
   // after them.

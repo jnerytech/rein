@@ -22,10 +22,12 @@ const en = {
   noAddress: (provider: string) => `opencode gives no address for the provider "${provider}": it is not logged in here (rein opencode login ${provider}), or rein cannot tell where it sends.`,
   settingsAddress: (provider: string) => `rein cannot tell where "${provider}" sends: a baseURL for it in rein's opencode settings folder is not a whole http or https address. A placeholder such as {env:NAME} is not read there: write the address itself.`,
   notAllowed: (provider: string, host: string) => `Nobody has allowed ${provider} (${host}) in this project. Add a member on it from a terminal outside any session, and answer the question.`,
-  consent: (provider: string, host: string, link: string | undefined) =>
-    `The members on opencode will send to ${provider} (${host}): the code they read, this project's context, its private notes included, and the team's messages. ` +
+  consent: (provider: string, host: string, link: string | undefined) => {
+    const terms = link ? `Read them first: ${link}.` : 'Read its terms first.';
+    return `The members on opencode will send to ${provider} (${host}): the code they read, this project's context, its private notes included, and the team's messages. ` +
     'If this is a router, it can pass them on to other companies. Its terms decide whether it keeps this or trains models on it; free and trial keys often allow both. ' +
-    `${link ? `Read them first: ${link}.` : 'Read its terms first.'} Allow it in this project?`,
+    `${terms} Allow it in this project?`;
+  },
   consentNeedsTerminal: (provider: string, host: string, command: string) =>
     `${provider} (${host}) is not allowed in this project, and only a person can allow it: run \`${command}\` in a terminal outside any session.`,
   declined: (provider: string) => `${provider} was not allowed. No member was added.`,
@@ -76,7 +78,10 @@ const en = {
   notOwnFolder: (path: string) => `${path} is not the folder rein made for a member with a repository of its own, so nothing was done with it`,
   offBranch: (branch: string) => `you are not on your branch ${branch}: go back to it (finish or abort a rebase that stopped) and send again`,
   movedOutside: (branch: string) => `the branch ${branch} was moved outside since your work was last brought over, so rein does not move it: ask the lead`,
-  syncFailed: (why: string) => `your commits could not be brought over${why ? `: ${why}` : ': git brought nothing'}`,
+  syncFailed: (why: string) => {
+    const reason = why ? `: ${why}` : ': git brought nothing';
+    return `your commits could not be brought over${reason}`;
+  },
   syncTooBig: (megabytes: number) => `your commits are over ${megabytes} MB unpacked, so they were not brought over`,
   repositoryNeedsIsolation: (member: string) => `${member} has a repository of its own, which is only opened where the user's logins can be hidden, and this system cannot do that now. Remove it and add it again.`,
   needsRepository: (member: string) => `${member} works in a git worktree, which does not open where the user's logins are hidden. Remove it and add it again, so that it gets a repository of its own.`,
@@ -105,10 +110,12 @@ const ptBR: OpencodeTexts = {
   noAddress: (provider) => `o opencode não informa o endereço do provedor "${provider}": não há login dele aqui (rein opencode login ${provider}), ou o rein não consegue saber para onde ele envia.`,
   settingsAddress: (provider) => `o rein não consegue saber para onde "${provider}" envia: um baseURL dele na pasta de configurações do opencode do rein não é um endereço http ou https completo. Um marcador como {env:NOME} não é lido ali: escreva o próprio endereço.`,
   notAllowed: (provider, host) => `Ninguém autorizou ${provider} (${host}) neste projeto. Adicione um membro nele por um terminal fora de qualquer sessão e responda à pergunta.`,
-  consent: (provider, host, link) =>
-    `Os membros no opencode vão enviar para ${provider} (${host}): o código que lerem, o contexto deste projeto, notas privadas incluídas, e as mensagens da equipe. ` +
+  consent: (provider, host, link) => {
+    const terms = link ? `Leia os termos antes: ${link}.` : 'Leia os termos dele antes.';
+    return `Os membros no opencode vão enviar para ${provider} (${host}): o código que lerem, o contexto deste projeto, notas privadas incluídas, e as mensagens da equipe. ` +
     'Se for um roteador, ele pode repassar tudo a outras empresas. Os termos dele dizem se ele guarda esse conteúdo ou treina modelos com ele; chaves gratuitas e de teste costumam permitir as duas coisas. ' +
-    `${link ? `Leia os termos antes: ${link}.` : 'Leia os termos dele antes.'} Autorizar neste projeto?`,
+    `${terms} Autorizar neste projeto?`;
+  },
   consentNeedsTerminal: (provider, host, command) =>
     `${provider} (${host}) não está autorizado neste projeto, e só uma pessoa pode autorizar: rode \`${command}\` num terminal fora de qualquer sessão.`,
   declined: (provider) => `${provider} não foi autorizado. Nenhum membro foi adicionado.`,
@@ -159,7 +166,10 @@ const ptBR: OpencodeTexts = {
   notOwnFolder: (path) => `${path} não é a pasta que o rein fez para um membro com repositório próprio, então nada foi feito com ela`,
   offBranch: (branch) => `você não está no seu branch ${branch}: volte para ele (termine ou aborte um rebase que parou) e envie de novo`,
   movedOutside: (branch) => `o branch ${branch} foi movido do lado de fora desde a última vez que o seu trabalho veio, então o rein não o move: pergunte à liderança`,
-  syncFailed: (why) => `não foi possível trazer os seus commits${why ? `: ${why}` : ': o git não trouxe nada'}`,
+  syncFailed: (why) => {
+    const reason = why ? `: ${why}` : ': o git não trouxe nada';
+    return `não foi possível trazer os seus commits${reason}`;
+  },
   syncTooBig: (megabytes) => `os seus commits passam de ${megabytes} MB descompactados, então não foram trazidos`,
   repositoryNeedsIsolation: (member) => `${member} tem um repositório próprio, que só é aberto onde os logins do usuário podem ser escondidos, e este sistema não consegue fazer isso agora. Remova e adicione de novo.`,
   needsRepository: (member) => `${member} trabalha numa worktree do git, que não abre onde os logins do usuário ficam escondidos. Remova e adicione de novo, para que receba um repositório próprio.`,

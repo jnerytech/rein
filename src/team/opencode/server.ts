@@ -149,7 +149,11 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
       .slice(-15)
       .map((line) => plain(line))
       .join('\n');
-  const failed = (why: string): RefusedError => new RefusedError(`opencode's server ${why}.${output() ? `\n${output()}` : ''}`);
+  const failed = (why: string): RefusedError => {
+    const said = output();
+    const rest = said ? `\n${said}` : '';
+    return new RefusedError(`opencode's server ${why}.${rest}`);
+  };
 
   try {
     const deadline = Date.now() + startMs;

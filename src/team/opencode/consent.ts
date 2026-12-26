@@ -131,7 +131,10 @@ export function openedFor(cwd: string, provider: string, env: NodeJS.ProcessEnv)
 
 export const openedAddresses = (cwd: string, env: NodeJS.ProcessEnv): Opened[] => read(cwd, env).open.map(({ host, port }) => ({ host, port }));
 
-export const writtenAddress = ({ host, port }: Opened): string => `${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
+export const writtenAddress = ({ host, port }: Opened): string => {
+  const name = isIP(host) === 6 ? `[${host}]` : host;
+  return `${name}:${port}`;
+};
 
 /** `host:port` as a person types it: one host, never a range or `*`, and one port. */
 function typedAddress(typed: string): Opened | undefined {

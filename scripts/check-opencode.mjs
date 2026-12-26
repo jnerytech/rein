@@ -217,7 +217,8 @@ async function check(opencode) {
   const failed = [];
   const report = (ok, what, more = '') => {
     if (!ok) failed.push(what);
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ` ${more}`}`);
+    const why = ok ? '' : ` ${more}`;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${why}`);
   };
   /** Waits for `found` to be true, watching the states the member goes through, in order. */
   const until = async (name, found, ms = 40_000) => {

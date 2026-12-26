@@ -312,7 +312,8 @@ async function check(opencode) {
   let failures = 0;
   const report = (ok, what, more = '') => {
     if (!ok) failures++;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ` ${more}`}`);
+    const why = ok ? '' : ` ${more}`;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${why}`);
   };
   const waitFor = async (found, ms = 60_000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (found()) return true;
@@ -363,8 +364,9 @@ async function check(opencode) {
     const password = readFileSync(`/proc/${server.pid}/environ`, 'utf8').split('\0').find((line) => line.startsWith('OPENCODE_PASSWORD=')).slice('OPENCODE_PASSWORD='.length);
     // The server is in a network of its own: rein asks it over a socket file.
     const calls = /\/tmp\/rein-net-\w+\/calls/.exec(commandLines().find(({ pid }) => pid === server.pid).args)[0];
+    const login = Buffer.from(`opencode:${password}`).toString('base64');
     const reply = await new Promise((done, fail) => {
-      get({ socketPath: join(calls, 's'), path: `/api/session/ses_${NAME}/message?order=asc&limit=200`, headers: { host: `127.0.0.1:${server.port}`, authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` } }, (res) => {
+      get({ socketPath: join(calls, 's'), path: `/api/session/ses_${NAME}/message?order=asc&limit=200`, headers: { host: `127.0.0.1:${server.port}`, authorization: `Basic ${login}` } }, (res) => {
         let body = '';
         res.on('data', (chunk) => (body += chunk));
         res.on('end', () => done(JSON.parse(body)));

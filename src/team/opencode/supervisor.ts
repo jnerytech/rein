@@ -362,7 +362,9 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts): Promise<numbe
     if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);
     // The screen is gone in the middle of a frame: back to the pane's own screen and cursor, to read why.
     if (screen && process.stdout.isTTY) process.stdout.write('\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1006l\x1b[0m\n');
-    say(`rein: opencode's server ended, so ${settings.name} stops.${server?.output() ? `\n${server.output()}` : ''}`);
+    const said = server?.output();
+    const rest = said ? `\n${said}` : '';
+    say(`rein: opencode's server ended, so ${settings.name} stops.${rest}`);
     return 1;
   };
   try {
