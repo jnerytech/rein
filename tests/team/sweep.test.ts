@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { printStatus, stopRun } from '../../src/team/commands.js';
+import { printStatus, removeCommand, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { runDir, fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
@@ -428,6 +428,42 @@ describe('sweep: a member that was removed', () => {
     sh(t.repo, 'worktree', 'remove', '--force', t.wt('developer-01'));
     sh(t.repo, 'branch', '-D', t.branch('developer-01'));
     expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'kept' });
+  });
+});
+
+describe('sweep: a member brought back while it is removed', () => {
+  /** What `rein team add` writes first for a member it brings back. */
+  const bringBack = (t: Team) =>
+    t.ports.runs.update(RUN, (latest) => {
+      const member = latest.members[0]!;
+      delete member.removedAt;
+      member.revivedAt = '2026-12-11T03:00:00Z';
+    });
+
+  it.each([
+    ['before the sweep reads the record', 'host'],
+    ['while the sweep looks at the worktree', 'claude'],
+  ] as const)('keeps its worktree and branch when it comes back %s', (_when, during) => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    if (during === 'host') {
+      const stop = t.ports.host.stop.bind(t.ports.host);
+      t.ports.host.stop = (id) => {
+        const stopped = stop(id);
+        bringBack(t);
+        return stopped;
+      };
+    } else {
+      const liveStates = t.ports.claude.liveStates.bind(t.ports.claude);
+      t.ports.claude.liveStates = () => {
+        bringBack(t);
+        return liveStates();
+      };
+    }
+    removeCommand(t.run, 'developer-01', true, t.ports);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    expect(branches(t.repo)).toContain(t.branch('developer-01'));
+    expect(t.ports.warnings.at(-1)).toContain('its member was removed or brought back while the sweep ran');
   });
 });
 

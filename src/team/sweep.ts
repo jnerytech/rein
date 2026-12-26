@@ -29,7 +29,7 @@ export interface SweepOptions {
   confirmed?: ReadonlySet<string>;
   /**
    * The record the caller decided on, when it read it before the sweep. A worktree stays if since then its run was resumed
-   * or stopped. Default: the record the sweep reads.
+   * or stopped, or its member added, removed or brought back. Default: the record the sweep reads.
    */
   asRead?: TeamRun;
   /** Only decides: nothing is changed or printed. */
@@ -277,9 +277,18 @@ function forget(latest: TeamRun, name: string): void {
 /** Said of a worktree the sweep leaves because its run was resumed or stopped after the sweep read it. */
 const RESUMED = 'its run was resumed or stopped while the sweep ran; the worktree is as it was';
 
+/** Said of a worktree the sweep leaves because `add` or `remove` changed its member after the sweep read it. */
+const MEMBER_CHANGED = 'its member was removed or brought back while the sweep ran; the worktree is as it was';
+
 /** Whether the record changed its state since the sweep read it: a resume may be making the worktrees the sweep decided to remove. */
 function resumedSince(read: TeamRun, latest: TeamRun): boolean {
   return latest.resumedAt !== read.resumedAt || latest.stoppedAt !== read.stoppedAt;
+}
+
+/** Whether `add` or `remove` wrote the member since `read`: one brought back has its worktree again, or is being given it. */
+function memberChanged(read: TeamRun, latest: TeamRun, name: string): boolean {
+  const [then, now] = [read, latest].map((run) => run.members.find((m) => m.name === name));
+  return then?.addedAt !== now?.addedAt || then?.removedAt !== now?.removedAt || then?.revivedAt !== now?.revivedAt;
 }
 
 function applyRemove(d: Decision, latest: TeamRun, git: Git): SweepEntry {
@@ -411,7 +420,10 @@ function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: 
   try {
     if (!needsLock) return apply(d, run, ports, git, confirmed);
     return ports.runs.update(id, (latest) => {
-      return resumedSince(asRead, latest) ? entry(d, 'kept', RESUMED) : apply(d, latest, ports, git, confirmed);
+      if (resumedSince(asRead, latest)) return entry(d, 'kept', RESUMED);
+      // Not called work: what the sweep read of the worktree may no longer be so.
+      if (memberChanged(asRead, latest, d.member.name)) return entry({ ...d, work: undefined, refused: true }, 'kept', MEMBER_CHANGED);
+      return apply(d, latest, ports, git, confirmed);
     }).result;
   } catch (err) {
     // Busy lock, a record that changed under us: the worktree is as it was.
