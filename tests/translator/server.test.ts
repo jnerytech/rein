@@ -163,12 +163,36 @@ describe('the request it sends to the gateway', () => {
     expect(sent).not.toHaveProperty('thinking');
   });
 
-  it('asks for the reasoning only when the profile says so', async () => {
-    await (await post(await start(), bodyOf())).text();
-    expect(JSON.parse(gateway.requests[0]!.body)).not.toHaveProperty('chat_template_kwargs');
-    await translator?.close();
-    await (await post(await start({ thinking: true }), bodyOf())).text();
-    expect(JSON.parse(gateway.requests[1]!.body)).toMatchObject({ chat_template_kwargs: { enable_thinking: true } });
+  it.each([
+    ['no line', undefined, undefined],
+    ['off', false, { enable_thinking: false }],
+    ['on', true, { enable_thinking: true }],
+  ])('says of the reasoning what the profile says: %s', async (_, thinking, sent) => {
+    const t = await start({ thinking });
+    expect((await post(t, bodyOf())).status).toBe(200);
+    expect(JSON.parse(gateway.requests[0]!.body).chat_template_kwargs).toEqual(sent);
+    expect(t.offRefused()).toBe(false);
+  });
+
+  it('leaves out the field that turns reasoning off once the gateway refused it by name', async () => {
+    const t = await start();
+    for (let turn = 0; turn < 2; turn++) {
+      const res = await post(t, bodyOf('NOFIELD'));
+      expect(res.status).toBe(200);
+      expect((await events(res)).at(-1)).toMatchObject({ type: 'message_stop' });
+    }
+    // Refused, asked again, and then asked once: never the field again.
+    expect(gateway.requests.map((seen) => seen.body.includes('chat_template_kwargs'))).toEqual([true, false, false]);
+    expect(t.offRefused()).toBe(true);
+  });
+
+  it('asks only once when the refusal does not name the field, or the profile asked for reasoning', async () => {
+    const off = await start();
+    expect((await post(off, bodyOf('R400'))).status).toBe(400);
+    expect(off.offRefused()).toBe(false);
+    await off.close();
+    expect((await post(await start({ thinking: true }), bodyOf('NOFIELD'))).status).toBe(400);
+    expect(gateway.requests).toHaveLength(2);
   });
 
   it('sends an image as the marker, in the message and inside a tool_result, and never the picture', async () => {

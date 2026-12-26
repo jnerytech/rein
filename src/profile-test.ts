@@ -34,6 +34,7 @@ export type Outcome =
   | 'not-chat'
   | 'broken'
   | 'no-tool'
+  | 'tool-unknown'
   | 'address-refused'
   | 'tls-refused';
 
@@ -164,6 +165,16 @@ function failureIn(answer: LocalAnswer): { outcome: Outcome; status?: number } |
   }
 }
 
+/** What the tool check read: a call, an answer cut before one (a model that reasons can use every token), or none. */
+function toolOutcome(answer: string): Outcome {
+  if (answer.includes('"type":"tool_use"')) return 'ok';
+  return answer.includes('"stop_reason":"max_tokens"') ? 'tool-unknown' : 'no-tool';
+}
+
+/** Room for a model that reasons before it calls the tool, and the longer wait for an answer of that size. */
+const TOOL_TOKENS = 2048;
+const TOOL_WAITS = 3;
+
 const HI = [{ role: 'user', content: 'hi' }];
 const TOOL = { name: 'get_time', description: 'Gives the time of a city.', input_schema: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'] } };
 
@@ -172,7 +183,7 @@ const TOOL = { name: 'get_time', description: 'Gives the time of a city.', input
  * default model one streamed request and one streamed request with a one-tool definition, and closes it. The gateway's answers
  * reach this function only as the translator's fixed classes.
  */
-export async function testOpenaiModels(profile: Profile, key: string, options: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<ModelResult[]> {
+export async function testOpenaiModels(profile: Profile, key: string, options: { timeoutMs?: number; env?: NodeJS.ProcessEnv; onOffRefused?: () => void } = {}): Promise<ModelResult[]> {
   const timeoutMs = options.timeoutMs ?? TEST_TIMEOUT_MS;
   const named = FAMILIES.filter((family) => profile.models[family]);
   const first = named[0]!;
@@ -186,7 +197,7 @@ export async function testOpenaiModels(profile: Profile, key: string, options: {
       key,
       model: defaultModel,
       models: named.map((family) => profile.models[family]!),
-      thinking: profile.thinking === 'on',
+      ...(profile.thinking ? { thinking: profile.thinking === 'on' } : {}),
       timers: { headersMs: timeoutMs, idleMs: timeoutMs },
       ...(options.env ? { env: options.env } : {}),
     });
@@ -198,7 +209,8 @@ export async function testOpenaiModels(profile: Profile, key: string, options: {
   const ask = async (step: Step, model: string, body: Record<string, unknown>): Promise<ModelResult> => {
     const result: ModelResult = { family: step, model, outcome: 'unreachable' };
     try {
-      const answer = await postLocal(translator!.url, translator!.localKey, { model, ...body }, timeoutMs + 2000);
+      const wait = step === 'tool' ? timeoutMs * TOOL_WAITS : timeoutMs;
+      const answer = await postLocal(translator!.url, translator!.localKey, { model, ...body }, wait + 2000);
       const failure = failureIn(answer);
       if (failure) {
         result.outcome = failure.outcome;
@@ -206,7 +218,7 @@ export async function testOpenaiModels(profile: Profile, key: string, options: {
       } else if (step === 'stream' && !answer.text.includes('event: message_stop')) {
         result.outcome = 'not-chat';
       } else if (step === 'tool') {
-        result.outcome = answer.text.includes('"type":"tool_use"') ? 'ok' : 'no-tool';
+        result.outcome = toolOutcome(answer.text);
       } else {
         result.outcome = 'ok';
       }
@@ -221,12 +233,13 @@ export async function testOpenaiModels(profile: Profile, key: string, options: {
     if (results.find((result) => result.family === defaultFamily)?.outcome === 'ok') {
       results.push(
         await ask('stream', defaultModel, { max_tokens: 16, stream: true, messages: HI }),
-        await ask('tool', defaultModel, { max_tokens: 128, stream: true, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content: 'What time is it in Lisbon? Use the tool.' }] }),
+        await ask('tool', defaultModel, { max_tokens: TOOL_TOKENS, stream: true, tools: [TOOL], tool_choice: { type: 'auto' }, messages: [{ role: 'user', content: 'What time is it in Lisbon? Use the tool.' }] }),
       );
     }
   } finally {
     await translator.close();
   }
+  if (translator.offRefused()) options.onOffRefused?.();
   return results;
 }
 
@@ -268,7 +281,7 @@ export async function runProfileTest(request: TestRequest): Promise<boolean> {
   }
   const results =
     profile.api === 'openai'
-      ? await testOpenaiModels(profile, found.key, { timeoutMs: request.timeoutMs, env })
+      ? await testOpenaiModels(profile, found.key, { timeoutMs: request.timeoutMs, env, onOffRefused: () => say(texts.profileSession.thinkingRefused(name)) })
       : await testModels(profile, found.key, { send: request.send, timeoutMs: request.timeoutMs });
   for (const result of results) say(t.outcome(name, result.family === 'stream' || result.family === 'tool' ? t.steps[result.family] : result.family, result.model, result.outcome, result.status ?? 0));
   if (results.some((result) => result.outcome === 'timeout')) say(profile.api === 'openai' ? t.proxyNoteOpenai : t.proxyNote);

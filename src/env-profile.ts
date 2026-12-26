@@ -468,7 +468,6 @@ function profileOf(name: string, values: FileValues): Profile {
   if (thinking) profile.thinking = thinking as 'on' | 'off';
   // The two names only one of the APIs takes: the key never goes to `claude` with `openai`, and `thinking` is the translator's.
   if (profile.api === 'openai') {
-    profile.thinking ??= 'off';
     if (values.suffixes.get('KEY_MODE')?.value) problem('key-mode-with-openai', 'KEY_MODE');
   } else if (thinking) {
     problem('thinking-needs-openai', 'THINKING');

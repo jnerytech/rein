@@ -431,10 +431,12 @@ describe('the API a profile speaks (ADR 0019, section 1)', () => {
     return t.read().profiles[0]!;
   };
 
-  it('is anthropic when no line says so, and openai with REIN_GATEWAY_API; thinking is off unless the file says on', () => {
+  it('is anthropic when no line says so, and openai with REIN_GATEWAY_API; thinking is only what the file says', () => {
     expect(only(base)).toMatchObject({ api: 'anthropic', problems: [] });
     expect(only(base).thinking).toBeUndefined();
-    expect(only(`${base}REIN_GATEWAY_API=openai\n`)).toMatchObject({ api: 'openai', thinking: 'off', problems: [] });
+    expect(only(`${base}REIN_GATEWAY_API=openai\n`)).toMatchObject({ api: 'openai', problems: [] });
+    expect(only(`${base}REIN_GATEWAY_API=openai\n`).thinking).toBeUndefined();
+    expect(only(`${base}REIN_GATEWAY_API=openai\nREIN_THINKING=off\n`)).toMatchObject({ thinking: 'off', problems: [] });
     expect(only(`${base}REIN_GATEWAY_API=openai\nREIN_THINKING=on\n`)).toMatchObject({ api: 'openai', thinking: 'on', problems: [] });
   });
 

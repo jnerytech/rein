@@ -107,7 +107,7 @@ async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[
     else printErr(`rein: ${line}`);
   }
   // `--print-cmd` starts nothing: it shows where the translator's address will be.
-  return printCmd ? session : withTranslator(session);
+  return printCmd ? session : withTranslator(session, process.env, texts);
 }
 
 /** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */

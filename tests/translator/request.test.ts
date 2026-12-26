@@ -5,7 +5,7 @@ import { IMAGE_OMITTED, NO_OUTPUT, type OpenAIRequest, type TranslatorOptions } 
 
 // ADR 0019, section 5: one test for each row of the table, and the real requests of Claude Code as the contract (section 12).
 
-const options: TranslatorOptions = { model: 'glm-5', models: ['glm-5', 'fast-1'], thinking: false };
+const options: TranslatorOptions = { model: 'glm-5', models: ['glm-5', 'fast-1'] };
 const fixture = (name: string): Record<string, any> => JSON.parse(readFileSync(new URL(`../fixtures/translator/${name}.json`, import.meta.url), 'utf8'));
 const translate = (request: unknown, over: Partial<TranslatorOptions> = {}): OpenAIRequest => toOpenAI(request, { ...options, ...over });
 const turn = (...messages: unknown[]) => ({ model: 'glm-5', messages });

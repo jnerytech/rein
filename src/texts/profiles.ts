@@ -64,6 +64,7 @@ export const profilesEn = {
         tls: 'the translator did not start: the certificate check is switched off (NODE_TLS_REJECT_UNAUTHORIZED=0). Take that out and start again.',
         start: 'the translator did not start: rein could not open its local port.',
       })[reason] ?? 'the translator did not start.',
+    thinkingRefused: (name: string): string => `The gateway of profile ${name} refused the field that turns reasoning off, so rein sent the requests without it: the model decides by itself whether to reason. rein profile edit ${name} can leave that choice to the server.`,
     translatorNoModel: (name: string): string => `Profile ${name} speaks the OpenAI API and names no model, so there is no model to send. Add REIN_MODEL_<FAMILY>=<name> to its file.`,
     question: (name: string, file: string, origin: string, via: 'address' | 'choice', api: 'anthropic' | 'openai'): string => {
       const through = api === 'openai' ? ", through rein's translator" : '';
@@ -114,7 +115,8 @@ export const profilesEn = {
     apiAnthropic: 'Anthropic (/v1/messages): claude talks to the gateway directly',
     apiOpenai: "OpenAI (/chat/completions), through rein's translator: the kind a NVIDIA NIM or vLLM gateway is",
     qThinking: 'Ask the model to reason (REIN_THINKING)?',
-    thinkingOff: 'off (the model answers at once)',
+    thinkingServer: 'as the server decides (rein says nothing about it)',
+    thinkingOff: 'off (ask the model not to reason)',
     thinkingOn: 'on (the model reasons first, and the answer is slower)',
     keyModeNeedsAnthropic: 'The key mode is for a gateway that speaks the Anthropic API: with the OpenAI API the key never goes to claude.',
     thinkingNeedsOpenai: 'Thinking is for a gateway that speaks the OpenAI API: use --api openai.',
@@ -201,6 +203,7 @@ export const profilesEn = {
         'not-chat': `${family}: the gateway answered something that is not a chat-completions answer.`,
         broken: `${family}: the gateway did not finish its answer properly.`,
         'no-tool': `${family}: this model does not seem to call tools: Claude Code will not do much.`,
+        'tool-unknown': `${family}: could not tell whether this model calls tools: its answer reached the test's token limit first.`,
         'address-refused': `${family}: the address of profile ${name} is not one the translator accepts.`,
         'tls-refused': `${family}: the certificate check is switched off (NODE_TLS_REJECT_UNAUTHORIZED=0), so rein does not send the key. Unset it and try again.`,
       } as Record<string, string>)[result] ?? `${family}: result ${result}`,
@@ -363,6 +366,7 @@ export const profilesPt: typeof profilesEn = {
         tls: 'o tradutor não iniciou: a verificação de certificados está desligada (NODE_TLS_REJECT_UNAUTHORIZED=0). Tire isso e comece de novo.',
         start: 'o tradutor não iniciou: o rein não conseguiu abrir a porta local dele.',
       })[reason] ?? 'o tradutor não iniciou.',
+    thinkingRefused: (name) => `O gateway do perfil ${name} recusou o campo que desliga o raciocínio, então o rein enviou os pedidos sem ele: o modelo decide sozinho se raciocina. rein profile edit ${name} pode deixar essa escolha com o servidor.`,
     translatorNoModel: (name) => `O perfil ${name} fala a API da OpenAI e não nomeia nenhum modelo, então não há modelo para enviar. Acrescente REIN_MODEL_<FAMILIA>=<nome> ao arquivo dele.`,
     question: (name, file, origin, via, api) => {
       const through = api === 'openai' ? ', pelo tradutor do rein' : '';
@@ -413,7 +417,8 @@ export const profilesPt: typeof profilesEn = {
     apiAnthropic: 'Anthropic (/v1/messages): o claude fala direto com o gateway',
     apiOpenai: 'OpenAI (/chat/completions), pelo tradutor do rein: o tipo de um gateway NVIDIA NIM ou vLLM',
     qThinking: 'Pedir ao modelo que raciocine (REIN_THINKING)?',
-    thinkingOff: 'off (o modelo responde de uma vez)',
+    thinkingServer: 'como o servidor decidir (o rein não diz nada sobre isso)',
+    thinkingOff: 'off (pede ao modelo que não raciocine)',
     thinkingOn: 'on (o modelo raciocina primeiro, e a resposta demora mais)',
     keyModeNeedsAnthropic: 'O modo da chave é para um gateway que fala a API da Anthropic: com a API da OpenAI a chave nunca vai ao claude.',
     thinkingNeedsOpenai: 'O raciocínio é para um gateway que fala a API da OpenAI: use --api openai.',
@@ -498,6 +503,7 @@ export const profilesPt: typeof profilesEn = {
         'not-chat': `${family}: o gateway respondeu algo que não é uma resposta de chat-completions.`,
         broken: `${family}: o gateway não terminou a resposta direito.`,
         'no-tool': `${family}: este modelo parece não chamar ferramentas: o Claude Code vai fazer pouco.`,
+        'tool-unknown': `${family}: não deu para saber se este modelo chama ferramentas: a resposta chegou antes ao limite de tokens do teste.`,
         'address-refused': `${family}: o endereço do perfil ${name} não é um que o tradutor aceita.`,
         'tls-refused': `${family}: a checagem do certificado está desligada (NODE_TLS_REJECT_UNAUTHORIZED=0), então o rein não envia a chave. Tire a variável e tente de novo.`,
       } as Record<string, string>)[result] ?? `${family}: resultado ${result}`,

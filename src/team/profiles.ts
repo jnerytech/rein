@@ -247,7 +247,7 @@ export function translatorBefore(
   const start = async () => {
     let live: ProfileSession;
     try {
-      live = (await withTranslator(session, env))!;
+      live = (await withTranslator(session, env, textsFor(lang)))!;
     } catch (err) {
       throw err instanceof UsageError && err.localized ? new Error(saidIn(err, textsFor(lang))) : err;
     }

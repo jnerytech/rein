@@ -23,6 +23,7 @@ import { acceptedProfiles, acceptProfile, projectRecordPath } from './project-an
 import type { Ask } from './project-connection.js';
 import { MODEL_IDS } from './shared/model-ids.js';
 import { denyRules } from './claude-settings.js';
+import { printErr } from './terminal.js';
 
 type Json = Record<string, unknown>;
 
@@ -294,12 +295,12 @@ function sessionOf(request: ProfileRequest, read: EnvProfiles, name: string, via
   return { name: profile.name, mode: profile.api === 'openai' ? 'translator' : profile.keyMode, origin, file: profile.file, forced, via, ...(profile.configDir ? { configDir: profile.configDir } : {}), ...(willAsk ? { willAsk } : {}), ...(profile.api === 'openai' ? { translator: translatorOf(profile) } : {}) };
 }
 
-/** What the translator is told of an `openai` profile: its gateway, its default model, every model it names, and whether to think. No key. */
+/** What the translator is told of an `openai` profile: its gateway, its default model, every model it names, and whether to think, when it says. No key. */
 function translatorOf(profile: Profile): NonNullable<ProfileSession['translator']> {
   const names = FAMILIES.map((family) => profile.models[family]).filter((name): name is string => Boolean(name));
   const model = profile.models[defaultFamily(profile) ?? 'opus'];
   if (!model) throw new LocalizedError(`Profile ${profile.name} names no model.`, (t) => t.profileSession.translatorNoModel(profile.name));
-  return { upstream: profile.url ?? '', options: { model, models: [...new Set(names)], thinking: profile.thinking === 'on' } };
+  return { upstream: profile.url ?? '', options: { model, models: [...new Set(names)], ...(profile.thinking ? { thinking: profile.thinking === 'on' } : {}) } };
 }
 
 function problems(name: string, notes: Note[]): LocalizedError {
@@ -401,9 +402,10 @@ export function soloEnv(session: ProfileSession | undefined, guardEnv?: Record<s
  * Starts the translator of an `openai` profile (ADR 0019, sections 2 and 3) and gives the session that goes to it: its address is the
  * translator's, and the key of the session at it is `localKey`. The gateway's key is read here, once, from the file with the checks of
  * `token` mode, and goes to the translator alone: not to `process.env`, an argument, `claude`'s environment or this session. Any other
- * session is returned as it is. The caller calls `close` when `claude` has ended or did not start.
+ * session is returned as it is. The caller calls `close` when `claude` has ended or did not start; with `texts`, `close` also
+ * says what the translator found that the user should know, after `claude` has left the terminal.
  */
-export async function withTranslator(session: ProfileSession | undefined, env: NodeJS.ProcessEnv = process.env): Promise<ProfileSession | undefined> {
+export async function withTranslator(session: ProfileSession | undefined, env: NodeJS.ProcessEnv = process.env, texts?: MenuTexts): Promise<ProfileSession | undefined> {
   if (!session?.translator || session.localKey) return session;
   const found = readProfileKey([session.file], session.origin.text, session.name, env);
   if ('refused' in found) throw new LocalizedError(`The key of profile ${session.name} cannot be read.`, (t) => t.profileSession.keyRefused(found.refused));
@@ -417,7 +419,11 @@ export async function withTranslator(session: ProfileSession | undefined, env: N
   const forced = { ...session.forced, env: { ...(session.forced.env as Record<string, string>), [ADDRESS_VAR]: started.url } };
   // The caller's `finally` and `runSession` may both stop it: the second finds it stopped.
   let closing: Promise<void> | undefined;
-  return { ...session, forced, localKey: started.localKey, close: () => (closing ??= started.close()) };
+  const close = async (): Promise<void> => {
+    await started.close();
+    if (texts && started.offRefused()) printErr(`rein: ${texts.profileSession.thinkingRefused(session.name)}`);
+  };
+  return { ...session, forced, localKey: started.localKey, close: () => (closing ??= close()) };
 }
 
 /**

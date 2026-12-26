@@ -84,7 +84,7 @@ O perfil chamado `empresa-a` usa nomes que começam com `REIN_EMPRESA_A_`. Linha
 | `REIN_TOOL_SEARCH` | `on` ou `off`. Ausente: a escolha do Claude Code |
 | `REIN_KEY_MODE` | `helper` (o padrão) ou `token`: como a chave chega ao Claude Code, veja [abaixo](#o-que-o-rein-faz-para-proteger-a-chave). Não vale com `openai`: o rein o recusa |
 | `REIN_GATEWAY_API` | `anthropic` (o padrão) ou `openai`: a API que o gateway fala, veja [abaixo](#use-um-gateway-que-fala-a-api-da-openai) |
-| `REIN_THINKING` | `on` ou `off` (o padrão), só com `openai`: pede ao modelo que raciocine antes. As respostas podem ficar mais lentas |
+| `REIN_THINKING` | `on` ou `off`, só com `openai`: pede ao modelo que raciocine antes, ou que não raciocine. Sem a linha, o rein não diz nada sobre isso e o servidor decide. O raciocínio deixa as respostas mais lentas |
 | `REIN_CONFIG_DIR` | A pasta do Claude Code do perfil, para uma sessão solo. Lido só do seu arquivo de usuário |
 | `REIN_PROFILE` | O perfil que os arquivos escolhem por padrão. Sem ele, `env` quando os arquivos têm `REIN_GATEWAY_URL` |
 
@@ -107,7 +107,7 @@ Um perfil com gateway substitui o seu login do claude.ai naquela sessão. Se o s
 
 ## Use um gateway que fala a API da OpenAI
 
-O Claude Code fala com um gateway na API da Anthropic (`/v1/messages`). Alguns gateways, como NVIDIA NIM e vLLM, falam só a API da OpenAI (`/chat/completions`), e o Claude Code não os usa direto. Defina `REIN_<NOME>_GATEWAY_API=openai` no perfil e o rein traduz entre as duas, na sua própria máquina. Gateways que já falam a API da Anthropic ficam como estão (`anthropic`, o padrão). O tradutor foi testado contra um gateway real (NVIDIA NIM, um modelo) em tarefas curtas. Ainda não testado: `REIN_<NOME>_THINKING=on`; uma pausa ou um raciocínio de mais de 6 minutos; uma tarefa longa com muitas ferramentas; imagens.
+O Claude Code fala com um gateway na API da Anthropic (`/v1/messages`). Alguns gateways, como NVIDIA NIM e vLLM, falam só a API da OpenAI (`/chat/completions`), e o Claude Code não os usa direto. Defina `REIN_<NOME>_GATEWAY_API=openai` no perfil e o rein traduz entre as duas, na sua própria máquina. Gateways que já falam a API da Anthropic ficam como estão (`anthropic`, o padrão). O tradutor foi testado contra um gateway real (NVIDIA NIM, um modelo) em tarefas curtas. Ainda não testado contra um gateway real: uma sessão inteira com `REIN_<NOME>_THINKING=on`; uma pausa ou um raciocínio de mais de 6 minutos; uma tarefa longa com muitas ferramentas; imagens.
 
 Um perfil `nim` no seu arquivo de usuário:
 
@@ -125,7 +125,7 @@ rein profile test nim
 rein --profile nim
 ```
 
-O endereço é a base do gateway, a que tem `/chat/completions` embaixo (muitas vezes termina em `/v1`). Os nomes de modelo são os do próprio gateway, enviados como estão. `rein profile add` e `edit` perguntam "Qual API o gateway fala?" e, para `openai`, "Pedir ao modelo que raciocine?"; as opções são `--api openai` e `--thinking on|off`.
+O endereço é a base do gateway, a que tem `/chat/completions` embaixo (muitas vezes termina em `/v1`). Os nomes de modelo são os do próprio gateway, enviados como estão. `rein profile add` e `edit` perguntam "Qual API o gateway fala?" e, para `openai`, "Pedir ao modelo que raciocine?"; as opções são `--api openai` e `--thinking on|off`. A primeira resposta da segunda pergunta, "como o servidor decidir", não grava linha nenhuma. O rein pede pelo campo `chat_template_kwargs`: um gateway que o recusa pelo nome, com `off`, recebe o pedido de novo sem ele, e o rein avisa uma vez, quando a sessão termina ou no `rein profile test`.
 
 **O que é o tradutor.** Um servidor pequeno dentro do processo `rein` da sessão. Ele escuta só em `127.0.0.1`, numa porta que o sistema escolhe, e termina quando o `rein` termina. O `claude` fala com ele, e ele fala com o gateway. Não deixa serviço, porta fixa nem arquivo para trás.
 
@@ -160,7 +160,8 @@ Para um perfil `openai`, o teste passa pelo tradutor, então confere a traduçã
 - "o endereço não parece ser de um gateway OpenAI";
 - "o gateway respondeu algo que não é uma resposta de chat-completions";
 - "o endereço ou o nome do modelo `<nome>` está errado", para um `404`: o gateway responde igual nos dois casos, então confira também o nome do modelo;
-- "este modelo parece não chamar ferramentas: o Claude Code vai fazer pouco".
+- "este modelo parece não chamar ferramentas: o Claude Code vai fazer pouco";
+- "não deu para saber se este modelo chama ferramentas", quando a resposta chega ao limite de 2048 tokens do teste antes de uma chamada, como pode acontecer com um modelo que raciocina muito.
 
 Se o gateway recusa um modelo, compare o `REIN_MODEL_<FAMÍLIA>` com a lista do próprio gateway.
 

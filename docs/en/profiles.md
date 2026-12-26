@@ -84,7 +84,7 @@ The profile called `empresa-a` uses names that start with `REIN_EMPRESA_A_`. Lin
 | `REIN_TOOL_SEARCH` | `on` or `off`. Missing: Claude Code's choice |
 | `REIN_KEY_MODE` | `helper` (the default) or `token`: how the key reaches Claude Code, see [below](#what-rein-does-to-keep-the-key-safe). Not used with `openai`: rein refuses it |
 | `REIN_GATEWAY_API` | `anthropic` (the default) or `openai`: the API the gateway speaks, see [below](#use-a-gateway-that-speaks-the-openai-api) |
-| `REIN_THINKING` | `on` or `off` (the default), only with `openai`: ask the model to reason first. The answers can be slower |
+| `REIN_THINKING` | `on` or `off`, only with `openai`: ask the model to reason first, or not to. With no line, rein says nothing about it and the server decides. Reasoning makes the answers slower |
 | `REIN_CONFIG_DIR` | The Claude Code folder of the profile, for a solo session. Read only from your user file |
 | `REIN_PROFILE` | The profile the files choose by default. Without it, `env` when the files have `REIN_GATEWAY_URL` |
 
@@ -107,7 +107,7 @@ A profile with a gateway replaces your claude.ai login for that session. If your
 
 ## Use a gateway that speaks the OpenAI API
 
-Claude Code talks to a gateway in the Anthropic API (`/v1/messages`). Some gateways, such as NVIDIA NIM and vLLM, speak only the OpenAI API (`/chat/completions`), and Claude Code cannot use them directly. Set `REIN_<NAME>_GATEWAY_API=openai` in the profile and rein translates between the two, on your own machine. Gateways that already speak the Anthropic API stay as they are (`anthropic`, the default). The translator has been tested against a real gateway (NVIDIA NIM, one model) on short tasks. Not tested yet: `REIN_<NAME>_THINKING=on`; a pause or reasoning longer than 6 minutes; a long task with many tools; images.
+Claude Code talks to a gateway in the Anthropic API (`/v1/messages`). Some gateways, such as NVIDIA NIM and vLLM, speak only the OpenAI API (`/chat/completions`), and Claude Code cannot use them directly. Set `REIN_<NAME>_GATEWAY_API=openai` in the profile and rein translates between the two, on your own machine. Gateways that already speak the Anthropic API stay as they are (`anthropic`, the default). The translator has been tested against a real gateway (NVIDIA NIM, one model) on short tasks. Not tested yet against a real gateway: a whole session with `REIN_<NAME>_THINKING=on`; a pause or reasoning longer than 6 minutes; a long task with many tools; images.
 
 A profile `nim` in your user file:
 
@@ -125,7 +125,7 @@ rein profile test nim
 rein --profile nim
 ```
 
-The address is the base of the gateway, the one that has `/chat/completions` under it (often ending in `/v1`). The model names are the gateway's own, sent as they are. `rein profile add` and `edit` ask "Which API does the gateway speak?" and, for `openai`, "Ask the model to reason?"; the flags are `--api openai` and `--thinking on|off`.
+The address is the base of the gateway, the one that has `/chat/completions` under it (often ending in `/v1`). The model names are the gateway's own, sent as they are. `rein profile add` and `edit` ask "Which API does the gateway speak?" and, for `openai`, "Ask the model to reason?"; the flags are `--api openai` and `--thinking on|off`. The first answer to the second question, "as the server decides", writes no line. rein asks with the field `chat_template_kwargs`: a gateway that refuses it by name while `off` is set gets the request again without it, and rein says so once, when the session ends or in `rein profile test`.
 
 **What the translator is.** A small server inside the `rein` process of the session. It listens only on `127.0.0.1`, on a port the system chooses, and ends when `rein` ends. `claude` talks to it, and it talks to the gateway. It leaves no service, no fixed port and no file behind.
 
@@ -160,7 +160,8 @@ For an `openai` profile the test goes through the translator, so it checks the t
 - "the address does not look like an OpenAI gateway";
 - "the gateway answered something that is not a chat-completions answer";
 - "the address or the name of the model `<name>` is wrong", for a `404`: the gateway answers the same for both, so check the model name too;
-- "this model does not seem to call tools: Claude Code will not do much".
+- "this model does not seem to call tools: Claude Code will not do much";
+- "could not tell whether this model calls tools", when the answer reached the test's limit of 2048 tokens before a call, as a model that reasons for long can.
 
 If the gateway refuses a model, compare `REIN_MODEL_<FAMILY>` with the gateway's own list.
 

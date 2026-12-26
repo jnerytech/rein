@@ -9,8 +9,8 @@ export interface TranslatorOptions {
   model: string;
   /** Every model name the profile has (`REIN_MODEL_*` and the default), sent as they are. */
   models: readonly string[];
-  /** `REIN_THINKING=on`: ask the model to reason. */
-  thinking: boolean;
+  /** `REIN_THINKING`: ask the model to reason (`on`, true) or not to (`off`, false). Without the line rein says nothing and the gateway decides. */
+  thinking?: boolean;
 }
 
 /** The text that takes the place of an image (ADR 0019, section 5): the model is not told more. */
@@ -51,5 +51,5 @@ export interface OpenAIRequest {
   stop?: string[];
   stream: true;
   stream_options: { include_usage: true };
-  chat_template_kwargs?: { enable_thinking: true };
+  chat_template_kwargs?: { enable_thinking: boolean };
 }

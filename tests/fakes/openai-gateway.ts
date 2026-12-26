@@ -65,6 +65,13 @@ export async function startFakeGateway(): Promise<FakeGateway> {
       };
       res.on('close', done);
       const mode = (word: string): boolean => body.includes(word);
+      // A gateway that knows nothing of the field that turns reasoning on or off, and says its name when it refuses it.
+      if (mode('NOFIELD') && mode('chat_template_kwargs')) {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        return void res.end('{"error":{"message":"SECRET-ECHO Unrecognized request argument supplied: chat_template_kwargs"}}');
+      }
+      // A model that reasons until the answer reaches its limit.
+      if (mode('THINKLONG')) return stream(res, [chunk({ role: 'assistant', reasoning_content: 'Let me see.' }), chunk({}, 'length'), USAGE, '[DONE]']);
       if (mode('R429DATE')) {
         res.writeHead(429, { 'retry-after': new Date(Date.now() + 30_000).toUTCString(), 'content-type': 'application/json' });
         return void res.end('{"error":{"message":"SECRET-ECHO slow down"}}');

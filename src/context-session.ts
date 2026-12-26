@@ -127,7 +127,7 @@ export async function runPersonaCopy(request: PersonaCopyRequest, catalog: Perso
   const bin = claudeBin();
   const { options, paths } = personaCopyLaunch(request, texts, lang ?? DEFAULT_LANG, personas);
   // The project's own gateway or credential stops the start or is asked about, as for every session (ADR 0012, section 6).
-  const profile = await withTranslator(await check(options.passthrough));
+  const profile = await withTranslator(await check(options.passthrough), process.env, texts);
   let end: SessionEnd;
   let before: ReturnType<typeof watchCopies>;
   try {
@@ -164,7 +164,7 @@ export async function guidedContextSession(names: string[], catalog: PersonaCata
   await finishPendingReview(personas, texts);
   const bin = claudeBin();
   // The project's gateway or credential stops the start or is asked about here, before anything is written (ADR 0018).
-  const profile = await withTranslator(await profileOf());
+  const profile = await withTranslator(await profileOf(), process.env, texts);
   try {
     const maintainer = maintainerOffer(process.cwd(), catalog);
     const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), lang ?? DEFAULT_LANG, process.cwd(), process.env, maintainer);
