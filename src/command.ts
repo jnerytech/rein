@@ -151,6 +151,26 @@ function systemPromptArgs(prompt: string, passthrough: string[]): string[] {
   return ['--append-system-prompt-file', PROMPT_FILE_PREFIX + prompt];
 }
 
+function permissionArgs({ permission, passthrough }: LaunchOptions): string[] {
+  // A forwarded permission flag decides alone: claude runs in bypass whenever it also sees
+  // --dangerously-skip-permissions, whatever the order.
+  if (forwardsFlag(passthrough, '--permission-mode', '--dangerously-skip-permissions')) return [];
+  // `default` is said too: with no flag claude takes the user's `permissions.defaultMode`, or its own, which may not ask.
+  return permission === 'yolo' ? ['--dangerously-skip-permissions'] : ['--permission-mode', permission];
+}
+
+/** Which conversation the session takes, and whether it reads its system prompt again. */
+function conversationArgs(options: LaunchOptions): string[] {
+  const args: string[] = [];
+  if (options.session === 'continue') args.push('--continue');
+  else if (options.session === 'resume') args.push('--resume', ...(options.resumeId ? [options.resumeId] : []));
+  // A forwarded --system-prompt-snapshot wins, as --autocompact does.
+  if (options.refreshPrompt && resumesConversation(options) && !forwardsFlag(options.passthrough, '--system-prompt-snapshot')) {
+    args.push('--system-prompt-snapshot', 'off');
+  }
+  return args;
+}
+
 /**
  * Builds the `claude` argv. rein's flags come first; forwarded arguments keep their order at the end.
  * `settings` is the one `--settings` of the session (ADR 0012, section 10): a JSON text, or a file's
@@ -165,14 +185,7 @@ export function buildClaudeArgs(
 ): string[] {
   const args: string[] = [];
 
-  // A forwarded permission flag decides alone: claude runs in bypass whenever it also sees
-  // --dangerously-skip-permissions, whatever the order.
-  if (!forwardsFlag(options.passthrough, '--permission-mode', '--dangerously-skip-permissions')) {
-    // `default` is said too: with no flag claude takes the user's `permissions.defaultMode`, or its own, which may not ask.
-    if (options.permission === 'yolo') args.push('--dangerously-skip-permissions');
-    else args.push('--permission-mode', options.permission);
-  }
-
+  args.push(...permissionArgs(options));
   if (personaPrompt) args.push(...systemPromptArgs(personaPrompt, options.passthrough));
   if (options.model) args.push('--model', options.model);
   if (options.effort) args.push('--effort', options.effort);
@@ -181,13 +194,7 @@ export function buildClaudeArgs(
   const window = autocompactWindow(options.autocompact === undefined ? env : { REIN_AUTOCOMPACT: options.autocompact });
   if (window && !forwardsFlag(options.passthrough, '--autocompact')) args.push('--autocompact', window);
 
-  if (options.session === 'continue') args.push('--continue');
-  else if (options.session === 'resume') args.push('--resume', ...(options.resumeId ? [options.resumeId] : []));
-  // A forwarded --system-prompt-snapshot wins, as --autocompact does.
-  if (options.refreshPrompt && resumesConversation(options) && !forwardsFlag(options.passthrough, '--system-prompt-snapshot')) {
-    args.push('--system-prompt-snapshot', 'off');
-  }
-
+  args.push(...conversationArgs(options));
   const name = options.name ?? sessionName;
   if (name) args.push('--name', name);
 
