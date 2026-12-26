@@ -275,16 +275,16 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
 
 /** What `rein team add` did, before the line that says how to open the member. */
 function sayAdded(run: TeamRun, { member, revived, removedAt, resumes }: AddResult): void {
+  const texts = textsFor(run.options.lang);
+  const t = texts.addMember;
   if (!revived) {
-    printOut(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
-    const how = member.program === undefined ? `message it with SendMessage; it will introduce itself to ${run.lead.session}` : opencodeTexts(run.options.lang).added(run.lead.session, member.name);
-    printOut(`  session: ${member.session}  (${how})`);
+    printOut(t.added(member.name, member.persona, run.run));
+    const how = member.program === undefined ? t.messageIt(run.lead.session) : opencodeTexts(run.options.lang).added(run.lead.session, member.name);
+    printOut(t.session(member.session, how));
   } else {
-    const since = removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : '';
-    const how = resumes ? `resuming its conversation${since}` : 'as a new session (it had never saved a conversation)';
-    printOut(`Brought back ${member.name} (${member.persona}) to team ${run.run}, ${how}.`);
-    const next = resumes ? `it will tell ${run.lead.session} it is back` : `it will introduce itself to ${run.lead.session}`;
-    printOut(`  session: ${member.session}  (${next})`);
+    const since = removedAt ? t.removedAgo(timeAgo(new Date(removedAt), new Date(), texts.ago)) : '';
+    printOut(t.broughtBack(member.name, member.persona, run.run, resumes ? t.resuming(since) : t.asNew));
+    printOut(t.session(member.session, resumes ? t.saysBack(run.lead.session) : t.introduces(run.lead.session)));
   }
 }
 
@@ -302,7 +302,7 @@ async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {
   const run = await pickRun(args.run, 'rein team sweep', true);
   const members = args.members.map((name) => findMember(run, name).name);
   const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
-  if (!entries.length) printOut(`Team ${run.run} has no worktrees to sweep.`);
+  if (!entries.length) printOut(textsFor(run.options.lang).sweep.nothing(run.run));
 }
 
 async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise<void> {
@@ -322,7 +322,7 @@ async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise
   const prepared = opts.program ? await prepareOpencodeMember(run, args.target, { ...opts, program: opts.program }, catalog, realPorts()) : undefined;
   const added = addMember(run, args.target, { ...opts, ...prepared }, catalog);
   sayAdded(run, added);
-  printOut(`  open it: ${attachLine(added.member, realPorts().host)}`);
+  printOut(textsFor(run.options.lang).addMember.openIt(attachLine(added.member, realPorts().host)));
 }
 
 async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {
@@ -418,7 +418,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await addCommand(args, catalog);
       return;
     case 'prune':
-      await prune(args);
+      await prune(args, { texts: menuLanguage(lang).texts });
       return;
     case 'tell': {
       const told = tell(args.to, await textFromInput('rein team tell <member|lead>'), realPorts());

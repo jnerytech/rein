@@ -293,7 +293,7 @@ export function refreshMembers(
   if (latest.stoppedAt) throw refusal(stoppedMessage(latest.run));
   const members = opts.all ? activeMembers(latest) : namedMembers(latest, names);
   if (members.length === 0) {
-    ports.out.info(`Team ${run.run} has no members to refresh.`);
+    ports.out.info(teamTexts(run).refresh.noMembers(run.run));
     return;
   }
   const refused: string[] = [];

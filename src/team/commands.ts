@@ -446,12 +446,13 @@ export function removeMember(
     kill ??
     ((id: string) => {
       const host = availableHost(member, ports);
-      if (!host) ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(member.host.kind)}`);
+      const t = textsFor(run.options.lang);
+      if (!host) ports.out.warn(`rein: ${t.removeMember.notStopped(member.name, t.teamErrors.noHost(member.host.kind))}`);
       else if (closeMemberSession(run.run, member.name, id, host) === 'other') ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(member.name, id)}`);
     });
   // The record is read again right before the kill: a member brought back since is no longer the one removed here.
   if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== member.removedAt) {
-    ports.out.warn(`rein: ${member.name} was brought back meanwhile, so its session was not stopped.`);
+    ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.broughtBack(member.name)}`);
     return member;
   }
   // What it left is counted once it is stopped, so that what it was sending is counted too. One that removes itself dies
@@ -522,7 +523,8 @@ export function removeCommand(run: TeamRun, memberName: string, discard: boolean
   let member = discard && !leftRunning && found.removedAt && found.worktree ? found : undefined;
   if (!member) {
     member = removeMember(run, memberName, undefined, {}, undefined, ports);
-    ports.out.info(leftRunning ? `${member.name} had been removed from team ${run.run}, and its session was still running: stopped.` : `Removed ${member.name} from team ${run.run}.`);
+    const t = textsFor(run.options.lang).removeMember;
+    ports.out.info(leftRunning ? t.wasRunning(member.name, run.run) : t.removed(member.name, run.run));
   }
   // With the member as it was removed: one that `add` brought back since keeps its worktree.
   const asRead = { ...ports.runs.read(run.run), members: [member] };

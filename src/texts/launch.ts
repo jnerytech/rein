@@ -231,7 +231,7 @@ export const launchPt: typeof launchEn = {
     theLead: 'a líder',
     allowedRecruits: 'os recrutas permitidos',
     member: (name) => `o membro "${name}"`,
-    chosenLeader: 'Uma equipe não escolhe a líder: quem lidera é sempre o lead. Deixe só lead: { model, effort, autocompact }.',
+    chosenLeader: 'Uma equipe não escolhe a líder: ela é sempre a persona lead. Deixe só lead: { model, effort, autocompact }.',
     noMemberList: 'A equipe não tem lista de membros.',
     noMembers: 'Uma equipe precisa de pelo menos um membro (ou ser dinâmica, para a líder recrutá-los).',
     badLimit: (max) => `O limite dinâmico deve ser um número inteiro de pelo menos 1, não ${max}.`,

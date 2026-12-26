@@ -9,7 +9,7 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { projectKeyDir } from '../../src/project.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { realPorts } from '../../src/team/ports.js';
-import { prune, pruneCandidates, pruneRuns, STAYS_NOTE } from '../../src/team/prune.js';
+import { prune, pruneCandidates, pruneRuns } from '../../src/team/prune.js';
 import { boardPath, deleteRun, fsRunStore, listRuns, readRun, runDir, RUN_SCHEMA_VERSION, stateDir, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { renderBoard } from '../../src/templates.js';
 import { sh, write } from '../fakes/repo.js';
@@ -148,11 +148,31 @@ describe('rein team prune', () => {
       { value: 'imgx-crashed-01', label: 'imgx-crashed-01 · resumable · 5 h ago', hint: '2 members', disabled: false },
       { value: 'imgx-live-01', label: 'imgx-live-01 · running · 1 h ago', hint: 'rein team stop imgx-live-01 first', disabled: true },
     ]);
-    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.\n${STAYS_NOTE}`);
+    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.\n${MENU_TEXTS.en.prune.staysNote}`);
     expect(deleted).toEqual(['imgx-old-01', 'imgx-crashed-01']);
     expect(ports.info).toEqual(['Deleted team run imgx-old-01.', 'Deleted team run imgx-crashed-01.']);
     expect([...ports.runs.records.keys()].sort()).toEqual(['imgx-live-01', 'other-elsewhere-01']);
     expect(ports.host.sessions.size).toBe(1);
+  });
+
+  it("speaks Portuguese: the question in the command's language, each run's lines in its team's", async () => {
+    const ports = machine();
+    for (const run of ['imgx-old-01', 'imgx-crashed-01']) {
+      ports.runs.update(run, (r) => {
+        r.options.lang = 'pt-BR';
+      });
+    }
+    answers = [['imgx-old-01'], true];
+    await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports, texts: MENU_TEXTS['pt-BR'] });
+
+    const [picker, confirmation] = asked;
+    expect(picker!.message).toBe('Execuções a apagar (espaço marca, enter confirma)');
+    expect(picker!.options!.map((o) => o.hint)).toEqual(['2 membros', '2 membros', 'antes, rein team stop imgx-live-01']);
+    expect(confirmation!.message).toContain('Apagar estas execuções?');
+    expect(ports.info).toEqual(['Execução imgx-old-01 apagada.']);
+
+    await prune({ runs: ['imgx-crashed-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports });
+    expect(ports.info.at(-1)).toMatch(/^Apagaria imgx-crashed-01 · .* · retomável · /);
   });
 
   it('declining the confirmation deletes nothing', async () => {
@@ -382,7 +402,7 @@ describe('rein team prune: sessions whose program exited', () => {
     });
     expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
     expect(ports.host.probe(ids[1]!)).toBe('running');
-    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids[0]}.`, STAYS_NOTE]);
+    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids[0]}.`, MENU_TEXTS.en.prune.staysNote]);
     expect(ports.warnings).toEqual([`rein: could not close ${ids[1]} (close it with fake stop ${ids[1]})`]);
   });
 
@@ -392,7 +412,7 @@ describe('rein team prune: sessions whose program exited', () => {
     const stop = vi.spyOn(ports.host, 'stop');
     expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
     expect(stop).not.toHaveBeenCalled();
-    expect(ports.info).toEqual(['Deleted team run imgx-crashed-01.', STAYS_NOTE]);
+    expect(ports.info).toEqual(['Deleted team run imgx-crashed-01.', MENU_TEXTS.en.prune.staysNote]);
     expect(ports.warnings).toEqual(ids.map((id) => `rein: could not close ${id} (close it with fake stop ${id})`));
   });
 
@@ -405,7 +425,7 @@ describe('rein team prune: sessions whose program exited', () => {
     expect(pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-crashed-01')!.state).toBe('running');
     ports.host.exit(ids[0]!);
     expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
-    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`, STAYS_NOTE]);
+    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`, MENU_TEXTS.en.prune.staysNote]);
   });
 
   it('--dry-run names the sessions it would close, and closes none', async () => {
