@@ -196,24 +196,30 @@ function isActive(author: string, ports: TeamPorts): boolean {
 /** Refuses what `writer` may not do with `target`, a note of a session or a handoff. */
 function refuseSessionNote(writer: Writer, target: string, deleting: boolean, ports: TeamPorts): void {
   const [run = ''] = target.split('_');
-  if (run === SOLO) {
-    if (target === writer.id) return;
-    // A single session that is closed leaves its note to any single session, or to a team's lead.
-    if (deleting && (writer.lead || writer.run === SOLO) && !soloOpen(target, ports)) return;
-    throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it. Once it is closed, a single session or a lead may delete it.`);
-  }
+  if (run === SOLO) return refuseSoloNote(writer, target, deleting, ports);
   if (writer.run === SOLO) throw new NoteRefusal('not_yours', `${target} is a team's note: a session outside a team does not change it.`);
-  if (run === writer.run) {
-    if (isHandoff(target)) {
-      if (!writer.lead) throw new NoteRefusal('lead_only', 'The handoff is the lead\'s note.');
-      return;
-    }
-    if (target === writer.id || (writer.lead && deleting)) return;
-    throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it.`);
-  }
+  if (run === writer.run) return refuseOwnTeamNote(writer, target, deleting);
   // A team that is over leaves its notes to the lead of any team of the project.
   if (writer.lead && deleting && !isLive(recordOf(run, ports), ports)) return;
   throw new NoteRefusal('not_yours', `${target} is another team's note: only a lead deletes it, once that team has no live session.`);
+}
+
+/** The note of a single session, for any writer. */
+function refuseSoloNote(writer: Writer, target: string, deleting: boolean, ports: TeamPorts): void {
+  if (target === writer.id) return;
+  // A single session that is closed leaves its note to any single session, or to a team's lead.
+  if (deleting && (writer.lead || writer.run === SOLO) && !soloOpen(target, ports)) return;
+  throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it. Once it is closed, a single session or a lead may delete it.`);
+}
+
+/** A note or the handoff of the writer's own team. */
+function refuseOwnTeamNote(writer: Writer, target: string, deleting: boolean): void {
+  if (isHandoff(target)) {
+    if (!writer.lead) throw new NoteRefusal('lead_only', 'The handoff is the lead\'s note.');
+    return;
+  }
+  if (target === writer.id || (writer.lead && deleting)) return;
+  throw new NoteRefusal('not_yours', `${target} is another session's note: only that session writes it.`);
 }
 
 /** Refuses what `writer` may not do with the note `target`, `existing` when it is there. */
@@ -398,6 +404,14 @@ function takeBack(writer: Writer, folder: string, subject: string, ports: TeamPo
   return undefined;
 }
 
+/** Removes the note, which must be there, and rewrites the index. */
+function deleteNote(folder: string, target: string, there: boolean): string {
+  if (!there) throw new NoteRefusal('no_note', `There is no note ${target}.`);
+  removeFile(noteFile(folder, target));
+  writeIndex(folder);
+  return `Deleted ${target}.md.`;
+}
+
 /** Writes or deletes a note as the session that calls, rewrites the index, and says what was done. */
 export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()): string {
   const writer = writerOf(ports);
@@ -421,12 +435,7 @@ export function writeNote(request: NoteRequest, ports: TeamPorts = realPorts()):
     if (stat && !stat.isFile()) throw new NoteRefusal('unsafe_folder', `rein writes no note over ${file}: it is not a plain file.`);
     const existing = stat ? readNote(folder, target) : undefined;
     refuseRights(writer, target, existing, deleting, ports);
-    if (!note) {
-      if (!stat) throw new NoteRefusal('no_note', `There is no note ${target}.`);
-      removeFile(file);
-      writeIndex(folder);
-      return `Deleted ${target}.md.`;
-    }
+    if (!note) return deleteNote(folder, target, stat !== undefined);
     if (!stat && !isHandoff(target) && listNotes(folder).filter((other) => !isHandoff(other.name)).length >= MAX_NOTES) {
       throw new NoteRefusal('too_many', `There are ${MAX_NOTES} notes already. Delete an old one, or write in one of yours.`);
     }
