@@ -167,7 +167,7 @@ function continuedState(current: TeamRun, quota: QuotaOptions, ports: TeamPorts)
   const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now);
   for (const window of QUOTA_WINDOWS) {
     const seen = fresh.windows[window];
-    if (!seen || seen.pct === undefined) continue;
+    if (seen?.pct === undefined) continue;
     const line = thresholds(seen.limit, seen.margins)[1];
     if (seen.pct >= line) throw new UsageError(t.continueAbove(window, Math.round(seen.pct), line));
   }
