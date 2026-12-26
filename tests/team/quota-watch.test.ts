@@ -372,6 +372,26 @@ describe('checkpoint, flag file, brake and wake', () => {
     expect(t.run().quotaState?.level).toBe('checkpointed');
   });
 
+  // A percent limit measures the Claude account: a member on another program goes on (ADR 0021), so nobody waits for it to save.
+  it.each([{ others: ['developer-01'] }, { others: ['developer-01', 'reviewer-01'] }])('does not wait for the members on opencode to save: $others', ({ others }) => {
+    const t = team({ ...teamFromPersonas(['developer', 'reviewer']), quota: { limits: { '5h': 80 } } });
+    t.ports.runs.update(RUN, (latest) => {
+      for (const member of latest.members) if (others.includes(member.name)) member.program = { name: 'opencode', session: 'ses_1' };
+    });
+    const claude = t.run().members.filter((m) => !m.program);
+    for (const member of claude) t.fake.claude.live.set(member.session, 'busy');
+    t.pct(76);
+    quotaTick(RUN, 'lead', t.ports);
+    // With no member on Claude Code there is nothing to wait for, as in a team with no members.
+    expect(t.run().quotaState?.level).toBe(claude.length ? 'checkpoint' : 'checkpointed');
+    for (const member of claude) t.fake.claude.live.set(member.session, 'idle');
+    const dir = join(quotaDir(RUN, t.env), 'checkpoints');
+    mkdirSync(dir, { recursive: true });
+    for (const member of claude) writeFileSync(join(dir, `${member.name}.md`), 'saved\n');
+    quotaTick(RUN, 'lead', t.ports);
+    expect(t.run().quotaState?.level).toBe('checkpointed');
+  });
+
   it.skipIf(!FILE_LINKS)('counts a member that was idle when the checkpoint level began, and ignores an old or linked checkpoint', () => {
     const t = team(limited());
     const member = memberOf(t);
