@@ -7,7 +7,6 @@ import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
 import { renderBoard, templateWarning } from '../templates.js';
-import { isDown, memberState } from './run-state.js';
 import type { HostSpec, SessionHost } from './host.js';
 import { checkConnection, describeConnection } from './connection-check.js';
 import { folderHooks, runFolder } from './account.js';
@@ -15,7 +14,8 @@ import { hubFolders } from './hub.js';
 import { memberHost, type TeamPorts } from './ports.js';
 import { quotaWatcher } from './quota-watch.js';
 import { bothTicks, leadSpec, type LeadStart } from './lead-session.js';
-import { readLeadEnd, removeLeadEnd } from './lead-end.js';
+import { removeLeadEnd } from './lead-end.js';
+import { closingNotice, openLead } from './lead-open.js';
 import { isLeadThere, leadSessionId } from './lead-place.js';
 import { modelCallsWatcher } from './model-calls.js';
 import { isProjectBoard, takeBoard } from './project-board.js';
@@ -218,27 +218,6 @@ function isRemoved(member: RunMember, run: TeamRun | undefined): boolean {
   return Boolean(run?.members.find((m) => m.name === member.name)?.removedAt);
 }
 
-/** The run's record; undefined when it cannot be read, as after a removal from another terminal. */
-function recordOf(run: string, ports: TeamPorts): TeamRun | undefined {
-  try {
-    return ports.runs.read(run);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * How many of `members` run now; undefined when the host does not tell. One whose host this rein cannot ask about counts
- * as running, as in `isRunActive`.
- */
-function runningCount(members: readonly RunMember[], ports: TeamPorts): number | undefined {
-  try {
-    return members.filter((m) => !isDown(memberState(m, ports))).length;
-  } catch {
-    return undefined;
-  }
-}
-
 function prepareLeadFolders(step: LeadFolders, ports: TeamPorts): void {
   for (const dir of step.dirs) ports.mkdir(dir);
   if (step.workDir !== undefined) prepareRunDir(step.workDir);
@@ -248,62 +227,6 @@ function prepareLeadFolders(step: LeadFolders, ports: TeamPorts): void {
     if (step.board.warning) ports.out.warn(`rein: ${step.board.warning}`);
     ports.writeNew(step.board.file, step.board.text);
   }
-}
-
-/** What the user's terminal says when the lead has closed and the team goes on. */
-function closingNotice(run: string, lang: string, ports: TeamPorts): void {
-  const t = textsFor(lang).launch;
-  const left = recordOf(run, ports);
-  const title = t.teamTitle(run);
-  const comeBack = [t.comeBack, `rein team resume ${run}`] as const;
-  // A stopped team runs nothing; named, it can still be resumed.
-  if (left?.stoppedAt) return ports.out.notice({ title, line: t.stopped, commands: [comeBack] });
-  // A dynamic team's lead may end with no member recruited, or all removed: nothing runs in the background then.
-  const members = left?.members.filter((m) => !m.removedAt);
-  const stop = [t.stop, `rein team stop ${run}`] as const;
-  ports.out.notice({
-    title,
-    line: members?.length === 0 ? t.noMembers : t.stillRunning(members && runningCount(members, ports)),
-    commands: members?.length === 0 ? [comeBack, stop] : [comeBack, [t.see, `rein team status ${run}`], stop],
-  });
-}
-
-/**
- * Opens the lead's session in this terminal and waits; then says that the lead goes on, or how it ended: with its last
- * lines when it failed (ADR 0027, section 3). Gives the exit code rein ends with.
- */
-export function openLead({ run, hostId, lang }: { run: string; hostId: string; lang: string }, ports: TeamPorts): number {
-  const texts = textsFor(lang);
-  // The host says whether the lead runs. One that says how it ended exits right after and is waited for; a file beside
-  // a lead that keeps running is not its own (a member can write it).
-  const isUp = (): boolean => {
-    const runs = (): boolean => ports.host.probe(hostId) === 'running';
-    if (readLeadEnd(run, ports.env) !== undefined) for (let tries = 0; tries < 20 && runs(); tries++) ports.sleep(100);
-    return runs();
-  };
-  // A lead that has ended sends nobody back any more: there is nothing to attach to.
-  const attached = isUp() ? ports.host.attach(hostId) : undefined;
-  if (attached !== undefined && isUp()) {
-    const t = texts.launch;
-    ports.out.notice({
-      title: t.teamTitle(run),
-      line: attached === 0 ? texts.leadTmux.goesOn : texts.leadTmux.notOpened,
-      commands: [[t.comeBack, `rein team attach lead --run ${run}`], [t.stop, `rein team stop ${run}`]],
-    });
-    return attached;
-  }
-  const record = recordOf(run, ports);
-  const code = readLeadEnd(run, ports.env);
-  // A stop ends the lead: nothing failed.
-  const failed = !record?.stoppedAt && code !== 0;
-  if (failed) {
-    ports.out.warn(`rein: ${code === undefined ? texts.leadTmux.endedUnknown : texts.leadTmux.endedWith(code)}`);
-    for (const line of ports.host.lastLines?.(hostId) ?? []) ports.out.warn(`  ${line}`);
-  }
-  ports.host.stopIfExited?.(hostId);
-  // A first start in which `claude` never ran has forgotten the run: there is nothing to come back to.
-  if (record) closingNotice(run, lang, ports);
-  return failed ? (code ?? 1) : 0;
 }
 
 /**

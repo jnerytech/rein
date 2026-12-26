@@ -3,15 +3,16 @@ import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { findProjectRoot } from '../locations.js';
 import { claudeBin } from '../launch.js';
+import { opensInTmux, printedSource } from './lead-open.js';
 import { plain } from '../fs-util.js';
-import { textsFor, type AccountSource } from '../menu-texts.js';
+import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { ProfileSession } from '../profile-session.js';
 import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
-import { checkFolder, checkTeamAccount, describeTeamAccount, runFolder } from './account.js';
-import { leadPlace, leadSessionId } from './lead-place.js';
+import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { leadSessionId } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -36,24 +37,6 @@ export interface StartOptions {
   profile?: ProfileFlags;
   /** Whether this command's input and output are a terminal; asked of them when not given. */
   interactive?: boolean;
-}
-
-/**
- * Whether the lead this command opens goes to tmux (`leadPlace`), saying why when the account keeps it in the terminal.
- */
-export function opensInTmux(lang: string, source: AccountSource, interactive: boolean, ports: TeamPorts): boolean {
-  const found = leadPlace({ env: ports.env, platform: ports.platform ?? process.platform, interactive, source, host: ports.host });
-  if (found.place === 'terminal' && found.why === 'provider') ports.out.warn(`rein: ${textsFor(lang).leadTmux.providerInTerminal}`);
-  return found.place === 'tmux';
-}
-
-/** Where the account of the folder comes from, for a command that only prints: a folder that cannot be read is told by the account's own line. */
-export function printedSource(run: TeamRun, env: NodeJS.ProcessEnv): AccountSource {
-  try {
-    return checkFolder(runFolder(run, env), undefined).source;
-  } catch {
-    return 'claude.ai';
-  }
 }
 
 /**

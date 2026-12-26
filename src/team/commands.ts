@@ -15,7 +15,7 @@ import { availableHost, programMemberRow } from './member-row.js';
 import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memberState, type LiveStates, shownState } from './run-state.js';
 import { isLeadThere, leadSessionId } from './lead-place.js';
 import { RUN_ENV } from './session-args.js';
-import { openLead } from './plan.js';
+import { openLead } from './lead-open.js';
 import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { quotaStatus } from './quota.js';
 import { modelCallsLines } from './model-calls.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leadStep, planResume, stillExited, type SessionStates } from '../../src/team/launch.js';
+import { planResume, stillExited, type SessionStates } from '../../src/team/launch.js';
 import { runDir, sessionNameFor, tmuxNameFor, type TeamRun } from '../../src/team/registry.js';
 
 function makeRun(memberNames: string[]): TeamRun {
@@ -47,16 +47,6 @@ describe('planResume', () => {
     const plan = planResume(makeRun(['tester-01']), states({ 'tester-01': 'stopped' }, 'idle'));
     expect(plan.lead).toEqual({ action: 'alive', state: 'idle' });
     expect(plan.members[0]!.action).toBe('start');
-  });
-});
-
-describe('leadStep', () => {
-  it('opens the lead only in a terminal, and never a second time', () => {
-    expect(leadStep(true, true)).toBe('alive');
-    expect(leadStep(true, false)).toBe('alive');
-    expect(leadStep(false, true)).toBe('open');
-    // E.g. a member running resume through its Bash tool: claude would hang the tool.
-    expect(leadStep(false, false)).toBe('tell');
   });
 });
 

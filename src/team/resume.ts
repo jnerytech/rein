@@ -22,7 +22,8 @@ import { leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from 
 import { leadSessionId } from './lead-place.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
-import { launchLead, leadStep as runLeadStep, opensInTmux, printedSource, printMembers, warnNoHost } from './start.js';
+import { leadWay, printedSource } from './lead-open.js';
+import { launchLead, leadStep, printMembers, warnNoHost } from './start.js';
 import { requireCanStart } from './start-checks.js';
 import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
@@ -81,16 +82,6 @@ export interface ResumeOptions {
   interactive?: boolean;
   /** `--tier` and `--worktrees`: what `rein team set` changes, made before the members start and written after the last question. */
   change?: TeamChange;
-}
-
-/**
- * What to do with the lead once members are back: leave it (`alive`, open elsewhere), open
- * it here, or, without a terminal (e.g. a member running resume through its Bash tool, where
- * claude would hang the tool), say how to open it.
- */
-export function leadStep(alive: boolean, interactive: boolean): 'alive' | 'open' | 'tell' {
-  if (alive) return 'alive';
-  return interactive ? 'open' : 'tell';
 }
 
 export interface PaneProbe {
@@ -282,15 +273,16 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${shownState(state)})`);
     for (const line of describePlan(plan, ports)) out.info(line);
     const label = `${run.lead.persona} persona + team`;
-    if (isLeadInTmux(run, ports)) {
+    const lead = leadWay(run, source, opts.interactive ?? true, ports);
+    if (lead.way === 'attach') {
       out.info('# lead: runs in tmux; then, in this terminal:');
       out.info(ports.host.attachHint(leadSessionId(run.run)));
-    } else if (decision.lead.action === 'alive') {
-      out.info(`# lead: already open (${shownState(decision.lead.state!)}); not opened again`);
+    } else if (lead.way === 'elsewhere') {
+      out.info(`# lead: already open (${shownState(lead.state)}); not opened again`);
     } else {
       let step: Step;
-      if (opensInTmux(run.options.lang, source, opts.interactive ?? true, ports)) {
-        step = runLeadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, { printCmd: true, label, inTmux: {} });
+      if (lead.way === 'tmux') {
+        step = leadStep(run, catalog, claudeBin(ports.env), leadId, undefined, ports, { printCmd: true, label, inTmux: {} });
       } else {
         const args = leadArgs(run, catalog, leadId, undefined, ports, { printCmd: true });
         step = Object.assign(leadExec(run, claudeBin(ports.env), args, ports.env, label, sessionOf(run, run.lead, profileFilesOf(run, ports.env), ports.env, true)), { note: `lead, in this terminal (cd ${run.cwd}):` });
@@ -357,26 +349,24 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const restartFailed = retuned ? restartRetuned(run.run, retuned.members.filter((m) => stayedUp.has(m.name)), words, catalog, ports).failed : [];
   for (const line of restartFailed) out.warn(`rein: ${line}`);
 
-  // Checked again right before opening: another terminal may have reopened it meanwhile. The host is asked too: Claude
-  // Code's list of sessions is per account folder, and says nothing of a lead that runs in tmux with another one. A lead
-  // in tmux is attached to; one that is open in a terminal is left alone.
-  const inTmux = isLeadInTmux(run, ports);
-  const leadState = ports.claude.liveState(run.lead.session);
+  // Asked again right before opening: another terminal may have opened it meanwhile.
   const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
-  const step = leadStep(!inTmux && leadState !== undefined, interactive);
-  if (step === 'alive') {
+  const lead = leadWay(run, source, interactive, ports);
+  if (lead.way === 'elsewhere') {
     if (retuned?.lead) out.info(words.leadTier);
-    out.info(`\n${t.leadAlreadyOpen(run.lead.session, shownState(leadState!), revivedList(resumed, fresh, t))}`);
+    out.info(`\n${t.leadAlreadyOpen(run.lead.session, shownState(lead.state), revivedList(resumed, fresh, t))}`);
     return;
   }
   const tmuxTexts = textsFor(run.options.lang).leadTmux;
-  if (step === 'tell') {
+  // Without a terminal (a member running resume through its Bash tool) claude would hang the tool: rein says how to open it.
+  if (!interactive) {
+    const isInTmux = lead.way === 'attach';
     const revived = revivedList(resumed, fresh, t);
-    out.info(`\n${inTmux ? tmuxTexts.runsInTmux(run.lead.session, revived) : t.leadNotOpen(run.lead.session, revived)}`);
-    out.info(t.openWith(inTmux ? `rein team attach lead --run ${run.run}` : `rein team resume ${run.run}`));
+    out.info(`\n${isInTmux ? tmuxTexts.runsInTmux(run.lead.session, revived) : t.leadNotOpen(run.lead.session, revived)}`);
+    out.info(t.openWith(isInTmux ? `rein team attach lead --run ${run.run}` : `rein team resume ${run.run}`));
     return;
   }
-  if (inTmux) {
+  if (lead.way === 'attach') {
     if (retuned?.lead) out.info(words.leadTier);
     out.info(`\n└  ${tmuxTexts.opening}\n`);
     runPlan({ steps: [leadOpen(run, ports.env)] }, ports);
@@ -389,9 +379,8 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     // Said already when a member resumed.
     if (conversation !== undefined && [...resumeIds.values()].every((id) => id === undefined)) warnIfStalePrompt(ports);
   }
-  const toTmux = opensInTmux(run.options.lang, source, interactive, ports);
   out.info(`\n└  ${conversation ? t.resumingLead : t.startingLead}\n`);
   ports.chdir(run.cwd);
   const note: ResumeNote = { at: new Date(resumedAt), restarted: resumed, fresh };
-  launchLead(run, catalog, conversation, note, ports, toTmux);
+  launchLead(run, catalog, conversation, note, ports, lead.way === 'tmux');
 }

@@ -27,7 +27,6 @@ reviveWith(reviveMembers);
 export { addMember, recordAdd, resolveAddTarget, type AddOptions, type AddResult, type AddTarget } from './add.js';
 export {
   alreadyUp,
-  leadStep,
   planResume,
   resumeTeam,
   stillExited,
