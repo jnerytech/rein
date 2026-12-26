@@ -174,10 +174,10 @@ describe('the request it sends to the gateway', () => {
     expect(t.offRefused()).toBe(false);
   });
 
-  it('leaves out the field that turns reasoning off once the gateway refused it by name', async () => {
+  it.each(['NOFIELD', 'NOFIELD422'])('leaves out the field that turns reasoning off once the gateway refused it by name (%s)', async (marker) => {
     const t = await start();
     for (let turn = 0; turn < 2; turn++) {
-      const res = await post(t, bodyOf('NOFIELD'));
+      const res = await post(t, bodyOf(marker));
       expect(res.status).toBe(200);
       expect((await events(res)).at(-1)).toMatchObject({ type: 'message_stop' });
     }

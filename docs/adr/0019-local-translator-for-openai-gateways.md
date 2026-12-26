@@ -292,7 +292,7 @@ Code adds later is dropped, not forwarded: the gateway never sees a field rein d
 | `max_tokens`, `temperature`, `top_p`, `stop_sequences` | `max_tokens`, `temperature`, `top_p`, `stop` |
 | `stream` | Always `stream: true` upstream, with `stream_options: { include_usage: true }` (the gateway of step 0 takes it only with `stream: true`, and refuses it with `400` otherwise; a request with `stream: false` is also sent as a stream, section 6) |
 | `thinking`, `metadata`, `context_management`, `output_config`, `service_tier`, `top_k`, `mcp_servers`, `safeguards`, any other | Dropped. The document says Claude Code retries by itself, with fewer fields, when a gateway refuses one; dropping them avoids the retry |
-| `REIN_THINKING` | `on` adds `chat_template_kwargs: { enable_thinking: true }` and `off` adds `enable_thinking: false` (the form that vLLM and NIM gateways take). No line adds nothing: the server decides. A `400` that names the field, for `off`, is asked again once without it, and the translator stops sending it |
+| `REIN_THINKING` | `on` adds `chat_template_kwargs: { enable_thinking: true }` and `off` adds `enable_thinking: false` (the form that vLLM and NIM gateways take). No line adds nothing: the server decides. A `400` or `422` that names the field, for `off`, is asked again once without it, and the translator stops sending it |
 
 ### 6. The answer: OpenAI to Anthropic
 
