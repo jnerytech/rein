@@ -60,16 +60,20 @@ function behind(cmd: string, files: ProgramFiles): Found {
   return { path: program };
 }
 
+/** What `REIN_CLAUDE_BIN` names with a folder: taken only as a full path of a program or of npm's `.cmd`. */
+function atPath(asked: string, files: ProgramFiles): Found | undefined {
+  if (!isFull(asked)) return undefined;
+  const extension = win32.extname(asked).toLowerCase();
+  if (extension === '.exe') return { path: asked };
+  return extension === '.cmd' ? behind(asked, files) : undefined;
+}
+
 /** The `claude` of `env` on Windows: what `REIN_CLAUDE_BIN` names, else the first `claude` in `PATH`. */
 export function findClaude(env: NodeJS.ProcessEnv, files: ProgramFiles = disk): Found {
   const asked = env.REIN_CLAUDE_BIN || 'claude';
   const extension = win32.extname(asked).toLowerCase();
   const unusable = (): Found => problem((t) => t.claudeBin.unusable(shown(asked)));
-  if (/[\\/]|^[A-Za-z]:/.test(asked)) {
-    if (!isFull(asked)) return unusable();
-    if (extension === '.exe') return { path: asked };
-    return extension === '.cmd' ? behind(asked, files) : unusable();
-  }
+  if (/[\\/]|^[A-Za-z]:/.test(asked)) return atPath(asked, files) ?? unusable();
   if (['.bat', '.ps1', '.com'].includes(extension)) return unusable();
   const named = extension === '.exe' || extension === '.cmd' ? asked.slice(0, -extension.length) : asked;
   for (const folder of pathFolders(env)) {
