@@ -44,9 +44,9 @@ modelo, o effort e a [janela de compactação](teams.md#janela-de-compactação-
 são os de todos, senão os de cada persona no tier (e a janela padrão).
 
 **Os limites são aplicados pelo `rein team add`, não só pelo prompt.** Numa equipe dinâmica, o `add`
-recusa uma persona fora do `--allow` (`Persona "<p>" is not allowed in team <run>.`) e um membro além do
-`--max` (`Team <run> already has <max> active members (its limit). Remove one with rein team remove
-<member> first. The user can also raise the limit, in a terminal outside Claude Code: rein team set --max <n>
+recusa uma persona fora do `--allow` (`A persona "<p>" não é permitida na equipe <run>.`) e um membro além do
+`--max` (`A equipe <run> já tem <max> membros ativos (o limite). Antes, remova um com rein team remove
+<member>. O usuário também pode aumentar o limite, num terminal fora do Claude Code: rein team set --max <n>
 --run <run>`). A líder roda o `add` no Bash dela, então vê a recusa ali. [Trazer de volta](#trazer-de-volta-um-membro-removido) um membro removido também conta para o `--max`.
 
 Todo membro que não foi removido conta para o `--max`, inclusive um que está parado (`stopped` ou
@@ -114,8 +114,8 @@ members` depois do tier.
 (num teste, a transcrição de um membro ocioso ficou inalterada por cerca de cinco minutos). O que gasta tokens é
 quantos membros trabalham ao mesmo tempo. Cada sessão aberta também usa memória, cerca de 250 MB por processo do Claude
 Code, então o limite padrão de 8 significa até nove sessões, uns 2 GB. Acima de um limite de oito,
-o rein avisa, no início e quando `set --max` ou `edit --max` o aumenta: `A dynamic limit of <max> allows <max + 1> Claude sessions at once. Idle members cost no
-tokens, but each one that works does, and each session uses memory (about 250 MB).` Numa máquina com
+o rein avisa, no início e quando `set --max` ou `edit --max` o aumenta: `Um limite dinâmico de <max> permite <max + 1> sessões do Claude ao mesmo
+tempo. Membros ociosos não gastam tokens, mas cada um que trabalha gasta, e cada sessão usa memória (uns 250 MB).` Numa máquina com
 pouca memória, passe um `--max` menor, ou diminua o de uma equipe em execução com `rein team set --max`. O rein nunca remove um membro por conta própria; para liberar memória, peça à
 líder que remova os membros ociosos, ou rode você mesmo o `rein team remove`.
 
@@ -146,7 +146,7 @@ O membro continua no registro da equipe como removido:
   de novo, com o nome completo: ele para a sessão.
 
 Para encerrar a equipe inteira, líder incluída, use `rein team stop` (o `rein team remove lead` avisa:
-`The lead is not a member; stop the whole team with rein team stop <run>.`). A sessão de um membro removido
+`A líder não é um membro; pare a equipe inteira com rein team stop <run>.`). A sessão de um membro removido
 acaba, então os colegas dele não podem mais lhe enviar mensagens; a líder avisa a eles quando remove um.
 
 ## Trazer de volta um membro removido
@@ -167,10 +167,10 @@ Como o `add` lê o argumento:
 | Você passa | O que acontece |
 | --- | --- |
 | O nome de um membro removido (`reviewer-01`) | Traz esse membro de volta. |
-| O nome de um membro ativo | Erro: `reviewer-01 is already in team <run> (<state>).` |
+| O nome de um membro ativo | Erro: `reviewer-01 já está na equipe <run> (<state>).` |
 | Uma persona sem membro removido | Inicia um novo membro, como antes. |
 | Uma persona com um membro removido | Traz esse membro de volta. |
-| Uma persona com dois ou mais membros removidos | Erro que os lista, por exemplo `reviewer-01 (removed 3 h ago), reviewer-02 (removed 10 min ago)`, e sugere `rein team add <name>` ou `--new`. O rein não escolhe. |
+| Uma persona com dois ou mais membros removidos | Erro que os lista, por exemplo `reviewer-01 (removido há 3 h), reviewer-02 (removido há 10 min)`, e sugere `rein team add <name>` ou `--new`. O rein não escolhe. |
 | Uma persona com `--new` ou `--name <n>` | Inicia um novo membro. Com o nome de um membro no lugar, `--new` e `--name` são erros. |
 | Nem um membro nem uma persona | Erro: `Unknown persona or member "<x>". Personas: …` |
 
@@ -318,31 +318,30 @@ sem eles; um membro adicionado depois com `rein team add` recebe o padrão da pe
 Qual equipe, sem `<run>`:
 
 1. A equipe da sessão em que você roda o comando (`$REIN_TEAM_RUN`), por exemplo o Bash de um membro, a menos que essa equipe
-   tenha sido parada: então ele diz `Nothing to resume here.` e a nomeia.
+   tenha sido parada: então ele diz `Nada para retomar aqui.` e a nomeia.
 2. Senão, a equipe desta pasta (ou de uma pasta acima ou abaixo dela) que não está parada e tem
    a líder fechada ou um membro parado. Havendo várias, o rein pergunta qual, ou, fora de um terminal
-   interativo, lista-as para o `--run`. Não havendo nenhuma, ele diz `Nothing to resume here.` e nomeia
+   interativo, lista-as para o `--run`. Não havendo nenhuma, ele diz `Nada para retomar aqui.` e nomeia
    as equipes paradas, se houver.
 
 Uma equipe parada com `rein team stop` só é retomada quando você a nomeia com `<run>` ou `--run`, e
 retomá-la a marca como em execução de novo. O `rein team stop` termina com esse comando, e o `rein team list` mostra até
 cinco equipes paradas da pasta, cada uma com o seu, em **Stopped here**.
-Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem `Team <run> is stopped: bring it back with rein team resume <run> first.`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
+Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem `A equipe <run> está parada: traga-a de volta antes, com rein team resume <run>.`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
 
 Num terminal interativo, o `resume` abre a líder que roda no tmux, ou inicia a líder que está fechada.
 Do contrário, ele traz de volta os membros parados, nomeia-os (`resumed: x, y · started
-fresh: z`, ou `no member needed reviving`) e deixa a líder em paz:
+fresh: z`, ou `nenhum membro precisou voltar`) e deixa a líder em paz:
 
 - Se a líder está aberta em outro terminal, o `resume` avisa.
 - Uma líder que roda no tmux nunca é iniciada duas vezes. Fora de um terminal, o `resume` imprime `rein team attach lead --run <run>`.
-- Fora de um terminal (por exemplo, no Bash de um membro), ele imprime `Open it in a terminal with: rein
-  team resume <run>`.
+- Fora de um terminal (por exemplo, no Bash de um membro), ele imprime `Abra-a em um terminal com: rein team resume <run>`.
 
 Os dois casos terminam com o código 0. Rodar o `resume` de novo quando tudo está ativo não muda nada.
 
 O rein mostra onde dá para retomar: o `rein team status` termina com `Para retomar: rein team resume
 <run>`, o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
-ativo (depois de uma reinicialização, por exemplo) em **Resumable here**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
+ativo (depois de uma reinicialização, por exemplo) em **Para retomar aqui**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
 **Equipe** no `rein`) oferece **Retomar uma equipe** primeiro. O tmux e uma pasta confiável são necessários só quando um membro
 precisa iniciar.
 
@@ -361,7 +360,7 @@ lista as runs, cada uma com o comando que a nomeia por inteiro. Um nome curto nu
 pasta. Sem nome nenhum, as regras acima continuam: a equipe da sessão em que você roda o comando, senão a que
 roda nesta pasta.
 
-Se nada serve, o rein diz `No team run "<nome>". See rein team list.`, depois `Did you mean ...?` quando o nome de uma run
+Se nada serve, o rein diz `Nenhuma run de equipe "<nome>". Veja rein team list.`, depois `Did you mean ...?` quando o nome de uma run
 contém o que você digitou e, quando uma equipe salva tem esse nome, que ela é uma equipe salva, não está rodando,
 e como iniciá-la: `rein team <nome>`.
 
@@ -399,7 +398,7 @@ O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, 
 
 | Opção | O que faz |
 | --- | --- |
-| `<run>...` | Apaga estas runs, de qualquer pasta. Dê o nome da run (`<folder>-<team>-NN`, como o `rein team list` o mostra) ou o [nome da equipe](#nomear-uma-run-pela-equipe); um caminho ou `..` é recusado. Num terminal, pergunta antes, a menos que você passe `--yes`; fora de um, falha com `not a terminal: add --yes to delete without asking`. |
+| `<run>...` | Apaga estas runs, de qualquer pasta. Dê o nome da run (`<folder>-<team>-NN`, como o `rein team list` o mostra) ou o [nome da equipe](#nomear-uma-run-pela-equipe); um caminho ou `..` é recusado. Num terminal, pergunta antes, a menos que você passe `--yes`; fora de um, falha com `sem terminal: acrescente --yes para apagar sem perguntar`. |
 | `--all` | Lista as runs de todas as pastas em vez de só as desta. |
 | `--dry-run` | Imprime uma linha por run e não apaga nada, num terminal ou não: `Would delete proj-team-01 · stopped · 9 d ago` (o estado é `stopped` ou `resumable`), com a pasta depois da run (`· ~/proj ·`) com `--all` ou com runs nomeadas. Uma run em execução aparece como `proj-team-02 is running: skipped`, e uma cujas worktrees têm trabalho não integrado como `proj-team-03 holds work in worktrees: skipped (developer-01); rein team prune --discard drops it`. Nomear uma run em execução é um erro. |
 | `--yes` | Apaga sem a confirmação. |
@@ -411,8 +410,7 @@ O que ele apaga e o que mantém:
   sessão e o `board.md` do pm) e `<run>.lock`; para uma run cujo board está em `.rein/runs/<run>/`, essa pasta também. A run deixa de aparecer no `list`, no `status`, no menu e no hub, e não pode ser
   retomada.
 - **Arquivado:** o `board.md` da run, copiado para `.rein/boards/<run>.md`, ou para a sua pasta privada do
-  projeto no modo `external`. O rein imprime `Archived the board of <run> in
-  <path>.` Ele nunca escreve por cima de um board já arquivado: se o arquivo já existe, escreve `<run>.2.md`. Um board que ninguém mudou
+  projeto no modo `external`. O rein imprime `Board de <run> arquivado em <path>.` Ele nunca escreve por cima de um board já arquivado: se o arquivo já existe, escreve `<run>.2.md`. Um board que ninguém mudou
   não é mantido, e o `--discard` não mantém nenhum. Quando o board não pode ser arquivado, a run é mantida e o rein diz
   por quê.
 - **Mantido:** as specs e os boards arquivados do projeto, e tudo do Claude Code: as conversas (você ainda pode abrir uma com `claude
@@ -427,8 +425,7 @@ O que ele apaga e o que mantém:
   como sempre.
 - **Runs em execução são recusadas.** Uma run está em execução enquanto o processo do Claude Code de um membro está vivo, a
   líder dela está aberta, ou o host de um membro (veja **Hosts de sessão** em [Onde as equipes ficam guardadas](teams.md#onde-as-equipes-ficam-guardadas)) é desconhecido para este rein, mesmo que a run
-  tenha sido marcada como parada. Ela fica desabilitada na lista, e nomeá-la falha com `<run> is running: rein
-  team stop <run> first`. Rode antes `rein team stop <run>`; o `prune` nunca para uma sessão viva.
+  tenha sido marcada como parada. Ela fica desabilitada na lista, e nomeá-la falha com `<run> está rodando: antes, rode rein team stop <run>`. Rode antes `rein team stop <run>`; o `prune` nunca para uma sessão viva.
 - **Sessões tmux mortas são fechadas.** Uma run que caiu pode deixar sessões tmux cujo programa
   terminou. Elas não bloqueiam o `prune`: a lista acrescenta `· 1 dead session`, a confirmação diz
   `Deletes rein's records, and closes 1 tmux session whose program has exited. Task boards are

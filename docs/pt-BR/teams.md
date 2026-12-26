@@ -205,8 +205,8 @@ de rede e o board. [Outro programa de IA](mcp.md) pode receber os mesmos dados.
 **Uma mudança por vez em cada equipe.** Os comandos que mudam uma equipe (`add`, `remove`, `resume`, `stop`, `set`,
 `refresh`, `sweep`) pegam uma trava no registro da equipe
 (`<run>.lock` ao lado dele, na pasta de estado), para que dois deles nunca sobrescrevam as mudanças um do outro. Um
-comando espera até 5 segundos pela trava e depois falha com `Team <run> is busy: another rein team
-command (pid N) holds <path>. Try again in a moment.` Uma trava deixada por um processo que morreu, ou cujo pid outro processo recebeu depois de um reinício, é assumida
+comando espera até 5 segundos pela trava e depois falha com `A equipe <run> está ocupada: outro comando rein team (pid N) está com <path>. Tente de novo
+daqui a pouco.` Uma trava deixada por um processo que morreu, ou cujo pid outro processo recebeu depois de um reinício, é assumida
 sozinha. `rein team stop` ainda encerra as sessões quando a trava está ocupada, e avisa que o registro não foi marcado como parado. A trava vale só nesta máquina.
 
 #### Uma sessão travada
@@ -598,8 +598,7 @@ modelo e o effort da equipe, ou senão os da persona deles):
 }
 ```
 
-Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`, é inválido: `A team cannot choose
-its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.` (`rein team list` o mostra como
+Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`, é inválido: `Uma equipe não escolhe a líder: quem lidera é sempre o lead. Deixe só lead: { model, effort, autocompact }.` (`rein team list` o mostra como
 `invalid`).
 
 ## Requisitos e limites
@@ -622,6 +621,5 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
 - Com as [worktrees](worktrees.md#onde-os-membros-trabalham-git-worktrees) desligadas (`--no-worktrees`, ou fora do git), os membros dividem uma
   só árvore de trabalho, então a líder mantém dois membros longe dos mesmos arquivos.
 - `rein team add` se recusa a adicionar um membro cujo nome de sessão tmux (`rein-<run>-<member>`) já está ocupado por
-  outra sessão tmux: `A tmux session named <name> already exists, so <member> was not added. Close it
-  (tmux kill-session -t =<name>) and run the command again.`
+  outra sessão tmux: `Já existe uma sessão tmux chamada <name>, então <member> não foi adicionado. Feche-a (tmux kill-session -t =<name>) e rode o comando de novo.`
 - As equipes dependem da mensagem entre sessões do Claude Code, entre sessões interativas locais.

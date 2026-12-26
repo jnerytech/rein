@@ -241,8 +241,8 @@ new. After the review:
 ## Context out of date
 
 A running session keeps the context it started with. Each session of a team records
-which files it took; once they differ from the files on disk, `rein team status` marks it `(context out of
-date)` and the [rein hub](hub.md#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
+which files it took; once they differ from the files on disk, `rein team status` marks it
+`(context out of date)` and the [rein hub](hub.md#watching-the-team-the-rein-hub) puts `!` beside its name. A session that starts
 or resumes loads the current files: members through `rein team refresh` (below), and the lead after you type `/exit` in it
 and run `rein team resume`.
 
