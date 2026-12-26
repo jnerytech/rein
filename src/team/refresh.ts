@@ -85,6 +85,20 @@ function startFailure(err: unknown): string {
 function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome {
   const run = ports.runs.read(runId);
   const member = run.members.find((m) => m.name === name)!;
+  const elsewhere: RestartOutcome = { kind: 'restarted', done: `${name} was started by another rein meanwhile, so it was not restarted again.` };
+  const not = cannotRestart(run, member, catalog, ports) ?? closeForRestart(run, member, force, elsewhere, ports);
+  if (not) return not;
+  const resumes = sessionResumeId(run, member, ports) !== undefined;
+  const again = ports.runs.update(runId, (latest) => makeAgain(latest, name, ports)).result;
+  if (typeof again !== 'boolean') return again;
+  const unchecked = again ? checkMadeAgain(runId, name, ports) : undefined;
+  if (unchecked) return unchecked;
+  return ports.runs.update(runId, (latest) => startAgain(latest, name, resumes, elsewhere, ports)).result;
+}
+
+/** Why the member is not to be stopped, since it could not start again. */
+function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome | undefined {
+  const { name } = member;
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
   if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name) };
@@ -99,6 +113,12 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
     if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${err.message}` };
     throw err;
   }
+  return undefined;
+}
+
+/** Stops the member's session and waits for its Claude Code to close; the outcome when it is not to be started again here. */
+function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
+  const { name } = member;
   const host = memberHost(member, ports);
   const { id } = hostOf(member);
   const probe = host.probe(id);
@@ -107,44 +127,55 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   if (probe !== 'running' && live !== undefined) {
     return { kind: 'failed', refused: `${name} is open outside its ${host.kind} session ${id}: close it there first.` };
   }
-  const elsewhere: RestartOutcome = { kind: 'restarted', done: `${name} was started by another rein meanwhile, so it was not restarted again.` };
   if (probe === 'absent') return { kind: 'down', done: `${name} is not running: rein team resume starts it with the current context.` };
-  // Before the stop: it could not start again. A worktree that is gone is made again after it; a folder missing from one that is there is not.
-  if (!member.worktree || existsSync(member.worktree.root)) {
-    try {
-      host.requireFolder?.(memberCwd(run, member));
-    } catch (err) {
-      if (!(err instanceof FolderError)) throw err;
-      return { kind: 'failed', refused: `${name} was not stopped: ${err.message}.` };
-    }
-  }
+  const noFolder = missingFolder(run, member, host);
+  if (noFolder) return noFolder;
   if (probe === 'exited') {
     if (host.stopIfExited) {
       if (!host.stopIfExited(id)) return elsewhere;
     } else host.stop(id);
   } else {
-    if (isOwnSession(member, ports)) return { kind: 'busy', refused: `${name} cannot refresh itself: ask the lead to.` };
-    if (live === 'stuck' && !force) return { kind: 'busy', refused: `${name} is stuck (rein team status says how to let it go on): try again once it is idle.` };
-    if (live !== 'idle' && !force) return { kind: 'busy', refused: `${name} is busy: try again when it is idle.` };
+    const busy = whyBusy(member, live, force, ports);
+    if (busy) return busy;
     host.stop(id);
   }
   if (!waitUntilClosed(member.session, ports)) {
     return { kind: 'failed', refused: `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.` };
   }
-  const resumes = sessionResumeId(run, member, ports) !== undefined;
-  const again = ports.runs.update(runId, (latest) => makeAgain(latest, name, ports)).result;
-  if (typeof again !== 'boolean') return again;
-  if (again) {
-    // A worktree made again holds its branch's files, which have not been looked at. A question is never asked while the lock is held.
-    const current = ports.runs.read(runId);
-    try {
-      checkConnection(ports, memberCwd(current, current.members.find((m) => m.name === name)!), current.options.lang, current.options.network);
-    } catch (err) {
-      if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };
-      throw err;
-    }
+  return undefined;
+}
+
+/** Before the stop: it could not start again. A worktree that is gone is made again after it; a folder missing from one that is there is not. */
+function missingFolder(run: TeamRun, member: RunMember, host: ReturnType<typeof memberHost>): RestartOutcome | undefined {
+  if (member.worktree && !existsSync(member.worktree.root)) return undefined;
+  try {
+    host.requireFolder?.(memberCwd(run, member));
+  } catch (err) {
+    if (!(err instanceof FolderError)) throw err;
+    return { kind: 'failed', refused: `${member.name} was not stopped: ${err.message}.` };
   }
-  return ports.runs.update(runId, (latest) => startAgain(latest, name, resumes, elsewhere, ports)).result;
+  return undefined;
+}
+
+/** Why a running member is not to be stopped now; `force` stops it whatever it is doing, except from itself. */
+function whyBusy(member: RunMember, live: string | undefined, force: boolean, ports: TeamPorts): RestartOutcome | undefined {
+  const { name } = member;
+  if (isOwnSession(member, ports)) return { kind: 'busy', refused: `${name} cannot refresh itself: ask the lead to.` };
+  if (live === 'stuck' && !force) return { kind: 'busy', refused: `${name} is stuck (rein team status says how to let it go on): try again once it is idle.` };
+  if (live !== 'idle' && !force) return { kind: 'busy', refused: `${name} is busy: try again when it is idle.` };
+  return undefined;
+}
+
+/** A worktree made again holds its branch's files, which have not been looked at. A question is never asked while the lock is held. */
+function checkMadeAgain(runId: string, name: string, ports: TeamPorts): RestartOutcome | undefined {
+  const current = ports.runs.read(runId);
+  try {
+    checkConnection(ports, memberCwd(current, current.members.find((m) => m.name === name)!), current.options.lang, current.options.network);
+  } catch (err) {
+    if (err instanceof LocalizedError) return { kind: 'failed', refused: `${err.message} Run rein team resume after fixing it.` };
+    throw err;
+  }
+  return undefined;
 }
 
 /** The outcome when the member is not to be started: it was removed, or its team stopped, since it was looked at. */
