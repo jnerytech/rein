@@ -6,6 +6,8 @@ import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { programName, waitingWords, type ProgramRow } from '../shared/program-row.js';
+import { opencodeProgram } from './opencode/supervisor.js';
+import type { MemberProgram } from './program.js';
 import { effectiveTuning } from '../shared/member-state.js';
 import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listTeams } from './definition.js';
@@ -16,7 +18,8 @@ import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memb
 import { isLeadThere, leadSessionId } from './lead-place.js';
 import { RUN_ENV } from './session-args.js';
 import { openLead } from './lead-open.js';
-import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
+import { dropMail, failedNotices, keptMail, MEMBER_NAME_ENV } from './mail.js';
+import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { quotaStatus } from './quota.js';
 import { modelCallsLines } from './model-calls.js';
 import { silentWatchers } from './quota-watch.js';
@@ -41,6 +44,7 @@ import {
 
 const RESUMING: RunNaming = { command: 'rein team resume' };
 const SHOWING: RunNaming = { command: 'rein team status' };
+const LEFTOVER_POLL_MS = 200;
 
 /** `waiting (rate limit · 40s)`: the state as a listing shows it. */
 function programState(row: ProgramRow, now: number): string {
@@ -175,6 +179,8 @@ function printRunLines(run: TeamRun, ports: TeamPorts): void {
     ports.out.info(`  ${quota}`);
     for (const { who, seconds } of silentWatchers(run.run, ports.env, ports.now().getTime())) ports.out.info(textsFor(run.options.lang).quota.watcherSilent(who, seconds));
   }
+  const failed = withMail(ports, () => failedNotices(run.run, ports.env));
+  if (failed) ports.out.info(`  ${opencodeTexts(run.options.lang).failedNotices(failed.count, plain(failed.folder))}`);
 }
 
 export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void {
@@ -249,6 +255,31 @@ function stopLead(run: TeamRun, ports: TeamPorts): void {
   if (!isLeadThere(run.run, ports.host)) ports.out.warn(`rein: ${texts.leftAlone(id)}`);
   else if (probe === 'running' && ports.env[RUN_ENV] === run.run) ports.out.info(texts.stillUp(run.run));
   else if (ports.host.stop(id)) ports.out.info(texts.stopped);
+}
+
+/**
+ * Ends what members on another program left running (ADR 0021, section 1): a server whose keeper is gone. One whose
+ * keeper still runs ends it with its session; `waitMs` gives it the time after a stop, and then says so if it goes on.
+ */
+export async function endLeftoverServers(
+  run: TeamRun,
+  members: readonly RunMember[],
+  ports: TeamPorts = realPorts(),
+  { waitMs = 0, program = opencodeProgram() }: { waitMs?: number; program?: Pick<MemberProgram, 'endLeftover'> } = {},
+): Promise<void> {
+  for (const member of members.filter((m) => m.program !== undefined)) {
+    try {
+      let left = await program.endLeftover(run, member, ports.env);
+      for (let waited = 0; left.running && waited < waitMs; waited += LEFTOVER_POLL_MS) {
+        ports.sleep(LEFTOVER_POLL_MS);
+        left = await program.endLeftover(run, member, ports.env);
+      }
+      if (left.kept && (!left.running || waitMs > 0)) ports.out.warn(`rein: ${member.name}: ${left.kept}`);
+    } catch (err) {
+      // A stop and a removal must work.
+      ports.out.warn(`rein: ${member.name}: what it may have left running was not looked for: ${(err as Error).message}`);
+    }
+  }
 }
 
 /**
@@ -374,6 +405,7 @@ export function removeMember(
       return found;
     }
     found.removedAt = removedAt;
+    found.mailCountOwed = true;
     // Listed with the removal, in one write: whoever delivers sends a removed member's message only if it is on the list.
     const kept = withMail(ports, () => keptMail(run.run, found.name, ports.env)) ?? [];
     // Whatever the record held, a list that was not made here lets nothing through.
@@ -381,9 +413,7 @@ export function removeMember(
     else delete found.lastMail;
     return found;
   });
-  const drop = (): void => {
-    withMail(ports, () => dropMail(run.run, member.name, member.lastMail ?? [], ports.env));
-  };
+  const drop = (): void => countRemovedMail(runs, run.run, member.name, ports);
   const stop =
     kill ??
     ((id: string) => {
@@ -411,6 +441,34 @@ export function removeMember(
 function isSessionOf(member: RunMember, ports: TeamPorts): boolean {
   const own = ports.env.CLAUDE_CODE_SESSION_ID;
   return own !== undefined && ports.claude.liveSessions().some((s) => s.id === own && s.name === member.session);
+}
+
+/**
+ * Tells the lead what of a removed member's mail is not delivered, under the run's lock, so that no two tell the same.
+ * The record stops saying the count is owed only once it is made.
+ */
+function countRemovedMail(runs: RunStore, runId: string, memberName: string, ports: TeamPorts): void {
+  runs.update(runId, (latest) => {
+    const member = latest.members.find((m) => m.name === memberName);
+    if (!member?.removedAt) return;
+    withMail(ports, () => {
+      dropMail(runId, member.name, member.lastMail ?? [], ports.env);
+      delete member.mailCountOwed;
+    });
+  });
+}
+
+/** Makes the counts that a `rein team remove` which died still owes. Every `rein team` command does this first. */
+export function finishRemovals(ports: TeamPorts = realPorts()): void {
+  for (const run of ports.runs.list()) {
+    for (const member of run.members.filter((m) => m.removedAt && m.mailCountOwed)) {
+      try {
+        countRemovedMail(ports.runs, run.run, member.name, ports);
+      } catch {
+        // A run that is busy, gone or of another rein: it is looked at again next time.
+      }
+    }
+  }
 }
 
 /** A mail folder that cannot be used does not stop a removal: it is said, and the step is left out. */

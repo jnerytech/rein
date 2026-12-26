@@ -4,47 +4,24 @@ import { runFolderName } from '../place-rules.js';
 import { RefusedError, UsageError } from '../errors.js';
 import { takeLock, type TakeLockOptions } from '../file-lock.js';
 import { isUnder } from '../file-place.js';
-import { reinStateDir, comparable } from '../locations.js';
+import { comparable } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
 import { openPlain, plain, readPlain, tempPathOf, writeJsonAtomic, writeNewFile } from '../fs-util.js';
 import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
+import { stateDir } from '../run-paths.js';
 
 export { activeMembers, memberCwd, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';
 export { takeLock } from '../file-lock.js';
+export { boardPath, runDir, runWorkDir, specsPath, stateDir } from '../run-paths.js';
 
 // The record's permission and tier values must stay those of the CLI (src/options.ts).
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Holds<T extends true> = T;
 /** Fails the type check when one of them does not match. */
 export type RecordMatchesCli = [Holds<Same<PermissionMode, RunPermission>>, Holds<Same<Tier, RunTier>>];
-
-/** The folder of the team runs: `teams/` in rein's state folder (`reinStateDir`). */
-export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(reinStateDir(env), 'teams');
-}
-
-/** A run's folder, next to its record: its session records live there, and its task board unless the run recorded another `workDir`. */
-export function runDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
-  return join(stateDir(env), run);
-}
-
-/** A run's work folder: the one it recorded at its start (ADR 0007). An older record is not read for it (ADR 0008): its folder is `runDir`. */
-export function runWorkDir(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.ProcessEnv = process.env): string {
-  return (run as Partial<ReadRun>).older ? runDir(run.run, env) : run.options.workDir;
-}
-
-/** The run's task board, kept by its pm, read by its lead (ADR 0004). */
-export function boardPath(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.ProcessEnv = process.env): string {
-  return run.options.board ?? join(runWorkDir(run, env), 'board.md');
-}
-
-/** The folder of the short specs: the project's, as the run recorded it (ADR 0011), else `specs/` beside `board`. */
-export function specsPath(run: Pick<TeamRun, 'options'>, board: string): string {
-  return run.options.specs ?? join(dirname(board), 'specs');
-}
 
 /**
  * Refuses a run id that would reach outside `dir`: a path separator or a NUL, or one that does not
@@ -88,7 +65,7 @@ export function refuseOlder(run: TeamRun): void {
 }
 
 /** Why a member that runs on another program is not started (ADR 0021): this rein would start `claude` in its place. */
-export const programRefusal = (name: string): string => `${name} runs on another program than Claude Code, which this rein cannot start yet.`;
+export const programRefusal = (name: string): string => `${name} runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.`;
 
 /** Refuses to start such a member, whatever `program` holds. */
 export function refuseProgram(member: RunMember): void {

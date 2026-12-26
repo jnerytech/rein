@@ -10,9 +10,13 @@ import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
+import { prepareOpencodeMember } from './add-opencode.js';
+import { textsFor as opencodeTexts } from './opencode/texts.js';
 import {
   attachMember,
+  endLeftoverServers,
   findMember,
+  finishRemovals,
   printList,
   printStatus,
   removeCommand,
@@ -212,6 +216,9 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   }
 }
 
+/** How long a stopped member on another program has to end its own server. */
+const LEFTOVER_WAIT_MS = 10_000;
+
 /** What is piped to `rein team tell` or `rein note`; reading stops soon after the most a message or a note holds. */
 async function textFromInput(command: string, input: NodeJS.ReadStream = process.stdin): Promise<string> {
   if (input.isTTY) throw new UsageError(`There is no text: write it to a file and run ${command} < <file>.`);
@@ -240,7 +247,7 @@ export async function runNote(argv: readonly string[]): Promise<void> {
   const input = await textFromInput('rein note [<subject>]');
   // Reading stopped there: what is left would be cut off.
   if (input.length > MAX_MAIL_TEXT) throw new UsageError('That text is too long for a note. Nothing was written: make it shorter.');
-  const [description = '', ...body] = input.replace(/\r\n?/g, '\n').split('\n');
+  const [description = '', ...body] = input.replaceAll(/\r\n?/g, '\n').split('\n');
   const origin: Pick<NoteRequest, 'source' | 'type' | 'paths' | 'check_file' | 'check_text'> = {};
   // A session's own note and the handoff have no origin: such a line is text there.
   while (subject && subject !== HANDOFF) {
@@ -300,7 +307,8 @@ function showStatus(args: ArgsOf<'status'>): void {
 function sayAdded(run: TeamRun, { member, revived, removedAt, resumes }: AddResult): void {
   if (!revived) {
     printOut(`Added ${member.name} (${member.persona}) to team ${run.run}.`);
-    printOut(`  session: ${member.session}  (message it with SendMessage; it will introduce itself to ${run.lead.session})`);
+    const how = member.program === undefined ? `message it with SendMessage; it will introduce itself to ${run.lead.session}` : opencodeTexts(run.options.lang).added(run.lead.session, member.name);
+    printOut(`  session: ${member.session}  (${how})`);
   } else {
     const since = removedAt ? ` (removed ${timeAgo(new Date(removedAt))})` : '';
     const how = resumes ? `resuming its conversation${since}` : 'as a new session (it had never saved a conversation)';
@@ -329,9 +337,9 @@ async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {
 
 async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise<void> {
   const run = await pickRun(args.run, `rein team add ${args.target}`);
-  const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile };
+  const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile, program: args.program };
   // In a terminal, a new member of a team with a profile is asked which profile it uses, starting on the team's (ADR 0018, item 11).
-  if (!args.printCmd && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
+  if (!args.printCmd && !opts.program && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
     const texts = menuLanguage().texts;
     const picked = await askNewMemberProfile({ cwd: process.cwd(), env: process.env, texts, screen: clackScreen(texts) }, run.options.gateway, args.target);
     if (picked === BACK) return;
@@ -341,7 +349,8 @@ async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise
     for (const line of describeAdd(run, args.target, opts, catalog)) printOut(line);
     return;
   }
-  const added = addMember(run, args.target, opts, catalog);
+  const prepared = opts.program ? await prepareOpencodeMember(run, args.target, { ...opts, program: opts.program }, catalog, realPorts()) : undefined;
+  const added = addMember(run, args.target, { ...opts, ...prepared }, catalog);
   sayAdded(run, added);
   printOut(`  open it: ${attachLine(added.member, realPorts().host)}`);
 }
@@ -362,12 +371,20 @@ async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {
   if (copies.some((copy) => copy.failed)) process.exitCode = 1;
 }
 
+async function callsCommand(args: ArgsOf<'calls'>): Promise<void> {
+  const run = await pickRun(args.run, 'rein team calls');
+  const ports = realPorts();
+  if (args.limit === undefined) for (const line of modelCallsLines(run, ports)) printOut(line);
+  else setModelCalls(run, args.limit, ports);
+}
+
 /** Entry point for `rein team ...`. */
 export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: string): Promise<void> {
   const args = parseTeamArgs(argv, process.env, lang);
   // Claude, and a tmux server rein starts, inherit this environment: with the GIT_DIR a git hook or `git rebase -x` leaves,
   // every member's git would work on that one repository, whatever its worktree.
   dropGitRepositoryEnv();
+  if (args.kind !== 'help' && !(args.kind === 'resume' && args.printCmd)) finishRemovals();
   switch (args.kind) {
     case 'help':
       printOut(teamHelpText());
@@ -386,7 +403,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'stop': {
       const run = await pickRun(args.run, 'rein team stop');
+      // Twice: a server nobody keeps goes before its worktree is looked at, and a stopped keeper is given time to end its own.
+      await endLeftoverServers(run, run.members);
       const stopped = stopRun(run);
+      await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
       printOut(`Stopped ${stopped} member session${stopped === 1 ? '' : 's'} of team ${run.run}.`);
       return;
     }
@@ -407,13 +427,9 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       else setQuota(run, args.change, realPorts());
       return;
     }
-    case 'calls': {
-      const run = await pickRun(args.run, 'rein team calls');
-      const ports = realPorts();
-      if (args.limit === undefined) for (const line of modelCallsLines(run, ports)) printOut(line);
-      else setModelCalls(run, args.limit, ports);
+    case 'calls':
+      await callsCommand(args);
       return;
-    }
     case 'set': {
       const run = await pickRun(args.run, 'rein team set');
       setTeam(run, args, catalog);
@@ -421,7 +437,10 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
     }
     case 'remove': {
       const run = await pickRun(args.run, `rein team remove ${args.member}`);
+      const member = findMember(run, args.member);
+      await endLeftoverServers(run, [member]);
       removeCommand(run, args.member, args.discard);
+      await endLeftoverServers(run, [member], undefined, { waitMs: LEFTOVER_WAIT_MS });
       return;
     }
     case 'sweep':

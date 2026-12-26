@@ -7,6 +7,12 @@
 import { clean } from './clean-text.js';
 
 export const MAX_MAIL_TEXT = 20_000;
+
+/**
+ * Where a member on another program writes its message to `to` before `rein team tell` reads it, in the folder it works in:
+ * one file for each receiver, so that two messages written before either is sent do not overwrite each other.
+ */
+export const messageFile = (name: string, to: string): string => `.rein-message-${name}-${to}`;
 /** A message file is bigger than its text: JSON escapes a character into up to six bytes. */
 export const MAX_MAIL_BYTES = 256 * 1024;
 export const MAIL_PER_HOUR = 60;
@@ -21,6 +27,12 @@ export type NoticeReason = (typeof NOTICE_REASONS)[number];
 /** Why a message that `rein team tell` had called queued did not arrive, or may not have. */
 export const UNDELIVERED = ['receiver-removed', 'refused', 'unknown'] as const;
 export type Undelivered = (typeof UNDELIVERED)[number];
+
+/** What `rein team tell` prints, and whether the message is on its way. */
+export interface Told {
+  line: string;
+  isOnItsWay: boolean;
+}
 
 /** rein's report of such a message, to its sender or, when the sender is gone, to the lead. `member` is who it was for. */
 export interface Report {

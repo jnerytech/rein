@@ -42,22 +42,26 @@ export function startDelivery(options: DeliveryOptions): { stop: () => Promise<v
     said = why;
   };
 
+  const tellLead = (): void => {
+    // A notice that could not be written is tried again with the next look.
+    if (!toldLead) {
+      try {
+        notify({ notice: 'messages-held', reason: 'push-not-blocked' });
+        toldLead = true;
+      } catch (err) {
+        const failed = (err as Error).message;
+        if (failed !== untold) say(`rein: the lead could not be told: ${failed}`);
+        untold = failed;
+      }
+    }
+  };
+
   const pass = async (): Promise<void> => {
     while (!stopped && watch.takesMessages() && waitingMail(options.run, member, env).length > 0) {
       const why = guards.check();
       if (why !== undefined) {
         held(why);
-        // A notice that could not be written is tried again with the next look.
-        if (!toldLead) {
-          try {
-            notify({ notice: 'messages-held', reason: 'push-not-blocked' });
-            toldLead = true;
-          } catch (err) {
-            const failed = (err as Error).message;
-            if (failed !== untold) say(`rein: the lead could not be told: ${failed}`);
-            untold = failed;
-          }
-        }
+        tellLead();
         return;
       }
       toldLead = false;

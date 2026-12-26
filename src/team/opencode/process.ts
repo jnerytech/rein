@@ -1,19 +1,24 @@
 /**
  * Telling a process for what it is, to end a member's opencode server that outlived its supervisor (ADR 0021, section 1).
  * The record of it is in the member's state file, which the member can write, so the file alone proves nothing: the process
- * must be `opencode serve`, of this user, started when the file says, and listening on the recorded port. Otherwise
- * nothing is ended. Linux reads `/proc`; macOS asks `ps` and `lsof`; elsewhere rein cannot tell and ends nothing.
+ * must be `opencode serve`, or the outer process of an isolation that runs it (`jail.ts`), of this user, started when the
+ * file says, and listening, itself or a process under it, on the recorded port. Otherwise nothing is ended. Linux reads
+ * `/proc`; macOS asks `ps` and `lsof`; elsewhere rein cannot tell and ends nothing.
  */
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { isProcessAlive, procStartTime } from '../../claude-store.js';
 import type { AgentProcess, AgentState } from '../../shared/agent-state.js';
+import { JAIL_MARK } from './jail.js';
 
 export interface ProcessInfo {
   uid: number;
   args: string[];
 }
+
+/** What could be read of a process. */
+type Inspected = ProcessInfo | 'gone' | 'unknown';
 
 export interface ProcessPorts {
   /** This user. */
@@ -21,9 +26,9 @@ export interface ProcessPorts {
   alive(pid: number): boolean;
   /** When the process started; undefined when the system does not tell. */
   startOf(pid: number): string | undefined;
-  /** `gone` when there is no such process, or only its remains (a zombie has no arguments); `unknown` where rein cannot look. */
-  inspect(pid: number): ProcessInfo | 'gone' | 'unknown';
-  /** Whether it listens on this TCP port of this machine. */
+  /** `gone` when there is no such process, or only its remains (a zombie); `unknown` where rein cannot look. */
+  inspect(pid: number): Inspected;
+  /** Whether it, or a process under it, listens on this TCP port of this machine. */
   listens(pid: number, port: number): boolean;
   signal(pid: number, signal: NodeJS.Signals): void;
   wait(ms: number): Promise<void>;
@@ -34,11 +39,18 @@ const command = (file: string, args: string[]): string | undefined => {
   return run.status === 0 ? run.stdout.trim() : undefined;
 };
 
-function procInspect(pid: number): ProcessInfo | 'gone' | 'unknown' {
+/** A file of `/proc/<pid>`. */
+const procFile = (pid: number) => (name: string): string => readFileSync(`/proc/${pid}/${name}`, 'utf8');
+
+export function procInspect(pid: number, read = procFile(pid)): Inspected {
   try {
-    const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
+    const args = read('cmdline').split('\0');
     args.pop();
-    return args.length ? { uid: statSync(`/proc/${pid}`).uid, args } : 'gone';
+    if (args.length) return { uid: statSync(`/proc/${pid}`).uid, args };
+    // A zombie has no arguments, and neither has a process in the middle of its exec, which runs. The state follows the
+    // name, which may hold spaces and parentheses.
+    const stat = read('stat');
+    return /^[ZXx]/.test(stat.slice(stat.lastIndexOf(')') + 2)) ? 'gone' : 'unknown';
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     return code === 'ENOENT' || code === 'ESRCH' ? 'gone' : 'unknown';
@@ -65,9 +77,18 @@ function listeningInodes(pid: number, port: number): Set<string> {
   return inodes;
 }
 
-function procListens(pid: number, port: number): boolean {
-  const inodes = listeningInodes(pid, port);
-  if (!inodes.size) return false;
+/** `pid` and every process under it. */
+function family(pid: number): number[] {
+  let under: number[] = [];
+  try {
+    under = readdirSync(`/proc/${pid}/task`).flatMap((task) => readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8').split(' ').filter(Boolean).map(Number));
+  } catch {
+    // Gone, or a kernel that does not list them.
+  }
+  return [pid, ...under.flatMap(family)];
+}
+
+function holds(pid: number, inodes: ReadonlySet<string>): boolean {
   try {
     return readdirSync(`/proc/${pid}/fd`).some((fd) => {
       try {
@@ -82,8 +103,16 @@ function procListens(pid: number, port: number): boolean {
   }
 }
 
-function psInspect(pid: number): ProcessInfo | 'gone' | 'unknown' {
-  const found = /^\s*(\d+)\s+(.+)$/.exec(command('ps', ['-o', 'uid=,command=', '-p', String(pid)]) ?? '');
+/** An isolation has a network of its own, so each process under `pid` is asked about its own. */
+function procListens(pid: number, port: number): boolean {
+  return family(pid).some((one) => {
+    const inodes = listeningInodes(one, port);
+    return inodes.size > 0 && holds(one, inodes);
+  });
+}
+
+function psInspect(pid: number): Inspected {
+  const found = /^\s*(\d+)\s+(\S.*)$/.exec(command('ps', ['-o', 'uid=,command=', '-p', String(pid)]) ?? '');
   if (found) return { uid: Number(found[1]), args: found[2]!.split(' ') };
   return isProcessAlive(pid) ? 'unknown' : 'gone';
 }
@@ -95,7 +124,11 @@ export function systemProcesses(platform: NodeJS.Platform = process.platform): P
     uid: process.getuid?.(),
     alive: isProcessAlive,
     startOf: (pid) => (mac ? command('ps', ['-o', 'lstart=', '-p', String(pid)]) : procStartTime(pid)),
-    inspect: (pid) => (mac ? psInspect(pid) : known ? procInspect(pid) : isProcessAlive(pid) ? 'unknown' : 'gone'),
+    inspect: (pid) => {
+      if (mac) return psInspect(pid);
+      if (known) return procInspect(pid);
+      return isProcessAlive(pid) ? 'unknown' : 'gone';
+    },
     listens: (pid, port) => (mac ? command('lsof', ['-nP', '-a', '-p', String(pid), `-iTCP:${port}`, '-sTCP:LISTEN', '-t']) !== undefined : procListens(pid, port)),
     signal: (pid, signal) => process.kill(pid, signal),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -118,13 +151,20 @@ export function isSameProcess(named: AgentProcess, ports: ProcessPorts = systemP
 
 const OPENCODE = /^opencode2?(\.exe)?$/;
 
+/** Whether the arguments are `opencode serve`, or an isolation that was made to run it. */
+function runsServer(args: readonly string[]): boolean {
+  if (!args.includes('serve')) return false;
+  if (OPENCODE.test(basename(args[0] ?? ''))) return true;
+  return basename(args[0] ?? '') === 'unshare' && args.includes(JAIL_MARK) && args.some((one) => OPENCODE.test(basename(one)));
+}
+
 /** Why the process is not ended, and whether it may be the recorded server all the same. */
 function notTheServer(server: NonNullable<AgentState['server']>, info: ProcessInfo, ports: ProcessPorts): { why: string; running: boolean } | undefined {
   const start = ports.startOf(server.pid);
   // Without a start time a pid may be anyone's by now.
   if (server.start === undefined || start !== server.start) return { why: 'it did not start when the recorded server did', running: server.start === undefined || start === undefined };
   if (ports.uid === undefined || info.uid !== ports.uid) return { why: 'it belongs to another user', running: ports.uid === undefined };
-  if (!OPENCODE.test(basename(info.args[0] ?? '')) || !info.args.includes('serve')) return { why: 'it is not opencode serve', running: false };
+  if (!runsServer(info.args)) return { why: 'it is not opencode serve', running: false };
   if (!ports.listens(server.pid, server.port)) return { why: `it does not listen on port ${server.port}`, running: true };
   return undefined;
 }

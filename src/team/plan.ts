@@ -90,6 +90,8 @@ export type Step =
       network?: Record<string, string>;
       bin: string;
       args: string[];
+      /** The lead loads the hub and gets the current prompt, so it can lead a member on another program (ADR 0021, section 1). */
+      otherPrograms?: boolean;
       /** With a translator (an `openai` profile): the one function that makes the arguments from the live session; `args` is empty and the translator starts just before `claude` (ADR 0019, section 2). */
       rebuild?: (live: ProfileSession) => string[];
       /** What the lead's environment gets; an undefined value takes that variable out (the account variables, ADR 0012, section 10). */
@@ -181,7 +183,7 @@ function leadFolders(run: TeamRun, env: NodeJS.ProcessEnv): LeadFolders {
  * The step that turns this terminal into the lead: the run id and the folders its guard lets it
  * write in (from `env`, rein's own environment) go in its environment.
  */
-export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string, profile?: ProfileSession, rebuild?: (live: ProfileSession) => string[]): Step {
+export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.ProcessEnv, label?: string, profile?: ProfileSession, rebuild?: (live: ProfileSession) => string[]): Extract<Step, { kind: 'exec-lead' }> {
   return {
     kind: 'exec-lead',
     run: run.run,
@@ -339,7 +341,7 @@ function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, pro
 function execLead(step: StepOf<'exec-lead'>, progress: Progress, ports: TeamPorts): void {
   try {
     prepareLeadFolders(step, ports);
-    ports.sessions.record(step.run, step.session);
+    ports.sessions.record(step.run, step.session, step.otherPrograms);
     // The lead's terminal says the team goes on whether `claude` ended or the translator it needed did not start.
     const stillRunning = (): void => closingNotice(step.run, step.lang, ports);
     const translated = step.rebuild !== undefined && step.profile?.translator !== undefined;
@@ -452,6 +454,7 @@ function worktreeLines(step: StepOf<'create-worktree'>, { command, ports }: Show
   const git = (args: string[]) => command('git', ['-C', spec.repo, ...args]);
   const existing = step.mode === 'again';
   const from = existing ? ' (made again if it is gone)' : ` from ${shellQuote(spec.base)}`;
+  if (spec.own) return [`# ${step.member.name}: a folder with a repository of its own, on branch ${shellQuote(spec.branch)}${from}, at ${shellQuote(spec.path)}`];
   return [
     `# ${step.member.name}: its own git worktree on branch ${shellQuote(spec.branch)}${from}`,
     git(existing ? ['worktree', 'add', spec.path, spec.branch] : ['worktree', 'add', '-b', spec.branch, spec.path, spec.base]),

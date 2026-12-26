@@ -42,6 +42,21 @@ describe.skipIf(WINDOWS)('the opencode server of a member', () => {
     }
   });
 
+  it('keeps the pid of what it started when the server is wrapped, and kills that one', async () => {
+    const other = spawn('sleep', ['60']);
+    try {
+      // A wrapper keeps the server inside, where its pid is another: here the one it says is a process that is not it.
+      const fake = fakeOpencode({ FAKE_INFO_PID: String(other.pid), FAKE_STAY: '1' });
+      const server = await start(fake, { wrap: (bin, args) => ({ file: '/bin/sh', args: ['-c', 'exec "$0" "$@"', bin, ...args] }) });
+      expect(server.pid).toBe(started(fake)[0]);
+      expect(await server.stop()).toBeUndefined();
+      expect(isProcessAlive(server.pid)).toBe(false);
+      expect(isProcessAlive(other.pid!)).toBe(true);
+    } finally {
+      other.kill('SIGKILL');
+    }
+  });
+
   it('answers on a free port of 127.0.0.1 with a password that is in no command line', async () => {
     const fake = fakeOpencode({ NO_PROXY: 'example.com' });
     const server = await start(fake);

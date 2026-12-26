@@ -21,7 +21,8 @@ import { MAX_CONTEXT_FILE_BYTES } from '../shared/context-digest.js';
 import { REIN_DIR } from '../storage.js';
 import { findTemplate, templateWarning } from '../templates.js';
 import { printErr } from '../terminal.js';
-import { memberKickoff, memberPreamble, messageFile } from './member.js';
+import { messageFile } from '../shared/mail.js';
+import { memberKickoff, memberPreamble } from './member.js';
 import type { MemberPrompt } from './program.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
@@ -65,6 +66,14 @@ function projectInstructions(checkout: string, warn: (line: string) => void): st
   return '';
 }
 
+/** Throws unless a member on another program can have the persona. A built-in's name is taken by no other persona. */
+export function requireProgramPersona(persona: string): void {
+  if (!CLAUDE_CODE_ONLY.has(persona)) return;
+  throw new UsageError(
+    `The persona "${persona}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
+  );
+}
+
 /**
  * The system prompt of a member on another program: rein's own text, the repository's instructions, the context files
  * and the team's text. What does not fit is left out whole: the context files from the last one, then the instructions.
@@ -103,29 +112,29 @@ export function programMemberPrompt(
   if (!persona) throw unknownPersona(member.persona, new Set(catalog.keys()));
   const { lang } = run.options;
   const { variant } = resolveVariant(persona, lang);
-  // A built-in's name is taken by no other persona.
-  if (CLAUDE_CODE_ONLY.has(persona.name)) {
-    throw new UsageError(
-      `The persona "${persona.name}" runs on Claude Code only: its text is about Claude Code sessions and asks you with that program's tools. Every other persona runs on opencode, your own included.`,
-    );
-  }
+  requireProgramPersona(persona.name);
   const cwd = memberCwd(run, member);
-  const paths = projectPaths(cwd, env, warn);
+  // A folder with a repository of its own is no checkout of the project, and the member writes it: what rein reads for
+  // the prompt comes from the project's folder (ADR 0021, section 5).
+  const ownRepository = member.worktree?.own === true;
+  const project = ownRepository ? run.cwd : cwd;
+  const paths = projectPaths(project, env, warn);
   const board = boardPath(run, env);
   // A prompt that names .rein/ is built only once git leaves it out (ADR 0011, section 1).
   if (paths.context === contextFolder(join(paths.root, REIN_DIR)) || existsSync(join(paths.root, REIN_DIR))) ignoreReinDir(paths.root, env);
   // The member's message files stay out of its commits.
   const messages = messageFile('*', '*');
-  if (addToExclude(cwd, `**/${messages}`, env) === 'refused') warn(`rein: ${messages} could not be left out of git: its exclude file is a link`);
+  // Its own repository leaves them out from the start, and git outside does not open its folder.
+  if (!ownRepository && addToExclude(cwd, `**/${messages}`, env) === 'refused') warn(`rein: ${messages} could not be left out of git: its exclude file is a link`);
   const spec = variant.body.includes('{{SPEC_TEMPLATE}}') ? findTemplate(paths.root, 'spec', lang) : undefined;
   const refused = spec && templateWarning(spec, lang);
   if (refused) warn(`rein: ${refused}`);
   const rendered = renderPersona(variant.body, {
     userDir: userPersonaDir(env),
-    projectDir: projectPersonaDir(cwd),
+    projectDir: projectPersonaDir(project),
     privateDir: privatePersonaDir(paths.key, env),
     catalog,
-    manual: reinManual(cwd),
+    manual: reinManual(project),
     board,
     specs: specsPath(run, board),
     research: paths.research,
@@ -138,10 +147,10 @@ export function programMemberPrompt(
   const own = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
   const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env), undefined, paths.research);
 
-  const loaded = loadContext(checkoutRoot(cwd), paths.key, persona.name, env, textsFor(lang).problems.repoFile);
+  const loaded = loadContext(checkoutRoot(project), paths.key, persona.name, env, textsFor(lang).problems.repoFile);
   for (const warning of loaded.warnings) warn(`rein: ${warning}`);
   const files = loaded.files.filter((file) => file.layer !== 'global');
-  const instructions = projectInstructions(checkoutRoot(cwd), warn);
+  const instructions = projectInstructions(checkoutRoot(project), warn);
   const system = fitSystemPrompt({ own, team, instructions, files, reply: replyLanguage(lang) }, persona.name, member.program?.name, warn);
   return { system, kickoff: memberKickoff(run, member) };
 }

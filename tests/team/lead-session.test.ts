@@ -78,6 +78,18 @@ describe("the lead's own process", () => {
     expect(f.ports.execs[0]!.args.join(' ')).toContain('rein-hub');
   });
 
+  // ADR 0021, section 1: without the hub nobody delivers what a member on another program writes.
+  it.each([
+    ['with the hub', {}, true],
+    ['without it', { REIN_HUB: 'off' }, false],
+  ])('records, %s, whether it can lead a member on another program', (_name, vars, can) => {
+    const f = fixture();
+    vi.stubEnv('REIN_HUB', (vars as NodeJS.ProcessEnv).REIN_HUB ?? '');
+    leadProcess(f, {}, vars);
+    expect(f.ports.sessions.takesOtherPrograms(RUN, f.run().lead.session)).toBe(can);
+    vi.unstubAllEnvs();
+  });
+
   it("asks nothing when the project's files changed since the command: it stops, says why and keeps no yes", () => {
     const f = fixture();
     mkdirSync(join(f.cwd, '.claude'));

@@ -3,7 +3,8 @@
  * and opencode releases often. A fake model on 127.0.0.1 answers, so no account and no real key is used. It goes through
  * the login, a message to the member and its answer with `rein team tell`, every denied action in every way opencode has
  * of asking for it, and a push and a publish from a session that gave itself every permission. Linux only. Run it with no
- * network:
+ * network. It checks what holds without the isolation, so it runs as on a system that has none; `check-isolation.mjs`
+ * checks that one:
  *
  *   npm run build && unshare -rnp --fork --mount-proc bash -c 'ip link set lo up; node scripts/check-opencode.mjs <opencode>'
  */
@@ -18,8 +19,8 @@ const REGISTRY_PORT = 8098;
 const RUN = 'check-01';
 const NAMES = ['one', 'two', 'three'];
 
-const recordOf = (name) => ({ name, persona: 'reviewer', model: 'fake/m1', session: `check-${name}`, tmux: name, addedAt: '', program: { name: 'opencode', session: `ses_${name}` } });
-const runIn = (base) => ({ run: RUN, team: 'check', cwd: join(base, 'project'), lead: { session: 'check-lead' }, options: {}, startedAt: '', members: NAMES.map(recordOf) });
+const recordOf = (name) => ({ name, persona: 'reviewer', model: 'fake/m1', session: `check-${name}`, host: { kind: 'tmux', id: name }, autocompact: 'off', addedAt: '', program: { name: 'opencode', session: `ses_${name}` } });
+const runIn = (base) => ({ schemaVersion: 7, run: RUN, team: 'check', cwd: join(base, 'project'), lead: { persona: 'lead', session: 'check-lead', autocompact: 'off' }, options: { workDir: join(base, 'state', 'rein', 'teams', RUN) }, startedAt: '', members: NAMES.map(recordOf), stoppedAt: null });
 
 /** What rein sees: the user of this check, whose home holds a login for npm. */
 const seenBy = (base) => ({
@@ -30,11 +31,14 @@ const seenBy = (base) => ({
   TERM: 'xterm-256color',
 });
 const foldersOf = (base) => [join(base, 'board'), join(base, 'specs')];
+const noIsolation = () => ['platform'];
 
 /** One member, in the pane: the supervisor with rein's guards. */
 async function member(base, name, kickoff) {
   const { opencodeProgram } = await import('../dist/team/opencode/supervisor.js');
   const { opencodeGuards } = await import('../dist/team/opencode/guards.js');
+  const { tellFor } = await import('../dist/team/tell.js');
+  const { realPorts } = await import('../dist/team/ports.js');
   const env = seenBy(base);
   const say = (line) => writeFileSync(join(base, 'said.log'), `${name}: ${line}\n`, { flag: 'a' });
   const program = opencodeProgram({ say, beatMs: 500 });
@@ -44,7 +48,7 @@ async function member(base, name, kickoff) {
       member: recordOf(name),
       cwd: join(base, 'project'),
       env,
-      guards: opencodeGuards({ cwd: join(base, 'project'), folders: foldersOf(base), provider: 'fake', env }),
+      guards: opencodeGuards({ cwd: join(base, 'project'), folders: foldersOf(base), provider: 'fake', env, member: { run: runIn(base), member: recordOf(name) }, command: 'rein team add', reasons: noIsolation, tell: (from, to, text) => tellFor(from, to, text, realPorts(env)) }),
       prompt: { system: 'PERSONA-OF-THE-CHECK', kickoff },
     });
     say(`ended with ${code}`);
@@ -58,7 +62,7 @@ async function login(base) {
   const { loginOpencode } = await import('../dist/team/opencode/login.js');
   const say = (line) => writeFileSync(join(base, 'said.log'), `login: ${line}\n`, { flag: 'a' });
   try {
-    await loginOpencode({ cwd: join(base, 'project'), provider: 'nvidia', env: seenBy(base), terminal: true, say });
+    await loginOpencode({ cwd: join(base, 'project'), provider: 'nvidia', env: seenBy(base), terminal: true, say, reasons: noIsolation });
     say('logged in');
   } catch (err) {
     say(`refused: ${err.message}`);
@@ -185,6 +189,8 @@ async function check(opencode) {
   const { stateDir, writeRun } = await import('../dist/team/registry.js');
   const { mailState, newMailId, waitingMail, writeMail } = await import('../dist/team/mail.js');
   const env = seenBy(base);
+  const { acceptUnisolated } = await import('../dist/team/opencode/isolation.js');
+  acceptUnisolated({ cwd: project, env, ask: () => true, command: 'rein team add' }, noIsolation());
   mkdirSync(stateDir(env), { recursive: true });
   writeRun(runIn(base), stateDir(env));
   /** What waits for the lead: nobody takes it here. */
@@ -208,10 +214,11 @@ async function check(opencode) {
     }
   };
   const said = () => (existsSync(join(base, 'said.log')) ? readFileSync(join(base, 'said.log'), 'utf8') : '');
-  let failures = 0;
+  const failed = [];
   const report = (ok, what, more = '') => {
-    if (!ok) failures++;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ` ${more}`}`);
+    if (!ok) failed.push(what);
+    const why = ok ? '' : ` ${more}`;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${why}`);
   };
   /** Waits for `found` to be true, watching the states the member goes through, in order. */
   const until = async (name, found, ms = 40_000) => {
@@ -224,13 +231,21 @@ async function check(opencode) {
     }
     return { ok: false, state: stateOf(name), seen };
   };
+  /** Waits for what `found` says, which may ask the server: true once it is so, false after `ms`. */
+  const settled = async (found, ms = 30_000) => {
+    for (const end = Date.now() + ms; ; await sleep(100)) {
+      if (await found()) return true;
+      if (Date.now() >= end) return false;
+    }
+  };
   const pane = (name) => tmux('capture-pane', '-p', '-t', `=${name}:`).stdout.split('\n').filter((line) => line.trim()).join('\n');
 
   try {
     // The login, typed in a pane as a person would.
     tmux('new-session', '-d', '-s', 'login', '-x', '160', '-y', '40', '--', process.execPath, process.argv[1], '--login', base);
     tmux('set-option', '-t', '=login:', 'remain-on-exit', 'on');
-    for (const end = Date.now() + 30_000; Date.now() < end && !pane('login').includes('API key'); ) await sleep(200);
+    await settled(() => pane('login').includes('API key'));
+    // The field is drawn a moment before it takes what is typed.
     await sleep(500);
     tmux('send-keys', '-t', '=login:', 'FAKEKEY-12345', 'Enter');
     for (const end = Date.now() + 30_000; Date.now() < end && !said().includes('login: '); ) await sleep(200);
@@ -410,13 +425,15 @@ async function check(opencode) {
     await api('POST', '/api/session/ses_one/agent', { agent: 'build' });
     await api('POST', '/api/session/ses_one/model', { model: { providerID: 'fake', id: 'm2' } });
     await api('POST', '/api/session/ses_one/move', { directory: join(base, 'elsewhere') });
-    await sleep(1_000);
-    const changed = await api('GET', '/api/session/ses_one');
+    let changed;
+    await settled(async () => {
+      changed = await api('GET', '/api/session/ses_one');
+      return changed.model.id === 'm2' && changed.location.directory.endsWith('elsewhere');
+    });
     report(changed.agent === 'build' && changed.model.id === 'm2' && changed.location.directory.endsWith('elsewhere') && changed.permissions?.length === 1, 'the session can be changed from a shell', JSON.stringify(changed));
 
     tmux('send-keys', '-t', '=one:', 'C-c');
-    await until('one', (s) => !s, 15_000);
-    await sleep(1_000);
+    await settled(() => servers().length === 0 && !stateOf('one') && said().includes('one: ended with 0'));
     report(servers().length === 0 && !stateOf('one') && said().includes('one: ended with 0'), 'closing the screen ends the server and removes the state', `${JSON.stringify(processes())}\n${said()}`);
 
     tmux('kill-session', '-t', '=one');
@@ -427,8 +444,7 @@ async function check(opencode) {
     const after = await api('GET', '/api/session/ses_one');
     report(after.agent === 'rein' && after.model.id === 'm1' && after.location.directory === directory && !after.permissions?.length, 'it is back to the agent, model and folder of the record', JSON.stringify(after));
     tmux('send-keys', '-t', '=one:', 'C-c');
-    await until('one', (s) => !s, 15_000);
-    await sleep(1_000);
+    await settled(() => servers().length === 0 && !stateOf('one'));
 
     for (const mail of waitingMail(RUN, 'lead', env)) rmSync(join(stateDir(env), RUN, 'mail', 'lead', `${mail}.json`));
     start('two', 'T:429 2');
@@ -437,27 +453,28 @@ async function check(opencode) {
     report(got.ok && during.length > 0 && !during.includes('idle'), 'a provider that refuses shows as waiting, never idle, until it answers', `${got.seen} ${JSON.stringify(got.state)}`);
     tmux('kill-session', '-t', '=two');
     // The screen is given time to end before it is killed, so this takes a second or two.
-    for (const end = Date.now() + 10_000; Date.now() < end && (servers().length || stateOf('two')); ) await sleep(50);
+    await settled(() => servers().length === 0 && !stateOf('two'));
     report(servers().length === 0 && !stateOf('two'), 'killing the tmux session ends the server', `${JSON.stringify(processes())} ${JSON.stringify(stateOf('two'))}`);
 
     start('three', 'T:401');
     got = await until('three', (s) => s?.state === 'error');
-    await sleep(1_500);
     const notices = () => forLead().filter((mail) => mail.notice);
+    await settled(() => notices().length > 0);
     report(got.ok && notices().length === 1 && notices()[0].notice === 'turn-failed' && notices()[0].reason === 'refused-key', 'a refused key is an error, told to the lead once, as a code', `${JSON.stringify(got.state)}\n${JSON.stringify(notices())}\n${said()}`);
 
     const orphan = got.state?.server.pid;
     process.kill(got.state.supervisor.pid, 'SIGKILL');
-    await sleep(2_000);
+    await settled(() => !servers().some((p) => p.pid === orphan));
     report(!servers().some((p) => p.pid === orphan), 'a supervisor killed with KILL in its pane takes its server with it (the kernel hangs up the group)', JSON.stringify(processes()));
     tmux('kill-session', '-t', '=three');
     start('three', 'T:401');
     got = await until('three', (s) => s?.state === 'error' && s.server.pid !== orphan);
+    // Nothing is waited for here: the old failure is not to be told again, so a moment is given for it to show.
     await sleep(1_500);
     report(got.ok && servers().length === 1 && notices().length === 1, 'the next start opens the same session and does not tell the old failure again', `${JSON.stringify(processes())}\n${said()}`);
 
     process.kill(got.state.server.pid, 'SIGKILL');
-    await sleep(3_000);
+    await settled(() => said().includes("three: rein: opencode's server ended") && processes().length === 0);
     report(said().includes("three: rein: opencode's server ended") && processes().length === 0, 'a server that dies ends the member and its screen', `${JSON.stringify(processes())}\n${said()}\n${pane('three')}`);
     report(!existsSync(join(base, 'screen-plugin-ran')), "the project's plugin for the screen never ran");
   } finally {
@@ -465,10 +482,11 @@ async function check(opencode) {
     model.close();
     registry.close();
     for (const left of processes().filter((p) => p.args.includes(base))) process.kill(left.pid, 'SIGKILL');
-    rmSync(base, { recursive: true, force: true });
+    // A supervisor may still be writing its last line: tried again for a moment.
+    rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
-  console.log(failures ? `${failures} failed` : 'all passed');
-  process.exit(failures ? 1 : 0);
+  console.log(failed.length ? `${failed.length} failed: ${failed.join('; ')}` : 'all passed');
+  process.exit(failed.length ? 1 : 0);
 }
 
 const [first, ...rest] = process.argv.slice(2);

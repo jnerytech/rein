@@ -44,8 +44,10 @@ export interface TeamPorts {
   host: SessionHost;
   /** What each session started with (`<run>/sessions/<session>.json`), for `rein team status` and the rein hub. */
   sessions: {
-    /** Records what a session starts with. Best effort: never fails a start. */
-    record(run: string, session: string): void;
+    /** Records what a session starts with, and whether it can work with a member on another program. Best effort: never fails a start. */
+    record(run: string, session: string, otherPrograms?: boolean): void;
+    /** Whether the session's record has that mark. */
+    takesOtherPrograms(run: string, session: string): boolean;
     /** Whether the project context changed since the session started; false when it recorded none. */
     isContextOutOfDate(run: string, session: string): boolean;
   };
@@ -98,17 +100,18 @@ export function memberHost(member: RunMember, ports: TeamPorts): SessionHost {
  */
 export function fsSessionRecords(dir: string, env: NodeJS.ProcessEnv): TeamPorts['sessions'] {
   return {
-    record(run, session) {
+    record(run, session, otherPrograms) {
       try {
         const { cwd, lead, members, options } = readRun(run, dir);
         const found = [lead, ...members].find((s) => s.session === session);
         const autocompact = found?.autocompact ?? options.autocompact ?? autocompactWindow(env) ?? 'off';
         const context = found === undefined ? undefined : sessionContext(cwd, found.persona, env);
-        writeSessionRecord(run, session, { autocompact, context }, dir);
+        writeSessionRecord(run, session, { autocompact, context, ...(otherPrograms ? { otherPrograms: true as const } : {}) }, dir);
       } catch {
         // The hub falls back to the run record's fields.
       }
     },
+    takesOtherPrograms: (run, session) => readSessionRecord(run, session, dir)?.otherPrograms === true,
     isContextOutOfDate: (run, session) => isContextOutOfDate(readSessionRecord(run, session, dir)?.context),
   };
 }

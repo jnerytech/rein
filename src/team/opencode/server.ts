@@ -4,6 +4,8 @@
  * just upgraded database crash. It is not detached: it stays in the pane's process group, so closing the tmux session,
  * or the death of the supervisor that leads it, hangs it up too. A supervisor killed with KILL where it does not lead a
  * terminal still leaves it running, and so may a server that ignores the hang-up: `endServer` clears it at the next start.
+ * A server that runs where the user's logins cannot be seen (`jail.ts`) is kept by the outer process: its own pid is of
+ * the inside, and killing the outer one ends all of it.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -25,12 +27,19 @@ export interface ServerOptions {
   /** How long the server has to answer. */
   startMs?: number;
   processes?: ProcessPorts;
+  /** The command the server is run by, where it is not run as it is. */
+  wrap?: Wrap;
+  /** The port and socket file of a server in a network of its own. */
+  reach?: { port: number; socket: string };
 }
+
+/** The command that runs `bin args`, when that is not the command itself. */
+export type Wrap = (bin: string, args: readonly string[]) => { file: string; args: string[] };
 
 export interface OpencodeServer {
   api: Api;
   port: number;
-  /** The server's own pid, as it says it: a launcher in between would have another. */
+  /** The server's own pid, as it says it: a launcher in between would have another. Of a wrapped one, the outer pid. */
   pid: number;
   /** The environment of the server and its screen. */
   env: NodeJS.ProcessEnv;
@@ -56,9 +65,10 @@ function withoutProxy(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, NO_PROXY: all, no_proxy: all };
 }
 
-async function stopChild(child: ChildProcess, exited: Promise<void>): Promise<void> {
+/** `outer`: the child keeps an isolation, which ignores a request to end and takes all inside with it when killed. */
+async function stopChild(child: ChildProcess, exited: Promise<void>, outer: boolean): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  child.kill('SIGTERM');
+  child.kill(outer ? 'SIGKILL' : 'SIGTERM');
   const killer = setTimeout(() => child.kill('SIGKILL'), STOP_MS);
   try {
     await exited;
@@ -110,8 +120,10 @@ export async function startServer(opts: ServerOptions): Promise<OpencodeServer> 
 async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeServer> {
   const password = randomBytes(32).toString('base64url');
   const env = { ...withoutProxy(opts.env), OPENCODE_PASSWORD: password };
-  // Port 0: the server takes a free one and says which.
-  const child = spawn(opts.bin, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Port 0: the server takes a free one and says which. In a network of its own every port is free.
+  const serve = ['serve', '--hostname', '127.0.0.1', '--port', String(opts.reach?.port ?? 0)];
+  const command = opts.wrap?.(opts.bin, serve) ?? { file: opts.bin, args: serve };
+  const child = spawn(command.file, command.args, { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let printed = '';
   let listening: (port: number) => void;
   const port = new Promise<number>((resolve) => (listening = resolve));
@@ -137,7 +149,11 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
       .slice(-15)
       .map((line) => plain(line))
       .join('\n');
-  const failed = (why: string): RefusedError => new RefusedError(`opencode's server ${why}.${output() ? `\n${output()}` : ''}`);
+  const failed = (why: string): RefusedError => {
+    const said = output();
+    const rest = said ? `\n${said}` : '';
+    return new RefusedError(`opencode's server ${why}.${rest}`);
+  };
 
   try {
     const deadline = Date.now() + startMs;
@@ -157,7 +173,7 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
       }
     };
     const at = await within(port);
-    const api = opencodeApi(at, password);
+    const api = opencodeApi(opts.reach ?? at, password);
     // It listens before it can answer (503 while it makes its database).
     let info: { pid?: unknown } | undefined;
     while (!info) {
@@ -169,19 +185,21 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
       }
     }
     await within(checkRoutes(api));
-    const pid = typeof info.pid === 'number' && Number.isInteger(info.pid) && info.pid > 1 ? info.pid : child.pid!;
+    const said = typeof info.pid === 'number' && Number.isInteger(info.pid) && info.pid > 1 ? info.pid : undefined;
+    // What a wrapped server says of itself is a number of the inside, where rein signals nothing.
+    const pid = opts.wrap || said === undefined ? child.pid! : said;
     const processes = opts.processes ?? systemProcesses();
     const start = pid === child.pid ? undefined : processes.startOf(pid);
     const stop = async (): Promise<string | undefined> => {
       // A launcher that does not become the server leaves it running under another pid. That number is only what the
       // server says of itself, so it is checked like a server left behind, while it still listens.
       const left = pid === child.pid ? undefined : await endServer({ pid, start, port: at }, processes);
-      await stopChild(child, exited);
+      await stopChild(child, exited, opts.wrap !== undefined);
       return left?.kept;
     };
     return { api, port: at, pid, env, url: `http://127.0.0.1:${at}`, exited, output, stop };
   } catch (err) {
-    await stopChild(child, exited);
+    await stopChild(child, exited, opts.wrap !== undefined);
     throw err;
   }
 }

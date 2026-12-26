@@ -19,7 +19,8 @@ function setup(vars: Record<string, string> = {}) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'allowed.json'), JSON.stringify({ version: 1, providers: [], env: ['FAKE_LOG', 'FAKE_LOGIN_SAVES', 'FAKE_LOGGED_IN'] }));
   env.FAKE_LOG = fake.env.FAKE_LOG;
-  const options: LoginOptions = { cwd, provider: 'nvidia', env, terminal: true };
+  // The fake opencode is a script of this checkout, which the isolation would not show: its own tests are apart.
+  const options: LoginOptions = { cwd, provider: 'nvidia', env, terminal: true, reasons: () => ['platform'] };
   const logged = (kind: string): Record<string, unknown>[] => fake.lines().flatMap((line) => (line.startsWith(`${kind} `) ? [{ pid: Number(line.split(' ')[1]), ...(line.includes('{') ? (JSON.parse(line.slice(line.indexOf('{'))) as Record<string, unknown>) : {}) }] : []));
   return { fake, cwd, env, dir, options, logged };
 }
@@ -31,7 +32,7 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     const [server] = s.logged('start');
     const [login] = s.logged('login') as { args?: string[]; cwd?: string; db?: string; data?: string; settings?: string; noProject?: string; token?: string }[];
     expect(login!.args).toEqual(['auth', 'login', 'nvidia', '--server', expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/)]);
-    expect(login).toMatchObject({ db: join(s.dir, 'opencode.db'), data: join(s.dir, 'data'), settings: settingsDir(s.env), noProject: '1' });
+    expect(login).toMatchObject({ db: join(s.dir, 'db', 'nvidia', 'opencode.db'), data: join(s.dir, 'data', 'nvidia'), settings: settingsDir(s.env), noProject: '1' });
     expect(login!.token).toBeUndefined();
     expect(login!.cwd).toBe(realpathSync(join(s.dir, 'screen')));
     expect(usesOtherProgram(s.options.cwd, s.env)).toBe(true);
@@ -41,14 +42,14 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
 
   it('says so when nothing was saved, whatever opencode ended with, and ends the server', async () => {
     const s = setup();
-    await expect(loginOpencode(s.options)).rejects.toThrow('nvidia is not logged in: opencode saved nothing.');
+    await expect(loginOpencode(s.options)).rejects.toThrow('opencode saved no new login for nvidia.');
     expect(usesOtherProgram(s.options.cwd, s.env)).toBe(false);
     expect(isProcessAlive(s.logged('start')[0]!.pid as number)).toBe(false);
   });
 
   it('takes only a login that was not there before', async () => {
     const s = setup({ FAKE_LOGGED_IN: 'nvidia' });
-    await expect(loginOpencode(s.options)).rejects.toThrow('opencode saved nothing');
+    await expect(loginOpencode(s.options)).rejects.toThrow('opencode saved no new login');
     await expect(loginOpencode(setup({ FAKE_LOGGED_IN: 'nvidia', FAKE_LOGIN_SAVES: '1' }).options)).resolves.toBeUndefined();
   });
 
@@ -56,7 +57,7 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     const s = setup({ FAKE_LOGIN_SAVES: '1' });
     const logging = loginOpencode(s.options);
     process.emit(signal, signal);
-    await expect(logging).rejects.toThrow('nvidia is not logged in');
+    await expect(logging).rejects.toThrow('opencode saved no new login for nvidia');
     expect(s.logged('login')).toEqual([]);
     expect(isProcessAlive(s.logged('start')[0]!.pid as number)).toBe(false);
     expect(process.listenerCount(signal)).toBeLessThanOrEqual(1);

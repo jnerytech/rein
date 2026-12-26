@@ -3,7 +3,9 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { addName, projectStateDir } from '../../../src/team/opencode/consent.js';
-import { BLOCKED_PUSH, memberEnvironment, memberPermissions, opencodeGuards, parseJsonc, settingsDir, withoutNpmCredentials, type GuardOptions } from '../../../src/team/opencode/guards.js';
+import { BLOCKED_PUSH, memberEnvironment, memberPermissions, opencodeGuards, parseJsonc, settingsDir, withoutNpmCredentials, type MemberGuardOptions } from '../../../src/team/opencode/guards.js';
+import { acceptUnisolated, type Reason } from '../../../src/team/opencode/isolation.js';
+import type { RunMember, TeamRun } from '../../../src/team/registry.js';
 import { WINDOWS } from '../../fakes/machine.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
@@ -32,7 +34,13 @@ function setup(seen: NodeJS.ProcessEnv = {}) {
   git('remote', 'add', 'origin', remote);
   git('remote', 'add', 'web', 'https://example.invalid/shop.git');
   git('remote', 'add', 'scp', 'ana@example.invalid:shop.git');
-  const options: GuardOptions = { cwd: project, folders: ['/work/board'], provider: 'fake', env };
+  // What these tests are about holds where the isolation cannot be had, which a person accepted for the project. What it
+  // hides is in its own tests.
+  const reasons = (): Reason[] => ['platform'];
+  const person = { HOME: home, XDG_STATE_HOME: env.XDG_STATE_HOME, XDG_CONFIG_HOME: env.XDG_CONFIG_HOME };
+  acceptUnisolated({ cwd: project, env: person, ask: () => true, command: '' }, reasons());
+  const member = { run: { run: 'shop-team-01', cwd: project } as TeamRun, member: { name: 'reviewer-01' } as RunMember };
+  const options: MemberGuardOptions = { cwd: project, folders: ['/work/board'], provider: 'fake', env, member, command: 'rein team add reviewer', reasons, tell: async () => ({ line: 'delivered', isOnItsWay: true }) };
   const pushed = () => run('git', ['--git-dir', remote, 'branch', '--list'], project, env).out.trim();
   return { home, project, remote, env, git, options, pushed };
 }
@@ -140,6 +148,12 @@ describe.skipIf(WINDOWS)("an opencode member's git", () => {
     const guards = opencodeGuards(s.options);
     expect(() => guards.prepare()).not.toThrow();
     expect(guards.check()).toBeUndefined();
+  });
+
+  it("reads a push address of the user's settings as git does", () => {
+    const s = setup();
+    writeFileSync(join(s.home, '.gitconfig'), `[remote "mine"]\n\tpushurl = zz\n[url "${s.remote}"]\n\tinsteadOf = zz\n`, { flag: 'a' });
+    expect(() => opencodeGuards(s.options).prepare()).toThrow('a push to the remote "mine" would not be blocked');
   });
 
   it('has nothing to check outside git', () => {

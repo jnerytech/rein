@@ -1,6 +1,9 @@
 /** The end of the help, which a user of a team does not need (ADR 0025, section 5). */
 const ADVANCED = `Advanced:
-  rein team tell <member|lead>           Inside a session of a team: send the text on standard input to a member that runs on
+  rein team add <persona> --program opencode --model <provider/model> [--effort <variant>]
+                                         Add a new member that runs on opencode, on that model. The first time for a
+                                         provider you are asked, in a terminal of your own (rein opencode login first)
+  rein team tell <member|lead> < <file>  Inside a session of a team: send the text of the file to a member that runs on
                                          another program, or from it. Prints delivered, queued, not delivered or unknown.
                                          Between Claude sessions, SendMessage is used
 

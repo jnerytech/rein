@@ -8,6 +8,7 @@ import { resolveVariant, type PersonaCatalog } from '../personas.js';
 import { hostForMember, hostMissing, type SessionHost } from './host.js';
 import { catalogWorkspace } from './workspace.js';
 import { effectiveTuning } from '../shared/member-state.js';
+import { messageFile } from '../shared/mail.js';
 import { activeMembers, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 
@@ -76,12 +77,6 @@ function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog)
   }
   return teamText('team-preamble-worktree', { WORKTREE: member.worktree.cwd, BRANCH: member.worktree.branch, BASE: worktrees.base });
 }
-
-/**
- * Where a member on another program writes its message to `to` before `rein team tell` reads it, in the folder it works in:
- * one file for each receiver, so that two messages written before either is sent do not overwrite each other.
- */
-export const messageFile = (name: string, to: string): string => `.rein-message-${name}-${to}`;
 
 /** What stands for a quote inside single quotes, for a POSIX shell. */
 const ESCAPED_QUOTE = String.raw`'\''`;

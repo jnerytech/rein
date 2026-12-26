@@ -1,9 +1,9 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isUnder } from '../file-place.js';
-import { copyNewFile } from '../fs-util.js';
 import { SWITCHED_OFF, type Git } from '../git-port.js';
 import { type GitResult, onDiskName } from '../locations.js';
+import { copyIncluded, includedFiles, type Created, type CreateOptions, type Held, type OwnFolder, type ResetResult } from '../member-folder.js';
 
 /**
  * A git worktree per team member (ADR 0005, section 4 and step 2): create it, say what is in it, reset
@@ -15,6 +15,9 @@ import { type GitResult, onDiskName } from '../locations.js';
  * Git in a member's worktree runs through `inWorktree` alone: only in the worktree rein made (ADR 0005,
  * section 9.5).
  */
+
+export { copyIncluded, includedFiles } from '../member-folder.js';
+export type { Created, CreateOptions, Held, OwnFolder, ResetResult } from '../member-folder.js';
 
 /**
  * Asked by name for the calls that make or move a member's worktree, and need what a partial clone may not have yet
@@ -32,6 +35,8 @@ export interface WorktreeSpec {
   branch: string;
   /** The branch the member's work is integrated into. */
   base: string;
+  /** The folder is not a git worktree of the project but has a repository of its own: what is asked of it goes here. */
+  own?: OwnFolder;
 }
 
 /** The trimmed output of a git command that succeeded, else undefined. */
@@ -209,54 +214,6 @@ function hasMergeTree(git: Git, repo: string): boolean {
   return has;
 }
 
-/** Files that `.worktreeinclude` lists and that are ignored by git: the ones that are copied (Claude Code's convention). */
-function includedFiles(git: Git, repo: string): string[] {
-  const file = join(repo, '.worktreeinclude');
-  if (!existsSync(file)) return [];
-  const listed = git(repo, ['ls-files', '-z', '--others', '--ignored', `--exclude-from=${file}`]);
-  const candidates = listed.ok ? listed.out.split('\0').filter(Boolean) : [];
-  if (!candidates.length) return [];
-  // Only what git ignores: a file the project tracks, or has not decided about, is not copied.
-  const ignored = git(repo, ['check-ignore', '-z', '--stdin'], candidates.join('\0') + '\0');
-  return ignored.out.split('\0').filter(Boolean);
-}
-
-/** Copies `files` (relative to `repo`) into `path`, with their modes. Links and anything else that is not a file are left out. */
-function copyIncluded(repo: string, path: string, files: string[]): string[] {
-  const copied: string[] = [];
-  for (const file of files) {
-    const from = join(repo, file);
-    const to = join(path, file);
-    const stat = lstatSync(from, { throwIfNoEntry: false });
-    if (!stat?.isFile()) continue;
-    mkdirSync(dirname(to), { recursive: true });
-    copyNewFile(from, to);
-    chmodSync(to, stat.mode & 0o7777);
-    copied.push(file);
-  }
-  return copied;
-}
-
-export interface CreateOptions {
-  /** Why the worktree is locked (`git worktree list` shows it): `rein team <run>`. */
-  lockReason: string;
-  /** The folder the team runs in. A subfolder of `repo` gives the same subfolder of the worktree. Default: `repo`. */
-  cwd?: string;
-  /** Check out the branch, which exists, instead of making it off `base`: a member's worktree made again (ADR 0005, section 4). */
-  existingBranch?: boolean;
-  /** Leave the ignored files out: the worktree's folder cannot protect them (ADR 0005, section 9.6). */
-  skipIgnored?: boolean;
-}
-
-export interface Created {
-  /** Where the member's session runs: the worktree, or its subfolder that matches `options.cwd`. */
-  cwd: string;
-  /** The files copied from `.worktreeinclude`, relative to the repository. */
-  copied: string[];
-  /** The ones `skipIgnored` left out. */
-  skipped: string[];
-}
-
 /**
  * Creates the worktree on a new branch off `base`, locks it, and copies the ignored files that the
  * project's `.worktreeinclude` lists. Throws when git refuses, for instance because the branch or the
@@ -328,6 +285,9 @@ export interface WorktreeState {
   submodules: string[];
   /** The folder is gone (deleted by hand): there is nothing uncommitted to see. */
   folderMissing: boolean;
+  /** See `Held`. */
+  other?: string[];
+  ignored?: string[];
 }
 
 /**
@@ -350,7 +310,7 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   if (!tip) throw new Error(`the branch ${branch} does not exist`);
 
   const folderMissing = !existsSync(path);
-  const { changes, submodules, onBranch } = worktreeHolds(git, spec, folderMissing);
+  const { changes, submodules, onBranch, other, ignored } = spec.own ? spec.own.holds(git) : worktreeHolds(git, spec, folderMissing);
 
   const ancestor = git(repo, ['merge-base', '--is-ancestor', tip, baseTip]).ok;
   let merged = ancestor;
@@ -363,12 +323,12 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
 
   let kind: WorktreeKind = merged ? 'merged' : 'commits';
   if (!onBranch) kind = 'elsewhere';
-  if (changes.length || submodules.length) kind = 'changes';
-  return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing };
+  if (changes.length || submodules.length || other?.length) kind = 'changes';
+  return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing, ...(other?.length ? { other } : {}), ...(ignored?.length ? { ignored } : {}) };
 }
 
 /** What a git worktree holds; nothing when its folder is gone. */
-function worktreeHolds(git: Git, spec: WorktreeSpec, folderMissing: boolean): { changes: string[]; submodules: string[]; onBranch: boolean } {
+function worktreeHolds(git: Git, spec: WorktreeSpec, folderMissing: boolean): Held {
   const { branch } = spec;
   let changes: string[] = [];
   let submodules: string[] = [];
@@ -386,8 +346,6 @@ function worktreeHolds(git: Git, spec: WorktreeSpec, folderMissing: boolean): { 
   return { changes, submodules, onBranch };
 }
 
-export type ResetResult = { ok: true } | { ok: false; reason: string };
-
 /**
  * Moves the branch to the base, and the worktree's files with it, after `state` found the worktree
  * `merged` (`checked`). Each way moves the branch only while it is still at the checked tip `T`, so a
@@ -404,6 +362,7 @@ export type ResetResult = { ok: true } | { ok: false; reason: string };
 export function reset(git: Git, spec: WorktreeSpec, checked: WorktreeState): ResetResult {
   const { branch } = spec;
   if (checked.kind !== 'merged') return { ok: false, reason: `the worktree is not merged and clean (${checked.kind})` };
+  if (spec.own) return spec.own.reset(git, checked.tip, checked.base);
   const ref = `refs/heads/${branch}`;
   if (checked.ancestor) {
     const merge = inWorktree(git, spec, ['merge', '--ff-only', checked.base], undefined, MAY_FETCH);
@@ -485,8 +444,9 @@ export function isListed(git: Git, repo: string, path: string): boolean | undefi
  * Whether git says it has neither the worktree at `path` nor its branch, so nothing of it is left to lose.
  * A git that does not answer says nothing.
  */
-export function isForgotten(git: Git, { repo, path, branch }: WorktreeSpec): boolean {
-  return isListed(git, repo, path) === false && !git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).ok;
+export function isForgotten(git: Git, { repo, path, branch, own }: WorktreeSpec): boolean {
+  const gone = own ? !own.exists() : isListed(git, repo, path) === false;
+  return gone && !git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).ok;
 }
 
 /** Why git has the worktree locked, when it does and says so. */
@@ -518,6 +478,7 @@ export type RemoveResult =
  */
 export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
   const { repo, path, branch } = spec;
+  if (spec.own) return removeOwn(git, spec, spec.own);
   // Locked again with its reason when git refuses to remove it.
   const reason = lockReason(git, repo, path);
   const relock = (): void => {
@@ -548,6 +509,16 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
   return deleteMerged(git, spec, found.tip, ignored);
 }
 
+function removeOwn(git: Git, spec: WorktreeSpec, own: OwnFolder): RemoveResult {
+  if (read(git, spec.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}^{commit}`) === undefined) {
+    return own.exists() ? { removed: false, error: `the branch ${spec.branch} does not exist` } : { removed: true };
+  }
+  const found = state(git, spec);
+  if (found.kind !== 'merged') return { removed: false, state: found };
+  const why = own.delete();
+  return why === undefined ? deleteMerged(git, spec, found.tip, found.ignored ?? []) : { removed: false, error: why };
+}
+
 /** The branch of a folder that was removed merged and clean at `tip`. */
 function deleteMerged(git: Git, { repo, branch }: WorktreeSpec, tip: string, ignored: string[]): RemoveResult {
   const ref = `refs/heads/${branch}`;
@@ -570,12 +541,20 @@ export type DiscardResult = { ok: true; warning?: string } | { ok: false; error:
  */
 export function discard(git: Git, spec: WorktreeSpec): DiscardResult {
   const { repo, path, branch } = spec;
+  if (spec.own) {
+    const why = spec.own.delete();
+    return why === undefined ? discardBranch(git, repo, branch) : { ok: false, error: why };
+  }
   const reason = lockReason(git, repo, path);
   const removed = dropWorktree(git, repo, path);
   if (!removed.ok && existsSync(path)) {
     git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
     return { ok: false, error: `git worktree remove --force ${path}: ${removed.err}` };
   }
+  return discardBranch(git, repo, branch);
+}
+
+function discardBranch(git: Git, repo: string, branch: string): DiscardResult {
   if (read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`) === undefined) return { ok: true };
   const deleted = git(repo, ['branch', '-D', branch]);
   return deleted.ok ? { ok: true } : { ok: true, warning: `the worktree is removed, but git branch -D ${branch} failed: ${deleted.err}` };

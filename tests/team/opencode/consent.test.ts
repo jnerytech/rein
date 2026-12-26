@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { linkProject } from '../../../src/project.js';
-import { acceptedNames, addName, askConsent, isAccepted, listed, projectStateDir, providerHosts, recordLogin, requireConsent, usesOtherProgram, type ConsentQuestion } from '../../../src/team/opencode/consent.js';
+import { acceptedNames, addName, askConsent, closeAddress, isAccepted, listed, openAddress, openedAddresses, openedFor, projectStateDir, providerHosts, recordLogin, requireConsent, usesOtherProgram, writtenAddress, type ConsentQuestion, type OpenRequest } from '../../../src/team/opencode/consent.js';
 import { textsFor } from '../../../src/team/opencode/texts.js';
 import { tmpDir } from '../../fakes/tmp.js';
 
@@ -163,14 +163,14 @@ describe("where a provider sends, from the server's lists", () => {
 
   it('is the host of the address, waited for while the project loads', async () => {
     const server = api([[], [nvidia]], [[], [model({ settings: nvidia.settings })]]);
-    expect(await providerHosts(server, '/work/shop', 'nvidia')).toEqual(['integrate.api.nvidia.com']);
+    expect(await providerHosts(server, '/work/shop', 'nvidia', [])).toEqual(['integrate.api.nvidia.com']);
     expect(server.asked[0]).toBe('/api/provider?location%5Bdirectory%5D=%2Fwork%2Fshop');
     expect(server.asked).toHaveLength(4);
   });
 
   it('counts the address of every model of the provider and of their variants', async () => {
     const models = [model(at('https://model.invalid:81/v1')), model({ variants: [{}, at('https://variant.invalid/v1')] }), { providerID: 'another', ...at('http://unused.invalid/v1') }];
-    expect(await providerHosts(api([[nvidia]], [models]), '/work/shop', 'nvidia')).toEqual(['integrate.api.nvidia.com', 'model.invalid:81', 'variant.invalid']);
+    expect(await providerHosts(api([[nvidia]], [models]), '/work/shop', 'nvidia', [])).toEqual(['integrate.api.nvidia.com', 'model.invalid:81', 'variant.invalid']);
   });
 
   it.each([
@@ -180,7 +180,7 @@ describe("where a provider sends, from the server's lists", () => {
     ["a variant's address is not one", [nvidia], [model({ variants: [at('')] })]],
     ['no model is listed', [nvidia], []],
   ])('is unknown when %s', async (_name, providers, models) => {
-    expect(await providerHosts(api([providers], [models]), '/work/shop', 'nvidia')).toBeUndefined();
+    expect(await providerHosts(api([providers], [models]), '/work/shop', 'nvidia', [])).toBeUndefined();
   });
 
   it('is waited for until it is ready, such as a login the server has yet to read', async () => {
@@ -207,7 +207,7 @@ describe("where a provider sends, from the server's lists", () => {
     const server = api([[nvidia]], [[model(), listedModel]]);
     askConsent(s.question);
     await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow(`Nobody has allowed nvidia (${host}) in this project.`);
-    askConsent({ ...s.question, hosts: (await providerHosts(server, s.cwd, 'nvidia'))! });
+    askConsent({ ...s.question, hosts: (await providerHosts(server, s.cwd, 'nvidia', []))! });
     expect(s.asked.at(-1)).toContain(`nvidia (integrate.api.nvidia.com, ${host})`);
     await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).resolves.toBeUndefined();
   });
@@ -219,8 +219,97 @@ describe("where a provider sends, from the server's lists", () => {
     await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('Nobody has allowed nvidia (http://integrate.api.nvidia.com) in this project.');
   });
 
+  // opencode's server reports the address of its own list for a provider it knows, and sends to the one in the settings.
+  it('counts the addresses the settings files give the provider, its models and their variants', async () => {
+    const s = setup();
+    s.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
+    const folder = join(s.env.XDG_CONFIG_HOME, 'rein', 'opencode');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, 'opencode.jsonc'),
+      `{
+        // a router of the user's
+        "providers": {
+          "nvidia": { "settings": { "baseURL": "http://127.0.0.1:9/v1" }, "models": { "m1": { "variants": { "low": { "settings": { "baseURL": "https://low.invalid/v1" } } } } } },
+          "another": { "settings": { "baseURL": "https://unused.invalid/v1" } },
+        },
+      }`,
+    );
+    const server = api([[nvidia]]);
+    askConsent(s.question);
+    await expect(requireConsent(server, s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('Nobody has allowed nvidia (http://127.0.0.1:9, low.invalid) in this project.');
+  });
+
+  it.each([['{env:ROUTER}'], ['https://{env:ROUTER}/v1'], [7]])('cannot tell where a settings file that says %s sends', async (address) => {
+    const s = setup();
+    s.env.XDG_CONFIG_HOME = tmpDir('rein-config-');
+    const folder = join(s.env.XDG_CONFIG_HOME, 'rein', 'opencode');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'opencode.json'), JSON.stringify({ providers: { nvidia: { settings: { baseURL: address } } } }));
+    await expect(requireConsent(api([[nvidia]]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('write the address itself');
+  });
+
   it('says to log in when the provider is not listed', async () => {
     const s = setup();
     await expect(requireConsent(api([[]]), s.cwd, 'nvidia', s.env, textsFor(undefined))).rejects.toThrow('rein opencode login nvidia');
+  });
+});
+
+describe('the addresses of this machine and of its network', () => {
+  const open = (s: ReturnType<typeof setup>, address: string, change: Partial<OpenRequest> = {}) => openAddress({ cwd: s.cwd, env: s.env, terminal: true, ask: s.question.ask, address, ...change });
+
+  it('are opened one host and port at a time, after a yes, and kept in the state folder', () => {
+    const s = setup();
+    open(s, 'LOCALHOST:5432');
+    open(s, '[::1]:80', { lang: 'pt-BR' });
+    open(s, 'localhost:5432');
+    expect(s.asked[0]).toContain('will reach localhost:5432');
+    expect(s.asked[1]).toContain('vão alcançar [::1]:80');
+    expect(openedAddresses(s.cwd, s.env).map(writtenAddress)).toEqual(['[::1]:80', 'localhost:5432']);
+    expect(JSON.parse(readFileSync(s.file, 'utf8')).open).toHaveLength(2);
+    expect(openedAddresses(tmpDir('rein-project-'), s.env)).toEqual([]);
+  });
+
+  it.each(['localhost', 'localhost:0', 'localhost:70000', '*:80', '10.0.0.0/8:80', 'a,b:80', 'x;id:80', 'http://localhost:80', '::1:80'])('take no "%s"', (address) => {
+    const s = setup();
+    expect(() => open(s, address)).toThrow('is not one host and one port');
+    expect(s.asked).toEqual([]);
+  });
+
+  it.each(['169.254.169.254:80', '[fe80::1]:22', '[fd00:ec2::254]:80'])('never include %s', (address) => {
+    const s = setup();
+    expect(() => open(s, address)).toThrow('which nothing opens');
+    expect(openedAddresses(s.cwd, s.env)).toEqual([]);
+  });
+
+  it('are opened and closed by a person alone', () => {
+    const s = setup();
+    const inside = { ...s.env, CLAUDECODE: '1' };
+    for (const change of [{ terminal: false }, { env: inside }, { ask: undefined }]) expect(() => open(s, 'localhost:1', change)).toThrow('Only a person can open an address');
+    open(s, 'localhost:1');
+    for (const change of [{ terminal: false }, { env: inside }]) expect(() => closeAddress({ cwd: s.cwd, env: s.env, terminal: true, address: 'localhost:1', ...change })).toThrow('Only a person');
+    expect(openedAddresses(s.cwd, s.env)).toHaveLength(1);
+    expect(closeAddress({ cwd: s.cwd, env: s.env, terminal: true, address: 'localhost:2' })).toBe(false);
+    expect(closeAddress({ cwd: s.cwd, env: s.env, terminal: true, address: 'localhost:1' })).toBe(true);
+    expect(openedAddresses(s.cwd, s.env)).toEqual([]);
+  });
+
+  it('stay closed on a no', () => {
+    const s = setup(false);
+    expect(() => open(s, 'localhost:1')).toThrow('was not opened');
+    expect(openedAddresses(s.cwd, s.env)).toEqual([]);
+  });
+
+  it("include a provider's own, which the question of its consent says, and no public one", () => {
+    const s = setup();
+    const lookup = (name: string): string[] => (name === 'box.lan' ? ['192.168.0.9'] : ['93.184.216.34']);
+    askConsent({ ...s.question, provider: 'mine', hosts: ['http://127.0.0.1:11434', 'box.lan', 'api.example.com'], lookup });
+    expect(s.asked[0]).toContain('http://127.0.0.1:11434, box.lan is on this machine or on your network: a yes also lets the members on it reach that address.');
+    expect(openedFor(s.cwd, 'mine', s.env)).toEqual([{ host: '127.0.0.1', port: 11434 }, { host: 'box.lan', port: 443 }]);
+    // Another provider's members reach the user's list alone.
+    open(s, 'localhost:1');
+    expect(openedFor(s.cwd, 'other', s.env)).toEqual([{ host: 'localhost', port: 1 }]);
+    askConsent(s.question);
+    expect(s.asked.at(-1)).not.toContain('on this machine');
   });
 });

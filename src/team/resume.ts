@@ -13,7 +13,9 @@ import { isDown, isLeadInTmux, memberState, shownState } from './run-state.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import { activeMembers, memberCwd, refuseOlder, refuseProgram, type RunMember, type TeamRun } from './registry.js';
+import { hubPluginArgs } from './hub.js';
+import { textsFor as opencodeTexts } from './opencode/texts.js';
+import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
@@ -283,6 +285,20 @@ function withoutRefused(run: TeamRun, planned: ResumePlan, printCmd: boolean, po
   return { ...planned, members: planned.members.filter(({ member }) => !refusals.has(member.name)) };
 }
 
+/** The decision without the members on another program, which are not brought back yet (ADR 0021): each is said. */
+function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boolean, ports: TeamPorts): ResumePlan {
+  const leftDown = planned.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
+  const t = opencodeTexts(run.options.lang);
+  const notes = leftDown.map((p) => t.leftDown(p.member.name));
+  // Without the hub nobody delivers what such a member writes.
+  if (planned.lead.action === 'open' && activeMembers(run).some((m) => m.program !== undefined) && hubPluginArgs().length === 0) notes.push(t.messagesWait);
+  for (const note of notes) {
+    if (printCmd) ports.out.info(`# ${note}`);
+    else ports.out.warn(`rein: ${note}`);
+  }
+  return { ...planned, members: planned.members.filter((p) => !leftDown.includes(p)) };
+}
+
 /** The second stage: who comes back, with which conversation, and the steps that do it. */
 function prepareResume(asked: Asked, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): Resume {
   const printCmd = opts.printCmd === true;
@@ -291,10 +307,8 @@ function prepareResume(asked: Asked, catalog: PersonaCatalog, opts: ResumeOption
   refuseTakenBoard(run, ports);
   // A record that names a wrong worktrees folder refuses here, before a member starts.
   if (run.options.worktrees) runWorktreesDir(run, ports.env);
-  const decision = withoutRefused(run, planResume(run, undefined, ports), printCmd, ports);
+  const decision = withoutRefused(run, withoutOtherPrograms(run, planResume(run, undefined, ports), printCmd, ports), printCmd, ports);
   const revive = decision.members.filter((p) => p.action !== 'keep');
-  // Before the record changes or any session starts: no member is brought back when one of them cannot be.
-  for (const { member } of revive) refuseProgram(member);
   const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();

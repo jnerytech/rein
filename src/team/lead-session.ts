@@ -12,7 +12,7 @@ import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { folderHooks, sessionEnv } from './account.js';
 import { checkProjectUnasked } from './connection-check.js';
 import type { HostSpec } from './host.js';
-import { hubFolders } from './hub.js';
+import { hubFolders, hubPluginArgs } from './hub.js';
 import { writeLeadEnd } from './lead-end.js';
 import { leadSessionId, leadView } from './lead-place.js';
 import type { ResumeNote } from './member.js';
@@ -22,7 +22,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import { fileArgs, profileFilesOf, sessionOf, translatorBefore, type ProfileFiles } from './profiles.js';
 import { quotaWatcher } from './quota-watch.js';
 import { refuseOlder, stateDir, type TeamRun } from './registry.js';
-import { emptyForwarded, forwardedEnv, leadArgs, RUN_ENV } from './session-args.js';
+import { emptyForwarded, forwardedEnv, leadArgs, RUN_ENV, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hasTrueColour } from './tmux.js';
 
 /** What the command that starts the lead's session tells its process. */
@@ -101,7 +101,8 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     if (run.lead.gateway !== undefined && files === undefined) throw new UsageError(`The lead of ${run.run} has a profile, and its command line names no profile files: start it again with rein team resume.`);
     const profile = files === undefined ? undefined : sessionOf(run, run.lead, files, ports.env);
     ports.chdir(run.cwd);
-    ports.sessions.record(run.run, run.lead.session);
+    // Without the hub nobody delivers what a member on another program writes, and it cannot be told.
+    ports.sessions.record(run.run, run.lead.session, hubPluginArgs().length > 0 && takesNewPrompt(sessionResumeId(run, run.lead, ports), ports));
     // As for a member: with a translator, it starts and the arguments are built just before `claude`, in this process.
     const translated = profile?.translator !== undefined;
     const build = (live?: ProfileSession): string[] => leadArgs(run, catalog, undefined, start.note, ports, { files, session: live });

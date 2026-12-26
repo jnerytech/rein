@@ -31,7 +31,7 @@ export function onWindowsDrive(path: string, mounts: string): boolean {
   for (const line of mounts.split('\n')) {
     const [, point, type, options] = line.split(' ');
     if (point === undefined || type === undefined) continue;
-    const mount = point.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(Number.parseInt(octal, 8)));
+    const mount = point.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCodePoint(Number.parseInt(octal, 8)));
     if (path !== mount && !path.startsWith(mount.endsWith('/') ? mount : `${mount}/`)) continue;
     // The longest mount point holds the path; of two at one point, the later covers the earlier.
     if (mount.length >= best.at) best = { at: mount.length, windows: type === 'drvfs' || (type === '9p' && /(^|,)aname=drvfs(;|,|$)/.test(options ?? '')) };
@@ -68,7 +68,7 @@ export function findOpencode(env: NodeJS.ProcessEnv, ports: BinaryPorts = {}): s
 
 /** Whether rein takes this version: 2.6.7 or later, and only version 2. */
 export function isSupportedVersion(text: string): boolean {
-  const found = /(\d+)\.(\d+)\.(\d+)/.exec(text);
+  const found = /(?<!\d)(\d+)\.(\d+)\.(\d+)/.exec(text);
   if (!found) return false;
   const [major, minor, patch] = [Number(found[1]), Number(found[2]), Number(found[3])];
   const [wantMajor, wantMinor, wantPatch] = MIN_VERSION;
@@ -80,7 +80,7 @@ export function checkVersion(bin: string, env: NodeJS.ProcessEnv): void {
   const run = spawnSync(bin, ['--version'], { env, encoding: 'utf8', timeout: 30_000 });
   const said = run.status === 0 ? run.stdout.trim() : '';
   if (isSupportedVersion(said)) return;
-  const version = /\d+\.\d+\.\d+[\w.-]*/.exec(said)?.[0];
+  const version = /(?<!\d)\d+\.\d+\.\d+[\w.-]*/.exec(said)?.[0];
   const what = version ? `is version ${version}` : 'does not say its version';
   throw new UsageError(`The opencode at ${bin} ${what}. rein needs version ${MIN_VERSION.join('.')} or a later version 2: ${INSTALL}`);
 }

@@ -88,7 +88,8 @@ export function retune(run: TeamRun, tier: Tier, catalog: PersonaCatalog, tuning
   else run.options.tier = tier;
   const missing: string[] = [];
   const changed = new Set<TeamRun['lead'] | RunMember>();
-  const sessions = [run.lead, ...run.members];
+  // A member on another program has its own model: a cost tier picks Claude's.
+  const sessions = [run.lead, ...run.members.filter((m) => m.program === undefined)];
   for (const s of sessions) {
     if (!catalog.has(s.persona)) {
       missing.push(s === run.lead ? 'lead' : (s as RunMember).name);

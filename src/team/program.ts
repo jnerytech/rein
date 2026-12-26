@@ -4,7 +4,14 @@
  * another program later is another `MemberProgram`. No plugin system.
  */
 import type { Api } from './opencode/api.js';
+import type { Isolation } from './opencode/member-view.js';
 import type { RunMember, TeamRun } from './registry.js';
+
+/** What `rein team add --program` asked for: the model, as `provider/model`, and its variant. */
+export interface ProgramChoice {
+  model: string;
+  effort?: string;
+}
 
 /** One rule of the program's permissions: the last one that matches wins. */
 export interface PermissionRule {
@@ -27,6 +34,10 @@ export interface GuardedSettings {
   config: Record<string, unknown>;
   /** The permissions of the member's agent. */
   permissions: PermissionRule[];
+  /** How the server and the screen are run where the user's logins cannot be seen; `env` is then the environment of that. */
+  isolation?: Isolation;
+  /** Words added to the member's system text: what the place it works in does not have. */
+  note?: string;
 }
 
 /** The guards of one member (ADR 0021, step 1c). A supervisor given none does not start. */
@@ -37,6 +48,12 @@ export interface MemberGuards {
   ready(api: Pick<Api, 'call'>): Promise<void>;
   /** Called before each message is delivered: why it is held, or undefined to deliver it. */
   check(): string | undefined;
+  /**
+   * For a member that does not see the project's repository: takes in what is new there and, with `out`, brings the
+   * member's commits out; why they could not be, when they could not. Asked while it runs, with `out` when a turn ended,
+   * and with `closed` once nothing of the member runs any longer.
+   */
+  sync?(what: { out: boolean; closed?: boolean }): string | undefined;
 }
 
 /** The prompt of one member (ADR 0021, step 1d), ready made. */

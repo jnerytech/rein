@@ -1,4 +1,4 @@
-/** A member that runs on another program (ADR 0021) is not started yet: no path runs `claude` in its place. */
+/** A member that runs on another program (ADR 0021) is not started again yet: no path runs `claude` in its place. */
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ import { tmpDir } from '../fakes/tmp.js';
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
 const NOW = new Date('2026-12-23T12:00:00Z');
-const REFUSED = new RefusedError('developer-01 runs on another program than Claude Code, which this rein cannot start yet.');
+const REFUSED = new RefusedError('developer-01 runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.');
 
 /** A started team whose `developer-01` the record says runs on opencode. Its members are idle. */
 function team() {
@@ -50,9 +50,13 @@ describe('a member that runs on another program', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
   afterEach(() => vi.restoreAllMocks());
 
-  it('has a process that starts no claude, and nothing at all without guards', async () => {
+  it('has a process that starts no claude, whatever keeps it from starting', async () => {
     const { fake, ports } = team();
-    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow(new RefusedError('developer-01 is not started: rein has no guards for an opencode member yet.'));
+    ports.runs.update(RUN, (latest) => {
+      latest.members[0]!.model = 'nvidia/nemotron';
+    });
+    // Its guards are asked first: the environment of the test finds no git, so a push cannot be shown to be blocked.
+    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow('rein cannot tell where git would push');
     expect(fake.execs).toEqual([]);
   });
 
@@ -63,13 +67,27 @@ describe('a member that runs on another program', () => {
     expect(fake.host.starts.map((s) => s.id)).toEqual([devops]);
   });
 
-  it('is not brought back by resume, which changes nothing', () => {
+  it('stays down on resume, which says so and brings the others back', () => {
+    const { fake, ports, run, developer, devops } = team();
+    fake.host.stop(developer);
+    fake.host.stop(devops);
+    const before = run().members[0];
+    resumeTeam(run(), catalog, { interactive: false }, ports);
+    expect(fake.host.starts.map((s) => s.id)).toEqual([devops]);
+    expect(run().members[0]).toEqual(before);
+    expect(fake.warnings).toContain('rein: developer-01 stays down: a member on opencode is not brought back yet. Remove it (`rein team remove developer-01`) and add a new one.');
+    expect(fake.info.join('\n')).not.toContain('messages of');
+    expect(fake.warnings.join('\n')).not.toContain('The hub is off');
+  });
+
+  it('is told of on a resume without the hub, where nobody delivers what such a member writes', () => {
+    vi.stubEnv('REIN_HUB', 'off');
     const { fake, ports, run, developer } = team();
     fake.host.stop(developer);
-    const before = run();
-    expect(() => resumeTeam(run(), catalog, { interactive: false }, ports)).toThrow(REFUSED);
-    expect(fake.host.starts).toEqual([]);
-    expect(run()).toEqual(before);
+    fake.claude.live.delete(run().lead.session);
+    resumeTeam(run(), catalog, { interactive: true }, ports);
+    expect(fake.warnings).toContain('rein: The hub is off: what a member on opencode writes waits until the lead runs with it.');
+    vi.unstubAllEnvs();
   });
 
   it('stays removed when add would bring it back', () => {
@@ -110,7 +128,7 @@ describe('a member that runs on another program', () => {
     ports.runs.update(RUN, (latest) => {
       (latest.members[0] as { program?: unknown }).program = null;
     });
-    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow('rein has no guards for an opencode member yet');
+    await expect(runMemberSession(RUN, 'developer-01', catalog, undefined, ports)).rejects.toThrow('developer-01 has no usable opencode session in the record.');
     expect(fake.execs).toEqual([]);
   });
 });

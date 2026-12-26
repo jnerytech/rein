@@ -44,6 +44,7 @@ import { reviewPreferences } from './memory/start.js';
 import { takeLock } from './team/registry.js';
 import { enterMemberFolder } from './team/launch.js';
 import { runTeamMenu } from './team/menu.js';
+import { runOpencode } from './team/opencode/command.js';
 
 
 
@@ -366,6 +367,9 @@ async function main(): Promise<void> {
       await personaCommand(parsed, catalog, bin);
       return;
     }
+    case 'opencode':
+      await runOpencode(parsed.argv, parsed.lang ?? (process.env.REIN_LANG || undefined), { cwd: process.cwd(), env: process.env, terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY) });
+      return;
     case 'project': {
       const { texts } = menuLanguage(parsed.lang);
       const ask = terminalAsk();

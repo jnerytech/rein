@@ -1,12 +1,12 @@
 /** `rein team tell` and the mail folder (ADR 0021, section 2): who may write to whom, each outcome, and files a member forged. */
-import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefusedError, UsageError } from '../../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
 import { addMember } from '../../src/team/add.js';
-import { removeMember } from '../../src/team/commands.js';
+import { removeMember, finishRemovals, printStatus } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { finishMail, MEMBER_NAME_ENV, nextForProgram, takeMail, waitingMail, writeMail, writeNotice } from '../../src/team/mail.js';
@@ -438,6 +438,87 @@ describe('the mail folder', () => {
     });
     remove(t);
     expect(listed(t)).toBeUndefined();
+  });
+
+  /** Removes devops-01 with a `rein team remove` that dies once the record says it is removed, before the count. */
+  const removeAndDie = (t: ReturnType<typeof team>) => {
+    let updates = 0;
+    const runs: TeamPorts['runs'] = {
+      ...t.ports.runs,
+      update: (id, change) => {
+        if (++updates > 1) throw new Error('killed');
+        return t.ports.runs.update(id, change);
+      },
+    };
+    expect(() => remove(t, 'devops-01', { ...t.ports, runs })).toThrow('killed');
+  };
+  const owed = (t: ReturnType<typeof team>) => t.run().members[0]!.mailCountOwed;
+
+  it('has a removal that died before its count finished by the next command, once', () => {
+    const t = team();
+    pile(t, 62);
+    removeAndDie(t);
+    expect(owed(t)).toBe(true);
+    expect(toLead(t)).toEqual([]);
+
+    finishRemovals(t.ports);
+    finishRemovals(t.ports);
+    expect(toLead(t)).toMatchObject([{ notice: 'messages-dropped', member: 'devops-01', count: 2 }]);
+    expect(owed(t)).toBeUndefined();
+    expect(waitingMail(RUN, 'reviewer-01', t.env)).toHaveLength(30);
+  });
+
+  it('counts what a removal that died had already taken', () => {
+    const t = team();
+    pile(t, 63);
+    removeAndDie(t);
+    renameSync(join(t.folder('reviewer-01'), `${id(60)}.json`), join(t.folder('reviewer-01'), `${id(60)}.dropped`));
+
+    finishRemovals(t.ports);
+    expect(toLead(t)).toMatchObject([{ notice: 'messages-dropped', count: 3 }]);
+    expect(readdirSync(t.folder('reviewer-01')).filter((f) => f.endsWith('.dropped') || f.endsWith('.taken'))).toEqual([]);
+  });
+
+  it('keeps the count owed while the mail folder cannot be used', () => {
+    const t = team();
+    pile(t, 61);
+    removeAndDie(t);
+    const mailFolder = join(runDir(RUN, t.env), 'mail');
+    renameSync(mailFolder, `${mailFolder}.kept`);
+    writeFileSync(mailFolder, '');
+
+    finishRemovals(t.ports);
+    expect(owed(t)).toBe(true);
+    rmSync(mailFolder);
+    renameSync(`${mailFolder}.kept`, mailFolder);
+    finishRemovals(t.ports);
+    expect(toLead(t)).toMatchObject([{ count: 1 }]);
+    expect(owed(t)).toBeUndefined();
+  });
+
+  it('owes no count after a removal that went through', () => {
+    const t = team();
+    pile(t, 61);
+    remove(t);
+    expect(owed(t)).toBeUndefined();
+  });
+
+  it('has status count the notices that could not be sent, and show their folder', () => {
+    const t = team();
+    const status = () => {
+      t.fake.info.length = 0;
+      printStatus(t.run(), t.ports);
+      return t.fake.info.filter((line) => line.includes('could not be sent'));
+    };
+    writeNotice(RUN, 'reviewer-01', 'provider-refuses', 'no-credit', t.env, NOW.getTime());
+    expect(status()).toEqual([]);
+
+    writeFileSync(join(t.folder('lead'), `${ID}.failed`), 'whatever it says');
+    writeFileSync(join(t.folder('lead'), `${ID2}.failed`), '');
+    // Not a message's name, and not a file: neither is a notice.
+    writeFileSync(join(t.folder('lead'), 'approve.failed'), '');
+    mkdirSync(join(t.folder('lead'), `${ID.replace('0123456789ab', 'ffffffffffff')}.failed`));
+    expect(status()).toEqual([`  notices that could not be sent to the lead: 2, in ${t.folder('lead')} (files ending in .failed; delete them once read)`]);
   });
 
   it('leaves a notice to the lead as a code, with no text', () => {
