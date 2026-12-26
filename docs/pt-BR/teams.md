@@ -464,7 +464,7 @@ rein team quota --limit 5h=70
 
 - **Degraus.** Abaixo de cada limite ficam três degraus: um aviso 10 pontos abaixo, um ponto de salvamento 5 abaixo e uma parada
   2 abaixo (80 dá 70, 75 e 78). `--quota-margins 10,5,2` muda as distâncias; `--quota-margins 7d=15,8,3` muda uma janela.
-  `--quota-resume auto|manual` diz o que vem depois de uma parada; fica guardado para a próxima versão (por ora, você segue com `--continue`, abaixo).
+  `--quota-resume auto|manual` diz o que vem depois de uma parada: `auto` (o padrão) retoma sozinha quando a janela renova, e `manual` espera o `--continue` (os dois abaixo).
 - **Como mede.** Cada sessão mostra uma linha de status que guarda os números que o Claude Code entrega (a parte de
   cada janela e quando ela zera) num arquivo da pasta da run da equipe. Ela mostra `quota 5h 62/80 · 7d 31/60`,
   ou a sua própria linha de status, quando a pasta do Claude Code da equipe tem uma. A linha de status do projeto fica desligada enquanto o limite estiver ligado,

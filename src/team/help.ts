@@ -89,7 +89,7 @@ Options for starting a team:
   --user                 With --save: save it in your config folder, for every project
   --print-cmd            Print the commands it would run instead of starting anything (also: add, resume)
   --quota <5h=80,7d=60>  Limit the team's use of the account's quota, in percent of each window (80 sets both);
-                         measured and shown only: nothing stops yet. Subscription accounts only
+                         the team is warned, then saves its work, then is stopped. Subscription accounts only
   --quota-margins <10,5,2>  Warning, checkpoint and stop sit this far under the limit (7d=15,8,3 for one window)
   --quota-resume auto|manual  What comes after a stop (default: auto)
   --max-model-calls <warn=100,stop=200|off>  Model calls one session may make in one turn before it is warned, and stopped

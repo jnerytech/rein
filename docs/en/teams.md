@@ -462,7 +462,7 @@ rein team quota --limit 5h=70
 
 - **Steps.** Under each limit sit three steps: a warning 10 points under it, a checkpoint 5 under and a stop 2 under
   (80 gives 70, 75 and 78). `--quota-margins 10,5,2` changes the distances; `--quota-margins 7d=15,8,3` changes one window.
-  `--quota-resume auto|manual` says what comes after a stop; it is kept for the next version (for now, you go on with `--continue`, below).
+  `--quota-resume auto|manual` says what comes after a stop: `auto` (the default) resumes by itself at the reset, and `manual` waits for `--continue` (both below).
 - **How it measures.** Each session shows a status line that keeps the numbers Claude Code gives it (the share of
   each window and when it resets) in a file of the team's run folder. It shows `quota 5h 62/80 · 7d 31/60`,
   or your own status line when your Claude Code folder has one. The status line of the project is turned off while the limit is on,
