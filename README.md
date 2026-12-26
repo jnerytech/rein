@@ -60,9 +60,10 @@ The package is scoped, but the command is just `rein`.
 
    ![The start menu of rein, asking what to start](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/menu.en.svg)
 
-   In a git repository, the first session also adds rein's memory to the project: a hook in `.claude/settings.local.json`, two
-   skills in `.claude/skills/` and a `.rein/` folder, all hidden from git. `rein memory uninstall` undoes it (see
-   [Team notes](docs/en/team-notes.md#the-memory-files-in-your-repository)).
+   In a git repository, the first session also adds rein's memory to the project: a hook in
+   `.claude/settings.local.json`, two skills in `.claude/skills/` and a `.rein/` folder, all hidden from git.
+   `rein memory uninstall` takes the hook and the skills out (see [Team
+   notes](docs/en/team-notes.md#the-memory-files-in-your-repository)).
 2. Or skip the menu: `rein --developer` starts a developer session, and `rein --list` lists every persona.
 3. To work with several personas at once, install [tmux](https://github.com/tmux/tmux/wiki) and run
    `rein team --members developer,reviewer`. The terminal becomes the lead, and the members run in the

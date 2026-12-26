@@ -61,9 +61,10 @@ O pacote tem escopo, mas o comando é só `rein`.
 
    ![O menu inicial do rein, perguntando o que iniciar](../images/menu.pt-BR.svg)
 
-   Num repositório git, a primeira sessão também instala no projeto a memória do rein: um hook em `.claude/settings.local.json`,
-   duas skills em `.claude/skills/` e uma pasta `.rein/`, tudo escondido do git. O `rein memory uninstall` desfaz
-   (veja [Notas de equipe](team-notes.md#os-arquivos-da-memória-no-seu-repositório)).
+   Num repositório git, a primeira sessão também instala no projeto a memória do rein: um hook em
+   `.claude/settings.local.json`, duas skills em `.claude/skills/` e uma pasta `.rein/`, tudo escondido do git.
+   O `rein memory uninstall` tira o hook e as skills (veja [Notas de
+   equipe](team-notes.md#os-arquivos-da-memória-no-seu-repositório)).
 2. Ou pule o menu: `rein --developer` inicia uma sessão de developer, e `rein --list` lista todas as personas.
 3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
    `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
