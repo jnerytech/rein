@@ -663,7 +663,7 @@ Tried on 2026-12-26 with Claude Code 2.1.358 and opencode 2.6.7, fake models and
     wakes the member for one more call. In the trial two rounds ended all, with one extra call. A first message (`kickOff`) waits too, for a member added or brought back during the stop.
   - The brake: the lead's process closes the member when its server still runs any session two minutes after `usd` itself reached the stop (`windows.usd.since`). The supervisor writes how many run in the member's
     state file, whose `running` is of the member's own session only. It comes back by ADR 0021, step 2a.
-  - After `--continue` its supervisor sends it one line when the stop cut its turn: the limit was raised, look at where you stopped, go on. When that fails it writes `notWoken`, as for the others.
+  - After `--continue` (`wakeAt`) its supervisor sends it one line when it was asked to save or its turn was cut: the limit was raised, look at where you stopped, go on. When that fails it writes `notWoken`, as for the others.
 - **Money has no reset,** so nothing resumes by itself: `--usd 40 --continue`, by a person outside a session. `--usd` alone below the sum is
   refused with the sum. The held reason `spent` is new beside `manual`, `resumes`, `recent` and `wait`.
 - **No reading:** today's rule looks at the two windows only (`fresh` in `lookAt`), and would tell a team with only `usd` that nothing is read. With `usd` the notice comes for a busy session that should count and has shown no amount for ten minutes.
@@ -687,7 +687,7 @@ Each fits one commit. The option comes last, so no version has a limit that does
    and shows its windows only after an answer, an unpriced one, a deleted file.
 3. **Hold an opencode member.** `team/opencode/supervisor.ts`, `delivery.ts`, `api.ts` (the `interrupt` route), `team/tell.ts`, and the hub's `mail.ts` and `waits.ts`, which
    know only Claude's stop; `team/quota-watch.ts` (the tick in the supervisor, the brake, the wake) and `shared/agent-state.ts` (how many sessions run). Verify with the real opencode and the fake model: a helper that runs, two rounds, no request after; a message sent
-   during the stop arrives after `--continue`; an interrupted member with no message goes on; a closed lead; a member added during the stop makes no request; a stop of `5h` closes no opencode member. security-01 reads this one.
+   during the stop arrives after `--continue`; an interrupted member with no message goes on, and one that saved at the checkpoint; a closed lead; a member added during the stop makes no request; a stop of `5h` closes no opencode member. security-01 reads this one.
 4. **The option and what the user sees.** `team/quota-flags.ts`, `args.ts`, `menu.ts`, `definition.ts`, `quota.ts`, `quota-watch.ts`, `quota-verdict.ts`, the texts in both
    languages, `mcp/view.ts`, the hub's `quota.ts`, and `docs/en` and `docs/pt-BR`. Verify: the levels at 18, 19 and 19.60; a loosening refused in a session; a team without the option has the
    same settings and files as before.
