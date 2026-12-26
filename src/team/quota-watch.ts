@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
-import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import type { TeamPorts } from './ports.js';
@@ -160,21 +160,27 @@ export function climbOf(samples: Pick<WatchMemory['samples'][number], 'at' | 'pc
   return out;
 }
 
+/** The highest fresh number each session shows, per window and per stretch of it (its reset). */
+function shownNow(meters: readonly QuotaReading[], now: number): Map<string, { window: QuotaWindow; pct: number }> {
+  const out = new Map<string, { window: QuotaWindow; pct: number }>();
+  for (const reading of meters) {
+    for (const window of QUOTA_WINDOWS) {
+      const pct = freshPct([reading], window, now);
+      if (pct === undefined) continue;
+      const key = `${reading.session ?? ''} ${window} ${(window === '5h' ? reading.fiveHour : reading.sevenDay)!.resetsAt}`;
+      if (pct >= (out.get(key)?.pct ?? 0)) out.set(key, { window, pct });
+    }
+  }
+  return out;
+}
+
 /**
  * The fastest climb of one session's number, per window, counting from the changes this process saw. What a session
  * shows when first seen is of no known age: an idle one writes the number of its last answer again, with the time of
  * now. So a higher number from another session, or the first one after a rest, is not a climb.
  */
 function climbNow(memory: WatchMemory, meters: readonly QuotaReading[], now: number): Partial<Record<QuotaWindow, number>> {
-  const current = new Map<string, { window: QuotaWindow; pct: number }>();
-  for (const reading of meters) {
-    for (const window of QUOTA_WINDOWS) {
-      const pct = freshPct([reading], window, now);
-      if (pct === undefined) continue;
-      const key = `${reading.session ?? ''} ${window} ${(window === '5h' ? reading.fiveHour : reading.sevenDay)!.resetsAt}`;
-      if (pct >= (current.get(key)?.pct ?? 0)) current.set(key, { window, pct });
-    }
-  }
+  const current = shownNow(meters, now);
   memory.shown ??= new Map();
   memory.samples = memory.samples.filter((s) => now - s.at <= CLIMB_SPAN_MS);
   const out: Partial<Record<QuotaWindow, number>> = {};
@@ -196,6 +202,233 @@ type Notice =
   | { kind: 'resumed'; state: QuotaState }
   | { kind: 'blocked'; reason: ResumeBlock; at: number }
   | { kind: 'notWoken'; member: string; reason: NotWokenReason };
+
+/** What one look of a process saw, as the next state is made from it. */
+interface Look {
+  who: string;
+  now: number;
+  meters: readonly QuotaReading[];
+  climb: Partial<Record<QuotaWindow, number>>;
+  /** There is a reading from the last ten minutes. */
+  fresh: boolean;
+  /** When the team started, or was last resumed. */
+  started: number;
+  /** The lead's own pane, in the lead's process. */
+  pane: QuotaState['pane'];
+  /** Whether this process may resume a team that the limit holds. */
+  mayResume: boolean;
+  live(member: { session: string }): string | undefined;
+}
+
+function lookAt(run: TeamRun, runId: string, who: string, ports: TeamPorts, memory: WatchMemory): Look {
+  const now = ports.now().getTime();
+  markWatching(runId, who, now, ports.env);
+  const meters = readMeters(quotaDir(runId, ports.env)).readings;
+  const fresh = meters.some((r) => (r.fiveHour || r.sevenDay) && now - r.at <= MAX_READING_AGE_MS && r.at <= now + MAX_READING_AGE_MS);
+  const started = Date.parse(run.resumedAt ?? run.startedAt);
+  const climb = climbNow(memory, meters, now);
+  // At the first look, only a resume of the last two minutes is acted on.
+  if (memory.reopened === undefined) {
+    const at = cleanState(run.quotaState)?.lastResumeAt ?? 0;
+    memory.reopened = now - at > 2 * 60_000 ? at : 0;
+  }
+  const live = (member: { session: string }): string | undefined => ports.claude.liveState(member.session);
+  const pane = who === 'lead' ? paneOf(ports.env) : undefined;
+  // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
+  const mayResume = who === 'lead' || !leadWatches(runId, ports.env, now);
+  return { who, now, meters, climb, fresh, started, pane, mayResume, live };
+}
+
+/**
+ * What the reset of every window that held the team does, by the five conditions of decision 6: this process resumes it;
+ * a team the user stopped is only freed (decision 3: only the level goes, for a lead that is still open); or why it cannot.
+ */
+function atReset(was: QuotaState, quota: QuotaOptions, stopped: boolean, { now, mayResume }: Look): 'resume' | 'free' | { blocked: ResumeBlock } | undefined {
+  const verdict = resumeVerdict(was, quota, now);
+  if (!verdict.go) return { blocked: verdict.reason };
+  if (!mayResume) return undefined;
+  return stopped ? 'free' : 'resume';
+}
+
+/** The state of a team that resumes by itself. */
+function resumedState(was: QuotaState, released: QuotaState, { now, pane }: Look): QuotaState {
+  const shownIn = pane ?? was.pane;
+  return {
+    ...released,
+    level: 'resuming',
+    since: now,
+    resumes: (was.resumes ?? 0) + 1,
+    lastResumeAt: now,
+    wakeAt: now,
+    ...(was.tampered ? { tampered: true } : {}),
+    ...(shownIn ? { pane: shownIn } : {}),
+  };
+}
+
+/**
+ * Since when the level holds. Checkpoint and checkpointed are one stretch: the members save, and the team is
+ * `checkpointed` once every one has, which this writes in `level`.
+ */
+function stretchOf(
+  current: TeamRun,
+  { was, held }: { was: QuotaState | undefined; held: QuotaState | undefined },
+  level: QuotaState,
+  { now, live }: Look,
+  env: NodeJS.ProcessEnv,
+): { since: number; idleAtStart?: string[] } {
+  if (level.level !== 'checkpoint') return { since: held?.level === level.level ? (held.since ?? now) : now };
+  const members = activeMembers(current);
+  const entering = !held || levelRank(held.level) < levelRank('checkpoint');
+  const since = !entering && held ? (held.since ?? now) : now;
+  const idleAtStart = entering ? members.filter((m) => live(m) === 'idle').map((m) => m.name) : held?.idleAtStart;
+  const saved = (m: { name: string; session: string }): boolean =>
+    idleAtStart?.includes(m.name) === true || (live(m) === 'idle' && (readCheckpoint(current.run, env, m.name)?.at ?? 0) > since);
+  if (was?.level === 'checkpointed' || members.every(saved)) level.level = 'checkpointed';
+  return { since, idleAtStart };
+}
+
+/** The level with what the state before it keeps. */
+function heldState(
+  level: QuotaState,
+  was: QuotaState | undefined,
+  { since, idleAtStart, notWoken, blocked, pane }: { since: number; idleAtStart?: string[]; notWoken: [string, NotWoken][]; blocked?: ResumeBlock; pane: QuotaState['pane'] },
+): QuotaState {
+  const shownIn = pane ?? was?.pane;
+  return {
+    ...level,
+    since,
+    ...(idleAtStart ? { idleAtStart } : {}),
+    ...(was?.wakeAt !== undefined ? { wakeAt: was.wakeAt } : {}),
+    ...(was?.resumes !== undefined ? { resumes: was.resumes } : {}),
+    ...(was?.lastResumeAt !== undefined ? { lastResumeAt: was.lastResumeAt } : {}),
+    ...(notWoken.length > 0 ? { notWoken: Object.fromEntries(notWoken) } : {}),
+    ...(blocked && isHeld(level.level) ? { blocked } : {}),
+    ...(was?.tampered && level.level !== 'ok' ? { tampered: true } : {}),
+    ...(was?.silent ? { silent: true } : {}),
+    ...(shownIn ? { pane: shownIn } : {}),
+  };
+}
+
+/** The lead's pane says once, per member and wake, that a member was not woken: those it has not said yet. */
+function untoldNotWoken(notWoken: [string, NotWoken][]): Notice[] {
+  const notices: Notice[] = [];
+  for (const [member, entry] of notWoken) {
+    if (entry.told) continue;
+    entry.told = true;
+    notices.push({ kind: 'notWoken', member, reason: entry.reason });
+  }
+  return notices;
+}
+
+/** What there is to tell of the change from `was` to `state`; what was told is noted in `state`. */
+function noticesOf(
+  was: QuotaState | undefined,
+  state: QuotaState,
+  { stopped, reset, notWoken }: { stopped: boolean; reset: number | undefined; notWoken: [string, NotWoken][] },
+  { who, now, fresh, started }: Look,
+): Notice[] {
+  const notices: Notice[] = who === 'lead' ? untoldNotWoken(notWoken) : [];
+  // A level is told once: when it is higher than the one told last. It falls with the level.
+  const higher = levelRank(state.level) > levelRank(was?.notified ?? 'ok');
+  if (higher) notices.push({ kind: 'level', level: state.level, state });
+  if (state.blocked && was?.blocked !== state.blocked) notices.push({ kind: 'blocked', reason: state.blocked, at: reset! });
+  if (!stopped && state.level === 'stopped' && higher) notices.push({ kind: 'forecast', state });
+  if (state.level === 'ok') delete state.notified;
+  else state.notified = state.level;
+  // No reading in ten minutes: told once; the next reading clears it.
+  if (fresh) delete state.silent;
+  else if (!state.silent && now - started > MAX_READING_AGE_MS) {
+    state.silent = true;
+    notices.push({ kind: 'silent' });
+  }
+  return notices;
+}
+
+/** The state the record should hold after this look, with what to tell; undefined when the record is right as it is. */
+function nextState(current: TeamRun, look: Look, env: NodeJS.ProcessEnv): { state: QuotaState; notices: Notice[] } | undefined {
+  const was = cleanState(current.quotaState);
+  const quota = quotaOf(current);
+  if (!quota) return undefined;
+  const { now, meters, climb } = look;
+  const stopped = Boolean(current.stoppedAt);
+  const reset = was && isHeld(was.level) ? latestReset(was) : undefined;
+  // Every window that holds the team has passed its reset.
+  const due = was && reset !== undefined && reset <= now ? atReset(was, quota, stopped, look) : undefined;
+  if (due === 'resume') {
+    const state = resumedState(was!, quotaLevel(quota, meters, now, undefined, climb), look);
+    return { state, notices: [{ kind: 'resumed', state }] };
+  }
+  // What still holds: nothing of a stretch that ended, so a level reached again is timed from now.
+  const held = due === 'free' ? undefined : was;
+  const level = quotaLevel(quota, meters, now, held, climb);
+  const notWoken = notWokenNow(was).map(([name, entry]): [string, NotWoken] => [name, { ...entry }]);
+  const stretch = stretchOf(current, { was, held }, level, look, env);
+  const state = heldState(level, was, { ...stretch, notWoken, blocked: typeof due === 'object' ? due.blocked : undefined, pane: look.pane });
+  // A held level that went down did so because the limit or the margins changed: that frees the team like `--continue`.
+  if (!stopped && was && isHeld(was.level) && levelRank(state.level) < levelRank(was.level)) state.wakeAt = now;
+  const notices = noticesOf(was, state, { stopped, reset, notWoken }, look);
+  return shape(state) === shape(was) ? undefined : { state, notices };
+}
+
+/** A limit turned off: the flag says `ok` (sessions already running read it) and held members are woken. */
+function lookUnlimited(run: TeamRun, runId: string, who: string, ports: TeamPorts, memory: WatchMemory): void {
+  const state = cleanState(run.quotaState);
+  const text = safeRead(flagFile(runId, ports.env));
+  const stale = 'text' in text && !/"level":"ok"/.test(text.text);
+  if (stale) ports.runs.update(runId, (current) => void writeFlag(runId, ports.env, { level: 'ok', windows: {} }, cleanState(current.quotaState)));
+  wakeMember(run, who, state, memory, ports, (member) => ports.claude.liveState(member.session));
+}
+
+/** Whether the flag file says what the record says. */
+function flagAgrees(runId: string, recorded: QuotaState | undefined, env: NodeJS.ProcessEnv): boolean {
+  const read = safeRead(flagFile(runId, env));
+  return 'text' in read ? recorded !== undefined && read.text === flagText(recorded) : recorded === undefined;
+}
+
+/** Writes in the record, and in the flag file, what this look saw. */
+function record(runId: string, look: Look, ports: TeamPorts): { latest: TeamRun; notices: Notice[] } {
+  let notices: Notice[] = [];
+  const { run: latest } = ports.runs.update(runId, (current) => {
+    const change = nextState(current, look, ports.env);
+    notices = change?.notices ?? [];
+    const state = change?.state ?? cleanState(current.quotaState);
+    if (!state) return;
+    // Inside the lock the file and the record agree unless somebody changed the file.
+    const flag = writeFlag(runId, ports.env, state, cleanState(current.quotaState));
+    if (flag.tampered && state.level !== 'ok') state.tampered = true;
+    if (change || state.tampered) current.quotaState = state;
+  });
+  return { latest, notices };
+}
+
+/** The words of a notice. `latest` is the record as it is now, for the members a resume leaves closed. */
+function noticeLine(notice: Notice, latest: TeamRun, quota: QuotaOptions, who: string, ports: TeamPorts): string | undefined {
+  const { lang } = latest.options;
+  const words = textsFor(lang).quota;
+  const t = words.notice;
+  const when = (at: number | undefined): string => (at === undefined ? '?' : new Date(at).toLocaleString(lang));
+  switch (notice.kind) {
+    case 'silent':
+      return t.silent;
+    case 'level':
+      return textOf(notice.level, notice.state, t, lang);
+    case 'resumed': {
+      const text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
+      // A member's process resumed: no lead's process is looking, and only that one reopens a closed member.
+      const closed = who === 'lead' ? [] : activeMembers(latest).filter((m) => memberHost(m, ports).probe(hostOf(m).id) !== 'running');
+      return closed.length > 0 ? `${text} ${t.closedNoLead(closed.map((m) => m.name).join(', '))}` : text;
+    }
+    case 'notWoken':
+      return t.notWoken(notice.member, words.notWokenWhy[notice.reason]);
+    case 'blocked':
+      return t.blocked(when(notice.at), words.blockedWhy[notice.reason]);
+    default: {
+      const at = latestReset(notice.state);
+      const verdict = at === undefined ? undefined : resumeVerdict(notice.state, quota, at);
+      return verdict?.go ? t.forecastAt(when(at)) : t.forecastStays(words.blockedWhy[verdict?.reason ?? 'wait']);
+    }
+  }
+}
 
 /**
  * One look of the process `who` (`lead` or a member's name). Every failure is shown as a warning and ends
@@ -220,157 +453,27 @@ export function quotaTick(
     }
     const quota = quotaOf(run);
     if (!quota) {
-      // A limit turned off: the flag says `ok` (sessions already running read it) and held members are woken.
-      const state = cleanState(run.quotaState);
-      const text = safeRead(flagFile(runId, ports.env));
-      const stale = 'text' in text && !/"level":"ok"/.test(text.text);
-      if (stale) ports.runs.update(runId, (current) => void writeFlag(runId, ports.env, { level: 'ok', windows: {} }, cleanState(current.quotaState)));
-      wakeMember(run, who, state, memory, ports, (member) => ports.claude.liveState(member.session));
+      lookUnlimited(run, runId, who, ports, memory);
       return 'on';
     }
-    const now = ports.now().getTime();
-    markWatching(runId, who, now, ports.env);
-    const meters = readMeters(quotaDir(runId, ports.env)).readings;
-    const fresh = meters.some((r) => (r.fiveHour || r.sevenDay) && now - r.at <= MAX_READING_AGE_MS && r.at <= now + MAX_READING_AGE_MS);
-    const started = Date.parse(run.resumedAt ?? run.startedAt);
-    const climb = climbNow(memory, meters, now);
-    // At the first look, only a resume of the last two minutes is acted on.
-    if (memory.reopened === undefined) {
-      const at = cleanState(run.quotaState)?.lastResumeAt ?? 0;
-      memory.reopened = now - at > 2 * 60_000 ? at : 0;
-    }
-    const live = (member: { session: string }): string | undefined => ports.claude.liveState(member.session);
-    const pane = who === 'lead' ? paneOf(ports.env) : undefined;
-    // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
-    const mayResume = who === 'lead' || !leadWatches(runId, ports.env, now);
-    /** The state the record should hold, with what to tell; undefined when the record is right as it is. */
-    const next = (current: TeamRun): { state: QuotaState; notices: Notice[] } | undefined => {
-      const was = cleanState(current.quotaState);
-      const wasQuota = quotaOf(current);
-      if (!wasQuota) return undefined;
-      const reset = was && isHeld(was.level) ? latestReset(was) : undefined;
-      let blocked: ResumeBlock | undefined;
-      // A team the user stopped does not resume (decision 3): at its reset only the level goes, for a lead that is still open.
-      let freed = false;
-      if (was && reset !== undefined && reset <= now) {
-        // Every window that holds the team has passed its reset: the five conditions of decision 6 say whether it is freed.
-        const verdict = resumeVerdict(was, wasQuota, now);
-        if (!verdict.go) blocked = verdict.reason;
-        else if (mayResume && current.stoppedAt) freed = true;
-        else if (mayResume) {
-          const released = quotaLevel(wasQuota, meters, now, undefined, climb);
-          const state: QuotaState = {
-            ...released,
-            level: 'resuming',
-            since: now,
-            resumes: (was.resumes ?? 0) + 1,
-            lastResumeAt: now,
-            wakeAt: now,
-            ...(was.tampered ? { tampered: true } : {}),
-            ...((pane ?? was.pane) ? { pane: (pane ?? was.pane)! } : {}),
-          };
-          return { state, notices: [{ kind: 'resumed', state }] };
-        }
-      }
-      // What still holds: nothing of a stretch that ended, so a level reached again is timed from now.
-      const held = freed ? undefined : was;
-      const level = quotaLevel(wasQuota, meters, now, held, climb);
-      const members = activeMembers(current);
-      const notWoken = notWokenNow(was).map(([name, entry]): [string, NotWoken] => [name, { ...entry }]);
-      const entering = !held || levelRank(held.level) < levelRank('checkpoint');
-      let since = held && held.level === level.level ? (held.since ?? now) : now;
-      let idleAtStart: string[] | undefined;
-      if (level.level === 'checkpoint') {
-        // Checkpoint and checkpointed are one stretch: the members save, and the team is `checkpointed` once every one has.
-        since = !entering && held ? (held.since ?? now) : now;
-        idleAtStart = entering ? members.filter((m) => live(m) === 'idle').map((m) => m.name) : held?.idleAtStart;
-        const saved = (m: { name: string; session: string }): boolean =>
-          idleAtStart?.includes(m.name) === true || (live(m) === 'idle' && (readCheckpoint(runId, ports.env, m.name)?.at ?? 0) > since);
-        if (was?.level === 'checkpointed' || members.every(saved)) level.level = 'checkpointed';
-      }
-      const state: QuotaState = {
-        ...level,
-        since,
-        ...(idleAtStart ? { idleAtStart } : {}),
-        ...(was?.wakeAt !== undefined ? { wakeAt: was.wakeAt } : {}),
-        ...(was?.resumes !== undefined ? { resumes: was.resumes } : {}),
-        ...(was?.lastResumeAt !== undefined ? { lastResumeAt: was.lastResumeAt } : {}),
-        ...(notWoken.length > 0 ? { notWoken: Object.fromEntries(notWoken) } : {}),
-        ...(blocked && isHeld(level.level) ? { blocked } : {}),
-        ...(was?.tampered && level.level !== 'ok' ? { tampered: true } : {}),
-        ...(was?.silent ? { silent: true } : {}),
-        ...((pane ?? was?.pane) ? { pane: (pane ?? was?.pane)! } : {}),
-      };
-      // A held level that went down did so because the limit or the margins changed: that frees the team like `--continue`.
-      if (!current.stoppedAt && was && isHeld(was.level) && levelRank(state.level) < levelRank(was.level)) state.wakeAt = now;
-      const notices: Notice[] = [];
-      // The lead's pane says once, per member and wake, that a member was not woken.
-      if (who === 'lead') {
-        for (const [member, entry] of notWoken) {
-          if (entry.told) continue;
-          entry.told = true;
-          notices.push({ kind: 'notWoken', member, reason: entry.reason });
-        }
-      }
-      // A level is told once: when it is higher than the one told last. It falls with the level.
-      if (levelRank(level.level) > levelRank(was?.notified ?? 'ok')) notices.push({ kind: 'level', level: level.level, state });
-      if (state.blocked && was?.blocked !== state.blocked) notices.push({ kind: 'blocked', reason: state.blocked, at: reset! });
-      if (!current.stoppedAt && level.level === 'stopped' && levelRank(level.level) > levelRank(was?.notified ?? 'ok')) notices.push({ kind: 'forecast', state });
-      if (level.level === 'ok') delete state.notified;
-      else state.notified = level.level;
-      // No reading in ten minutes: told once; the next reading clears it.
-      if (fresh) delete state.silent;
-      else if (!state.silent && now - started > MAX_READING_AGE_MS) {
-        state.silent = true;
-        notices.push({ kind: 'silent' });
-      }
-      return shape(state) === shape(was) ? undefined : { state, notices };
-    };
+    const look = lookAt(run, runId, who, ports, memory);
+    const { now, live } = look;
     // Looked at without the lock first: a team that stands still does not rewrite its record every 15 seconds.
     // The flag file is looked at too: it must say what the record says.
     const recorded = cleanState(run.quotaState);
-    const flagRead = safeRead(flagFile(runId, ports.env));
-    const flagOk = 'text' in flagRead ? recorded !== undefined && flagRead.text === flagText(recorded) : recorded === undefined;
-    if (!next(run) && flagOk) {
+    const flagOk = flagAgrees(runId, recorded, ports.env);
+    if (!nextState(run, look, ports.env) && flagOk) {
       brake(run, who, now, ports, live);
       wakeMember(run, who, recorded, memory, ports, live);
       reopen(run, who, memory, ports, display);
       return 'on';
     }
-    let notices: Notice[] = [];
-    const { run: latest } = ports.runs.update(runId, (current) => {
-      const change = next(current);
-      notices = change?.notices ?? [];
-      const state = change?.state ?? cleanState(current.quotaState);
-      if (!state) return;
-      // Inside the lock the file and the record agree unless somebody changed the file.
-      const flag = writeFlag(runId, ports.env, state, cleanState(current.quotaState));
-      if (flag.tampered && state.level !== 'ok') state.tampered = true;
-      if (change || state.tampered) current.quotaState = state;
-    });
+    const { latest, notices } = record(runId, look, ports);
     brake(latest, who, now, ports, live);
     wakeMember(latest, who, cleanState(latest.quotaState), memory, ports, live);
     const target = cleanState(latest.quotaState)?.pane;
-    const t = textsFor(run.options.lang).quota.notice;
-    const words = textsFor(run.options.lang).quota;
-    const when = (at: number | undefined): string => (at === undefined ? '?' : new Date(at).toLocaleString(run.options.lang));
     for (const notice of notices) {
-      let text: string | undefined;
-      if (notice.kind === 'silent') text = t.silent;
-      else if (notice.kind === 'level') text = textOf(notice.level, notice.state, t, run.options.lang);
-      else if (notice.kind === 'resumed') {
-        text = t.resumed(notice.state.resumes ?? 1, quota.maxResumes ?? DEFAULT_MAX_RESUMES);
-        // A member's process resumed: no lead's process is looking, and only that one reopens a closed member.
-        const closed = who === 'lead' ? [] : activeMembers(latest).filter((m) => memberHost(m, ports).probe(hostOf(m).id) !== 'running');
-        if (closed.length > 0) text = `${text} ${t.closedNoLead(closed.map((m) => m.name).join(', '))}`;
-      }
-      else if (notice.kind === 'notWoken') text = t.notWoken(notice.member, words.notWokenWhy[notice.reason]);
-      else if (notice.kind === 'blocked') text = t.blocked(when(notice.at), words.blockedWhy[notice.reason]);
-      else {
-        const at = latestReset(notice.state);
-        const verdict = at === undefined ? undefined : resumeVerdict(notice.state, quota, at);
-        text = verdict?.go ? t.forecastAt(when(at)) : t.forecastStays(words.blockedWhy[verdict?.reason ?? 'wait']);
-      }
+      const text = noticeLine(notice, latest, quota, who, ports);
       if (text && target) display(target, text);
     }
     reopen(latest, who, memory, ports, display);
