@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fsClaudeStore, type ClaudeStore } from '../claude-store.js';
 import { LocalizedError } from '../errors.js';
 import { terminalAsk } from '../ask-sync.js';
@@ -9,7 +9,8 @@ import { sleepSync } from '../fs-util.js';
 import { requireClaude } from '../claude-bin.js';
 import { claudeBin, launch, type LaunchHooks } from '../launch.js';
 import { claudeSignedIn, claudeSupports } from '../claude-cli.js';
-import type { Ask } from '../project-connection.js';
+import { projectFiles, type Ask } from '../project-connection.js';
+import { bypassWarning, type BypassWarning } from '../claude-settings.js';
 import { writeNew } from '../storage.js';
 import { folderAt, folderEnv } from './account.js';
 import { hostForMember, type SessionHost } from './host.js';
@@ -68,6 +69,11 @@ export interface TeamPorts {
   claudeSupports(flag: string): boolean | undefined;
   /** Whether the Claude Code folder `dir` has a claude.ai sign-in (`claude auth status`, run in it without any account variable). */
   signedIn(dir: string): boolean;
+  /**
+   * What sessions that skip the permission checks meet in each of `folders` when they open, with the Claude folder `claudeDir`
+   * and the settings of the team's folder `cwd` (see `bypassWarning`).
+   */
+  bypassWarnings(claudeDir: string, cwd: string, folders: readonly string[]): Set<BypassWarning>;
   /** Runs `git` for worktrees and the main checkout (ADR 0005). Tests that need none give a git that fails. */
   git: Git;
   /** The device number of the disk `path` is on; throws as `stat` does. Tells a disk that is not mounted from a deleted folder (ADR 0005, section 9.4). */
@@ -148,6 +154,11 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
       const signedIn = claudeSignedIn(bin, dir, folderEnv(env, folderAt(dir)));
       if (signedIn === undefined) throw new LocalizedError(`"${bin}" did not answer "auth status".`, (t) => t.connection.claudeNotRun(bin));
       return signedIn;
+    },
+    bypassWarnings: (claudeDir, cwd, folders) => {
+      const shared = projectFiles(cwd);
+      // A worktree may hold a copy of its own.
+      return new Set([...new Set(folders)].map((folder) => bypassWarning(claudeDir, [...shared, { path: join(folder, '.claude', 'settings.local.json'), local: true }])));
     },
     git: realGit(env),
     deviceOf: (path) => statSync(path).dev,

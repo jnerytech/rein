@@ -10,7 +10,7 @@ import type { TeamPorts } from './ports.js';
 import { checkPersonas, planResume, planResumeSteps } from './resume.js';
 import { runPlan } from './plan.js';
 import { sessionResumeId } from './session-args.js';
-import { requireTrustedMembers } from './start-checks.js';
+import { requireNoQuestions } from './start-checks.js';
 
 /**
  * Brings back the members whose session is closed (the hard brake, a reboot of one session), with the steps of
@@ -44,7 +44,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     // No terminal to answer in: a question that would be asked fails here instead.
     checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
     ports.host.check?.();
-    requireTrustedMembers(run, down.map((p) => p.member), ports);
+    requireNoQuestions(run, down.map((p) => p.member), ports);
     const ids = new Map(down.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
     // Nor at each start: `ports` here are the lead's, whose terminal Claude Code holds.
     const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports, { automatic: true }), { ...ports, ask: undefined });
