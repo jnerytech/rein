@@ -12,7 +12,7 @@ A developer works in its own git worktree, so nobody steps on anybody's files. O
 
 ![A lead delegated a task to its developer: one line above the prompt counts the team's members, the busy ones and the cost](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-delegated.en.svg)
 
-The line above the lead's prompt is the [rein hub](docs/en/hub.md); `/team` opens its table. The pictures on this page are the real program
+The line above the lead's prompt is the [rein hub](docs/en/hub.md); `/team` switches between this line and a table of every session. The pictures on this page are the real program
 on a demo project, with a scripted model, so their token and cost figures are examples.
 
 ```sh

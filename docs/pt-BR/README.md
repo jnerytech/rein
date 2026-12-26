@@ -13,7 +13,7 @@ sessão só, com uma persona.
 
 ![A líder delegou uma tarefa ao developer: uma linha acima do prompt conta os membros da equipe, os ocupados e o custo](../images/team-delegated.pt-BR.svg)
 
-A linha acima do prompt da líder é o [hub do rein](hub.md); o `/team` abre a tabela dele. As imagens desta página são o programa de verdade num
+A linha acima do prompt da líder é o [hub do rein](hub.md); o `/team` alterna entre esta linha e uma tabela com todas as sessões. As imagens desta página são o programa de verdade num
 projeto de demonstração, com um modelo roteirizado; por isso os números de tokens e de custo são exemplos.
 
 ```sh
