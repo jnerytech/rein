@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { teamFromPersonas } from '../../src/team/definition.js';
+import { saveTeam, teamFromPersonas } from '../../src/team/definition.js';
 import type { TeamRun } from '../../src/team/registry.js';
 import type { OfferDeps } from '../../src/team/context-offer.js';
 
@@ -48,5 +48,33 @@ describe('the profile of the guided session, by the way into it', () => {
   it('rein team with --profile gives the same as the menu: the name and the flags', async () => {
     await runTeam(['--members', 'tester', '--name', 'forge', '--profile', 'acme'], catalog, 'en');
     expect(await asked()).toEqual({ team: 'forge', cwd: process.cwd(), flags: { name: 'acme' } });
+  });
+});
+
+describe('the name of a team started with none', () => {
+  beforeEach(() => {
+    seen.deps = [];
+    seen.profile = [];
+  });
+
+  /** The name the start goes by, and what it said of it. */
+  async function started(...args: string[]): Promise<{ name: string; said: string }> {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runTeam([...args, '--profile', 'acme'], catalog, 'en');
+    const { team } = (await asked()) as { team: string };
+    const lines = said.mock.calls.join('\n');
+    said.mockRestore();
+    return { name: team, said: lines };
+  }
+
+  it.each([['--members', 'tester'], ['--dynamic']])('is a random one, said as it starts (%s)', async (...args) => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0);
+    expect(await started(...args)).toEqual({ name: 'amber-otter', said: 'rein: this team is amber-otter; choose its name with --name' });
+  });
+
+  it('is not drawn when --name gives one, or a saved team has its own', async () => {
+    expect(await started('--members', 'tester', '--name', 'forge')).toEqual({ name: 'forge', said: '' });
+    saveTeam('mine', teamFromPersonas(['tester']), 'user');
+    expect(await started('mine')).toEqual({ name: 'mine', said: '' });
   });
 });

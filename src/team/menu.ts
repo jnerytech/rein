@@ -47,6 +47,7 @@ import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf
 import { saveTeamProfileChoice } from '../project-answers.js';
 import { ideasProfile, type ProfileFlags } from './profiles.js';
 import { runFolderName } from '../place-rules.js';
+import { randomTeamName, takenTeamNames } from './random-name.js';
 import { activeMembers, sessionNameFor, type TeamRun } from './registry.js';
 
 export type MenuResult =
@@ -77,6 +78,7 @@ export interface TeamMenuOptions {
 /** Choices for the dynamic limit in the menu. */
 const MAX_CHOICES = [2, 4, 6, 8, 10, 12];
 const OTHER_NAME = '\u0000other';
+const DRAW_NAME = '\u0000draw';
 /** Auto-compact windows the menu offers; any other size can be typed. */
 const WINDOW_CHOICES = ['200k', '256k', '400k', '500k', '1M', 'auto', 'off'];
 const OTHER_WINDOW = '\u0000other';
@@ -668,8 +670,9 @@ async function buildTeam(
     save: defaultTeamSource(cwd),
   };
 
+  const drawn = drawnName(cwd);
   // Claude's name ideas, asked for as soon as the members are known so they are ready by the name step.
-  // A dynamic team's members are not known yet, so it goes by "dynamic" and rein's own ideas.
+  // A dynamic team's members are not known yet, so it has rein's own names only.
   let ideas: { key: string; names: Promise<string[]> } | undefined;
   // Looking at the folder can run `claude auth status`, which waits: it is asked once per language, not at each call.
   let account: { lang: string; pending: string | undefined } | undefined;
@@ -946,7 +949,7 @@ async function buildTeam(
   };
 
   const nameStep: Step = async () => {
-    const name = await chooseName(t, draftDef(d), saved, claudeNames(), d.name);
+    const name = await chooseName(t, draftDef(d), saved, claudeNames(), drawn, d.name);
     if (name === BACK) return 'back';
     d.name = name;
     return 'next';
@@ -974,7 +977,7 @@ async function buildTeam(
   };
 
   const pick: TeamPick = { byMember: {} };
-  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => numberMembers(draftDef(d).members), () => d.name ?? 'team');
+  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => numberMembers(draftDef(d).members), () => d.name ?? drawn.name);
   const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
 
   /** What the review offers to change, each with the steps it asks again. */
@@ -1051,12 +1054,33 @@ async function buildTeam(
   return { kind: 'start', def, name, confirmed, ...(profile ? { profile } : {}) };
 }
 
-/** Team name: Claude's suggestions, then rein's own, or one the user types. `current` comes first when set. */
+/** The random name offered for a team being built: the same one until another is drawn. */
+interface DrawnName {
+  name: string;
+  again: () => void;
+}
+
+function drawnName(cwd: string): DrawnName {
+  const taken = takenTeamNames(cwd);
+  const drawn: DrawnName = {
+    name: randomTeamName(taken),
+    again: () => {
+      drawn.name = randomTeamName(new Set([...taken, drawn.name]));
+    },
+  };
+  return drawn;
+}
+
+/**
+ * Team name: a random one, which is the default, then Claude's suggestions and rein's own, or one the user types.
+ * `current`, the one chosen before, comes first when set.
+ */
 async function chooseName(
   t: MenuTexts,
   def: TeamDef,
   saved: SavedTeam[],
   claudeNames: Promise<string[]>,
+  drawn: DrawnName,
   current?: string,
 ): Promise<string> {
   let pending = true;
@@ -1070,13 +1094,16 @@ async function chooseName(
 
   const savedNames = new Set(saved.map((t) => t.name));
   const local = def.dynamic ? ['dynamic', ...suggestTeamNames(def)] : suggestTeamNames(def);
-  const suggestions = [...new Set([...(current ? [current] : []), ...fromClaude, ...local])];
   const fromClaudeSet = new Set(fromClaude);
   const hintOf = (value: string): string | undefined => {
     if (savedNames.has(value)) return t.team.nameTaken;
+    if (value === drawn.name) return t.team.nameRandom;
     return fromClaudeSet.has(value) ? t.team.nameFromClaude : undefined;
   };
+  // What is chosen when the list opens: the draw just asked for, else the name chosen before, else the random one.
+  let preset = current ?? drawn.name;
   for (;;) {
+    const suggestions = [...new Set([...(current ? [current] : []), drawn.name, ...fromClaude, ...local])];
     const chosen = await choose(
       t,
       t.team.name,
@@ -1086,16 +1113,22 @@ async function chooseName(
           label: value,
           hint: hintOf(value),
         })),
+        { value: DRAW_NAME, label: t.team.drawName },
         { value: OTHER_NAME, label: t.team.otherName },
       ],
-      suggestions[0],
+      preset,
       10,
     );
+    if (chosen === DRAW_NAME) {
+      drawn.again();
+      preset = drawn.name;
+      continue;
+    }
     if (chosen !== OTHER_NAME) return chosen;
     const typed = await askStep(
       text({
         message: t.team.typeName,
-        placeholder: suggestions[0],
+        placeholder: preset,
         validate: (value) => {
           const v = (value ?? '').trim();
           if (!isValidName(v)) return t.team.badName;

@@ -823,7 +823,7 @@ describe('team menu: Esc', () => {
 
     expect(waits).toBe(2);
     expect(messages().slice(-3)).toEqual(['Advanced options', 'Advanced options', NAME]);
-    expect(asked.at(-1)!.options![0]!.value).toBe('idea');
+    expect(asked.at(-1)!.options![1]!.value).toBe('idea');
     vi.restoreAllMocks();
   });
 
@@ -831,6 +831,52 @@ describe('team menu: Esc', () => {
     answers = ['build', 'fixed', ['developer'], 'en', 'medium', 'skip', 'idea', 'user', ESC, CANCEL];
     await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
     expect(existsSync(join(userTeams(), 'idea.json'))).toBe(false);
+  });
+});
+
+describe("team menu: the team's name", () => {
+  const upToName = ['build', 'fixed', ['developer'], 'en', 'medium', 'skip'];
+  const nameQuestions = () => asked.filter((a) => a.message === 'Team name (used in session names)');
+  const RANDOM = /^[a-z]+-[a-z]+$/;
+
+  it('offers a random name first and preset, before the ideas, and saves it when taken', async () => {
+    answers = [...upToName, ESC];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    const [question] = nameQuestions();
+    const [first] = question!.options!;
+    expect(first).toMatchObject({ value: expect.stringMatching(RANDOM), hint: 'random' });
+    expect(question!.initialValue).toBe(first!.value);
+    expect(labels(question!)).toEqual([first!.value, 'idea', 'build', 'developer', 'developer-squad', 'team', 'Draw another random name', 'Another name…']);
+  });
+
+  it('draws another, which is then the preset one, and keeps it over a step back', async () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.5);
+    // Draws, leaves the step with Esc, and comes back to it.
+    answers = [...upToName, '\u0000draw', ESC, 'skip', ESC];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    const [before, after, returned] = nameQuestions();
+    const drawn = after!.options![0]!.value;
+    expect(before!.options![0]!.value).toBe('amber-otter');
+    expect(drawn).not.toBe('amber-otter');
+    expect(after!.initialValue).toBe(drawn);
+    expect(returned!.options![0]!.value).toBe(drawn);
+    vi.restoreAllMocks();
+  });
+
+  it('takes the random name when the preset one is confirmed', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    answers = [...upToName, 'amber-otter', 'user', 'cancel'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ name: 'amber-otter' });
+    vi.restoreAllMocks();
+  });
+
+  it('draws no name a saved team already has', async () => {
+    saveTeamFile(userTeams(), 'amber-otter', developerTeam);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    answers = ['build', ...upToName.slice(1), ESC];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(nameQuestions()[0]!.options![0]!.value).toBe('amber-falcon');
+    vi.restoreAllMocks();
   });
 });
 
