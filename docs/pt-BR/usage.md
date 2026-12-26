@@ -442,6 +442,9 @@ terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, tam
   projeto (veja [Arquivos do projeto](project-files.md)), para aquela pasta do Claude Code, até um host ou uma
   variável do projeto mudar, ou o gateway ou a chave que você usa mudar. Onde ninguém pode responder (um membro da equipe que reinicia em segundo plano, um script), o
   rein para.
+- **Uma variável que o projeto escreve com outras maiúsculas** (`Anthropic_Base_Url`) conta como a usual, inclusive os
+  proxies e certificados abaixo. No Windows nativo, onde maiúsculas não fazem diferença, o rein para e diz qual grafia
+  escrever: essa linha pode passar na frente do valor que o rein fixa.
 - **Um gateway ou uma credencial no `.claude/settings.local.json`**, ou a variável da sua própria credencial
   em qualquer arquivo do projeto, faz o rein parar sem perguntar. Mova-a para o `settings.json` da sua pasta do
   Claude Code, ou passe `--settings <arquivo>` numa sessão solo. Para uma chave, use um `apiKeyHelper` lá. Um valor

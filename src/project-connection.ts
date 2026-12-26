@@ -37,6 +37,12 @@ type Json = Record<string, unknown>;
 /** What a project's file may set that decides where the session goes or with which key. */
 const HELPER_VAR = 'apiKeyHelper';
 
+/** The variables rein checks in a project's files. */
+const CHECKED = [ADDRESS_VAR, ...CREDENTIAL_ENV, ...NETWORK_ENV];
+
+/** The checked variable `name` stands for: Windows reads any capitals as the same one, so an odd spelling counts as the usual one. */
+const usual = (name: string): string => CHECKED.find((one) => one === name) ?? CHECKED.find((one) => one.toUpperCase() === name.toUpperCase()) ?? name;
+
 /** A project file that sets something of the user's connection. */
 interface ProjectFile {
   path: string;
@@ -87,29 +93,32 @@ function inspectFile(file: { path: string; local: boolean }, connection: Connect
   }
   const set = settingsEnv(json);
   // A proxy or a certificate counts only when its value is not the user's (or none, when the user has none).
-  const network = NETWORK_ENV.filter((name) => {
-    const theirs = set[name];
-    if (theirs === undefined) return false;
-    const mine = userNetworkValue(name, env, user, flag, team, recorded);
-    return theirs !== mine && !(isNone(name, theirs) && isNone(name, mine));
+  const written = Object.keys(set);
+  const network = written.filter((name) => {
+    const known = usual(name);
+    if (!NETWORK_ENV.includes(known)) return false;
+    const theirs = set[name]!;
+    const mine = userNetworkValue(known, env, user, flag, team, recorded);
+    return theirs !== mine && !(isNone(known, theirs) && isNone(known, mine));
   });
-  const variables = [ADDRESS_VAR, ...CREDENTIAL_ENV].filter((name) => {
-    const theirs = set[name];
-    if (theirs === undefined) return false;
-    const mine = userValue(name, connection, user, flag, env, team);
+  const variables = written.filter((name) => {
+    const known = usual(name);
+    if (known !== ADDRESS_VAR && !CREDENTIAL_ENV.includes(known)) return false;
+    const theirs = set[name]!;
+    const mine = userValue(known, connection, user, flag, env, team);
     // The session cannot tell the user's own key (it is in the terminal): anything the project sets over it counts, an empty one too.
-    if (mine === undefined) return connection.credentials.includes(name) || theirs !== '';
+    if (mine === undefined) return connection.credentials.includes(known) || theirs !== '';
     return theirs !== mine;
   });
   const own = flag?.[HELPER_VAR] ?? user[HELPER_VAR];
   const theirHelper = json[HELPER_VAR];
   if (theirHelper !== undefined && theirHelper !== '' && theirHelper !== own) variables.push(HELPER_VAR);
   if (!variables.length && !network.length) return undefined;
-  const hosts = variables.includes(ADDRESS_VAR) ? [hostOf(set[ADDRESS_VAR]!) || '?'] : [];
-  const secrets = network.filter((name) => connection.secrets.includes(name));
-  const proxyHosts = network.filter((name) => PROXY_ENV.includes(name) && set[name] !== '').filter((name) => !hasSecret(name, set[name]!)).map((name) => hostOf(set[name]!)).filter(Boolean);
-  const checksOff = network.includes('NODE_TLS_REJECT_UNAUTHORIZED') && set.NODE_TLS_REJECT_UNAUTHORIZED === '0';
-  return { path: file.path, local: file.local, variables: [...variables, ...network], hosts, credentials: variables.filter((name) => connection.credentials.includes(name)), network, secrets, proxyHosts, checksOff };
+  const hosts = variables.filter((name) => usual(name) === ADDRESS_VAR).map((name) => hostOf(set[name]!) || '?');
+  const secrets = network.filter((name) => connection.secrets.includes(usual(name)));
+  const proxyHosts = network.filter((name) => PROXY_ENV.includes(usual(name)) && set[name] !== '').filter((name) => !hasSecret(usual(name), set[name]!)).map((name) => hostOf(set[name]!)).filter(Boolean);
+  const checksOff = network.some((name) => usual(name) === 'NODE_TLS_REJECT_UNAUTHORIZED' && set[name] === '0');
+  return { path: file.path, local: file.local, variables: [...variables, ...network], hosts, credentials: variables.filter((name) => connection.credentials.includes(usual(name))), network, secrets, proxyHosts, checksOff };
 }
 
 /** What to do about a project's files for a session in `cwd`. */
@@ -123,8 +132,9 @@ const join2 = (names: string[]): string => sorted(names).join(', ');
 
 /** What the project's files carry: an address, else a credential, else only network settings. */
 function sharedKind(variables: readonly string[]) {
-  if (variables.includes(ADDRESS_VAR)) return 'gateway' as const;
-  return variables.some((name) => !NETWORK_ENV.includes(name)) ? ('credential' as const) : ('network' as const);
+  const known = variables.map(usual);
+  if (known.includes(ADDRESS_VAR)) return 'gateway' as const;
+  return known.some((name) => !NETWORK_ENV.includes(name)) ? ('credential' as const) : ('network' as const);
 }
 
 export function inspectProject(cwd: string, connection: Connection, user: Json, flag: Json | undefined, env: NodeJS.ProcessEnv, team?: boolean, recorded?: Record<string, string>): ProjectVerdict {
@@ -138,6 +148,14 @@ export function inspectProject(cwd: string, connection: Connection, user: Json, 
     throw err;
   }
   const stop = (message: string, localized: (t: MenuTexts) => string): ProjectVerdict => ({ kind: 'stop', error: new LocalizedError(message, localized) });
+
+  // On native Windows the name a file writes may be set after the one rein fixes, and win over it: asking is not enough there.
+  const odd = process.platform === 'win32' ? found.find((file) => file.variables.some((name) => usual(name) !== name)) : undefined;
+  if (odd) {
+    const written = odd.variables.filter((name) => usual(name) !== name);
+    const [names, instead] = [join2(written), join2(written.map(usual))];
+    return stop(`${odd.path} sets ${names}, which Windows reads as ${instead}.`, (t) => t.connection.projectSpelling(odd.path, names, instead));
+  }
 
   const ownKey = found.find((file) => file.credentials.length);
   if (ownKey) {
@@ -160,9 +178,9 @@ export function inspectProject(cwd: string, connection: Connection, user: Json, 
 
   const variables = sorted(shared.flatMap((file) => file.variables));
   const network = shared.some((file) => file.network.length);
-  const proxy = shared.some((file) => file.network.some((name) => PROXY_ENV.includes(name)));
+  const proxy = shared.some((file) => file.network.some((name) => PROXY_ENV.includes(usual(name))));
   const hosts = sorted(shared.flatMap((file) => file.proxyHosts));
-  const certs = shared.some((file) => file.network.some((name) => !PROXY_ENV.includes(name) && name !== 'NODE_TLS_REJECT_UNAUTHORIZED'));
+  const certs = shared.some((file) => file.network.map(usual).some((name) => !PROXY_ENV.includes(name) && name !== 'NODE_TLS_REJECT_UNAUTHORIZED'));
   const checksOff = shared.some((file) => file.checksOff);
   const project = sorted(shared.flatMap((file) => file.hosts));
   const yours = connection.address ? hostOf(connection.address) || '?' : '';

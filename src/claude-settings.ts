@@ -114,7 +114,8 @@ function settingsOf(file: string): Record<string, unknown> | undefined {
   const read = safeRead(real, MAX_SETTINGS_BYTES);
   if (!('text' in read)) return undefined;
   try {
-    const data: unknown = JSON.parse(read.text);
+    // Claude Code reads a file that starts with a byte order mark, so what it turns off counts.
+    const data: unknown = JSON.parse(read.text.replace(/^\uFEFF/, ''));
     return typeof data === 'object' && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : undefined;
   } catch {
     return undefined;

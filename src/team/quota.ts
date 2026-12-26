@@ -129,7 +129,7 @@ export function projectHasStatusLine(cwd: string): boolean {
     const read = safeRead(join(cwd, '.claude', name), 256 * 1024);
     if (!('text' in read)) return false;
     try {
-      return (JSON.parse(read.text) as { statusLine?: unknown } | null)?.statusLine !== undefined;
+      return (JSON.parse(read.text.replace(/^\uFEFF/, '')) as { statusLine?: unknown } | null)?.statusLine !== undefined;
     } catch {
       return false;
     }

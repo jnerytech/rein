@@ -139,7 +139,7 @@ export function userStatusLine(profile: string | undefined): string | undefined 
   const read = safeRead(join(profile, 'settings.json'), 256 * 1024);
   if (!('text' in read)) return undefined;
   try {
-    const line = (JSON.parse(read.text) as { statusLine?: { type?: unknown; command?: unknown } } | null)?.statusLine;
+    const line = (JSON.parse(read.text.replace(/^\uFEFF/, '')) as { statusLine?: { type?: unknown; command?: unknown } } | null)?.statusLine;
     return line?.type === 'command' && typeof line.command === 'string' && line.command.trim() ? line.command : undefined;
   } catch {
     return undefined;

@@ -79,7 +79,7 @@ function readOverrides(overrides: Record<string, unknown>, values: ProfileValues
 function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[]; hasOther: boolean } | undefined {
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     return undefined;
   }
