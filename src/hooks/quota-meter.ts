@@ -222,4 +222,7 @@ async function main(): Promise<void> {
   process.stdout.write(`${await meter(process.argv.slice(2), Buffer.concat(chunks).toString('utf8'))}\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main().then(() => process.exit(0));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await main();
+  process.exit(0);
+}

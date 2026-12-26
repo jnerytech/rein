@@ -361,6 +361,8 @@ async function main(): Promise<void> {
   }
 }
 
+// Not awaited at the top level: Ctrl+D leaves a menu's question unanswered for good, and Node then warns of the await that
+// never settled and ends with 13.
 main().catch((err: unknown) => {
   if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {
