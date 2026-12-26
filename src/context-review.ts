@@ -151,7 +151,7 @@ export interface ContextSnapshot {
 /** What the copies on disk say (`pending.json`). */
 interface Pending {
   version: 2;
-  targets: { path: string; layer: ContextLayer; name: string; copy?: string }[];
+  targets: { path: string; layer: ContextLayer; name: string; copy?: string; mode?: number }[];
   /** Every other file of the watched folders: its type and signature, and a copy when it was a regular file of at most 64 KB. */
   files: { path: string; type: Entry['kind']; sig: string; copy?: string; mode?: number }[];
   git?: string[];
@@ -213,7 +213,7 @@ export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env
   snaps.forEach((snap, i) => {
     const copy = snap.before ? `${i}-${snap.layer}-${snap.name}.md` : undefined;
     if (copy) writeFileAtomic(join(dir, copy), snap.before!.bytes, 0o600);
-    manifest.targets.push({ path: snap.path, layer: snap.layer, name: snap.name, ...(copy ? { copy } : {}) });
+    manifest.targets.push({ path: snap.path, layer: snap.layer, name: snap.name, ...(copy ? { copy, mode: snap.before!.mode } : {}) });
   });
   const targetPaths = new Set(snaps.map((snap) => snap.path));
   let n = 0;
@@ -235,9 +235,9 @@ const copyOf = (pending: Pending, path: string): string | undefined => [...pendi
 /**
  * Ends a review. With a file rein could not put back, its copy is the only place left with the original: the copies stay, the user is
  * told where each original is, and the review stays open for `rein context review`. `memory` has what the files were, when this
- * process took the copies: one the session changed on the disk is written again.
+ * process took the copies: any the session changed on the disk is written again, since the open review compares with them all.
  */
-function endReview(stuck: readonly Item[], pending: Pending, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv, memory: boolean): void {
+function endReview(stuck: readonly Item[], pending: Pending, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv, memory?: ContextSnapshot): void {
   const lost = stuck.filter((item) => item.before?.kind === 'file');
   if (!lost.length) return clearPending(cwd, env);
   const dir = contextPrevDir(cwd, env);
@@ -245,7 +245,13 @@ function endReview(stuck: readonly Item[], pending: Pending, io: ReviewIo, texts
   if (memory) {
     try {
       ensurePrevDir(cwd, env);
-      for (const item of lost) keepAs(join(dir, copyOf(pending, item.path)!), (item.before as { bytes: Buffer }).bytes);
+      const held = new Map<string, Entry | undefined>([...memory.tree, ...memory.targets.map(({ path, before }) => [path, before] as const)]);
+      // Those that would be lost first: the disk may fill up.
+      for (const path of [...lost.map((item) => item.path), ...held.keys()]) {
+        const entry = held.get(path);
+        const copy = copyOf(pending, path);
+        if (copy !== undefined && entry?.kind === 'file') keepAs(join(dir, copy), entry.bytes);
+      }
       keepAs(join(dir, MANIFEST), Buffer.from(manifestText(pending)));
     } catch {
       whole = false;
@@ -609,7 +615,7 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
     if (end === 'stuck') stuck.push(item);
   }
   showGitChanges(snapshot.git, snapshot.dirs, cwd, io, texts);
-  endReview(stuck, snapshot.pending, io, texts, cwd, env, true);
+  endReview(stuck, snapshot.pending, io, texts, cwd, env, snapshot);
   return kept;
 }
 
@@ -665,7 +671,7 @@ async function decidePendingTargets(targets: Pending['targets'], dir: string, io
   for (const target of targets) {
     let before: Entry | undefined;
     if (typeof target.copy === 'string') {
-      before = fileEntry(join(dir, target.copy), 0o600);
+      before = fileEntry(join(dir, target.copy), pendingMode(target));
       if (!before) continue; // The copy is gone: there is nothing to compare with, and nothing to restore.
     }
     const now = entryAt(target.path);
@@ -676,11 +682,14 @@ async function decidePendingTargets(targets: Pending['targets'], dir: string, io
   return stuck;
 }
 
+/** The mode a file of the manifest had; private when it does not say. */
+const pendingMode = ({ mode }: { mode?: number }): number => (typeof mode === 'number' ? mode & 0o777 : 0o600);
+
 /** What a file of the manifest was; `null` when its copy is gone, so there is nothing to restore it from. */
 function pendingBefore(file: Pending['files'][number] | undefined, dir: string): Entry | undefined | null {
   // A file rein kept no copy of (a link, a folder, a big file) is told as changed, and never restored.
   if (file?.copy === undefined) return file && { kind: 'big', sig: file.sig };
-  return fileEntry(join(dir, file.copy), typeof file.mode === 'number' ? file.mode & 0o777 : 0o600) ?? null;
+  return fileEntry(join(dir, file.copy), pendingMode(file)) ?? null;
 }
 
 /** Decides the other files of the watched folders that changed, appeared or went away since a review left in `dir` began. Returns those that could not be put back. */
@@ -693,8 +702,7 @@ async function decidePendingFiles(manifest: Pending, dirs: readonly string[], di
     if (targetPaths.has(path)) continue;
     const file = was.get(path);
     const entry = now.tree.get(path);
-    if (file && entry && signature(entry) === file.sig) continue;
-    if (!file && !entry) continue;
+    if (file?.sig === (entry && signature(entry))) continue;
     const before = pendingBefore(file, dir);
     if (before === null) continue;
     const item: Item = { path, before, ...(isPersonaFile(path, cwd, env) ? { persona: true } : {}) };
@@ -719,7 +727,7 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   const stuck = await decidePendingTargets(manifest.targets, dir, io, texts, cwd, env);
   stuck.push(...(await decidePendingFiles(manifest, dirs, dir, io, texts, cwd, env)));
   showGitChanges(manifest.git, dirs, cwd, io, texts);
-  endReview(stuck, manifest, io, texts, cwd, env, false);
+  endReview(stuck, manifest, io, texts, cwd, env);
   return true;
 }
 
