@@ -286,14 +286,22 @@ function isPresent(path: string): boolean {
 }
 
 /**
- * Whether anything of a run is left: a branch `rein/<run>/…`, or the run's worktrees folder, under the state
- * folder or where a run started in `cwd` would get it now. A run id with leftovers is not used again (ADR 0005, B2).
+ * The worktrees folders of `run` that are there: under the state folder, in the project, or where a run started in `cwd`
+ * would get one now. A link left there takes the folder too, also when it leads nowhere. rein's own places and the state
+ * folder are looked at whatever the choice is now: an older run of this id may have left something there.
+ */
+export function leftFolders(run: string, repo: string, env: NodeJS.ProcessEnv, cwd: string): string[] {
+  const folders = [worktreesDir(run, env), join(repoPlace(repo), run), chosenRunFolder(undefined, 'default', run, repo), namedRunFolder(run, cwd, repo, env).folder];
+  // One folder under two spellings, through a link, is said once.
+  return [...new Map(folders.filter(isPresent).map((folder) => [realFolder(folder), folder])).values()];
+}
+
+/**
+ * Whether anything of a run is left: a branch `rein/<run>/…`, or a worktrees folder of the run (`leftFolders`).
+ * A run id with leftovers is not used again (ADR 0005, B2).
  */
 export function hasLeftovers(run: string, repo: string, ports: TeamPorts, cwd: string = repo): boolean {
-  // A link left there takes the folder too, also when it leads nowhere. rein's own places and the state folder
-  // are looked at whatever the choice is now: an older run of this id may have left something there.
-  const folders = [worktreesDir(run, ports.env), join(repoPlace(repo), run), chosenRunFolder(undefined, 'default', run, repo), namedRunFolder(run, cwd, repo, ports.env).folder];
-  if (folders.some(isPresent)) return true;
+  if (leftFolders(run, repo, ports.env, cwd).length) return true;
   const refs = ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run}/`]);
   return refs.ok && refs.out.trim() !== '';
 }

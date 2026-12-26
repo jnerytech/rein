@@ -174,15 +174,16 @@ describe('a run from an older rein', () => {
     f.ports.folderExists = existsSync;
     f.ports.warnings.length = 0;
     const boards = join(f.repo, '.rein', 'runs', run);
+    const inProject = join(f.repo, '.rein', 'worktrees', run);
     mkdirSync(boards, { recursive: true });
+    mkdirSync(inProject, { recursive: true });
 
     expect(pruneRuns([theRun(f)], f.ports)).toEqual([run]);
 
     expect(existsSync(boards)).toBe(true);
-
     expect(existsSync(join(root, 'a.txt'))).toBe(true);
     expect(sh(f.repo, 'branch', '--format=%(refname:short)')).toContain(branch);
-    expect(f.ports.warnings).toEqual([`rein: ${run} left ${boards} and the branches rein/${run}/*: remove by hand what you no longer need (git worktree list, git worktree remove, git branch -D)`]);
+    expect(f.ports.warnings).toEqual([`rein: ${run} left ${inProject}, ${dirname(root)}, ${boards}, the branches rein/${run}/*: remove by hand what you no longer need (git worktree list, git worktree remove, git branch -D)`]);
   });
 });
 

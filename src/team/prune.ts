@@ -21,7 +21,7 @@ import { resolveRunName } from './run-name.js';
 import { isOlder } from './run-state.js';
 import { boardPath, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
-import { inOwnFolder, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
+import { inOwnFolder, leftFolders, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
 
 export type PruneState = 'stopped' | 'resumable' | 'running' | 'older';
 
@@ -187,10 +187,10 @@ function projectAway(run: TeamRun, ports: TeamPorts, discard: boolean | undefine
  */
 function leftByOlder(run: TeamRun, ports: TeamPorts): string | undefined {
   const repo = run.cwd ? repoRootOf(run.cwd, ports) : undefined;
-  const folders = [worktreesDir(run.run, ports.env), ...(repo === undefined ? [] : [join(repo, REIN_DIR, 'runs', run.run)])];
+  const folders = repo === undefined ? [worktreesDir(run.run, ports.env)] : [...leftFolders(run.run, repo, ports.env, run.cwd), join(repo, REIN_DIR, 'runs', run.run)];
   const branches = repo === undefined ? undefined : ports.git(repo, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/rein/${run.run}/`]);
   const left = [...folders.filter((folder) => ports.folderExists(folder)).map(plain), ...(branches?.ok && branches.out.trim() !== '' ? [`the branches rein/${run.run}/*`] : [])];
-  return left.length ? `${run.run} left ${left.join(' and ')}: remove by hand what you no longer need (git worktree list, git worktree remove, git branch -D)` : undefined;
+  return left.length ? `${run.run} left ${left.join(', ')}: remove by hand what you no longer need (git worktree list, git worktree remove, git branch -D)` : undefined;
 }
 
 /** What `--dry-run` says of a run: it would be deleted (and which sessions closed), or it is running or holds work and is skipped. */
