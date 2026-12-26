@@ -4,7 +4,7 @@ import { plain } from '../fs-util.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { openState } from './member-row.js';
 import type { TeamPorts } from './ports.js';
-import { canComeBack, type ReadRun, type RunMember, type TeamRun } from './registry.js';
+import { type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { discardDoubt, keepWorktreesIgnored, ownWorktree, placeState, worktreeSpec, type Unavailable } from './workspace.js';
 import type { Git } from '../git-port.js';
 import { discard, inWorktree, isForgotten, remove, reset, state, type WorktreeSpec, type WorktreeState } from './worktree.js';
@@ -139,8 +139,6 @@ function busy(ports: TeamPorts, member: RunMember, live?: ReadonlyMap<string, st
   return { action: 'busy', ...(pid === undefined ? {} : { stuck: pid }) };
 }
 
-/** Of a member that does not come back, nothing makes its folder again. */
-const goneNote = (member: RunMember, t: MenuTexts['sweep']): string => (canComeBack(member) ? t.gone : t.goneForGood(member.name));
 
 /** Said of a worktree the sweep keeps because it cannot tell that its folder was deleted. */
 function awayNote(why: Unavailable, t: MenuTexts['sweep']): string {
@@ -190,7 +188,7 @@ function decideMerged(read: Decision, found: WorktreeState, run: TeamRun, ports:
   if (found.kind !== 'merged') return { ...read, action: 'keep' };
   if (read.leaving) return goes(read, 'remove', run, ports, live);
   // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
-  if (found.folderMissing) return { ...read, note: goneNote(read.member, words(run)) };
+  if (found.folderMissing) return { ...read, note: words(run).gone };
   if (!isIdle(ports, run, read.member, live)) return { ...read, ...busy(ports, read.member, live) };
   return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
 }
@@ -216,7 +214,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
     // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
     return leaving
       ? { ...base, action: 'remove' }
-      : { ...base, note: goneNote(member, words(run)) };
+      : { ...base, note: words(run).gone };
   }
   const read = readWorktree(git, spec, base, words(run));
   if (opts.discard) return dropped(read, run, ports, git, live, opts);

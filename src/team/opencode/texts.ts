@@ -6,7 +6,7 @@
 const en = {
   leadWithoutMark: (run: string) => `The lead of ${run} was opened by an older rein, or without the hub, and cannot lead a member on opencode. Close the lead, run \`rein team resume ${run}\`, and add the member again.`,
   membersWithoutMark: (names: string) => `These members were started before rein could work with opencode: ${names}. Run \`rein team refresh --all\`, and add the member again.`,
-  leftDown: (name: string) => `${name} stays down: a member on opencode is not brought back yet. Remove it (\`rein team remove ${name}\`) and add a new one.`,
+  leftDown: (name: string) => `${name} stays down: it was not checked for this resume. Run \`rein team resume\` again.`,
   staysDown: (name: string, why: string) => `${name} stays down: ${why}`,
   notChecked: (names: string) => `Not checked with --print-cmd, for ${names}: opencode itself, what this system can hide, and the provider's addresses and login.`,
   messagesWait: 'The hub is off: what a member on opencode writes waits until the lead runs with it.',
@@ -114,7 +114,7 @@ export type OpencodeTexts = typeof en;
 const ptBR: OpencodeTexts = {
   leadWithoutMark: (run) => `O lead de ${run} foi aberto por um rein mais antigo, ou sem o hub, e não consegue conduzir um membro no opencode. Feche o lead, rode \`rein team resume ${run}\` e adicione o membro de novo.`,
   membersWithoutMark: (names) => `Estes membros foram iniciados antes de o rein saber trabalhar com o opencode: ${names}. Rode \`rein team refresh --all\` e adicione o membro de novo.`,
-  leftDown: (name) => `${name} continua parado: um membro no opencode ainda não é retomado. Remova-o (\`rein team remove ${name}\`) e adicione um novo.`,
+  leftDown: (name) => `${name} continua parado: não foi conferido nesta retomada. Rode \`rein team resume\` de novo.`,
   staysDown: (name, why) => `${name} continua parado: ${why}`,
   notChecked: (names) => `Com --print-cmd não são conferidos, para ${names}: o próprio opencode, o que este sistema consegue esconder, e os endereços e o login do provedor.`,
   messagesWait: 'O hub está desligado: o que um membro no opencode escrever fica esperando até o lead rodar com ele.',

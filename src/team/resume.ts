@@ -16,7 +16,7 @@ import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { hubPluginArgs } from './hub.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
-import { activeMembers, canComeBack, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { accountLabel } from '../shared/run-record.js';
 import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
@@ -308,7 +308,7 @@ function withoutRefused(run: TeamRun, planned: ResumePlan, printCmd: boolean, po
  * `checked`: what the command's checks found.
  */
 function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boolean, checked: ResumeOptions['programs'], ports: TeamPorts): ResumePlan {
-  const down = planned.members.filter((p) => !canComeBack(p.member) && p.action !== 'keep');
+  const down = planned.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
   const cleared = (name: string): boolean => checked?.has(name) === true && checked.get(name) === undefined;
   const leftDown = down.filter((p) => !cleared(p.member.name));
   const t = opencodeTexts(run.options.lang);

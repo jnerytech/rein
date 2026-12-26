@@ -74,7 +74,7 @@ describe('a member that runs on another program', () => {
     resumeTeam(run(), catalog, { interactive: false }, ports);
     expect(fake.host.starts.map((s) => s.id)).toEqual([devops]);
     expect(run().members[0]).toEqual(before);
-    expect(fake.warnings).toContain('rein: developer-01 stays down: a member on opencode is not brought back yet. Remove it (`rein team remove developer-01`) and add a new one.');
+    expect(fake.warnings).toContain('rein: developer-01 stays down: it was not checked for this resume. Run `rein team resume` again.');
     expect(fake.info.join('\n')).not.toContain('messages of');
     expect(fake.warnings.join('\n')).not.toContain('The hub is off');
   });

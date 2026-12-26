@@ -49,6 +49,31 @@ export async function prepareOpencodeMember(
   return { ownRepository: isolated };
 }
 
+/** Why the folder of a member is not of the kind this system asks for now, as its guards find too; undefined when it is. */
+function folderRefusal(run: TeamRun, member: RunMember, missing: readonly Reason[]): string | undefined {
+  const isolated = canIsolate(missing);
+  // A folder that the sweep took is made again as this system asks.
+  const own = member.worktree ? member.worktree.own === true : member.workedIn !== undefined && isolated;
+  if (own === isolated) return undefined;
+  const t = textsFor(run.options.lang);
+  return own ? t.repositoryNeedsIsolation(plain(member.name)) : t.needsRepository(plain(member.name));
+}
+
+/** Why a member on opencode may not be started with nobody to ask: the checks that need no server. Its own process makes the rest. */
+export function unaskedRefusal(run: TeamRun, member: RunMember, ports: TeamPorts, reasons: () => Reason[] = isolationReasons): string | undefined {
+  const missing = reasons();
+  const { cwd } = run;
+  const { env } = ports;
+  const { lang } = run.options;
+  try {
+    requireSessionsForOtherPrograms(run, ports);
+    if (!canIsolate(missing)) acceptUnisolated({ cwd, env, lang, command: `rein team resume ${run.run}` }, missing);
+  } catch (err) {
+    return (err as Error).message;
+  }
+  return folderRefusal(run, member, missing);
+}
+
 /**
  * What a command checks of members on opencode before it starts them: each with why it may not start, or with undefined.
  * A provider is asked about once. `command` is what the person runs to be asked. With `printCmd` no server starts and
@@ -65,7 +90,6 @@ async function checkStarts(
   const checked = new Map<string, string | undefined>();
   if (!members.length) return checked;
   const missing = reasons();
-  const t = textsFor(run.options.lang);
   const providers = new Map<string, Promise<void>>();
   const askOnce = (member: RunMember): Promise<void> => {
     const provider = member.model!.split('/')[0]!;
@@ -75,10 +99,9 @@ async function checkStarts(
   };
   for (const member of members) {
     // The folder was made for one of the two, as the member's guards find too.
-    // A folder that the sweep took is made again as this system asks.
-    const own = member.worktree ? member.worktree.own === true : member.workedIn !== undefined && canIsolate(missing);
-    if (own !== canIsolate(missing)) {
-      checked.set(member.name, own ? t.repositoryNeedsIsolation(plain(member.name)) : t.needsRepository(plain(member.name)));
+    const folder = folderRefusal(run, member, missing);
+    if (folder !== undefined) {
+      checked.set(member.name, folder);
       continue;
     }
     try {

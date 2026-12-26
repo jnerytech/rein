@@ -6,7 +6,7 @@ export const teamErrorsEn = {
     // Records, runs and what starts them.
     invalidRunId: (id: string): string => `Invalid team run id "${id}".`,
     olderRun: (run: string, version: number): string => olderRunMessage(run, version),
-    programMember: (name: string): string => `${name} runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.`,
+    programMember: (name: string): string => `${name} runs on another program than Claude Code and is not started from here: \`rein team refresh ${name}\` restarts it.`,
     notRunRecord: (path: string): string => `${path} is not a regular file of a team run's size, so rein does not read it.`,
     otherRun: (path: string, named: string): string => `The record ${path} names another run ("${named}"), so rein does not use it.`,
     stopped: (run: string): string => `Team ${run} is stopped: bring it back with rein team resume ${run} first.`,
@@ -154,7 +154,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     // Records, runs and what starts them.
     invalidRunId: (id) => `Id de run de equipe inválido: "${id}".`,
     olderRun: (run, version) => `a run ${run} é de um rein mais antigo (registro na versão ${version}): feche à mão a sessão tmux que ela tiver deixado (tmux ls) e depois rein team prune ${run}`,
-    programMember: (name) => `${name} roda em outro programa que não o Claude Code, e este rein ainda não o abre de novo: é preciso adicionar um membro novo no lugar.`,
+    programMember: (name) => `${name} roda em outro programa que não o Claude Code e não é iniciado por aqui: o \`rein team refresh ${name}\` o reinicia.`,
     notRunRecord: (path) => `${path} não é um arquivo comum do tamanho de uma run de equipe, então o rein não o lê.`,
     otherRun: (path, named) => `O registro ${path} é de outra run ("${named}"), então o rein não o usa.`,
     stopped: (run) => `A equipe ${run} está parada: traga-a de volta antes, com rein team resume ${run}.`,

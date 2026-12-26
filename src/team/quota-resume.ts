@@ -6,11 +6,10 @@ import { textsFor } from '../menu-texts.js';
 import { loadPersonas, projectPersonaDir } from '../personas.js';
 import { privatePersonasOf } from '../project.js';
 import { checkTeamAccount } from './account.js';
+import { unaskedRefusal } from './add-opencode.js';
 import type { TeamPorts } from './ports.js';
-import { checkPersonas, planResume, planResumeSteps } from './resume.js';
+import { checkPersonas, conversationOf, planResume, planResumeSteps } from './resume.js';
 import { runPlan } from './plan.js';
-import { canComeBack } from './registry.js';
-import { sessionResumeId } from './session-args.js';
 import { requireNoQuestions } from './start-checks.js';
 
 /**
@@ -24,8 +23,8 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   if (run.stoppedAt) return [];
   const t = textsFor(run.options.lang).quota.notice;
   const whole = planResume(run, undefined, ports);
-  // A member on another program is not started yet (ADR 0021): it is left out of the plan, and the lead is told that.
-  const other = whole.members.filter((p) => p.action !== 'keep' && !canComeBack(p.member));
+  // One on another program that a check with no question refuses stays down, and the lead is told (ADR 0021, step 2a).
+  const other = whole.members.filter((p) => p.action !== 'keep' && p.member.program !== undefined && unaskedRefusal(run, p.member, ports) !== undefined);
   const decision = { ...whole, members: whole.members.filter((p) => !other.includes(p)) };
   const note = other.length > 0 ? t.reviveOtherProgram(other.map((p) => p.member.name).join(', ')) : undefined;
   // One message: tmux shows one at a time, and a second would cover the first.
@@ -46,7 +45,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
     ports.host.check?.();
     requireNoQuestions(run, down.map((p) => p.member), ports);
-    const ids = new Map(down.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
+    const ids = new Map(down.map((p) => [p.member.name, conversationOf(run, p.member, ports)]));
     // Nor at each start: `ports` here are the lead's, whose terminal Claude Code holds.
     const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports, { automatic: true }), { ...ports, ask: undefined });
     // Stopped meanwhile: what the user did last is not answered with a report of a resume.

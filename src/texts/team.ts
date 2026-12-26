@@ -53,7 +53,6 @@ export const teamEn = {
       return `it is ${where}, outside rein's own folders or not on the member's branch, so --discard deletes it only after a yes in a terminal`;
     },
     gone: 'its worktree is gone; rein team resume or add creates it again',
-    goneForGood: (member: string): string => `its worktree is gone; a member on another program is not brought back: rein team remove ${member} drops it`,
     unreadable: (code: string): string => `rein cannot look at it (${code}), so its worktree and branch stay`,
     badMount: "the mount point in the run record is not a path, so its worktree and branch stay; if that disk is gone for good, --discard drops them",
     unmounted: (mount: string): string => `nothing is mounted at ${mount}, so its worktree and branch stay; if that disk is gone for good, --discard drops them`,
@@ -236,7 +235,7 @@ export const teamEn = {
       revived: (names: string): string => `rein quota: started the members that were closed: ${names}.`,
       closedNoLead: (names: string): string => `The lead's session is not checking, so these members stay closed: ${names}. Run rein team resume.`,
       reviveFailed: (names: string): string => `rein quota: could not start ${names} by itself; run rein team resume.`,
-      reviveOtherProgram: (names: string): string => `rein quota: ${names} not started: it runs on another program than Claude Code, which this rein cannot start yet.`,
+      reviveOtherProgram: (names: string): string => `rein quota: ${names} not started: it runs on opencode and something has to be checked with you. Run \`rein team resume\`.`,
       braked: (names: string): string => `rein quota: closed the members that did not stop: ${names}.`,
       silent: 'rein quota: no reading for 10 minutes, so the limit is not being measured.',
     },
@@ -477,7 +476,6 @@ export const teamPt: typeof teamEn = {
       return `está ${where}, fora das pastas do rein ou da branch do membro, então --discard só apaga depois de um sim num terminal`;
     },
     gone: 'a worktree sumiu; rein team resume ou add cria outra vez',
-    goneForGood: (member) => `a worktree sumiu; um membro em outro programa não volta: rein team remove ${member} o tira da equipe`,
     unreadable: (code) => `o rein não consegue olhar a pasta (${code}), então a worktree e a branch ficam`,
     badMount: 'o ponto de montagem no registro da execução não é um caminho, então a worktree e a branch ficam; se esse disco não vai voltar, --discard remove as duas',
     unmounted: (mount) => `nada está montado em ${mount}, então a worktree e a branch ficam; se esse disco não vai voltar, --discard remove as duas`,
@@ -649,7 +647,7 @@ export const teamPt: typeof teamEn = {
       revived: (names: string): string => `rein cota: iniciei os membros que estavam fechados: ${names}.`,
       closedNoLead: (names: string): string => `A sessão da líder não está conferindo, então estes membros continuam fechados: ${names}. Rode rein team resume.`,
       reviveFailed: (names: string): string => `rein cota: não consegui iniciar ${names} sozinho; rode rein team resume.`,
-      reviveOtherProgram: (names: string): string => `rein cota: ${names} não iniciado: roda em outro programa que não o Claude Code, e este rein ainda não consegue iniciá-lo.`,
+      reviveOtherProgram: (names: string): string => `rein cota: ${names} não iniciado: roda no opencode e algo precisa ser conferido com você. Rode \`rein team resume\`.`,
       braked: (names: string): string => `rein cota: fechei os membros que não pararam: ${names}.`,
       silent: 'rein cota: nenhuma leitura há 10 minutos, então o limite não está sendo medido.',
     },
