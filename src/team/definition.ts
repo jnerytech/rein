@@ -6,10 +6,11 @@ import { describeProblem, repoFileProblem } from '../rein-path.js';
 import { projectReinDir, reinConfigDir } from '../locations.js';
 import { ignoreReinDir, projectStorage } from '../project.js';
 import { assertReinLayerPath, inWorkTree } from '../storage.js';
-import { writeJsonAtomic } from '../fs-util.js';
+import { plain, writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
+import { isShownProgramModel } from '../shared/agent-state.js';
 import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
 import { normalizeModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { LEAD_PERSONA } from '../personas.js';
@@ -195,6 +196,19 @@ function checkMembers(members: TeamDef['members'], texts: MenuTexts['problems'],
   }
 }
 
+/**
+ * What is wrong with a file that asks for another program than Claude Code: that session never starts on Claude Code in
+ * its place. Starting such a member from a file is ADR 0021, step 2c: until then the message says how to add it.
+ */
+function programProblem({ lead, members, dynamic, ...team }: TeamDef, texts: MenuTexts['problems']): string | undefined {
+  if ([team, lead, dynamic].some((part) => part && typeof part === 'object' && 'program' in part)) return texts.programOutsideMember;
+  const asks = (members as (MemberDef & { program?: unknown })[]).find((member) => member.program !== undefined);
+  if (!asks) return undefined;
+  const { name, persona, program, model } = asks;
+  if (program !== 'opencode') return texts.unknownProgram(name, plain(String(JSON.stringify(program))).slice(0, 40));
+  return texts.programInFile(name, persona, isShownProgramModel(model) ? model : '<provider/model>');
+}
+
 /** The team's own settings, each in the form rein takes. */
 function checkSettings(def: TeamDef, texts: MenuTexts['problems']): void {
   if (def.permission !== undefined && !isPermissionMode(def.permission)) {
@@ -286,6 +300,8 @@ function checkTeam(def: TeamDef, personaNames: ReadonlySet<string>, texts: MenuT
   }
   checkDynamic(def, texts, checkPersona);
   checkMembers(def.members, texts, checkPersona);
+  const problem = programProblem(def, texts);
+  if (problem !== undefined) throw errorOf(UsageError, () => problem);
   checkSettings(def, texts);
   checkWindows(def, texts);
   return sizeWarnings(def, texts);
