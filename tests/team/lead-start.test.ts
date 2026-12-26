@@ -164,10 +164,10 @@ describe('a resume', () => {
     expect(w.ports.execs).toHaveLength(1);
   });
 
-  it('leaves alone a lead that is open in a terminal', () => {
+  it.each(['idle', 'shell'])('leaves alone a lead that is open in a terminal, and says it idle (%s)', (status) => {
     const w = started();
     w.ports.host.stop(LEAD);
-    w.ports.claude.live.set(w.ports.runs.read(RUN).lead.session, 'idle');
+    w.ports.claude.live.set(w.ports.runs.read(RUN).lead.session, status);
     w.resume();
     expect(w.said()).toContain('is already open (idle)');
     expect(w.leadStarts()).toEqual([]);

@@ -145,6 +145,15 @@ describe('a plan run and described', () => {
     expect(shown.ports.runs.read(shown.run.run).resumedAt).toBeUndefined();
   });
 
+  it('resume --print-cmd says idle of a session with a command of its own running, the lead included', () => {
+    const { ports, run } = downTeam();
+    ports.claude.live.set(run.members[0]!.session, 'shell');
+    ports.claude.live.set(run.lead.session, 'shell');
+    resumeTeam(run, catalog, { printCmd: true }, ports);
+    expect(ports.info).toContain('# tester-01: keep (idle)');
+    expect(ports.info).toContain('# lead: already open (idle); not opened again');
+  });
+
   it('resume: a member restarted by another rein meanwhile is kept, not killed', () => {
     const { ports, run } = downTeam();
     const stop = ports.host.stop.bind(ports.host);

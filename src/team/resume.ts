@@ -9,7 +9,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { projectPaths } from '../project.js';
 import { boardHolder, isProjectBoard, refuseTakenBoard } from './project-board.js';
-import { isDown, isLeadInTmux, memberState } from './run-state.js';
+import { isDown, isLeadInTmux, memberState, shownState } from './run-state.js';
 import type { SessionHost } from './host.js';
 import type { ResumeNote } from './member.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
@@ -279,14 +279,14 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   if (opts.printCmd) {
     if (retuned) out.info(`# ${words.tier(run.run, change!.tier!, retuned.was)}`);
     if (change?.worktrees !== undefined) out.info(`# worktrees for new members: ${change.worktrees ? 'on' : 'off'}`);
-    for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${state})`);
+    for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${shownState(state)})`);
     for (const line of describePlan(plan, ports)) out.info(line);
     const label = `${run.lead.persona} persona + team`;
     if (isLeadInTmux(run, ports)) {
       out.info('# lead: runs in tmux; then, in this terminal:');
       out.info(ports.host.attachHint(leadSessionId(run.run)));
     } else if (decision.lead.action === 'alive') {
-      out.info(`# lead: already open (${decision.lead.state}); not opened again`);
+      out.info(`# lead: already open (${shownState(decision.lead.state!)}); not opened again`);
     } else {
       let step: Step;
       if (opensInTmux(run.options.lang, source, opts.interactive ?? true, ports)) {
@@ -366,7 +366,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   const step = leadStep(!inTmux && leadState !== undefined, interactive);
   if (step === 'alive') {
     if (retuned?.lead) out.info(words.leadTier);
-    out.info(`\n${t.leadAlreadyOpen(run.lead.session, leadState!, revivedList(resumed, fresh, t))}`);
+    out.info(`\n${t.leadAlreadyOpen(run.lead.session, shownState(leadState!), revivedList(resumed, fresh, t))}`);
     return;
   }
   const tmuxTexts = textsFor(run.options.lang).leadTmux;
