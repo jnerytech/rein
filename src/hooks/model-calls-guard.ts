@@ -124,6 +124,70 @@ export interface BatchInput {
   onlyMessages: boolean;
 }
 
+/** The run of stops and the pause as `turn` finds them. */
+function runOfStops(before: TurnCounter | undefined, turn: string): { streak: number; paused: boolean; pauseTurn: string | undefined } {
+  let streak = before?.streak ?? 0;
+  let paused = before?.paused === true;
+  let pauseTurn = before?.pauseTurn;
+  if (before !== undefined && before.turn !== turn) {
+    // A turn that did not pass the stop ends the run of stops; a pause is served in the first turn after it began.
+    if (before.over === undefined && !paused) streak = 0;
+    if (paused && pauseTurn === undefined) pauseTurn = turn;
+    else if (paused && pauseTurn !== turn) {
+      paused = false;
+      pauseTurn = undefined;
+      streak = 0;
+    }
+  }
+  return { streak, paused, pauseTurn };
+}
+
+/** The counter of `turn` with this batch in it: what the turns before it leave of a run of stops and of a pause. */
+function countedTurn(before: TurnCounter | undefined, turn: string, calls: number): TurnCounter {
+  const same = before?.turn === turn ? before : undefined;
+  const { streak, paused, pauseTurn } = runOfStops(before, turn);
+  return {
+    turn,
+    calls: (same ? same.calls : 0) + calls,
+    ...(same?.warned ? { warned: true as const } : {}),
+    ...(same?.over !== undefined ? { over: same.over } : {}),
+    ...(streak > 0 ? { streak } : {}),
+    ...(paused ? { paused: true as const } : {}),
+    ...(pauseTurn !== undefined ? { pauseTurn } : {}),
+  };
+}
+
+/** Notes the stop in the counter; a member that reaches it turn after turn is paused. */
+function markStop(counter: TurnCounter, lead: boolean, now: number): void {
+  counter.over = now;
+  counter.streak = (counter.streak ?? 0) + 1;
+  if (!lead && counter.streak >= PAUSE_AFTER) counter.paused = true;
+}
+
+/** What to print for the turn as `counter` has it; a stop or a warning reached now is noted in `counter`. */
+function judge(
+  counter: TurnCounter,
+  { lead, onlyMessages, limits, now }: { lead: boolean; onlyMessages: boolean; limits: NonNullable<ReturnType<typeof limitsOf>>; now: number },
+): object | undefined {
+  const blocked = (kind: ModelCallsKind): object => ({ decision: 'block', reason: modelCallsText(kind, counter.calls, limits.stop) });
+  const tell = (kind: ModelCallsKind, limit: number): object => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: modelCallsText(kind, counter.calls, limit) } });
+  // Over the stop in this turn: the lead ends at once; a member may still write to the lead.
+  if (counter.over !== undefined) {
+    if (lead) return blocked('lead');
+    return onlyMessages ? undefined : blocked('blocked');
+  }
+  if (!lead && counter.paused && counter.pauseTurn === counter.turn && !onlyMessages) return blocked('paused');
+  if (counter.calls >= limits.stop) {
+    markStop(counter, lead, now);
+    return lead ? blocked('lead') : tell('member', limits.stop);
+  }
+  if (counter.calls >= limits.warn && !counter.warned) {
+    counter.warned = true;
+    return tell('warn', limits.warn);
+  }
+  return undefined;
+}
+
 /** What the hook prints for one batch, or undefined to say nothing. `now` is the time a stop is recorded. */
 export function guard(args: ModelCallsArgs, input: BatchInput, now: number): object | undefined {
   if (!isAbsolute(args.dir) || !isMemberName(args.member)) return undefined;
@@ -134,46 +198,8 @@ export function guard(args: ModelCallsArgs, input: BatchInput, now: number): obj
   // A batch with no turn id is not counted: the turn would never end, and a guard that cannot tell turns apart must not hold anyone.
   if (input.turn === undefined) return undefined;
   const turn = input.turn;
-  const same = before !== undefined && before.turn === turn;
-  let streak = before?.streak ?? 0;
-  let paused = before?.paused === true;
-  let pauseTurn = before?.pauseTurn;
-  if (!same && before !== undefined) {
-    // A turn that did not pass the stop ends the run of stops; a pause is served in the first turn after it began.
-    if (before.over === undefined && !paused) streak = 0;
-    if (paused && pauseTurn === undefined) pauseTurn = turn;
-    else if (paused && pauseTurn !== turn) {
-      paused = false;
-      pauseTurn = undefined;
-      streak = 0;
-    }
-  }
-  const counter: TurnCounter = {
-    turn,
-    calls: (same ? before.calls : 0) + input.calls,
-    ...(same && before.warned ? { warned: true as const } : {}),
-    ...(same && before.over !== undefined ? { over: before.over } : {}),
-    ...(streak > 0 ? { streak } : {}),
-    ...(paused ? { paused: true as const } : {}),
-    ...(pauseTurn !== undefined ? { pauseTurn } : {}),
-  };
-  let out: object | undefined;
-  const blocked = (kind: ModelCallsKind): object => ({ decision: 'block', reason: modelCallsText(kind, counter.calls, limits.stop) });
-  const tell = (kind: ModelCallsKind, limit: number): object => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: modelCallsText(kind, counter.calls, limit) } });
-  if (counter.over !== undefined) {
-    // Over the stop in this turn: the lead ends at once; a member may still write to the lead.
-    if (lead || !input.onlyMessages) out = blocked(lead ? 'lead' : 'blocked');
-  } else if (!lead && paused && pauseTurn === turn && !input.onlyMessages) {
-    out = blocked('paused');
-  } else if (counter.calls >= limits.stop) {
-    counter.over = now;
-    counter.streak = streak + 1;
-    if (!lead && counter.streak >= PAUSE_AFTER) counter.paused = true;
-    out = lead ? blocked('lead') : tell('member', limits.stop);
-  } else if (counter.calls >= limits.warn && !counter.warned) {
-    counter.warned = true;
-    out = tell('warn', limits.warn);
-  }
+  const counter = countedTurn(before, turn, input.calls);
+  const out = judge(counter, { lead, onlyMessages: input.onlyMessages, limits, now });
   writeCounter(args.dir, args.member, counter);
   return out;
 }
