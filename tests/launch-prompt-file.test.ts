@@ -31,6 +31,8 @@ vi.mock('node:fs', async (importOriginal) => {
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const WINDOWS_COMMAND_LINE = 32_767;
+/** A full path in a printed line: from a drive or a root up to a space, a quote or a parenthesis. */
+const FULL_PATH = /(?:[A-Za-z]:[\\/]|(?<![\w.\\/-])\/)[^\s"'()]*/g;
 
 /** A project whose context alone is longer than a command line of Windows: line endings, quotes and accents as a user's file has them. */
 function bigProject(): { cwd: string; env: NodeJS.ProcessEnv } {
@@ -167,7 +169,10 @@ describe('the system prompt file of a session', () => {
 
       const lines = printed.join('\n').split('\n');
       expect(lines.at(-1)).toContain(powershell ? " --append-system-prompt-file '<system prompt>' " : ' --append-system-prompt-file <system prompt> ');
-      expect(lines.at(-1)!.length).toBeLessThan(3_000);
+      // None of the persona's text is in the command. Its paths aside, it holds rein's own settings alone: a path is as long
+      // as the machine's folders are, and the line names one for each file it keeps the session from editing.
+      expect(lines.at(-1)).not.toContain('não');
+      expect(lines.at(-1)!.replaceAll(FULL_PATH, '<path>').length).toBeLessThan(2_000);
       expect(lines.filter((line) => line === '#   - Say "não" to %PATH% and $HOME, then \\ go on.')).toHaveLength(1000);
       expect(lines.filter((line) => !line.startsWith('#'))).toEqual([lines.at(-1)]);
       // The lone carriage return ends a comment line too, and the escape sequence is shown, not sent to the terminal.

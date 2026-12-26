@@ -23,6 +23,7 @@ vi.mock('../../src/launch.js', async (original) => ({ ...(await original<object>
 
 const { catalogTuning, leadArgs, createRun, memberArgs, startTeam } = await import('../../src/team/launch.js');
 const { saveTeam, teamFromPersonas } = await import('../../src/team/definition.js');
+const { realPorts } = await import('../../src/team/ports.js');
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
@@ -89,7 +90,8 @@ describe('startTeam', () => {
 
   it("prints the commands with each session's model and effort", () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    startTeam(teamFromPersonas(['tuned']), 'team', tunedCatalog(), { cwd: '/repos/imgx', printCmd: true });
+    // A system with tmux, whatever this one is: on native Windows the lead runs in this terminal (ADR 0027, section 1).
+    startTeam(teamFromPersonas(['tuned']), 'team', tunedCatalog(), { cwd: '/repos/imgx', printCmd: true }, { ...realPorts(), platform: 'linux' });
     const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
     const member = out.split('\n').find((line) => line.includes('which runs:'))!;
     expect(member).toContain('--model opus --effort high');
