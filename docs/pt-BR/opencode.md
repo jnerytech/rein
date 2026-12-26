@@ -155,7 +155,10 @@ O que ele não protege:
 - `rein team stop` para o membro, e `rein team remove <name>` o tira da equipe.
 - Quando ele não inicia, a líder é avisada do motivo em poucas palavras: sem login, algo não permitido, ou outro
   erro. A tela dele, `rein team attach <name>`, diz o resto.
-- `rein team resume` o deixa parado: remova e adicione um novo.
+- `rein team resume` o traz de volta, com a conversa e o trabalho. Ele confere de novo o que este sistema consegue
+  esconder e para onde o provedor envia, e pergunta a você quando isso mudou. O membro que não passa numa checagem
+  continua parado, com o motivo, e os outros iniciam. Nada dele é apagado.
+- O turno que a parada interrompeu não é executado de novo: o membro volta parado, e a líder é avisada.
 
 ## Limites
 
@@ -163,7 +166,8 @@ O que ele não protege:
 - O [limite de cota](limits.md#o-limite-de-cota) mede a sua conta do Claude. No nível de parada, os membros no
   opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Não há limite em dinheiro: o
   hub mostra o custo.
-- Um membro no opencode não é retomado depois de parar.
+- O `rein team refresh`, o `rein team add <name>` de um membro removido e a retomada automática não trazem de volta um
+  membro no opencode.
 - **O seu próximo `rein opencode login` abre o banco em que um membro escreveu.** Linhas que um membro hostil
   poderia deixar lá foram testadas no Linux com o isolamento, e nada rodou. Sem o isolamento isso não foi testado, e
   lá nada segura um membro. Para começar limpo, antes remova os membros desse provedor e rode

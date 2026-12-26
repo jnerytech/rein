@@ -51,6 +51,9 @@ export interface LeadFolders {
   board?: { file: string; template: string; text: string; warning?: string };
 }
 
+/** What `--print-cmd` shows of a member on another program: its command is opencode's own, not one rein builds. */
+export const programShows = (member: RunMember): { bin: string; args: string[]; label: string } => ({ bin: 'opencode', args: ['--model', member.model!], label: `${member.persona} persona on opencode` });
+
 /**
  * One thing a team use case does outside itself. `note` is the comment --print-cmd shows before
  * the step's commands.

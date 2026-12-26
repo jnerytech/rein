@@ -1,15 +1,28 @@
 /**
- * `rein team add --program opencode` before anything is recorded (ADR 0021, section 6): what would refuse the member, the
- * user's consent to its provider, and what the member will not be able to do.
+ * The checks of a command that starts a member on opencode, before anything changes (ADR 0021, section 6 and step 2a):
+ * what would refuse the member, the user's consent to its provider, and what the member will not be able to do. They
+ * are for the person, who sees why in the terminal; those that protect are made again by the member's own process.
  */
+import { plain } from '../fs-util.js';
 import type { PersonaCatalog } from '../personas.js';
 import { ownRepositoryFor, requireOpencodeMember, resolveAddTarget, type AddOptions } from './add.js';
 import { allowProvider, type AllowOptions } from './opencode/allow.js';
-import { acceptUnisolated, isolationReasons, type Reason } from './opencode/isolation.js';
+import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from './opencode/isolation.js';
 import { textsFor } from './opencode/texts.js';
+import { requireSessionsForOtherPrograms } from './other-programs.js';
 import type { TeamPorts } from './ports.js';
 import type { ProgramChoice } from './program.js';
-import type { TeamRun } from './registry.js';
+import { refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { checkPersonas, planResume } from './resume.js';
+
+/** What the person is asked before a member on `model` starts: the limits of this system, and the provider's addresses. */
+async function askFor(run: TeamRun, model: string, command: string, missing: readonly Reason[], ports: TeamPorts, allow: (options: AllowOptions) => Promise<void>): Promise<void> {
+  const { cwd } = run;
+  const { env, ask } = ports;
+  const { lang } = run.options;
+  if (!canIsolate(missing)) acceptUnisolated({ cwd, env, lang, ask, command }, missing);
+  await allow({ cwd, provider: model.split('/')[0]!, env, lang, ask, command });
+}
 
 export async function prepareOpencodeMember(
   run: TeamRun,
@@ -25,16 +38,59 @@ export async function prepareOpencodeMember(
   // An unknown persona, or a member's name, is refused before a server starts.
   resolveAddTarget(latest, target, opts, new Set(catalog.keys()), undefined, ports.now());
   const { model, effort } = opts.program;
-  const { cwd } = latest;
-  const { env, ask } = ports;
-  const { lang } = latest.options;
   const variant = effort === undefined ? '' : ` --effort ${effort}`;
   const command = `rein team add ${target} --program opencode --model ${model}${variant} --run ${latest.run}`;
   // What this system can hide decides the folder the member gets: settled before anything is recorded.
   const missing = reasons();
   const isolated = ownRepositoryFor(latest, target, missing);
-  if (!isolated) acceptUnisolated({ cwd, env, lang, ask, command }, missing);
-  await allow({ cwd, provider: model.split('/')[0]!, env, lang, ask, command });
-  if (target === 'devops') ports.out.warn(`rein: ${textsFor(lang).devopsWarning}`);
+  await askFor(latest, model, command, missing, ports, allow);
+  if (target === 'devops') ports.out.warn(`rein: ${textsFor(latest.options.lang).devopsWarning}`);
   return { ownRepository: isolated };
+}
+
+/**
+ * What `rein team resume` checks of the members on opencode that are down, before anything starts: each with why it
+ * stays down, or with undefined when it may start. A provider is asked about once. With `printCmd` no server starts and
+ * nothing is asked.
+ */
+export async function checkOpencodeResume(
+  run: TeamRun,
+  catalog: PersonaCatalog,
+  ports: TeamPorts,
+  { printCmd = false }: { printCmd?: boolean } = {},
+  allow: (options: AllowOptions) => Promise<void> = allowProvider,
+  reasons: () => Reason[] = isolationReasons,
+): Promise<Map<string, string | undefined>> {
+  // A run that the resume refuses starts no server.
+  refuseOlder(run);
+  checkPersonas(run, catalog);
+  const down = planResume(run, undefined, ports).members.flatMap(({ member, action }) => (action !== 'keep' && member.program !== undefined ? [member] : []));
+  const checked = new Map<string, string | undefined>();
+  if (!down.length) return checked;
+  const missing = reasons();
+  const t = textsFor(run.options.lang);
+  const command = `rein team resume ${run.run}`;
+  const providers = new Map<string, Promise<void>>();
+  const askOnce = (member: RunMember): Promise<void> => {
+    const provider = member.model!.split('/')[0]!;
+    const asked = providers.get(provider) ?? askFor(run, member.model!, command, missing, ports, allow);
+    providers.set(provider, asked);
+    return asked;
+  };
+  for (const member of down) {
+    // The folder was made for one of the two, as the member's guards find too.
+    const own = member.worktree?.own === true;
+    if (own !== canIsolate(missing)) {
+      checked.set(member.name, own ? t.repositoryNeedsIsolation(plain(member.name)) : t.needsRepository(plain(member.name)));
+      continue;
+    }
+    try {
+      requireSessionsForOtherPrograms(run, ports);
+      if (!printCmd) await askOnce(member);
+      checked.set(member.name, undefined);
+    } catch (err) {
+      checked.set(member.name, (err as Error).message);
+    }
+  }
+  return checked;
 }

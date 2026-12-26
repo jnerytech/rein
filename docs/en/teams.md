@@ -312,7 +312,7 @@ session's own team and its board, and `write_note` writes one of the [team notes
 up, and Claude Code asks no permission for them.
 
 A member can also run on another coding agent, opencode. It talks through rein instead of `SendMessage`, reads and
-writes no team notes, and `resume` and `refresh` do not restart it: see [Members on opencode](opencode.md).
+writes no team notes, and `refresh` does not restart it: see [Members on opencode](opencode.md).
 
 **Session defaults.** The lead and every member start with
 [compaction at 400K](usage.md#context-window-compaction-at-400k) (a team can choose

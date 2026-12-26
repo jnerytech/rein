@@ -12,7 +12,7 @@ import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
-import { prepareOpencodeMember } from './add-opencode.js';
+import { checkOpencodeResume, prepareOpencodeMember } from './add-opencode.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import {
   attachMember,
@@ -242,7 +242,8 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
       const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang, resumingProfile(result.run)));
       if (ended) return endLike(ended);
     }
-    resumeTeam(result.run, catalog, result.tier ? { change: { tier: result.tier } } : {});
+    const programs = await checkOpencodeResume(result.run, catalog, realPorts());
+    resumeTeam(result.run, catalog, { programs, ...(result.tier ? { change: { tier: result.tier } } : {}) });
   } else if (result.kind === 'start' && result.confirmed) {
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
     const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang)));
@@ -296,7 +297,8 @@ async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): P
     const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run)));
     if (ended) return endLike(ended);
   }
-  resumeTeam(run, catalog, { printCmd: args.printCmd, change: { tier: args.tier, worktrees: args.worktrees } });
+  const programs = await checkOpencodeResume(run, catalog, realPorts(), { printCmd: args.printCmd });
+  resumeTeam(run, catalog, { printCmd: args.printCmd, programs, change: { tier: args.tier, worktrees: args.worktrees } });
 }
 
 async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {

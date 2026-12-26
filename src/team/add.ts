@@ -17,7 +17,7 @@ import { activeMembers, canComeBack, memberCwd, refuseOlder, refuseProgram, stop
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
-import { describePlan, existsError, runPlan, type Plan, type Step } from './plan.js';
+import { describePlan, existsError, programShows, runPlan, type Plan, type Step } from './plan.js';
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
 import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
@@ -256,7 +256,7 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
     note: `${member.name} (${member.persona}): ${revived ? 'brought back' : 'new member'}, ${host.kind} session ${hostId}`,
     shows: () =>
       member.program !== undefined
-        ? { bin: 'opencode', args: ['--model', member.model!], label: `${member.persona} persona on opencode` }
+        ? programShows(member)
         : { bin: claudeBin(ports.env), args: memberArgs(run, member, catalog, undefined, revival, ports), label: `${member.persona} persona + team preamble` },
   });
   return { steps };
