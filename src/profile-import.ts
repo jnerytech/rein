@@ -38,8 +38,6 @@ export interface Source {
   inRepository: boolean;
   /** What to tell the user before the file is copied: on native Windows, that it is outside their user folder. */
   warnings: Note[];
-  /** Whether it holds lines that are not profile lines (variables of an application, other settings). */
-  hasOther: boolean;
 }
 
 const MODEL_ID_FAMILY = new Map<string, Family>(Object.entries(MODEL_IDS).map(([family, id]) => [id, family as Family]));
@@ -76,7 +74,7 @@ function readOverrides(overrides: Record<string, unknown>, values: ProfileValues
   }
 }
 
-function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[]; hasOther: boolean } | undefined {
+function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[] } | undefined {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -101,26 +99,23 @@ function fromJson(text: string): { profiles: SourceProfile[]; ignored: string[];
   const search = env.ENABLE_TOOL_SEARCH === undefined ? undefined : toolSearchOf(env.ENABLE_TOOL_SEARCH);
   if (search) values.set('TOOL_SEARCH', search);
   // Everything else a settings file holds (apiKeyHelper, hooks, permissions, availableModels, model, ...) is left alone.
-  const taken = new Set(['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'ENABLE_TOOL_SEARCH', ...FAMILIES.map((f) => `ANTHROPIC_DEFAULT_${f.toUpperCase()}_MODEL`)]);
-  const hasOther = Object.keys(root).some((name) => name !== 'env' && name !== 'modelOverrides') || Object.keys(env).some((name) => !taken.has(name));
-  return { profiles: values.size ? [{ name: ENV_PROFILE, values }] : [], ignored, hasOther };
+  return { profiles: values.size ? [{ name: ENV_PROFILE, values }] : [], ignored };
 }
 
-function fromEnv(text: string): { profiles: SourceProfile[]; ignored: string[]; hasOther: boolean } {
+function fromEnv(text: string): { profiles: SourceProfile[]; ignored: string[] } {
   const parsed = parseDotenv(text);
   const found = new Map<string, ProfileValues>();
   const ignored: string[] = [];
-  let hasOther = false;
   for (const entry of parsed.entries) {
     const key = parseKeyName(entry.name);
     if (key.kind === 'key' && key.suffix !== 'CONFIG_DIR') {
       const values = found.get(key.profile) ?? new Map<Suffix, string>();
       values.set(key.suffix, entry.value);
       found.set(key.profile, values);
-    } else if (key.kind === 'unknown' && !entry.name.startsWith('REIN_')) hasOther = true;
-    else ignored.push(entry.name);
+      // A variable of the application is not rein's to name.
+    } else if (key.kind !== 'unknown' || entry.name.startsWith('REIN_')) ignored.push(entry.name);
   }
-  return { profiles: [...found].map(([name, values]) => ({ name, values })), ignored, hasOther };
+  return { profiles: [...found].map(([name, values]) => ({ name, values })), ignored };
 }
 
 /** The git repository a file is in: its top folder, or undefined outside git. */
@@ -193,9 +188,31 @@ export function sameOrigin(oldUrl: string | undefined, newUrl: string | undefine
 
 export type CleanupResult = 'deleted' | 'trimmed' | 'changed' | 'gone';
 
+/** What was not copied: the names of the variables, and the numbers of the lines rein could not read. */
+export interface LeftInSource {
+  names: string[];
+  lines: number[];
+}
+
+/** The text of the source without the lines of the profiles in `imported`. */
+const withoutProfiles = (text: string, imported: readonly string[]): string => imported.reduce((left, name) => editProfileText(left, name, 'remove'), text);
+
 /**
- * Takes the source away after the user said yes: the whole file, or only the imported lines when it holds other variables
- * (the rewrite keeps the mode). Nothing is done when the file is not the one that was read: a changed text, another file at the
+ * What the source still holds without the imported profiles, for the question before it is cleaned: never a value.
+ * With nothing left the file can go whole.
+ */
+export function leftInSource(source: Source, imported: readonly string[]): LeftInSource {
+  const { entries } = parseDotenv(withoutProfiles(source.file.text, imported));
+  // The numbers are those of the file as it is now.
+  const { errors } = parseDotenv(source.file.text);
+  return { names: [...new Set(entries.map((entry) => printable(entry.name)))], lines: errors.map((error) => error.line) };
+}
+
+export const isLeft = ({ names, lines }: LeftInSource): boolean => names.length + lines.length > 0;
+
+/**
+ * Takes the source away after the user said yes: the whole file only when nothing but the imported profiles is in it, else only their
+ * lines (the rewrite keeps the mode). Nothing is done when the file is not the one that was read: a changed text, another file at the
  * path, or a link. A plain delete: it does not promise to erase the bytes from the disk or from git's history.
  */
 export function cleanSource(file: string, source: Source, imported: string[]): CleanupResult {
@@ -207,10 +224,8 @@ export function cleanSource(file: string, source: Source, imported: string[]): C
   }
   const again = readDotenvFile(file);
   if (!stat.isFile() || 'unreadable' in again || again.text !== source.file.text || again.dev !== source.file.dev || again.ino !== source.file.ino) return 'changed';
-  if (source.hasOther) {
-    let text = source.file.text;
-    for (const name of imported) text = editProfileText(text, name, 'remove');
-    writeFileAtomic(file, text, source.file.mode & 0o777);
+  if (isLeft(leftInSource(source, imported))) {
+    writeFileAtomic(file, withoutProfiles(source.file.text, imported), source.file.mode & 0o777);
     return 'trimmed';
   }
   unlinkSync(file);

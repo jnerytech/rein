@@ -15,6 +15,9 @@ interface ProfileSummary {
   thinking: string;
 }
 
+/** The first names of a list that may be long, and how many more there are. */
+const firstOf = (names: string[]): string => [...names.slice(0, 8), ...(names.length > 8 ? [`+${names.length - 8}`] : [])].join(', ');
+
 export const profilesEn = {
   profileSession: {
     notice: (host: string, file: string, name: string): string => `profile ${name}: gateway ${host} from ${file}; your claude.ai login is not used.`,
@@ -221,7 +224,9 @@ export const profilesEn = {
     imported: (name: string, file: string): string => `Profile ${name} copied into ${file}.`,
     deleteWarning: 'A delete does not erase the file from the disk or from git history: a key that was ever committed or shared must be replaced at the gateway.',
     settingsKept: (file: string): string => `${file} is a settings file, so rein does not edit or delete it.`,
-    qDeleteSource: (file: string, trim: boolean): string => (trim ? `Take only the copied lines out of ${file}? The other variables stay.` : `Delete ${file}?`),
+    /** With what was not copied, which stays in the file: the names, and the lines rein could not read. */
+    qDeleteSource: (file: string, names: string[], lines: number[]): string =>
+      (names.length + lines.length ? `Take only the copied lines out of ${file}? These were not copied and stay: ${firstOf([...names, ...lines.map((n) => `line ${n}`)])}.` : `Delete ${file}?`),
     cleaned: (file: string, result: string): string =>
       ({ deleted: `${file} deleted.`, trimmed: `The copied lines are out of ${file}.`, changed: `${file} changed since it was read, or is not the same file, so rein left it alone.`, gone: `${file} is already gone.` } as Record<string, string>)[result] ?? `${file}: ${result}`,
     usage: [
@@ -513,7 +518,8 @@ export const profilesPt: typeof profilesEn = {
     imported: (name, file) => `Perfil ${name} copiado para ${file}.`,
     deleteWarning: 'Apagar não tira o arquivo do disco nem do histórico do git: uma chave que já foi commitada ou compartilhada tem de ser trocada no gateway.',
     settingsKept: (file) => `${file} é um arquivo de configurações, então o rein não o edita nem o apaga.`,
-    qDeleteSource: (file, trim) => (trim ? `Tirar de ${file} só as linhas copiadas? As outras variáveis ficam.` : `Apagar ${file}?`),
+    qDeleteSource: (file, names, lines) =>
+      (names.length + lines.length ? `Tirar de ${file} só as linhas copiadas? Estas não foram copiadas e ficam: ${firstOf([...names, ...lines.map((n) => `linha ${n}`)])}.` : `Apagar ${file}?`),
     cleaned: (file, result) =>
       ({ deleted: `${file} apagado.`, trimmed: `As linhas copiadas saíram de ${file}.`, changed: `${file} mudou desde a leitura, ou não é o mesmo arquivo, então o rein não mexeu.`, gone: `${file} já não existe.` } as Record<string, string>)[result] ?? `${file}: resultado ${result}`,
     usage: [
