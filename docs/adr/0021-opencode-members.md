@@ -564,9 +564,92 @@ it all in the end. It says the trial allows up to 40 requests a minute, which ca
 
 ### Step 2: it lives as long as the team
 
-- **2a.** `resume`, `refresh`, bringing back a removed one, and the message about a turn cut.
+- **2a.** `resume`, `refresh`, bringing back a removed one, and the message about a turn cut: designed below.
 - **2b.** The call limit.
 - **2c.** `program` in the team file, at the start of a team, and in the menu.
+
+#### Step 2a in detail: a member on opencode comes back
+
+Design of 2026-12-26, read by security-01 before any code. Facts marked (tried) are developer-02's, on opencode 2.6.7 with a fake model and no isolation.
+
+**The goal:** after `rein team stop`, a crash or a reboot, `rein team resume` brings the member back with its conversation and its work, under the same protection as on its first day, or says why it stays down. The same start
+serves `rein team refresh <name>`, `rein team add <name>` for a removed member, and the resume that rein makes by itself after a quota limit.
+
+**What is kept, and where**
+
+| What | Where | Removed by |
+|---|---|---|
+| The conversation, with tokens and cost | opencode's database of the project and provider, under the session id in the run's record. It outlives a stop and a killed server (tried) | `rein opencode logout <provider>` only |
+| The login | the same database | the same |
+| The work | the member's folder and its repository; its branch in the project, up to the last sync | `sweep` and `remove`, as today |
+| Messages not taken yet | the mail folder; delivered once it is back | `remove`, which tells the lead how many |
+| Model, variant, session id, kind of folder | the run's record | |
+
+The server's password and port, the network of the isolation and the count of messages by the hour are new at each start. No conversation is copied anywhere else.
+
+**What is checked again, at every start.** An old "yes" is never carried over: each check reads what is true now, against what the person decided.
+
+| Check | In the command, before anything starts | In the supervisor |
+|---|---|---|
+| The open lead and Claude members can work with this member (section 1) | yes | |
+| opencode is there, in a version rein takes; rein's settings folder holds only what it may | yes | again |
+| Isolation: what this system can hide now, against what was accepted; the folder is of the kind that this needs | yes; asks as `add` does | again, before the server |
+| Address: every host of the provider is one the user allowed | yes, with the server that `add` uses, once for each provider; asks as `add` does | again, before the session is opened and before anything is sent |
+| Login: a provider that opencode knows as one to log in to has a login or a key in the environment | | **new**, in the same place; the first start gets it too |
+| Agent, model, folder and permissions of the session | | put back from the record (`openSession`, built) |
+
+The command's checks are for the person: the reason is seen in the terminal, before anything changes. The supervisor's are the ones that protect, since every way of starting ends there and time passes in between. A database that the member could write is opened only
+inside the isolation, as on the first day.
+
+**When a check fails, that member stays down and the others go on.** Nothing of it is deleted or changed: folder, branch, conversation and waiting messages stay, and the next `resume` tries again.
+
+- In `resume`, the reason is said with the command that settles it: `rein opencode login <provider>`, or `rein team resume <run>` in a terminal outside any session when a person has to answer. A "no" counts as a failed check.
+- `refresh` checks **before** it stops the member: one that could not start again goes on as it is.
+- `add <name>` fails whole and leaves the record as it was, as for a Claude member.
+- The automatic resume asks nothing. It makes the checks that need no server, leaves out who fails and tells the lead; the rest is the supervisor's.
+- In the supervisor nobody watches the pane, so the lead gets a new notice, `not-started`, with a reason from a closed list (`no-login`, `not-allowed`, `other`). It holds no text from the member or the server. The pane keeps the whole reason (`rein team attach`).
+
+**What was cut**
+
+- **Nothing runs by itself.** A server on a database with an unfinished turn sends nothing to a model until a new message comes (tried, after TERM and after KILL). rein sends none either: the member comes back idle, and the lead gets the notice `turn-cut` and decides.
+  A turn counts as cut when the newest one has no end, or an end that says interrupted; so does a prompt that opencode had accepted and not read, which stays in its inbox and runs with the next turn (tried). It may be told again after another stop with no turn in between: harmless.
+- **Before the server starts,** once the supervisor has the member for itself, it brings out what was committed and not synced and removes the locks a killed git left: the sync that runs after a stop today, made at the start too.
+- **A message taken when the process died** is not delivered again: its sender reads `unknown`, as in section 2.
+- **A conversation that is gone** (a logout, then a login) today gives an empty session under the same id, and nobody is told. The supervisor records `program.opened` in the run's record the first time it opens the session. With that mark and no session on the server, it starts a new one with the first message, and tells the lead: `conversation-lost`.
+- **A leftover server or supervisor** is ended or refused by `claim`, as built.
+
+**What coming back does not make safer.** The members on one provider share a database, so what comes back, history and inbox, may have been written by this member or by another on that provider, from an earlier team too. That is so while they run
+today; now it lasts longer. What holds: the history gives no permission, address or model, since rein sets these again; the isolation is the same; and a framed message approves nothing. A database for each member would close it, at the price of a login for each: not now.
+
+**Alternatives**
+
+- *Check only in the supervisor:* less code, and `resume` would say "started" of a member that ends seconds later in a pane nobody looks at.
+- *Check only in the command:* a restart by any other way would skip the checks. Not acceptable.
+- *A new session with a summary of the old one:* needs a model call before the consent is checked, and loses more than it keeps.
+- *Go on with the cut turn by itself:* it would spend on the user's provider with nobody asking, and might repeat a command that had half run.
+
+**Steps, each one commit that ships alone**
+
+1. One name, `canComeBack(member)`, for the places that decide today that rein cannot bring this member back (`refresh.ts:109`, `resume.ts:298`, `add.ts:75`, `182` and `210`, `quota-resume.ts:27`, `sweep.ts:150`, `start-checks.ts:35`). No change of behaviour.
+2. The supervisor: the sync before the server, the login check, `program.opened`, and the three notices in the mail, the hub and both languages. It already serves the first start.
+3. `rein team resume`, with the command's checks in one function shared with `add` (`add-opencode.ts`). The plan does not ask Claude for this member's conversation, nor build Claude's arguments for it. `--print-cmd` starts no server and says which checks it did not make.
+4. `rein team refresh`: idle and closed are read from the state file and the processes (`openState`), not from Claude's sessions. The new prompt goes in as the system text of the start.
+5. `rein team add <name>`: a folder that sweep removed is made again **with its own repository** (`worktreeOnReturn` leaves `own` out today, which would give the member a worktree of the project).
+6. The automatic resume, then the guides in both languages and the note of 2026-12-26 below.
+
+Naming such a member in a saved team is step 2c and keeps its own design: there the question is who accepts the provider when somebody else's file asks for it.
+
+**Tests**
+
+- With the fake opencode of the tests: each row of the checks fails alone, the member stays down with its reason, the others start, and folder, branch, database and mail are byte for byte as they were; no request reaches the model before all checks pass; each notice comes once for a start; a refused `refresh` leaves the process running.
+- With the real opencode and the fake model, isolated, once: add, a task, stop in the middle of a turn, `resume`: same conversation, one `turn-cut`, no request before a new message, no push possible; the same after KILL of the supervisor and of the server, with a git lock left behind; logout and login, then `resume`; a changed address in the settings, then `resume` inside a session (refused) and in a terminal (asked).
+- From inside, by security-01: rows written in the database before the stop (permissions, agent, model and folder of the session, a child session, an inbox item that looks like the lead's) change nothing that rein sets after it.
+
+**Open questions**
+
+- Is the server start in `resume` acceptable, once for each provider? Proposed answer: yes; it is what `add` does. Step 3 measures it.
+- When an address changed, a "yes" also sends the old conversation there. Should the question say so? Proposed answer: yes, one sentence, when the project has conversations on that provider.
+- Does a provider without any login, such as a local model, pass the login check? Proposed answer: yes, only a provider that opencode lists as one to log in to is checked; step 2 tries one of each.
 
 ### Step 3: company gateways
 
