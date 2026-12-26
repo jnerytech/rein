@@ -209,6 +209,17 @@ describe('undo', () => {
     expect(r.undo()).toBeUndefined();
   });
 
+  it('keeps a review it took nothing back of, to be taken back once the files are as it left them', () => {
+    const r = review();
+    r.candidate('a');
+    const { id } = r.run([{ id: 'a', outcome: 'create' }]);
+    const left = r.text('facts/a.md');
+    write(join(r.folder, 'facts', 'a.md'), `${left}edited\n`);
+    expect(r.undo()).toEqual({ id, restored: [], left: ['facts/a.md'] });
+    write(join(r.folder, 'facts', 'a.md'), left);
+    expect(r.undo()).toEqual({ id, restored: ['facts/a.md'], left: [] });
+  });
+
   it('takes back a review that is not the last, by its name', () => {
     const r = review();
     r.candidate('a');

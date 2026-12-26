@@ -11,7 +11,7 @@ import { reinConfigDir } from '../locations.js';
 import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
 import { lookupProject, notesFolder } from '../project.js';
 import { ignoreState } from '../storage.js';
-import { factsOf, reviewDir } from './accepted.js';
+import { factHash, factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts, type FactFile } from './facts.js';
 import { planReview, writePlan, type Decision, type Plan, type PlanInput } from './apply.js';
 import { personalLine, thisMachine, toCheck } from './checks.js';
@@ -28,8 +28,8 @@ interface State {
   /** The day of the last attempt, failed ones included. */
   day?: string;
   off?: boolean;
-  /** Candidates that a review left for the user: they no longer count for the next trigger. */
-  waiting?: string[];
+  /** Candidates that a review left for the user, each with the hash of its text: until written again they do not count. */
+  waiting?: Record<string, string>;
   /** What the next start says, once. */
   say?: string;
   /** What `rein memory status` counts over all reviews; `known` is the main measure: facts learned again. */
@@ -54,7 +54,7 @@ function readState(file: string): State {
 /** The reviews of the project that ran, the facts they found already known, and those the user took back. */
 export function reviewCounts(key: string, env: NodeJS.ProcessEnv = process.env): { reviews: number; known: number; undone: number; waiting: number } {
   const state = readState(stateFile(key, env));
-  return { reviews: state.reviews ?? 0, known: state.known ?? 0, undone: state.undone ?? 0, waiting: state.waiting?.length ?? 0 };
+  return { reviews: state.reviews ?? 0, known: state.known ?? 0, undone: state.undone ?? 0, waiting: Object.keys(state.waiting ?? {}).length };
 }
 
 export function countUndone(key: string, env: NodeJS.ProcessEnv = process.env): void {
@@ -124,15 +124,17 @@ function stillSent(folder: string, candidates: readonly FactFile[], facts: reado
   return { decisions: still, changed };
 }
 
+/** Whether a review left `candidate` for the user as it is now. */
+const isLeft = (waiting: State['waiting'], candidate: FactFile): boolean => waiting?.[candidate.name] === factHash(candidate.text);
+
 /** Why a review by itself does not run now; undefined when it does. */
 function notDue(state: State, everywhere: State, candidates: readonly FactFile[], options: Pick<ReviewOptions, 'env' | 'overQuota'>, now: Date): string | undefined {
   if (state.off || everywhere.off) return 'the review by itself is off';
   if ((options.env ?? process.env).CI) return 'this is CI';
   if (options.overQuota) return 'the team is over its quota limit';
   if (state.day === now.toISOString().slice(0, 10)) return 'it already ran today';
-  const waiting = new Set(state.waiting);
   // One of a member on another program is never sent by itself, so it calls for no review.
-  const counts = candidates.filter((candidate) => !waiting.has(candidate.name) && !candidate.note.program);
+  const counts = candidates.filter((candidate) => !isLeft(state.waiting, candidate) && !candidate.note.program);
   const old = counts.some((candidate) => now.getTime() - Date.parse(candidate.note.modified) > TRIGGER_DAYS * DAY_MS);
   return counts.length >= TRIGGER_COUNT || old ? undefined : `fewer than ${TRIGGER_COUNT} candidates, and none older than ${TRIGGER_DAYS} days`;
 }
@@ -194,7 +196,6 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     moveSubjects(folder);
     const state = readState(file);
     const who = thisMachine(root);
-    const skip = new Set(auto ? state.waiting : []);
     const left: Plan['left'] = [];
     /** What holds a key is never sent; something personal only with the user's yes. */
     const sendable = (candidate: FactFile): boolean => {
@@ -208,11 +209,12 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       return false;
     };
     const candidates = listCandidates(folder)
-      .filter((candidate) => !skip.has(candidate.name) && !(auto && candidate.note.program))
+      .filter((candidate) => !(auto && (isLeft(state.waiting, candidate) || candidate.note.program)))
       .filter(sendable)
       .slice(0, BATCH);
     // The day is taken before the call: a review that dies is not tried again today.
-    writeJsonAtomic(file, { ...state, day: now.toISOString().slice(0, 10) });
+    // Read again: `--off` may have been given while a question waited.
+    writeJsonAtomic(file, { ...readState(file), day: now.toISOString().slice(0, 10) });
     const facts = factsOf(folder, key, env).accepted.filter((fact) => !personalLine(fact.text, who));
     const repository = factRoot(folder, cwd);
     const checks = checksOf(candidates, repository);
@@ -237,8 +239,9 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     purgeDone(folder, now);
     // After two reviews taken back, the line names the switch too.
     const said = `${line(plan, id, ignoreState(root) === 'tracked')}${(state.undone ?? 0) >= 2 ? '. Turn it off: `rein memory review --off`' : ''}`;
-    const inbox = new Set(listCandidates(folder).map((candidate) => candidate.name));
-    const waiting = [...new Set([...(state.waiting ?? []), ...plan.left.map((one) => one.id)])].filter((name) => inbox.has(name) && !still.changed.has(name));
+    const judged = new Set(plan.left.map((one) => one.id).filter((name) => !still.changed.has(name)));
+    const kept = listCandidates(folder).filter((candidate) => judged.has(candidate.name) || isLeft(state.waiting, candidate));
+    const waiting = Object.fromEntries(kept.map((candidate) => [candidate.name, factHash(candidate.text)]));
     // The user's own review says it as it ends.
     const after = readState(file);
     writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto ? { say: said } : {}) });

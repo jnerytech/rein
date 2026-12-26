@@ -92,7 +92,8 @@ function chunkOf(text: string): Record<string, unknown> | 'json' | 'reported' {
     return 'json';
   }
   if (!isObject(chunk)) return 'json';
-  return chunk.error === undefined ? chunk : 'reported';
+  // Some gateways send `"error": null` on every chunk.
+  return chunk.error === undefined || chunk.error === null ? chunk : 'reported';
 }
 
 /** The content blocks sent to `claude`: one open at a time, numbered in the order they start. */

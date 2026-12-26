@@ -279,6 +279,11 @@ const KEYS = [
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
   /\bAIza[0-9A-Za-z_-]{35}/,
   /\bxox[abeoprs]-[A-Za-z0-9-]{10}/,
+  // Model providers: NVIDIA, Groq, Hugging Face, xAI.
+  /\bnvapi-[A-Za-z0-9_-]{20}/,
+  /\bgsk_[A-Za-z0-9]{20}/,
+  /\bhf_[A-Za-z0-9]{20}/,
+  /\bxai-[A-Za-z0-9]{20}/,
   /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10}/,
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/,
 ];

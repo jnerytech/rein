@@ -90,8 +90,9 @@ function undo(named: string | undefined, { cwd, env }: Context): string {
     const ids = listReviews(key, env).filter((review) => !review.undone && review.changes.length).map((review) => review.id);
     throw new RefusedError(ids.length ? `No review ${named} to take back. There are: ${ids.join(', ')}.` : 'No review to take back.');
   }
-  countUndone(key, env);
   const kept = done.left.length ? ` Changed since, so they stay: ${done.left.join(', ')}.` : '';
+  if (done.restored.length === 0) return `Nothing of review ${done.id} was taken back.${kept}`;
+  countUndone(key, env);
   return `Review ${done.id} taken back: ${counted(done.restored.length, 'file')} restored.${kept}`;
 }
 
