@@ -61,6 +61,7 @@ const FOLDERS: [string, Layer][] = [
   ['translator/', 'project'],
   ['memory/', 'project'],
   ['shared/', 'shared'],
+  ['texts/', 'base'],
   ['hooks/', 'hook'],
 ];
 const ALONE = ['hooks/api-key.ts', 'hooks/env-key.ts', 'hooks/lead-guard.ts'];
@@ -77,9 +78,6 @@ function layerOf(file: string): Layer | undefined {
 /** Imports that go up or across today. Only remove lines. */
 const KNOWN_WRONG_WAY: string[] = [
   'args.ts -> profile-session.ts',
-  'menu-texts.ts -> command.ts',
-  'menu-texts.ts -> env-profile.ts',
-  'menu-texts.ts -> session-name.ts',
   'options.ts -> profile-session.ts',
   'profile-menu.ts -> team/profiles.ts',
   'solo-hub.ts -> team/hub.ts',
@@ -101,6 +99,9 @@ const KNOWN_WRONG_WAY: string[] = [
   'team/opencode/supervisor.ts -> team/session-args.ts',
   'team/session-args.ts -> manual.ts',
   'team/session-args.ts -> mcp/team-tools.ts',
+  'texts/common.ts -> command.ts',
+  'texts/common.ts -> session-name.ts',
+  'texts/profiles.ts -> env-profile.ts',
 ];
 
 /** Imports that are part of a circle today, by the file that imports. Only remove names. */

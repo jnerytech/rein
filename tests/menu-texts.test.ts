@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { byCode } from '../src/by-code.js';
 import { lastChoicesPath } from '../src/interactive.js';
 import { menuLanguage } from '../src/menu-language.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
@@ -42,6 +43,19 @@ const SAME = new Set([
   'storage.configRead',
   'memory.facts.line',
 ]);
+
+describe('the subjects in src/texts', () => {
+  // `menu-texts.ts` spreads them: of two texts with one key the last would win, and nothing would say so.
+  it.each([['en', 'En'], ['pt-BR', 'Pt']] as const)('hold every %s text once', async (lang, suffix) => {
+    const subjects = readdirSync(join(import.meta.dirname, '..', 'src', 'texts')).map((file) => file.replace(/\.ts$/, ''));
+    const keys: string[] = [];
+    for (const subject of subjects) {
+      const module = (await import(`../src/texts/${subject}.ts`)) as Record<string, object>;
+      keys.push(...Object.keys(module[`${subject}${suffix}`]!));
+    }
+    expect(keys.toSorted(byCode)).toEqual(Object.keys(MENU_TEXTS[lang]).toSorted(byCode));
+  });
+});
 
 describe('menu texts', () => {
   const en = flatten(MENU_TEXTS.en);

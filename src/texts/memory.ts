@@ -1,0 +1,106 @@
+/** The memory of a project, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
+
+export const memoryEn = {
+  /** What a person is told and asked about the memory (ADR 0026, section 2), `rein: ` first. */
+  memory: {
+    native: (count: number, folder: string) =>
+      `Claude Code's memory is off in rein's sessions. Its ${count} ${count === 1 ? 'note' : 'notes'} in ${folder} ${count === 1 ? 'is' : 'are'} no longer read, and the rules and permissions in them no longer apply here.`,
+    waiting: (count: number) => `${count} ${count === 1 ? 'preference waits' : 'preferences wait'} for your yes: run \`rein memory\` in a terminal.`,
+    question: ({ name, rule, author, source }: { name: string; rule: string; author: string; source: string }, replaced?: string) =>
+      [
+        `rein: a session proposes a preference of yours for every later session of this project (${name}, from ${author}; source: ${source}):`,
+        `  ${rule}`,
+        ...(replaced === undefined ? [] : ['It replaces:', `  ${replaced}`]),
+        'Keep it? y keeps it, n discards it; Enter or Esc leaves it waiting.',
+      ].join('\n'),
+    accepted: 'Kept. Later sessions of this project load it.',
+    discarded: 'Discarded.',
+    later: 'Not now: it waits. rein asks again in 14 days, or at once with `rein memory`.',
+    full: (name: string, folder: string) => `The preference ${name} waits: the accepted ones are at their limit. Delete a file in ${folder} to make room.`,
+    none: (accepted: number, folder: string) => `No preference waits. ${accepted} accepted, in ${folder}.`,
+    facts: {
+      waiting: (count: number) => `${count} ${count === 1 ? 'fact of this project waits' : 'facts of this project wait'} for your yes: run \`rein memory\` in a terminal.`,
+      line: ({ name, about, from, changed }: { name: string; about: string; from: string; changed: boolean }) => `  ${name}${changed ? ' (changed)' : ''}: ${about} [${from}]`,
+      committed: (who: string) => `committed by ${who}`,
+      edited: (who: string) => `changed on this machine since ${who} committed it`,
+      local: (who: string) => `not from git; the file says by ${who}`,
+      question: (lines: readonly string[], folder: string) =>
+        [
+          `rein: no session loads these facts of this project before your yes on this machine. Each is a file in ${folder}:`,
+          ...lines,
+          'Load them? y loads them; t loads them, and from now on what is new or changes too, only telling you; n does not. Enter or Esc leaves them waiting.',
+        ].join('\n'),
+      accepted: 'Accepted. Later sessions of this project load them.',
+      telling: 'Accepted. From now on a fact that is new or changes loads, and rein names it at the start. `rein memory` turns this off.',
+      stopTelling: 'rein: in this project, new and changed facts load without your yes, and rein only names them. Ask you about them again?',
+      asking: 'rein asks again before a new or changed fact loads. Those loaded already stay accepted.',
+      declined: 'Not accepted: no session loads them, and their files are as they were. rein asks again about one that changes, or with `rein memory`.',
+      later: 'Not now: they wait. rein asks again in 14 days, or at once with `rein memory`.',
+      loaded: (names: string) => `facts new or changed since your yes, loaded now: ${names}.`,
+    },
+    /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
+    install: {
+      done: (hidden: boolean) => `installed its memory in this repository, ${hidden ? 'and its files are hidden from git' : 'not committed'}. Undo: \`rein memory uninstall\`.`,
+      left: (files: string) => `left these as they are, so its memory in this repository is not complete: ${files}. Once they are right, run \`rein memory install\`.`,
+      why: { changed: 'not a version rein wrote', link: 'a link', unreadable: 'rein cannot read it', tracked: 'git tracks it', failed: 'rein could not write it' },
+      failed: (problem: string) => `could not install its memory in this repository: ${problem}. The start goes on.`,
+    },
+    /** A script of the repository that this machine does not know (ADR 0026, section 5). */
+    script: {
+      unknown: (path: string) => `${path} is not a script rein wrote, and it runs at each start of a session here.`,
+      question: (path: string) => `rein: ${path} is not a script rein wrote, and it runs at each start of a session here. Read it first. Go on? y goes on, and rein does not ask about this text again; n or Enter starts nothing.`,
+      stopped: 'Nothing was started. Read the script and see who changed it, then start again.',
+    },
+  },
+};
+
+export const memoryPt: typeof memoryEn = {
+  memory: {
+    native: (count: number, folder: string) =>
+      `A memória do Claude Code fica desligada nas sessões do rein. ${count === 1 ? 'A nota' : `As ${count} notas`} em ${folder} não ${count === 1 ? 'é mais lida' : 'são mais lidas'}, e as regras e permissões ${count === 1 ? 'dela' : 'delas'} não valem mais aqui.`,
+    waiting: (count: number) => `${count} ${count === 1 ? 'preferência espera' : 'preferências esperam'} o seu sim: rode \`rein memory\` num terminal.`,
+    question: ({ name, rule, author, source }: { name: string; rule: string; author: string; source: string }, replaced?: string) =>
+      [
+        `rein: uma sessão propõe uma preferência sua para todas as próximas sessões deste projeto (${name}, de ${author}; origem: ${source}):`,
+        `  ${rule}`,
+        ...(replaced === undefined ? [] : ['Ela substitui:', `  ${replaced}`]),
+        'Guardar? y guarda, n descarta; Enter ou Esc a deixa esperando.',
+      ].join('\n'),
+    accepted: 'Guardada. As próximas sessões deste projeto a carregam.',
+    discarded: 'Descartada.',
+    later: 'Agora não: ela espera. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
+    full: (name: string, folder: string) => `A preferência ${name} continua esperando: as aceitas chegaram ao limite. Apague um arquivo em ${folder} para abrir espaço.`,
+    none: (accepted: number, folder: string) => `Nenhuma preferência espera. ${accepted} aceita(s), em ${folder}.`,
+    facts: {
+      waiting: (count: number) => `${count} ${count === 1 ? 'fato deste projeto espera' : 'fatos deste projeto esperam'} o seu sim: rode \`rein memory\` num terminal.`,
+      line: ({ name, about, from, changed }: { name: string; about: string; from: string; changed: boolean }) => `  ${name}${changed ? ' (mudou)' : ''}: ${about} [${from}]`,
+      committed: (who: string) => `commit de ${who}`,
+      edited: (who: string) => `mudado nesta máquina depois do commit de ${who}`,
+      local: (who: string) => `não veio do git; o arquivo diz que é de ${who}`,
+      question: (lines: readonly string[], folder: string) =>
+        [
+          `rein: nenhuma sessão carrega estes fatos do projeto antes do seu sim nesta máquina. Cada um é um arquivo em ${folder}:`,
+          ...lines,
+          'Carregar? y carrega; t carrega, e daqui em diante também o que for novo ou mudar, só avisando; n não carrega. Enter ou Esc os deixa esperando.',
+        ].join('\n'),
+      accepted: 'Aceitos. As próximas sessões deste projeto os carregam.',
+      telling: 'Aceitos. Daqui em diante um fato novo ou que mudar carrega, e o rein diz o nome no início. `rein memory` desliga isso.',
+      stopTelling: 'rein: neste projeto, fatos novos ou mudados carregam sem o seu sim, e o rein só diz os nomes. Voltar a perguntar antes?',
+      asking: 'O rein volta a perguntar antes de carregar um fato novo ou mudado. Os que já carregaram continuam aceitos.',
+      declined: 'Não aceitos: nenhuma sessão os carrega, e os arquivos ficam como estavam. O rein pergunta de novo sobre o que mudar, ou com `rein memory`.',
+      later: 'Agora não: eles esperam. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
+      loaded: (names: string) => `fatos novos ou mudados desde o seu sim, carregados agora: ${names}.`,
+    },
+    install: {
+      done: (hidden: boolean) => `instalou a memória dele neste repositório, ${hidden ? 'e os arquivos ficam escondidos do git' : 'sem commit'}. Para desfazer: \`rein memory uninstall\`.`,
+      left: (files: string) => `deixou estes como estavam, então a memória dele neste repositório não está completa: ${files}. Quando estiverem certos, rode \`rein memory install\`.`,
+      why: { changed: 'não é uma versão que o rein escreveu', link: 'é um link', unreadable: 'o rein não consegue ler', tracked: 'o git o rastreia', failed: 'o rein não conseguiu escrever' },
+      failed: (problem: string) => `não conseguiu instalar a memória dele neste repositório: ${problem}. O início continua.`,
+    },
+    script: {
+      unknown: (path: string) => `${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui.`,
+      question: (path: string) => `rein: ${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui. Leia antes. Continuar? y continua, e o rein não pergunta de novo sobre este texto; n ou Enter não inicia nada.`,
+      stopped: 'Nada foi iniciado. Leia o script e veja quem o mudou, e então inicie de novo.',
+    },
+  },
+};
