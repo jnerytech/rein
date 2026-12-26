@@ -125,7 +125,7 @@ The mouse is on because the wheel would otherwise reach Claude Code as arrow key
 - Every member gets the deny rule `Bash(tmux *rein-<run>-lead*)`, and its PowerShell form. It ends at `-lead` because tmux accepts the start of a name. It stops mistakes, not an agent that sets out to get around it: a pane number is enough.
 - The members' preamble says it: write to the lead with `SendMessage`, never through its terminal.
 - An isolated opencode member cannot reach the tmux socket (ADR 0021). One that is not isolated can.
-- **A session with the lead's name may be somebody else's:** a member can create it first. Before rein attaches, `#{pane_start_command}` must be `lead-session` of this run; if not, rein says so and does not attach. This catches mistakes, not intent.
+- **A session with the lead's name may be somebody else's:** a member can create it first. Before rein attaches, `#{pane_start_command}` must be `lead-session` of this run; if not, rein says so and does not attach. The same check comes before rein closes one: `stop` leaves another's session and says so, `prune` counts it as none, and clearing an ended lead does not touch it. This catches mistakes, not intent.
 - **`lead-end.json` is data a member can write.** rein takes only a regular file with an integer code from 0 to 255, or a signal from a short list, which becomes the exit code 128 + its number and is never raised on rein. Anything else is "ended, reason unknown".
 - What rein asks "in a terminal outside Claude Code" does not change.
 - rein itself types nothing in the lead's pane.
