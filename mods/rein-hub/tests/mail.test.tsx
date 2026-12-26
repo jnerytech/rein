@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
+import { clockThatSkips } from './later'
 import { slashed } from './slashed'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -36,7 +37,7 @@ type World = { files: Map<string, string>; links: Set<string>; sent: { to: unkno
 type Engine = { env?: Record<string, string>; isTakenByAnother?: boolean; isSubmitSlow?: boolean; isSubmitFailing?: boolean; drops?: number; send?: 'refuses' | 'throws' }
 
 /** The team on a fake disk: its record, the sessions of the lead and of devops-01 (tester-01 is closed) and `mail`. */
-function world(on: On, mail: Record<string, string>, record: object = run(), selfName = LEAD, engine: Engine = {}): World & { clock: ReturnType<typeof mock.clock> } {
+function world(on: On, mail: Record<string, string>, record: object = run(), selfName = LEAD, engine: Engine = {}): World & ReturnType<typeof clockThatSkips> {
   const files = new Map<string, string>([
     [`${STATE}/shop-team-01.json`, JSON.stringify(record)],
     [`${HOME}/.claude/sessions/1.json`, JSON.stringify({ pid: 1, sessionId: 'self-id', cwd: CWD, name: selfName, status: 'idle', procStart: '1' })],
@@ -44,7 +45,7 @@ function world(on: On, mail: Record<string, string>, record: object = run(), sel
     ...Object.entries(mail).map(([path, text]): [string, string] => [`${MAIL}/${path}`, text]),
   ])
   const w: World = { files, links: new Set(), sent: [], prompts: [] }
-  const clock = mock.clock(on, { now: NOW })
+  const { clock, skip } = clockThatSkips(on, NOW)
   mock.env(on, engine.env ?? { HOME, REIN_TEAM_RUN: 'shop-team-01' })
   mock.store(on)
   const missing = (path: string) => new Error(`${path} failed: ENOENT`)
@@ -119,7 +120,7 @@ function world(on: On, mail: Record<string, string>, record: object = run(), sel
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  return { ...w, clock }
+  return { ...w, clock, skip }
 }
 
 const start = { cwd: CWD, surface: 'terminal', isInteractive: true } as const
@@ -252,7 +253,6 @@ test('no link is followed: not a message, not a folder', async ($, on) => {
   expect(left(w)).toHaveLength(2)
 })
 
-// An hour of the clock runs the hub's timers thousands of times, more than the runner's 5 seconds on a loaded machine.
 test('over 60 messages an hour from one sender, the rest wait and go in later, none refused', { timeoutMs: 30_000 }, async ($, on) => {
   const mail = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`devops-01/${id(i)}.json`, message(i, FROM_REVIEWER, `m${i}`)]))
   const w = world(on, mail)
@@ -261,12 +261,11 @@ test('over 60 messages an hour from one sender, the rest wait and go in later, n
   expect(w.sent).toHaveLength(60)
   expect(left(w)).toEqual([`devops-01/${id(60)}.json`])
   expect(resultOf(w, 'devops-01', 60)).toBeNull()
-  // With no record to read, the timers of that hour do next to nothing.
-  const record = w.files.get(`${STATE}/shop-team-01.json`)!
-  w.files.delete(`${STATE}/shop-team-01.json`)
-  await w.clock.advance(60 * 60_000)
-  w.files.set(`${STATE}/shop-team-01.json`, record)
-  await w.clock.advance(10_000)
+  w.skip(59 * 60_000)
+  await w.clock.advance(5000)
+  expect(w.sent).toHaveLength(60)
+  w.skip(60_000)
+  await w.clock.advance(5000)
   expect(w.sent).toHaveLength(61)
   expect(left(w)).toEqual([])
 })
@@ -361,7 +360,7 @@ test('rein\'s notice to the lead that a deliverer died with goes back to wait an
   const w = world(on, { [`lead/${id(1)}.taken`]: dropped(1, 'reviewer-01', 3) }, REMOVED_REVIEWER([]))
   await $.session.start(start)
   await w.clock.advance(2000)
-  await passQuietly(w, 11 * 60_000)
+  w.skip(11 * 60_000)
   for (let waited = 0; waited < 120 && !w.prompts.length; waited++) await w.clock.advance(1000)
   expect(w.prompts.map(p => p.text)).toEqual([expect.stringContaining('3 of the messages')])
 })
@@ -371,7 +370,7 @@ test('a report to a member that its deliverer died with is reported to the lead'
   const w = world(on, { [`reviewer-01/${id(1)}.taken`]: report })
   await $.session.start(start)
   await w.clock.advance(2000)
-  await passQuietly(w, 11 * 60_000)
+  w.skip(11 * 60_000)
   for (let waited = 0; waited < 120 && !w.prompts.length; waited++) await w.clock.advance(1000)
   expect(w.prompts.map(p => p.text)).toEqual([expect.stringContaining('A message from `reviewer-01` to `devops-01`')])
   expect(left(w)).toEqual([])
@@ -384,14 +383,6 @@ test('the hub stays the lead\'s after a rename and a reload', async ($, on) => {
   await w.clock.advance(2000)
   expect(w.sent).toHaveLength(1)
 })
-
-/** Lets `ms` pass with no run record to read, so that the timers of that time do next to nothing. */
-async function passQuietly(w: World & { clock: ReturnType<typeof mock.clock> }, ms: number) {
-  const record = w.files.get(`${STATE}/shop-team-01.json`)!
-  w.files.delete(`${STATE}/shop-team-01.json`)
-  await w.clock.advance(ms)
-  w.files.set(`${STATE}/shop-team-01.json`, record)
-}
 
 /** The reports written into `receiver`'s folder. */
 const reports = (w: World, receiver: string) =>
@@ -442,10 +433,10 @@ test('a queued message left taken by a deliverer that died is reported after ten
   const w = world(on, { [`devops-01/${id(1)}.taken`]: message(1, FROM_REVIEWER, 'a'), ...QUEUED('devops-01', 1), [`devops-01/${id(2)}.taken`]: message(2, FROM_REVIEWER, 'b') })
   await $.session.start(start)
   await w.clock.advance(2000)
-  await passQuietly(w, 9 * 60_000)
+  w.skip(9 * 60_000)
   await w.clock.advance(2000)
   expect(reports(w, 'reviewer-01')).toEqual([])
-  await passQuietly(w, 60_000)
+  w.skip(60_000)
   for (let waited = 0; waited < 120 && !reports(w, 'reviewer-01').length; waited++) await w.clock.advance(1000)
   expect(reports(w, 'reviewer-01')).toEqual([expect.objectContaining({ reason: 'unknown', sentAt: NOW + 1 })])
   // The one nobody was told was queued is left as it is.
@@ -552,9 +543,9 @@ test('a report whose sending to a member fails reaches the lead once', { timeout
   const w = world(on, { [`devops-01/${id(1)}.json`]: report }, run(), LEAD, { send: 'throws' })
   await $.session.start(start)
   await w.clock.advance(3000)
-  await passQuietly(w, 11 * 60_000)
+  w.skip(11 * 60_000)
   await w.clock.advance(3000)
-  await passQuietly(w, 11 * 60_000)
+  w.skip(11 * 60_000)
   await w.clock.advance(3000)
   expect(w.prompts).toHaveLength(1)
   expect(left(w)).toEqual([])
@@ -570,7 +561,7 @@ test('a notice to the lead whose sending keeps failing is tried three times, the
   await $.session.start(start)
   for (let round = 0; round < 5; round++) {
     await w.clock.advance(3000)
-    await passQuietly(w, 11 * 60_000)
+    w.skip(11 * 60_000)
     await w.clock.advance(3000)
   }
   expect(w.prompts).toHaveLength(3)
