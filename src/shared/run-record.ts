@@ -291,7 +291,7 @@ function olderStub(run: string, startedAt: string, cwd: unknown, stoppedAt: unkn
  * transcripts all key on this folder.
  */
 export function memberCwd(run: TeamRun, who: RunMember | TeamRun['lead']): string {
-  return ('worktree' in who && who.worktree?.cwd) || run.cwd;
+  return 'worktree' in who && who.worktree?.cwd ? who.worktree.cwd : run.cwd;
 }
 
 /**
@@ -306,8 +306,8 @@ export function profileLabel(run: Pick<TeamRun, 'options'>, name: string | undef
 
 /** `name (host)` from a profile's name and the origin its key goes to; the name alone without an origin. */
 export function nameAndHost(name: string, origin: unknown): string {
-  const clean = (text: string): string => text.replace(/[^A-Za-z0-9._:\[\]-]/g, '');
-  const host = typeof origin === 'string' ? clean(origin.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/^.*@/, '')) : '';
+  const clean = (text: string): string => text.replaceAll(/[^A-Za-z0-9._:[\]-]/g, '');
+  const host = typeof origin === 'string' ? clean(origin.replace(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, '').split(/[/?#]/, 1)[0]!.replace(/^.*@/, '')) : '';
   return host ? `${clean(name)} (${host})` : clean(name);
 }
 
@@ -319,7 +319,7 @@ export type AccountKind = 'claude.ai' | 'provider' | 'apiKeyHelper' | 'oauth-tok
  * `Anthropic token`, or `gateway <host>` when an address comes from the settings. Host only: never a user, a path or a key.
  */
 export function accountLabel(account: { host: string; source: AccountKind }): string {
-  const host = account.host.replace(/[^A-Za-z0-9._:\[\]-]/g, '');
+  const host = account.host.replaceAll(/[^A-Za-z0-9._:[\]-]/g, '');
   if (host) return `gateway ${host}`;
   switch (account.source) {
     case 'claude.ai':
@@ -340,7 +340,7 @@ export function accountLabel(account: { host: string; source: AccountKind }): st
 export function sessionAccount(run: Pick<TeamRun, 'options'>, name: string | undefined): string | undefined {
   if (name !== undefined) return profileLabel(run, name);
   const text = run.options.account;
-  const clean = typeof text === 'string' ? text.replace(/[^A-Za-z0-9._: \[\]-]/g, '').trim() : '';
+  const clean = typeof text === 'string' ? text.replaceAll(/[^A-Za-z0-9._: [\]-]/g, '').trim() : '';
   return clean || undefined;
 }
 

@@ -89,7 +89,7 @@ export function hasSession(name: string): boolean {
  * one tmux command ends and the next begins, and `\;` is a literal one.
  */
 export function literalArg(text: string): string {
-  return text.endsWith(';') ? `${text.slice(0, -1)}\\;` : text;
+  return text.endsWith(';') ? String.raw`${text.slice(0, -1)}\;` : text;
 }
 
 /**
@@ -138,7 +138,7 @@ export function remainOnExitArgs(name: string): string[] {
   return ['set-option', '-t', paneTarget(name), 'remain-on-exit', 'on'];
 }
 
-const stderrOf = (err: unknown): string => String((err as { stderr?: unknown }).stderr ?? '');
+const stderrOf = (err: unknown): string => String((err as { stderr?: string | Buffer }).stderr ?? '');
 
 function canEnter(folder: string): boolean {
   try {
@@ -274,7 +274,8 @@ export function killSessionArgs(name: string): string[] {
 
 /** `s` as one argument of a command tmux parses itself (if-shell's commands): double-quoted. */
 function tmuxCommandArg(s: string): string {
-  return `"${s.replace(/[\\"$]/g, '\\$&')}"`;
+  const escaped = s.replaceAll(/[\\"$]/g, String.raw`\$&`);
+  return `"${escaped}"`;
 }
 
 /**
@@ -334,7 +335,8 @@ export function attachSession(name: string, env: NodeJS.ProcessEnv = process.env
   const target = ['-t', `=${name}`];
   // With no terminal to compare, `TMUX` is taken at its word.
   if (env.TMUX && (device === undefined || isOwnPane(env, device))) return spawnSync(program, ['switch-client', ...target], { stdio: 'inherit', env }).status ?? 1;
-  const { TMUX: inherited, TMUX_PANE: _pane, ...outside } = env;
+  const { TMUX: inherited, ...outside } = env;
+  delete outside.TMUX_PANE;
   // The same server still: `$TMUX` is the socket, then two numbers.
   const server = inherited ? ['-S', inherited.replace(/,[^,]*,[^,]*$/, '')] : [];
   let colours = hasTrueColour(env) ? ['-T', 'RGB'] : [];

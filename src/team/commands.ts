@@ -39,11 +39,15 @@ import {
   type TeamRun,
 } from './registry.js';
 
+const RESUMING: RunNaming = { command: 'rein team resume' };
+const SHOWING: RunNaming = { command: 'rein team status' };
+
 /** `waiting (rate limit · 40s)`: the state as a listing shows it. */
 function programState(row: ProgramRow, now: number): string {
   if (row.state !== 'waiting') return row.state;
   const seconds = row.retryAt !== undefined ? Math.ceil((row.retryAt - now) / 1000) : 0;
-  const next = seconds > 0 ? ` · ${seconds < 60 ? `${seconds}s` : `${Math.ceil(seconds / 60)}m`}` : '';
+  const left = seconds < 60 ? `${seconds}s` : `${Math.ceil(seconds / 60)}m`;
+  const next = seconds > 0 ? ` · ${left}` : '';
   return `waiting (${waitingWords(row.waitingFor)}${next})`;
 }
 
@@ -63,7 +67,7 @@ export function shortRunName(run: TeamRun): string {
  * names that are not shown, not members. Names are cleaned as the hub's label is.
  */
 export function runProfiles(run: TeamRun, texts: MenuTexts = MENU_TEXTS.en): string {
-  const names = [...new Set([run.lead, ...activeMembers(run)].flatMap((s) => (s.gateway === undefined ? [] : [s.gateway.replace(/[^A-Za-z0-9._:\[\]-]/g, '')])))].filter(Boolean);
+  const names = [...new Set([run.lead, ...activeMembers(run)].flatMap((s) => (s.gateway === undefined ? [] : [s.gateway.replaceAll(/[^A-Za-z0-9._:[\]-]/g, '')])))].filter(Boolean);
   if (names.length === 0) return '';
   if (names.length === 1) return texts.resume.profileOne(names[0]!);
   return texts.resume.profileMany(names.slice(0, 2).join(', '), names.length - 2);
@@ -124,14 +128,14 @@ export function resolveResumable(
   id: string | undefined,
   fromEnv: string | undefined,
   cwd: string = process.cwd(),
-  naming: RunNaming = { command: 'rein team resume' },
+  naming: RunNaming = RESUMING,
 ): TeamRun {
   return resolveResumableRun(fullRunName(id, cwd, naming, (r) => !r.stoppedAt && isResumable(r)), cwd, (r) => isResumable(r), undefined, fromEnv);
 }
 
 /** The run a subcommand means; `orLatest` falls back to this folder's latest run (for status). */
-export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: string = process.cwd(), naming: RunNaming = { command: 'rein team status' }): TeamRun {
-  return resolveRun(fullRunName(id, cwd, naming, (r) => naming.stopped || isRunActive(r)), cwd, (r) => isRunActive(r), undefined, orLatest);
+export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: string = process.cwd(), naming: RunNaming = SHOWING): TeamRun {
+  return resolveRun(fullRunName(id, cwd, naming, (r) => naming.stopped === true || isRunActive(r)), cwd, (r) => isRunActive(r), undefined, orLatest);
 }
 
 /** The run's folder of worktrees as `status` shows it, or why its record names none rein would use. */
@@ -140,6 +144,36 @@ function folderShown(run: TeamRun, ports: TeamPorts): string {
     return plain(runWorktreesDir(run, ports.env));
   } catch (err) {
     return (err as Error).message;
+  }
+}
+
+/** The lines of the run's worktrees, when its members have them. */
+function printWorktreeLines(run: TeamRun, ports: TeamPorts): void {
+  if (!run.options.worktrees) return;
+  const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
+  const worktrees = places.filter((p) => p.state === 'there').length;
+  const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
+  const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p)})`] : []));
+  const missing = away.length ? ` · not available: ${away.join(', ')}` : '';
+  ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}${missing}`);
+  ports.out.info(`  worktrees folder: ${folderShown(run, ports)}`);
+}
+
+/** What `status` says of the run as a whole, above its sessions. */
+function printRunLines(run: TeamRun, ports: TeamPorts): void {
+  const stopped = run.stoppedAt ? ` (stopped ${run.stoppedAt})` : '';
+  ports.out.info(`Team ${run.run} in ${run.cwd}${stopped}`);
+  const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
+  ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
+  const profileTexts = textsFor(run.options.lang).teamProfile;
+  const teamProfile = profileLabel(run, run.options.gateway);
+  if (teamProfile) ports.out.info(profileTexts.teamLine(teamProfile));
+  printWorktreeLines(run, ports);
+  ports.out.info(`  ${modelCallsLines(run, ports).join('\n  ')}`);
+  const quota = quotaStatus(run, ports);
+  if (quota) {
+    ports.out.info(`  ${quota}`);
+    for (const { who, seconds } of silentWatchers(run.run, ports.env, ports.now().getTime())) ports.out.info(textsFor(run.options.lang).quota.watcherSilent(who, seconds));
   }
 }
 
@@ -152,26 +186,7 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.
   const hosted = isLeadInTmux(run, ports);
   const lead = shownState(states.get(run.lead.session) ?? (hosted ? 'running' : 'not running'));
-  ports.out.info(`Team ${run.run} in ${run.cwd}${run.stoppedAt ? ` (stopped ${run.stoppedAt})` : ''}`);
-  const dynamic = run.options.dynamic ? ` · dynamic · ${activeMembers(run).length}/${run.options.dynamic.max} active members` : '';
-  ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
-  const profileTexts = textsFor(run.options.lang).teamProfile;
-  const teamProfile = profileLabel(run, run.options.gateway);
-  if (teamProfile) ports.out.info(profileTexts.teamLine(teamProfile));
-  if (run.options.worktrees) {
-    const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
-    const worktrees = places.filter((p) => p.state === 'there').length;
-    const shared = run.options.worktrees.newMembers === false ? ' · new members share the folder' : '';
-    const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p)})`] : []));
-    ports.out.info(`  worktrees: ${worktrees} (base ${run.options.worktrees.base})${shared}${away.length ? ` · not available: ${away.join(', ')}` : ''}`);
-    ports.out.info(`  worktrees folder: ${folderShown(run, ports)}`);
-  }
-  ports.out.info(`  ${modelCallsLines(run, ports).join('\n  ')}`);
-  const quota = quotaStatus(run, ports);
-  if (quota) {
-    ports.out.info(`  ${quota}`);
-    for (const { who, seconds } of silentWatchers(run.run, ports.env, ports.now().getTime())) ports.out.info(textsFor(run.options.lang).quota.watcherSilent(who, seconds));
-  }
+  printRunLines(run, ports);
   const width = Math.max('lead'.length, ...run.members.map((m) => m.name.length));
   const sessionWidth = Math.max(run.lead.session.length, ...run.members.map((m) => m.session.length));
   // Read once for each member on another program: its column, its account, its model and its state all come from one file.
@@ -182,12 +197,13 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   const profile = (s: TeamRun['lead']) => others.get(s)?.account ?? profileLabel(run, s.gateway) ?? '–';
   const anyProfile = others.size > 0 || [run.lead, ...run.members].some((s) => s.gateway !== undefined);
   // The program column exists only in a team with more than Claude Code.
-  const programs = [run.lead, ...run.members].map((s) => ('program' in s && s.program !== undefined ? programName(s.program) : 'claude'));
-  const programWidth = others.size > 0 ? Math.max(...programs.map((p) => p.length)) : 0;
-  const program = (s: TeamRun['lead']) => (programWidth ? `  ${('program' in s && s.program !== undefined ? programName(s.program) : 'claude').padEnd(programWidth)}` : '');
+  const programOf = (s: TeamRun['lead']) => ('program' in s && s.program !== undefined ? programName(s.program) : 'claude');
+  const programWidth = others.size > 0 ? Math.max(...[run.lead, ...run.members].map((s) => programOf(s).length)) : 0;
+  const program = (s: TeamRun['lead']) => (programWidth ? `  ${programOf(s).padEnd(programWidth)}` : '');
   const profileWidth = anyProfile ? Math.max(...[run.lead, ...run.members].map((s) => profile(s).length)) : 0;
+  const account = (s: TeamRun['lead']) => (anyProfile ? `  ${profile(s).padEnd(profileWidth)}` : '');
   const cells = (name: string, s: TeamRun['lead']) =>
-    `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}${program(s)}  ${tuning(s).padEnd(tuningWidth)}${anyProfile ? `  ${profile(s).padEnd(profileWidth)}` : ''}`;
+    `  ${name.padEnd(width)}  ${s.session.padEnd(sessionWidth)}${program(s)}  ${tuning(s).padEnd(tuningWidth)}${account(s)}`;
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: string, isUp: boolean) =>
     isUp && ports.sessions.isContextOutOfDate(run.run, session) ? '  (context out of date)' : '';
@@ -363,7 +379,9 @@ export function removeMember(
     else delete found.lastMail;
     return found;
   });
-  const drop = (): void => void withMail(ports, () => dropMail(run.run, member.name, member.lastMail ?? [], ports.env));
+  const drop = (): void => {
+    withMail(ports, () => dropMail(run.run, member.name, member.lastMail ?? [], ports.env));
+  };
   const stop =
     kill ??
     ((id: string) => {
@@ -455,10 +473,13 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
     ports.out.info('\nResumable here:');
     for (const run of resumable) ports.out.info(`  ${run.run}  (team: ${run.team})  started ${timeAgo(new Date(run.startedAt))}  rein team resume ${run.run}`);
   }
-  // Stopped or not, all that is left to do with these is to prune them (ADR 0008).
+  printOlder(cwd, ports);
+}
+
+/** The runs of an older rein: stopped or not, all that is left to do with them is to prune them (ADR 0008). */
+function printOlder(cwd: string, ports: TeamPorts): void {
   const older = runsHere(cwd).filter(isOlder);
-  if (older.length) {
-    ports.out.info('\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):');
-    for (const run of older) ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}`);
-  }
+  if (older.length === 0) return;
+  ports.out.info('\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):');
+  for (const run of older) ports.out.info(`  ${run.run}  started ${timeAgo(new Date(run.startedAt))}`);
 }

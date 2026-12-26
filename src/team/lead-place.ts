@@ -66,7 +66,7 @@ export function leadPlace({ env, platform, interactive, source, host }: LeadAske
  * can make a session of that name first. It catches a mistake, not somebody who sets out to imitate the command.
  */
 export function isLeadSession(run: string, commands: readonly string[]): boolean {
-  const escaped = run.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const command = new RegExp(`cli\\.js["']? team lead-session ${escaped}( |$)`);
+  const escaped = run.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const command = new RegExp(String.raw`cli\.js["']? team lead-session ${escaped}( |$)`);
   return commands.some((started) => command.test(started));
 }
