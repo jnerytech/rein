@@ -22,6 +22,11 @@ function whole(text: string, flag: string): number {
   return Number(text);
 }
 
+function resumeMode(text: string): 'auto' | 'manual' {
+  if (text !== 'auto' && text !== 'manual') throw new UsageError(`--resume is auto or manual, not "${text}".`);
+  return text;
+}
+
 /** Reads the text of the options into a change. Wrong text is a usage error that says what is wrong. */
 export function quotaChange(flags: QuotaFlags, allowRemoval: boolean): QuotaChange {
   const change: QuotaChange = {};
@@ -36,10 +41,7 @@ export function quotaChange(flags: QuotaFlags, allowRemoval: boolean): QuotaChan
     if (err instanceof QuotaError) throw new UsageError(err.message);
     throw err;
   }
-  if (flags.resume !== undefined) {
-    if (flags.resume !== 'auto' && flags.resume !== 'manual') throw new UsageError(`--resume is auto or manual, not "${flags.resume}".`);
-    change.resume = flags.resume;
-  }
+  if (flags.resume !== undefined) change.resume = resumeMode(flags.resume);
   if (flags.maxResumes !== undefined) change.maxResumes = whole(flags.maxResumes, '--max-resumes');
   if (flags.maxWaitHours !== undefined) change.maxWaitHours = whole(flags.maxWaitHours, '--max-wait-hours');
   if (flags.off) change.off = true;
