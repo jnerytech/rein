@@ -40,6 +40,11 @@ async function main(): Promise<void> {
     await runNote(rest);
     return;
   }
+  // `rein team status` too.
+  if (command === 'team' && rest[0] === 'status' && !rest.includes('-h') && !rest.includes('--help')) {
+    const { runStatus } = await import('./team/status-command.js');
+    if (runStatus(rest)) return;
+  }
   const { runCommand } = await import('./cli-commands.js');
   await runCommand(fileURLToPath(import.meta.url));
 }

@@ -1,6 +1,7 @@
 import { UsageError } from '../errors.js';
 import { runFolderName } from '../place-rules.js';
 import { heldByWindows, plain } from '../fs-util.js';
+import { menuLanguage } from '../menu-language.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
@@ -117,6 +118,9 @@ export interface RunNaming {
   /** The command acts on a stopped run as well (sweep): a name is not narrowed to the active runs. */
   stopped?: boolean;
 }
+
+/** How a command words a run name that matches no run, or several, in the menu's language. */
+export const naming = (command: string, stopped = false): RunNaming => ({ command, texts: menuLanguage().texts.runName, stopped });
 
 /** The run id a name on the command line means (see `resolveRunName`); `undefined` stays so. */
 export function fullRunName(

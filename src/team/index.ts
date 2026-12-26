@@ -18,11 +18,10 @@ import {
   endLeftoverServers,
   findMember,
   finishRemovals,
+  naming,
   printList,
-  printStatus,
   removeCommand,
   resolveActiveRun,
-  type RunNaming,
   resolveResumable,
   resumeHint,
   stoppedLines,
@@ -42,7 +41,7 @@ import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';
 import { attachLine, type MemberEvent } from './member.js';
 import { realPorts } from './ports.js';
-import { teamView } from '../mcp/view.js';
+import { showStatus } from './status-command.js';
 import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
 import { printErr, printOut } from '../terminal.js';
@@ -191,9 +190,6 @@ async function askWhichRun(runs: TeamRun[], hint: (run: TeamRun, texts: MenuText
   return runs.find((r) => r.run === chosen)!;
 }
 
-/** How a command words a run name that matches no run, or several, in the menu's language. */
-const naming = (command: string, stopped = false): RunNaming => ({ command, texts: menuLanguage().texts.runName, stopped });
-
 /** `chooseRun`, refused for a team of an older rein: only the listings and prune take one (ADR 0008). */
 async function pickRun(id: string | undefined, command: string, stopped = false): Promise<TeamRun> {
   const run = await chooseRun(id, command, stopped);
@@ -274,27 +270,6 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
   if (language.notice) printErr(`rein: ${language.notice}`);
   intro('rein team');
   await carryOutChoice(await runTeamMenu(catalog, process.cwd(), { language }), catalog, language.lang);
-}
-
-function showStatus(args: ArgsOf<'status'>): void {
-  const id = args.run ?? (process.env[RUN_ENV] || undefined);
-  let runs: TeamRun[];
-  try {
-    runs = [resolveActiveRun(id, true, process.cwd(), naming('rein team status'))];
-  } catch (err) {
-    if (!(err instanceof AmbiguousRunError)) throw err;
-    runs = err.runs;
-  }
-  if (args.json) {
-    const ports = realPorts();
-    // Not printOut, which wraps to the terminal's width: a line broken inside a string is no longer JSON.
-    console.log(JSON.stringify({ teams: runs.map((run) => teamView(run, ports)) }, null, 2));
-    return;
-  }
-  runs.forEach((run, i) => {
-    if (i) printOut('');
-    printStatus(run);
-  });
 }
 
 /** What `rein team add` did, before the line that says how to open the member. */
