@@ -337,25 +337,28 @@ function write(root: string, own: string, tracking: boolean, { env, source, aske
     report.left.push({ path: excludeFile(root), why: unhidden });
   } else {
     const ours = SKILL_FILES.filter(([path, from]) => place(root, path, path, ownText(source, from), from, report)).map(([path]) => path);
-    const script = ownText(source, SCRIPT_SOURCE);
-    const inPrivate = join(own, SCRIPT_NAME);
-    // No entry runs a script that is not rein's.
-    const placed = hidden ? place(own, SCRIPT_NAME, inPrivate, script, SCRIPT_SOURCE, report) : place(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, report);
-    if (placed) {
-      writeEntry(root, reinConfigDir(env), { hidden, move: asked, script: hidden ? inPrivate : SHOWN_ARGUMENT }, report, ours);
-      nameForeign(root, reinConfigDir(env), script, report.left);
-      // The script of the other choice goes, unless git tracks it or a settings file rein did not change still runs it.
-      const other = hidden ? SHOWN_ARGUMENT : inPrivate;
-      if (!stillRuns(root, other)) {
-        if (!hidden) takeOut(own, SCRIPT_NAME, inPrivate, script, SCRIPT_SOURCE, [], []);
-        else if (!isTracked(root, SCRIPT_PATH)) takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, [], []);
-      }
-    }
+    writeScript(root, own, { env, source, asked, hidden }, report, ours);
     // Shown, rein has nothing to hide: only a write that failed is worth a word.
     if (writeExclude(root, hidden ? ours : []) === 'failed') report.left.push({ path: excludeFile(root), why: 'failed' });
   }
   writeRecord(own, { installed: true });
   return { hidden, ...report };
+}
+
+/** rein's script where `hidden` says and the entry that runs it; then the script of the other choice goes. */
+function writeScript(root: string, own: string, { env, source, asked, hidden }: Required<Options> & { asked: boolean; hidden: boolean }, report: Report, ours: string[]): void {
+  const script = ownText(source, SCRIPT_SOURCE);
+  const inPrivate = join(own, SCRIPT_NAME);
+  // No entry runs a script that is not rein's.
+  const placed = hidden ? place(own, SCRIPT_NAME, inPrivate, script, SCRIPT_SOURCE, report) : place(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, report);
+  if (!placed) return;
+  writeEntry(root, reinConfigDir(env), { hidden, move: asked, script: hidden ? inPrivate : SHOWN_ARGUMENT }, report, ours);
+  nameForeign(root, reinConfigDir(env), script, report.left);
+  // Unless git tracks it or a settings file rein did not change still runs it.
+  const other = hidden ? SHOWN_ARGUMENT : inPrivate;
+  if (stillRuns(root, other)) return;
+  if (!hidden) takeOut(own, SCRIPT_NAME, inPrivate, script, SCRIPT_SOURCE, [], []);
+  else if (!isTracked(root, SCRIPT_PATH)) takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, [], []);
 }
 
 /** Whether an entry in one of the two settings files runs `script`. */
@@ -386,17 +389,22 @@ function nameForeign(root: string, config: string, script: string, left: Left[])
   }
 }
 
+/**
+ * Whether the settings file `other` goes on running the script. With `move`, after a change of the choice about `.rein/`,
+ * rein takes its entry out, unless git tracks the file: that one is someone's to change, not rein's.
+ */
+function staysIn(root: string, config: string, other: string, move: boolean, ours: string[]): boolean {
+  const settings = readSettings(root, other);
+  if (typeof settings === 'string' || !sessionStart(settings.data).some(runsScript)) return false;
+  if (move && !isTracked(root, other) && removeEntry(root, other, settings, config)) return false;
+  if (other === LOCAL && !isTracked(root, other)) ours.push(other);
+  return true;
+}
+
 /** Puts the entry in the settings file that goes with `hidden`, unless one of the two already runs the script. */
 function writeEntry(root: string, config: string, { hidden, move, script }: { hidden: boolean; move: boolean; script: string }, { written, left }: Report, ours: string[]): void {
   const [target, other] = hidden ? [LOCAL, SHARED] : [SHARED, LOCAL];
-  const elsewhere = readSettings(root, other);
-  if (typeof elsewhere !== 'string' && sessionStart(elsewhere.data).some(runsScript)) {
-    // After a change of the choice about `.rein/`; a file git tracks is someone's to change, not rein's.
-    if (!move || isTracked(root, other) || !removeEntry(root, other, elsewhere, config)) {
-      if (other === LOCAL && !isTracked(root, other)) ours.push(other);
-      return;
-    }
-  }
+  if (staysIn(root, config, other, move, ours)) return;
   const settings = readSettings(root, target);
   if (typeof settings === 'string') {
     left.push({ path: target, why: settings });
