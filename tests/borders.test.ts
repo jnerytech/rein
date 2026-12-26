@@ -4,6 +4,7 @@
  * shrink: an entry that is no longer needed fails too. It reads the sources and runs none of them.
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -182,6 +183,20 @@ describe('the borders between the parts of src/', () => {
       ...KNOWN_WRONG_WAY.filter((edge) => !wrong.has(edge)).map((edge) => `'${edge}' is no longer a wrong import: take it out of KNOWN_WRONG_WAY in tests/borders.test.ts.`),
     ];
     expect(problems).toEqual([]);
+  });
+
+  it('keeps what a hook loads runnable from source, where node only strips the types', () => {
+    const loaded = new Set(FILES.filter((file) => /^(hooks|shared)\//.test(file)));
+    for (const file of loaded) for (const { to, typeOnly } of IMPORTS.filter(({ from }) => from === file)) if (!typeOnly) loaded.add(to);
+    const stuck = [...loaded].filter((file) => {
+      try {
+        stripTypeScriptTypes(source(file));
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    expect(stuck.map((file) => `src/${file}`)).toEqual([]);
   });
 
   it('has no new circle between files', () => {

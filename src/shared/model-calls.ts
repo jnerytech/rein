@@ -37,8 +37,11 @@ export const MODEL_CALL_PROBLEMS = {
 
 /** A refused or malformed limit; `said` words it in a language. */
 export class ModelCallsError extends Error {
-  constructor(readonly said: (words: typeof MODEL_CALL_PROBLEMS) => string) {
+  readonly said: (words: typeof MODEL_CALL_PROBLEMS) => string;
+
+  constructor(said: (words: typeof MODEL_CALL_PROBLEMS) => string) {
     super(said(MODEL_CALL_PROBLEMS));
+    this.said = said;
   }
 }
 

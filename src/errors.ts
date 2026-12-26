@@ -9,11 +9,11 @@ export type Worded = (texts: MenuTexts) => string;
 
 export class UsageError extends Error {
   /** `message` is the English text; `localized`, when the catalog words it, says it in the user's language. */
-  constructor(
-    message?: string,
-    readonly localized?: Worded,
-  ) {
+  readonly localized?: Worded;
+
+  constructor(message?: string, localized?: Worded) {
     super(message);
+    this.localized = localized;
   }
 }
 
@@ -22,10 +22,9 @@ export class FolderError extends UsageError {}
 
 /** A usage error the menu's catalog also words: the CLI shows it in the chosen language. */
 export class LocalizedError extends UsageError {
-  constructor(
-    message: string,
-    override readonly localized: Worded,
-  ) {
+  declare readonly localized: Worded;
+
+  constructor(message: string, localized: Worded) {
     super(message, localized);
   }
 }

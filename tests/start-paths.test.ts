@@ -47,7 +47,7 @@ describe('every path that starts a session checks the account first', () => {
   });
 
   it('sessionEnv, which those two processes call, reads the folder again', () => {
-    expect(readFileSync(join(SRC, 'team/account.ts'), 'utf8')).toMatch(/function sessionEnv\(.*\{\n(?:  .*\n|\n)*?  checkFolder\(/);
+    expect(readFileSync(join(SRC, 'team/account.ts'), 'utf8')).toMatch(/function sessionEnv\(.*\{\n(?:  .*\n|\n)*?  (?:const [^=\n]+= )?checkFolder\(/);
   });
 
   it('the entry points of a team call the check that reads the folder, before they change or start anything', () => {

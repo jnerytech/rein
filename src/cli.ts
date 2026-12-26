@@ -431,8 +431,9 @@ main().then(() => {
   if (err instanceof InputClosed) sayInputClosed();
   if (err instanceof MenuCancelled) process.exit(130);
   if (err instanceof UsageError) {
-    // What the catalog does not word stays English, with its hint.
-    const texts = err.localized ? menuLanguage(languageFlag(process.argv.slice(2))).texts : MENU_TEXTS.en;
+    // What the catalog does not word stays English, with its hint. So does `rein mcp`, whose usage is English only.
+    const worded = err.localized && !mcpArgv(process.argv.slice(2));
+    const texts = worded ? menuLanguage(languageFlag(process.argv.slice(2))).texts : MENU_TEXTS.en;
     const message = saidIn(err, texts);
     const help = err instanceof RefusedError ? '' : `\n${texts.problems.usageHint}`;
     printErr(`rein: ${message}${help}`);
