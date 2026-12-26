@@ -243,7 +243,7 @@ async function main(): Promise<void> {
       } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1));
       else printOut(runMemory(parsed.argv));
       return;
-    case 'context':
+    case 'context': {
       if (parsed.argv[0] === 'review') {
         const texts = menuLanguage(parsed.lang).texts;
         if (parsed.argv.length > 1) throw new UsageError('Usage: rein context review');
@@ -269,6 +269,7 @@ async function main(): Promise<void> {
         });
       runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY), done);
       return;
+    }
     case 'persona': {
       if (parsed.argv[0] === 'copy' || parsed.argv[0] === 'new') refuseContextWrite(`persona ${parsed.argv[0]}`, process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
       if (parsed.argv[0] === 'copy') {
