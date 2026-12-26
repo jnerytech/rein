@@ -142,19 +142,22 @@ A líder roda no próprio terminal, e não no tmux, nestes casos:
   [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)), como acontece com os membros. Ponha o que
   ela precisa no `env` do `settings.json` da sua pasta do Claude Code. O que ela vê é o ambiente do servidor do tmux,
   então um comando como `aws` pode rodar com o login de quem abriu esse servidor.
-- **A sua configuração do tmux** fica como está. Para o mesmo comportamento, acrescente `set -g mouse on` e
-  `set -s extended-keys on` (a segunda faz `Shift+Enter` pular de linha).
+- **A sua configuração do tmux** fica como está, e com um arquivo de configuração o rein não define nada do que está
+  acima. Para o mesmo comportamento, acrescente `set -g mouse on`, `set -s extended-keys on` (faz `Shift+Enter` pular
+  de linha), `set -g history-limit 50000` e `set -g allow-passthrough on` (notificações). A barra de status continua a
+  sua.
 - **O aviso sobre `focus-events`.** O Claude Code pode dizer que o `focus-events` do tmux está desligado:
-  `set -g focus-events on` no `~/.tmux.conf` o encerra. Com esse arquivo, o rein não define nada do que está acima,
-  então ponha as duas linhas nele também.
+  `set -g focus-events on` no `~/.tmux.conf` o encerra. Se isso criar o arquivo, ponha nele também as linhas acima.
 
 **Quem pode digitar nela.** Qualquer programa do seu usuário, o shell de um membro inclusive, pode ler a tela da líder
 e digitar nela, e o que ele digita parece seu. É mais fraco que um terminal comum, e o tmux não muda isso. Os membros
 recebem uma regra que recusa comandos do tmux que citam a sessão da líder: ela evita um engano, não um agente disposto
-a contorná-la. As sessões de uma equipe também têm regras que recusam os comandos do tmux que a fecham por engano:
+a contorná-la. Onde isso importa, use `REIN_LEAD_TMUX=off`.
+
+**O que pode fechá-la.** As sessões de uma equipe têm regras que recusam os comandos do tmux que a fecham por engano:
 `kill-server`, `kill-session` sem alvo ou com `-a` e, para um membro, um kill que cita uma sessão da equipe. Elas não
 veem o mesmo comando dentro de um script ou de `bash -c`, depois de `tmux -f`, ou num painel pelo número; um tmux
-próprio, nomeado com `tmux -L <nome>`, continua livre. Onde isso importa, use `REIN_LEAD_TMUX=off`.
+próprio, nomeado com `tmux -L <nome>`, continua livre.
 
 ## Nomes, várias equipes e a trava
 

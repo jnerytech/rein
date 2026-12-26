@@ -141,19 +141,21 @@ The lead runs in your terminal itself, not in tmux, in these cases:
   [How the sessions talk and run](#how-the-sessions-talk-and-run)), as with members. Put what it needs in the `env` of
   the `settings.json` of your Claude Code folder. What it does see is the tmux server's environment, so a command such
   as `aws` can run with the login of whoever started that server.
-- **Your own tmux configuration** stays as it is. For the same behaviour, add `set -g mouse on` and
-  `set -s extended-keys on` (the second lets `Shift+Enter` make a new line).
+- **Your own tmux configuration** stays as it is, and with a configuration file rein sets none of the above. For the
+  same behaviour, add `set -g mouse on`, `set -s extended-keys on` (it lets `Shift+Enter` make a new line),
+  `set -g history-limit 50000` and `set -g allow-passthrough on` (notifications). The status line stays yours.
 - **A hint about `focus-events`.** Claude Code may say that tmux's `focus-events` is off: `set -g focus-events on` in
-  `~/.tmux.conf` ends it. rein sets nothing above once you have that file, so add the two lines there too.
+  `~/.tmux.conf` ends it. If that creates the file, add the lines above to it too.
 
 **Who can type in it.** Any program of your user, a member's shell included, can read the lead's screen and type in it,
 and what it types looks like yours. That is weaker than a plain terminal, and tmux cannot change it. Members get a rule
 that refuses tmux commands naming the lead's session: it stops a mistake, not an agent that sets out to get around it.
-The sessions of a team also have rules that refuse the tmux commands that close it by a slip: `kill-server`,
-`kill-session` with no target or with `-a`, and, for a member, a kill that names a session of the team. They do not see
-the same command inside a script or `bash -c`, after `tmux -f`, or on a pane by its number; a tmux of its own, named
-with `tmux -L <name>`, stays free.
 Where that matters, set `REIN_LEAD_TMUX=off`.
+
+**What can close it.** The sessions of a team have rules that refuse the tmux commands that close it by a slip:
+`kill-server`, `kill-session` with no target or with `-a`, and, for a member, a kill that names a session of the team.
+They do not see the same command inside a script or `bash -c`, after `tmux -f`, or on a pane by its number; a tmux of
+its own, named with `tmux -L <name>`, stays free.
 
 ## Names, several teams and the lock
 
