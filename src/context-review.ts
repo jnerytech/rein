@@ -42,7 +42,8 @@ export interface ReviewIo {
   interactive: boolean;
   out(line: string): void;
   /** Asks a yes/no question, default no. Input typed before the question is drawn is dropped. */
-  confirm(question: string): Promise<boolean>;
+  /** True only for a yes typed as a line: `y`, `yes` or one of `yesAnswers`; `hint` shows the person which. */
+  confirm(question: string, hint: string, yesAnswers: readonly string[]): Promise<boolean>;
 }
 
 /** What a path held: a file with its text and mode, a link, a file too big to keep, or something else. */
@@ -463,7 +464,7 @@ async function decide(item: Item, io: ReviewIo, texts: Texts, cwd: string, env: 
     const now = entryAt(item.path);
     const shown = showItem(item, now, io, texts);
     if (shown === 'gone') return false;
-    if (shown === 'refused' || !(await io.confirm(texts.keep))) {
+    if (shown === 'refused' || !(await io.confirm(texts.keep, texts.keepHint, texts.keepYes))) {
       undo();
       return false;
     }
@@ -664,7 +665,7 @@ export async function dropTypedInput(): Promise<void> {
   input.pause();
 }
 
-/** The review on this terminal: the question is read as a whole line after it is drawn, and only `y` or `yes` keeps. */
+/** The review on this terminal: the question is read as a whole line after it is drawn, and only a yes keeps. */
 export function terminalReviewIo(): ReviewIo {
   return {
     // Read when it is asked, after the session: a terminal closed during it is no terminal to ask.
@@ -672,15 +673,16 @@ export function terminalReviewIo(): ReviewIo {
       return !!process.stdin.isTTY && !!process.stdout.isTTY;
     },
     out: (line) => printErr(line),
-    async confirm(question) {
+    async confirm(question, hint, yesAnswers) {
       await dropTypedInput();
       const rl = createInterface({ input: process.stdin, output: process.stderr });
       try {
         const answer = await new Promise<string>((resolve) => {
           rl.once('close', () => resolve(''));
-          rl.question(`${question} [y/N] `, resolve);
+          rl.question(`${question} [${hint}] `, resolve);
         });
-        return ['y', 'yes'].includes(answer.trim().toLowerCase());
+        // `y` and `yes` count in every language: the prompts around this one are answered so.
+        return ['y', 'yes', ...yesAnswers].includes(answer.trim().toLowerCase());
       } finally {
         rl.close();
       }

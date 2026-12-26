@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { PassThrough } from 'node:stream';
+import { describe, expect, it, vi } from 'vitest';
 import { RefusedError } from '../src/args.js';
 import { checkText, hasPendingReview, reviewPending, reviewSession, takeSnapshot, terminalReviewIo, watchedDirs, type ReviewIo } from '../src/context-review.js';
 import { diffLines, escaped, splitLines } from '../src/text-lines.js';
@@ -118,6 +119,39 @@ describe('the lines of a text', () => {
     const before = io.interactive;
     expect(typeof before).toBe('boolean');
     expect(Object.getOwnPropertyDescriptor(io, 'interactive')?.get).toBeTypeOf('function');
+  });
+});
+
+describe('the answer to the question on a terminal', () => {
+  /** What the terminal's question gets from a line typed after it is drawn, and how the question was drawn. */
+  async function answer(lang: 'en' | 'pt-BR', typed: string) {
+    const { keep, keepHint, keepYes } = textsFor(lang).contextReview;
+    const input = new PassThrough();
+    let drawn = '';
+    const stdin = vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      drawn += String(chunk);
+      if (drawn.endsWith('] ')) input.write(`${typed}\n`);
+      return true;
+    });
+    try {
+      return { kept: await terminalReviewIo().confirm(keep, keepHint, keepYes), drawn };
+    } finally {
+      stdin.mockRestore();
+      stderr.mockRestore();
+    }
+  }
+
+  it.each([
+    ['pt-BR', 's', true], ['pt-BR', ' SIM ', true], ['pt-BR', 'y', true], ['pt-BR', 'yes', true], ['pt-BR', '', false], ['pt-BR', 'n', false],
+    ['en', 'y', true], ['en', 'Yes', true], ['en', 's', false], ['en', 'sim', false], ['en', '', false],
+  ] as const)('in %s, "%s" keeps the file: %s', async (lang, typed, kept) => {
+    expect((await answer(lang, typed)).kept).toBe(kept);
+  });
+
+  it('shows which letter keeps, in the language of the question', async () => {
+    expect((await answer('en', 'n')).drawn).toBe('Keep it? [y/N] ');
+    expect((await answer('pt-BR', 'n')).drawn).toBe('Manter? [s/N] ');
   });
 });
 
