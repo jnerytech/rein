@@ -16,8 +16,11 @@ export const teamErrorsEn = {
       const are = resumable ? 'can be resumed' : 'are running';
       return `Several teams ${are} here; pass --run with one of: ${runs}.`;
     },
-    nothingToResume: (stopped: string): string =>
-      stopped ? `Nothing to resume here. Stopped teams: ${stopped} — resume one with rein team resume <run>.` : 'Nothing to resume here.',
+    nothingToResume: (stopped: readonly string[]): string => {
+      if (!stopped.length) return 'Nothing to resume here.';
+      const back = stopped.length > 1 ? 'to bring one back, run rein team resume <run>' : `to bring it back, run rein team resume ${stopped[0]}`;
+      return `No team here is waiting to come back. You stopped ${stopped.join(', ')}: ${back}.`;
+    },
     noHost: (kind: string): string => `session host ${kind} is not available in this rein`,
     atLimit: (run: string, active: number, max: number): string => {
       const full = active > max ? `has ${active} active members, more than its limit of ${max}` : `already has ${max} active members (its limit)`;
@@ -155,8 +158,11 @@ export const teamErrorsPt: typeof teamErrorsEn = {
       const are = resumable ? 'podem ser retomadas' : 'estão rodando';
       return `Várias equipes ${are} aqui; passe --run com uma destas: ${runs}.`;
     },
-    nothingToResume: (stopped) =>
-      stopped ? `Nada para retomar aqui. Equipes paradas: ${stopped} — retome uma com rein team resume <run>.` : 'Nada para retomar aqui.',
+    nothingToResume: (stopped) => {
+      if (!stopped.length) return 'Nada para retomar aqui.';
+      const back = stopped.length > 1 ? 'para trazer uma de volta, rode rein team resume <run>' : `para trazê-la de volta, rode rein team resume ${stopped[0]}`;
+      return `Nenhuma equipe daqui está esperando para voltar. Você parou ${stopped.join(', ')}: ${back}.`;
+    },
     noHost: (kind) => `este rein não tem o host de sessões ${kind}`,
     atLimit: (run, active, max) => {
       const full = active > max ? `tem ${active} membros ativos, mais que o limite de ${max}` : `já tem ${max} membros ativos (o limite)`;

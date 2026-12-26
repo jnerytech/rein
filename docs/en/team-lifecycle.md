@@ -317,11 +317,11 @@ without them; a member added later with `rein team add` gets its persona's defau
 Which team, without `<run>`:
 
 1. The team of the session you run it in (`$REIN_TEAM_RUN`), e.g. a member's Bash, unless that team
-   was stopped: then it says `Nothing to resume here.` and names it.
+   was stopped: then it says that you stopped it, with the command that brings it back.
 2. Otherwise this folder's team (or one in a folder above or below it) that is not stopped and has
    its lead closed or a member down. With several, rein asks which one, or, outside an
-   interactive terminal, lists them for `--run`. With none, it says `Nothing to resume here.` and names
-   any stopped teams.
+   interactive terminal, lists them for `--run`. With none, it says `Nothing to resume here.`, or, with
+   stopped teams, that you stopped them and how to bring one back.
 
 A team stopped with `rein team stop` is resumed only when you name it with `<run>` or `--run`, and
 resuming it marks it as running again. `rein team stop` ends with that command, and `rein team list` shows up to five
