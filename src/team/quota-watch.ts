@@ -153,7 +153,7 @@ export function climbOf(samples: Pick<WatchMemory['samples'][number], 'at' | 'pc
   for (const window of QUOTA_WINDOWS) {
     const seen = samples.filter((s) => s.pct[window] !== undefined);
     const first = seen[0];
-    const last = seen[seen.length - 1];
+    const last = seen.at(-1);
     if (!first || !last || last.at - first.at < CLIMB_MIN_MS) continue;
     out[window] = (last.pct[window]! - first.pct[window]!) / (last.at - first.at);
   }
@@ -450,7 +450,7 @@ export function quotaTick(
       run = ports.runs.read(runId);
     } catch (err) {
       // A record that is not there any more ends the watching; any other failure is told and tried again.
-      if (/^No team run /.test((err as Error).message)) return 'gone'; // what `readRun` says of a record that is not there
+      if ((err as Error).message.startsWith('No team run ')) return 'gone'; // what `readRun` says of a record that is not there
       throw err;
     }
     const quota = quotaOf(run);
