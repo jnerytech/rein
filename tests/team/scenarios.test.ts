@@ -146,10 +146,10 @@ describe('scenarios', () => {
 
   it('a dynamic team whose host says why it cannot recruit has that said, in the team\'s language', () => {
     const ports = fakePorts(NOW);
-    ports.host.checkError = new LocalizedError('garbled', (texts) => texts.place.garbled('C:\\Users\\Jose'));
+    ports.host.checkError = new LocalizedError('garbled', (texts) => texts.place.garbled('C:\\Users\\Ana'));
 
     startTeam({ members: [], dynamic: { max: 3 }, lang: 'pt-BR' }, 'dynamic', catalog, { cwd: CWD }, ports);
-    expect(ports.warnings).toContain(`rein: ${textsFor('pt-BR').place.garbled('C:\\Users\\Jose')}`);
+    expect(ports.warnings).toContain(`rein: ${textsFor('pt-BR').place.garbled('C:\\Users\\Ana')}`);
     expect(ports.execs).toHaveLength(1);
   });
 

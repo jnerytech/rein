@@ -42,7 +42,7 @@ describe('nextSessionName', () => {
 
 describe('session dir helpers', () => {
   it('encodes the cwd like Claude Code does', () => {
-    expect(encodeProjectDir('/home/dev/repos/ws-termix-plugin')).toBe('-home-dev-repos-ws-termix-plugin');
+    expect(encodeProjectDir('/home/dev/repos/web-store-plugin')).toBe('-home-dev-repos-web-store-plugin');
     expect(encodeProjectDir('/home/dev/my.app')).toBe('-home-dev-my-app');
   });
 
