@@ -303,7 +303,7 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
     } catch (err) {
       // A stop must work: with the lock stuck, or Windows still refusing it or the record, the sessions end and the record stays as it is.
       if (!(err instanceof RunBusyError) && !heldByWindows(err, ports.platform)) throw err;
-      ports.out.warn(`rein: ${(err as Error).message.replace(/\.?$/, '.')} The sessions are stopped, but ${run.run} is not marked stopped.`);
+      ports.out.warn(`rein: ${(err as Error).message.replace(/\.?$/, '.')} The sessions are being stopped, but ${run.run} is not marked stopped.`);
     }
   }
   let stopped = 0;
@@ -518,7 +518,9 @@ export function removeCommand(run: TeamRun, memberName: string, discard: boolean
     member = removeMember(run, memberName, undefined, {}, undefined, ports);
     ports.out.info(leftRunning ? `${member.name} had been removed from team ${run.run}, and its session was still running: stopped.` : `Removed ${member.name} from team ${run.run}.`);
   }
-  sweepRun(run.run, ports, { members: [member.name], leaving: true, discard, confirmed });
+  // With the member as it was removed: one that `add` brought back since keeps its worktree.
+  const asRead = { ...ports.runs.read(run.run), members: [member] };
+  sweepRun(run.run, ports, { members: [member.name], leaving: true, discard, confirmed, asRead });
 }
 
 /** The team's default profile at the end of its line in `rein team list`; nothing for a team with none. */

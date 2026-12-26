@@ -24,7 +24,7 @@ import { profileEnv, type ProfileSession } from '../profile-session.js';
 import { runDir, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { translatorBefore } from './profiles.js';
 import { RUN_ENV } from './session-args.js';
-import { ensureWorktree, undoWorktree, worktreeSpec, type EnsureMode } from './workspace.js';
+import { ensureWorktree, undoWorktree, worktreeSpec, WorktreeError, type EnsureMode } from './workspace.js';
 
 /** A command shown, not run: what a member's session runs inside the host (for --print-cmd). */
 export interface Shown {
@@ -123,7 +123,7 @@ export interface Plan {
   steps: Step[];
   /** A run whose stop ends the plan: once it is marked stopped, no worktree is made and no session starts. */
   endedByStop?: string;
-  /** A member whose folder cannot be entered is left out, and told in `unentered`: the others start. Without it, the plan fails. */
+  /** A member whose folder cannot be entered or made is left out, and told in `unentered`: the others start. Without it, the plan fails. */
   goesOnWithout?: true;
 }
 
@@ -134,7 +134,7 @@ export interface PlanResult {
   existed: string[];
   /** Members left alone: their session was not exited when a stop `onlyIfExited` came. */
   running: string[];
-  /** Members not started because their folder cannot be entered (`goesOnWithout`), and why. */
+  /** Members not started because their folder cannot be entered or made (`goesOnWithout`), and why. */
   unentered: { name: string; why: string }[];
   /** The plan ended early: its run was stopped meanwhile (`endedByStop`). */
   stopped?: true;
@@ -286,7 +286,7 @@ function updateRun(step: StepOf<'update-run'>, { result }: Progress, ports: Team
   else record();
 }
 
-function createWorktree(step: StepOf<'create-worktree'>, progress: Progress, ports: TeamPorts): void {
+function createWorktree(step: StepOf<'create-worktree'>, goesOnWithout: boolean, progress: Progress, ports: TeamPorts): void {
   if (progress.skip.has(step.member.name) || isRemoved(step.member, progress.result.run)) return;
   try {
     const { run: latest, result: created } = ports.runs.update(step.run.run, (current) => {
@@ -295,6 +295,12 @@ function createWorktree(step: StepOf<'create-worktree'>, progress: Progress, por
     });
     if (created && step.mode === 'new') progress.made.push({ run: latest, member: created });
   } catch (err) {
+    if (goesOnWithout && err instanceof WorktreeError) {
+      // Its session is not started either: it would have no folder.
+      progress.skip.add(step.member.name);
+      progress.result.unentered.push({ name: step.member.name, why: err.message.replace(`${step.member.name}: `, '') });
+      return;
+    }
     undo(progress, ports);
     throw err;
   }
@@ -397,7 +403,7 @@ function runStep(step: Step, plan: Plan, progress: Progress, ports: TeamPorts): 
       updateRun(step, progress, ports);
       break;
     case 'create-worktree':
-      createWorktree(step, progress, ports);
+      createWorktree(step, plan.goesOnWithout === true, progress, ports);
       break;
     case 'stop-session':
       stopSession(step, progress, ports);

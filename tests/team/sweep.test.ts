@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { printStatus, stopRun } from '../../src/team/commands.js';
+import { printStatus, removeCommand, stopRun } from '../../src/team/commands.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { runDir, fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
@@ -432,6 +432,42 @@ describe('sweep: a member that was removed', () => {
   });
 });
 
+describe('sweep: a member brought back while it is removed', () => {
+  /** What `rein team add` writes first for a member it brings back. */
+  const bringBack = (t: Team) =>
+    t.ports.runs.update(RUN, (latest) => {
+      const member = latest.members[0]!;
+      delete member.removedAt;
+      member.revivedAt = '2026-12-11T03:00:00Z';
+    });
+
+  it.each([
+    ['before the sweep reads the record', 'host'],
+    ['while the sweep looks at the worktree', 'claude'],
+  ] as const)('keeps its worktree and branch when it comes back %s', (_when, during) => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    if (during === 'host') {
+      const stop = t.ports.host.stop.bind(t.ports.host);
+      t.ports.host.stop = (id) => {
+        const stopped = stop(id);
+        bringBack(t);
+        return stopped;
+      };
+    } else {
+      const liveStates = t.ports.claude.liveStates.bind(t.ports.claude);
+      t.ports.claude.liveStates = () => {
+        bringBack(t);
+        return liveStates();
+      };
+    }
+    removeCommand(t.run, 'developer-01', true, t.ports);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    expect(branches(t.repo)).toContain(t.branch('developer-01'));
+    expect(t.ports.warnings.at(-1)).toContain('its member was removed or brought back while the sweep ran');
+  });
+});
+
 describe('sweep: --discard', () => {
   it('drops the worktree from the record of a removed member it discards', () => {
     const t = team(['developer-01']);
@@ -500,6 +536,46 @@ describe('stop, prune and status', () => {
     expect(existsSync(t.wt('developer-01'))).toBe(true);
     expect(t.ports.runs.records.has(RUN)).toBe(true);
     expect(t.ports.warnings.at(-1)).toContain('kept');
+  });
+
+  /** What `rein team resume` writes first: the run is resumed, and no session of it is up yet. */
+  const resume = (t: Team) =>
+    t.ports.runs.update(RUN, (latest) => {
+      latest.resumedAt = '2026-12-11T03:00:00Z';
+      latest.stoppedAt = null;
+    });
+
+  it.each([false, true])('prune keeps a run resumed after it was listed, its worktrees too (discard: %s)', (discard) => {
+    const t = team(['developer-01']);
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    const listed = t.ports.runs.read(RUN);
+    resume(t);
+    expect(pruneRuns([listed], t.ports, { discard })).toEqual([]);
+    expect(t.ports.runs.records.has(RUN)).toBe(true);
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept`);
+  });
+
+  it('prune deletes a run that was only stopped after it was listed', () => {
+    const t = team(['developer-01']);
+    const listed = t.ports.runs.read(RUN);
+    stopRun(listed, t.ports);
+    expect(pruneRuns([listed], t.ports)).toEqual([RUN]);
+  });
+
+  it('prune keeps the record of a run resumed after its worktrees were looked at', () => {
+    const t = team(['developer-01']);
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    const remove = t.ports.runs.remove.bind(t.ports.runs);
+    t.ports.runs.remove = (id, opts) => {
+      resume(t);
+      return remove(id, opts);
+    };
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
+    expect(t.ports.runs.records.has(RUN)).toBe(true);
+    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept`);
   });
 
   it('prune --discard deletes the work too, and --dry-run says what would be skipped without touching it', async () => {

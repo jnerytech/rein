@@ -497,6 +497,33 @@ describe('remove', () => {
     expect(remove(git, f.spec)).toEqual({ removed: true });
   });
 
+  /** A worktree with a copied `.env` and a copied file in the ignored folder `data/`. */
+  function withCopies(): Fixture {
+    const f = fixture();
+    commit(f.repo, '.gitignore', '.env\ndata/\n');
+    commit(f.repo, '.worktreeinclude', '.env\ndata/seed.json\n');
+    writeFileSync(join(f.repo, '.env'), 'SECRET=1\n');
+    mkdirSync(join(f.repo, 'data'));
+    writeFileSync(join(f.repo, 'data', 'seed.json'), '{}');
+    create(git, f.spec, { lockReason: 'rein team run' });
+    return f;
+  }
+
+  it('says nothing of an ignored folder that holds only what was copied, unchanged', () => {
+    const f = withCopies();
+    expect(remove(git, f.spec)).toEqual({ removed: true });
+  });
+
+  it.each([
+    ["a file of the member's beside a copied one, in an ignored folder", 'data/found.txt', 'data/'],
+    ['a copied file the member changed', '.env', '.env'],
+    ['a copied file the member changed, in an ignored folder', 'data/seed.json', 'data/'],
+  ])('names %s', (_what, file, named) => {
+    const f = withCopies();
+    writeFileSync(join(f.spec.path, file), 'hours of work');
+    expect(remove(git, f.spec)).toEqual({ removed: true, warning: `its ignored files went with it (git does not keep them): ${named}` });
+  });
+
   /** A repository with a submodule at `libs/sub`, and the member's worktree with it checked out. */
   function withSubmodule(): Fixture {
     const f = fixture();

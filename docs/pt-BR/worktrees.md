@@ -147,8 +147,8 @@ Quando uma worktree é criada, removida ou varrida, o rein também cuida do que 
   recusando enquanto sobrar a pasta git de um submódulo, porque os commits que estão nela iriam junto. Os dois
   caminhos apagam o que não foi enviado com push.
 - **Arquivos ignorados** que o git não guarda (saída de build, por exemplo) vão embora com uma worktree removida. Eles não seguram a
-  remoção; a varredura cita os cinco primeiros num aviso. Os arquivos que o `.worktreeinclude` copiou não são citados,
-  porque o projeto ainda os tem.
+  remoção; a varredura cita os cinco primeiros num aviso. Os arquivos que o `.worktreeinclude` copiou não são citados
+  enquanto continuarem iguais aos do seu checkout, que os tem.
 - **As suas próprias worktrees ficam.** O rein tira da lista do git só a entrada da worktree de um membro, nunca as
   que você fez com `git worktree add`, mesmo quando a pasta delas não existe.
 - **Uma base renomeada ou apagada.** Quando a branch base não existe mais (`master` renomeada para `main`, por exemplo), uma branch

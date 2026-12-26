@@ -162,6 +162,19 @@ describe('stop with the run busy', () => {
     expect(ports.warnings.join('\n')).toMatch(/is busy.*not marked stopped/);
   });
 
+  it('claims no session stopped before one is, so none when stopping them fails', () => {
+    const { ports, run } = started(['tester', 'reviewer']);
+    ports.runs.update = () => {
+      throw new RunBusyError('Team imgx-team-01 is busy: another rein team command (pid 1) holds it.');
+    };
+    ports.host.stop = () => {
+      throw new Error('tmux does not answer');
+    };
+    expect(() => stopRun(run, ports)).toThrow('tmux does not answer');
+    expect(ports.warnings.join('\n')).toContain('The sessions are being stopped, but imgx-team-01 is not marked stopped.');
+    expect(ports.warnings.join('\n')).not.toContain('are stopped');
+  });
+
   // Windows can refuse the lock, or the replacement of the record, with an error of its own.
   it('ends the sessions when Windows goes on refusing the lock, and elsewhere gives the error', () => {
     const { ports, run } = started(['tester', 'reviewer']);
@@ -176,7 +189,7 @@ describe('stop with the run busy', () => {
     ports.platform = 'win32';
     expect(stopRun(run, ports)).toBe(2);
     expect(ports.host.sessions.size).toBe(0);
-    expect(ports.warnings.join('\n')).toMatch(/EPERM.*x\.lock'\. The sessions are stopped, but imgx-team-01 is not marked stopped/);
+    expect(ports.warnings.join('\n')).toMatch(/EPERM.*x\.lock'\. The sessions are being stopped, but imgx-team-01 is not marked stopped/);
   });
 });
 

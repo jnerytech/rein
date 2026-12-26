@@ -27,6 +27,11 @@ export interface SweepOptions {
   discard?: boolean;
   /** The worktrees the user said yes to deleting (see `confirmDiscard`); `discard` keeps the others it would ask about. */
   confirmed?: ReadonlySet<string>;
+  /**
+   * The record the caller decided on, when it read it before the sweep. A worktree stays if since then its run was
+   * resumed, or its member added, removed or brought back. Default: the record the sweep reads.
+   */
+  asRead?: TeamRun;
   /** Only decides: nothing is changed or printed. */
   dryRun?: boolean;
   /** Default: the ports' git. */
@@ -272,9 +277,18 @@ function forget(latest: TeamRun, name: string): void {
 /** Said of a worktree the sweep leaves because its run was resumed or stopped after the sweep read it. */
 const RESUMED = 'its run was resumed or stopped while the sweep ran; the worktree is as it was';
 
+/** Said of a worktree the sweep leaves because `add` or `remove` changed its member after the sweep read it. */
+const MEMBER_CHANGED = 'its member was removed or brought back while the sweep ran; the worktree is as it was';
+
 /** Whether the record changed its state since the sweep read it: a resume may be making the worktrees the sweep decided to remove. */
 function resumedSince(read: TeamRun, latest: TeamRun): boolean {
   return latest.resumedAt !== read.resumedAt || latest.stoppedAt !== read.stoppedAt;
+}
+
+/** Whether `add` or `remove` wrote the member since `read`: one brought back has its worktree again, or is being given it. */
+function memberChanged(read: TeamRun, latest: TeamRun, name: string): boolean {
+  const [then, now] = [read, latest].map((run) => run.members.find((m) => m.name === name));
+  return then?.addedAt !== now?.addedAt || then?.removedAt !== now?.removedAt || then?.revivedAt !== now?.revivedAt;
 }
 
 function applyRemove(d: Decision, latest: TeamRun, git: Git): SweepEntry {
@@ -401,11 +415,17 @@ export function keptWork(entries: SweepEntry[]): SweepEntry[] {
 }
 
 /** Does what `d` decided, under the run's lock when it changes the disk; a failure keeps the worktree and says why. */
-function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): SweepEntry {
+function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: Git, { confirmed, asRead = run }: SweepOptions): SweepEntry {
   const needsLock = d.action === 'reset' || d.action === 'remove' || d.action === 'discard';
   try {
     if (!needsLock) return apply(d, run, ports, git, confirmed);
-    return ports.runs.update(id, (latest) => (resumedSince(run, latest) ? entry(d, 'kept', RESUMED) : apply(d, latest, ports, git, confirmed))).result;
+    return ports.runs.update(id, (latest) => {
+      // A stop that came since the caller's read is no reason to keep: it sweeps the same way.
+      if (resumedSince(run, latest) || latest.resumedAt !== asRead.resumedAt) return entry(d, 'kept', RESUMED);
+      // Not called work: what the sweep read of the worktree may no longer be so.
+      if (memberChanged(asRead, latest, d.member.name)) return entry({ ...d, work: undefined, refused: true }, 'kept', MEMBER_CHANGED);
+      return apply(d, latest, ports, git, confirmed);
+    }).result;
   } catch (err) {
     // Busy lock, a record that changed under us: the worktree is as it was.
     return entry(d, 'kept', err instanceof Error ? err.message : String(err));
@@ -444,7 +464,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
 
   const entries: SweepEntry[] = [];
   for (const d of decisions) {
-    const done = carryOut(d, id, run, ports, git, opts.confirmed);
+    const done = carryOut(d, id, run, ports, git, opts);
     entries.push(done);
     const line = describeEntry(done, d.spec.base);
     if (done.outcome === 'kept' && (done.leaving || done.note)) ports.out.warn(`rein: ${line}`);

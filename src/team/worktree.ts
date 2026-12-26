@@ -187,16 +187,36 @@ function checkedOutSubmodules(git: Git, spec: WorktreeSpec): string[] | undefine
   return [...new Set(names)].filter((name) => existsSync(join(spec.path, name, '.git')));
 }
 
-/** The ignored files and folders of a worktree that its own checkout did not copy: git does not keep them, and a removal deletes them (N1). */
+/** Whether both are plain files with the same bytes. */
+function sameFile(one: string, other: string): boolean {
+  try {
+    const [a, b] = [lstatSync(one), lstatSync(other)];
+    return a.isFile() && b.isFile() && a.size === b.size && readFileSync(one).equals(readFileSync(other));
+  } catch {
+    return false; // One is gone, or cannot be read: nothing shows that they are the same.
+  }
+}
+
+/** Whether a removal loses nothing at `name`: all that git ignores there is what was copied from the checkout, unchanged since. */
+function onlyCopies(git: Git, spec: WorktreeSpec, copied: ReadonlySet<string>, name: string): boolean {
+  const unchanged = (file: string): boolean => copied.has(file) && sameFile(join(spec.path, file), join(spec.repo, file));
+  if (!name.endsWith('/')) return unchanged(name);
+  // A folder that had nothing copied into it is not listed file by file: node_modules has thousands.
+  if (![...copied].some((file) => file.startsWith(name))) return false;
+  const inside = inWorktree(git, spec, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', `:(literal)${name}`]);
+  return inside.ok && inside.out.split('\0').filter(Boolean).every(unchanged);
+}
+
+/** The ignored files and folders of a worktree that hold more than its own checkout copied: git does not keep them, and a removal deletes them (N1). */
 function ignoredNames(git: Git, spec: WorktreeSpec): string[] {
   // `-z`: the names are compared with those of `ls-files -z`, as they are on disk.
   const status = inWorktree(git, spec, ['status', '--porcelain', '-z', '--ignored=traditional', '--ignore-submodules=dirty']);
-  const copied = includedFiles(git, spec.repo);
+  const copied = new Set(includedFiles(git, spec.repo));
   return status.out
     .split('\0')
     .filter((line) => line.startsWith('!! '))
     .map((line) => line.slice(3))
-    .filter((name) => !copied.some((file) => file === name || (name.endsWith('/') && file.startsWith(name))));
+    .filter((name) => !onlyCopies(git, spec, copied, name));
 }
 
 /** What each git said about `merge-tree`: the version does not change while a command runs, so it is asked once per git. */
