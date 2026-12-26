@@ -197,7 +197,7 @@ const script = (path: string, body: string): void => {
 
 /** The addresses of the project's remotes as they are written, each to be rewritten by name. */
 function remoteUrls(cwd: string, env: NodeJS.ProcessEnv): string[] {
-  const found = runGit(cwd, ['config', '-z', '--get-regexp', '^remote\\..*\\.url$'], { env });
+  const found = runGit(cwd, ['config', '-z', '--get-regexp', String.raw`^remote\..*\.url$`], { env });
   return found.out.split('\0').flatMap((entry) => {
     const url = entry.slice(entry.indexOf('\n') + 1);
     return entry.includes('\n') && url ? [url] : [];
@@ -215,7 +215,7 @@ function gitSettings(cwd: string, env: NodeJS.ProcessEnv, stripped: boolean): [s
   return [...addresses.map((address): [string, string] => [`url.${BLOCKED_PUSH}.pushInsteadOf`, address]), ['credential.helper', '']];
 }
 
-const gitQuoted = (value: string): string => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('\n', '\\n')}"`;
+const gitQuoted = (value: string): string => `"${value.replaceAll('\\', String.raw`\\`).replaceAll('"', String.raw`\"`).replaceAll('\n', String.raw`\n`)}"`;
 
 /** A settings file of rein's, which includes the user's. It holds when a tool sets its own `GIT_CONFIG_COUNT`. */
 function gitConfigFile(seen: NodeJS.ProcessEnv, settings: readonly [string, string][]): string {

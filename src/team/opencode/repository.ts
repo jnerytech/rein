@@ -144,11 +144,11 @@ function inside(spec: OwnSpec, env: NodeJS.ProcessEnv, limits: Limits, script: s
  * What git runs for the fetch's sending side: `git upload-pack` inside, with a limit of time and of bytes. git gives this
  * to a shell, so every part is quoted, and the command to run goes by a file named in the environment.
  */
-const UPLOAD = `
+const UPLOAD = String.raw`
 const spec = JSON.parse(require('node:fs').readFileSync(process.env.REIN_UPLOAD, 'utf8'));
 const env = process.env.GIT_PROTOCOL ? { ...spec.env, GIT_PROTOCOL: process.env.GIT_PROTOCOL } : spec.env;
 const child = require('node:child_process').spawn(spec.file, spec.args, { env, stdio: ['inherit', 'pipe', 'inherit'] });
-const stop = (why) => { process.stderr.write(why + '\\n'); child.kill('SIGKILL'); process.exit(1); };
+const stop = (why) => { process.stderr.write(why + '\n'); child.kill('SIGKILL'); process.exit(1); };
 setTimeout(() => stop('rein-upload: over the time limit'), spec.time).unref();
 let left = spec.limit;
 child.stdout.on('data', (chunk) => {
@@ -234,7 +234,7 @@ export function ownSpecOf(run: TeamRun, member: RunMember, env: NodeJS.ProcessEn
 
 /** The addresses of the project's remotes, without the logins written in them: a public one can be fetched inside. */
 function remotes(spec: OwnSpec, git: Git): [string, string][] {
-  const found = git(spec.repo, ['config', '-z', '--get-regexp', '^remote\\..*\\.url$']);
+  const found = git(spec.repo, ['config', '-z', '--get-regexp', String.raw`^remote\..*\.url$`]);
   return found.out.split('\0').flatMap((entry): [string, string][] => {
     const at = entry.indexOf('\n');
     return at < 0 ? [] : [[entry.slice('remote.'.length, at - '.url'.length), withoutLogin(entry.slice(at + 1))]];
@@ -279,7 +279,7 @@ export function createOwn(
 ): { copied: string[]; skipped: string[] } {
   const t = textsFor(lang);
   const ref = `refs/heads/${spec.branch}`;
-  if (git(spec.repo, ['rev-parse', '--is-shallow-repository']).out.trim() === 'true' || git(spec.repo, ['config', '--get-regexp', '^remote\\..*\\.promisor$']).ok) {
+  if (git(spec.repo, ['rev-parse', '--is-shallow-repository']).out.trim() === 'true' || git(spec.repo, ['config', '--get-regexp', String.raw`^remote\..*\.promisor$`]).ok) {
     throw new RefusedError(t.partialProject);
   }
   if (existsSync(spec.path)) throw new RefusedError(t.folderTaken(plain(spec.path)));
@@ -316,7 +316,7 @@ export function createOwn(
         'git config core.bare false',
         'git symbolic-ref HEAD "$1"',
         // The files a member writes its messages in stay out of its commits.
-        `mkdir -p ${GIT_INSIDE}/info && printf '%s\\n' ${quoted(`/**/${messageFile('*', '*')}`)} >> ${GIT_INSIDE}/info/exclude`,
+        String.raw`mkdir -p ${GIT_INSIDE}/info && printf '%s\n' ${quoted(`/**/${messageFile('*', '*')}`)} >> ${GIT_INSIDE}/info/exclude`,
         `git fetch -q --update-head-ok ${IN_INSIDE}/${BUNDLE} '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'`,
         'git reset -q --hard',
         'shift',

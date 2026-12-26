@@ -15,7 +15,7 @@ export interface Forward {
 }
 
 /** Says `ready` once every `from` of its forwards listens, and ends when one cannot. */
-export const RELAY = `
+export const RELAY = String.raw`
 const net = require('node:net');
 const forwards = JSON.parse(process.argv[1]);
 const at = (end) => (end.socket ? { path: end.socket } : { host: '127.0.0.1', port: end.port });
@@ -28,19 +28,19 @@ const join = (a, b) => {
 const tunnel = (client, proxy, to) => {
   client.on('error', () => proxy.destroy());
   proxy.on('error', () => client.destroy());
-  proxy.write('CONNECT ' + to + ' HTTP/1.1\\r\\nHost: ' + to + '\\r\\n\\r\\n');
+  proxy.write('CONNECT ' + to + ' HTTP/1.1\r\nHost: ' + to + '\r\n\r\n');
   let head = Buffer.alloc(0);
   const read = (chunk) => {
     head = Buffer.concat([head, chunk]);
-    const end = head.indexOf('\\r\\n\\r\\n');
+    const end = head.indexOf('\r\n\r\n');
     if (end < 0) return head.length > 8192 ? void client.destroy() : undefined;
     proxy.off('data', read);
-    if (!/^HTTP\\/1\\.1 200 /.test(head.toString('latin1'))) return void (client.destroy(), proxy.destroy());
+    if (!/^HTTP\/1\.1 200 /.test(head.toString('latin1'))) return void (client.destroy(), proxy.destroy());
     client.write(head.subarray(end + 4));
     join(client, proxy);
   };
   proxy.on('data', read);
-  proxy.on('end', () => head.indexOf('\\r\\n\\r\\n') < 0 && client.destroy());
+  proxy.on('end', () => head.indexOf('\r\n\r\n') < 0 && client.destroy());
 };
 let waited = forwards.length;
 for (const { from, to, connect } of forwards) {
@@ -53,7 +53,7 @@ for (const { from, to, connect } of forwards) {
   // The server of the member may start again in the same network: the file of the last relay is still there.
   if (from.socket) require('node:fs').rmSync(from.socket, { force: true });
   server.listen(at(from), () => {
-    if (--waited === 0) process.stdout.write('ready\\n');
+    if (--waited === 0) process.stdout.write('ready\n');
   });
 }
 `;

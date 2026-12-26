@@ -88,14 +88,14 @@ const CLOSE_RANGE = 436;
  * No new privileges, then the filter; a socket it refuses is tried before the program takes this process. No open file
  * but the standard ones passes to it: an open socket would be used past the filter.
  */
-const INSTALL = `
+const INSTALL = String.raw`
 my ($prctl, $hex) = (shift, shift);
 my $code = pack('H*', $hex);
 my $filter = pack('Sx6P', length($code) / 8, $code);
-syscall($prctl + 0, 38, 1, 0, 0, 0) == 0 && syscall($prctl + 0, 22, 2, $filter, 0, 0) == 0 or die "rein: the filter of sockets cannot be installed: $!\\n";
-die "rein: the filter of sockets let one through\\n" if socket(my $tried, ${VSOCK}, 1, 0);
-syscall(${CLOSE_RANGE}, 3, 0xffffffff, 0) == 0 or die "rein: the filter of sockets cannot be installed: the open files cannot be closed: $!\\n";
-exec { $ARGV[0] } @ARGV or die "rein: $ARGV[0] cannot be run: $!\\n";
+syscall($prctl + 0, 38, 1, 0, 0, 0) == 0 && syscall($prctl + 0, 22, 2, $filter, 0, 0) == 0 or die "rein: the filter of sockets cannot be installed: $!\n";
+die "rein: the filter of sockets let one through\n" if socket(my $tried, ${VSOCK}, 1, 0);
+syscall(${CLOSE_RANGE}, 3, 0xffffffff, 0) == 0 or die "rein: the filter of sockets cannot be installed: the open files cannot be closed: $!\n";
+exec { $ARGV[0] } @ARGV or die "rein: $ARGV[0] cannot be run: $!\n";
 `;
 
 /** The words that, put before a command, run it under the filter. Undefined on a processor rein has no numbers for. */

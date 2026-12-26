@@ -282,7 +282,7 @@ export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin'): { missing
   const dir = mkdtempSync(join(tmpdir(), 'rein-trial-'));
   try {
     const script = [
-      `fail() { printf 'rein-trial: %s\\n' "$1" >&2; exit 1; }`,
+      String.raw`fail() { printf 'rein-trial: %s\n' "$1" >&2; exit 1; }`,
       FREEZE,
       'mount -n -t tmpfs none "$1" && mkdir "$1/under" && mount -n -t tmpfs none "$1/under" || exit 1',
       'freeze "$1"',

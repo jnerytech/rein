@@ -76,13 +76,13 @@ export const UNSHARE = '/usr/bin/unshare';
  * a \`fail\`. One by one, and then looked at in the kernel's table: the \`mount\` of some systems takes \`ro=recursive\`,
  * ends well and leaves the mounts under the folder writable.
  */
-export const FREEZE = `
+export const FREEZE = String.raw`
 freeze() {
   # The table names a mount by its real path.
   top=$(readlink -f "$1") found=
   for step in remount look; do
     while read -r _ _ _ _ point flags _; do
-      case $point in *\\\\*) point=$(printf '%b' "$point");; esac
+      case $point in *\\*) point=$(printf '%b' "$point");; esac
       case $point in
         "$top"|"$top"/*)
           found=1
@@ -208,7 +208,7 @@ exec "$@"
 `;
 
 /** `word` as one word of a shell's command. */
-export const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
+export const quoted = (word: string): string => `'${word.replaceAll("'", String.raw`'\''`)}'`;
 
 /** `command`, run in the view of `plan`. */
 export function jailCommand(plan: JailPlan, command: JailedCommand): { file: string; args: string[] } {
