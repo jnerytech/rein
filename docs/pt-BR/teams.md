@@ -86,8 +86,9 @@ recrutas; o [limite de cota](limits.md#o-limite-de-cota); e **Worktrees do git**
 [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier.
 Uma equipe dinâmica faz perguntas próprias antes disso, depois que os membros são escolhidos: quantos membros ativos de uma
 vez no máximo (2 a 12, padrão 8), se a líder pode recrutar qualquer persona ou só as que você escolher, e quais. Depois pergunta o **nome da equipe**. Um nome aleatório de duas palavras, como `calm-otter`, vem primeiro e já
-marcado, e **Sortear outro nome** traz outro. Numa equipe fixa, a lista também tem ideias do Claude (uma chamada rápida ao haiku com a pasta,
-a branch e as personas; sem ferramentas, não salva como sessão), nomes feitos das personas e a opção de digitar o seu. Por
+marcado, e **Sortear outro nome** traz outro. A lista também tem nomes feitos das personas, a opção de digitar
+o seu e, numa equipe fixa, ideias do Claude (uma chamada rápida ao haiku com a pasta, a branch e as personas; sem
+ferramentas, não salva como sessão). Por
 fim pergunta onde salvar a equipe.
 
 Antes de a equipe abrir, o rein pode pedir que você aceite preferências e fatos que as sessões escreveram

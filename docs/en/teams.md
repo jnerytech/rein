@@ -86,8 +86,9 @@ recruits; the [quota limit](limits.md#the-quota-limit); and **Git worktrees**, w
 [worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier.
 A dynamic team asks its own questions before this, once the members are chosen: the most active members at
 once (2 to 12, default 8), whether the lead may recruit any persona or only the ones you pick, and which. Then it asks for the **team name**. A random two-word name, such as `calm-otter`, comes first and is preset, and
-**Draw another random name** gets another. For a fixed team, the list also has Claude's ideas (a quick haiku call with the folder, branch
-and personas; no tools, not saved as a session), names made of the personas, and typing your own. Then it asks where to
+**Draw another random name** gets another. The list also has names made of the
+personas, typing your own and, for a fixed team, Claude's ideas (a quick haiku call with the folder, branch and personas;
+no tools, not saved as a session). Then it asks where to
 save the team.
 
 Before the team opens, rein may ask you to accept preferences and facts that sessions wrote
