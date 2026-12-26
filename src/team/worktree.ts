@@ -235,6 +235,45 @@ function hasMergeTree(git: Git, repo: string): boolean {
 }
 
 /**
+ * `-c` arguments that replace every merge driver the repository's configuration names with a plain text merge, so the
+ * `merge-tree` of `state()` runs no program the repository chose: a member, or anyone who can write `.git/config`, could
+ * put a command in `merge.<name>.driver` (named by a file's `.gitattributes`, or by `merge.default`) that `merge-tree`
+ * would otherwise run on the host. `git merge-file` is git's own built-in three-way merge, so a branch whose content is
+ * already in the base still comes out as the base's tree and reads as merged (a plain `false` would strand such a branch
+ * as `commits` for ever); a file git cannot merge that way makes it fail, which reads as not merged, the safe side.
+ *
+ * `undefined` means do not run `merge-tree` at all: a driver name holds `=`, which `-c` cannot express, or the names
+ * could not be read (any exit but 0 and 1). The branch is then read as not merged, so its worktree is kept, never reset
+ * over. Read only when `state()` reaches `merge-tree`, so `team status` pays one more git only for a branch with work.
+ */
+function mergeDriverGuards(git: Git, repo: string): string[] | undefined {
+  const listed = git(repo, ['config', '-z', '--name-only', '--get-regexp', String.raw`^merge\.`]);
+  // Exit 1 is "no merge.* key"; any other failure means the configuration could not be read: do not run merge-tree.
+  if (!listed.ok) return listed.status === 1 ? [] : undefined;
+  const names = new Set(
+    listed.out.split('\0').flatMap((key) => {
+      const match = /^merge\.(.*)\.driver$/s.exec(key);
+      return match ? [match[1]!] : [];
+    }),
+  );
+  // A name with `=` cannot be written as `-c merge.<name>.driver=…`: refuse rather than leave its driver live.
+  if ([...names].some((name) => name.includes('='))) return undefined;
+  return [...names].flatMap((name) => ['-c', `merge.${name}.driver=git merge-file -q %A %O %B`]);
+}
+
+/**
+ * Whether merging `tip` into `baseTip` gives the base's own tree (a squash or rebase caught by `merge-tree`), with every
+ * merge driver the repository names replaced by a plain text merge (`mergeDriverGuards`). A driver rein cannot neutralise,
+ * configuration it cannot read, or any merge failure (a conflict is exit 1) reads as not merged -- the safe side.
+ */
+function mergedByTree(git: Git, repo: string, baseTip: string, tip: string): boolean {
+  const guards = mergeDriverGuards(git, repo);
+  if (!guards) return false;
+  const mergedTree = read(git, repo, ...guards, 'merge-tree', '--write-tree', baseTip, tip)?.split('\n')[0];
+  return mergedTree !== undefined && mergedTree === read(git, repo, 'rev-parse', `${baseTip}^{tree}`);
+}
+
+/**
  * Creates the worktree on a new branch off `base`, locks it, and copies the ignored files that the
  * project's `.worktreeinclude` lists. Throws when git refuses, for instance because the branch or the
  * folder exists, and when `options.cwd` is not a folder of `repo` that `base` has (an untracked or
@@ -333,12 +372,8 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   const { changes, submodules, onBranch, other, ignored } = spec.own ? spec.own.holds(git) : worktreeHolds(git, spec, folderMissing);
 
   const ancestor = git(repo, ['merge-base', '--is-ancestor', tip, baseTip]).ok;
-  let merged = ancestor;
-  if (!merged && hasMergeTree(git, repo)) {
-    // A conflict (exit 1) or any other failure means it adds content: not merged.
-    const mergedTree = read(git, repo, 'merge-tree', '--write-tree', baseTip, tip)?.split('\n')[0];
-    merged = mergedTree !== undefined && mergedTree === read(git, repo, 'rev-parse', `${baseTip}^{tree}`);
-  }
+  // A squash or rebase has content in the base without ancestry: merge-tree catches it, with merge drivers neutralised.
+  const merged = ancestor || (hasMergeTree(git, repo) && mergedByTree(git, repo, baseTip, tip));
   const ahead = Number(read(git, repo, 'rev-list', '--count', `${baseTip}..${tip}`) ?? 0);
 
   let kind: WorktreeKind = merged ? 'merged' : 'commits';
