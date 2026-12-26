@@ -5,6 +5,7 @@ import { printStatus, removeCommand, stopRun } from '../../src/team/commands.js'
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { runDir, fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { describeEntry, keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { realGit, type Git } from '../../src/git-port.js';
 import { create, type WorktreeSpec } from '../../src/team/worktree.js';
@@ -157,7 +158,7 @@ describe('sweep: a member that stays', () => {
     const said = 'developer-01: merged, but stuck (its process is stopped): kill -CONT 1000 lets it go on, and a later sweep resets it';
     for (const entries of [sweepRun(RUN, t.ports, { dryRun: true }), sweepRun(RUN, t.ports)]) {
       expect(outcomes(entries)).toEqual({ 'developer-01': 'busy' });
-      expect(describeEntry(entries[0]!, 'main')).toBe(said);
+      expect(describeEntry(entries[0]!, 'main', MENU_TEXTS.en.sweep)).toBe(said);
     }
     expect(tip(t.repo, t.branch('developer-01'))).toBe(before);
   });
@@ -429,6 +430,17 @@ describe('sweep: a member that was removed', () => {
     sh(t.repo, 'worktree', 'remove', '--force', t.wt('developer-01'));
     sh(t.repo, 'branch', '-D', t.branch('developer-01'));
     expect(outcomes(sweepRun(RUN, t.ports))).toEqual({ 'developer-01': 'kept' });
+  });
+});
+
+describe('sweep: the lines of a team in another language', () => {
+  it('are said in it, with what the worktree holds', () => {
+    const t = team(['developer-01']);
+    commit(t.wt('developer-01'), 'wip.txt', 'wip');
+    t.ports.runs.update(RUN, (run) => void (run.options.lang = 'pt-BR'));
+    t.ports.info.length = 0;
+    sweepRun(RUN, t.ports);
+    expect(t.ports.info).toEqual([`developer-01: mantida com trabalho em andamento (1 commit fora de main) em ${t.wt('developer-01')}, branch ${t.branch('developer-01')}`]);
   });
 });
 

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { removeCommand } from '../../src/team/commands.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { describeEntry, sweepRun } from '../../src/team/sweep.js';
 import { COMMANDS, fixture, inner, MEMBER, quietConsole, theRun, tried } from '../fakes/git-files.js';
 import { sh, write } from '../fakes/repo.js';
@@ -28,7 +29,7 @@ describe('a repository inside a worktree', () => {
       sh(source, 'commit', '-q', '-m', 's');
       sh(repo, 'submodule', 'add', '-q', source, 'sub');
     });
-    const line = (): string => describeEntry(sweepRun(f.run, f.ports)[0]!, 'main');
+    const line = (): string => describeEntry(sweepRun(f.run, f.ports)[0]!, 'main', MENU_TEXTS.en.sweep);
     sh(f.repo, 'config', 'submodule.sub.update', 'rebase');
     sh(f.wt, 'submodule', 'update', '--init', '-q');
     const yours = sh(f.repo, 'config', '--local', '--get-regexp', '^submodule');

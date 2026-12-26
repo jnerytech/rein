@@ -31,6 +31,47 @@ export const teamEn = {
     already: (run: string): string => `Team ${run} is already stopped.`,
     comeBack: (run: string): string => `To come back to it, with its conversations: rein team resume ${run}`,
   },
+  /** What the sweep says of each member's worktree: at `rein team sweep`, `stop`, `remove`, `prune` and `resume`. */
+  sweep: {
+    commits: (count: number, base: string): string => `${count} commit${count === 1 ? '' : 's'} not in ${base}`,
+    content: (base: string): string => `content not in ${base}`,
+    changed: (count: number): string => `${count} changed file${count === 1 ? '' : 's'}`,
+    submodules: (count: number, names: string): string => `${count} submodule${count === 1 ? '' : 's'} checked out (${names})`,
+    head: (commit: string | undefined, branch: string): string => `HEAD at ${commit ?? 'another commit'}, not on ${branch}`,
+    unconfirmed: (on: string): string => {
+      const where = on ? `on ${on}` : 'on no branch';
+      return `it is ${where}, outside rein's own folders or not on the member's branch, so --discard deletes it only after a yes in a terminal`;
+    },
+    gone: 'its worktree is gone; rein team resume or add creates it again',
+    goneForGood: (member: string): string => `its worktree is gone; a member on another program is not brought back: rein team remove ${member} drops it`,
+    unreadable: (code: string): string => `rein cannot look at it (${code}), so its worktree and branch stay`,
+    badMount: "the mount point in the run record is not a path, so its worktree and branch stay; if that disk is gone for good, --discard drops them",
+    unmounted: (mount: string): string => `nothing is mounted at ${mount}, so its worktree and branch stay; if that disk is gone for good, --discard drops them`,
+    filesStay: 'its files were not deleted: they stay on that disk',
+    sessionOpen: 'its session is still open',
+    resumed: 'its run was resumed or stopped while the sweep ran; the worktree is as it was',
+    memberChanged: 'its member was removed or brought back while the sweep ran; the worktree is as it was',
+    lateCommit: 'a commit made while the sweep ran',
+    branchKeeps: 'its worktree is removed, its branch keeps the commit; rein team resume or add recreates the worktree',
+    changedMeanwhile: 'it changed while the sweep ran',
+    submoduleLeaving: (member: string): string =>
+      `first commit and push what the submodule holds; then rein team remove ${member} --discard (or rein team prune --discard) deletes the worktree, and what was not pushed with it`,
+    submoduleStays: (member: string): string =>
+      `to free it, ask ${member} to commit and push what the submodule holds, then empty the submodule's folder there, keeping the folder; this deletes what was not pushed`,
+    place: (path: string, branch: string): string => `${path} on ${branch}`,
+    keptAsIs: (member: string, note: string | undefined, where: string): string => `${member}: kept (${note}) in ${where}`,
+    notChanged: 'not changed',
+    keptWork: (member: string, leaving: boolean, detail: string, where: string): string => `${member}: kept ${leaving ? 'unmerged work' : 'in progress'} (${detail}) in ${where}`,
+    reset: (member: string, base: string): string => `${member}: reset to ${base} (merged); its worktree stays`,
+    unchanged: (member: string, base: string): string => `${member}: already at ${base}`,
+    removed: (member: string): string => `${member}: removed its worktree and branch (merged)`,
+    discarded: (member: string, work: string | undefined, where: string): string => {
+      const held = work ? ` with ${work}` : '';
+      return `${member}: discarded its worktree and branch${held} (${where})`;
+    },
+    busy: (member: string): string => `${member}: merged, but busy; a later sweep resets it`,
+    stuck: (member: string, pid: number): string => `${member}: merged, but stuck (its process is stopped): kill -CONT ${pid} lets it go on, and a later sweep resets it`,
+  },
   /** The lines of `rein team list`. */
   teamList: {
     saved: 'Saved teams:',
@@ -311,6 +352,46 @@ export const teamPt: typeof teamEn = {
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
     already: (run) => `A equipe ${run} já está parada.`,
     comeBack: (run) => `Para voltar a ela, com as conversas: rein team resume ${run}`,
+  },
+  sweep: {
+    commits: (count, base) => (count === 1 ? `1 commit fora de ${base}` : `${count} commits fora de ${base}`),
+    content: (base) => `conteúdo fora de ${base}`,
+    changed: (count) => (count === 1 ? '1 arquivo alterado' : `${count} arquivos alterados`),
+    submodules: (count, names) => (count === 1 ? `1 submódulo baixado (${names})` : `${count} submódulos baixados (${names})`),
+    head: (commit, branch) => `HEAD em ${commit ?? 'outro commit'}, fora da branch ${branch}`,
+    unconfirmed: (on) => {
+      const where = on ? `na branch ${on}` : 'sem branch';
+      return `está ${where}, fora das pastas do rein ou da branch do membro, então --discard só apaga depois de um sim num terminal`;
+    },
+    gone: 'a worktree sumiu; rein team resume ou add cria outra vez',
+    goneForGood: (member) => `a worktree sumiu; um membro em outro programa não volta: rein team remove ${member} o tira da equipe`,
+    unreadable: (code) => `o rein não consegue olhar a pasta (${code}), então a worktree e a branch ficam`,
+    badMount: 'o ponto de montagem no registro da execução não é um caminho, então a worktree e a branch ficam; se esse disco não vai voltar, --discard remove as duas',
+    unmounted: (mount) => `nada está montado em ${mount}, então a worktree e a branch ficam; se esse disco não vai voltar, --discard remove as duas`,
+    filesStay: 'os arquivos não foram apagados: continuam naquele disco',
+    sessionOpen: 'a sessão do membro ainda está aberta',
+    resumed: 'a execução foi retomada ou parada durante a limpeza; a worktree está como estava',
+    memberChanged: 'o membro foi removido ou trazido de volta durante a limpeza; a worktree está como estava',
+    lateCommit: 'um commit feito durante a limpeza',
+    branchKeeps: 'a worktree foi removida e a branch guarda o commit; rein team resume ou add cria a worktree outra vez',
+    changedMeanwhile: 'mudou durante a limpeza',
+    submoduleLeaving: (member) =>
+      `primeiro faça commit e push do que o submódulo tem; depois rein team remove ${member} --discard (ou rein team prune --discard) apaga a worktree, e junto o que não foi enviado`,
+    submoduleStays: (member) =>
+      `para liberar, peça a ${member} que faça commit e push do que o submódulo tem, e depois esvazie a pasta do submódulo ali, mantendo a pasta; isso apaga o que não foi enviado`,
+    place: (path, branch) => `${path}, branch ${branch}`,
+    keptAsIs: (member, note, where) => `${member}: mantida (${note}) em ${where}`,
+    notChanged: 'sem mudança',
+    keptWork: (member, leaving, detail, where) => `${member}: mantida com ${leaving ? 'trabalho não integrado' : 'trabalho em andamento'} (${detail}) em ${where}`,
+    reset: (member, base) => `${member}: voltou para ${base} (integrada); a worktree fica`,
+    unchanged: (member, base) => `${member}: já está em ${base}`,
+    removed: (member) => `${member}: worktree e branch removidas (integradas)`,
+    discarded: (member, work, where) => {
+      const held = work ? ` com ${work}` : '';
+      return `${member}: worktree e branch descartadas${held} (${where})`;
+    },
+    busy: (member) => `${member}: integrada, mas ocupado; uma limpeza depois volta a worktree para a base`,
+    stuck: (member, pid) => `${member}: integrada, mas travado (o processo está parado): kill -CONT ${pid} deixa seguir, e uma limpeza depois volta a worktree para a base`,
   },
   teamList: {
     saved: 'Equipes salvas:',
