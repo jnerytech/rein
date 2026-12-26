@@ -155,7 +155,7 @@ What it does not protect:
 ## Limits
 
 - opencode cannot be the lead.
-- The [quota limit](teams.md#the-quota-limit) measures your Claude account. At its stop level members on
+- The [quota limit](limits.md#the-quota-limit) measures your Claude account. At its stop level members on
   opencode go on, and their messages to Claude sessions wait. There is no limit in money: the hub shows the
   cost.
 - A member on opencode is not brought back after it stops.

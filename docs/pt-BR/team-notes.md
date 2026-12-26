@@ -172,7 +172,7 @@ Uma revisão começa em segundo plano quando há 10 candidatas, ou uma com mais 
 você não contam mais. O rein olha quando uma sessão
 com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
 uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
-`--print-cmd`, em CI, nem para uma equipe acima do [limite de cota](teams.md#o-limite-de-cota). Nada espera por ela, e o próximo início
+`--print-cmd`, em CI, nem para uma equipe acima do [limite de cota](limits.md#o-limite-de-cota). Nada espera por ela, e o próximo início
 diz em uma linha o que ela fez.
 
 Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Mudar um fato, ou

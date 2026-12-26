@@ -15,7 +15,7 @@ de 7 dias, a porcentagem usada e, entre parênteses, o tempo até cada uma renov
 Code e pertencem à sua conta, então cobrem todas as suas sessões, não só esta equipe. Quando a linha
 não cabe na largura do terminal, ela continua abaixo: os limites de uso passam primeiro para uma segunda linha.
 
-Uma equipe com limite de cota (veja [o limite de cota](teams.md#o-limite-de-cota)) tem mais um grupo nessa linha: `team 5h 44/80% · 7d 37/60%`,
+Uma equipe com limite de cota (veja [o limite de cota](limits.md#o-limite-de-cota)) tem mais um grupo nessa linha: `team 5h 44/80% · 7d 37/60%`,
 a parte de cada janela usada pela equipe e o seu limite, em amarelo ou vermelho quando a equipe está no nível de aviso, de ponto de salvamento ou de parada. Uma equipe no nível de parada acrescenta
 `stop level · resets in 1h05m`. Uma equipe que continua presa depois dessa renovação diz isso, com a condição que falhou: `window reset, not resumed: manual resume`,
 ou `window reset, not resumed yet` enquanto nenhuma foi registrada. O hub só mostra o que o rein registrou; ele não decide nada.
@@ -99,7 +99,7 @@ ociosa, no idioma da equipe, para avisar você; ela não responde no seu lugar. 
 responda lá.
 
 O rein não sabe dizer qual é a pergunta. Um membro que espera um provedor de modelo ou um limite de taxa não conta. Com
-a líder fechada, ninguém é avisado, e nenhuma mensagem é enviada enquanto a [cota](teams.md#o-limite-de-cota) mantém a
+a líder fechada, ninguém é avisado, e nenhuma mensagem é enviada enquanto a [cota](limits.md#o-limite-de-cota) mantém a
 equipe parada. Os dois minutos são fixos, e a linha some junto com o hub (`REIN_HUB=off`).
 
 ## `/pause`

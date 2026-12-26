@@ -10,8 +10,7 @@
 - [A líder só coordena](#a-líder-só-coordena)
 - [Como as sessões conversam e rodam](#como-as-sessões-conversam-e-rodam)
 - [Iniciar uma equipe: opções e verificações](#iniciar-uma-equipe-opções-e-verificações)
-- [O limite de cota](#o-limite-de-cota)
-- [O limite de chamadas ao modelo em um turno](#o-limite-de-chamadas-ao-modelo-em-um-turno)
+- [Limites de cota e de chamadas ao modelo](#limites-de-cota-e-de-chamadas-ao-modelo)
 - [Como o trabalho flui](#como-o-trabalho-flui)
 - [Janela de compactação por sessão](#janela-de-compactação-por-sessão)
 - [Onde as equipes ficam guardadas](#onde-as-equipes-ficam-guardadas)
@@ -211,7 +210,7 @@ parou com `Ctrl+Z` no seu próprio shell, digite `fg` lá.
 
 O rein não toma um membro travado por um ocioso. O `rein team sweep` mantém a worktree dele e diz que ele está travado,
 com esse comando; o `rein team refresh` o deixa rodando, a menos que você passe `--force`; a parada da
-[cota](#o-limite-de-cota) o fecha junto com os membros que ainda trabalham; e ele não recebe a linha que acorda os membros
+[cota](limits.md#o-limite-de-cota) o fecha junto com os membros que ainda trabalham; e ele não recebe a linha que acorda os membros
 quando a equipe continua. O `rein team stop` e o `rein team refresh --force` o encerram como a qualquer outro membro.
 
 É só isso que o rein chama de travada. Uma sessão quieta por muito tempo, rodando um comando demorado ou esperando uma
@@ -457,103 +456,11 @@ Team imgx-review-01 in /home/me/imgx
 
 `--save` salva só o que você digitou, não os padrões das personas.
 
-## O limite de cota
+## Limites de cota e de chamadas ao modelo
 
-Uma assinatura tem uma parte de uso para cada janela de tempo: as últimas 5 horas (`5h`) e os últimos 7 dias (`7d`).
-Uma equipe pode gastá-la rápido. `--quota` dá à equipe um limite para cada janela, em porcentagem da parte:
-`5h=80,7d=60` para um por janela, ou `80` para as duas. O rein mede o uso enquanto a equipe trabalha e diz onde
-ela está, pede aos membros que salvem o trabalho quando a equipe chega perto do limite, e para a equipe antes de ela chegar nele.
-
-```sh
-rein team --members developer,reviewer --quota 5h=80,7d=60
-rein team quota
-rein team quota --limit 5h=70
-```
-
-- **Degraus.** Abaixo de cada limite ficam três degraus: um aviso 10 pontos abaixo, um ponto de salvamento 5 abaixo e uma parada
-  2 abaixo (80 dá 70, 75 e 78). `--quota-margins 10,5,2` muda as distâncias; `--quota-margins 7d=15,8,3` muda uma janela.
-  `--quota-resume auto|manual` diz o que vem depois de uma parada: `auto` (o padrão) retoma sozinha quando a janela renova, e `manual` espera o `--continue` (os dois abaixo).
-- **Como mede.** Cada sessão mostra uma linha de status que guarda os números que o Claude Code entrega (a parte de
-  cada janela e quando ela zera) num arquivo da pasta da run da equipe. Ela mostra `quota 5h 62/80 · 7d 31/60`,
-  ou a sua própria linha de status, quando a pasta do Claude Code da equipe tem uma. A linha de status do projeto fica desligada enquanto o limite estiver ligado,
-  e o rein avisa na partida. Uma equipe sem limite não tem linha de status nossa, nem arquivo, nem configuração.
-  No Windows nativo a linha começa pelo `node` do seu `PATH`, para o Git Bash e o PowerShell lerem a linha do mesmo jeito.
-  Uma equipe com limite não começa nem retoma quando o caminho do rein, da pasta de estado dele ou da pasta do Claude Code
-  tem uma aspa ou um caractere de controle. Sem o Git Bash, a sua própria linha de status não aparece; o medidor continua medindo.
-- **O nível da equipe** é o mais alto entre as janelas, pela leitura mais alta dos últimos dez minutos. O nível
-  mostrado do ponto de salvamento para cima é guardado: ele não desce porque uma leitura atrasou ou faltou, nem quando a janela zera, só quando você
-  segue (`--continue`) ou muda o limite ou as margens. Uma janela que sobe rápido conta dois minutos adiante.
-  O nível de aviso desce pelos números.
-  `rein team status` mostra a linha, e `rein team quota` mostra cada janela, seus degraus e os arquivos que ignorou.
-- **Avisos.** Cada processo do rein da equipe (o da líder e o de cada membro) confere as leituras a cada 15 segundos.
-  Quando o nível sobe (aviso, ponto de salvamento, parada), o painel tmux da líder mostra uma mensagem, uma vez por nível (só quando a líder roda dentro do tmux; senão, veja o `status` e o hub).
-  Depois de 10 minutos sem leitura nova, ele avisa uma vez: o limite não está sendo medido. `rein team status` nomeia um
-  processo que parou de conferir, e `rein team resume` diz o nível em que a equipe está quando não está dentro do limite.
-- **O ponto de salvamento.** No nível de ponto de salvamento um hook (`PostToolBatch`, nas configurações de cada sessão) diz a cada membro, uma vez em cada trecho desse nível, que escreva o que
-  fez, o que falta e onde parou em `<run>/quota/checkpoints/<membro>.md`, e que pare. Quando todo membro está ocioso com um
-  ponto de salvamento mais novo que o nível (quem já estava ocioso conta), a equipe fica `checkpointed` (trabalho salvo): fica parada até você seguir.
-  `rein team quota` mostra os primeiros 500 caracteres de cada ponto de salvamento; só você os lê, nenhum modelo os recebe.
-- **A parada.** No nível de parada o mesmo hook encerra o turno de cada membro no próximo lote de chamadas ao modelo. Dois minutos depois, o
-  processo da líder fecha as sessões dos membros que ainda trabalham. O hook lê um arquivo pequeno, `<run>/quota/state.json`, que todo processo do rein
-  mantém; um arquivo apagado ou editado é escrito de novo e `rein team quota` avisa. Os membros têm negado editá-lo e rodar `rein team quota` (regras de permissão); o que vale é que uma sessão não afrouxa o limite, e um arquivo alterado é escrito de novo.
-  Uma equipe com `disableAllHooks` nas suas configurações (as suas, as do projeto ou as gerenciadas) não começa nem retoma com limite: os hooks é que a param.
-- **Seguir.** `rein team quota --continue` (de outro terminal: o atalho `!` do Claude Code não serve para ele) acorda os membros:
-  o processo de cada um digita uma linha fixa na sua própria sessão ociosa. Do nível de parada, toda janela precisa estar abaixo da sua linha de ponto de salvamento,
-  ou o comando diz qual não está (`--limit 7d=70 --continue` sobe o limite e segue junto). Dos níveis de ponto de salvamento a equipe continua `checkpointed`.
-  Uma mudança do limite ou das margens que baixa o nível segue do mesmo jeito, e o `--off` também. A líder não é acordada: você está lá.
-- **Retomada sozinha.** Por padrão (`--resume auto`) a equipe segue quando as janelas que a pararam são renovadas, sem ninguém por perto. O processo da
-  líder faz isso (o de um membro, se o da líder não está conferindo: um minuto em silêncio, ou aberta antes de a equipe ter limite) quando tudo vale: toda janela no nível de ponto de salvamento ou acima foi renovada;
-  a espera da parada até a última renovação é de no máximo `--max-wait-hours` (6; exatamente 6 retoma); houve menos de `--max-resumes` (2) retomadas automáticas;
-  a última foi há mais de 30 minutos; há um processo do rein de pé. O aviso da parada diz "retoma às 14:10" ou "continua parada: a espera pela renovação é maior que
-  --max-wait-hours". A primeira leitura depois da renovação não vale como zero: uma equipe ainda alta para de novo, e isso conta como retomada. Uma equipe que você parou com
-  `rein team stop` não volta assim: na renovação o nível dela baixa, para uma líder que você deixou aberta, e nenhum membro é iniciado nem acordado. `rein team resume`
-  a traz de volta. Se uma condição falha,
-  nada libera a equipe: o nível fica, o hook segue barrando, e o aviso no painel, `rein team status` e `rein team quota` dizem qual (retomada manual, retomadas
-  acabaram, menos de 30 minutos, espera longa), ou que a janela zerou e nenhum processo do rein retomou a equipe. Só `--continue` (ou `--off`) a libera; uma pessoa num terminal que rode `--continue`, novo limite ou `--resume` zera a conta das retomadas automáticas
-  (de dentro de uma sessão do Claude Code ou sem terminal a mudança é gravada mas a conta é mantida, então nenhuma sessão renova as retomadas).
-  `--resume manual` e `--off` também param a espera. Os membros com a sessão fechada (o freio duro, uma reinicialização) são iniciados pelo processo da líder, como o
-  `rein team resume` faz, também quando foi o processo de um membro que retomou a equipe; se isso fizesse uma pergunta (a conta, a rede, uma pasta a confiar), ele não inicia ninguém e diz para rodar `rein team resume`.
-  Sem uma líder conferindo, o aviso da retomada diz o nome dos membros que continuam fechados e pede `rein team resume`.
-  Se a caixa de entrada de um membro não está vazia ou o modo do editor é vim, a linha que o acorda não é digitada (o texto de uma pessoa nunca se mistura com ela):
-  o membro fica ocioso e a equipe não fica parada, mas nada fica em silêncio: `rein team status` e `rein team quota` dizem "membro não acordado: <membro>: a caixa de entrada dele não está vazia" (ou modo vim, janela fechada, ou linha digitada mas não enviada) com a hora, e
-  o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.
-- **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum). O menu de uma equipe a retomar mostra
-  "Seguir depois da parada por cota" enquanto a equipe está retida, que é `rein team quota --continue`.
-  O hub mostra `team 5h 44/80% · 7d 37/60%` na linha de cima, no nível de parada quando a janela zera e, depois disso, por que a equipe continua presa.
-- **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
-  `--max-wait-hours`, `--off` e `--continue`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
-  não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`, `--continue`): rode esses você mesmo, num terminal.
-  Um limite dado a uma equipe que não tinha vale quando as sessões reiniciam: `rein team refresh --all`, e `rein team resume` para a líder.
-- **Contas.** As partes vêm com uma conta de assinatura (claude.ai). Uma conta com chave de API não dá nenhuma, e
-  a equipe mostra `ainda sem leitura`.
-- **Um arquivo de equipe** pode ter o mesmo num objeto `quota`: `"quota": { "limits": { "5h": 80, "7d": 60 }, "margins": [10, 5, 2] }`.
-  A partida mostra os limites em vigor antes de abrir uma sessão.
-
-## O limite de chamadas ao modelo em um turno
-
-Um modelo pode entrar em laço dentro de um único prompt: a mesma chamada, a mesma falha, por centenas de chamadas, e nenhum turno termina.
-Cada sessão de uma equipe conta as chamadas ao modelo (as rodadas do agente) do turno em que está (turno é o que um prompt começa), e o rein age em dois números.
-Um lote de ferramentas em paralelo é uma chamada só, e as chamadas de subagentes não contam:
-
-- **Aviso, em 100 chamadas.** A sessão é avisada uma vez, naquele turno, para conferir se não está em laço.
-- **Parada, em 200 chamadas.** Um **membro** é mandado, com as palavras fixas do rein, parar e escrever à líder (`SendMessage`) o que tentou, o que falhou e por que
-  acha que está preso, e não repetir a mesma abordagem. No resto do turno só mensagens passam; qualquer outra chamada encerra o turno.
-  A líder recebe a mensagem como qualquer outra e decide: outra abordagem, outro membro ou uma pergunta a você.
-  O rein também avisa uma vez no painel da líder, caso o membro não consiga escrever. A **líder** (que não tem ninguém acima) encerra o turno na hora,
-  com as palavras "pare e diga ao usuário o que tentou e por que está presa"; mande uma mensagem para ela seguir.
-- **Um turno novo conta do zero.** Ninguém precisa liberar um membro nem a líder.
-- **Três paradas seguidas** do mesmo membro, sem um turno no meio que ficou abaixo da parada, o põem em pausa: no turno seguinte o primeiro lote de chamadas que não seja só de mensagens encerra o turno, então ele só pode escrever
-  à líder. O painel, o `rein team status` e o hub avisam você, para ver o que ele está fazendo. O turno depois desse é livre.
-- **Ver.** `rein team status` e `rein team calls` mostram os números e quem passou da parada; a linha de cima do hub os nomeia
-  (`model calls dev-01 over the stop · dev-02 paused`).
-- **Mudar.** `rein team calls [<run>] --max-model-calls warn=100,stop=200` (um número sozinho muda só ele), `off` para desligar,
-  ou `--max-model-calls` ao iniciar a equipe; um arquivo de equipe guarda `"modelCalls": { "warn": 100, "stop": 200 }` ou `{ "off": true }`. Uma sessão do Claude Code, ou um comando
-  sem terminal para responder, pode apertar o limite mas não afrouxá-lo (um número maior, `off`): rode esses você mesmo num terminal.
-  O limite vale nas sessões que já estão abertas, a partir do próximo lote de chamadas.
-- **À parte da cota.** Os dois limites são independentes: um nunca libera o outro. Um membro parado pela cota não é
-  liberado por um turno novo, e um membro acima da parada de chamadas não é parado pela cota.
-- **O limite do hook.** Os contadores são arquivos do rein. As configurações de um membro o proíbem de editá-los e de rodar `rein team calls`,
-  mas uma regra de negação não é um muro: ela detém um agente confuso, não um decidido a contorná-la.
+`--quota 5h=80,7d=60` limita quanto da cota da sua conta uma equipe usa: avisa, faz os membros salvarem o trabalho e os
+para antes do limite. Toda sessão também tem um limite de chamadas ao modelo em um turno, para que um loop acabe. Os dois
+estão em [Limites](limits.md).
 
 ## Como o trabalho flui
 

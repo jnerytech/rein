@@ -171,7 +171,7 @@ A review starts in the background when there are 10 candidates, or one older tha
 you no longer count. rein looks when a session
 with a persona or a team starts or resumes, and when a team's session writes a candidate. It runs at most once a day
 for a project, a failed attempt included, never two at once, and not with `-p` or `--print-cmd`, in CI, or for a team
-over its [quota limit](teams.md#the-quota-limit). Nothing waits for it, and the next start says in one line what it did.
+over its [quota limit](limits.md#the-quota-limit). Nothing waits for it, and the next start says in one line what it did.
 
 By itself it only adds a fact, discards a candidate or marks one as already known. A change to a fact, or its
 replacement, waits for a review you start. A review run from a session's shell counts as one: it adds and changes facts.
