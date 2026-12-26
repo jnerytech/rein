@@ -28,6 +28,8 @@ rein team --members architect,reviewer   # uma líder aqui, dois membros em segu
 > comandos e edita arquivos sem perguntar. Use `--safe` ou `--mode <mode>` (ou escolha outro modo no
 > menu) quando quiser pedidos de aprovação, e prefira o yolo em repositórios em que você confia.
 > Um `--permission-mode <mode>` ou `--dangerously-skip-permissions` que você repassa ao claude substitui a escolha do próprio rein.
+> Na primeira vez numa máquina, o Claude Code pede que você aceite esse modo. Aceite numa sessão sozinha, como
+> `rein --developer`, antes da primeira equipe: os membros rodam em segundo plano e ficam parados nessa pergunta.
 
 ## Instalação
 

@@ -615,6 +615,9 @@ Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`
   Num repositório git, o que conta é a raiz do repositório (as worktrees e as subpastas a seguem; uma
   pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode
   `claude` nessa raiz uma vez e aceite o pedido.
+- No modo yolo, o Claude Code pede uma vez em cada máquina que você aceite o modo Bypass Permissions, e o rein não
+  confere isso. Aceite numa sessão sozinha, como `rein --developer`, antes da primeira equipe. Se os membros já estão
+  parados nesse aviso, abra cada um com `rein team attach <member>` e escolha `Yes, I accept`.
 - Encerrar a líder não para os membros (o trabalho deles pode estar pela metade); o rein mostra o
   comando `rein team stop`. Para reabrir a líder depois, use [`rein team resume`](team-lifecycle.md#retomar-uma-equipe).
   Deixar uma líder que roda no tmux não encerra nada: veja [Onde a líder roda](#onde-a-líder-roda).
