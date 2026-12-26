@@ -129,6 +129,20 @@ export function modelCallsLines(run: TeamRun, ports: Pick<TeamPorts, 'env'>): st
   return lines;
 }
 
+/** Calls `say` for each stop and pause that `told` does not have yet, and notes it there. */
+function forNewPasses(now: ReturnType<typeof overNow>, told: Set<string>, say: (name: string, kind: 'over' | 'paused') => void): void {
+  for (const [name, entry] of Object.entries(now)) {
+    for (const kind of ['over', 'paused'] as const) {
+      if (kind === 'over' ? entry.at === 0 : entry.paused !== true) continue;
+      // A pause is told once while it lasts, whatever the stop that began it; a stop, once per stop.
+      const key = kind === 'paused' ? `${name}:paused` : `${name}:over:${entry.at}`;
+      if (told.has(key)) continue;
+      told.add(key);
+      say(name, kind);
+    }
+  }
+}
+
 /**
  * The lead's tick: copies who passed the stop into the record (for the hub) when that changed, and says once per
  * pass, in the lead's own pane, which member did, and when a member was paused (the person must look). The first tick only learns
@@ -147,18 +161,11 @@ export function modelCallsWatcher(runId: string, who: string, ports: TeamPorts, 
       const limits = modelCallsOf(run);
       // The limits file is the lead's to keep: members read it at every batch.
       writeLimits(runId, ports.env, limits);
-      for (const [name, entry] of Object.entries(now)) {
-        for (const kind of ['over', 'paused'] as const) {
-          if (kind === 'over' ? entry.at === 0 : entry.paused !== true) continue;
-          // A pause is told once while it lasts, whatever the stop that began it; a stop, once per stop.
-          const key = kind === 'paused' ? `${name}:paused` : `${name}:over:${entry.at}`;
-          if (told.has(key)) continue;
-          told.add(key);
-          if (first || !pane || !limits) continue;
-          // The lead's own overflow is for the person, who is in that pane; a member's is for the lead too.
-          display(pane, kind === 'paused' ? t.paused(name) : name === 'lead' ? t.leadOver(limits.stop) : t.memberOver(name, limits.stop));
-        }
-      }
+      forNewPasses(now, told, (name, kind) => {
+        if (first || !pane || !limits) return;
+        // The lead's own overflow is for the person, who is in that pane; a member's is for the lead too.
+        display(pane, kind === 'paused' ? t.paused(name) : name === 'lead' ? t.leadOver(limits.stop) : t.memberOver(name, limits.stop));
+      });
       first = false;
       for (const key of told) if (key.endsWith(':paused') && !now[key.slice(0, -':paused'.length)]?.paused) told.delete(key);
       const recorded = JSON.stringify(cleanOver(run.modelCallsOver));
