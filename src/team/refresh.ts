@@ -45,7 +45,7 @@ function namedMembers(run: TeamRun, names: string[]): RunMember[] {
   const members = names.map((name) => {
     const isLead = namesLead(run, name);
     if (isLead) {
-      throw new RefusedError('refresh does not restart the lead, the terminal you are in: its new context applies at the next rein team resume.');
+      throw new RefusedError('refresh does not restart the lead. Its new context applies when it starts again: if it still runs, /exit in it, then rein team resume.');
     }
     const member = findMember(run, name);
     if (member.removedAt) throw new RefusedError(removedMessage(run, member));

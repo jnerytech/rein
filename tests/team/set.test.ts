@@ -86,8 +86,8 @@ describe('rein team set --tier', () => {
     expect(t.fake.info).toEqual([
       `Team ${RUN}: tier low (was medium).`,
       'Restarted with the new tier: developer-01.',
-      'The lead takes it at the next rein team resume.',
-      'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+      'The lead takes it when it starts again: if it still runs, /exit in it, then rein team resume.',
+      'The lead keeps its current instructions until it starts again: if it still runs, /exit in it, then rein team resume; or tell the lead now.',
     ]);
     t.add('tester');
     expect(t.tuning()['tester-01']).toBe('sonnet medium');
@@ -167,7 +167,7 @@ describe('rein team set --worktrees', () => {
     expect(t.run().options.worktrees).toEqual({ base: 'main', dir: dirname(path), mount: expect.any(String), newMembers: false });
     expect(t.fake.info).toEqual([
       `Team ${RUN}: new members share ${t.cwd}. developer-01 keep their worktrees until they leave the team.`,
-      'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+      'The lead keeps its current instructions until it starts again: if it still runs, /exit in it, then rein team resume; or tell the lead now.',
     ]);
     expect(t.restarted()).toEqual([]);
     t.add('tester');
@@ -254,7 +254,7 @@ describe('rein team set --max', () => {
     expect(t.restarted()).toEqual([]);
     expect(t.fake.info).toEqual([
       `Team ${RUN}: member limit 2 (was 1).`,
-      'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+      'The lead keeps its current instructions until it starts again: if it still runs, /exit in it, then rein team resume; or tell the lead now.',
     ]);
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);

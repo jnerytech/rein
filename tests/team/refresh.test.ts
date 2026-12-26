@@ -308,7 +308,7 @@ describe('rein team refresh', () => {
   it.each(['lead', 'lead-01', 'shop-team-01-lead-01'])('does not restart the lead (%s)', (name) => {
     const { refresh, started } = team();
     expect(() => refresh(['developer-01', name])).toThrow('refresh does not restart the lead');
-    expect(() => refresh([name])).toThrow('its new context applies at the next rein team resume');
+    expect(() => refresh([name])).toThrow('Its new context applies when it starts again');
     expect(started()).toEqual([]);
   });
 

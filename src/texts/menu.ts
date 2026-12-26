@@ -72,7 +72,7 @@ export const menuEn = {
     busy: (command: string, members: string): string =>
       `Busy, they take it at their next restart (${command}, or rein team refresh --all --force to restart them now): ${members}.`,
     down: (members: string): string => `Not running, they take the new tier when they next start: ${members}.`,
-    leadTier: 'The lead takes it at the next rein team resume.',
+    leadTier: 'The lead takes it when it starts again: if it still runs, /exit in it, then rein team resume.',
     pinned: 'No session changes model or effort: their values are set by hand.',
     unchanged: 'No session changes model or effort.',
     missingPersona: (members: string): string => `${members}: persona not found, values kept.`,
@@ -87,7 +87,7 @@ export const menuEn = {
       unborn: (cwd: string): string => `The repository of ${cwd} has no commit yet: commit first.`,
       linked: (cwd: string): string => `${cwd} is a linked git worktree, so its team shares it.`,
     },
-    leadKeeps: 'The lead keeps its current instructions until rein team resume: resume the team, or tell the lead.',
+    leadKeeps: 'The lead keeps its current instructions until it starts again: if it still runs, /exit in it, then rein team resume; or tell the lead now.',
   },
   /** A folder for members' worktrees that rein will not use (ADR 0005, section 9.4). */
   place: {
@@ -242,7 +242,7 @@ export const menuPt: typeof menuEn = {
     busy: (command, members) =>
       `Ocupados, pegam o tier novo no próximo reinício (${command}, ou rein team refresh --all --force para reiniciar agora): ${members}.`,
     down: (members) => `Parados, pegam o tier novo quando subirem: ${members}.`,
-    leadTier: 'A líder pega o tier novo no próximo rein team resume.',
+    leadTier: 'A líder pega o tier novo quando abrir de novo: se ainda estiver rodando, use /exit nela e depois rein team resume.',
     pinned: 'Nenhuma sessão muda de modelo ou effort: os valores delas foram definidos à mão.',
     unchanged: 'Nenhuma sessão muda de modelo ou effort.',
     missingPersona: (members) => `${members}: persona não encontrada, valores mantidos.`,
@@ -256,7 +256,7 @@ export const menuPt: typeof menuEn = {
       unborn: (cwd) => `O repositório de ${cwd} ainda não tem commit: faça um commit primeiro.`,
       linked: (cwd) => `${cwd} já é uma worktree de outro checkout, então toda a equipe trabalha nela.`,
     },
-    leadKeeps: 'A líder mantém as instruções atuais até o rein team resume: retome a equipe ou avise a líder.',
+    leadKeeps: 'A líder mantém as instruções atuais até abrir de novo: se ainda estiver rodando, use /exit nela e depois rein team resume; ou avise a líder agora.',
   },
   place: {
     unmounted: (folder, mount) => `${folder} não está disponível: não há nada montado em ${mount}. Monte esse disco e rode o comando de novo.`,

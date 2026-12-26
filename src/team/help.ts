@@ -106,9 +106,10 @@ Options for a dynamic team (only with --dynamic):
   --recruit-autocompact <w>
                          Auto-compact window for recruits (default: the team's --autocompact)
 
-The current terminal becomes the lead; members run in detached tmux sessions named
-rein-<run>-<member>. Started outside tmux, the lead runs in the session rein-<run>-lead-01: Ctrl+B then D, or closing
-the terminal, leaves it running, and rein team attach lead comes back to it.
+Members run in detached tmux sessions named rein-<run>-<member>. The lead runs in the session rein-<run>-lead-01,
+shown in this terminal: Ctrl+B then D, or closing the terminal, leaves it running, and rein team attach lead comes back
+to it. This terminal itself is the lead when rein is started inside tmux, on Windows, with a cloud provider's account or
+with REIN_LEAD_TMUX=off.
 A run is <folder>-<team>-NN and a member <persona>-NN, so sessions are named
 like imgx-review-01-architect-01 and imgx-review-01-lead-01; they talk through Claude
 Code's SendMessage tool using these names.
