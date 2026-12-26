@@ -21,6 +21,7 @@ import { describePlan, existsError, runPlan, type Plan, type Step } from './plan
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
 import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
+import { usage } from '../say.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -330,7 +331,7 @@ function startRecorded(run: TeamRun, result: Omit<AddResult, 'resumes'>, unrecor
 
 /** What a new member on opencode needs of the team and the persona, before anything is recorded. */
 export function requireOpencodeMember(run: TeamRun, persona: string, ports: TeamPorts): void {
-  if (run.stoppedAt) throw new UsageError(stoppedMessage(run.run));
+  if (run.stoppedAt) throw usage(stoppedMessage(run.run));
   // A member's name instead of a persona is refused when it is resolved.
   requireProgramPersona(persona);
   requireSessionsForOtherPrograms(run, ports);
@@ -359,7 +360,7 @@ export function addMember(
   if (opts.program) requireOpencodeMember(ports.runs.read(run.run), target, ports);
   const profile = addProfile(ports.runs.read(run.run), target, opts, new Set(catalog.keys()), ports);
   const { result } = ports.runs.update(run.run, (latest) => {
-    if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
+    if (latest.stoppedAt) throw usage(stoppedMessage(latest.run));
     // Again, under the lock: a session may have opened or closed since.
     if (opts.program) requireSessionsForOtherPrograms(latest, ports);
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, { tuningOf, ports, workspaceOf: catalogWorkspace(catalog), profile });

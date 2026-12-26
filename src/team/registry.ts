@@ -1,16 +1,18 @@
 import { closeSync, existsSync, linkSync, mkdirSync, readdirSync, rmSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname, join, posix, resolve, win32 } from 'node:path';
 import { runFolderName } from '../place-rules.js';
-import { RefusedError, UsageError } from '../errors.js';
+import { RefusedError, UsageError, type Worded } from '../errors.js';
 import { takeLock, type TakeLockOptions } from '../file-lock.js';
 import { isUnder } from '../file-place.js';
 import { comparable } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
 import { openPlain, plain, readPlain, tempPathOf, writeJsonAtomic, writeNewFile } from '../fs-util.js';
-import { migrateRun, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
+import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 import { stateDir } from '../run-paths.js';
+import { MENU_TEXTS } from '../menu-texts.js';
+import { errorOf, refused, usage } from '../say.js';
 
 export { activeMembers, memberCwd, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';
@@ -31,7 +33,7 @@ export type RecordMatchesCli = [Holds<Same<PermissionMode, RunPermission>>, Hold
  */
 export function assertSafeRunId(id: string, dir: string): void {
   const safe = /^[^/\\\0]+$/.test(id) && dirname(resolve(dir, id)) === resolve(dir);
-  if (!safe) throw new UsageError(`Invalid team run id "${id}".`);
+  if (!safe) throw usage((t) => t.teamErrors.invalidRunId(id));
 }
 
 export function sessionNameFor(run: string, member: string): string {
@@ -61,15 +63,18 @@ function recordToWrite(run: TeamRun): TeamRun {
 
 /** Refuses a run from an older rein (ADR 0008): every command but the listings and `prune`. */
 export function refuseOlder(run: TeamRun): void {
-  if ((run as ReadRun).older) throw new UsageError(olderRunMessage(run.run, run.schemaVersion ?? 0));
+  if ((run as ReadRun).older) throw usage((t) => t.teamErrors.olderRun(run.run, run.schemaVersion ?? 0));
 }
 
 /** Why a member that runs on another program is not started (ADR 0021): this rein would start `claude` in its place. */
-export const programRefusal = (name: string): string => `${name} runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.`;
+export const programRefusal =
+  (name: string): Worded =>
+  (t) =>
+    t.teamErrors.programMember(name);
 
 /** Refuses to start such a member, whatever `program` holds. */
 export function refuseProgram(member: RunMember): void {
-  if (member.program !== undefined) throw new RefusedError(programRefusal(member.name));
+  if (member.program !== undefined) throw refused(programRefusal(member.name));
 }
 
 /** Writes a run record. */
@@ -147,7 +152,7 @@ function recordText(path: string): string {
   } catch (err) {
     const { code } = err as NodeJS.ErrnoException;
     if (code !== 'ELOOP' && code !== 'EISDIR' && code !== 'EFTYPE') throw err;
-    throw new RefusedError(`${path} is not a regular file of a team run's size, so rein does not read it.`);
+    throw refused((t) => t.teamErrors.notRunRecord(path));
   }
 }
 
@@ -158,15 +163,15 @@ function recordText(path: string): string {
 export function readRun(id: string, dir: string = stateDir()): ReadRun {
   assertSafeRunId(id, dir);
   const path = join(dir, `${id}.json`);
-  if (!existsSync(path)) throw new UsageError(`No team run "${id}". See rein team list.`);
+  if (!existsSync(path)) throw usage((t) => t.runName.none(id));
   const run = migrateRun(JSON.parse(recordText(path)));
-  if (run.run !== id) throw new RefusedError(`The record ${plain(path)} names another run ("${plain(String(run.run))}"), so rein does not use it.`);
+  if (run.run !== id) throw refused((t) => t.teamErrors.otherRun(plain(path), plain(String(run.run))));
   return run;
 }
 
 /** Why a command that would start sessions refuses a stopped run. */
-export function stoppedMessage(run: string): string {
-  return `Team ${run} is stopped: bring it back with rein team resume ${run} first.`;
+export function stoppedMessage(run: string): Worded {
+  return (t) => t.teamErrors.stopped(run);
 }
 
 /** Another rein held the run's lock for longer than the wait allowed. */
@@ -182,7 +187,7 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
   assertSafeRunId(id, dir);
   const path = join(dir, `${id}.lock`);
   mkdirSync(dir, { recursive: true });
-  const release = takeLock(path, (pid) => new RunBusyError(`Team ${id} is busy: another rein team command (pid ${pid ?? '?'}) holds ${path}. Try again in a moment.`), opts);
+  const release = takeLock(path, (pid) => errorOf(RunBusyError, (t) => t.teamErrors.busy(id, pid, path)), opts);
   try {
     return fn();
   } finally {
@@ -277,8 +282,8 @@ export class AmbiguousRunError extends UsageError {
     readonly runs: TeamRun[],
     what: 'running' | 'resumable' = 'running',
   ) {
-    const are = what === 'running' ? 'are running' : 'can be resumed';
-    super(`Several teams ${are} here; pass --run with one of: ${runs.map((r) => r.run).join(', ')}.`);
+    const worded: Worded = (t) => t.teamErrors.severalTeams(what === 'resumable', runs.map((r) => r.run).join(', '));
+    super(worded(MENU_TEXTS.en), worded);
   }
 }
 
@@ -314,7 +319,7 @@ export function resolveRun(
   if (active.length === 1) return active[0]!;
   if (active.length === 0) {
     if (orLatest && here[0]) return here[0];
-    throw new UsageError('No running team for this folder. Start one with rein team.');
+    throw usage((t) => t.teamErrors.noRunningTeam);
   }
   throw new AmbiguousRunError(active);
 }
@@ -332,12 +337,7 @@ export function resolveResumableRun(
   fromEnv?: string,
 ): TeamRun {
   if (id) return readRun(id, dir);
-  const nothing = (stopped: string[]): UsageError =>
-    new UsageError(
-      stopped.length
-        ? `Nothing to resume here. Stopped teams: ${stopped.join(', ')} — resume one with rein team resume <run>.`
-        : 'Nothing to resume here.',
-    );
+  const nothing = (stopped: string[]): UsageError => usage((t) => t.teamErrors.nothingToResume(stopped.join(', ')));
   if (fromEnv) {
     // A stop is an intent to end the team; only naming it reopens it.
     const own = readRun(fromEnv, dir);

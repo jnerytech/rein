@@ -2,7 +2,6 @@
 // the ports in ports.ts. This module keeps the names callers import, and what a member process runs.
 
 import { dirname } from 'node:path';
-import { UsageError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import { gitCeiling } from '../locations.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -26,6 +25,7 @@ import { resumeSuspended } from './pane-resume.js';
 import { emptyForwarded, memberArgs, RUN_ENV, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { startFolder } from './tmux.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
+import { usage } from '../say.js';
 
 // The lead's watcher brings closed members back with this.
 reviveWith(reviveMembers);
@@ -103,8 +103,8 @@ export function runMemberSession(
   const run = first.runs.read(runId);
   refuseOlder(run);
   const member = run.members.find((m) => m.name === memberName);
-  if (!member) throw new UsageError(`Team ${runId} has no member "${memberName}".`);
-  if (member.removedAt) throw new UsageError(`${memberName} was removed from team ${runId}.`);
+  if (!member) throw usage((t) => t.teamErrors.noMember(runId, memberName));
+  if (member.removedAt) throw usage((t) => t.teamErrors.memberRemoved(memberName, runId));
   // A member on another program is kept by rein's own process, and never starts `claude` (ADR 0021, section 1).
   if (member.program !== undefined) return runProgramMember(run, member, catalog, given ?? first);
   const { folder, env } = sessionEnv(run, first.env, member);
@@ -114,7 +114,7 @@ export function runMemberSession(
   requireOwnFolder(run, member, ports);
   checkProjectUnasked(run, memberCwd(run, member), ports);
   // The member's profile, read from the files now and compared with the address the record has: at every start of this process, restarts included (ADR 0018, item 8).
-  if (member.gateway !== undefined && files === undefined) throw new UsageError(`${memberName} has a profile, and its command line names no profile files: start it again with rein team resume.`);
+  if (member.gateway !== undefined && files === undefined) throw usage((t) => t.teamErrors.profileNoFiles(memberName));
   const profile = files === undefined ? undefined : sessionOf(run, member, files, ports.env);
   ports.chdir(memberCwd(run, member));
   ports.sessions.record(run.run, member.session, takesNewPrompt(sessionResumeId(run, member, ports), ports));

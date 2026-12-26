@@ -15,6 +15,8 @@ import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
+import { refused as refusal } from '../say.js';
+import { textsFor } from '../menu-texts.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
 const CLOSE_TIMEOUT_MS = 4000;
@@ -106,7 +108,7 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
   const { name } = member;
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
   // Checked before the stop: the member's process could not start again.
-  if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name) };
+  if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name)(textsFor(run.options.lang)) };
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: `${name} uses the persona "${member.persona}", which no longer exists.` };
   // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {
@@ -202,7 +204,7 @@ function checkMadeAgain(runId: string, name: string, ports: TeamPorts): RestartO
 /** The outcome when the member is not to be started: it was removed, or its team stopped, since it was looked at. */
 function notStartable(run: TeamRun, member: RunMember): RestartOutcome | undefined {
   if (member.removedAt) return { kind: 'gone', refused: removedMessage(run, member) };
-  if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run) };
+  if (run.stoppedAt) return { kind: 'failed', refused: stoppedMessage(run.run)(textsFor(run.options.lang)) };
   return undefined;
 }
 
@@ -288,7 +290,7 @@ export function refreshMembers(
   if (supported === false) throw new RefusedError("Claude Code is too old to refresh a session's prompt");
   if (supported === undefined) throw new RefusedError(`${claudeBin(ports.env)} does not run, so no member was restarted.`);
   const latest = ports.runs.read(run.run);
-  if (latest.stoppedAt) throw new RefusedError(stoppedMessage(latest.run));
+  if (latest.stoppedAt) throw refusal(stoppedMessage(latest.run));
   const members = opts.all ? activeMembers(latest) : namedMembers(latest, names);
   if (members.length === 0) {
     ports.out.info(`Team ${run.run} has no members to refresh.`);
