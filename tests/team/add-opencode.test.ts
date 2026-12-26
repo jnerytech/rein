@@ -5,16 +5,17 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realGit } from '../../src/git-port.js';
-import { checkOpencodeResume, prepareOpencodeMember } from '../../src/team/add-opencode.js';
+import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember } from '../../src/team/add-opencode.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, describeAdd } from '../../src/team/add.js';
-import { resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
+import { refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { allowProvider, type AllowOptions } from '../../src/team/opencode/allow.js';
 import { addName, isAccepted } from '../../src/team/opencode/consent.js';
 import { acceptUnisolated, type Reason } from '../../src/team/opencode/isolation.js';
 import { isProcessAlive } from '../../src/claude-store.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { runDir } from '../../src/team/registry.js';
 import { retune } from '../../src/team/set.js';
 import { fakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
@@ -345,5 +346,46 @@ describe('rein team resume of a member on opencode', () => {
     // The one that was given its first message goes on with its conversation.
     expect(printed).toContain(`${t.names[0]}: start (stopped), resuming session ${t.members[0]!.program!.session}`);
     expect(printed).toContain(`${t.names[1]}: start (stopped), as a new session`);
+  });
+});
+
+describe('rein team refresh of a member on opencode', () => {
+  /** A team with one member on opencode whose process last said `state`, the user having accepted this system. */
+  function open(state: 'idle' | 'busy' | 'error') {
+    const t = team();
+    const { member } = t.add('developer');
+    const dir = join(runDir(RUN, t.env), 'agents');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${member.name}.json`), JSON.stringify({ version: 1, run: RUN, member: member.name, at: Date.now(), state, supervisor: { pid: 999_999 } }));
+    t.fake.host.starts.length = 0;
+    const ports: TeamPorts = { ...t.ports, ask: () => true };
+    const refresh = async (allow: (options: AllowOptions) => Promise<void>) => {
+      const programs = await checkOpencodeRefresh(t.run(), [member.name], {}, ports, allow);
+      refreshMembers(t.run(), [member.name], { programs }, catalog, ports);
+    };
+    return { ...t, ports, member, refresh, started: () => t.fake.host.starts.map((start) => start.id) };
+  }
+
+  it.each(['idle', 'error'] as const)('starts one that is %s again, keeping its conversation', async (state) => {
+    const t = open(state);
+    const asked: AllowOptions[] = [];
+    await t.refresh(async (options) => void asked.push(options));
+    expect(asked).toMatchObject([{ command: `rein team refresh ${t.member.name} --run ${RUN}` }]);
+    expect(t.started()).toEqual([t.member.host.id]);
+    expect(t.run().members.at(-1)).toEqual(t.member);
+  });
+
+  it('leaves a busy one running', async () => {
+    const t = open('busy');
+    await expect(t.refresh(async () => {})).rejects.toThrow(t.member.name);
+    expect(t.started()).toEqual([]);
+    expect(t.fake.host.probe(t.member.host.id)).toBe('running');
+  });
+
+  it('leaves one that could not start again running, saying why', async () => {
+    const t = open('idle');
+    await expect(t.refresh(async () => Promise.reject(new Error('Nobody has allowed it')))).rejects.toThrow(`${t.member.name}: Nobody has allowed it`);
+    expect(t.started()).toEqual([]);
+    expect(t.fake.host.probe(t.member.host.id)).toBe('running');
   });
 });

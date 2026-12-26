@@ -10,9 +10,9 @@ import { allowProvider, type AllowOptions } from './opencode/allow.js';
 import { acceptUnisolated, canIsolate, isolationReasons, type Reason } from './opencode/isolation.js';
 import { textsFor } from './opencode/texts.js';
 import { requireSessionsForOtherPrograms } from './other-programs.js';
-import type { TeamPorts } from './ports.js';
+import { memberHost, type TeamPorts } from './ports.js';
 import type { ProgramChoice } from './program.js';
-import { refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { checkPersonas, planResume } from './resume.js';
 
 /** What the person is asked before a member on `model` starts: the limits of this system, and the provider's addresses. */
@@ -49,27 +49,22 @@ export async function prepareOpencodeMember(
 }
 
 /**
- * What `rein team resume` checks of the members on opencode that are down, before anything starts: each with why it
- * stays down, or with undefined when it may start. A provider is asked about once. With `printCmd` no server starts and
+ * What a command checks of members on opencode before it starts them: each with why it may not start, or with undefined.
+ * A provider is asked about once. `command` is what the person runs to be asked. With `printCmd` no server starts and
  * nothing is asked.
  */
-export async function checkOpencodeResume(
+async function checkStarts(
   run: TeamRun,
-  catalog: PersonaCatalog,
+  members: readonly RunMember[],
   ports: TeamPorts,
-  { printCmd = false }: { printCmd?: boolean } = {},
-  allow: (options: AllowOptions) => Promise<void> = allowProvider,
-  reasons: () => Reason[] = isolationReasons,
+  { command, printCmd }: { command: string; printCmd: boolean },
+  allow: (options: AllowOptions) => Promise<void>,
+  reasons: () => Reason[],
 ): Promise<Map<string, string | undefined>> {
-  // A run that the resume refuses starts no server.
-  refuseOlder(run);
-  checkPersonas(run, catalog);
-  const down = planResume(run, undefined, ports).members.flatMap(({ member, action }) => (action !== 'keep' && member.program !== undefined ? [member] : []));
   const checked = new Map<string, string | undefined>();
-  if (!down.length) return checked;
+  if (!members.length) return checked;
   const missing = reasons();
   const t = textsFor(run.options.lang);
-  const command = `rein team resume ${run.run}`;
   const providers = new Map<string, Promise<void>>();
   const askOnce = (member: RunMember): Promise<void> => {
     const provider = member.model!.split('/')[0]!;
@@ -77,7 +72,7 @@ export async function checkOpencodeResume(
     providers.set(provider, asked);
     return asked;
   };
-  for (const member of down) {
+  for (const member of members) {
     // The folder was made for one of the two, as the member's guards find too.
     const own = member.worktree?.own === true;
     if (own !== canIsolate(missing)) {
@@ -92,5 +87,43 @@ export async function checkOpencodeResume(
       checked.set(member.name, (err as Error).message);
     }
   }
+  return checked;
+}
+
+/** What `rein team resume` checks of the members on opencode that are down, before anything starts. */
+export async function checkOpencodeResume(
+  run: TeamRun,
+  catalog: PersonaCatalog,
+  ports: TeamPorts,
+  { printCmd = false }: { printCmd?: boolean } = {},
+  allow: (options: AllowOptions) => Promise<void> = allowProvider,
+  reasons: () => Reason[] = isolationReasons,
+): Promise<Map<string, string | undefined>> {
+  // A run that the resume refuses starts no server.
+  refuseOlder(run);
+  checkPersonas(run, catalog);
+  const down = planResume(run, undefined, ports).members.flatMap(({ member, action }) => (action !== 'keep' && member.program !== undefined ? [member] : []));
+  return checkStarts(run, down, ports, { command: `rein team resume ${run.run}`, printCmd }, allow, reasons);
+}
+
+/**
+ * What `rein team refresh` checks of the members on opencode it names, before it stops any: one that could not start
+ * again is left running. One that is not running is not started by it, so nothing is asked for it.
+ */
+export async function checkOpencodeRefresh(
+  run: TeamRun,
+  names: readonly string[],
+  { all = false }: { all?: boolean },
+  ports: TeamPorts,
+  allow: (options: AllowOptions) => Promise<void> = allowProvider,
+  reasons: () => Reason[] = isolationReasons,
+): Promise<Map<string, string | undefined>> {
+  refuseOlder(run);
+  const latest = ports.runs.read(run.run);
+  const named = latest.stoppedAt ? [] : activeMembers(latest).filter((member) => member.program !== undefined && (all || names.includes(member.name)));
+  const there = named.filter((member) => memberHost(member, ports).probe(member.host.id) !== 'absent');
+  const command = `rein team refresh ${there.map((member) => member.name).join(' ')} --run ${latest.run}`;
+  const checked = await checkStarts(latest, there, ports, { command, printCmd: false }, allow, reasons);
+  for (const member of named) if (!there.includes(member)) checked.set(member.name, undefined);
   return checked;
 }

@@ -12,7 +12,7 @@ import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
-import { checkOpencodeResume, prepareOpencodeMember } from './add-opencode.js';
+import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember } from './add-opencode.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import {
   attachMember,
@@ -383,7 +383,8 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       return;
     case 'refresh': {
       const run = await pickRun(args.run, 'rein team refresh');
-      refreshMembers(run, args.members, { all: args.all, force: args.force }, catalog);
+      const programs = await checkOpencodeRefresh(run, args.members, { all: args.all }, realPorts());
+      refreshMembers(run, args.members, { all: args.all, force: args.force, programs }, catalog);
       return;
     }
     case 'edit':

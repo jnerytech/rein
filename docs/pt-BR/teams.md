@@ -315,7 +315,7 @@ mostram a equipe da própria sessão e o quadro dela, e a `write_note` escreve u
 nada a configurar, e o Claude Code não pede permissão para elas.
 
 Um membro também pode rodar em outro agente de programação, o opencode. Ele fala pelo rein em vez do `SendMessage`, não
-lê nem escreve notas da equipe, e o `refresh` não o reinicia: veja [Membros no opencode](opencode.md).
+lê nem escreve notas da equipe: veja [Membros no opencode](opencode.md).
 
 **Padrões das sessões.** A líder e cada membro começam com
 [compactação em 400K](usage.md#janela-de-contexto-compactação-em-400k) (uma equipe pode escolher
