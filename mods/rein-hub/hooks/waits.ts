@@ -41,15 +41,21 @@ export async function readWaits($: EngineInterface, rows: readonly HubRow[], now
     .sort((a, b) => a.since - b.since)
 }
 
-/** The lines above the prompt: who waits, for how long, and how to open it. */
-export function waitLines(over: readonly HubWait[] | undefined, now: number): Segment[][] {
+/**
+ * The lines above the prompt: who waits, for how long, and how to open it. In English, as all of the hub (`W` in format.ts). Where the
+ * two do not fit side by side the command takes a line of its own: cut, it would open nobody.
+ */
+export function waitLines(over: readonly HubWait[] | undefined, now: number, columns: number): Segment[][] {
   const all = over ?? []
   const more = all.length - MAX_LINES
-  return all.slice(0, MAX_LINES).map(({ name, since }, i) => [
-    { text: `${name} waits for an answer, ${fmtDuration(now - since)}`, color: 'warning', bold: true },
-    { text: ` · rein team attach ${name}`, color: 'warning' },
-    ...(more > 0 && i === MAX_LINES - 1 ? [{ text: ` · +${more} more`, color: 'warning' }] : []),
-  ])
+  return all.slice(0, MAX_LINES).flatMap(({ name, since }, i): Segment[][] => {
+    const who = `${name} waits for an answer, ${fmtDuration(now - since)}`
+    const others = more > 0 && i === MAX_LINES - 1 ? ` · +${more} more` : ''
+    const how = `rein team attach ${name}${others}`
+    const isShort = `${who} · ${how}`.length <= columns
+    const first: Segment = { text: who, color: 'warning', bold: true }
+    return isShort ? [[first, { text: ` · ${how}`, color: 'warning' }]] : [[first], [{ text: `  ${how}`, color: 'warning' }]]
+  })
 }
 
 async function markTold($: EngineInterface, names: ReadonlySet<string>, isTold: boolean): Promise<void> {
