@@ -58,14 +58,11 @@ export const launchEn = {
     noTmux: 'tmux was not found, so the lead cannot recruit members: rein teams run members in tmux (e.g. sudo apt install tmux). On Windows, teams run in WSL.',
     teamTitle: (run: string): string => `Team ${run}`,
     /** `count` undefined: the record cannot be read. */
-    stillRunning: (count: number | undefined): string =>
-      count === undefined
-        ? 'Its members keep running in the background.'
-        : count === 0
-          ? 'No member is running now.'
-          : count === 1
-            ? '1 member is still running in the background.'
-            : `${count} members are still running in the background.`,
+    stillRunning: (count: number | undefined): string => {
+      if (count === undefined) return 'Its members keep running in the background.';
+      if (count === 0) return 'No member is running now.';
+      return count === 1 ? '1 member is still running in the background.' : `${count} members are still running in the background.`;
+    },
     noMembers: 'This team has no members.',
     stopped: 'This team is stopped.',
     comeBack: 'Come back',
@@ -184,14 +181,11 @@ export const launchPt: typeof launchEn = {
     startingLead: 'Iniciando a líder…',
     noTmux: 'O tmux não foi encontrado, então a líder não consegue recrutar membros: as equipes do rein rodam os membros no tmux (ex.: sudo apt install tmux). No Windows, as equipes rodam no WSL.',
     teamTitle: (run) => `Equipe ${run}`,
-    stillRunning: (count) =>
-      count === undefined
-        ? 'Os membros dela continuam rodando em segundo plano.'
-        : count === 0
-          ? 'Nenhum membro está rodando agora.'
-          : count === 1
-            ? '1 membro continua rodando em segundo plano.'
-            : `${count} membros continuam rodando em segundo plano.`,
+    stillRunning: (count) => {
+      if (count === undefined) return 'Os membros dela continuam rodando em segundo plano.';
+      if (count === 0) return 'Nenhum membro está rodando agora.';
+      return count === 1 ? '1 membro continua rodando em segundo plano.' : `${count} membros continuam rodando em segundo plano.`;
+    },
     noMembers: 'Esta equipe não tem membros.',
     stopped: 'Esta equipe está parada.',
     comeBack: 'Voltar',

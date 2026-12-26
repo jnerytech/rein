@@ -25,12 +25,15 @@ export const accountEn = {
       const from = hosts.length ? ` (host ${hosts.join(', ')})` : ' (its own credential)';
       return `${file} sets ${names}${from}. rein does not use it: the session goes to ${goes}.`;
     },
-    projectGoes: (kind: 'account' | 'gateway' | 'key', value: string): string =>
-      kind === 'account' ? 'your claude.ai account' : kind === 'gateway' ? `your gateway (host ${value})` : `your own key (${value})`,
+    projectGoes: (kind: 'account' | 'gateway' | 'key', value: string): string => {
+      if (kind === 'account') return 'your claude.ai account';
+      return kind === 'gateway' ? `your gateway (host ${value})` : `your own key (${value})`;
+    },
     projectNetwork: (file: string, names: string, checksOff: boolean): string =>
       `${file} sets ${names}, which rein does not use: the session goes without it${checksOff ? ' (with the certificate checks on)' : ''}, and so do the commands of its agents (npm, git). Your own proxy and certificates stay as they are. To use this one, put it in the settings.json of your Claude Code folder.`,
     projectNetworkQuestion: (proxy: boolean, hosts: string[], certs: boolean, checksOff: boolean): string => {
       const named = hosts.length ? ` (${hosts.join(', ')})` : '';
+      const last = certs || proxy ? 'Go on without them?' : 'Go on with the checks on?';
       return [
           proxy
             ? `This project sets its own proxy${named}, which rein does not use. Without it, Claude Code and the agents' commands may have no network inside a company.`
@@ -39,17 +42,18 @@ export const accountEn = {
             ? "This project sets its own certificates, which rein does not use. Without them, connections to servers with the company's certificate may fail, in Claude Code and in the agents' commands."
             : '',
           checksOff ? 'This project turns the certificate checks off, and rein keeps them on.' : '',
-          proxy && !certs ? 'Go on without it?' : certs || proxy ? 'Go on without them?' : 'Go on with the checks on?',
+          proxy && !certs ? 'Go on without it?' : last,
         ]
           .filter(Boolean)
           .join(' ');
     },
     projectSecret: (file: string, names: string): string =>
       `${file} sets ${names}, and you have ${names} with a user or a password in it. rein does not put that in an argument, so the project's value would replace yours. rein stops here, and does not show it. Take ${names} out of ${file}.`,
-    projectQuestion: (what: 'gateway' | 'credential' | 'network', goes: string, network: boolean): string =>
-      what === 'network'
-        ? 'This project sets its own proxy or certificate, which rein does not use. Go on without it?'
-        : `This project sets its own ${what}${network ? ' and its own proxy or certificate' : ''}, which rein does not use. Go on with ${goes}?`,
+    projectQuestion: (what: 'gateway' | 'credential' | 'network', goes: string, network: boolean): string => {
+      if (what === 'network') return 'This project sets its own proxy or certificate, which rein does not use. Go on without it?';
+      const also = network ? ' and its own proxy or certificate' : '';
+      return `This project sets its own ${what}${also}, which rein does not use. Go on with ${goes}?`;
+    },
     projectNoTerminal: (file: string): string =>
       `${file} sets its own gateway, credential, proxy or certificate, which rein does not use, and rein has to ask whether to go on without it. There is no terminal to ask in: run rein in a terminal once, and the answer is kept.`,
     projectDeclined: 'Stopped, as you answered no. Take the setting out of the project, or move it to your Claude Code folder.',
@@ -59,8 +63,11 @@ export const accountEn = {
     yesAnswers: ['y', 'yes'],
     onlyInEnvironment: (name: string): string =>
       `This session has ${name} in its environment, and neither --settings nor the settings.json of your Claude Code folder sets it: the value may be the project's. Run rein in a terminal outside this session (and outside that tmux server), or put it in the settings.json of your Claude Code folder.`,
-    account: (host: string, source: AccountSource): string =>
-      host ? `the gateway ${host}` : source === 'claude.ai' ? 'the claude.ai login' : source === 'provider' ? 'the cloud provider of the folder' : 'Anthropic, with the key of its apiKeyHelper',
+    account: (host: string, source: AccountSource): string => {
+      if (host) return `the gateway ${host}`;
+      if (source === 'claude.ai') return 'the claude.ai login';
+      return source === 'provider' ? 'the cloud provider of the folder' : 'Anthropic, with the key of its apiKeyHelper';
+    },
     folderMissing: (dir: string): string =>
       `The Claude Code folder ${dir} does not exist, so a team cannot start in it. Open claude once with CLAUDE_CONFIG_DIR=${dir}, sign in, and run the command again.`,
     folderNoKey: (dir: string, host: string): string =>
@@ -90,12 +97,12 @@ export const accountEn = {
       `The record of team ${run} has no Claude Code folder or no proxies and certificates, so rein does not go on with it. rein writes both in every record: stop the team (rein team stop ${run}) and start a new one.`,
     exportedQuestion: (dir: string, account: string, names: string[]): string =>
       `This terminal exports ${names.join(', ')}, and a team does not use them: it takes its account only from the Claude Code folder ${dir}, which has ${account}. Go on with that account?`,
-    exportedStop: (reason: 'declined' | 'nobody' | 'inside', names: string[]): string =>
-      reason === 'declined'
-        ? 'Stopped, as you answered no.'
-        : reason === 'nobody'
-          ? `This terminal exports ${names.join(', ')}, a team does not use them, and rein has to ask whether to go on without them. There is no terminal to ask in: run the command in a terminal once, and the answer is kept.`
-          : `This session exports ${names.join(', ')}, and a new team started from inside a session never goes on without them: the value may be the project's. Run rein in a terminal outside this session (and outside that tmux server).`,
+    exportedStop: (reason: 'declined' | 'nobody' | 'inside', names: string[]): string => {
+      if (reason === 'declined') return 'Stopped, as you answered no.';
+      return reason === 'nobody'
+        ? `This terminal exports ${names.join(', ')}, a team does not use them, and rein has to ask whether to go on without them. There is no terminal to ask in: run the command in a terminal once, and the answer is kept.`
+        : `This session exports ${names.join(', ')}, and a new team started from inside a session never goes on without them: the value may be the project's. Run rein in a terminal outside this session (and outside that tmux server).`;
+    },
     networkSecret: (names: string[]): string =>
       `This terminal has ${names.join(', ')} with a user or a password, and a team does not keep that in its record. Put the value in the settings.json of your Claude Code folder (its "env"), and run the command again.`,
     networkChanged: (kind: 'proxy' | 'certificates', before: string, now: string): string =>
@@ -140,11 +147,15 @@ export const accountPt: typeof accountEn = {
       const from = hosts.length ? ` (host ${hosts.join(', ')})` : ' (uma credencial própria)';
       return `${file} define ${names}${from}. O rein não usa isso: a sessão vai usar ${goes}.`;
     },
-    projectGoes: (kind, value) => (kind === 'account' ? 'a sua conta claude.ai' : kind === 'gateway' ? `o seu gateway (host ${value})` : `a sua chave (${value})`),
+    projectGoes: (kind, value) => {
+      if (kind === 'account') return 'a sua conta claude.ai';
+      return kind === 'gateway' ? `o seu gateway (host ${value})` : `a sua chave (${value})`;
+    },
     projectNetwork: (file, names, checksOff) =>
       `${file} define ${names}, que o rein não usa: a sessão segue sem isso${checksOff ? ' (com as checagens de certificado ligadas)' : ''}, e os comandos dos agentes (npm, git) também. O seu proxy e os seus certificados continuam como estão. Para usar este, ponha-o no settings.json da sua pasta do Claude Code.`,
     projectNetworkQuestion: (proxy, hosts, certs, checksOff) => {
       const named = hosts.length ? ` (${hosts.join(', ')})` : '';
+      const last = certs || proxy ? 'Seguir sem eles?' : 'Seguir com as checagens ligadas?';
       return [
           proxy
             ? `Este projeto define um proxy próprio${named}, que o rein não usa. Sem ele, o Claude Code e os comandos dos agentes podem ficar sem rede dentro de uma empresa.`
@@ -153,17 +164,19 @@ export const accountPt: typeof accountEn = {
             ? 'Este projeto define certificados próprios, que o rein não usa. Sem eles, conexões a servidores com o certificado da empresa podem falhar, no Claude Code e nos comandos dos agentes.'
             : '',
           checksOff ? 'Este projeto desliga as checagens de certificado, e o rein as mantém ligadas.' : '',
-          proxy && !certs ? 'Seguir sem ele?' : certs || proxy ? 'Seguir sem eles?' : 'Seguir com as checagens ligadas?',
+          proxy && !certs ? 'Seguir sem ele?' : last,
         ]
           .filter(Boolean)
           .join(' ');
     },
     projectSecret: (file, names) =>
       `${file} define ${names}, e você tem ${names} com usuário ou senha. O rein não põe isso num argumento, então o valor do projeto trocaria o seu. O rein para aqui, e não mostra o valor. Tire ${names} de ${file}.`,
-    projectQuestion: (what, goes, network) =>
-      what === 'network'
-        ? 'Este projeto define um proxy ou certificado próprio, que o rein não usa. Seguir sem ele?'
-        : `Este projeto define ${what === 'gateway' ? 'um gateway próprio' : 'uma credencial própria'}${network ? ' e um proxy ou certificado próprio' : ''}, que o rein não usa. Seguir com ${goes}?`,
+    projectQuestion: (what, goes, network) => {
+      if (what === 'network') return 'Este projeto define um proxy ou certificado próprio, que o rein não usa. Seguir sem ele?';
+      const own = what === 'gateway' ? 'um gateway próprio' : 'uma credencial própria';
+      const also = network ? ' e um proxy ou certificado próprio' : '';
+      return `Este projeto define ${own}${also}, que o rein não usa. Seguir com ${goes}?`;
+    },
     projectNoTerminal: (file) =>
       `${file} define um gateway, credencial, proxy ou certificado próprios, que o rein não usa, e o rein precisa perguntar se segue sem isso. Não há terminal para perguntar: rode o rein num terminal uma vez, e a resposta fica guardada.`,
     projectDeclined: 'Parei, como você respondeu não. Tire a configuração do projeto, ou mova-a para a pasta do Claude Code.',
@@ -173,8 +186,11 @@ export const accountPt: typeof accountEn = {
     yesAnswers: ['s', 'sim'],
     onlyInEnvironment: (name) =>
       `O ambiente desta sessão tem ${name}, e nem o --settings nem o settings.json da sua pasta do Claude Code o definem: o valor pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux), ou ponha o valor no settings.json da sua pasta do Claude Code.`,
-    account: (host, source) =>
-      host ? `o gateway ${host}` : source === 'claude.ai' ? 'o login do claude.ai' : source === 'provider' ? 'o provedor de nuvem da pasta' : 'a Anthropic, com a chave do apiKeyHelper dela',
+    account: (host, source) => {
+      if (host) return `o gateway ${host}`;
+      if (source === 'claude.ai') return 'o login do claude.ai';
+      return source === 'provider' ? 'o provedor de nuvem da pasta' : 'a Anthropic, com a chave do apiKeyHelper dela';
+    },
     folderMissing: (dir) =>
       `A pasta do Claude Code ${dir} não existe, então uma equipe não abre nela. Abra o claude uma vez com CLAUDE_CONFIG_DIR=${dir}, entre na conta e rode o comando de novo.`,
     folderNoKey: (dir, host) =>
@@ -204,12 +220,12 @@ export const accountPt: typeof accountEn = {
       `O registro da equipe ${run} não tem a pasta do Claude Code ou os proxies e certificados, então o rein não segue com ela. O rein grava os dois em todo registro: pare a equipe (rein team stop ${run}) e abra uma nova.`,
     exportedQuestion: (dir, account, names) =>
       `Este terminal exporta ${names.join(', ')}, e uma equipe não usa isso: ela pega a conta só da pasta do Claude Code ${dir}, que tem ${account}. Seguir com essa conta?`,
-    exportedStop: (reason, names) =>
-      reason === 'declined'
-        ? 'Parei, como você respondeu não.'
-        : reason === 'nobody'
-          ? `Este terminal exporta ${names.join(', ')}, a equipe não usa isso, e o rein precisa perguntar se segue sem elas. Não há terminal para perguntar: rode o comando num terminal uma vez, e a resposta fica guardada.`
-          : `Esta sessão exporta ${names.join(', ')}, e uma equipe nova aberta de dentro de uma sessão nunca segue sem elas: o valor pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux).`,
+    exportedStop: (reason, names) => {
+      if (reason === 'declined') return 'Parei, como você respondeu não.';
+      return reason === 'nobody'
+        ? `Este terminal exporta ${names.join(', ')}, a equipe não usa isso, e o rein precisa perguntar se segue sem elas. Não há terminal para perguntar: rode o comando num terminal uma vez, e a resposta fica guardada.`
+        : `Esta sessão exporta ${names.join(', ')}, e uma equipe nova aberta de dentro de uma sessão nunca segue sem elas: o valor pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux).`;
+    },
     networkSecret: (names) =>
       `Este terminal tem ${names.join(', ')} com usuário ou senha, e uma equipe não guarda isso no registro dela. Ponha o valor no settings.json da sua pasta do Claude Code (no "env" dele) e rode o comando de novo.`,
     networkChanged: (kind, before, now) =>
@@ -227,8 +243,12 @@ export const accountPt: typeof accountEn = {
     sessionHome: (recorded, seen) =>
       `Esta equipe gravou a pasta padrão (~/.claude) como ${recorded}, e o ~/.claude que este processo vê é ${seen}. O rein não abre a sessão.`,
     willAskExported: (names) => `O rein vai perguntar, ao começar, se segue sem ${names.join(', ')} (exportadas aqui; e para quando não há terminal).`,
-    willAsk: (what) =>
-      `O rein vai perguntar, ao começar, se segue sem ${what === 'gateway' ? 'o gateway próprio' : what === 'credential' ? 'a credencial própria' : 'o proxy ou certificado próprio'} deste projeto (e para quando não há terminal).`,
+    willAsk: (what) => {
+      let own = 'o proxy ou certificado próprio';
+      if (what === 'gateway') own = 'o gateway próprio';
+      if (what === 'credential') own = 'a credencial própria';
+      return `O rein vai perguntar, ao começar, se segue sem ${own} deste projeto (e para quando não há terminal).`;
+    },
     willStop: (message) => `O rein vai parar aqui: ${message}`,
   },
 };

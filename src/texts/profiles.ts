@@ -37,10 +37,12 @@ export const profilesEn = {
         start: 'the translator did not start: rein could not open its local port.',
       })[reason] ?? 'the translator did not start.',
     translatorNoModel: (name: string): string => `Profile ${name} speaks the OpenAI API and names no model, so there is no model to send. Add REIN_MODEL_<FAMILY>=<name> to its file.`,
-    question: (name: string, file: string, origin: string, via: 'address' | 'choice', api: 'anthropic' | 'openai'): string =>
-      via === 'address'
-        ? `${file} sends this project's code to ${origin}${api === 'openai' ? ", through rein's translator" : ''} (profile ${name}), not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`
-        : `${file} chooses profile ${name} of your user file, which sends this project's code to ${origin}${api === 'openai' ? ", through rein's translator" : ''}, not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`,
+    question: (name: string, file: string, origin: string, via: 'address' | 'choice', api: 'anthropic' | 'openai'): string => {
+      const through = api === 'openai' ? ", through rein's translator" : '';
+      return via === 'address'
+        ? `${file} sends this project's code to ${origin}${through} (profile ${name}), not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`
+        : `${file} chooses profile ${name} of your user file, which sends this project's code to ${origin}${through}, not to your claude.ai login. That server sees the code and decides the commands the agent runs. Go on?`;
+    },
     noTerminal: (file: string, origin: string): string =>
       `${file} would send this project's code to ${origin}, and rein has to ask whether to go on. There is no terminal to ask in: run rein in a terminal once, and the answer is kept.`,
     declined: 'Stopped, as you answered no. Take the profile out of the project file, or put it in your user file.',
@@ -310,10 +312,12 @@ export const profilesPt: typeof profilesEn = {
         start: 'o tradutor não iniciou: o rein não conseguiu abrir a porta local dele.',
       })[reason] ?? 'o tradutor não iniciou.',
     translatorNoModel: (name) => `O perfil ${name} fala a API da OpenAI e não nomeia nenhum modelo, então não há modelo para enviar. Acrescente REIN_MODEL_<FAMILIA>=<nome> ao arquivo dele.`,
-    question: (name, file, origin, via, api) =>
-      via === 'address'
-        ? `${file} manda o código deste projeto para ${origin}${api === 'openai' ? ', pelo tradutor do rein' : ''} (perfil ${name}), e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`
-        : `${file} escolhe o perfil ${name} do seu arquivo de usuário, que manda o código deste projeto para ${origin}${api === 'openai' ? ', pelo tradutor do rein' : ''}, e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`,
+    question: (name, file, origin, via, api) => {
+      const through = api === 'openai' ? ', pelo tradutor do rein' : '';
+      return via === 'address'
+        ? `${file} manda o código deste projeto para ${origin}${through} (perfil ${name}), e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`
+        : `${file} escolhe o perfil ${name} do seu arquivo de usuário, que manda o código deste projeto para ${origin}${through}, e não para o seu login do claude.ai. Esse servidor vê o código e decide os comandos que o agente roda. Seguir?`;
+    },
     noTerminal: (file, origin) =>
       `${file} mandaria o código deste projeto para ${origin}, e o rein precisa perguntar se segue. Não há terminal para perguntar: rode o rein num terminal uma vez, e a resposta fica guardada.`,
     declined: 'Parei, como você respondeu não. Tire o perfil do arquivo do projeto, ou ponha-o no seu arquivo de usuário.',
