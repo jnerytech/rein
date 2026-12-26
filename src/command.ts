@@ -229,7 +229,7 @@ export function shellQuote(arg: string): string {
 
 /** `folder` in a command a message suggests. A Windows path with no space stays bare: its backslashes need no quoting there. */
 export function quotedFolder(folder: string): string {
-  return folder.includes('\\') && !/\s/.test(folder) ? folder : shellQuote(folder);
+  return /\\/.test(folder) && !/\s/.test(folder) ? folder : shellQuote(folder);
 }
 
 /** The shell a printed command is pasted in. Git Bash sets MSYSTEM on Windows, and its lines are those of a Unix shell. */
