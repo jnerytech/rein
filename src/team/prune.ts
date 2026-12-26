@@ -208,7 +208,8 @@ function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: Te
   if (kept.length) {
     const { working, reasons } = whyHeld(kept);
     const holds = working.length ? `holds work in worktrees: skipped (${working.join(', ')}); rein team prune --discard drops it` : 'is skipped';
-    return `${entry.run.run} ${holds}${reasons ? `; ${reasons}` : ''}`;
+    const why = reasons ? `; ${reasons}` : '';
+    return `${entry.run.run} ${holds}${why}`;
   }
   const closes = entry.dead.length ? `, closing ${entry.dead.join(', ')}` : '';
   return `Would delete ${describeRun(entry, now, withFolder, home)}${closes}`;

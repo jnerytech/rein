@@ -166,6 +166,7 @@ export function planResumeSteps(
     if (action === 'restart') steps.push({ kind: 'stop-session', member, hostId, onlyIfExited: true });
     // A worktree that is gone (deleted by hand, or removed with the member) is made again from the member's branch.
     if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: 'again' });
+    const how = id ? `resuming session ${id}` : 'as a new session';
     steps.push({
       kind: 'start-session',
       member,
@@ -174,7 +175,7 @@ export function planResumeSteps(
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
       spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env) },
-      note: `${member.name}: ${action} (${state}), ${id ? `resuming session ${id}` : 'as a new session'}`,
+      note: `${member.name}: ${action} (${state}), ${how}`,
       shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` }),
     });
   }
