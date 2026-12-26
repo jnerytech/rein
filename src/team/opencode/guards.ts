@@ -410,6 +410,8 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
   let env: NodeJS.ProcessEnv | undefined;
   /** The project's refs as the member last took them in. */
   let brought: string | undefined;
+  /** Set once the guards' `ready` has passed: until then the member's way out refuses every address (ADR 0021, step 2a). */
+  let checked = false;
   const sync = ({ out, closed }: { out: boolean; closed?: boolean }): string | undefined => {
     try {
       const spec = ownSpecOf(run, member, options.env)!;
@@ -451,7 +453,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
     const network = {
       ...made,
       serve: () => {
-        const stop = serveProxy(made.way, { opened, env: options.env, refusal, say: (line) => console.error(line) });
+        const stop = serveProxy(made.way, { opened, env: options.env, refusal, say: (line) => console.error(line), shut: () => (checked ? undefined : t.notOpenYet) });
         return () => {
           stop();
           made.remove();
@@ -490,6 +492,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
     },
     async ready(api: Api): Promise<void> {
       await requireConsent(api, options.cwd, options.provider, options.env, t, project);
+      checked = true;
     },
     check(): string | undefined {
       // Before a message, what is new in the project: the message may speak of it.

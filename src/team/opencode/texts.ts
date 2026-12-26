@@ -19,6 +19,7 @@ const en = {
   remotesUnread: (why: string) => `rein cannot tell where git would push: ${why}`,
   pushOpen: (remote: string) =>
     `a push to the remote "${remote}" would not be blocked, because of its push address (pushurl) or a pushInsteadOf in your git settings. Remove it to have a member on opencode here.`,
+  notOpenYet: 'rein opens no connection for this member until its checks have passed.',
   noAddress: (provider: string) => `opencode gives no address for the provider "${provider}": it is not logged in here (rein opencode login ${provider}), or rein cannot tell where it sends.`,
   settingsAddress: (provider: string) => `rein cannot tell where "${provider}" sends: a baseURL for it in rein's opencode settings folder is not a whole http or https address. A placeholder such as {env:NAME} is not read there: write the address itself.`,
   notAllowed: (provider: string, host: string) => `Nobody has allowed ${provider} (${host}) in this project. Add a member on it from a terminal outside any session, and answer the question.`,
@@ -123,6 +124,7 @@ const ptBR: OpencodeTexts = {
   remotesUnread: (why) => `o rein não consegue saber para onde o git faria push: ${why}`,
   pushOpen: (remote) =>
     `um push para o remoto "${remote}" não seria bloqueado, por causa do endereço de push dele (pushurl) ou de um pushInsteadOf nas suas configurações do git. Remova para ter um membro no opencode aqui.`,
+  notOpenYet: 'o rein não abre conexão para este membro antes de as verificações passarem.',
   noAddress: (provider) => `o opencode não informa o endereço do provedor "${provider}": não há login dele aqui (rein opencode login ${provider}), ou o rein não consegue saber para onde ele envia.`,
   settingsAddress: (provider) => `o rein não consegue saber para onde "${provider}" envia: um baseURL dele na pasta de configurações do opencode do rein não é um endereço http ou https completo. Um marcador como {env:NOME} não é lido ali: escreva o próprio endereço.`,
   notAllowed: (provider, host) => `Ninguém autorizou ${provider} (${host}) neste projeto. Adicione um membro nele por um terminal fora de qualquer sessão e responda à pergunta.`,
