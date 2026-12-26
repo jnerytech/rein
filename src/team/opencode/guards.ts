@@ -168,13 +168,13 @@ function memberPath(path: string, mounts: string): string[] {
 
 const CREDENTIAL_KEY = /^_|token|^(username|password|email|cert|key|certfile|keyfile|otp)$/i;
 /** The setting a line of npm's names, without the registry it is for. */
-const npmKey = (line: string): string => line.split('=')[0]!.trim().replace(/^["']|["']$/g, '').replace(/^\/\/.*:/, '').replace(/\[\]$/, '');
+const npmKey = (line: string): string => line.split('=')[0]!.trim().replaceAll(/^["']|["']$/g, '').replace(/^\/\/.*:/, '').replace(/\[\]$/, '');
 
 /** npm's settings some give by variable instead of a file. None is a credential; without them a private name is asked of the public registry. */
 const NPM_VARIABLE = /^npm_config_(?:registry|@[a-z0-9._-]+:registry|ignore_scripts|strict_ssl|cafile)$/i;
 
 /** A user and password written into an address go; the address stays. */
-const withoutUser = (text: string): string => text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s"']*@/gi, '$1');
+const withoutUser = (text: string): string => text.replaceAll(/([a-z][a-z0-9+.-]*:\/\/)[^/\s"']*@/gi, '$1');
 
 /** The user's npm settings without tokens, passwords, user names, certificates and keys: the rest, the registry among it, stays. */
 export function withoutNpmCredentials(text: string): string {

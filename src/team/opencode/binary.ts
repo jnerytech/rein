@@ -31,7 +31,7 @@ export function onWindowsDrive(path: string, mounts: string): boolean {
   for (const line of mounts.split('\n')) {
     const [, point, type, options] = line.split(' ');
     if (point === undefined || type === undefined) continue;
-    const mount = point.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(Number.parseInt(octal, 8)));
+    const mount = point.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCodePoint(Number.parseInt(octal, 8)));
     if (path !== mount && !path.startsWith(mount.endsWith('/') ? mount : `${mount}/`)) continue;
     // The longest mount point holds the path; of two at one point, the later covers the earlier.
     if (mount.length >= best.at) best = { at: mount.length, windows: type === 'drvfs' || (type === '9p' && /(^|,)aname=drvfs(;|,|$)/.test(options ?? '')) };

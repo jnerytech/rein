@@ -33,8 +33,8 @@ export function givesLogin(line: string): boolean {
   if (USER_IN_ADDRESS.test(trimmed)) return true;
   const found = /^([^=:]*(?::[^=]*:)?[^=:]*)[=:](.*)$/.exec(trimmed.replace(/^\/\/[^=]*:(?=_)/, ''));
   if (!found) return false;
-  const key = found[1]!.trim().replace(/^["']|["']$/g, '');
-  const value = found[2]!.trim().replace(/^["']|["']$/g, '');
+  const key = found[1]!.trim().replaceAll(/^["']|["']$/g, '');
+  const value = found[2]!.trim().replaceAll(/^["']|["']$/g, '');
   return KEY.test(key) && value !== '' && !REFERENCES.test(value);
 }
 

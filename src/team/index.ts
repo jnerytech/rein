@@ -247,7 +247,7 @@ export async function runNote(argv: readonly string[]): Promise<void> {
   const input = await textFromInput('rein note [<subject>]');
   // Reading stopped there: what is left would be cut off.
   if (input.length > MAX_MAIL_TEXT) throw new UsageError('That text is too long for a note. Nothing was written: make it shorter.');
-  const [description = '', ...body] = input.replace(/\r\n?/g, '\n').split('\n');
+  const [description = '', ...body] = input.replaceAll(/\r\n?/g, '\n').split('\n');
   const origin: Pick<NoteRequest, 'source' | 'type' | 'paths' | 'check_file' | 'check_text'> = {};
   // A session's own note and the handoff have no origin: such a line is text there.
   while (subject && subject !== HANDOFF) {

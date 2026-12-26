@@ -56,7 +56,7 @@ export function isException(host: string, port: number, env: NodeJS.ProcessEnv):
   return (env.no_proxy || env.NO_PROXY || '').split(/[\s,]+/).some((entry) => {
     // A port is after a name or a bracketed address: the colons of a bare IPv6 address are its own.
     const found = /^(\[[^\]]*\]|[^:]*):(\d+)$/.exec(entry.toLowerCase());
-    const name = (found?.[1] ?? entry.toLowerCase()).replace(/^\[|\]$/g, '').replace(/^\*?\./, '');
+    const name = (found?.[1] ?? entry.toLowerCase()).replaceAll(/^\[|\]$/g, '').replace(/^\*?\./, '');
     if (found && Number(found[2]) !== port) return false;
     return entry === '*' || (name !== '' && (host === name || host.endsWith(`.${name}`)));
   });
@@ -105,7 +105,7 @@ export function serveProxy(path: string, { opened, env, refusal, say, addresses 
 
   /** A connection to the user's proxy. */
   const toProxy = (through: URL): Socket => {
-    const host = through.hostname.replace(/^\[|\]$/g, '');
+    const host = through.hostname.replaceAll(/^\[|\]$/g, '');
     const port = Number(through.port || (through.protocol === 'https:' ? 443 : 80));
     return through.protocol === 'https:' ? connectTls({ host, port, ...(isIP(host) ? {} : { servername: host }) }) : connect({ host, port });
   };

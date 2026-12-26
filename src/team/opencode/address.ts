@@ -27,7 +27,7 @@ function bytesOf(address: string): number[] | undefined {
   if (isIP(bare) !== 6) return undefined;
   // A URL writes it with hexadecimal groups only, an IPv4 ending too.
   const [head, tail] = new URL(`http://[${bare}]/`).hostname.slice(1, -1).split('::') as [string, string?];
-  const groups = (part: string | undefined): number[] => (part ? part.split(':').map((group) => parseInt(group, 16)) : []);
+  const groups = (part: string | undefined): number[] => (part ? part.split(':').map((group) => Number.parseInt(group, 16)) : []);
   const before = groups(head);
   const after = groups(tail);
   const all = [...before, ...Array<number>(8 - before.length - after.length).fill(0), ...after];
