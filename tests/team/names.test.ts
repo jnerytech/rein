@@ -196,6 +196,8 @@ describe('the profile the suggestion goes to (ADR 0018)', () => {
     const w = setup();
     rmSync(join(w.env.XDG_CONFIG_HOME, 'rein', 'profiles.env'));
     writeFileSync(join(w.cwd, '.env'), `REIN_GATEWAY_URL=${URL}\nREIN_GATEWAY_KEY=${KEY}\n`);
+    // A shell with umask 0002 makes it writable by the group, and rein does not read such a file.
+    chmodSync(join(w.cwd, '.env'), 0o644);
     expect(() => ideasProfile(w.cwd, w.env, {}, MENU_TEXTS.en)).toThrow(LocalizedError);
   });
 });
