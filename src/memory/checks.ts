@@ -183,11 +183,11 @@ export function toCheck(facts: readonly Fact[], root: string | undefined, now: D
   const texts = root === undefined ? undefined : committed(root, [...new Set(checks)]);
   const watched = facts.filter((fact) => fact.paths?.length && !Number.isNaN(written(fact)));
   const asked = new Set(watched);
-  const commits = !watched.length
-    ? []
-    : root === undefined
-      ? undefined
-      : changes(root, [...new Set(watched.flatMap((fact) => fact.paths!))], Math.min(...watched.map(written)));
+  const commitsSince = (): ReturnType<typeof changes> => {
+    if (!watched.length) return [];
+    return root === undefined ? undefined : changes(root, [...new Set(watched.flatMap((fact) => fact.paths!))], Math.min(...watched.map(written)));
+  };
+  const commits = commitsSince();
   for (const fact of facts) {
     const limit = MAX_AGE_DAYS[fact.type ?? 'learning'];
     const at = written(fact);
