@@ -9,6 +9,7 @@ import { describeEntry, keptWork, sweepRun, type SweepEntry } from '../../src/te
 import { realGit, type Git } from '../../src/git-port.js';
 import { create, type WorktreeSpec } from '../../src/team/worktree.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { command } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -638,7 +639,7 @@ describe('sweep: a member on another program, of which Claude knows nothing', ()
       latest.members[0]!.program = { name: 'opencode', session: 'ses_1' };
     });
     mergeIn(t, 'developer-01');
-    t.ports.host.start(tmuxNameFor(RUN, 'developer-01'), { cwd: t.wt('developer-01'), argv: ['rein'], env: {} });
+    t.ports.host.start(tmuxNameFor(RUN, 'developer-01'), { cwd: t.wt('developer-01'), argv: fakeMemberArgv(RUN, 'developer-01'), env: {} });
     return t;
   }
 

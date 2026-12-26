@@ -238,7 +238,7 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
   // A new member's worktree is new, a brought-back member's is made again from its own branch if it is gone.
   if (member.worktree) steps.push({ kind: 'create-worktree', run, member, mode: revived ? 'again' : 'new' });
   if (revived && host.probe(hostId) !== 'absent') {
-    steps.push({ kind: 'stop-session', member, hostId, note: `${member.name}: end the leftover ${host.kind} session ${hostId}` });
+    steps.push({ kind: 'stop-session', member, hostId, run: run.run, lang: run.options.lang, note: `${member.name}: end the leftover ${host.kind} session ${hostId}` });
   }
   const revival = revived ? { removedAt } : undefined;
   steps.push({

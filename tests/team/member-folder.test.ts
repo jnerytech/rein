@@ -18,6 +18,7 @@ import { requireTrusted } from '../../src/team/start-checks.js';
 import { describePlan, runPlan } from '../../src/team/plan.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { claudeKey } from '../fakes/claude-key.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { claimNewRun } from '../fakes/claim-run.js';
@@ -88,7 +89,7 @@ describe("a member's folder", () => {
     const ports = fakePorts(LATER, ENV);
     const run = withWorktree(ports, NOW);
     for (const m of run.members) {
-      ports.host.start(m.host.id, { cwd: '/', argv: ['old'], env: {} });
+      ports.host.start(m.host.id, { cwd: '/', argv: fakeMemberArgv(run.run, m.name), env: {} });
       ports.host.exit(m.host.id);
     }
     ports.host.starts.length = 0;
@@ -218,7 +219,7 @@ describe("a member's folder that is gone", () => {
   it('refresh: does not stop a member that could not start again', () => {
     const { ports, run, worktree } = real();
     const member = run.members.find((m) => m.name === 'reviewer-01')!;
-    ports.host.start(member.host.id, { cwd: worktree.cwd, argv: ['claude'], env: {} });
+    ports.host.start(member.host.id, { cwd: worktree.cwd, argv: fakeMemberArgv(run.run, member.name), env: {} });
     ports.claude.live.set(member.session, 'idle');
     (ports.host as SessionHost).requireFolder = (cwd) => new TmuxHost().requireFolder(cwd);
     rmSync(worktree.cwd, { recursive: true });

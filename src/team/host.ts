@@ -30,6 +30,12 @@ export interface HostCommand {
   cwd?: string;
 }
 
+/**
+ * What `stopMine` did. `'closed'`: the session was the caller's and was ended. `'absent'`: no session of
+ * the id. `'other'`: a session of the id runs something else, so it was left as it is.
+ */
+export type SessionClose = 'closed' | 'absent' | 'other';
+
 /** Where member sessions run (ADR 0002). `TmuxHost` is the only one today. */
 export interface SessionHost {
   readonly kind: string;
@@ -55,6 +61,14 @@ export interface SessionHost {
    * started again under the same id meanwhile is never ended. True when it ended one.
    */
   stopIfExited?(id: string): boolean;
+  /**
+   * Ends the session of this id only when one of its panes runs a command that `mine` accepts, read and
+   * ended in one pass by the session's own identity so a session started again under the same id between
+   * the read and the end is not ended. A session of the id that no pane matches is left (`'other'`). A host
+   * that cannot read what its sessions were started with leaves this out; the caller then falls back to
+   * `startCommands` and `stop`.
+   */
+  stopMine?(id: string, mine: (command: string) => boolean): SessionClose;
   /**
    * Types `text` and Enter into the session's input, so an idle member starts a turn (ADR 0013, decision 6).
    * `'sent'` only when the text was sent; else why a check of the host failed (a draft or a question on the

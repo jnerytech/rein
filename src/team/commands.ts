@@ -16,6 +16,7 @@ import { attachLine } from './member.js';
 import { availableHost, programMemberRow } from './member-row.js';
 import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memberState, type LiveStates, shownState } from './run-state.js';
 import { isLeadThere, leadSessionId } from './lead-place.js';
+import { closeMemberSession } from './member-session.js';
 import { RUN_ENV } from './session-args.js';
 import { openLead } from './lead-open.js';
 import { dropMail, failedNotices, keptMail, MEMBER_NAME_ENV } from './mail.js';
@@ -310,7 +311,9 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
       ports.out.warn(`rein: ${m.name} was not stopped: ${hostMissing(m.host.kind)}`);
       continue;
     }
-    if (host.stop(m.host.id)) stopped++;
+    const closed = closeMemberSession(latest.run, m.name, m.host.id, host);
+    if (closed === 'closed') stopped++;
+    else if (closed === 'other') ports.out.warn(`rein: ${textsFor(latest.options.lang).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
   }
   stopLead(latest, ports);
   // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
@@ -418,8 +421,8 @@ export function removeMember(
     kill ??
     ((id: string) => {
       const host = availableHost(member, ports);
-      if (host) host.stop(id);
-      else ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(member.host.kind)}`);
+      if (!host) ports.out.warn(`rein: ${member.name} was not stopped: ${hostMissing(member.host.kind)}`);
+      else if (closeMemberSession(run.run, member.name, id, host) === 'other') ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(member.name, id)}`);
     });
   // The record is read again right before the kill: a member brought back since is no longer the one removed here.
   if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== member.removedAt) {

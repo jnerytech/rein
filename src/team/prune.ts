@@ -16,6 +16,7 @@ import type { HostProbe } from '../shared/host-probe.js';
 import { findTeam } from './definition.js';
 import type { SessionHost } from './host.js';
 import { isLeadThere, leadSessionId } from './lead-place.js';
+import { isMemberThere } from './member-session.js';
 import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
@@ -61,10 +62,20 @@ function lastActivity(run: TeamRun): Date {
   return new Date(Math.max(...times.map((t) => new Date(t).getTime())));
 }
 
-/** A member's host session; one in a host this rein lacks counts as running, since it may be. */
-function probeOf(member: RunMember, ports: TeamPorts): HostProbe {
+/**
+ * A member's host session; one in a host this rein lacks counts as running, since it may be. A session of
+ * the member's name that is not the member counts as none, as `probeLead` does for the lead: it is not
+ * rein's to close, and rein says in one line that it left it running rather than ignore it in silence.
+ */
+function probeOf(run: TeamRun, member: RunMember, ports: TeamPorts): HostProbe {
   try {
-    return memberHost(member, ports).probe(member.host.id);
+    const host = memberHost(member, ports);
+    const found = host.probe(member.host.id);
+    if (found !== 'absent' && !isMemberThere(run.run, member.name, member.host.id, host)) {
+      ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(member.name, member.host.id)}`);
+      return 'absent';
+    }
+    return found;
   } catch (err) {
     if (err instanceof UsageError) return 'running';
     throw err;
@@ -74,10 +85,10 @@ function probeOf(member: RunMember, ports: TeamPorts): HostProbe {
 /** Asks a member's host once: a later question about the same member in the same pass reuses the answer. */
 type Probe = (member: RunMember) => HostProbe;
 
-function probeOnce(ports: TeamPorts): Probe {
+function probeOnce(run: TeamRun, ports: TeamPorts): Probe {
   const seen = new Map<RunMember, HostProbe>();
   return (member) => {
-    const probe = seen.get(member) ?? probeOf(member, ports);
+    const probe = seen.get(member) ?? probeOf(run, member, ports);
     seen.set(member, probe);
     return probe;
   };
@@ -102,7 +113,7 @@ function deadSessions(run: TeamRun, probe: Probe, lead: HostProbe): string[] {
  * Running while its lead is open, in tmux or for Claude Code, or a member's program runs, even after `stop` marked it
  * stopped. A session whose program exited does not count: it closes with the run.
  */
-function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(ports), lead: HostProbe = probeLead(run, ports), live?: ReadonlyMap<string, string>): PruneState {
+function stateOf(run: TeamRun, ports: TeamPorts, probe: Probe = probeOnce(run, ports), lead: HostProbe = probeLead(run, ports), live?: ReadonlyMap<string, string>): PruneState {
   // Its record names no session rein could ask about (ADR 0008).
   if (isOlder(run)) return 'older';
   // A member on another program may run on after its pane is gone.
@@ -125,7 +136,7 @@ const RUN_ID = /^[^/\\\0-][^/\\\0]*-\d+$/;
 
 /** `live` is the open sessions by name, when the caller already read them for several runs. */
 export function pruneEntry(run: TeamRun, ports: TeamPorts, live?: ReadonlyMap<string, string>): PruneEntry {
-  const probe = probeOnce(ports);
+  const probe = probeOnce(run, ports);
   const lead = probeLead(run, ports);
   const state = stateOf(run, ports, probe, lead, live);
   return { run, state, lastActivity: lastActivity(run), dead: state === 'running' ? [] : deadSessions(run, probe, lead) };
@@ -238,7 +249,7 @@ export function namedRuns(ids: string[], ports: TeamPorts = realPorts(), cwd: st
  * closed goes to `notClosed`, with how to close it.
  */
 function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notClosed: string[]): boolean {
-  const probe = probeOnce(ports);
+  const probe = probeOnce(run, ports);
   const lead = probeLead(run, ports);
   if (stateOf(run, ports, probe, lead) === 'running') return true;
   const close = (host: SessionHost, id: string): void => {

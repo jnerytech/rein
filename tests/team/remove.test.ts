@@ -20,6 +20,7 @@ import {
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { waitingMail, writeMail } from '../../src/team/mail.js';
 import { fakePorts } from '../fakes/ports.js';
+import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { claimNewRun } from '../fakes/claim-run.js';
 
@@ -78,7 +79,7 @@ describe('rein team remove', () => {
     run.members[0]!.removedAt = '2026-12-23T11:00:00.000Z';
     ports.runs.put(run);
     const host = run.members[0]!.host.id;
-    ports.host.start(host, { cwd: run.cwd, argv: ['claude'], env: {} });
+    ports.host.start(host, { cwd: run.cwd, argv: fakeMemberArgv(run.run, 'tester-01'), env: {} });
     const remove = (discard?: boolean) => removeCommand(run, 'tester-01', discard, ports);
     return { env, ports, run, host, remove };
   }

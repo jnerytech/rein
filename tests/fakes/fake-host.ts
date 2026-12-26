@@ -1,5 +1,8 @@
 import type { SendRefusal } from '../../src/team/tmux-send.js';
-import type { HostCommand, HostProbe, HostSpec, SessionHost } from '../../src/team/host.js';
+import type { HostCommand, HostProbe, HostSpec, SessionClose, SessionHost } from '../../src/team/host.js';
+
+/** A member session's start command, as the host records it: what `isMemberSession` looks for when a session is told from a look-alike. */
+export const fakeMemberArgv = (run: string, member: string): string[] => ['/usr/bin/node', '/opt/rein/cli.js', 'team', 'member', run, member];
 
 /**
  * In-memory `SessionHost` for tests: keeps the same exclusivity contract as tmux. Its kind is 'tmux'
@@ -60,6 +63,14 @@ export class FakeHost implements SessionHost {
 
   stopIfExited(id: string): boolean {
     return this.sessions.get(id)?.state === 'exited' && this.sessions.delete(id);
+  }
+
+  /** Like tmux: ends the session only when a pane's command is `mine`, by its identity; a session of the name that is not is left. Ends it through `stop`, so a test that watches `stop` sees it. */
+  stopMine(id: string, mine: (command: string) => boolean): SessionClose {
+    const session = this.sessions.get(id);
+    if (!session) return 'absent';
+    if (!mine(session.spec.argv.join(' '))) return 'other';
+    return this.stop(id) ? 'closed' : 'absent';
   }
 
   send(id: string, text: string): 'sent' | SendRefusal {

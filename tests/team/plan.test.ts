@@ -18,6 +18,7 @@ import { resumeTeam } from '../../src/team/resume.js';
 import { planStart, startTeam } from '../../src/team/start.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { TMUX } from '../fakes/machine.js';
 import { claimNewRun } from '../fakes/claim-run.js';
@@ -113,7 +114,7 @@ describe('a plan run and described', () => {
 
   it('add: a leftover session of a member brought back is stopped first, as shown', () => {
     const { ports, run } = withRemovedTester();
-    ports.host.sessions.set('rein-imgx-team-01-tester-01', { spec: { cwd: '/', argv: ['old'], env: {} }, state: 'exited' });
+    ports.host.sessions.set('rein-imgx-team-01-tester-01', { spec: { cwd: '/', argv: fakeMemberArgv('imgx-team-01', 'tester-01'), env: {} }, state: 'exited' });
     const lines = describeAdd(run, 'tester-01', {}, catalog, LATER, ports);
     expect(lines).toContain('fake stop rein-imgx-team-01-tester-01');
     expect(lines.indexOf('fake stop rein-imgx-team-01-tester-01')).toBeLessThan(lines.findIndex((l) => l.startsWith('fake start ')));
@@ -123,9 +124,9 @@ describe('a plan run and described', () => {
     const ports = fakePorts(LATER, ENV);
     const run = claimNewRun(teamFromPersonas(['tester', 'reviewer', 'developer']), 'team', CWD, { now: NOW }, ports);
     const [live, exited] = run.members;
-    ports.host.start(live!.host.id, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.start(live!.host.id, { cwd: CWD, argv: fakeMemberArgv(run.run, live!.name), env: {} });
     ports.claude.live.set(live!.session, 'idle');
-    ports.host.start(exited!.host.id, { cwd: CWD, argv: ['old'], env: {} });
+    ports.host.start(exited!.host.id, { cwd: CWD, argv: fakeMemberArgv(run.run, exited!.name), env: {} });
     ports.host.exit(exited!.host.id);
     ports.host.starts.length = 0;
     return { ports, run };
