@@ -179,6 +179,238 @@ function readChange(on: Set<string>, values: Map<string, string>, usage: string,
 /** The names of a list, separated by commas, or by spaces: PowerShell hands on an unquoted `a,b` as `a b`. */
 const names = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
 
+function parseRemove(rest: string[]): Extract<TeamArgs, { kind: 'remove' }> {
+  const usage = 'rein team remove <member> [--discard] [--run <run>]';
+  const { positionals, run, on } = readSimple(rest, 1, usage, ['--discard']);
+  if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
+  return { kind: 'remove', member: positionals[0], run, discard: on.has('--discard') };
+}
+
+function parseStatus(rest: string[]): Extract<TeamArgs, { kind: 'status' }> {
+  const { positionals, run, on } = readSimple(rest, 1, 'rein team status [<run>] [--json]', ['--json']);
+  return { kind: 'status', run: run ?? positionals[0], ...(on.has('--json') ? { json: true } : {}) };
+}
+
+function parseResume(rest: string[]): Extract<TeamArgs, { kind: 'resume' }> {
+  const usage = 'rein team resume [<run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]';
+  const { positionals, run, on, values } = readSimple(rest, 1, usage, ['--print-cmd', '--context', '--worktrees', '--no-worktrees'], ['--tier']);
+  if (on.has('--context') && on.has('--print-cmd')) throw new LocalizedError(MENU_TEXTS.en.contextOffer.withPrint, (texts) => texts.contextOffer.withPrint);
+  return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd'), context: on.has('--context'), ...readChange(on, values, usage, true) };
+}
+
+function parseRefresh(rest: string[]): Extract<TeamArgs, { kind: 'refresh' }> {
+  const usage = 'rein team refresh <member>... | --all [--force] [--run <run>]';
+  const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--force']);
+  if (positionals.length && on.has('--all')) throw new UsageError(`Name members or pass --all, not both. Usage: ${usage}`);
+  if (!positionals.length && !on.has('--all')) throw new UsageError(`Which member? Usage: ${usage}`);
+  return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
+}
+
+function parseEdit(rest: string[]): Extract<TeamArgs, { kind: 'edit' }> {
+  const usage = 'rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--max <n>] [--project]';
+  const { positionals, on, values } = readSimple(rest, 1, usage, ['--worktrees', '--no-worktrees', '--project'], ['--tier', '--max']);
+  if (!positionals[0]) throw new UsageError(`Which team? Usage: ${usage}`);
+  return { kind: 'edit', team: positionals[0], project: on.has('--project'), ...readChange(on, values, usage) };
+}
+
+function parseQuota(rest: string[]): Extract<TeamArgs, { kind: 'quota' }> {
+  const usage = 'rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual] [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]';
+  // --margins may come once per window, which `readSimple` (one value per option) cannot hold.
+  const margins: string[] = [];
+  const others: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const token = rest[i]!;
+    if (token === '--margins' || token.startsWith('--margins=')) {
+      const { value, used } = takeValue(rest, i, '--margins');
+      margins.push(value);
+      i += used;
+    } else others.push(token);
+  }
+  const { positionals, run, on, values } = readSimple(others, 1, usage, ['--off', '--continue'], ['--limit', '--resume', '--max-resumes', '--max-wait-hours']);
+  const flags: QuotaFlags = {
+    margins,
+    ...(values.has('--limit') ? { limit: values.get('--limit') } : {}),
+    ...(values.has('--resume') ? { resume: values.get('--resume') } : {}),
+    ...(values.has('--max-resumes') ? { maxResumes: values.get('--max-resumes') } : {}),
+    ...(values.has('--max-wait-hours') ? { maxWaitHours: values.get('--max-wait-hours') } : {}),
+    ...(on.has('--off') ? { off: true } : {}),
+    ...(on.has('--continue') ? { continue: true } : {}),
+  };
+  return { kind: 'quota', run: positionals[0] ?? run, change: quotaChange(flags, true) };
+}
+
+function parseCalls(rest: string[]): Extract<TeamArgs, { kind: 'calls' }> {
+  const usage = 'rein team calls [<run>] [--max-model-calls warn=100,stop=200 | off]';
+  const { positionals, run, values } = readSimple(rest, 1, usage, [], ['--max-model-calls']);
+  return { kind: 'calls', run: positionals[0] ?? run, ...(values.has('--max-model-calls') ? { limit: values.get('--max-model-calls') } : {}) };
+}
+
+function parsePrune(rest: string[]): Extract<TeamArgs, { kind: 'prune' }> {
+  const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]';
+  const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run', '--discard']);
+  const runs = run ? [...positionals, run] : positionals;
+  if (runs.length && on.has('--all')) throw new UsageError(`Name runs or pass --all, not both. Usage: ${usage}`);
+  return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run'), discard: on.has('--discard') };
+}
+
+function parseTell(rest: string[]): Extract<TeamArgs, { kind: 'tell' }> {
+  const [to, ...extra] = rest;
+  // Never an argument: a shell could run part of a text on the way to it (ADR 0020, section 6).
+  if (!to || to.startsWith('-') || extra.length) throw new UsageError('Usage: rein team tell <member|lead> < <file>. Write the text to a file first: it is never taken from the command line.');
+  return { kind: 'tell', to };
+}
+
+function parseCopy(rest: string[]): Extract<TeamArgs, { kind: 'copy' }> {
+  const usage = 'rein team copy [--delete [<date-time> | --all]] [--run <run>]';
+  const { positionals, run, on } = readSimple(rest, 1, usage, ['--delete', '--all']);
+  const [time] = positionals;
+  const all = on.has('--all');
+  if ((!on.has('--delete') && (all || time)) || (all && time)) throw new UsageError(`Usage: ${usage}`);
+  return { kind: 'copy', delete: on.has('--delete'), ...(time ? { time } : {}), ...(all ? { all } : {}), ...(run ? { run } : {}) };
+}
+
+function parseMember(rest: string[]): Extract<TeamArgs, { kind: 'member' }> {
+  const [run, member, ...tail] = rest;
+  const usage = 'Usage: rein team member <run> <member> [--files <root> <user-file>] [--revived [<iso>] | --refreshed] (internal)';
+  if (!run || !member) throw new UsageError(usage);
+  // The profile files of the member, from the main checkout: its process reads the profile from them at every start.
+  let files: { files: ProfileFiles } | undefined;
+  if (tail[0] === '--files') {
+    const [, root, userFile] = tail.splice(0, 3);
+    if (!root || !userFile) throw new UsageError(usage);
+    files = { files: { root, userFile } };
+  }
+  const [flag, value] = tail;
+  if (flag === undefined) return { kind: 'member', run, member, revived: false, ...files };
+  if (flag === '--refreshed') return { kind: 'member', run, member, revived: false, refreshed: true, ...files };
+  if (flag === '--revived') return { kind: 'member', run, member, revived: true, ...(value ? { removedAt: value } : {}), ...files };
+  if (flag.startsWith('--revived=')) return { kind: 'member', run, member, revived: true, removedAt: flag.slice('--revived='.length), ...files };
+  throw new UsageError(usage);
+}
+
+/** What a start reads: its arguments, and what is put together once all are read. */
+interface StartDraft {
+  start: StartArgs;
+  quota: QuotaFlags;
+  modelCalls?: string;
+}
+
+/** The options of a start that take a value. */
+const START_VALUES = new Map<string, (draft: StartDraft, value: string) => void>([
+  ['--members', ({ start }, value) => (start.members = names(value))],
+  ['--lang', ({ start }, value) => (start.lang = value)],
+  ['--model', ({ start }, value) => (start.model = value)],
+  ['--effort', ({ start }, value) => (start.effort = value)],
+  ['--tier', ({ start }, value) => {
+    if (!isTier(value)) throw new UsageError(MENU_TEXTS.en.problems.badTier(value));
+    start.tier = value;
+  }],
+  ['--autocompact', ({ start }, value) => (start.autocompact = parseWindow(value, 'for --autocompact'))],
+  ['--quota', ({ quota }, value) => (quota.limit = value)],
+  ['--quota-margins', ({ quota }, value) => quota.margins.push(value)],
+  ['--quota-resume', ({ quota }, value) => (quota.resume = value)],
+  ['--max-model-calls', (draft, value) => (draft.modelCalls = value)],
+  ['--profile', ({ start }, value) => (start.profile = { ...start.profile, name: value })],
+  ['--profiles', ({ start }, value) => (start.profile = { ...start.profile, members: parseProfiles(value, MENU_TEXTS.en) })],
+  ['--mode', ({ start }, value) => {
+    if (!isPermissionMode(value)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
+    start.permission = value;
+  }],
+  ['--save', ({ start }, value) => (start.save = value)],
+  ['--name', ({ start }, value) => (start.name = value)],
+  ['--max', ({ start }, value) => (start.max = parseMax(value))],
+  ['--allow', ({ start }, value) => (start.allow = names(value))],
+  ['--recruit-model', ({ start }, value) => (start.recruitModel = value)],
+  ['--recruit-effort', ({ start }, value) => (start.recruitEffort = value)],
+  ['--recruit-autocompact', ({ start }, value) => (start.recruitAutocompact = parseWindow(value, 'for --recruit-autocompact'))],
+]);
+
+/** The options of a start that take none. */
+const START_SWITCHES = new Map<string, (start: StartArgs) => void>([
+  ['--pt', (start) => (start.lang = 'pt-BR')],
+  ['--no-env', (start) => (start.profile = { ...start.profile, noEnv: true })],
+  ['--safe', (start) => (start.permission = 'default')],
+  ['--project', (start) => (start.project = true)],
+  ['--user', (start) => (start.user = true)],
+  ['--print-cmd', (start) => (start.printCmd = true)],
+  ['--no-worktrees', (start) => (start.noWorktrees = true)],
+  ['--dynamic', (start) => (start.dynamic = true)],
+]);
+
+/** `rein team [<name>] …`: everything that names no subcommand starts a team. */
+function parseStart(argv: string[], env: NodeJS.ProcessEnv, lang: string | undefined): StartArgs {
+  const start: StartArgs = { kind: 'start', project: false, user: false, printCmd: false, dynamic: false, lang: lang ?? (env.REIN_LANG || undefined) };
+  const draft: StartDraft = { start, quota: { margins: [] } };
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i]!;
+    const name = token.startsWith('--') && token.includes('=') ? token.slice(0, token.indexOf('=')) : token;
+    const valued = START_VALUES.get(name);
+    const switched = START_SWITCHES.get(token);
+    if (valued) {
+      const { value, used } = takeValue(argv, i, name);
+      valued(draft, value);
+      i += used;
+    } else if (switched) switched(start);
+    else if (token.startsWith('-')) throw new UsageError(`Unknown option ${token}. See rein team --help.`);
+    else if (!start.team) start.team = token;
+    else throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
+  }
+  setStartQuota(start, draft.quota);
+  if (draft.modelCalls !== undefined) setStartModelCalls(start, draft.modelCalls);
+  refuseStart(start);
+  return start;
+}
+
+function setStartQuota(start: StartArgs, quotaFlags: QuotaFlags): void {
+  if (quotaFlags.limit !== undefined) {
+    try {
+      start.quota = applyQuotaChange(undefined, quotaChange(quotaFlags, false));
+    } catch (err) {
+      if (err instanceof QuotaError) throw new UsageError(err.message);
+      throw err;
+    }
+  } else if (quotaFlags.margins.length || quotaFlags.resume !== undefined) {
+    throw new UsageError('--quota-margins and --quota-resume only apply together with --quota.');
+  }
+}
+
+function setStartModelCalls(start: StartArgs, text: string): void {
+  try {
+    start.modelCalls = parseModelCalls(text, undefined);
+  } catch (err) {
+    if (err instanceof ModelCallsError) throw new UsageError(err.message);
+    throw err;
+  }
+}
+
+/** Stops on options that do not go together. */
+function refuseStart(start: StartArgs): void {
+  if (!start.dynamic) {
+    const ofDynamic: Array<[string, boolean]> = [
+      ['--max', start.max !== undefined],
+      ['--allow', Boolean(start.allow)],
+      ['--recruit-model', Boolean(start.recruitModel)],
+      ['--recruit-effort', Boolean(start.recruitEffort)],
+      ['--recruit-autocompact', Boolean(start.recruitAutocompact)],
+    ];
+    const flag = ofDynamic.find(([, given]) => given)?.[0];
+    if (flag) throw new UsageError(`${flag} only applies together with --dynamic.`);
+  }
+  if (!start.team && !start.members && !start.dynamic) {
+    throw new UsageError('Name a saved team, or pass --members or --dynamic. See rein team --help.');
+  }
+  if (start.team && start.members) {
+    throw new UsageError('Use either a saved team name or --members, not both.');
+  }
+  if (start.name && (!isValidName(start.name) || RESERVED_TEAM_NAMES.has(start.name))) {
+    throw new UsageError(`Invalid team name "${start.name}": use lowercase letters, digits and hyphens, not a subcommand.`);
+  }
+  for (const flag of ['project', 'user'] as const) {
+    if (start[flag] && !start.save) throw new UsageError(`--${flag} only applies together with --save <name>.`);
+  }
+  if (start.project && start.user) throw new UsageError('Use either --project or --user, not both.');
+}
+
 /** Parses the arguments after `rein team`. */
 export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, lang?: string): TeamArgs {
   const [first, ...rest] = argv;
@@ -208,212 +440,42 @@ export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.e
       if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
       return { kind: 'attach', member: positionals[0], run };
     }
-    case 'remove': {
-      const usage = 'rein team remove <member> [--discard] [--run <run>]';
-      const { positionals, run, on } = readSimple(rest, 1, usage, ['--discard']);
-      if (!positionals[0]) throw new UsageError(`Which member? Usage: ${usage}`);
-      return { kind: 'remove', member: positionals[0], run, discard: on.has('--discard') };
-    }
+    case 'remove':
+      return parseRemove(rest);
     case 'sweep': {
       const { positionals, run } = readSimple(rest, Infinity, 'rein team sweep [<member>...] [--run <run>]');
       return { kind: 'sweep', members: positionals, run };
     }
-    case 'status': {
-      const { positionals, run, on } = readSimple(rest, 1, 'rein team status [<run>] [--json]', ['--json']);
-      return { kind: first, run: run ?? positionals[0], ...(on.has('--json') ? { json: true } : {}) };
-    }
+    case 'status':
+      return parseStatus(rest);
     case 'stop': {
       const { positionals, run } = readSimple(rest, 1, `rein team ${first} [<run>]`);
       return { kind: first, run: run ?? positionals[0] };
     }
-    case 'resume': {
-      const usage = 'rein team resume [<run>] [--print-cmd] [--context] [--tier <t>] [--worktrees | --no-worktrees]';
-      const { positionals, run, on, values } = readSimple(rest, 1, usage, ['--print-cmd', '--context', '--worktrees', '--no-worktrees'], ['--tier']);
-      if (on.has('--context') && on.has('--print-cmd')) throw new LocalizedError(MENU_TEXTS.en.contextOffer.withPrint, (texts) => texts.contextOffer.withPrint);
-      return { kind: 'resume', run: run ?? positionals[0], printCmd: on.has('--print-cmd'), context: on.has('--context'), ...readChange(on, values, usage, true) };
-    }
-    case 'refresh': {
-      const usage = 'rein team refresh <member>... | --all [--force] [--run <run>]';
-      const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--force']);
-      if (positionals.length && on.has('--all')) throw new UsageError(`Name members or pass --all, not both. Usage: ${usage}`);
-      if (!positionals.length && !on.has('--all')) throw new UsageError(`Which member? Usage: ${usage}`);
-      return { kind: 'refresh', members: positionals, all: on.has('--all'), force: on.has('--force'), run };
-    }
-    case 'edit': {
-      const usage = 'rein team edit <team> [--tier <t>] [--worktrees | --no-worktrees] [--max <n>] [--project]';
-      const { positionals, on, values } = readSimple(rest, 1, usage, ['--worktrees', '--no-worktrees', '--project'], ['--tier', '--max']);
-      if (!positionals[0]) throw new UsageError(`Which team? Usage: ${usage}`);
-      return { kind: 'edit', team: positionals[0], project: on.has('--project'), ...readChange(on, values, usage) };
-    }
-    case 'quota': {
-      const usage = 'rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual] [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]';
-      // --margins may come once per window, which `readSimple` (one value per option) cannot hold.
-      const margins: string[] = [];
-      const others: string[] = [];
-      for (let i = 0; i < rest.length; i++) {
-        const token = rest[i]!;
-        if (token === '--margins' || token.startsWith('--margins=')) {
-          const { value, used } = takeValue(rest, i, '--margins');
-          margins.push(value);
-          i += used;
-        } else others.push(token);
-      }
-      const { positionals, run, on, values } = readSimple(others, 1, usage, ['--off', '--continue'], ['--limit', '--resume', '--max-resumes', '--max-wait-hours']);
-      const flags: QuotaFlags = {
-        margins,
-        ...(values.has('--limit') ? { limit: values.get('--limit') } : {}),
-        ...(values.has('--resume') ? { resume: values.get('--resume') } : {}),
-        ...(values.has('--max-resumes') ? { maxResumes: values.get('--max-resumes') } : {}),
-        ...(values.has('--max-wait-hours') ? { maxWaitHours: values.get('--max-wait-hours') } : {}),
-        ...(on.has('--off') ? { off: true } : {}),
-        ...(on.has('--continue') ? { continue: true } : {}),
-      };
-      return { kind: 'quota', run: positionals[0] ?? run, change: quotaChange(flags, true) };
-    }
-    case 'calls': {
-      const usage = 'rein team calls [<run>] [--max-model-calls warn=100,stop=200 | off]';
-      const { positionals, run, values } = readSimple(rest, 1, usage, [], ['--max-model-calls']);
-      return { kind: 'calls', run: positionals[0] ?? run, ...(values.has('--max-model-calls') ? { limit: values.get('--max-model-calls') } : {}) };
-    }
+    case 'resume':
+      return parseResume(rest);
+    case 'refresh':
+      return parseRefresh(rest);
+    case 'edit':
+      return parseEdit(rest);
+    case 'quota':
+      return parseQuota(rest);
+    case 'calls':
+      return parseCalls(rest);
     case 'set': {
       const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees] [--max <n>]';
       const { run, on, values } = readSimple(rest, 0, usage, ['--worktrees', '--no-worktrees'], ['--tier', '--max']);
       return { kind: 'set', run, ...readChange(on, values, usage) };
     }
-    case 'prune': {
-      const usage = 'rein team prune [<run>... | --all] [--yes] [--dry-run] [--discard]';
-      const { positionals, run, on } = readSimple(rest, Infinity, usage, ['--all', '--yes', '--dry-run', '--discard']);
-      const runs = run ? [...positionals, run] : positionals;
-      if (runs.length && on.has('--all')) throw new UsageError(`Name runs or pass --all, not both. Usage: ${usage}`);
-      return { kind: 'prune', runs, all: on.has('--all'), yes: on.has('--yes'), dryRun: on.has('--dry-run'), discard: on.has('--discard') };
-    }
-    case 'tell': {
-      const [to, ...extra] = rest;
-      // Never an argument: a shell could run part of a text on the way to it (ADR 0020, section 6).
-      if (!to || to.startsWith('-') || extra.length) throw new UsageError('Usage: rein team tell <member|lead> < <file>. Write the text to a file first: it is never taken from the command line.');
-      return { kind: 'tell', to };
-    }
-    case 'copy': {
-      const usage = 'rein team copy [--delete [<date-time> | --all]] [--run <run>]';
-      const { positionals, run, on } = readSimple(rest, 1, usage, ['--delete', '--all']);
-      const [time] = positionals;
-      const all = on.has('--all');
-      if ((!on.has('--delete') && (all || time)) || (all && time)) throw new UsageError(`Usage: ${usage}`);
-      return { kind: 'copy', delete: on.has('--delete'), ...(time ? { time } : {}), ...(all ? { all } : {}), ...(run ? { run } : {}) };
-    }
-    case 'member': {
-      const [run, member, ...tail] = rest;
-      const usage = 'Usage: rein team member <run> <member> [--files <root> <user-file>] [--revived [<iso>] | --refreshed] (internal)';
-      if (!run || !member) throw new UsageError(usage);
-      // The profile files of the member, from the main checkout: its process reads the profile from them at every start.
-      let files: { files: ProfileFiles } | undefined;
-      if (tail[0] === '--files') {
-        const [, root, userFile] = tail.splice(0, 3);
-        if (!root || !userFile) throw new UsageError(usage);
-        files = { files: { root, userFile } };
-      }
-      const [flag, value] = tail;
-      if (flag === undefined) return { kind: 'member', run, member, revived: false, ...files };
-      if (flag === '--refreshed') return { kind: 'member', run, member, revived: false, refreshed: true, ...files };
-      if (flag === '--revived') return { kind: 'member', run, member, revived: true, ...(value ? { removedAt: value } : {}), ...files };
-      if (flag.startsWith('--revived=')) return { kind: 'member', run, member, revived: true, removedAt: flag.slice('--revived='.length), ...files };
-      throw new UsageError(usage);
-    }
+    case 'prune':
+      return parsePrune(rest);
+    case 'tell':
+      return parseTell(rest);
+    case 'copy':
+      return parseCopy(rest);
+    case 'member':
+      return parseMember(rest);
   }
 
-  const quotaFlags: QuotaFlags = { margins: [] };
-  let modelCallsText: string | undefined;
-  const start: StartArgs = { kind: 'start', project: false, user: false, printCmd: false, dynamic: false, lang: lang ?? (env.REIN_LANG || undefined) };
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i]!;
-    const value = (flag: string): string => {
-      const { value: v, used } = takeValue(argv, i, flag);
-      i += used;
-      return v;
-    };
-    const is = (flag: string): boolean => token === flag || token.startsWith(`${flag}=`);
-
-    if (is('--members')) {
-      start.members = names(value('--members'));
-    } else if (is('--lang')) start.lang = value('--lang');
-    else if (token === '--pt') start.lang = 'pt-BR';
-    else if (is('--model')) start.model = value('--model');
-    else if (is('--effort')) start.effort = value('--effort');
-    else if (is('--tier')) {
-      const tier = value('--tier');
-      if (!isTier(tier)) throw new UsageError(MENU_TEXTS.en.problems.badTier(tier));
-      start.tier = tier;
-    } else if (is('--autocompact')) start.autocompact = parseWindow(value('--autocompact'), 'for --autocompact');
-    else if (is('--quota')) quotaFlags.limit = value('--quota');
-    else if (is('--quota-margins')) quotaFlags.margins.push(value('--quota-margins'));
-    else if (is('--quota-resume')) quotaFlags.resume = value('--quota-resume');
-    else if (is('--max-model-calls')) modelCallsText = value('--max-model-calls');
-    else if (is('--profile')) start.profile = { ...start.profile, name: value('--profile') };
-    else if (token === '--no-env') start.profile = { ...start.profile, noEnv: true };
-    else if (is('--profiles')) start.profile = { ...start.profile, members: parseProfiles(value('--profiles'), MENU_TEXTS.en) };
-    else if (token === '--safe') start.permission = 'default';
-    else if (is('--mode')) {
-      const mode = value('--mode');
-      if (!isPermissionMode(mode)) throw new UsageError(`--mode must be one of: ${PERMISSION_MODES.join(', ')}.`);
-      start.permission = mode;
-    } else if (is('--save')) start.save = value('--save');
-    else if (is('--name')) start.name = value('--name');
-    else if (token === '--project') start.project = true;
-    else if (token === '--user') start.user = true;
-    else if (token === '--print-cmd') start.printCmd = true;
-    else if (token === '--no-worktrees') start.noWorktrees = true;
-    else if (token === '--dynamic') start.dynamic = true;
-    else if (is('--max')) start.max = parseMax(value('--max'));
-    else if (is('--allow')) start.allow = names(value('--allow'));
-    else if (is('--recruit-model')) start.recruitModel = value('--recruit-model');
-    else if (is('--recruit-effort')) start.recruitEffort = value('--recruit-effort');
-    else if (is('--recruit-autocompact')) start.recruitAutocompact = parseWindow(value('--recruit-autocompact'), 'for --recruit-autocompact');
-    else if (token.startsWith('-')) throw new UsageError(`Unknown option ${token}. See rein team --help.`);
-    else if (!start.team) start.team = token;
-    else throw new UsageError(`Unexpected argument "${token}". See rein team --help.`);
-  }
-
-  if (quotaFlags.limit !== undefined) {
-    try {
-      start.quota = applyQuotaChange(undefined, quotaChange(quotaFlags, false));
-    } catch (err) {
-      if (err instanceof QuotaError) throw new UsageError(err.message);
-      throw err;
-    }
-  } else if (quotaFlags.margins.length || quotaFlags.resume !== undefined) {
-    throw new UsageError('--quota-margins and --quota-resume only apply together with --quota.');
-  }
-  if (modelCallsText !== undefined) {
-    try {
-      start.modelCalls = parseModelCalls(modelCallsText, undefined);
-    } catch (err) {
-      if (err instanceof ModelCallsError) throw new UsageError(err.message);
-      throw err;
-    }
-  }
-  if (!start.dynamic) {
-    const ofDynamic: Array<[string, boolean]> = [
-      ['--max', start.max !== undefined],
-      ['--allow', Boolean(start.allow)],
-      ['--recruit-model', Boolean(start.recruitModel)],
-      ['--recruit-effort', Boolean(start.recruitEffort)],
-      ['--recruit-autocompact', Boolean(start.recruitAutocompact)],
-    ];
-    const flag = ofDynamic.find(([, given]) => given)?.[0];
-    if (flag) throw new UsageError(`${flag} only applies together with --dynamic.`);
-  }
-  if (!start.team && !start.members && !start.dynamic) {
-    throw new UsageError('Name a saved team, or pass --members or --dynamic. See rein team --help.');
-  }
-  if (start.team && start.members) {
-    throw new UsageError('Use either a saved team name or --members, not both.');
-  }
-  if (start.name && (!isValidName(start.name) || RESERVED_TEAM_NAMES.has(start.name))) {
-    throw new UsageError(`Invalid team name "${start.name}": use lowercase letters, digits and hyphens, not a subcommand.`);
-  }
-  for (const flag of ['project', 'user'] as const) {
-    if (start[flag] && !start.save) throw new UsageError(`--${flag} only applies together with --save <name>.`);
-  }
-  if (start.project && start.user) throw new UsageError('Use either --project or --user, not both.');
-  return start;
+  return parseStart(argv, env, lang);
 }
