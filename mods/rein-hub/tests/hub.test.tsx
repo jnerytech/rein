@@ -72,7 +72,7 @@ const FILES: Record<string, string> = {
 const enc = new TextEncoder()
 /**
  * The bytes of a file's text and the time the fake disk gives it, for the text asked last: the fake disk is asked
- * for the same file again and again (every read, stat and listing), and a test with a 33 MiB line would
+ * for the same file again and again (every read, stat and listing), and a test with a 40 MiB line would
  * otherwise encode and add up all of it each time.
  */
 let measured: { text: string; bytes: Uint8Array; written?: number } | undefined
@@ -84,7 +84,7 @@ function measure(text: string) {
 function writtenAt(text: string): number {
   const m = measure(text)
   if (m.written === undefined) {
-    // A loop over the code units: spreading a 33 MiB text into an array would take seconds and hundreds of MB.
+    // A loop over the code units: spreading a 40 MiB text into an array would take seconds and hundreds of MB.
     let sum = 0
     for (let i = 0; i < text.length; i++) sum += text.charCodeAt(i)
     m.written = NOW + sum
@@ -379,7 +379,7 @@ async function withFiles<T>(files: Record<string, string>, body: () => Promise<T
       if (text === undefined) Reflect.deleteProperty(FILES, path)
       else FILES[path] = text
     }
-    // Let go of the bytes of the last text (33 MiB in one test): the tests after it run in the same process, and the memory would slow them.
+    // Let go of the bytes of the last text (40 MiB in one test): the tests after it run in the same process, and the memory would slow them.
     measured = undefined
   }
 }
@@ -827,13 +827,18 @@ test('a session file whose process is gone is read once, then kept; one that van
 
 test('a line too long to be a response is left out, and the lines after it still count', async ($, on) => {
   const path = `${PROJECT}/dev-id.jsonl`
-  const huge = 'x'.repeat(33 * 1024 * 1024)
+  // A response of 40 MiB: past the 32 MiB a line may have by more than the 2 MiB read at a time, so it is given up
+  // before its end is read. Were it counted, its model would have a line in the totals.
+  const huge = assistant('msg_huge', 'claude-haiku-5-5', { input_tokens: 1, output_tokens: 1 }, [{ type: 'text', text: 'x'.repeat(40 * 1024 * 1024) }], '2026-12-10T18:58:45.000Z')
   const last = assistant('msg_c', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 128_000 }, [], '2026-12-10T18:59:00.000Z')
   await withFiles({ [path]: `${DEV_TRANSCRIPT}${huge}\n${last}\n` }, async () => {
     world(on, TEAM_ENV)
     await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
     const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
     expect((await ui.find({ type: 'Text', text: /128\.0k/ }))?.text).toBeDefined()
+    // The totals are drawn, with no line for the model of the response left out.
+    expect((await ui.find({ type: 'Text', text: /^opus-5-5 / }))?.text).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /haiku-5-5/ })).toBeUndefined()
     await ui.unmount()
   })
 })
@@ -2052,6 +2057,22 @@ test('a member whose process is stopped is stuck, with no time, and counted on t
     // Its file still says busy, since before it froze.
     expect(dev).toMatch(/^‖ +developer-01 +developer +stuck +[━─]/)
     expect(dev).not.toContain('busy')
+    // The one line, which is all a narrow or low terminal shows.
+    const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    const line = (await band.find({ type: 'Text', text: /team forge/ }))?.text
+    await band.unmount()
+    expect(line).toContain('│ 2/6 active · 0 busy · 1 stuck · 1 exited │')
+  })
+})
+
+test('a status the hub does not know is shown in the word Claude Code uses', async ($, on) => {
+  await withFiles({ [`${HOME}/.claude/sessions/111.json`]: session(111, 'rein-forge-01-developer-01', 'dev-id', 'reviewing', '600') }, async () => {
+    world(on, TEAM_ENV)
+    await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({ ...WIDE, surface: 'terminal' })
+    const [dev] = await texts(ui, [/developer-01/])
+    await ui.unmount()
+    expect(dev).toMatch(/developer-01 +developer +reviewing 12s /)
   })
 })
 

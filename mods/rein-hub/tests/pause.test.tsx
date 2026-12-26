@@ -34,7 +34,7 @@ function world(on: On, engine: Engine = {}) {
   return { prompts, toasts, clock }
 }
 
-const typed = (args: string, origin: { kind: 'composer' } | { kind: 'plugin'; name: string } = { kind: 'composer' }) => ({ command: 'pause', args, origin, presentation: { isFullscreen: false, columns: 120 } })
+const typed = (args: string, origin: { kind: 'composer' | 'bridge' | 'sdk' } | { kind: 'plugin'; name: string } = { kind: 'composer' }) =>({ command: 'pause', args, origin, presentation: { isFullscreen: false, columns: 120 } })
 
 test('/pause answers one line, and the text goes in from a timer', async ($, on) => {
   const w = world(on)
@@ -84,6 +84,16 @@ test('any other argument gets the usage, and what was typed is in no prompt', as
   await w.clock.advance(1000)
   expect(w.prompts).toEqual([])
 })
+
+// A lead starts with Remote Control, so a person often types from a phone or the web.
+for (const [from, kind] of [['a phone or the web (Remote Control)', 'bridge'], ['the program that drives claude -p', 'sdk']] as const) {
+  test(`/pause typed on ${from} is a person's, and pauses the team`, async ($, on) => {
+    const w = world(on)
+    expect(await $.command.run(typed('', { kind }))).toEqual(expect.objectContaining({ text: 'rein: pausing the team.' }))
+    await w.clock.advance(100)
+    expect(w.prompts).toEqual([pauseText('en', RUN, false, false)])
+  })
+}
 
 test("a plugin's run of /pause is refused", async ($, on) => {
   const w = world(on)

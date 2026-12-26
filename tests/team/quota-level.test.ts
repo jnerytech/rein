@@ -134,6 +134,21 @@ describe('quota options', () => {
     expect(clean).toEqual({ limits: { '5h': 80 }, resume: 'manual' });
   });
 
+  // What a saved team's file or a record holds comes to `normalizeQuota` without the command line's checks.
+  it('refuses margins that are not three whole numbers from 0 to 99, for the team or for a window', () => {
+    for (const margins of ['10,5,2', [10, 5], [10, 5, 2, 1], [10, 5, 2.5], [120, 5, 2], [10, 5, '2']]) {
+      expect(() => normalizeQuota({ limits: { '5h': 80 }, margins })).toThrow('three whole numbers');
+      expect(() => normalizeQuota({ limits: { '5h': 80 }, windowMargins: { '5h': margins } })).toThrow('three whole numbers');
+    }
+  });
+
+  it('refuses window margins that name no window, and a quota or its limits that are not an object', () => {
+    expect(() => normalizeQuota({ limits: { '5h': 80 }, windowMargins: { '1h': [10, 5, 2] } })).toThrow('"1h" is not a window');
+    expect(() => normalizeQuota({ limits: { '5h': 80 }, windowMargins: [[10, 5, 2]] })).toThrow('"windowMargins" is an object');
+    expect(() => normalizeQuota({ limits: 80 })).toThrow('no "limits"');
+    expect(() => normalizeQuota(80)).toThrow('is an object with "limits"');
+  });
+
   it('reads margins for every window or for one', () => {
     expect(parseMargins('10,5,2')).toEqual({ margins: [10, 5, 2] });
     expect(parseMargins('7d=15,8,3')).toEqual({ window: '7d', margins: [15, 8, 3] });
@@ -192,6 +207,11 @@ describe('cleanState', () => {
     for (const bad of [undefined, null, [], 'x', { level: 'high', windows: {} }, { level: 'ok' }, { level: 'ok', windows: { '5h': { ...window, level: 'x' } } }, { level: 'ok', windows: { '5h': { ...window, margins: [1, 2] } } }, { level: 'ok', windows: { '5h': { ...window, limit: 'x' } } }]) {
       expect(cleanState(bad)).toBeUndefined();
     }
+  });
+  it('keeps of the members not woken only what rein writes: a member name, a known reason and both times', () => {
+    const entry = { reason: 'draft', at: 1, wakeAt: 2 };
+    const notWoken = { 'a-01': { ...entry, told: true, more: '#(x)' }, 'b-01': { ...entry, reason: '#(x)' }, 'c-01': { ...entry, at: 'x' }, 'd-01': { reason: 'dead', at: 1 }, 'Not A Name': entry };
+    expect(cleanState({ level: 'ok', windows: {}, notWoken })?.notWoken).toEqual({ 'a-01': { ...entry, told: true } });
   });
   it('drops a share out of range and a notified level that is unknown', () => {
     expect(cleanState({ level: 'ok', windows: { '5h': { ...window, pct: 140 } }, notified: 'loud' })).toEqual({ level: 'ok', windows: { '5h': { level: 'warn', limit: 80, margins: [10, 5, 2], resetsAt: 5 } } });
