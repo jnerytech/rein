@@ -1323,6 +1323,10 @@ Three points differ from section 3 as it was first written:
   and records what it finds. Stopping there would have stopped every running team at the update, with nothing changed.
 - **The origin of an address is all that is kept of it:** never its user, password, path or query.
 
+The two fields stop an accident; they are no boundary against a session that writes the record. One that removes them
+gets a `resume` that asks again, and members that start unchecked. To gain by it, it must also change the folder, and
+whoever writes the folder reaches its key already.
+
 What is left, in this order:
 
 1. The rest of step 4.

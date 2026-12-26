@@ -129,12 +129,12 @@ function addressOrigin(address: string): string {
   return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'http:' ? '80' : '443')}`;
 }
 
-/** What the folder sets as the address of its cloud providers, in the order of the names; a Foundry resource by its name. */
+/** What the folder sets as the address of its cloud providers, in the order of the names; a Foundry resource by its name, and only by a name. */
 function providerAddresses(env: Record<string, string>): string {
   return Object.keys(env)
     .filter((name) => /^ANTHROPIC_\w+_(BASE_URL|RESOURCE)$/.test(name) && filled(env[name]))
     .toSorted(byCode)
-    .map((name) => (name.endsWith('_RESOURCE') ? env[name]! : addressOrigin(env[name]!)))
+    .map((name) => (name.endsWith('_RESOURCE') && /^[\w-]+$/.test(env[name]!) ? env[name]! : addressOrigin(env[name]!)))
     .join(', ');
 }
 

@@ -51,6 +51,8 @@ const SAME = new Set([
   'storage.stop',
   'storage.configRead',
   'memory.facts.line',
+  // For a provider, its variable and address as they are.
+  'connection.accountOf',
 ]);
 
 describe('the subjects in src/texts', () => {

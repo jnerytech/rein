@@ -138,7 +138,7 @@ export const accountEn = {
     gatewayMoved: (dir: string, was: string, now: string): string =>
       `The Claude Code folder ${dir} sent this team's sessions to ${was}, and its settings.json now says ${now}: the key would go to ${now}, so nothing was started or changed. Run rein team resume in a terminal outside a session: it asks first.`,
     memberGatewayMoved: (dir: string, was: string, now: string): string =>
-      `The Claude Code folder ${dir} sent this team's sessions to ${was}, and its settings.json now says ${now}, so the member did not start. Run rein team resume in a terminal: it asks before the key goes to ${now}.`,
+      `The Claude Code folder ${dir} sent this team's sessions to ${was}, and its settings.json now says ${now}, so this session did not start. Run rein team resume in a terminal: it asks before the key goes to ${now}.`,
     movedQuestion: (dir: string, was: string, now: string): string =>
       `The Claude Code folder ${dir} sent this team's sessions to ${was}, and its settings.json now says ${now}. If this is the same gateway at a new address and you go on, the folder's key goes to ${now}, and that server decides the commands the agents run. Go on?`,
     movedDeclined: (dir: string, was: string): string => `Stopped, as you answered no: this team stays with ${was}. Put the old address back in the settings.json of ${dir}, or start a new team.`,
@@ -288,7 +288,7 @@ export const accountPt: typeof accountEn = {
     gatewayMoved: (dir, was, now) =>
       `A pasta do Claude Code ${dir} mandava as sessões desta equipe para ${was}, e o settings.json dela agora diz ${now}: a chave iria para ${now}, então nada foi iniciado nem mudado. Rode rein team resume num terminal fora de uma sessão: ele pergunta antes.`,
     memberGatewayMoved: (dir, was, now) =>
-      `A pasta do Claude Code ${dir} mandava as sessões desta equipe para ${was}, e o settings.json dela agora diz ${now}, então o membro não começou. Rode rein team resume num terminal: ele pergunta antes de a chave ir para ${now}.`,
+      `A pasta do Claude Code ${dir} mandava as sessões desta equipe para ${was}, e o settings.json dela agora diz ${now}, então esta sessão não começou. Rode rein team resume num terminal: ele pergunta antes de a chave ir para ${now}.`,
     movedQuestion: (dir, was, now) =>
       `A pasta do Claude Code ${dir} mandava as sessões desta equipe para ${was}, e o settings.json dela agora diz ${now}. Se for o mesmo gateway em um endereço novo e você seguir, a chave da pasta vai para ${now}, e esse servidor decide os comandos que os agentes rodam. Seguir?`,
     movedDeclined: (dir, was) => `Parei, como você respondeu não: esta equipe fica em ${was}. Ponha o endereço antigo de volta no settings.json de ${dir}, ou comece uma equipe nova.`,

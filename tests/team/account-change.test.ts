@@ -161,6 +161,24 @@ describe('the account a team with no profile started in', () => {
     expect(f.ports.host.starts).toHaveLength(1);
   });
 
+  it('names the sessions still open, which keep the old address', () => {
+    const f = team(gateway(FIRST));
+    resume(f);
+    f.ports.claude.live.set(record(f).lead.session, 'idle');
+    f.ports.warnings.length = 0;
+    write(f, gateway(OTHER));
+    resume(f);
+    const said = f.ports.warnings.join('\n');
+    expect(said).toContain(`rein team refresh ${RUN} reviewer-01`);
+    expect(said).toContain(`close it, then rein team resume ${RUN}`);
+  });
+
+  it('keeps the name of a Foundry resource, and no more of an address put in its place', () => {
+    const foundry = (resource: string) => ({ env: { CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_RESOURCE: resource } });
+    expect(record(team(foundry('my-resource'))).options.profile!.origin).toBe('my-resource');
+    expect(record(team(foundry('https://user:secret@foundry.example.com/x'))).options.profile!.origin).toBe('https://foundry.example.com:443');
+  });
+
   it('says what --print-cmd of a resume would do, and writes nothing', () => {
     const f = team(gateway(FIRST));
     write(f, gateway(OTHER));

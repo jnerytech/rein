@@ -392,10 +392,11 @@ function tellAccepted(written: TeamRun, before: TeamRun, decision: ResumePlan, {
   const t = textsFor(written.options.lang).connection;
   if (unasked) ports.out.warn(`rein: ${t.unrecordedNote(written.run, t.accountOf(mark.kind, mark.origin))}`);
   if (before.options.profile?.kind === undefined) return;
-  // A session left open keeps the address it started with, where its key helper now gives it no key.
-  const open = decision.members.filter((p) => p.action === 'keep').map((p) => p.member.name);
+  // A session left open keeps the address it started with, where its key helper now gives it no key. One with a profile,
+  // or on another program, does not use the folder's address.
+  const open = decision.members.filter((p) => p.action === 'keep' && p.member.gateway === undefined && p.member.program === undefined).map((p) => p.member.name);
   if (open.length) ports.out.warn(`rein: ${t.openKeepOld(written.run, open.join(' '))}`);
-  if (decision.lead.action !== 'open') ports.out.warn(`rein: ${t.leadKeepsOld(written.run)}`);
+  if (decision.lead.action !== 'open' && written.lead.gateway === undefined) ports.out.warn(`rein: ${t.leadKeepsOld(written.run)}`);
 }
 
 /** The members as the resume left them. */
