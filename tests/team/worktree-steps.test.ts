@@ -186,6 +186,13 @@ describe('start', () => {
     expect(readFileSync(join(dev.worktree!.cwd, 'p.txt'), 'utf8')).toBe('p');
   });
 
+  it('says in the team\'s language that uncommitted changes are not in the worktrees', () => {
+    const f = fixture();
+    writeFileSync(join(f.repo, 'a.txt'), 'changed');
+    start(f, { ...teamFromPersonas(['developer']), lang: 'pt-BR' });
+    expect(f.ports.warnings).toContain(`rein: as mudanças não commitadas em ${f.repo} não estão nas worktrees dos membros`);
+  });
+
   it("warns once that uncommitted changes are not in the worktrees, and not when there are none", () => {
     const f = fixture();
     start(f, teamFromPersonas(['developer']));

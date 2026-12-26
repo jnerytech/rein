@@ -100,6 +100,18 @@ describe('rein team refresh', () => {
     );
   });
 
+  it('says what became of each member in the language of the team', () => {
+    const t = team(['developer', 'reviewer', 'tester'], 'pt-BR');
+    t.fake.claude.saved.splice(t.fake.claude.saved.findIndex((saved) => saved.name === t.session('reviewer-01')), 1);
+    t.fake.host.stop(t.id('tester-01'));
+    t.refresh(['developer-01', 'reviewer-01', 'tester-01']);
+    expect(t.fake.info).toEqual([
+      'developer-01 reiniciado: a conversa dele continua com o contexto atual.',
+      'reviewer-01 reiniciado: numa sessão nova (ele nunca tinha gravado uma conversa).',
+      'tester-01 não está rodando: rein team resume o inicia com o contexto atual.',
+    ]);
+  });
+
   it('introduces itself, instead, when it never saved a conversation', () => {
     const { fake, ports, refresh } = team();
     fake.claude.saved.length = 0;

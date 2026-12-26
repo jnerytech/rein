@@ -208,7 +208,7 @@ async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
   if (!parsed.argv.length) {
     if (await reviewPreferences(process.cwd(), process.env, menuLanguage(languageFlag(process.argv.slice(2))).texts.memory)) throw new MenuCancelled();
   } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1));
-  else printOut(runMemory(parsed.argv));
+  else printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(languageFlag(process.argv.slice(2))).texts));
 }
 
 async function contextCommand(parsed: ActionOf<'context'>, catalog: PersonaCatalog, bin: string): Promise<void> {
@@ -230,14 +230,15 @@ async function contextCommand(parsed: ActionOf<'context'>, catalog: PersonaCatal
     return;
   }
   const ask = terminalAsk();
-  const { contextEdit } = menuLanguage(parsed.lang).texts;
+  const { texts } = menuLanguage(parsed.lang);
+  const { contextEdit } = texts;
   // Any line answers: the question only waits for the person.
   const done =
     ask &&
     (() => {
       ask(contextEdit.finished, 'Enter', []);
     });
-  runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY), done);
+  runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY), { done, texts });
 }
 
 async function personaCommand(parsed: ActionOf<'persona'>, catalog: PersonaCatalog, bin: string): Promise<void> {

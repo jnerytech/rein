@@ -61,7 +61,7 @@ function warnNoWorktrees(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, po
 /** Says once that uncommitted work of the main checkout is not in the members' worktrees; rein's own files are none. */
 function warnUncommitted(run: TeamRun, ports: TeamPorts): void {
   if (!missingWorktrees(run, run.members).length) return;
-  if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.warn(`rein: uncommitted changes in ${run.cwd} are not in members' worktrees`);
+  if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.warn(`rein: ${textsFor(run.options.lang).teamStart.uncommitted(run.cwd)}`);
 }
 
 export function printMembers(run: TeamRun, ports: TeamPorts = realPorts()): void {

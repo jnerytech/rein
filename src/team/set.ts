@@ -148,7 +148,7 @@ export function restartRetuned(
 ): { down: string[]; failed: string[] } {
   if (members.length === 0) return { down: [], failed: [] };
   if (ports.claudeSupports(SNAPSHOT_FLAG) === undefined) {
-    return { down: [], failed: [`${claudeBin(ports.env)} does not run, so no member was restarted.`] };
+    return { down: [], failed: [words.noClaude(claudeBin(ports.env))] };
   }
   const restarted: string[] = [];
   const busy: string[] = [];
@@ -164,7 +164,7 @@ export function restartRetuned(
   const rest = restartMembers(runId, members, false, catalog, report, ports);
   if (restarted.length) ports.out.info(words.restarted(restarted.join(', ')));
   if (busy.length) ports.out.info(words.busy(`rein team refresh ${busy.join(' ')}`, busy.join(', ')));
-  if (rest.length) failed.push(`not tried: ${rest.join(', ')} (fix tmux and run rein team refresh again)`);
+  if (rest.length) failed.push(words.notTried(rest.join(', ')));
   return { down, failed };
 }
 

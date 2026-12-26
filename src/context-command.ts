@@ -402,15 +402,16 @@ export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: No
 }
 
 /** What `rein context status` shows: the key, each layer's files and the lines each persona gets. */
-function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string | undefined, env: NodeJS.ProcessEnv): string[] {
+function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string | undefined, env: NodeJS.ProcessEnv, texts: MenuTexts): string[] {
+  const t = texts.contextStatus;
   const { root, key, moved, warnings } = lookupProject(cwd, env);
-  const out = [...warnings, `Project: ${key}`, `Root:    ${shownPath(root)}`];
-  if (moved) out.push(movedHint(moved));
+  const out = [...warnings, `${t.project} ${key}`, `${t.root} ${shownPath(root)}`];
+  if (moved) out.push(movedHint(moved, texts));
   out.push('');
 
   const wanted = (name: string) => (only === undefined ? personas.has(name) : name === only);
   // Counts up to 99 line up.
-  const count = (lines: number) => `${lines < 10 ? ' ' : ''}${linesLabel(lines)}`;
+  const count = (lines: number) => `${lines < 10 ? ' ' : ''}${t.lines(lines)}`;
   /** Lines of each name's files, in every layer together. */
   const sizes = new Map<string, number>();
   for (const [layer, dir] of contextDirs(checkoutRoot(cwd), key, env)) {
@@ -425,23 +426,23 @@ function contextStatus(cwd: string, personas: ReadonlySet<string>, only: string 
         const lines = lineCount(text);
         sizes.set(name, (sizes.get(name) ?? 0) + lines);
         const marks = contextCopyMarks(cwd, name, env).filter((mark) => mark.layer === layer);
-        row([count(lines), ...marks.map((mark) => markLabel(mark, MENU_TEXTS.en.promptCopy))].join('  '));
+        row([count(lines), ...marks.map((mark) => markLabel(mark, texts.promptCopy))].join('  '));
       } catch (err) {
-        row(`skipped: ${(err as Error).message}`);
+        row(t.skipped((err as Error).message));
       }
     }
-    out.push(...(rows.length ? rows : ['         (no files)']));
+    out.push(...(rows.length ? rows : [`         ${t.noFiles}`]));
   }
 
   const shared = sizes.get('all') ?? 0;
   const row = (name: string, lines: number) => {
-    const over = lines > MAX_CONTEXT_LINES ? `  (over ${MAX_CONTEXT_LINES}: consider trimming it)` : '';
+    const over = lines > MAX_CONTEXT_LINES ? `  ${t.over(MAX_CONTEXT_LINES)}` : '';
     return `  ${name.padEnd(18)} ${count(lines)}${over}`;
   };
-  out.push('', 'Composed context per persona:');
+  out.push('', t.composed);
   const own = only === undefined ? [...sizes.keys()].filter((name) => name !== 'all').sort((a, b) => (a < b ? -1 : 1)) : [only];
   for (const name of own) out.push(row(name, shared + (sizes.get(name) ?? 0)));
-  if (only === undefined) out.push(row('any other persona', shared));
+  if (only === undefined) out.push(row(t.anyOther, shared));
   return out;
 }
 
@@ -466,9 +467,9 @@ function fileName(name: string, personas: ReadonlySet<string>): string {
   return name;
 }
 
-function printStatus(cwd: string, personas: ReadonlySet<string>, persona: string | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+function printStatus(cwd: string, personas: ReadonlySet<string>, persona: string | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, texts: MenuTexts): void {
   if (persona !== undefined && !personas.has(persona)) throw unknownPersona(persona, personas);
-  for (const line of contextStatus(cwd, personas, persona, env)) out(line);
+  for (const line of contextStatus(cwd, personas, persona, env, texts)) out(line);
 }
 
 /**
@@ -483,7 +484,7 @@ export function runContext(
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => printOut(line),
   terminal = false,
-  done?: EditorDone,
+  { done, texts = MENU_TEXTS.en }: { done?: EditorDone; texts?: MenuTexts } = {},
 ): void {
   const [command = 'status', ...args] = argv;
   // A Map: what was typed may be the name of a property every object has.
@@ -494,7 +495,7 @@ export function runContext(
   if (command === 'edit' || command === 'promote' || command === 'link' || command === 'decline') refuseContextWrite(`context ${command}`, env, terminal);
 
   if (!rest.length && command === 'status') {
-    printStatus(cwd, personas, argument, env, out);
+    printStatus(cwd, personas, argument, env, out, texts);
     return;
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {

@@ -5,8 +5,8 @@
 import { join } from 'node:path';
 import { plain } from '../fs-util.js';
 import { git } from '../locations.js';
-import { MENU_TEXTS } from '../menu-texts.js';
-import { factRoot, listFacts, notesProblem, UNSOURCED } from '../notes.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
+import { factRoot, listFacts, notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
 import { badLine, refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
@@ -42,17 +42,13 @@ const counted = (count: number, one: string, many: string = `${one}s`): string =
  * A line on the facts that `rein project store` left outside the repository (ADR 0026, section 1): sessions read one
  * folder, so they load nowhere while it is another, and this is where the user still sees them.
  */
-function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv): string[] {
+function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv, texts: MenuTexts['memory']['status']): string[] {
   const kept = join(projectKeyDir(key, env), 'memory');
   const count = folder === kept ? 0 : filesOfFacts(join(kept, FACTS)).length;
-  if (!count) return [];
-  const [load, them] = count === 1 ? ['does not load', 'it where it is'] : ['do not load', 'them where they are'];
-  return [
-    `${counted(count, 'fact')} left outside the repository, in ${join(kept, FACTS)}, ${load} here. rein project store repo, in a terminal, moves what can go: a fact with a key never does. rein project store external reads ${them}.`,
-  ];
+  return count ? [texts.outside(count, join(kept, FACTS))] : [];
 }
 
-function status({ cwd, env, now }: Context): string {
+function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): string {
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
   if (problem) throw refused((t) => t.contextErrors.noteRead(folder, t.contextErrors.notesProblem[problem]));
@@ -61,20 +57,20 @@ function status({ cwd, env, now }: Context): string {
   const facts = [...filesOfFacts(join(folder, FACTS)).map((fact) => fact.note), ...listFacts(folder)];
   const candidates = listCandidates(folder).length;
   const { reviews, known, undone, waiting } = reviewCounts(key, env);
-  const outside = leftOutside(folder, key, env);
-  if (!facts.length && !candidates && !reviews) return [`No note with a subject in ${folder}.`, ...outside].join('\n');
-  const stale = toCheck(facts, factRoot(folder, cwd), now);
+  const outside = leftOutside(folder, key, env, t);
+  if (!facts.length && !candidates && !reviews) return [t.none(folder), ...outside].join('\n');
+  const stale = toCheck(facts, factRoot(folder, cwd), now, t.why);
   const unchecked = facts.filter((fact) => !fact.check).length;
   const lines = facts.flatMap((fact) => {
     const why = stale.get(fact.name);
-    return why ? [`- ${fact.name} (source: ${fact.source ?? UNSOURCED}): ${why}`] : [];
+    return why ? [t.line(fact.name, fact.source ?? t.unsourced, why)] : [];
   });
-  const count = `${counted(facts.length, 'note')} with a subject in ${folder}: ${stale.size} to check, ${unchecked} with no check.`;
-  const held = factsOf(folder, key, env).waiting.map((one) => (one.why === 'key' ? `${one.name} (holds what looks like a key)` : one.name));
+  const count = t.count(facts.length, folder, stale.size, unchecked);
+  const held = factsOf(folder, key, env).waiting.map((one) => (one.why === 'key' ? t.holdsKey(one.name) : one.name));
   const more = [
-    ...(candidates ? [`${counted(candidates, 'candidate')} in the inbox, ${waiting} left for you.`] : []),
-    ...(held.length ? [`Not loaded until you accept them: ${held.join(', ')}.`] : []),
-    ...(reviews ? [`Reviews: ${reviews}; already known: ${known}; undone: ${undone}.`] : []),
+    ...(candidates ? [t.candidates(candidates, waiting)] : []),
+    ...(held.length ? [t.notLoaded(held.join(', '))] : []),
+    ...(reviews ? [t.reviews(reviews, known, undone)] : []),
     ...outside,
   ];
   return [count, ...lines, ...more].join('\n');
@@ -170,9 +166,9 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
 }
 
 /** What `rein memory <argv>`, run in `cwd`, prints. */
-export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): string {
+export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date(), texts: MenuTexts = MENU_TEXTS.en): string {
   const [command, ...rest] = argv;
-  if (command === 'status' && !rest.length) return status({ cwd, env, now });
+  if (command === 'status' && !rest.length) return status({ cwd, env, now }, texts.memory.status);
   if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return undo(rest[0], { cwd, env, now });
   if (command === 'install' || command === 'uninstall') return inRepository(command, rest, { cwd, env, now });
   throw badLine(USAGE);

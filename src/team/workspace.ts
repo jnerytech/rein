@@ -166,9 +166,9 @@ export function placeState(run: TeamRun, folder: string, ports: TeamPorts): Plac
 }
 
 /** Why a folder is not available, as the sweep and `status` say it. */
-export function whyUnavailable(why: Unavailable): string {
-  if (!('mount' in why)) return `rein cannot look at it (${why.code})`;
-  return why.mount === null ? 'the mount point in the run record is not a path' : `nothing is mounted at ${plain(why.mount)}`;
+export function whyUnavailable(why: Unavailable, texts: MenuTexts['teamStatus']): string {
+  if (!('mount' in why)) return texts.awayUnreadable(why.code);
+  return why.mount === null ? texts.awayBadMount : texts.awayUnmounted(plain(why.mount));
 }
 
 function unavailableText(why: Unavailable, folder: string, texts: MenuTexts['place']): string {
@@ -600,11 +600,8 @@ export function ensureWorktree(run: TeamRun, member: RunMember, mode: EnsureMode
     const why = (err as Error).message;
     // The folder made for this worktree does not stay behind with nothing in it (ADR 0005, section 9.10).
     removeRunFolder(run, ports);
-    throw new WorktreeError(
-      mode === 'again'
-        ? `${member.name}: its worktree could not be created again (${why}); run rein team resume after fixing it`
-        : `${member.name}: its worktree could not be created (${why})`,
-    );
+    const texts = textsFor(run.options.lang).place;
+    throw new WorktreeError(mode === 'again' ? texts.notMadeAgain(member.name, why) : texts.notMade(member.name, why));
   }
   return 'created';
 }
@@ -635,13 +632,15 @@ export function removeRunFolder(run: TeamRun, ports: TeamPorts): void {
 export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts): void {
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return;
+  const words = textsFor(run.options.lang).sweep;
+  const kept = (why: string): void => ports.out.warn(`rein: ${words.undoKept(member.name, spec.path, spec.branch, why)}`);
   if (placeState(run, spec.path, ports).state === 'unavailable') {
-    ports.out.warn(`rein: ${member.name}: kept ${spec.path} and branch ${spec.branch}: its folder is not available`);
+    kept(words.undoFolderGone);
     return;
   }
   const why = ownWorktree(run, member.name, spec, ports, ports.git);
   if (why) {
-    ports.out.warn(`rein: ${member.name}: kept ${spec.path} and branch ${spec.branch}: ${why}`);
+    kept(why);
     return;
   }
   try {
@@ -651,12 +650,12 @@ export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts):
       // The run's worktrees folder goes with its last worktree, so the run id is free again (ADR 0005, B2).
       removeRunFolder(run, ports);
     } else if ('error' in result) {
-      ports.out.warn(`rein: ${member.name}: kept ${spec.path}: ${result.error}`);
+      ports.out.warn(`rein: ${words.undoKeptFolder(member.name, spec.path, result.error)}`);
     } else {
-      ports.out.warn(`rein: ${member.name}: kept ${spec.path} and branch ${spec.branch}: it holds work (${result.state.kind})`);
+      kept(words.undoHoldsWork(result.state.kind));
     }
   } catch (err) {
-    ports.out.warn(`rein: ${member.name}: could not remove ${spec.path}: ${(err as Error).message}`);
+    ports.out.warn(`rein: ${words.undoFailed(member.name, spec.path, (err as Error).message)}`);
   }
 }
 

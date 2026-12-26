@@ -238,7 +238,8 @@ describe('registry and record versions', () => {
       });
       expect(stopRun(run)).toBe(run.members.length);
       expect(tmux.killSessionId.mock.calls.map(([session]) => session)).toEqual(run.members.map((m) => m.host.id));
-      expect(errors).toHaveBeenCalledWith(`rein: run ${run.run} was written by a newer rein; stopped its sessions without updating the record`);
+      // In the team's language: this record's is pt-BR.
+      expect(errors).toHaveBeenCalledWith(`rein: a equipe ${run.run} foi gravada por um rein mais novo; as sessões dela foram paradas sem atualizar o registro`);
       expect(snapshot(path)).toEqual(before);
       expect(readdirSync(dir)).toEqual([`${run.run}.json`]);
     } finally {

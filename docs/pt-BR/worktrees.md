@@ -29,7 +29,7 @@ e um build numa sessão nunca pegue as mudanças de outra.
   worktree dela existe, então um `.env` listado ali é uma segunda cópia de um segredo. Algumas pastas
   [não recebem cópias](#arquivos-ignorados-e-pastas-que-não-os-protegem).
 - **Mudanças não commitadas** no seu checkout quando a equipe começa não vão para as worktrees. O rein avisa:
-  `rein: uncommitted changes in <folder> are not in members' worktrees`.
+  `rein: as mudanças não commitadas em <pasta> não estão nas worktrees dos membros`.
 - **Confiança.** O Claude Code confia numa worktree de um repositório confiável, então basta rodar um `claude` na
   raiz do repositório (veja os [requisitos](teams.md#requisitos-e-limites)).
 - **Desligar.** `rein team --no-worktrees`, `"worktrees": false` numa equipe salva, ou o menu (**Worktrees

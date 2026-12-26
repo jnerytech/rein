@@ -21,7 +21,8 @@ import { describePlan, existsError, runPlan, type Plan, type Step } from './plan
 import { forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
 import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
-import { usage } from '../say.js';
+import { saidIn, usage } from '../say.js';
+import { textsFor as rosterTexts } from '../menu-texts.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -326,7 +327,8 @@ function startRecorded(run: TeamRun, result: Omit<AddResult, 'resumes'>, unrecor
     try {
       unrecord();
     } catch (undoErr) {
-      ports.out.warn(`rein: ${result.member.name} stays recorded in ${run.run}: ${undoErr instanceof Error ? undoErr.message : String(undoErr)}`);
+      const texts = rosterTexts(run.options.lang);
+      ports.out.warn(`rein: ${texts.addMember.staysRecorded(result.member.name, run.run, saidIn(undoErr, texts))}`);
     }
     throw err;
   }

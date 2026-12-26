@@ -30,9 +30,18 @@ export const teamEn = {
     stopped: (count: number, run: string): string => `Stopped ${count} member session${count === 1 ? '' : 's'} of team ${run}.`,
     already: (run: string): string => `Team ${run} is already stopped.`,
     comeBack: (run: string): string => `To come back to it, with its conversations: rein team resume ${run}`,
+    newer: (run: string): string => `run ${run} was written by a newer rein; stopped its sessions without updating the record`,
+    notMarked: (why: string, run: string): string => `${why} The sessions are being stopped, but ${run} is not marked stopped.`,
   },
   /** What the sweep says of each member's worktree: at `rein team sweep`, `stop`, `remove`, `prune` and `resume`. */
   sweep: {
+    newer: (run: string): string => `run ${run} was written by a newer rein; its worktrees were not swept`,
+    /** What is left of a member's worktree when its start failed. */
+    undoKept: (member: string, path: string, branch: string, why: string): string => `${member}: kept ${path} and branch ${branch}: ${why}`,
+    undoFolderGone: 'its folder is not available',
+    undoHoldsWork: (kind: string): string => `it holds work (${kind})`,
+    undoKeptFolder: (member: string, path: string, why: string): string => `${member}: kept ${path}: ${why}`,
+    undoFailed: (member: string, path: string, why: string): string => `${member}: could not remove ${path}: ${why}`,
     nothing: (run: string): string => `Team ${run} has no worktrees to sweep.`,
     commits: (count: number, base: string): string => `${count} commit${count === 1 ? '' : 's'} not in ${base}`,
     content: (base: string): string => `content not in ${base}`,
@@ -143,10 +152,24 @@ export const teamEn = {
     introduces: (lead: string): string => `it will introduce itself to ${lead}`,
     session: (session: string, how: string): string => `  session: ${session}  (${how})`,
     openIt: (line: string): string => `  open it: ${line}`,
+    staysRecorded: (member: string, run: string, why: string): string => `${member} stays recorded in ${run}: ${why}`,
   },
   /** `rein team refresh` of a team with nobody to restart. */
   refresh: {
     noMembers: (run: string): string => `Team ${run} has no members to refresh.`,
+    done: (member: string, how: string): string => `Refreshed ${member}: ${how}.`,
+    sameConversation: 'its conversation resumes with the current context',
+    elsewhere: (member: string): string => `${member} was started by another rein meanwhile, so it was not restarted again.`,
+    down: (member: string): string => `${member} is not running: rein team resume starts it with the current context.`,
+  },
+  /** What `rein team <name>` says as it saves and starts a team. */
+  teamStart: {
+    saved: (name: string, path: string): string => `saved team ${name} to ${path}`,
+    uncommitted: (cwd: string): string => `uncommitted changes in ${cwd} are not in members' worktrees`,
+    projectTeam: (path: string, permission: string): string => {
+      const mode = permission === 'yolo' ? 'yolo mode, with every permission check skipped' : `${permission} mode`;
+      return `using project team ${path}; the repository defines it, and its sessions run in ${mode}.`;
+    },
   },
   /** The lines of `rein team list`. */
   teamList: {
@@ -169,6 +192,9 @@ export const teamEn = {
   },
   /** The lines of `rein team status` above and around its sessions. The words of a session's state stay as they are. */
   teamStatus: {
+    awayUnreadable: (code: string): string => `rein cannot look at it (${code})`,
+    awayBadMount: 'the mount point in the run record is not a path',
+    awayUnmounted: (mount: string): string => `nothing is mounted at ${mount}`,
     head: (run: string, cwd: string, stoppedAt: string | null | undefined): string => {
       const stopped = stoppedAt ? ` (stopped ${stoppedAt})` : '';
       return `Team ${run} in ${cwd}${stopped}`;
@@ -197,7 +223,7 @@ export const teamEn = {
     managedHooksOnly: (file: string): string => `Your managed settings allow only managed hooks (allowManagedHooksOnly in ${file}), so the quota limit's hooks may not run. Turn the setting off, or leave the limit off.`,
     notice: {
       warn: (window: string, pct: number, limit: number): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: warning.`,
-      checkpoint: (window: string, pct: number, limit: number): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: checkpoint level, the members are saving their work.`,
+      checkpoint: (window: string, pct: number, limit: number): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: checkpoint level, the sessions are saving their work.`,
       checkpointed: (resets: string): string => `rein quota: the work is saved and the team is idle until ${resets}, or until rein team quota --continue (run it in another terminal).`,
       stopped: (window: string, pct: number, limit: number, resets: string): string => `rein quota: ${window} at ${pct}% of its ${limit}% limit: stop level, resets ${resets}. To go on earlier, run rein team quota --continue in another terminal.`,
       notWoken: (member: string, why: string): string => `rein quota: ${member} was not woken: ${why}. Run rein team attach ${member} and type in its session, or rein team quota --continue to try again.`,
@@ -428,8 +454,16 @@ export const teamPt: typeof teamEn = {
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
     already: (run) => `A equipe ${run} já está parada.`,
     comeBack: (run) => `Para voltar a ela, com as conversas: rein team resume ${run}`,
+    newer: (run) => `a equipe ${run} foi gravada por um rein mais novo; as sessões dela foram paradas sem atualizar o registro`,
+    notMarked: (why, run) => `${why} As sessões estão sendo paradas, mas ${run} não foi marcada como parada.`,
   },
   sweep: {
+    newer: (run) => `a equipe ${run} foi gravada por um rein mais novo; as worktrees dela não foram limpas`,
+    undoKept: (member, path, branch, why) => `${member}: ${path} e a branch ${branch} foram mantidas: ${why}`,
+    undoFolderGone: 'a pasta não está disponível',
+    undoHoldsWork: (kind) => `há trabalho ali (${kind})`,
+    undoKeptFolder: (member, path, why) => `${member}: ${path} foi mantida: ${why}`,
+    undoFailed: (member, path, why) => `${member}: não foi possível remover ${path}: ${why}`,
     nothing: (run) => `A equipe ${run} não tem worktrees para limpar.`,
     commits: (count, base) => (count === 1 ? `1 commit fora de ${base}` : `${count} commits fora de ${base}`),
     content: (base) => `conteúdo fora de ${base}`,
@@ -534,9 +568,22 @@ export const teamPt: typeof teamEn = {
     introduces: (lead) => `ele vai se apresentar a ${lead}`,
     session: (session, how) => `  sessão: ${session}  (${how})`,
     openIt: (line) => `  para abrir: ${line}`,
+    staysRecorded: (member, run, why) => `${member} continua no registro de ${run}: ${why}`,
   },
   refresh: {
     noMembers: (run) => `A equipe ${run} não tem membros para reiniciar.`,
+    done: (member, how) => `${member} reiniciado: ${how}.`,
+    sameConversation: 'a conversa dele continua com o contexto atual',
+    elsewhere: (member) => `${member} foi iniciado por outro rein nesse meio-tempo, então não foi reiniciado de novo.`,
+    down: (member) => `${member} não está rodando: rein team resume o inicia com o contexto atual.`,
+  },
+  teamStart: {
+    saved: (name, path) => `equipe ${name} salva em ${path}`,
+    uncommitted: (cwd) => `as mudanças não commitadas em ${cwd} não estão nas worktrees dos membros`,
+    projectTeam: (path, permission) => {
+      const mode = permission === 'yolo' ? 'modo yolo, sem nenhuma checagem de permissão' : `modo ${permission}`;
+      return `usando a equipe de projeto ${path}; quem a define é o repositório, e as sessões dela rodam em ${mode}.`;
+    },
   },
   teamList: {
     saved: 'Equipes salvas:',
@@ -557,6 +604,9 @@ export const teamPt: typeof teamEn = {
     older: '\nDe um rein mais antigo aqui (rein team prune apaga; feche à mão as sessões de tmux que tiverem ficado):',
   },
   teamStatus: {
+    awayUnreadable: (code) => `o rein não consegue olhar a pasta (${code})`,
+    awayBadMount: 'o ponto de montagem no registro da run não é um caminho',
+    awayUnmounted: (mount) => `nada está montado em ${mount}`,
     head: (run, cwd, stoppedAt) => {
       const stopped = stoppedAt ? ` (parada em ${stoppedAt})` : '';
       return `Equipe ${run} em ${cwd}${stopped}`;
@@ -584,7 +634,7 @@ export const teamPt: typeof teamEn = {
     managedHooksOnly: (file: string): string => `Suas configurações gerenciadas só permitem hooks gerenciados (allowManagedHooksOnly em ${file}), então os hooks do limite de cota podem não rodar. Desligue a configuração, ou deixe o limite desligado.`,
     notice: {
       warn: (window: string, pct: number, limit: number): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: aviso.`,
-      checkpoint: (window: string, pct: number, limit: number): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: nível de ponto de salvamento, os membros estão salvando o trabalho.`,
+      checkpoint: (window: string, pct: number, limit: number): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: nível de ponto de salvamento, as sessões estão salvando o trabalho.`,
       checkpointed: (resets: string): string => `rein cota: o trabalho está salvo e a equipe fica parada até ${resets}, ou até rein team quota --continue (rode em outro terminal).`,
       stopped: (window: string, pct: number, limit: number, resets: string): string => `rein cota: ${window} em ${pct}% do limite de ${limit}%: nível de parada, renova em ${resets}. Para seguir antes, rode rein team quota --continue em outro terminal.`,
       notWoken: (member: string, why: string): string => `rein cota: ${member} não foi acordado: ${why}. Rode rein team attach ${member} e digite na sessão dele, ou rein team quota --continue para tentar de novo.`,

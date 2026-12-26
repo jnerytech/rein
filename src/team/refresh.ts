@@ -92,7 +92,7 @@ function startFailure(err: unknown, texts: MenuTexts): string {
 function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome {
   const run = ports.runs.read(runId);
   const member = run.members.find((m) => m.name === name)!;
-  const elsewhere: RestartOutcome = { kind: 'restarted', done: `${name} was started by another rein meanwhile, so it was not restarted again.` };
+  const elsewhere: RestartOutcome = { kind: 'restarted', done: teamTexts(run).refresh.elsewhere(name) };
   const not = cannotRestart(run, member, catalog, ports) ?? closeForRestart(run, member, force, elsewhere, ports);
   if (not) return not;
   const resumes = sessionResumeId(run, member, ports) !== undefined;
@@ -134,7 +134,7 @@ function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewh
   if (probe !== 'running' && live !== undefined) {
     return { kind: 'failed', refused: words(run).openOutside(name, host.kind, id) };
   }
-  if (probe === 'absent') return { kind: 'down', done: `${name} is not running: rein team resume starts it with the current context.` };
+  if (probe === 'absent') return { kind: 'down', done: teamTexts(run).refresh.down(name) };
   const noFolder = missingFolder(run, member, host);
   if (noFolder) return noFolder;
   const stopped = stopForRestart(run, member, probe, live, force, elsewhere, ports);
@@ -238,8 +238,8 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   }
   // The member's process records the same when it starts; written here too so `status` is right at once.
   ports.sessions.record(run.run, member.session, !resumes || canRefreshPrompt(ports));
-  const how = resumes ? 'its conversation resumes with the current context' : 'as a new session (it had never saved a conversation)';
-  return { kind: 'restarted', done: `Refreshed ${name}: ${how}.` };
+  const texts = teamTexts(run);
+  return { kind: 'restarted', done: texts.refresh.done(name, resumes ? texts.refresh.sameConversation : texts.addMember.asNew) };
 }
 
 /**

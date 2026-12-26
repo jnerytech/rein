@@ -7,6 +7,17 @@ export const contextEn = {
     allHint: 'every persona of this project',
     has: (lines: number): string => `has ${lines} line${lines === 1 ? '' : 's'} of project instructions`,
   },
+  /** What `rein context status` prints. */
+  contextStatus: {
+    project: 'Project:',
+    root: 'Root:   ',
+    skipped: (why: string): string => `skipped: ${why}`,
+    noFiles: '(no files)',
+    composed: 'Composed context per persona:',
+    anyOther: 'any other persona',
+    lines: (lines: number): string => `${lines} line${lines === 1 ? '' : 's'}`,
+    over: (max: number): string => `(over ${max}: consider trimming it)`,
+  },
   contextEdit: {
     finished: 'rein: press Enter when you have saved the file and closed the editor.',
   },
@@ -114,6 +125,16 @@ export const contextPt: typeof contextEn = {
     message: 'Instruções do projeto de qual persona?',
     allHint: 'todas as personas deste projeto',
     has: (lines) => `tem ${lines} ${lines === 1 ? 'linha' : 'linhas'} de instruções do projeto`,
+  },
+  contextStatus: {
+    project: 'Projeto:',
+    root: 'Raiz:   ',
+    skipped: (why) => `ignorado: ${why}`,
+    noFiles: '(nenhum arquivo)',
+    composed: 'Contexto composto por persona:',
+    anyOther: 'demais personas',
+    lines: (lines) => `${lines} ${lines === 1 ? 'linha' : 'linhas'}`,
+    over: (max) => `(acima de ${max}: considere enxugar)`,
   },
   contextEdit: {
     finished: 'rein: aperte Enter quando tiver salvado o arquivo e fechado o editor.',
