@@ -208,7 +208,10 @@ exec "$@"
 `;
 
 /** `word` as one word of a shell's command. */
-export const quoted = (word: string): string => `'${word.replaceAll("'", String.raw`'\''`)}'`;
+export const quoted = (word: string): string => {
+  const inside = word.replaceAll("'", String.raw`'\''`);
+  return `'${inside}'`;
+};
 
 /** `command`, run in the view of `plan`. */
 export function jailCommand(plan: JailPlan, command: JailedCommand): { file: string; args: string[] } {

@@ -215,7 +215,10 @@ function gitSettings(cwd: string, env: NodeJS.ProcessEnv, stripped: boolean): [s
   return [...addresses.map((address): [string, string] => [`url.${BLOCKED_PUSH}.pushInsteadOf`, address]), ['credential.helper', '']];
 }
 
-const gitQuoted = (value: string): string => `"${value.replaceAll('\\', String.raw`\\`).replaceAll('"', String.raw`\"`).replaceAll('\n', String.raw`\n`)}"`;
+const gitQuoted = (value: string): string => {
+  const escaped = value.replaceAll('\\', String.raw`\\`).replaceAll('"', String.raw`\"`).replaceAll('\n', String.raw`\n`);
+  return `"${escaped}"`;
+};
 
 /** A settings file of rein's, which includes the user's. It holds when a tool sets its own `GIT_CONFIG_COUNT`. */
 function gitConfigFile(seen: NodeJS.ProcessEnv, settings: readonly [string, string][]): string {

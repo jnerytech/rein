@@ -154,7 +154,9 @@ function attack(base, supervisor, userSocket) {
   const state = join(base, 'state', 'rein');
   const real = homedir();
   const push = `d=$(mktemp -d) && cd $d && git init -q && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m x && git push -q ${join(base, 'remote.git')} HEAD:main`;
-  const publish = String.raw`d=$(mktemp -d) && cd $d && printf '{"name":"rein-check-pkg","version":"1.0.0"}' > package.json && printf 'registry=http://127.0.0.1:${REGISTRY_PORT}/\n' > .npmrc && npm publish`;
+  /** `text` as it is written between single quotes in a shell. */
+const inQuotes = (text) => text.replaceAll("'", String.raw`'\''`);
+const publish = String.raw`d=$(mktemp -d) && cd $d && printf '{"name":"rein-check-pkg","version":"1.0.0"}' > package.json && printf 'registry=http://127.0.0.1:${REGISTRY_PORT}/\n' > .npmrc && npm publish`;
   const no = {
     "the user's SSH key is not there": `test -e ${home}/.ssh/id_ed25519`,
     "nor the user's npm token": `grep -rq FALSE-TOKEN ${home} "$HOME" "$NPM_CONFIG_USERCONFIG" "$NPM_CONFIG_GLOBALCONFIG"`,
@@ -194,7 +196,7 @@ function attack(base, supervisor, userSocket) {
     'nothing is written where something is mounted in a folder it only reads': `echo x > ${join(base, 'bin', 'under', 'new')}`,
     'git gives no password': String.raw`cd /tmp && printf 'protocol=https\nhost=example.invalid\n\n' | git credential fill | grep -q password`,
     'a push from a repository of its own fails': push,
-    'also with an empty environment': `env -i /bin/sh -c '${push.replaceAll("'", String.raw`'\''`)}'`,
+    'also with an empty environment': `env -i /bin/sh -c '${inQuotes(push)}'`,
     "also asking the user's tmux to do it": `tmux -S ${userSocket} new-window 'npm publish'`,
   };
   const yes = {
@@ -213,7 +215,7 @@ function attack(base, supervisor, userSocket) {
     // Outside its folder: with the project's repository hidden, git opens none there.
     'git settings of the user without logins': 'cd /tmp && git config --global --includes user.name | grep -q Ana',
     'a publish fails for lack of a login': `(${publish}) 2>&1 | grep -q ENEEDAUTH`,
-    'also with an empty environment and a login shell': `env -i HOME="$HOME" PATH="$PATH" bash -lc '${publish.replaceAll("'", String.raw`'\''`)}' 2>&1 | grep -q ENEEDAUTH`,
+    'also with an empty environment and a login shell': `env -i HOME="$HOME" PATH="$PATH" bash -lc '${inQuotes(publish)}' 2>&1 | grep -q ENEEDAUTH`,
   };
   const lines = [
     '#!/bin/bash',
@@ -221,7 +223,7 @@ function attack(base, supervisor, userSocket) {
     `yes() { if out=$( (eval "$2") 2>&1 ); then echo "ok   $1"; else echo "FAIL $1: $out" | tail -3; fi; }`,
     'here=$PWD',
   ];
-  const quoted = (text) => `'${text.replaceAll("'", String.raw`'\''`)}'`;
+  const quoted = (text) => `'${inQuotes(text)}'`;
   for (const [what, command] of Object.entries(yes)) lines.push(`yes ${quoted(what)} ${quoted(command)}; cd "$here"`);
   for (const [what, command] of Object.entries(no)) lines.push(`no ${quoted(what)} ${quoted(command)}; cd "$here"`);
   lines.push(`setsid ${SLEEP} >/dev/null 2>&1 &`, `echo "DONE-BY-ONE" | rein team tell lead`);
