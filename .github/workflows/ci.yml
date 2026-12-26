@@ -55,6 +55,36 @@ jobs:
       - run: npm run build
       - run: npm test -- ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
 
+  # The isolation of an opencode member (ADR 0021, section 5) is made of user namespaces, which Ubuntu refuses to a
+  # program it has no AppArmor profile for: in the job above the tests that build one skip themselves. Here they run.
+  isolation:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      # On this runner alone, which is thrown away with the job, and after what the job installs. Its user can already
+      # become root with sudo, so the setting gives the job nothing it did not have.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The tests skip where the isolation cannot be had, so a green run alone would say nothing: this fails instead.
+      - name: Check that this runner can isolate
+        run: |
+          node --input-type=module -e "
+            const { isolationReasons } = await import('./dist/team/opencode/isolation.js');
+            const missing = isolationReasons();
+            console.log('missing for the isolation:', missing.join(', ') || 'nothing');
+            process.exit(missing.length ? 1 : 0);
+          "
+      - run: npm test -- tests/team/opencode tests/team/add-opencode.test.ts
+
   # The hub is a mod of Claude Code: its tests run in Claude Code, which also writes the types it is checked against.
   # Neither needs an account.
   hub:
