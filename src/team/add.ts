@@ -108,6 +108,14 @@ function worktreeOnReturn(run: TeamRun, member: RunMember, ports: TeamPorts): Ru
   return memberWorktree(runWorktreesDir(run, ports.env), run.run, member.name, run.cwd, repoRootOf(run.cwd, ports));
 }
 
+/** What `recordAdd` reads besides the record; each has the default a test needs. */
+interface RecordContext {
+  tuningOf?: TuningOf;
+  ports?: TeamPorts;
+  workspaceOf?: WorkspaceOf;
+  profile?: AddProfile;
+}
+
 /**
  * Resolves `rein team add` against `run` and records the result in it: a new member pushed, or a
  * removed one active again. Bringing back ignores the allowed personas (it joined legitimately)
@@ -119,10 +127,7 @@ export function recordAdd(
   opts: AddOptions,
   personas: ReadonlySet<string>,
   now: Date = new Date(),
-  tuningOf: TuningOf = NO_TUNING,
-  ports: TeamPorts = realPorts(),
-  workspaceOf: WorkspaceOf = ALL_WORKTREES,
-  profile: AddProfile = {},
+  { tuningOf = NO_TUNING, ports = realPorts(), workspaceOf = ALL_WORKTREES, profile = {} }: RecordContext = {},
 ): Omit<AddResult, 'resumes'> {
   const resolved = resolveAddTarget(run, target, opts, personas, (m) => memberState(m, ports), now);
   const repoOf = (cwd: string) => repoRootOf(cwd, ports);
@@ -133,7 +138,7 @@ export function recordAdd(
     // Where the profile sends its key is recorded with the member that first uses it. (Another process that recorded an address for
     // the same profile between the check and this lock is overwritten: a rare race, and the next start compares with this one.)
     if (profile.hosts && Object.keys(profile.hosts).length) run.options.gateways = { ...run.options.gateways, ...profile.hosts };
-    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, ports.host.kind, ports.env, opts.autocompact, workspaceOf, repoOf, profile.gateway);
+    const added = newMember(run, resolved.persona, opts.name, now, tuningOf, { hostKind: ports.host.kind, env: ports.env, autocompact: opts.autocompact, workspaceOf, repoOf, gateway: profile.gateway });
     run.members.push(added);
     return { member: added, revived: false };
   }
@@ -231,8 +236,41 @@ export function describeAdd(
   const latest = structuredClone(ports.runs.read(run.run));
   const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
   const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
-  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), catalogTuning(catalog, ports), ports, catalogWorkspace(catalog), profile);
-  return [...(account ? [`# ${account}`] : []), `# record: ${added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
+  const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), { tuningOf: catalogTuning(catalog, ports), ports, workspaceOf: catalogWorkspace(catalog), profile });
+  const what = added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`;
+  return [...(account ? [`# ${account}`] : []), `# record: ${what} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
+}
+
+/** A member's record goes back as it was when it cannot start: removed again, or not there at all. */
+function unrecordMember(runId: string, result: Omit<AddResult, 'resumes'>, ports: TeamPorts): void {
+  const { member, revived, removedAt } = result;
+  ports.runs.update(runId, (latest) => {
+    if (!revived) {
+      latest.members = latest.members.filter((m) => m.name !== member.name);
+      return;
+    }
+    const back = latest.members.find((m) => m.name === member.name)!;
+    back.removedAt = removedAt;
+    if (result.lastMail) back.lastMail = result.lastMail;
+    delete back.revivedAt;
+    if (!result.windowChanged) return;
+    back.autocompact = result.replacedWindow!;
+  });
+}
+
+/** Starts the session of a member just recorded and returns what it found running already. */
+function startRecorded(run: TeamRun, result: Omit<AddResult, 'resumes'>, unrecord: () => void, catalog: PersonaCatalog, ports: TeamPorts): string[] {
+  try {
+    return runPlan(planAdd(run, result, catalog, ports), ports).existed;
+  } catch (err) {
+    // Whatever failed (the worktree, or the host starting the session), no member is left that never ran.
+    try {
+      unrecord();
+    } catch (undoErr) {
+      ports.out.warn(`rein: ${result.member.name} stays recorded in ${run.run}: ${undoErr instanceof Error ? undoErr.message : String(undoErr)}`);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -257,7 +295,7 @@ export function addMember(
   const profile = addProfile(ports.runs.read(run.run), target, opts, new Set(catalog.keys()), ports);
   const { result } = ports.runs.update(run.run, (latest) => {
     if (latest.stoppedAt) throw new UsageError(stoppedMessage(latest.run));
-    const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, tuningOf, ports, catalogWorkspace(catalog), profile);
+    const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, { tuningOf, ports, workspaceOf: catalogWorkspace(catalog), profile });
     // Before the record is written: a member that could not start is not recorded.
     // The host was asked before the lock: nothing slow runs while it is held.
     requireCanStart(latest, [added.member], ports, ['host']);
@@ -266,32 +304,8 @@ export function addMember(
   const { member, revived, removedAt } = result;
   // One brought back resumes its conversation: with an older claude it keeps its old prompt.
   if (revived && sessionResumeId(run, member, ports) !== undefined) warnIfStalePrompt(ports);
-  // A member's record goes back as it was when it cannot start: removed again, or not there at all.
-  const unrecord = () =>
-    ports.runs.update(run.run, (latest) => {
-      if (!revived) {
-        latest.members = latest.members.filter((m) => m.name !== member.name);
-        return;
-      }
-      const back = latest.members.find((m) => m.name === member.name)!;
-      back.removedAt = removedAt;
-      if (result.lastMail) back.lastMail = result.lastMail;
-      delete back.revivedAt;
-      if (!result.windowChanged) return;
-      back.autocompact = result.replacedWindow!;
-    });
-  let existed: string[];
-  try {
-    ({ existed } = runPlan(planAdd(run, result, catalog, ports), ports));
-  } catch (err) {
-    // Whatever failed (the worktree, or the host starting the session), no member is left that never ran.
-    try {
-      unrecord();
-    } catch (undoErr) {
-      ports.out.warn(`rein: ${member.name} stays recorded in ${run.run}: ${undoErr instanceof Error ? undoErr.message : String(undoErr)}`);
-    }
-    throw err;
-  }
+  const unrecord = () => unrecordMember(run.run, result, ports);
+  const existed = startRecorded(run, result, unrecord, catalog, ports);
   if (existed.length) {
     // A concurrent `rein team resume` started the member just brought back: it is up, only without
     // the notice, so keep it.

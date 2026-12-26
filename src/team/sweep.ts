@@ -93,8 +93,10 @@ interface Decision {
 const confirmKey = (member: string, path: string, on: string): string => JSON.stringify([member, path, on]);
 
 /** Said of a worktree `--discard` keeps because nobody said yes to it. */
-const unconfirmedNote = (on: string): string =>
-  `it is ${on ? `on ${plain(on)}` : 'on no branch'}, outside rein's own folders or not on the member's branch, so --discard deletes it only after a yes in a terminal`;
+const unconfirmedNote = (on: string): string => {
+  const where = on ? `on ${plain(on)}` : 'on no branch';
+  return `it is ${where}, outside rein's own folders or not on the member's branch, so --discard deletes it only after a yes in a terminal`;
+};
 
 /** What `discard` of `d` still needs a yes for, else undefined. */
 function needsYes(d: Pick<Decision, 'member' | 'spec'>, run: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): string | undefined {
@@ -162,6 +164,39 @@ function sessionClosed(ports: TeamPorts, member: RunMember, live: ReadonlyMap<st
   return false;
 }
 
+/** `base` with what its worktree holds; when that cannot be read, with why and nothing `checked`. */
+function readWorktree(git: Git, spec: WorktreeSpec, base: Decision): Decision {
+  let found: WorktreeState;
+  try {
+    found = state(git, spec);
+  } catch (err) {
+    return { ...base, note: err instanceof Error ? err.message : String(err) };
+  }
+  const work = describeWork(git, spec, found);
+  return { ...base, checked: found, work, ...(found.submodules.length ? { submodule: true as const } : {}) };
+}
+
+/** Removing or discarding takes the folder away, so only a member whose session is closed. */
+function goes(from: Decision, action: 'remove' | 'discard', ports: TeamPorts, live: ReadonlyMap<string, string>): Decision {
+  return sessionClosed(ports, from.member, live) ? { ...from, action } : { ...from, action: 'keep', note: SESSION_OPEN };
+}
+
+/** What `--discard` does with a worktree: it goes, or is kept for want of a yes. */
+function dropped(from: Decision, run: TeamRun, ports: TeamPorts, git: Git, live: ReadonlyMap<string, string>, opts: SweepOptions): Decision {
+  const on = needsYes(from, run, ports, git, opts.confirmed);
+  return on === undefined ? goes(from, 'discard', ports, live) : { ...from, action: 'keep', note: unconfirmedNote(on), unconfirmed: on };
+}
+
+/** What becomes of a worktree whose state was read, without `--discard`. */
+function decideMerged(read: Decision, found: WorktreeState, ports: TeamPorts, live: ReadonlyMap<string, string>): Decision {
+  if (found.kind !== 'merged') return { ...read, action: 'keep' };
+  if (read.leaving) return goes(read, 'remove', ports, live);
+  // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
+  if (found.folderMissing) return { ...read, note: GONE };
+  if (!isIdle(ports, read.member, live)) return { ...read, ...busy(ports, read.member, live) };
+  return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
+}
+
 /** Undefined when there is nothing to say or do: a removed member whose worktree and branch are gone (see `forget`). */
 function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: TeamPorts, git: Git, live: ReadonlyMap<string, string>, opts: SweepOptions): Decision | undefined {
   const leaving = Boolean(opts.leaving || opts.discard || member.removedAt);
@@ -185,29 +220,9 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
       ? { ...base, action: 'remove' }
       : { ...base, note: GONE };
   }
-  // Removing or discarding takes the folder away, so only a member whose session is closed.
-  const goes = (from: Decision, action: 'remove' | 'discard'): Decision =>
-    sessionClosed(ports, member, live) ? { ...from, action } : { ...from, action: 'keep', note: SESSION_OPEN };
-  const drop = (from: Decision): Decision => {
-    const on = needsYes(from, run, ports, git, opts.confirmed);
-    return on === undefined ? goes(from, 'discard') : { ...from, action: 'keep', note: unconfirmedNote(on), unconfirmed: on };
-  };
-  let found: WorktreeState;
-  try {
-    found = state(git, spec);
-  } catch (err) {
-    const note = err instanceof Error ? err.message : String(err);
-    return opts.discard ? drop({ ...base, note }) : { ...base, note };
-  }
-  const work = describeWork(git, spec, found);
-  const read = { ...base, checked: found, work, ...(found.submodules.length ? { submodule: true as const } : {}) };
-  if (opts.discard) return drop(read);
-  if (found.kind !== 'merged') return { ...read, action: 'keep' };
-  if (leaving) return goes(read, 'remove');
-  // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
-  if (found.folderMissing) return { ...read, note: GONE };
-  if (!isIdle(ports, member, live)) return { ...read, ...busy(ports, member, live) };
-  return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
+  const read = readWorktree(git, spec, base);
+  if (opts.discard) return dropped(read, run, ports, git, live, opts);
+  return read.checked ? decideMerged(read, read.checked, ports, live) : read;
 }
 
 function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
@@ -257,6 +272,40 @@ function resumedSince(read: TeamRun, latest: TeamRun): boolean {
   return latest.resumedAt !== read.resumedAt || latest.stoppedAt !== read.stoppedAt;
 }
 
+function applyRemove(d: Decision, latest: TeamRun, git: Git): SweepEntry {
+  // `remove` reads the worktree again, so a commit or a file that came after the checks keeps it.
+  const done = remove(git, d.spec);
+  if (done.removed && done.kept) {
+    return entry({ ...d, work: 'a commit made while the sweep ran' }, 'kept', 'its worktree is removed, its branch keeps the commit; rein team resume or add recreates the worktree');
+  }
+  if (done.removed) {
+    forget(latest, d.member.name);
+    return entry(d, 'removed', done.warning);
+  }
+  if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state) }, 'kept', 'it changed while the sweep ran');
+  return entry({ ...d, submodule: done.submodule }, 'kept', done.error);
+}
+
+function applyDiscard(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): SweepEntry {
+  // Again, under the lock: the member may have changed branch since the question.
+  const on = needsYes(d, latest, ports, git, confirmed);
+  if (on !== undefined) return entry({ ...d, unconfirmed: on }, 'kept', unconfirmedNote(on));
+  // Asked right before git runs: the disk may have come back, or gone, since the checks.
+  const stays = placeState(latest, d.spec.path, ports).state === 'unavailable';
+  const done = discard(git, d.spec);
+  if (!done.ok) return entry(d, 'kept', done.error);
+  forget(latest, d.member.name);
+  return entry(d, 'discarded', [stays ? FILES_STAY : d.note, done.warning].filter(Boolean).join('; ') || undefined);
+}
+
+function applyReset(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git): SweepEntry {
+  // The member may have started working since the checks; the reset only moves a branch that is still at the checked tip.
+  const now = latest.members.find((m) => m.name === d.member.name) ?? d.member;
+  if (!isIdle(ports, now)) return entry({ ...d, ...busy(ports, now) }, 'busy');
+  const done = reset(git, d.spec, d.checked!);
+  return done.ok ? entry(d, 'reset') : entry(d, 'kept', done.reason);
+}
+
 /** Changes the worktree as `d` decided, inside the run's lock; every step checks again and fails instead of losing work. */
 function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): SweepEntry {
   // A session that opened since the checks (a resume) keeps its folder; a worktree that is gone has nothing to pull away.
@@ -274,37 +323,12 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirm
     if (why) return entry({ ...d, work: undefined, refused: true }, 'kept', why);
   }
   switch (d.action) {
-    case 'remove': {
-      // `remove` reads the worktree again, so a commit or a file that came after the checks keeps it.
-      const done = remove(git, d.spec);
-      if (done.removed && done.kept) {
-        return entry({ ...d, work: 'a commit made while the sweep ran' }, 'kept', 'its worktree is removed, its branch keeps the commit; rein team resume or add recreates the worktree');
-      }
-      if (done.removed) {
-        forget(latest, d.member.name);
-        return entry(d, 'removed', done.warning);
-      }
-      if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state) }, 'kept', 'it changed while the sweep ran');
-      return entry({ ...d, submodule: done.submodule }, 'kept', done.error);
-    }
-    case 'discard': {
-      // Again, under the lock: the member may have changed branch since the question.
-      const on = needsYes(d, latest, ports, git, confirmed);
-      if (on !== undefined) return entry({ ...d, unconfirmed: on }, 'kept', unconfirmedNote(on));
-      // Asked right before git runs: the disk may have come back, or gone, since the checks.
-      const stays = placeState(latest, d.spec.path, ports).state === 'unavailable';
-      const done = discard(git, d.spec);
-      if (!done.ok) return entry(d, 'kept', done.error);
-      forget(latest, d.member.name);
-      return entry(d, 'discarded', [stays ? FILES_STAY : d.note, done.warning].filter(Boolean).join('; ') || undefined);
-    }
-    case 'reset': {
-      // The member may have started working since the checks; the reset only moves a branch that is still at the checked tip.
-      const now = latest.members.find((m) => m.name === d.member.name) ?? d.member;
-      if (!isIdle(ports, now)) return entry({ ...d, ...busy(ports, now) }, 'busy');
-      const done = reset(git, d.spec, d.checked!);
-      return done.ok ? entry(d, 'reset') : entry(d, 'kept', done.reason);
-    }
+    case 'remove':
+      return applyRemove(d, latest, git);
+    case 'discard':
+      return applyDiscard(d, latest, ports, git, confirmed);
+    case 'reset':
+      return applyReset(d, latest, ports, git);
     default:
       return entry(d, PLANNED[d.action]);
   }
@@ -318,30 +342,37 @@ function submoduleHint({ member, leaving }: SweepEntry): string {
     : `to free it, ask ${member} to ${first}, then empty the submodule's folder there, keeping the folder; this deletes what was not pushed`;
 }
 
+/** The line of a worktree that stays, with why and, for a submodule, how to clean it. */
+function describeKept(e: SweepEntry, where: string): string {
+  // Nothing was read of a worktree that is not available, or not confirmed as the member's, so it is not called work.
+  if (e.away || e.refused || e.unconfirmed !== undefined) return `${e.member}: kept (${e.note}) in ${where}`;
+  const what = e.work ? `${e.work}` : e.note ?? 'not changed';
+  const why = e.work && e.note ? `; ${e.note}` : '';
+  const how = e.submodule ? `; ${submoduleHint(e)}` : '';
+  return `${e.member}: kept ${e.leaving ? 'unmerged work' : 'in progress'} (${what}${why}) in ${where}${how}`;
+}
+
 /** One line per worktree, for the lead to read. */
 export function describeEntry(e: SweepEntry, base: string): string {
   const where = `${e.path} on ${e.branch}`;
+  const note = e.note ? `; ${e.note}` : '';
   switch (e.outcome) {
     case 'reset':
       return `${e.member}: reset to ${base} (merged); its worktree stays`;
     case 'unchanged':
       return `${e.member}: already at ${base}`;
     case 'removed':
-      return `${e.member}: removed its worktree and branch (merged)${e.note ? `; ${e.note}` : ''}`;
-    case 'discarded':
-      return `${e.member}: discarded its worktree and branch${e.work ? ` with ${e.work}` : ''} (${where})${e.note ? `; ${e.note}` : ''}`;
+      return `${e.member}: removed its worktree and branch (merged)${note}`;
+    case 'discarded': {
+      const work = e.work ? ` with ${e.work}` : '';
+      return `${e.member}: discarded its worktree and branch${work} (${where})${note}`;
+    }
     case 'busy':
       return e.stuck === undefined
         ? `${e.member}: merged, but busy; a later sweep resets it`
         : `${e.member}: merged, but stuck (its process is stopped): kill -CONT ${e.stuck} lets it go on, and a later sweep resets it`;
-    case 'kept': {
-      // Nothing was read of a worktree that is not available, or not confirmed as the member's, so it is not called work.
-      if (e.away || e.refused || e.unconfirmed !== undefined) return `${e.member}: kept (${e.note}) in ${where}`;
-      const what = e.work ? `${e.work}` : e.note ?? 'not changed';
-      const why = e.work && e.note ? `; ${e.note}` : '';
-      const how = e.submodule ? `; ${submoduleHint(e)}` : '';
-      return `${e.member}: kept ${e.leaving ? 'unmerged work' : 'in progress'} (${what}${why}) in ${where}${how}`;
-    }
+    case 'kept':
+      return describeKept(e, where);
   }
 }
 
@@ -362,6 +393,18 @@ export function confirmDiscard(id: string, ports: TeamPorts, members?: string[])
 /** A worktree that is kept with something in it that would be lost, or that git refused to change. */
 export function keptWork(entries: SweepEntry[]): SweepEntry[] {
   return entries.filter((e) => e.outcome === 'kept' && e.leaving);
+}
+
+/** Does what `d` decided, under the run's lock when it changes the disk; a failure keeps the worktree and says why. */
+function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: Git, confirmed: SweepOptions['confirmed']): SweepEntry {
+  const needsLock = d.action === 'reset' || d.action === 'remove' || d.action === 'discard';
+  try {
+    if (!needsLock) return apply(d, run, ports, git, confirmed);
+    return ports.runs.update(id, (latest) => (resumedSince(run, latest) ? entry(d, 'kept', RESUMED) : apply(d, latest, ports, git, confirmed))).result;
+  } catch (err) {
+    // Busy lock, a record that changed under us: the worktree is as it was.
+    return entry(d, 'kept', err instanceof Error ? err.message : String(err));
+  }
 }
 
 /**
@@ -391,14 +434,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
 
   const entries: SweepEntry[] = [];
   for (const d of decisions) {
-    const needsLock = d.action === 'reset' || d.action === 'remove' || d.action === 'discard';
-    let done: SweepEntry;
-    try {
-      done = needsLock ? ports.runs.update(id, (latest) => (resumedSince(run, latest) ? entry(d, 'kept', RESUMED) : apply(d, latest, ports, git, opts.confirmed))).result : apply(d, run, ports, git, opts.confirmed);
-    } catch (err) {
-      // Busy lock, a record that changed under us: the worktree is as it was.
-      done = entry(d, 'kept', err instanceof Error ? err.message : String(err));
-    }
+    const done = carryOut(d, id, run, ports, git, opts.confirmed);
     entries.push(done);
     const line = describeEntry(done, d.spec.base);
     if (done.outcome === 'kept' && (done.leaving || done.note)) ports.out.warn(`rein: ${line}`);

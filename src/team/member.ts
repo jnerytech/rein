@@ -30,7 +30,8 @@ function teammateLines(run: TeamRun, catalog: PersonaCatalog, reader: RunMember)
     .filter((m) => m.name !== reader.name)
     .map((m) => {
       const description = describe(catalog, m.persona, run.options.lang);
-      const about = `${m.name} (${m.persona})${description ? `: ${description}` : ''}`;
+      const does = description ? `: ${description}` : '';
+      const about = `${m.name} (${m.persona})${does}`;
       return reader.program ? `- ${about}` : `- ${m.session} — ${about}${programMark(m)}`;
     });
 }
@@ -82,8 +83,11 @@ function workspaceLine(run: TeamRun, member: RunMember, catalog: PersonaCatalog)
  */
 export const messageFile = (name: string, to: string): string => `.rein-message-${name}-${to}`;
 
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 /** `path` as one word of the member's shell, whatever the folders are named. */
-const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
+const quoted = (path: string): string => `'${path.replaceAll("'", ESCAPED_QUOTE)}'`;
 
 /** Where the researcher's reports are (ADR 0011, section 2): worked out each time, never recorded in the run. */
 export const researchFolder = (run: TeamRun, env: NodeJS.ProcessEnv = process.env): string => projectPaths(run.cwd, env, () => {}).research;
@@ -94,6 +98,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
   const onAnother = member.program !== undefined;
   // Only a member on another program writes through a file: the block for Claude Code has no such names.
   const file = onAnother ? join(memberCwd(run, member), messageFile(member.name, '<name>')) : '';
+  const teammates = onAnother ? 'team-preamble-teammates-opencode' : 'team-preamble-teammates';
   const preamble = teamText(onAnother ? 'team-preamble-opencode' : 'team-preamble', {
     MESSAGE_FILE: file,
     MESSAGE_ARG: quoted(file),
@@ -106,7 +111,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     RESEARCH: research,
     WORKSPACE: workspaceLine(run, member, catalog),
     TEAMMATES: others.length
-      ? teamText(onAnother ? 'team-preamble-teammates-opencode' : 'team-preamble-teammates', { LIST: others.join('\n') })
+      ? teamText(teammates, { LIST: others.join('\n') })
       : teamText('team-preamble-alone'),
   });
   // The pm writes the specs, so it commits them where git tracks them (ADR 0011, section 3).

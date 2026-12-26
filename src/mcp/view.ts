@@ -147,6 +147,17 @@ function hubStatus(run: TeamRun, ports: TeamPorts): HubStatus | 'none' | 'bad' {
 /** A field of the record that a name pattern covers: absent stays absent. */
 const recorded = (value: unknown, pattern: RegExp): string | undefined => (value === undefined || value === null ? undefined : shownName(value, pattern));
 
+/** What the hub measured of a session, each field only with a value. */
+function measured(figures: HubStatusSession | undefined): Partial<SessionView> {
+  return {
+    ...(figures?.contextTokens !== undefined ? { contextTokens: figures.contextTokens } : {}),
+    ...(figures?.contextLimit !== undefined ? { contextLimit: figures.contextLimit } : {}),
+    ...(figures?.costUsd !== undefined ? { estimatedCostUsd: figures.costUsd } : {}),
+    ...(figures?.costUnknown ? { costUnknown: true as const } : {}),
+    ...(figures?.hasUnknownPrice ? { hasUnknownPrice: true as const } : {}),
+  };
+}
+
 function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: unknown, state: string, figures: HubStatusSession | undefined, isFresh: boolean): SessionView {
   const tuning = effectiveTuning(run, session);
   // What the hub saw lately comes first; old figures only fill what the record does not hold.
@@ -169,11 +180,7 @@ function sessionView(run: TeamRun, session: TeamRun['lead'] | RunMember, name: u
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(branch ? { branch } : {}),
-    ...(figures?.contextTokens !== undefined ? { contextTokens: figures.contextTokens } : {}),
-    ...(figures?.contextLimit !== undefined ? { contextLimit: figures.contextLimit } : {}),
-    ...(figures?.costUsd !== undefined ? { estimatedCostUsd: figures.costUsd } : {}),
-    ...(figures?.costUnknown ? { costUnknown: true as const } : {}),
-    ...(figures?.hasUnknownPrice ? { hasUnknownPrice: true as const } : {}),
+    ...measured(figures),
   };
 }
 

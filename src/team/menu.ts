@@ -702,7 +702,8 @@ async function buildTeam(
   };
 
   const langsOf = (): string[] => {
-    const recruitable = d.dynamic ? (d.recruits === 'some' ? d.allow : names) : [];
+    const allowed = d.recruits === 'some' ? d.allow : names;
+    const recruitable = d.dynamic ? allowed : [];
     return languagesOf(catalog, [LEAD_PERSONA, ...d.members, ...recruitable]);
   };
   const maxChoices = (): number[] => {
@@ -736,11 +737,12 @@ async function buildTeam(
   const maxStep: Step = async () => {
     if (!d.dynamic) return 'skip';
     const choices = maxChoices();
+    const usual = choices.includes(DEFAULT_DYNAMIC_MAX) ? DEFAULT_DYNAMIC_MAX : choices[0];
     const max = await choose(
       t,
       words.max,
       choices.map((n) => ({ value: n, label: String(n), hint: n === DEFAULT_DYNAMIC_MAX ? words.maxDefault : undefined })),
-      choices.includes(d.max) ? d.max : choices.includes(DEFAULT_DYNAMIC_MAX) ? DEFAULT_DYNAMIC_MAX : choices[0],
+      choices.includes(d.max) ? d.max : usual,
     );
     if (max === BACK) return 'back';
     d.max = max;
@@ -1003,8 +1005,8 @@ async function buildTeam(
     const langs = langsOf();
     if (langs.length <= 1 || !langs.includes(d.lang)) d.lang = langs.includes(DEFAULT_LANG) || langs.length <= 1 ? DEFAULT_LANG : langs[0]!;
     const def = draftDef(d);
-    const saving =
-      d.save === 'none' ? words.notSaved : d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
+    let saving: string = words.notSaved;
+    if (d.save !== 'none') saving = d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
     const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
     const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
     const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
@@ -1070,6 +1072,10 @@ async function chooseName(
   const local = def.dynamic ? ['dynamic', ...suggestTeamNames(def)] : suggestTeamNames(def);
   const suggestions = [...new Set([...(current ? [current] : []), ...fromClaude, ...local])];
   const fromClaudeSet = new Set(fromClaude);
+  const hintOf = (value: string): string | undefined => {
+    if (savedNames.has(value)) return t.team.nameTaken;
+    return fromClaudeSet.has(value) ? t.team.nameFromClaude : undefined;
+  };
   for (;;) {
     const chosen = await choose(
       t,
@@ -1078,7 +1084,7 @@ async function chooseName(
         ...suggestions.map((value) => ({
           value,
           label: value,
-          hint: savedNames.has(value) ? t.team.nameTaken : fromClaudeSet.has(value) ? t.team.nameFromClaude : undefined,
+          hint: hintOf(value),
         })),
         { value: OTHER_NAME, label: t.team.otherName },
       ],

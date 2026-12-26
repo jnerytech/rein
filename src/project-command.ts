@@ -7,7 +7,7 @@ import { LocalizedError, RefusedError } from './errors.js';
 import type { MenuTexts } from './menu-texts.js';
 import { reinConfigDir } from './locations.js';
 import { printOut, terminalWidth } from './terminal.js';
-import { inWorkTree, ignoreState, isStorageMode, isBoardMode, isSpecsMode, readBoardMode, readSpecsMode, REIN_DIR } from './storage.js';
+import { inWorkTree, ignoreState, isStorageMode, isBoardMode, isSpecsMode, readBoardMode, readSpecsMode, REIN_DIR, type StorageMode, type BoardMode, type SpecsMode } from './storage.js';
 import { installedHere } from './memory/install.js';
 import { worktreesLine, type WorktreesOptions, setWorktrees } from './project-worktrees.js';
 import {
@@ -69,13 +69,83 @@ export function storageStatus(cwd: string, env: NodeJS.ProcessEnv = process.env,
   return lines;
 }
 
+/** How to ask at this terminal, with the answers of its language. */
+interface Terminal {
+  ask: Ask;
+  words: Pick<MenuTexts['connection'], 'answerHint' | 'yesAnswers'>;
+}
+
+/** The value after `flag`, taken out of `args`; undefined without the flag, and `usage` is thrown for one it cannot take. */
+function takeValue<T extends string>(args: string[], flag: string, is: (value: unknown) => value is T, usage: Error): T | undefined {
+  const at = args.indexOf(flag);
+  if (at < 0) return undefined;
+  const [, value] = args.splice(at, 2);
+  if (!is(value)) throw usage;
+  return value;
+}
+
+/** Whether `args` has `flag`, which is taken out of them. */
+function takeFlag(args: string[], flag: string): boolean {
+  const at = args.indexOf(flag);
+  if (at >= 0) args.splice(at, 1);
+  return at >= 0;
+}
+
+function gitignoreAsked(flags: readonly string[]): boolean | undefined {
+  if (flags.includes('--gitignore')) return true;
+  return flags.includes('--no-gitignore') ? false : undefined;
+}
+
+type ProjectOptions = Pick<StorageOptions, 'activeRuns' | 'activeMembers' | 'texts'> & Pick<WorktreesOptions, 'place' | 'platform' | 'machine'> & {
+  /** How to ask at this terminal, with the answers of its language; left out with nobody to ask. */
+  terminal?: Terminal;
+};
+
+/** Moves the stored context to `mode`, asking first about private context that git would then see. */
+function switchMode(
+  root: string,
+  mode: StorageMode,
+  switching: Parameters<typeof setStorage>[2] & { env: NodeJS.ProcessEnv },
+  terminal: Terminal | undefined,
+  t: StorageTexts,
+  out: (line: string) => void,
+): void {
+  // Private context that git would see moves only on a person's yes to its names, never one from inside a session.
+  const asked = insideSession(switching.env) ? undefined : terminal;
+  const exposed = asked ? planStorage(root, mode, switching).exposed : [];
+  const files = exposed.map((move) => `  ${shown(root, move.from)} -> ${shown(root, move.to)}${personalNote(move, t)}`).join('\n');
+  const yes = exposed.length > 0 && asked?.ask(t.shareContext(files), asked.words.answerHint, asked.words.yesAnswers);
+  const share = yes ? exposed.map((move) => move.from) : [];
+  for (const line of setStorage(root, mode, { ...switching, share })) out(line);
+}
+
+/** `rein project store` with something to change. */
+function changeStore(
+  { mode, gitignore, specs, board }: { mode?: StorageMode; gitignore?: boolean; specs?: SpecsMode; board?: BoardMode },
+  opts: ProjectOptions,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  t: StorageTexts,
+  out: (line: string) => void,
+): void {
+  if (!isProject(cwd)) throw new RefusedError(`${t.notProject(cwd)} ${t.nothingChanged}`);
+  const { root } = projectStorage(cwd, env, t);
+  // Before anything moves: the two cannot both be had.
+  if (mode === 'external' && specs === 'tracked') throw new RefusedError(`${t.specsNeedRepo} ${t.nothingChanged}`);
+  const seen = ignoreState(root);
+  if (mode !== undefined) switchMode(root, mode, { ...opts, gitignore, env }, opts.terminal, t, out);
+  else if (gitignore !== undefined) {
+    for (const line of setGitignore(root, gitignore, { env, texts: t })) out(line);
+  }
+  if (ignoreState(root) !== seen && installedHere(root, env)) out(t.memoryMoves);
+  if (specs !== undefined) for (const line of setSpecsMode(root, specs, { ...opts, env })) out(line);
+  if (board !== undefined) for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
+}
+
 /** `rein project …`, from the arguments after "project". */
 export function runProject(
   argv: string[],
-  opts: Pick<StorageOptions, 'activeRuns' | 'activeMembers' | 'texts'> & Pick<WorktreesOptions, 'place' | 'platform' | 'machine'> & {
-    /** How to ask at this terminal, with the answers of its language; left out with nobody to ask. */
-    terminal?: { ask: Ask; words: Pick<MenuTexts['connection'], 'answerHint' | 'yesAnswers'> };
-  },
+  opts: ProjectOptions,
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
   out: (line: string) => void = (line) => printOut(line),
@@ -85,22 +155,9 @@ export function runProject(
   const [command, ...args] = argv;
   if (command !== 'store') throw usage;
   const rest = [...args];
-  /** The value after `flag`, taken out of the arguments; undefined without the flag. */
-  const valueOf = <T extends string>(flag: string, is: (value: unknown) => value is T): T | undefined => {
-    const at = rest.indexOf(flag);
-    if (at < 0) return undefined;
-    const [, value] = rest.splice(at, 2);
-    if (!is(value)) throw usage;
-    return value;
-  };
-  const flag = (name: string): boolean => {
-    const at = rest.indexOf(name);
-    if (at >= 0) rest.splice(at, 1);
-    return at >= 0;
-  };
-  const worktrees = valueOf('--worktrees', (value): value is string => typeof value === 'string' && value !== '' && !value.startsWith('-'));
-  const allProjects = flag('--all-projects');
-  const copyIgnored = flag('--copy-ignored');
+  const worktrees = takeValue(rest, '--worktrees', (value): value is string => typeof value === 'string' && value !== '' && !value.startsWith('-'), usage);
+  const allProjects = takeFlag(rest, '--all-projects');
+  const copyIgnored = takeFlag(rest, '--copy-ignored');
   if (worktrees !== undefined) {
     // On its own: it moves no file. `--copy-ignored` is about a folder.
     if (rest.length || (copyIgnored && worktrees === 'default')) throw usage;
@@ -109,13 +166,11 @@ export function runProject(
     return;
   }
   if (allProjects || copyIgnored) throw usage;
-  const specs = valueOf('--specs', isSpecsMode);
-  const board = valueOf('--board', isBoardMode);
+  const specs = takeValue(rest, '--specs', isSpecsMode, usage);
+  const board = takeValue(rest, '--board', isBoardMode, usage);
   const flags = rest.filter((arg) => arg.startsWith('-'));
   const modes = rest.filter((arg) => !arg.startsWith('-'));
-  let gitignore: boolean | undefined;
-  if (flags.includes('--gitignore')) gitignore = true;
-  else if (flags.includes('--no-gitignore')) gitignore = false;
+  const gitignore = gitignoreAsked(flags);
   if (flags.some((flag) => flag !== '--gitignore' && flag !== '--no-gitignore') || flags.length > 1 || modes.length > 1) throw usage;
   const [mode] = modes;
   if (mode === undefined && gitignore === undefined && specs === undefined && board === undefined) {
@@ -123,24 +178,5 @@ export function runProject(
     return;
   }
   if (mode !== undefined && !isStorageMode(mode)) throw usage;
-  if (!isProject(cwd)) throw new RefusedError(`${t.notProject(cwd)} ${t.nothingChanged}`);
-  const { root } = projectStorage(cwd, env, t);
-  // Before anything moves: the two cannot both be had.
-  if (mode === 'external' && specs === 'tracked') throw new RefusedError(`${t.specsNeedRepo} ${t.nothingChanged}`);
-  const seen = ignoreState(root);
-  if (mode !== undefined) {
-    const switching = { ...opts, gitignore, env };
-    // Private context that git would see moves only on a person's yes to its names, never one from inside a session.
-    const terminal = insideSession(env) ? undefined : opts.terminal;
-    const exposed = terminal ? planStorage(root, mode, switching).exposed : [];
-    const files = exposed.map((move) => `  ${shown(root, move.from)} -> ${shown(root, move.to)}${personalNote(move, t)}`).join('\n');
-    const yes = exposed.length > 0 && terminal?.ask(t.shareContext(files), terminal.words.answerHint, terminal.words.yesAnswers);
-    const share = yes ? exposed.map((move) => move.from) : [];
-    for (const line of setStorage(root, mode, { ...switching, share })) out(line);
-  } else if (gitignore !== undefined) {
-    for (const line of setGitignore(root, gitignore, { env, texts: t })) out(line);
-  }
-  if (ignoreState(root) !== seen && installedHere(root, env)) out(t.memoryMoves);
-  if (specs !== undefined) for (const line of setSpecsMode(root, specs, { ...opts, env })) out(line);
-  if (board !== undefined) for (const line of setBoardMode(root, board, { ...opts, env })) out(line);
+  changeStore({ mode, gitignore, specs, board }, opts, cwd, env, t, out);
 }

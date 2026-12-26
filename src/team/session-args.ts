@@ -130,7 +130,8 @@ export interface ProfileUse {
  * name ends in a part that no file written beforehand can know, taken from the moment the run began.
  */
 export function teamServerName(run: Pick<TeamRun, 'run' | 'startedAt'>): string {
-  return `${TEAM_SERVER}-${createHash('sha256').update(`${run.run} ${run.startedAt}`).digest('hex').slice(0, 8)}`;
+  const life = createHash('sha256').update(`${run.run} ${run.startedAt}`).digest('hex').slice(0, 8);
+  return `${TEAM_SERVER}-${life}`;
 }
 
 /**

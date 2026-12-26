@@ -108,11 +108,8 @@ function install({ cwd, env }: Context): string {
   const done = installMemory(cwd, { env, asked: true });
   if ('skipped' in done) throw new RefusedError(`rein installs nothing here: ${NOT_INSTALLED[done.skipped]}.`);
   const { hidden, written, left } = done;
-  const wrote = written.length
-    ? `rein wrote ${written.join(', ')}. ${hidden ? 'git does not see them.' : 'Nothing is committed.'}`
-    : left.length
-      ? 'rein wrote nothing.'
-      : "rein's memory is in this repository already.";
+  let wrote = left.length ? 'rein wrote nothing.' : "rein's memory is in this repository already.";
+  if (written.length) wrote = `rein wrote ${written.join(', ')}. ${hidden ? 'git does not see them.' : 'Nothing is committed.'}`;
   return [wrote, ...(left.length ? ['Left as they are:', ...leftLines(left)] : [])].join('\n');
 }
 

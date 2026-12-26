@@ -55,7 +55,7 @@ export function isWindowsDrive(path: string, mounts: string): boolean {
   for (const line of mounts.split('\n')) {
     const [, written, type, options = ''] = line.split(' ');
     if (!written || !type) continue;
-    const mount = written.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)));
+    const mount = written.replaceAll(/\\([0-7]{3})/g, (_, octal: string) => String.fromCodePoint(Number.parseInt(octal, 8)));
     if (mount.length < at.length || !isUnder(mount, path, posix)) continue;
     at = mount;
     windows = type === 'drvfs' || (type === '9p' && /(^|,)aname=drvfs(;|,|$)/.test(options));
@@ -113,6 +113,16 @@ const MAX_CWD = 200;
 const UNMATCHED = /[\u0000-\u001f\u007f-\u009f*?[\]{}()!]/;
 const unmatched = (folder: string): boolean => UNMATCHED.test(folder) || (sep !== '\\' && folder.includes('\\'));
 
+/** Why someone else can change `at`, which is there; undefined when nobody can. */
+function changeableBy(at: string, stat: NonNullable<ReturnType<typeof entry>>, { uid, gid }: { uid: number; gid?: number }, texts: MenuTexts['place']): string | undefined {
+  if (!stat.isDirectory()) return texts.notFolder(plain(at));
+  const mode = Number(stat.mode);
+  if (stat.uid !== uid && stat.uid !== 0) return texts.otherOwner(plain(at));
+  // The user's private group (the primary one, with the user's number) is the user: a umask of 002 gives it to every folder.
+  const privateGroup = !(mode & 0o002) && stat.gid === gid && gid === uid;
+  return mode & 0o022 && !(mode & 0o1000) && !privateGroup ? texts.writable(plain(at)) : undefined;
+}
+
 /** The first part of `folder` that others can change, from the folder up to the root. */
 function unsafePart({ folder, machine, texts }: PlaceQuestion, mounts: string): string | undefined {
   const { uid, gid } = machine;
@@ -121,12 +131,8 @@ function unsafePart({ folder, machine, texts }: PlaceQuestion, mounts: string): 
     const stat = entry(at);
     // A Windows drive keeps no modes and no owners to ask about.
     if (stat && !isWindowsDrive(at, mounts)) {
-      if (!stat.isDirectory()) return texts.notFolder(plain(at));
-      const mode = Number(stat.mode);
-      if (stat.uid !== uid && stat.uid !== 0) return texts.otherOwner(plain(at));
-      // The user's private group (the primary one, with the user's number) is the user: a umask of 002 gives it to every folder.
-      const privateGroup = !(mode & 0o002) && stat.gid === gid && gid === uid;
-      if (mode & 0o022 && !(mode & 0o1000) && !privateGroup) return texts.writable(plain(at));
+      const why = changeableBy(at, stat, { uid, gid }, texts);
+      if (why) return why;
     }
     if (dirname(at) === at) return undefined;
   }
@@ -150,8 +156,36 @@ function commonDir(git: Git, at: string): string | undefined {
   return found.ok && found.out.trim() ? realRoot(resolve(at, found.out.trim())) : undefined;
 }
 
+/** A folder inside a repository is judged: rein's own place in this one is kept, any other is unfit. */
+function judgeRepository({ folder, repo, git, texts }: PlaceQuestion, judged: Judgement): void {
+  const at = existing(folder);
+  const common = commonDir(git, at);
+  if (common === undefined) return;
+  const own = repo === undefined ? undefined : commonDir(git, repo);
+  if (repo !== undefined && own !== undefined && sameFolder(common, own)) {
+    // The one place in a repository rein accepts is its own, which git is told to leave out.
+    if (!isUnder(repoPlace(physical(repo)), folder)) judged.unfit.push(texts.inRepository(plain(folder)));
+    return;
+  }
+  const top = git(at, ['rev-parse', '--show-toplevel']);
+  // A home folder kept in git already reaches every folder of the user.
+  if (top.ok && sameFolder(top.out.trim(), home())) judged.warnings.push(texts.homeRepository(plain(folder)));
+  else judged.unfit.push(texts.otherRepository(plain(folder), plain(top.ok ? top.out.trim() : common)));
+}
+
+/** A folder inside one that rein or Claude Code keeps is unfit. */
+function judgeKeptFolders(question: PlaceQuestion, judged: Judgement): void {
+  const { folder, env, texts } = question;
+  // rein's own place in its state folder is the one exception.
+  if (!isUnder(physical(join(reinStateDir(env), 'teams', 'worktrees')), folder)) {
+    const kept = [reinConfigDir(env), reinStateDir(env), join(home(), '.claude'), env.CLAUDE_CONFIG_DIR, ...question.claudeFolders];
+    const inside = kept.find((other) => other !== undefined && other !== '' && isUnder(physical(resolve(other)), folder));
+    if (inside !== undefined) judged.unfit.push(texts.keptFolder(plain(folder), plain(inside)));
+  }
+}
+
 export function judgePlace(question: PlaceQuestion): Judgement {
-  const { folder, cwds, repo, env, git, texts, machine } = question;
+  const { folder, cwds, texts, machine } = question;
   const judged: Judgement = { unsafe: [], unfit: [], warnings: [] };
   const mounts = machine.mounts();
   const unsafe = unsafePart(question, mounts);
@@ -162,27 +196,8 @@ export function judgePlace(question: PlaceQuestion): Judgement {
   // git reads GIT_CEILING_DIRECTORIES, which keeps a member's git below its run's folder, as a list (section 10).
   if (folder.includes(delimiter)) judged.unfit.push(texts.listed(plain(folder), delimiter));
 
-  const at = existing(folder);
-  const common = commonDir(git, at);
-  if (common !== undefined) {
-    const own = repo === undefined ? undefined : commonDir(git, repo);
-    if (repo !== undefined && own !== undefined && sameFolder(common, own)) {
-      // The one place in a repository rein accepts is its own, which git is told to leave out.
-      if (!isUnder(repoPlace(physical(repo)), folder)) judged.unfit.push(texts.inRepository(plain(folder)));
-    } else {
-      const top = git(at, ['rev-parse', '--show-toplevel']);
-      // A home folder kept in git already reaches every folder of the user.
-      if (top.ok && sameFolder(top.out.trim(), home())) judged.warnings.push(texts.homeRepository(plain(folder)));
-      else judged.unfit.push(texts.otherRepository(plain(folder), plain(top.ok ? top.out.trim() : common)));
-    }
-  }
-
-  // rein's own place in its state folder is the one exception.
-  if (!isUnder(physical(join(reinStateDir(env), 'teams', 'worktrees')), folder)) {
-    const kept = [reinConfigDir(env), reinStateDir(env), join(home(), '.claude'), env.CLAUDE_CONFIG_DIR, ...question.claudeFolders];
-    const inside = kept.find((other) => other !== undefined && other !== '' && isUnder(physical(resolve(other)), folder));
-    if (inside !== undefined) judged.unfit.push(texts.keptFolder(plain(folder), plain(inside)));
-  }
+  judgeRepository(question, judged);
+  judgeKeptFolders(question, judged);
   if (isWindowsDrive(folder, mounts)) judged.warnings.push(texts.windowsDrive(plain(folder)));
   return judged;
 }

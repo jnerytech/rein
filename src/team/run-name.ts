@@ -12,8 +12,10 @@ export type RunNameTexts = MenuTexts['runName'];
 const numberOf = (run: TeamRun): string => /-(\d+)$/.exec(run.run)?.[1] ?? '';
 
 /** Whether `name` is this run's team, or its team with the run's number (`coe-gen-ia-01`). */
-const calledBy = (run: TeamRun, name: string): 'team' | 'numbered' | undefined =>
-  run.team === name ? 'team' : numberOf(run) && `${run.team}-${numberOf(run)}` === name ? 'numbered' : undefined;
+const calledBy = (run: TeamRun, name: string): 'team' | 'numbered' | undefined => {
+  if (run.team === name) return 'team';
+  return numberOf(run) && `${run.team}-${numberOf(run)}` === name ? 'numbered' : undefined;
+};
 
 /**
  * The id of the run `name` means, in this order: a run of exactly that name; the team of that name
@@ -40,7 +42,8 @@ export function resolveRunName(
   if (runs.some((r) => r.run === name)) return name;
   const here = runs.filter((r) => sameProject(r.cwd, cwd));
   const refuse = (found: readonly TeamRun[], why: string): never => {
-    throw new RunNameError(`${why}\n${found.map((r) => `  ${command} --run ${r.run}  (${r.cwd})`).join('\n')}`);
+    const lines = found.map((r) => `  ${command} --run ${r.run}  (${r.cwd})`);
+    throw new RunNameError(`${why}\n${lines.join('\n')}`);
   };
   for (const kind of ['team', 'numbered'] as const) {
     const named = here.filter((r) => calledBy(r, name) === kind);

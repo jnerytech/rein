@@ -50,7 +50,9 @@ export function changeFlags(change: TeamSetting): string {
 
 /** The cost warning of a start (`validateTeam`), for a limit raised past the threshold; undefined otherwise. */
 export function raisedLimitWarning(before: number, max: number, problems: MenuTexts['problems']): string | undefined {
-  return max > DYNAMIC_WARNING_THRESHOLD && !(max <= before) ? `rein: ${problems.highLimit(max)}` : undefined;
+  // Not `max > before`: a record that holds no number is warned about too.
+  if (max <= before) return undefined;
+  return max > DYNAMIC_WARNING_THRESHOLD ? `rein: ${problems.highLimit(max)}` : undefined;
 }
 
 /** What a tier change did to the record. */

@@ -201,7 +201,7 @@ const mergeTreeSupport = new WeakMap<Git, boolean>();
 function hasMergeTree(git: Git, repo: string): boolean {
   const known = mergeTreeSupport.get(git);
   if (known !== undefined) return known;
-  const match = /(\d+)\.(\d+)/.exec(read(git, repo, '--version') ?? '');
+  const match = /(?<!\d)(\d+)\.(\d+)/.exec(read(git, repo, '--version') ?? '');
   if (!match) return false; // Not cached: git may answer next time.
   const [major, minor] = [Number(match[1]), Number(match[2])];
   const has = major > 2 || (major === 2 && minor >= 38);
@@ -350,6 +350,26 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   if (!tip) throw new Error(`the branch ${branch} does not exist`);
 
   const folderMissing = !existsSync(path);
+  const { changes, submodules, onBranch } = worktreeHolds(git, spec, folderMissing);
+
+  const ancestor = git(repo, ['merge-base', '--is-ancestor', tip, baseTip]).ok;
+  let merged = ancestor;
+  if (!merged && hasMergeTree(git, repo)) {
+    // A conflict (exit 1) or any other failure means it adds content: not merged.
+    const mergedTree = read(git, repo, 'merge-tree', '--write-tree', baseTip, tip)?.split('\n')[0];
+    merged = mergedTree !== undefined && mergedTree === read(git, repo, 'rev-parse', `${baseTip}^{tree}`);
+  }
+  const ahead = Number(read(git, repo, 'rev-list', '--count', `${baseTip}..${tip}`) ?? 0);
+
+  let kind: WorktreeKind = merged ? 'merged' : 'commits';
+  if (!onBranch) kind = 'elsewhere';
+  if (changes.length || submodules.length) kind = 'changes';
+  return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing };
+}
+
+/** What a git worktree holds; nothing when its folder is gone. */
+function worktreeHolds(git: Git, spec: WorktreeSpec, folderMissing: boolean): { changes: string[]; submodules: string[]; onBranch: boolean } {
+  const { branch } = spec;
   let changes: string[] = [];
   let submodules: string[] = [];
   if (!folderMissing) {
@@ -363,18 +383,7 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   }
   const head = folderMissing ? undefined : inWorktree(git, spec, ['symbolic-ref', '--quiet', 'HEAD']);
   const onBranch = !head || (head.ok && head.out.trim() === `refs/heads/${branch}`);
-
-  const ancestor = git(repo, ['merge-base', '--is-ancestor', tip, baseTip]).ok;
-  let merged = ancestor;
-  if (!merged && hasMergeTree(git, repo)) {
-    // A conflict (exit 1) or any other failure means it adds content: not merged.
-    const mergedTree = read(git, repo, 'merge-tree', '--write-tree', baseTip, tip)?.split('\n')[0];
-    merged = mergedTree !== undefined && mergedTree === read(git, repo, 'rev-parse', `${baseTip}^{tree}`);
-  }
-  const ahead = Number(read(git, repo, 'rev-list', '--count', `${baseTip}..${tip}`) ?? 0);
-
-  const kind: WorktreeKind = changes.length || submodules.length ? 'changes' : !onBranch ? 'elsewhere' : !merged ? 'commits' : 'merged';
-  return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing };
+  return { changes, submodules, onBranch };
 }
 
 export type ResetResult = { ok: true } | { ok: false; reason: string };
@@ -511,7 +520,9 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
   const { repo, path, branch } = spec;
   // Locked again with its reason when git refuses to remove it.
   const reason = lockReason(git, repo, path);
-  const relock = () => void git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
+  const relock = (): void => {
+    git(repo, ['worktree', 'lock', ...(reason ? ['--reason', reason] : []), path]);
+  };
   if (read(git, repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`) === undefined) {
     // No branch: only a folder deleted by hand has nothing left to keep.
     if (existsSync(path)) return { removed: false, error: `the branch ${branch} does not exist` };
@@ -534,12 +545,18 @@ export function remove(git: Git, spec: WorktreeSpec): RemoveResult {
         : { removed: false, error: `git worktree remove ${path}: ${removed.err}` };
     }
   }
+  return deleteMerged(git, spec, found.tip, ignored);
+}
+
+/** The branch of a folder that was removed merged and clean at `tip`. */
+function deleteMerged(git: Git, { repo, branch }: WorktreeSpec, tip: string, ignored: string[]): RemoveResult {
   const ref = `refs/heads/${branch}`;
-  const lost = ignored.length ? `its ignored files went with it (git does not keep them): ${ignored.slice(0, 5).join(', ')}${ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''}` : undefined;
-  const deleted = git(repo, ['update-ref', '-d', ref, found.tip]);
+  const more = ignored.length > 5 ? `, and ${ignored.length - 5} more` : '';
+  const lost = ignored.length ? `its ignored files went with it (git does not keep them): ${ignored.slice(0, 5).join(', ')}${more}` : undefined;
+  const deleted = git(repo, ['update-ref', '-d', ref, tip]);
   if (deleted.ok) return { removed: true, ...(lost ? { warning: lost } : {}) };
   const now = read(git, repo, 'rev-parse', '--verify', '--quiet', ref);
-  if (now !== undefined && now !== found.tip) return { removed: true, kept: now, ...(lost ? { warning: lost } : {}) };
+  if (now !== undefined && now !== tip) return { removed: true, kept: now, ...(lost ? { warning: lost } : {}) };
   return { removed: true, warning: [`the worktree is removed, but git update-ref -d ${ref} failed: ${deleted.err}`, lost].filter(Boolean).join('; ') };
 }
 

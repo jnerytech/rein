@@ -53,9 +53,11 @@ function namedMembers(run: TeamRun, names: string[]): RunMember[] {
 
 /** False when the member's Claude Code is still listed as running after the wait. */
 function waitUntilClosed(session: string, ports: TeamPorts): boolean {
-  for (let waited = 0; ports.claude.liveState(session) !== undefined; waited += CLOSE_POLL_MS) {
+  let waited = 0;
+  while (ports.claude.liveState(session) !== undefined) {
     if (waited >= CLOSE_TIMEOUT_MS) return false;
     ports.sleep(CLOSE_POLL_MS);
+    waited += CLOSE_POLL_MS;
   }
   return true;
 }

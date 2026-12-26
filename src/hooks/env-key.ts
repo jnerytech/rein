@@ -83,9 +83,11 @@ function originText(value: string): string | undefined {
     return undefined;
   }
   if (url.username || url.password || !url.hostname) return undefined;
-  const scheme = url.protocol === 'https:' ? 'https' : url.protocol === 'http:' ? 'http' : undefined;
-  if (!scheme || (scheme === 'http' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) return undefined;
-  return `${scheme}://${url.hostname}:${url.port ? Number(url.port) : scheme === 'https' ? 443 : 80}`;
+  const https = url.protocol === 'https:';
+  // Plain HTTP only to this machine.
+  if (!https && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) return undefined;
+  const usual = https ? 443 : 80;
+  return `${url.protocol}//${url.hostname}:${url.port ? Number(url.port) : usual}`;
 }
 
 /** The key names of `profile` (`REIN_COMPANY_A_GATEWAY_URL`; the profile `env` has none in the middle). */

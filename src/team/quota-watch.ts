@@ -147,13 +147,16 @@ export interface WatchMemory {
   reopened?: number;
 }
 
+/** What a watch knows before its first look. */
+const noMemory = (): WatchMemory => ({ samples: [] });
+
 /** How fast each window climbs, in percentage points per millisecond, from the first to the last of `samples`. */
 export function climbOf(samples: Pick<WatchMemory['samples'][number], 'at' | 'pct'>[]): Partial<Record<QuotaWindow, number>> {
   const out: Partial<Record<QuotaWindow, number>> = {};
   for (const window of QUOTA_WINDOWS) {
     const seen = samples.filter((s) => s.pct[window] !== undefined);
     const first = seen[0];
-    const last = seen[seen.length - 1];
+    const last = seen.at(-1);
     if (!first || !last || last.at - first.at < CLIMB_MIN_MS) continue;
     out[window] = (last.pct[window]! - first.pct[window]!) / (last.at - first.at);
   }
@@ -375,7 +378,9 @@ function lookUnlimited(run: TeamRun, runId: string, who: string, ports: TeamPort
   const state = cleanState(run.quotaState);
   const text = safeRead(flagFile(runId, ports.env));
   const stale = 'text' in text && !/"level":"ok"/.test(text.text);
-  if (stale) ports.runs.update(runId, (current) => void writeFlag(runId, ports.env, { level: 'ok', windows: {} }, cleanState(current.quotaState)));
+  if (stale) ports.runs.update(runId, (current) => {
+    writeFlag(runId, ports.env, { level: 'ok', windows: {} }, cleanState(current.quotaState));
+  });
   wakeMember(run, who, state, memory, ports, (member) => ports.claude.liveState(member.session));
 }
 
@@ -440,7 +445,7 @@ export function quotaTick(
   ports: TeamPorts,
   display: (pane: { socket: string; pane: string }, text: string) => void = displayInPane,
   warn: (message: string) => void = (message) => ports.out.warn(message),
-  memory: WatchMemory = { samples: [] },
+  memory: WatchMemory = noMemory(),
 ): 'on' | 'gone' {
   try {
     let run: TeamRun;
@@ -448,7 +453,7 @@ export function quotaTick(
       run = ports.runs.read(runId);
     } catch (err) {
       // A record that is not there any more ends the watching; any other failure is told and tried again.
-      if (/^No team run /.test((err as Error).message)) return 'gone'; // what `readRun` says of a record that is not there
+      if ((err as Error).message.startsWith('No team run ')) return 'gone'; // what `readRun` says of a record that is not there
       throw err;
     }
     const quota = quotaOf(run);
@@ -529,14 +534,13 @@ function wakeMember(run: TeamRun, who: string, state: QuotaState | undefined, me
   const now = ports.now().getTime();
   const sent = live(member) === 'idle' ? memberHost(member, ports).send?.(member.host.id, textsFor(run.options.lang).quota.wakeText) : undefined;
   const result = sent === 'text' ? 'failed' : sent;
-  if (result === 'sent') memory.woken = at;
-  else if (now - at > WAKE_GIVE_UP_MS) memory.woken = at;
+  if (result === 'sent' || now - at > WAKE_GIVE_UP_MS) memory.woken = at;
   // A refusal is written to the record, so the lead's pane, `status` and `quota` say that this member sleeps; a success clears it.
   const noted = state?.notWoken?.[who];
   if (result === 'sent' ? noted !== undefined : result !== undefined && (noted?.reason !== result || noted.wakeAt !== at)) {
     ports.runs.update(run.run, (current) => {
       const latest = cleanState(current.quotaState);
-      if (!latest || latest.wakeAt !== at) return;
+      if (latest?.wakeAt !== at) return;
       const { [who]: _gone, ...rest } = latest.notWoken ?? {};
       const notWoken = result === 'sent' ? rest : { ...rest, [who]: { reason: result as NotWokenReason, at: now, wakeAt: at } };
       const { notWoken: _old, ...others } = latest;
@@ -572,12 +576,12 @@ export function quotaWatcher(runId: string, who: string, ports: TeamPorts): (() 
   // A failure is told once per message, and a record that is gone ends the looking: the screen is Claude Code's.
   let last: { message: string; at: number } | undefined;
   let gone = false;
-  const memory: WatchMemory = { samples: [] };
+  const memory = noMemory();
   return () => {
     if (gone) return;
     const result = quotaTick(runId, who, ports, undefined, (message) => {
       const at = ports.now().getTime();
-      if (last && last.message === message && at - last.at < WARN_AGAIN_MS) return;
+      if (last?.message === message && at - last.at < WARN_AGAIN_MS) return;
       last = { message, at };
       ports.out.warn(message);
     }, memory);

@@ -140,6 +140,30 @@ export function sessionOf(run: TeamRun, who: { gateway?: string }, files: Profil
 }
 
 /**
+ * The address to record for the profile `name`, when the files now differ from what the team recorded; a moved one is
+ * recorded only on a yes, and the command stops without it.
+ */
+function changedAddress(run: TeamRun, name: string, session: ProfileSession, ports: TeamPorts, printCmd: boolean): RunGateway | undefined {
+  const texts = textsFor(run.options.lang);
+  const was = run.options.gateways?.[name]?.host;
+  const now = session.origin.text;
+  const entry = gatewayOf(session);
+  if (was === now) {
+    // The same address: only a changed API is recorded, with no question.
+    return run.options.gateways?.[name]?.api !== entry.api ? entry : undefined;
+  }
+  // A profile no session of the team uses yet (a member added with its own): there is no address to compare, only to record.
+  if (was === undefined && !profileNames(run).includes(name)) return entry;
+  const before = was ?? '(none)';
+  if (printCmd) ports.out.info(`# ${texts.profileSession.hostChanged(name, before, now)}`);
+  else if (!ports.ask) throw new LocalizedError(`Profile ${name} is at ${now} now, not ${before}.`, (t) => t.profileSession.hostChangedNoTerminal(name, before, now));
+  else if (!ports.ask(texts.profileSession.hostChanged(name, before, now), texts.connection.answerHint, texts.connection.yesAnswers)) {
+    throw new LocalizedError(`Profile ${name} stays at ${before}.`, (t) => t.profileSession.hostChangedDeclined(name, before));
+  }
+  return entry;
+}
+
+/**
  * Before a resume, a refresh or an add (item 8): reads the profiles of `names` again. The same origin goes on (the key may be new); an origin
  * that changed under the same name stops, and a terminal is asked once, with the old and the new address in full, saying the key goes to the
  * new one. A "yes" is returned as the new addresses to record; nothing is written here. A team that started without a profile is told, once,
@@ -159,27 +183,8 @@ export function checkTeamProfiles(run: TeamRun, names: readonly string[], ports:
   const request = { cwd: files.root, userFile: files.userFile, env: ports.env, flags: {}, passthrough: [], texts, ask: ports.ask, say: (line: string) => ports.out.warn(`rein: ${line}`), printCmd, team: true };
   const moved: Record<string, RunGateway> = {};
   for (const name of names) {
-    const session = namedProfileSession(request, name);
-    const was = run.options.gateways?.[name]?.host;
-    const now = session.origin.text;
-    const entry = gatewayOf(session);
-    if (was === now) {
-      // The same address: only a changed API is recorded, with no question.
-      if (run.options.gateways?.[name]?.api !== entry.api) moved[name] = entry;
-      continue;
-    }
-    // A profile no session of the team uses yet (a member added with its own): there is no address to compare, only to record.
-    if (was === undefined && !profileNames(run).includes(name)) {
-      moved[name] = entry;
-      continue;
-    }
-    const before = was ?? '(none)';
-    if (printCmd) ports.out.info(`# ${texts.profileSession.hostChanged(name, before, now)}`);
-    else if (!ports.ask) throw new LocalizedError(`Profile ${name} is at ${now} now, not ${before}.`, (t) => t.profileSession.hostChangedNoTerminal(name, before, now));
-    else if (!ports.ask(texts.profileSession.hostChanged(name, before, now), texts.connection.answerHint, texts.connection.yesAnswers)) {
-      throw new LocalizedError(`Profile ${name} stays at ${before}.`, (t) => t.profileSession.hostChangedDeclined(name, before));
-    }
-    moved[name] = entry;
+    const entry = changedAddress(run, name, namedProfileSession(request, name), ports, printCmd);
+    if (entry) moved[name] = entry;
   }
   return moved;
 }

@@ -91,7 +91,10 @@ export function loadedFacts(folder: string, key: string, tag: string, env: NodeJ
   const lines = accepted
     // The newest first: they are the ones cut last.
     .toSorted((a, b) => b.note.modified.localeCompare(a.note.modified) || a.name.localeCompare(b.name))
-    .map(({ name, note }) => `- ${name}.md — ${oneLine(summary(note))}${stale.has(name) ? ` [to check: ${stale.get(name)}]` : ''}`);
+    .map(({ name, note }) => {
+      const check = stale.has(name) ? ` [to check: ${stale.get(name)}]` : '';
+      return `- ${name}.md — ${oneLine(summary(note))}${check}`;
+    });
   const older = (count: number): string => `${count} more facts: read ${dir}`;
   let room = MAX_LOADED - head.length - foot.length - older(lines.length).length - 1;
   let shown = 0;
