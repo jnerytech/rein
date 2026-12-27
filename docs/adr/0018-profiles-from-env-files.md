@@ -692,5 +692,11 @@ A removed profile left every project that had it saved with no way to start a se
 
 ## Note (2026-12-26): the spelling of a path in a rule
 
-Measured on Claude Code 2.1.358, on Linux, with a fake model: a deny rule holds when the file is asked through a link, by its real path or in other capitals. It does not hold for the other spelling of an accent (`ó` as one character, or as `o` and an accent). On Linux these are two files; a Mac's disk opens
-the same one. So every deny rule of rein is written for the path as it is and for both spellings (`denyRules` in `claude-settings.ts`), on every system. A path that mixes both spellings in another way is not covered: it is not written by accident (section 6). Nobody has run the measure on a Mac yet.
+Measured on Claude Code 2.1.358, on Linux, with a fake model: a deny rule holds when the file is asked through a link, by its real path or in
+other capitals. It does not hold for the other spelling of an accent (`ó` as one character, or as `o` and an accent). On Linux these are two
+files; a Mac's disk opens the same one. So every deny rule of rein is written for the path as it is and for both spellings (`denyRules` in
+`claude-settings.ts`), on every system. A path that mixes both spellings in another way is not covered: it is not written by accident (section 6).
+
+**On a Mac the rule held in every case tried** (macOS 26 on a GitHub runner, Claude Code 2.1.357, 2026-12-26, a fake model): through a link and by
+the real path, in other capitals, with the accent in either spelling, and by `/private/var` or `/var`. A file with no rule was read. There one
+spelling of the accent is enough; rein writes both all the same. Only reading was tried (`Read`, and `cat` in `Bash`), not writing.
