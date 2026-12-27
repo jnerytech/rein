@@ -353,46 +353,64 @@ function modeNear(path: string, from: 'start' | 'end'): string | undefined {
 export const CONVERSATION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 /** The folder claude keeps the transcripts of `cwd` in. */
-export const transcriptFolder = (claudeDir: string, cwd: string): string => join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
-
-const transcriptFile = (claudeDir: string, cwd: string, id: string): string => join(transcriptFolder(claudeDir, cwd), `${id}.jsonl`);
+const transcriptFolder = (claudeDir: string, cwd: string): string => join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
 
 /**
- * The first and the last permission mode recorded in the saved conversation `id` of `cwd`, as claude names them; none where
- * it records none. A repository cannot write it: transcripts are in Claude Code's own folder.
+ * Every transcript of the conversation `id`, in whichever folder: claude resumes one by its id from another worktree of the
+ * repository too. A repository cannot write them: they are in Claude Code's own folder.
  */
-export function recordedModes(claudeDir: string, cwd: string, id: string): string[] {
-  const path = transcriptFile(claudeDir, cwd, id);
-  const first = modeNear(path, 'start');
-  const last = first === undefined ? undefined : modeNear(path, 'end');
-  return first === undefined || last === undefined ? [] : [first, last];
+export function transcriptFiles(claudeDir: string, id: string): string[] {
+  const projects = join(claudeDir, 'projects');
+  return safeList(projects)
+    .map((folder) => join(projects, folder, `${id}.jsonl`))
+    .filter((path) => existsSync(path));
 }
 
-/**
- * The sessions the saved conversation `id` came from: `/clear` and a fork start a transcript whose entries still name the
- * session that was running. Only the start of the transcript is read.
- */
-export function originSessions(claudeDir: string, cwd: string, id: string): string[] {
-  const path = transcriptFile(claudeDir, cwd, id);
+/** The first and the last permission mode each transcript of `id` records, as claude names them; none where none does. */
+export function recordedModes(claudeDir: string, id: string): string[] {
+  return transcriptFiles(claudeDir, id).flatMap((path) => {
+    const first = modeNear(path, 'start');
+    const last = first === undefined ? undefined : modeNear(path, 'end');
+    return first === undefined || last === undefined ? [] : [first, last];
+  });
+}
+
+/** The ids the start of a transcript names for the session that was running; only the start is read. */
+function namedSessions(path: string): string[] {
   for (const length of [PART, 8 * PART]) {
     const part = readPart(path, 'start', length);
     if (!part) return [];
-    const named = new Set([...part.bytes.toString('utf8').matchAll(/"session_id":"([0-9a-f-]{36})"/g)].map((match) => match[1]!));
-    if (named.size > 0 || part.whole) return [...named].filter((other) => other !== id);
+    const named = [...part.bytes.toString('utf8').matchAll(/"session_id":"([0-9a-f-]{36})"/g)].map((match) => match[1]!);
+    if (named.length > 0 || part.whole) return named;
   }
   return [];
 }
 
-/** The conversation `claude --continue` takes in `cwd`: the one whose transcript changed last. */
-export function newestConversation(claudeDir: string, cwd: string): string | undefined {
-  const projectDir = join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
-  let newest: { id: string; at: number } | undefined;
-  for (const file of safeList(projectDir)) {
-    if (!file.endsWith('.jsonl')) continue;
-    const at = statSync(join(projectDir, file), { throwIfNoEntry: false })?.mtimeMs;
-    if (at !== undefined && (!newest || at > newest.at)) newest = { id: file.slice(0, -'.jsonl'.length), at };
-  }
-  return newest?.id;
+/**
+ * The sessions the saved conversation `id` came from: `/clear` and a fork start a transcript whose entries still name the
+ * session that was running.
+ */
+export function originSessions(claudeDir: string, id: string): string[] {
+  return [...new Set(transcriptFiles(claudeDir, id).flatMap(namedSessions))].filter((other) => other !== id);
+}
+
+const ENTRYPOINT_KEY = Buffer.from('"entrypoint":"');
+
+/** Whether the conversation was started by `claude -p` or the SDK: claude goes by how it began, and `-c` passes it over. */
+function startedUnattended(path: string): boolean {
+  const bytes = readPart(path, 'start', PART)?.bytes;
+  const at = bytes?.indexOf(ENTRYPOINT_KEY) ?? -1;
+  return at !== -1 && bytes!.toString('utf8', at + ENTRYPOINT_KEY.length, at + ENTRYPOINT_KEY.length + 3) === 'sdk';
+}
+
+/** The conversation `claude --continue` takes in `cwd`: the last changed one, among those with a screen unless `print`. */
+export function continuedConversation(claudeDir: string, cwd: string, print: boolean): string | undefined {
+  const folder = transcriptFolder(claudeDir, cwd);
+  const saved = safeList(folder)
+    .filter((file) => file.endsWith('.jsonl') && CONVERSATION_ID.test(file.slice(0, -'.jsonl'.length)))
+    .map((file) => ({ file, at: statSync(join(folder, file), { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
+    .sort((a, b) => b.at - a.at);
+  return saved.find(({ file }) => print || !startedUnattended(join(folder, file)))?.file.slice(0, -'.jsonl'.length);
 }
 
 export interface SessionScan {

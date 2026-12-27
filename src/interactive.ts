@@ -633,8 +633,8 @@ export async function runInteractive(
   const launchMode = (): PermissionMode => {
     // The guided session has its own mode choice, and its mode is named in its arguments.
     if (guided) return guidedPermission;
-    // A saved session picked without the permission step keeps the mode it was opened with.
-    return (quick ? resumeMode(cwd, resumeIdOf() ?? '') : undefined) ?? permission;
+    // A saved session picked without the permission step keeps the mode it was opened with, and asks where none is known.
+    return quick ? (resumeMode(cwd, resumeIdOf() ?? '') ?? 'default') : permission;
   };
 
   const launchStep: Step = async () => {

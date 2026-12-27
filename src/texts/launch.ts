@@ -116,7 +116,7 @@ export const launchEn = {
   /** The mode of a resumed session, when the line says none. */
   resumeMode: {
     kept: (mode: PermissionMode): string => `Resuming in ${mode} mode, which Claude Code recorded for this session.`,
-    unknown: 'rein does not know which mode the session you resume was opened with, so it runs in yolo. With --safe it asks before acting.',
+    unknown: 'rein does not know which mode the session you resume was opened with, so it asks before acting. --mode chooses another.',
   },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
@@ -333,7 +333,7 @@ export const launchPt: typeof launchEn = {
   },
   resumeMode: {
     kept: (mode) => `Retomando no modo ${mode}, que o Claude Code registrou para esta sessão.`,
-    unknown: 'O rein não sabe em que modo a sessão retomada foi aberta, então ela roda em yolo. Com --safe ela pede permissão antes de agir.',
+    unknown: 'O rein não sabe em que modo a sessão retomada foi aberta, então ela pede permissão antes de agir. Com --mode você escolhe outro.',
   },
   claudeBin: {
     notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code (npm install -g @anthropic-ai/claude-code, ou veja https://docs.claude.com/en/docs/claude-code/setup), rode "claude" uma vez para entrar na sua conta e tente de novo. Se ele já está instalado, defina REIN_CLAUDE_BIN com o caminho completo dele.`,

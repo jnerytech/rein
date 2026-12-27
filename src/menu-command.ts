@@ -4,7 +4,7 @@
  */
 import type { ActionOf } from './args.js';
 import { terminalAsk } from './ask-sync.js';
-import { claudeConfigDir } from './claude-store.js';
+import { claudeConfigDir, continuedConversation } from './claude-store.js';
 import { requireClaude } from './claude-bin.js';
 import { prepareContextFile, refuseContextWrite } from './context-command.js';
 import { dropTypedInput } from './context-review.js';
@@ -19,7 +19,7 @@ import { preparePersonaDir } from './persona-new.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
 import { openSessionProject } from './session-project.js';
 import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
-import { checkSoloProject, keepRepoOnly, noteRepoOnly, sayNewer, soloProfile } from './solo-command.js';
+import { checkSoloProject, keepRepoOnly, noteRepoOnly, resumeById, sayNewer, soloProfile } from './solo-command.js';
 import { soloSession } from './solo-notes.js';
 import { carryOutChoice } from './team/index.js';
 import { runTeamMenu } from './team/menu.js';
@@ -30,7 +30,13 @@ import { printErr, printOut } from './terminal.js';
  * conversation it goes on with, and the personas such a session has.
  */
 function keptRepoOnly(options: LaunchOptions, catalog: PersonaCatalog, listed: string, texts: MenuTexts): { resumed?: { id?: string; dir: string }; personas: PersonaCatalog } {
-  if (options.session !== 'resume') return { personas: catalog };
+  if (options.session === 'new') return { personas: catalog };
+  if (options.session === 'continue') {
+    // The one claude would continue, in the folder the profile gave it, asked for by its id from here on.
+    const id = continuedConversation(claudeConfigDir(), process.cwd(), false);
+    if (id !== undefined) resumeById(options, id, options.passthrough);
+    listed = claudeConfigDir();
+  }
   const resumed = { id: options.resumeId, dir: listed };
   return { resumed, personas: keepRepoOnly(options, resumed, texts) ? repositoryPersonas(catalog, options.persona, options.lang) : catalog };
 }

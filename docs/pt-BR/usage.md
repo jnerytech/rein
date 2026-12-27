@@ -117,12 +117,13 @@ O rein abre as sessões em yolo, sem nenhuma checagem de permissão; só as que 
 uma sessão em **Permissões**, ou no menu de uma equipe nova em **Opções avançadas**. Uma equipe tem um só modo para
 todas as sessões do Claude Code dela, a líder incluída, e fica com ele enquanto existir.
 
-Quando o rein tem registro dela, uma sessão retomada não fica mais solta do que foi aberta. Com `--last`,
-`--continue`, `--resume <id>` ou uma sessão salva escolhida em **Sessões salvas aqui** no menu, o rein usa o modo que
-o Claude Code registrou na sessão: o mais restrito entre o do começo e o do fim. Um modo que você diz (`--safe`,
-`--mode`, `--permission-mode`, `--dangerously-skip-permissions`, ou o que você escolhe depois de **Mais opções**) vale
-mais. Sem registro, ou quando você escolhe a sessão na lista do próprio Claude, ela roda em yolo, e o rein avisa. Numa
-sessão começada por um `/clear` ou um fork, contam também as sessões de onde ela veio.
+Quando o rein tem registro dela, uma sessão retomada não fica mais solta do que foi aberta. Com `--last`, `--continue`,
+`--resume <id>` ou uma sessão salva escolhida em **Sessões salvas aqui** no menu, o rein usa o modo que o Claude Code
+registrou na sessão: o mais restrito entre o do começo e o do fim. Numa sessão começada por um `/clear` ou um fork,
+contam também as sessões de onde ela veio. Com `--continue`, o rein escolhe a conversa que o Claude escolheria e a abre
+pelo id. Um modo que você diz (`--safe`, `--mode`, `--permission-mode`, `--dangerously-skip-permissions`, ou o que você
+escolhe depois de **Mais opções**) vale mais. Onde o rein não sabe o modo, como quando você escolhe a sessão na lista do
+próprio Claude, a sessão pede permissão antes de agir, e o rein avisa.
 
 **Um membro no opencode não segue o modo.** Ele roda sem perguntar, qualquer que seja a sua escolha, dentro dos limites
 que o rein põe nele: veja [O que o membro pode e não pode fazer](opencode.md#o-que-o-membro-pode-e-não-pode-fazer). O

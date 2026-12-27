@@ -153,10 +153,20 @@ describe('a resumed session is not looser than it was opened', () => {
     ['a session that records none', ['--architect', '--last'], []],
     ["claude's own list", ['--resume'], ['default']],
     ['a word claude searches its list with', ['--resume', 'login'], ['default']],
-  ])('runs as before and says so for %s', async (_what, argv, modes) => {
+  ])('asks before acting and says so for %s', async (_what, argv, modes) => {
     const { mode, said } = await run(argv, modes);
-    expect(mode).toBe('yolo');
+    expect(mode).toBe('default');
     expect(said).toContain(UNKNOWN);
+  });
+
+  it.each([[[`-r${ID}`]], [['-pr', ID]], [[`-pr${ID}`]]])('reads %j as a resume, as claude does', async (argv) => {
+    expect((await run(argv, ['plan'])).mode).toBe('plan');
+  });
+
+  it('gives claude the id it judged in place of `--continue`', async () => {
+    const { args } = await run(['--continue', 'again'], ['plan']);
+    expect(args).not.toContain('--continue');
+    expect([args[args.indexOf('--resume') + 1], args.at(-1)]).toEqual([ID, 'again']);
   });
 
   it('says it in the language asked for', async () => {
@@ -247,15 +257,32 @@ describe('a session opened with --repo-only is resumed with it', () => {
     expect([resumed.sources, resumed.id]).toEqual(['project', undefined]);
   });
 
-  it('turns it on from the menu too', async () => {
+  it.each([
+    ['a saved session picked', (id: string) => ({ session: 'resume', resumeId: id })],
+    ['"continue"', () => ({ session: 'continue' })],
+  ])('turns it on from the menu too, with %s', async (_how, chosen) => {
     const { transcripts } = scratch();
     const opened = await start(['--architect', '--repo-only']);
     save(transcripts, opened.id!);
-    menu.options = { ...NEW_SESSION, session: 'resume', resumeId: opened.id };
+    menu.options = { ...NEW_SESSION, ...chosen(opened.id!) };
     [process.stdin.isTTY, process.stdout.isTTY] = [true, true];
     const resumed = await start([]);
     expect(resumed.said).toContain(OPENED);
-    expect(resumed.sources).toBe('project');
+    expect([resumed.sources, resumed.args[resumed.args.indexOf('--resume') + 1]]).toEqual(['project', opened.id]);
+    expect(resumed.args).not.toContain('--continue');
+  });
+
+  it('turns it on from another worktree of the repository, where claude resumes it by its id too', async () => {
+    const { base, transcripts } = scratch();
+    const opened = await start(['--architect', '--repo-only']);
+    save(transcripts, opened.id!);
+    const root = process.cwd();
+    sh(root, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '--quiet', '--allow-empty', '-m', 'one');
+    sh(root, 'worktree', 'add', '--quiet', join(base, 'shop-side'));
+    process.chdir(join(base, 'shop-side'));
+    const resumed = await start(['--resume', opened.id!]);
+    expect(resumed.said).toContain(OPENED);
+    expect([resumed.sources, resumed.args[resumed.args.indexOf('--permission-mode') + 1]]).toEqual(['project', 'default']);
   });
 
   it('keeps it for the conversation a `/clear` started, and names the one a fork makes', async () => {

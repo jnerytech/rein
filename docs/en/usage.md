@@ -114,10 +114,11 @@ its Claude Code sessions, the lead included, and keeps it for as long as the tea
 
 When rein has a record of it, a resumed session is not looser than it was opened. With `--last`, `--continue`,
 `--resume <id>` or a saved session picked under **Saved sessions here** in the menu, rein takes the mode Claude Code
-recorded in the session: the stricter of the one it started with and the one it was left in. A session that `/clear`
-or a fork started counts the ones it came from too. A mode you say (`--safe`, `--mode`, `--permission-mode`,
-`--dangerously-skip-permissions`, or the one you pick after **More options**) wins. With no record, or when you pick
-the session in Claude's own list, it runs in yolo, and rein says so.
+recorded in the session: the stricter of the one it started with and the one it was left in. A session that `/clear` or a
+fork started counts the ones it came from too. With `--continue`, rein picks the conversation Claude would and opens it by
+its id. A mode you say (`--safe`, `--mode`, `--permission-mode`, `--dangerously-skip-permissions`, or the one you pick
+after **More options**) wins. Where rein does not know the mode, as when you pick the session in Claude's own list, the
+session asks before acting, and rein says so.
 
 **A member on opencode does not follow the mode.** It runs without asking, whatever you choose, within the limits rein
 sets for it: see [What the member can and cannot do](opencode.md#what-the-member-can-and-cannot-do). rein says so when

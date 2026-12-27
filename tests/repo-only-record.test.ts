@@ -10,41 +10,42 @@ const [OLD, SAVED, NEW] = ['1', '2', '3'].map((n) => `${n.repeat(8)}-1111-4222-8
 describe('the record of the conversations opened with --repo-only', () => {
   const setup = () => {
     const base = tmpDir('rein-record-');
-    const transcripts = join(base, 'transcripts');
-    mkdirSync(transcripts);
-    return { transcripts, env: { XDG_STATE_HOME: join(base, 'state') } };
+    const claudeDir = join(base, 'claude');
+    const transcripts = join(claudeDir, 'projects', 'shop');
+    mkdirSync(transcripts, { recursive: true });
+    return { claudeDir, transcripts, env: { XDG_STATE_HOME: join(base, 'state') } };
   };
 
-  it('knows the ids recorded for a folder of transcripts, and no others', () => {
-    const { transcripts, env } = setup();
-    expect(recordedRepoOnly(transcripts, undefined, env)).toBe(false);
-    recordRepoOnly(transcripts, SAVED, env);
-    expect(recordedRepoOnly(transcripts, [NEW, SAVED], env)).toBe(true);
-    expect(recordedRepoOnly(transcripts, [NEW, '../escape'], env)).toBe(false);
-    expect(recordedRepoOnly(transcripts, undefined, env)).toBe(true);
-    expect(recordedRepoOnly(join(transcripts, 'other'), [SAVED], env)).toBe(false);
+  it('knows the ids recorded for a folder of claude, and no others', () => {
+    const { claudeDir, env } = setup();
+    expect(recordedRepoOnly(claudeDir, undefined, env)).toBe(false);
+    recordRepoOnly(claudeDir, SAVED, env);
+    expect(recordedRepoOnly(claudeDir, [NEW, SAVED], env)).toBe(true);
+    expect(recordedRepoOnly(claudeDir, [NEW, '../escape'], env)).toBe(false);
+    expect(recordedRepoOnly(claudeDir, undefined, env)).toBe(true);
+    expect(recordedRepoOnly(join(claudeDir, 'other'), [SAVED], env)).toBe(false);
   });
 
   it('forgets a conversation whose transcript is gone, once it is old enough to have been written', () => {
-    const { transcripts, env } = setup();
-    recordRepoOnly(transcripts, OLD, env);
-    recordRepoOnly(transcripts, SAVED, env);
+    const { claudeDir, transcripts, env } = setup();
+    recordRepoOnly(claudeDir, OLD, env);
+    recordRepoOnly(claudeDir, SAVED, env);
     writeFileSync(join(transcripts, `${SAVED}.jsonl`), '');
     const [folder] = readdirSync(join(env.XDG_STATE_HOME, 'rein', 'repo-only'));
     const weeksAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     for (const id of [OLD, SAVED]) utimesSync(join(env.XDG_STATE_HOME, 'rein', 'repo-only', folder!, id), weeksAgo, weeksAgo);
-    recordRepoOnly(transcripts, NEW, env);
-    expect(recordedRepoOnly(transcripts, [OLD], env)).toBe(false);
-    expect(recordedRepoOnly(transcripts, [SAVED], env)).toBe(true);
-    expect(recordedRepoOnly(transcripts, [NEW], env)).toBe(true);
+    recordRepoOnly(claudeDir, NEW, env);
+    expect(recordedRepoOnly(claudeDir, [OLD], env)).toBe(false);
+    expect(recordedRepoOnly(claudeDir, [SAVED], env)).toBe(true);
+    expect(recordedRepoOnly(claudeDir, [NEW], env)).toBe(true);
   });
 
   it('cannot tell where the record is not a folder, and does not write', () => {
-    const { transcripts, env } = setup();
+    const { claudeDir, env } = setup();
     mkdirSync(join(env.XDG_STATE_HOME, 'rein'), { recursive: true });
     writeFileSync(join(env.XDG_STATE_HOME, 'rein', 'repo-only'), '');
-    expect(recordedRepoOnly(transcripts, [SAVED], env)).toBeUndefined();
-    expect(recordedRepoOnly(transcripts, undefined, env)).toBeUndefined();
-    expect(() => recordRepoOnly(transcripts, SAVED, env)).toThrow();
+    expect(recordedRepoOnly(claudeDir, [SAVED], env)).toBeUndefined();
+    expect(recordedRepoOnly(claudeDir, undefined, env)).toBeUndefined();
+    expect(() => recordRepoOnly(claudeDir, SAVED, env)).toThrow();
   });
 });

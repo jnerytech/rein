@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
-import { claudeConfigDir, CONVERSATION_ID, newestConversation, originSessions, recordedModes, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
+import { claudeConfigDir, continuedConversation, CONVERSATION_ID, originSessions, recordedModes, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
 import { normalizeLang } from './lang.js';
-import { strictestMode, type PermissionMode } from './options.js';
+import { claudeResume, strictestMode, type PermissionMode } from './options.js';
 
 // Reading Claude Code's files lives in claude-store.ts; these re-exports keep the old entry points.
 export {
@@ -101,8 +101,8 @@ function sameName(claudeDir: string, cwd: string, id: string): string[] {
 export function lineage(cwd: string, id: string, claudeDir: string = claudeConfigDir()): string[] {
   const ids = new Set([id]);
   for (const one of ids) {
-    const origins = originSessions(claudeDir, cwd, one);
-    const silent = origins.length === 0 && recordedModes(claudeDir, cwd, one).length === 0;
+    const origins = originSessions(claudeDir, one);
+    const silent = origins.length === 0 && recordedModes(claudeDir, one).length === 0;
     for (const origin of silent ? sameName(claudeDir, cwd, one) : origins) ids.add(origin);
   }
   return [...ids];
@@ -110,29 +110,27 @@ export function lineage(cwd: string, id: string, claudeDir: string = claudeConfi
 
 /** The mode the saved conversation `id` of `cwd` resumes in; undefined where rein does not know it. */
 export function resumeMode(cwd: string, id: string, claudeDir: string = claudeConfigDir()): PermissionMode | undefined {
-  return strictestMode(lineage(cwd, id, claudeDir).flatMap((one) => recordedModes(claudeDir, cwd, one)));
+  return strictestMode(lineage(cwd, id, claudeDir).flatMap((one) => recordedModes(claudeDir, one)));
 }
 
-/** A flag of claude's that goes on with a saved conversation: `-c` is also written together with `-p`. */
-const RESUMING = /^(?:--(?:continue|resume|from-pr)(?:=.*)?|-r|-p?cp?)$/;
+/** What claude's own flags resume. */
+export interface NamedResume {
+  /** The conversation claude opens; none where rein cannot tell which one it will be. */
+  id?: string;
+  /** With `--continue`, the line to give claude beside `--resume <id>`, so that it opens the one that was judged. */
+  rest?: string[];
+}
 
-/**
- * The saved conversation that claude's own flags in `args` resume, with its id where rein can tell which: the one named by
- * its id, or the newest one for `--continue`. With no `id`, claude asks which. Undefined where nothing is resumed.
- */
-export function resumedByClaude(args: readonly string[], cwd: string, claudeDir: string = claudeConfigDir()): { id?: string } | undefined {
-  const end = args.indexOf('--');
-  const forwarded = end === -1 ? args : args.slice(0, end);
-  const at = forwarded.findIndex((arg) => RESUMING.test(arg));
-  if (at === -1) return undefined;
-  const [flag, joined] = forwarded[at]!.split('=', 2);
-  if (flag === '--from-pr') return {};
-  if (flag === '--resume' || flag === '-r') {
-    const value = joined ?? forwarded[at + 1] ?? '';
-    return CONVERSATION_ID.test(value) ? { id: value } : {};
-  }
-  const id = newestConversation(claudeDir, cwd);
-  return id === undefined ? undefined : { id };
+/** The saved conversation that claude's own flags in `args` resume. Undefined where nothing is resumed. */
+export function resumedByClaude(args: readonly string[], cwd: string, claudeDir: string = claudeConfigDir()): NamedResume | undefined {
+  const { flags, print, withoutContinue } = claudeResume(args);
+  const [first, second] = flags;
+  if (!first) return undefined;
+  // With two of them, which one claude goes by is not known.
+  if (second || first.kind === 'from-pr') return {};
+  if (first.kind === 'resume') return CONVERSATION_ID.test(first.value ?? '') ? { id: first.value } : {};
+  const id = continuedConversation(claudeDir, cwd, print);
+  return id === undefined ? {} : { id, rest: withoutContinue };
 }
 
 /** The words `timeAgo` is written with; the menu has them in its other languages. */

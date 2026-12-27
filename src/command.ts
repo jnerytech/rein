@@ -1,27 +1,19 @@
 import { LocalizedError, type Worded } from './errors.js';
 import { shownSettings } from './connection.js';
-import type { LaunchOptions, PermissionMode } from './options.js';
+import { claudeResume, type LaunchOptions, type PermissionMode } from './options.js';
 import { parseAutocompact } from './shared/session-record.js';
 import { HIDDEN, shellQuote } from './fs-util.js';
 
 /** Forwarded flags that mean the session already has a name or is not a new interactive one. */
-const NAMING_BLOCKERS = new Set(['-n', '--name', '-c', '--continue', '-r', '--resume', '--from-pr', '-p', '--print']);
-
+/** Whether the line leaves the session's name to claude: it resumes, prints or names already. */
 function hasBlocker(passthrough: string[]): boolean {
-  for (const arg of passthrough) {
-    if (arg === '--') return false;
-    const flag = arg.startsWith('--') ? arg.split('=')[0]! : arg;
-    if (NAMING_BLOCKERS.has(flag)) return true;
-  }
-  return false;
+  const { flags, print } = claudeResume(passthrough);
+  return flags.length > 0 || print || forwardsFlag(passthrough, '-n', '--name');
 }
-
-/** Forwarded flags that open a conversation that already exists. */
-const RESUME_FLAGS = ['-c', '--continue', '-r', '--resume', '--from-pr'];
 
 /** Whether the session goes on with a saved conversation, by rein's choice or a forwarded flag. */
 export function resumesConversation(options: LaunchOptions): boolean {
-  return options.session !== 'new' || forwardsFlag(options.passthrough, ...RESUME_FLAGS);
+  return options.session !== 'new' || claudeResume(options.passthrough).flags.length > 0;
 }
 
 /**

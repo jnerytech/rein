@@ -19,7 +19,6 @@ import { profileLines, soloHooks, startProfileSession, withTranslator, type Prof
 import { savedProfile } from './project-answers.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import { askRepositoryServers, recordedRepoOnly, recordRepoOnly, repositoryPersonas } from './repo-only.js';
-import { transcriptFolder } from './claude-store.js';
 import { claudeConfigDir, latestOrNewSession, lineage, resumedByClaude, resumeMode, timeAgo } from './session-name.js';
 import { refused } from './say.js';
 import { openSessionProject } from './session-project.js';
@@ -106,19 +105,17 @@ function resumeLast(options: LaunchOptions): void {
 
 /**
  * A resumed conversation is not looser than it was opened, unless the line says a mode: it takes the one claude recorded in
- * it, and where rein knows none it says which one runs. `resumed` is the conversation the start goes on with, in the
- * folder `dir`; gives the mode it took.
+ * it, and where rein does not know it, the session asks before acting and rein says so. `resumed` is the conversation the
+ * start goes on with, in the folder `dir`; gives the mode it took.
  */
 function keepMode(parsed: ActionOf<'launch'>, resumed: { id?: string }, dir: string, texts: MenuTexts): PermissionMode | undefined {
   const { options } = parsed;
   if (parsed.modeTyped || forwardsFlag(options.passthrough, '--permission-mode', '--dangerously-skip-permissions')) return undefined;
   const mode = resumed.id === undefined ? undefined : resumeMode(process.cwd(), resumed.id, dir);
+  options.permission = mode ?? 'default';
   if (mode === undefined) printErrWhole(`rein: ${texts.resumeMode.unknown}`);
-  else {
-    options.permission = mode;
-    if (mode !== 'yolo') printErrWhole(`rein: ${texts.resumeMode.kept(mode)}`);
-  }
-  return mode;
+  else if (mode !== 'yolo') printErrWhole(`rein: ${texts.resumeMode.kept(mode)}`);
+  return options.permission;
 }
 
 /** The conversation a start goes on with, in the folder claude keeps it in; no id where claude picks it from its own list. */
@@ -133,8 +130,7 @@ interface Resumed {
  */
 export function keepRepoOnly(options: LaunchOptions, resumed: Resumed, texts: MenuTexts): boolean {
   if (options.repoOnly) return false;
-  const transcripts = transcriptFolder(resumed.dir, process.cwd());
-  let opened = recordedRepoOnly(transcripts, resumed.id === undefined ? undefined : lineage(process.cwd(), resumed.id, resumed.dir));
+  let opened = recordedRepoOnly(resumed.dir, resumed.id === undefined ? undefined : lineage(process.cwd(), resumed.id, resumed.dir));
   // In claude's own list nothing is known of the one picked: it is said only where some session here had it.
   if (resumed.id === undefined && opened) opened = undefined;
   if (opened === undefined) printErrWhole(`rein: ${texts.repoOnly.cannotTell}`);
@@ -163,7 +159,7 @@ export function noteRepoOnly(options: LaunchOptions, resumed: Resumed | undefine
   id ??= resumed?.id;
   if (id === undefined) return;
   try {
-    recordRepoOnly(transcriptFolder(opensOne || !resumed ? claudeConfigDir() : resumed.dir, process.cwd()), id);
+    recordRepoOnly(opensOne || !resumed ? claudeConfigDir() : resumed.dir, id);
   } catch (error) {
     printErr(`rein: ${texts.repoOnly.notRecorded(error instanceof Error ? error.message : String(error))}`);
   }
@@ -172,6 +168,13 @@ export function noteRepoOnly(options: LaunchOptions, resumed: Resumed | undefine
 /** `--last` found its conversation already, so its mode is known before the first question. */
 function keepLastMode(parsed: ActionOf<'launch'>, dir: string, texts: MenuTexts): void {
   if (parsed.options.session === 'resume') keepMode(parsed, { id: parsed.options.resumeId }, dir, texts);
+}
+
+/** `--continue` becomes the id of the conversation rein judged, so that claude opens that one. */
+export function resumeById(options: LaunchOptions, id: string, rest: string[]): void {
+  options.passthrough = rest;
+  options.session = 'resume';
+  options.resumeId = id;
 }
 
 /**
@@ -183,7 +186,8 @@ async function keepResumed(parsed: ActionOf<'launch'>, lastDir: string, texts: M
   const last = options.session === 'resume';
   const named = last ? { id: options.resumeId } : resumedByClaude(options.passthrough, process.cwd());
   if (!named) return undefined;
-  const resumed = { ...named, dir: last ? lastDir : claudeConfigDir() };
+  const resumed = { id: named.id, dir: last ? lastDir : claudeConfigDir() };
+  if ('rest' in named && named.rest) resumeById(options, named.id!, named.rest);
   if (!last && keepMode(parsed, resumed, resumed.dir, texts) === 'auto') await checkSoloAuto(parsed.profile ?? {}, options.passthrough, texts, parsed.printCmd);
   keepRepoOnly(options, resumed, texts);
   return resumed;

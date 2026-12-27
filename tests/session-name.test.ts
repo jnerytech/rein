@@ -282,16 +282,42 @@ describe('what claude flags resume', () => {
     [['--resume', id], { id }],
     [['-r', id], { id }],
     [[`--resume=${id}`], { id }],
+    // Short flags as claude also takes them: joined, and with the value in the same word.
+    [[`-r${id}`], { id }],
+    [['-pr', id], { id }],
+    [[`-pr${id}`], { id }],
+    [['-hvr', id], { id }],
     [['--resume'], {}],
     [['--resume', 'login'], {}],
     [['--resume', '../../x'], {}],
     [['--from-pr', '12'], {}],
-    // Nothing saved here: claude has nothing to continue.
-    [['--continue'], undefined],
+    // Which one claude opens is not known: nothing saved here, or two ways asked at once.
+    [['--continue'], {}],
+    [['-cp'], {}],
+    [['-r', id, '-c'], {}],
+    [['--resume', id, `-r${id}`], {}],
     [['fix', 'it'], undefined],
     [['--', '--resume', id], undefined],
     [['--model', 'opus'], undefined],
+    // The value of another flag, and a flag that takes the rest of its word.
+    [['--append-system-prompt', '-r'], undefined],
+    [['-n', '-c'], undefined],
+    [['-dr'], undefined],
   ])('%j', (args, resumed) => {
     expect(resumedByClaude(args, '/home/dev/repos/imgx', none)).toEqual(resumed);
+  });
+
+  it.each([
+    [['--continue', 'fix it'], ['fix it'], false],
+    [['-c', '--model', 'opus'], ['--model', 'opus'], false],
+    [['-pc', 'fix it'], ['-p', 'fix it'], true],
+    [['-cp'], ['-p'], true],
+    [['-cnmine', '--', '-c'], ['-nmine', '--', '-c'], false],
+  ])('gives claude the id in place of %j', (args, rest, print) => {
+    const claudeDir = tmpDir('rein-continue-');
+    const project = join(claudeDir, 'projects', encodeProjectDir('/home/dev/repos/imgx'));
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, `${id}.jsonl`), JSON.stringify({ type: 'user', entrypoint: print ? 'sdk-cli' : 'cli' }));
+    expect(resumedByClaude(args, '/home/dev/repos/imgx', claudeDir)).toEqual({ id, rest });
   });
 });

@@ -879,7 +879,8 @@ describe('continuing a saved session from the menu', () => {
     ]);
     expect(step.initialValue).toBe('id:new');
     expect(confirmed).toBe(true);
-    expect(options).toMatchObject({ persona: 'architect', session: 'resume', resumeId: 'new', permission: 'yolo' });
+    // Neither saved session records a mode, so the resumed one asks before acting.
+    expect(options).toMatchObject({ persona: 'architect', session: 'resume', resumeId: 'new', permission: 'default' });
     expect(options.model).toBeUndefined();
     expect(unfold(notes.at(-1))).toContain('--resume new');
   });
@@ -916,13 +917,13 @@ describe('continuing a saved session from the menu', () => {
     expect(await summaryOf('persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, 'mine')).toMatchObject({ Session: 'New session: mine' });
   });
 
-  it('takes the permissions of last time, not a language (a stale one in last.json is ignored)', async () => {
+  it('takes neither the permissions of last time nor a language (a stale one in last.json is ignored)', async () => {
     twoSessions();
     mkdirSync(dirname(lastChoicesPath()), { recursive: true });
     writeFileSync(lastChoicesPath(), JSON.stringify({ permission: 'plan', lang: 'pt-BR', model: 'haiku' }));
     answers = ['persona', 'architect', 'id:old', 'launch'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
-    expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'plan', lang: 'en' });
+    expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'default', lang: 'en' });
     expect(options.model).toBeUndefined();
   });
 
