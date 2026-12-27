@@ -80,6 +80,16 @@ describe('what is asked before a team with members on opencode is made', () => {
     p.untouched();
   });
 
+  it('says before the first question that the mode of the team is not for them, unless that is yolo', async () => {
+    const said: string[][] = [];
+    const p = project({ answer: () => (said.push([...p.fake.warnings]), true) });
+    const line = 'rein: The Claude Code sessions run in default mode. A member on opencode does not follow it: it runs without asking, within the limits rein sets for it.';
+    await p.prepare({ ...teamOf(onOpencode('reviewer-01', 'reviewer')), permission: 'default' });
+    expect(said[0]).toContain(line);
+    await p.prepare(teamOf(onOpencode('reviewer-01', 'reviewer')));
+    expect(p.fake.warnings.filter((w) => w === line)).toHaveLength(1);
+  });
+
   it('asks nothing again, and says so, until the address changes', async () => {
     const p = project();
     const def = teamOf(onOpencode('reviewer-01', 'reviewer'));

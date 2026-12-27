@@ -112,18 +112,22 @@ o `claude` inicia a sessão por conta própria depois que o rein já teria apaga
 
 O rein abre as sessões em yolo, sem nenhuma checagem de permissão; só as que escrevem
 [instruções do projeto ou uma persona](project-context.md#editar-e-gerenciar-os-arquivos) começam em `default`. Escolha outro modo com `--mode <mode>`, no menu de
-uma sessão em **Permissões**, ou no menu de uma equipe nova em **Opções avançadas**. Uma equipe tem um só modo para a
-líder e todos os membros, e fica com ele enquanto existir.
+uma sessão em **Permissões**, ou no menu de uma equipe nova em **Opções avançadas**. Uma equipe tem um só modo para
+todas as sessões do Claude Code dela, a líder incluída, e fica com ele enquanto existir.
+
+**Um membro no opencode não segue o modo.** Ele roda sem perguntar, qualquer que seja a sua escolha, dentro dos limites
+que o rein põe nele: veja [O que o membro pode e não pode fazer](opencode.md#o-que-o-membro-pode-e-não-pode-fazer). O
+rein avisa quando um membro assim entra numa equipe que não está em yolo.
 
 | Modo | O que o Claude pode fazer |
 | --- | --- |
 | `yolo` | Tudo, sem perguntar |
 | `auto` | Um classificador, um segundo modelo, recusa o que parece arriscado; o resto roda |
-| `acceptEdits` | Editar arquivos sem perguntar; o resto ele pergunta |
+| `acceptEdits` | Editar arquivos, e rodar comandos como `rm`, `mv`, `cp` e `sed` na pasta do projeto, sem perguntar; o resto ele pergunta |
 | `default` | Perguntar antes de ferramentas que pedem aprovação (o mesmo que `--safe`) |
-| `plan` | Ler e planejar, sem mudar nada até você aprovar |
+| `plan` | Ler e planejar antes do trabalho, até você aprovar; um comando que ele rode nesse meio-tempo ainda pode mudar arquivos |
 
-**`auto`, se você não quer desligar todas as checagens.** Uma equipe consegue trabalhar nele sem ninguém no teclado:
+**`auto`, se você não quer desligar todas as checagens.** Uma equipe consegue fazer trabalho comum nele sem perguntas:
 
 ```bash
 rein team --members developer,reviewer --mode auto
@@ -133,21 +137,26 @@ rein team --members developer,reviewer --mode auto
   `--repo-only`. Elas escreveram código e testes, instalaram um pacote do npm, apagaram uma pasta, juntaram as mudanças
   e fizeram push para um repositório na mesma máquina. Nada pediu permissão e nada foi recusado.
 - **O que não vimos.** Uma recusa e o que a equipe faz depois dela, trabalho grande, membros no opencode, macOS e Windows.
-- **Quando ele recusa.** Isto vem da [página do Claude Code sobre modos de permissão](https://code.claude.com/docs/en/permission-modes),
-  não dos nossos testes: o Claude recebe o motivo e continua. Depois de 3 recusas seguidas, ou 20 no total, a sessão
-  passa a perguntar a você. Depois de 3 seguidas, a pergunta pode esperar só dois minutos, e aí vale como recusa.
-- **Quais modelos têm.** A mesma página cita o Claude Opus 4.6 ou mais novo, o Sonnet 4.6 ou mais novo, o Haiku 5.5 e
+
+Da [página do Claude Code sobre modos de permissão](https://code.claude.com/docs/en/permission-modes), não dos nossos testes:
+
+- **Quando ele recusa.** O Claude recebe o motivo e continua. Depois de 3 recusas seguidas, ou 20 no total, a sessão
+  passa a perguntar a você. Depois de 3 seguidas, a pergunta pode esperar só dois minutos, e aí vale como recusa. Depois
+  de 20 no total, um membro pode ficar parado até você responder no terminal dele.
+- **O que ele não barra.** Ele confia na pasta do projeto e nos remotos do git definidos quando a sessão começou. Lê
+  arquivos fora da pasta sem perguntar, e ferramentas de um conector podem rodar mesmo configuradas para pedir aprovação.
+- **Quais modelos têm.** A página cita o Claude Opus 4.6 ou mais novo, o Sonnet 4.6 ou mais novo, o Haiku 5.5 e
   os modelos Fable. Uma organização pode desligar o modo. Onde uma sessão não pode usá-lo, o Claude Code a abre no modo
   normal, que pergunta, e um membro pararia na primeira pergunta.
-- **Não é uma garantia.** A página do Claude Code também diz isso: revise você mesmo o que for sensível.
+- **Não é uma garantia.** A própria página diz isso: revise você mesmo o que for sensível.
 
-**Mensagens entre sessões em modos diferentes.** As sessões de uma equipe têm o mesmo modo, então as mensagens entre
+**Mensagens entre sessões em modos diferentes.** As sessões do Claude Code de uma equipe têm o mesmo modo, então as mensagens entre
 elas chegam. Uma mensagem de uma sessão em yolo para uma em `auto` fica retida: a sessão que recebe a mostra, com
 **Deny** (recusar) já escolhido, e a descarta se ninguém responder em 5 minutos. Quem enviou é avisado, e a equipe
-continua trabalhando. Para deixá-la entrar, abra essa sessão e escolha **Deliver** (entregar). Pela
-[página do Claude Code sobre essas mensagens](https://code.claude.com/docs/en/cross-session-messaging), uma sessão em yolo também retém o que vem
-de uma que não está. Dentro de uma equipe, os modos só deixam de ser iguais quando alguém muda o modo no terminal de uma
-sessão, ou quando um modelo não tem o `auto`.
+continua trabalhando. Para deixá-la entrar, abra essa sessão e escolha **Deliver** (entregar), o nome que o Claude
+Code 2.1.358 mostra. Uma sessão em yolo também retém o que vem de uma que não está, segundo a
+[página do Claude Code sobre essas mensagens](https://code.claude.com/docs/en/cross-session-messaging). Dentro de uma equipe
+isso só acontece quando alguém muda o modo no terminal de uma sessão, para yolo ou para fora dele.
 
 ## Modelo e effort
 

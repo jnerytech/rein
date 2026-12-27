@@ -128,6 +128,9 @@ motivo, e o membro só entra depois que você aceitar.
 ou uma etapa de instalação de um pacote pode conter qualquer coisa, e fora do isolamento nada o segura. Peça a
 um membro Claude que leia o branch dele antes que alguém instale, compile ou teste.
 
+**Ele não pede permissão, qualquer que seja o [modo de permissão](usage.md#modos-de-permissão) da equipe.** `--safe` e
+`--mode` valem para as sessões do Claude Code. Este membro só é contido pelo que esta seção diz.
+
 **Ele nunca faz push, tag, publicação, release nem merge.** Um `devops` no opencode compila e roda as
 checagens: deixe um membro Claude, ou você, para integrar.
 

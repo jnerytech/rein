@@ -126,6 +126,9 @@ why, and the member joins only after you accept that.
 install step of a package can hold anything, and outside its isolation nothing holds it back. Have a Claude
 member read its branch before anybody installs, builds or tests it.
 
+**It asks for no permission, whatever the [permission mode](usage.md#permission-modes) of the team.** `--safe` and
+`--mode` are for the Claude Code sessions. This member is held only by what this section says.
+
 **It never pushes, tags, publishes, releases or merges.** A `devops` on opencode builds and runs checks: keep
 a Claude member, or yourself, to integrate.
 

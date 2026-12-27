@@ -1110,6 +1110,15 @@ describe('team menu: a member on opencode', () => {
     expect(asked.findLast((a) => a.message === 'Set which?')!.options!.find((o) => o.value === 'reviewer-01')!.hint).toBe('opencode · fake/m1 · high');
   });
 
+  it('does not follow the permission mode of the team, and the review says so', async () => {
+    inUse();
+    answers = [...upTo, 'open', 'permission', 'auto', 'reviewer-01', 'opencode', 'fake/m1', '', 'done', 'mine', 'none', 'cancel'];
+    expect(defOf(await runTeamMenu(catalog, cwd)).permission).toBe('auto');
+    const review = unfold(notes.find((n) => n.includes('Sessions: '))!);
+    expect(review).toContain('The Claude Code sessions run in auto mode. A member on opencode does not follow it: it runs without asking');
+    expect(review).not.toContain('Every session runs');
+  });
+
   it('refuses a model or a variant that a team file could not have', async () => {
     inUse();
     answers = [...upTo, 'open', 'reviewer-01', 'opencode', 'fake/m1', '', 'done', 'mine', 'none', 'cancel'];

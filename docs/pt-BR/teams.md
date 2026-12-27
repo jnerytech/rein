@@ -81,7 +81,7 @@ só as escolhas que existem:
 Uma equipe nova pergunta os membros (a líder sempre está lá), o idioma e o
 [tier de custo](usage.md#tiers-de-custo) (`medium`, a menos que você mude), sob uma tabela do modelo·effort que cada tier dá a
 cada sessão. Em seguida vêm as **Opções avançadas**, fechadas por padrão (**Pular**). **Abrir** lista o que você pode ajustar,
-até **Pronto**: o [modo de permissão](usage.md#modos-de-permissão) de todas as sessões; modelo, effort e [janela de compactação](#janela-de-compactação-por-sessão) de todos, da
+até **Pronto**: o [modo de permissão](usage.md#modos-de-permissão) das sessões do Claude Code; modelo, effort e [janela de compactação](#janela-de-compactação-por-sessão) de todos, da
 líder, de cada membro (por exemplo, opus para a líder, sonnet ou haiku para os membros) e, numa equipe dinâmica, dos
 recrutas; o [limite de cota](limits.md#o-limite-de-cota); e **Worktrees do git**, que diz se cada membro que escreve código ganha o seu próprio
 [worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier. Num projeto que já usa o
@@ -339,7 +339,7 @@ do repositório (push, deploy, publicação). A líder pergunta a você com a fe
 (duas a quatro opções, com a recomendação dela primeiro). Os membros nunca usam essa ferramenta, porque ninguém olha
 os terminais deles e a pergunta os travaria: eles perguntam à líder com `SendMessage`, e ela
 pergunta a você quando a resposta é sua. Isso dá a várias sessões liberdade total sobre o repositório ao mesmo tempo; use `--safe`
-ou `--mode <mode>` para mudar isso em todas elas, e rode equipes só em repositórios em que você confia. Em um
+ou `--mode <mode>` para mudar isso em todas, menos nos [membros no opencode](usage.md#modos-de-permissão), e rode equipes só em repositórios em que você confia. Em um
 modo que pergunta, a sessão para em cada pedido de permissão até você responder no terminal dela. Depois de dois
 minutos a líder avisa: veja [Quando um membro espera uma resposta](hub.md#quando-um-membro-espera-uma-resposta).
 `--mode auto` mantém uma checagem sem essa espera na maior parte do trabalho: veja

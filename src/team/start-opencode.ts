@@ -82,6 +82,7 @@ export async function prepareProgramStart(
   const missing = reasons();
   const settled = settleProgramStart(def, cwd, ports, missing);
   sayWhatIsAsked(members, projectFile, t, ports);
+  if (def.permission && def.permission !== 'yolo') out.warn(`rein: ${menuTexts(lang).summary.modeNotOpencode(def.permission)}`);
   const command = `rein team ${team}`;
   const stopped = (name: string, err: unknown): Error => refused(() => t.startStopped(name, saidIn(err, menuTexts(lang))));
   const found: { provider: string; name: string; hosts: string[] }[] = [];

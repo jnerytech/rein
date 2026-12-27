@@ -144,6 +144,16 @@ describe('before a member on opencode is recorded', () => {
     expect(t.fake.warnings).toEqual([]);
   });
 
+  it('says before the first question that the mode of the team is not for it, unless that is yolo', async () => {
+    const t = team();
+    t.ports.runs.update(RUN, (run) => void (run.options.permission = 'auto'));
+    const said: number[] = [];
+    t.ports.ask = () => (said.push(t.fake.warnings.length), true);
+    await prepare(t, 'developer');
+    expect(said[0]).toBe(1);
+    expect(t.fake.warnings).toEqual(['rein: The Claude Code sessions run in auto mode. A member on opencode does not follow it: it runs without asking, within the limits rein sets for it.']);
+  });
+
   it('says that a devops there cannot merge, and goes on', async () => {
     const t = team();
     accepting(t);

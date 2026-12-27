@@ -107,18 +107,22 @@ The text goes as an argument instead, and the Windows limit still applies, in th
 
 rein starts sessions in yolo, with no permission check; only those that write
 [project instructions or a persona](project-context.md#edit-and-manage-the-files) start in `default`. Pick another mode with `--mode <mode>`, in the menu of
-a session under **Permissions**, or in the menu of a new team under **Advanced options**. A team has one mode for the
-lead and all its members, and keeps it for as long as the team exists.
+a session under **Permissions**, or in the menu of a new team under **Advanced options**. A team has one mode for all
+its Claude Code sessions, the lead included, and keeps it for as long as the team exists.
+
+**A member on opencode does not follow the mode.** It runs without asking, whatever you choose, within the limits rein
+sets for it: see [What the member can and cannot do](opencode.md#what-the-member-can-and-cannot-do). rein says so when
+such a member joins a team that is not in yolo.
 
 | Mode | What Claude may do |
 | --- | --- |
 | `yolo` | Everything, without asking |
 | `auto` | A classifier, a second model, refuses what looks unsafe; the rest runs |
-| `acceptEdits` | Edit files without asking; ask for the rest |
+| `acceptEdits` | Edit files, and run commands such as `rm`, `mv`, `cp` and `sed` in the project's folder, without asking; ask for the rest |
 | `default` | Ask before tools that need approval (same as `--safe`) |
-| `plan` | Read and plan, and change nothing until you approve |
+| `plan` | Read and plan before the work, until you approve; a command it runs meanwhile can still change files |
 
-**`auto`, if you do not want every check off.** A team can work in it with nobody at the keyboard:
+**`auto`, if you do not want every check off.** A team can do ordinary work in it without questions:
 
 ```bash
 rein team --members developer,reviewer --mode auto
@@ -128,20 +132,25 @@ rein team --members developer,reviewer --mode auto
   `--repo-only`. They wrote code and tests, installed an npm package, deleted a folder, merged, and pushed to a
   repository on the same machine. Nothing asked for permission and nothing was refused.
 - **What we did not see.** A refusal and what a team does after one, large work, members on opencode, macOS and Windows.
-- **When it refuses.** From [Claude Code's page on permission modes](https://code.claude.com/docs/en/permission-modes), not from our
-  trials: Claude gets the reason and goes on. After 3 refusals in a row, or 20 in all, the session asks you instead.
-  After 3 in a row the question may wait only two minutes, and then counts as a refusal.
-- **Which models have it.** The same page names Claude Opus 4.6 or later, Sonnet 4.6 or later, Haiku 5.5 and the Fable
+
+From [Claude Code's page on permission modes](https://code.claude.com/docs/en/permission-modes), not from our trials:
+
+- **When it refuses.** Claude gets the reason and goes on. After 3 refusals in a row, or 20 in all, the session asks
+  you instead. After 3 in a row the question may wait only two minutes, and then counts as a refusal. After 20 in all,
+  a member can stand still until you answer in its terminal.
+- **What it does not stop.** It trusts the project's folder and the git remotes set when the session started. It reads
+  files outside the folder without a question, and tools of a connector can run even when set to ask for approval.
+- **Which models have it.** The page names Claude Opus 4.6 or later, Sonnet 4.6 or later, Haiku 5.5 and the Fable
   models. An organization can turn it off. Where a session cannot have it, Claude Code starts it in its normal mode,
   which asks, so a member would stop at its first question.
-- **It is not a guarantee.** Claude Code's page says so too: review sensitive work yourself.
+- **It is not a guarantee.** The page says so itself: review sensitive work yourself.
 
-**Messages between sessions in different modes.** The sessions of one team share a mode, so their messages arrive. A
+**Messages between sessions in different modes.** The Claude Code sessions of one team share a mode, so their messages arrive. A
 message from a session in yolo to one in `auto` is held: the receiving session shows it, with **Deny** already chosen,
 and drops it if nobody answers in 5 minutes. The sender is told, and the team goes on working. To let it in, open that
-session and choose **Deliver**. By [Claude Code's page on these messages](https://code.claude.com/docs/en/cross-session-messaging), a session in
-yolo also holds what comes from one that is not. The modes stop matching inside a team only when somebody changes the
-mode in a session's own terminal, or when a model does not have `auto`.
+session and choose **Deliver**, as Claude Code 2.1.358 calls it. A session in yolo also holds what comes from one that
+is not, by [Claude Code's page on these messages](https://code.claude.com/docs/en/cross-session-messaging). Inside a team
+this happens only when somebody changes the mode in a session's own terminal, to yolo or out of it.
 
 ## Model and effort
 

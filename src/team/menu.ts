@@ -557,6 +557,12 @@ async function askSave(t: MenuTexts, file: string, starting: boolean): Promise<S
   return choose<SaveChoice>(t, words.saveChanges(file), options, options[0]!.value);
 }
 
+/** How the sessions ask for permission. A member on another program has rein's own rules, whatever the mode (ADR 0021). */
+function modeLine({ summary: words }: MenuTexts, { permission = 'yolo', members }: TeamDef): string {
+  if (permission === 'yolo') return words.yolo;
+  return members.some((m) => m.program !== undefined) ? words.modeNotOpencode(permission) : words.mode(permission);
+}
+
 /** The team before it starts. The table's rows stay short enough for an 80-column terminal. */
 function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: string[], catalog: PersonaCatalog): string {
   const words = t.summary;
@@ -591,7 +597,7 @@ function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: strin
     words.hosts,
     ...(def.repoOnly ? [words.repoOnly] : []),
     ...(def.dynamic ? [dynamicSummary(t, def, window(def.dynamic.autocompact))] : []),
-    (def.permission ?? 'yolo') === 'yolo' ? words.yolo : words.mode(def.permission!),
+    modeLine(t, def),
     ...warnings,
   ].join('\n');
 }
