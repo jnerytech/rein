@@ -29,7 +29,10 @@ export async function endLeftoverServers(
     try {
       // A session that could not be closed, or one under its name that is not rein's, is not gone.
       const gone = (): boolean => availableHost(member, ports)?.probe(member.host.id) === 'absent';
-      const look = () => program.endLeftover(run, member, ports.env, { closed: gone() });
+      const look = () => {
+        const seen = availableHost(member, ports)?.probe(member.host.id);
+        return program.endLeftover(run, member, ports.env, { closed: seen === 'absent', open: seen === 'running' });
+      };
       const started = ports.now().getTime();
       let left = await look();
       // A look itself may wait for the keeper: its time counts too, or a stuck one would be waited for again and again.
