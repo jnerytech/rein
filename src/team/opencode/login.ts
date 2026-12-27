@@ -93,6 +93,7 @@ export function serverHere({ cwd, provider, env: seen, lang, reasons = isolation
 /** Starts a server in a network of its own, whose folder goes when the server ends or does not start. No proxy listens there. */
 async function startWithNoWayOut(start: (network: NonNullable<IsolationRequest['network']>) => Promise<OpencodeServer>): Promise<OpencodeServer> {
   const network = memberNetwork([]);
+  const remove = removedWithRein(network.remove);
   try {
     const server = await start({ ...network, serve: () => () => {} });
     return {
@@ -101,14 +102,32 @@ async function startWithNoWayOut(start: (network: NonNullable<IsolationRequest['
         try {
           return await server.stop();
         } finally {
-          network.remove();
+          remove();
         }
       },
     };
   } catch (err) {
-    network.remove();
+    remove();
     throw err;
   }
+}
+
+/**
+ * A signal, as of Ctrl+C, ends rein with nothing after it run: `remove` runs first, and the signal is then taken as it
+ * would have been. Returns what runs it at the normal end.
+ */
+function removedWithRein(remove: () => void): () => void {
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+  const done = (): void => {
+    for (const signal of signals) process.off(signal, taken);
+    remove();
+  };
+  const taken = (signal: NodeJS.Signals): void => {
+    done();
+    process.kill(process.pid, signal);
+  };
+  for (const signal of signals) process.on(signal, taken);
+  return done;
 }
 
 export async function loginOpencode(options: LoginOptions): Promise<void> {

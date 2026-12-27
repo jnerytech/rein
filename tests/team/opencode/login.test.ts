@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
 import { projectStateDir } from '../../../src/team/opencode/consent.js';
 import { settingsDir } from '../../../src/team/opencode/guards.js';
@@ -139,5 +139,25 @@ if (process.argv[2] === 'serve') {
     } finally {
       outside.close();
     }
+  });
+
+  // Ctrl+C during the check of a provider's addresses: nothing of rein runs after the signal.
+  it('leaves no folder when a signal ends rein, which the signal still does', async () => {
+    const s = calling('http://127.0.0.1:9/');
+    const before = networks();
+    const shut = await serverHere(s.options, { noWayOut: true }).start();
+    const made = networks().filter((name) => !before.includes(name));
+    const listening = process.listenerCount('SIGHUP');
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    try {
+      process.emit('SIGHUP', 'SIGHUP');
+      expect(kill).toHaveBeenCalledWith(process.pid, 'SIGHUP');
+    } finally {
+      kill.mockRestore();
+    }
+    expect(made.length).toBeGreaterThan(0);
+    expect(networks()).not.toEqual(expect.arrayContaining(made));
+    expect(process.listenerCount('SIGHUP')).toBe(listening - 1);
+    await shut.stop();
   });
 });
