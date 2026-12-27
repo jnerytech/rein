@@ -17,7 +17,6 @@ import { textsFor as opencodeTexts } from './opencode/texts.js';
 import {
   attachMember,
   endLeftoverServers,
-  findMember,
   finishRemovals,
   naming,
   printList,
@@ -32,7 +31,7 @@ import {
   stopRun,
 } from './commands.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
-import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
+import { AmbiguousRunError, findMember, refuseOlder, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamHelpText } from './help.js';
 import { addsNewMember, describeAdd, type AddResult } from './add.js';

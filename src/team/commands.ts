@@ -31,6 +31,7 @@ import { confirmDiscard, sweepRun } from './sweep.js';
 import { placeState, runWorktreesDir, whyUnavailable } from './workspace.js';
 import {
   activeMembers,
+  findMember,
   fsRunStore,
   listRuns,
   refuseOlder,
@@ -358,30 +359,6 @@ export function isAlreadyStopped(run: TeamRun & { readonly newer?: true }, ports
 export function alreadyStoppedLines(run: TeamRun): string[] {
   const t = textsFor(run.options.lang).stopTeam;
   return [t.already(run.run), t.comeBack(run.run)];
-}
-
-function single<T>(items: T[]): T | undefined {
-  return items.length === 1 ? items[0] : undefined;
-}
-
-/**
- * The member a command names: its exact name (removed ones included, so commands can say so), else
- * the only active member with that persona or base name (`rein team attach architect`).
- */
-export function findMember(run: TeamRun, memberName: string): RunMember {
-  const exact = run.members.find((m) => m.name === memberName);
-  if (exact) return exact;
-  const byPersona = activeMembers(run).filter((m) => m.name.replace(/-\d+$/, '') === memberName || m.persona === memberName);
-  const member = single(byPersona);
-  if (member) return member;
-  if (byPersona.length > 1) {
-    throw usage((t) => t.teamErrors.ambiguousMember(memberName, byPersona.map((m) => m.name).join(', ')));
-  }
-  if (/^lead(-\d+)?$/.test(memberName)) {
-    throw usage((t) => t.teamErrors.leadNotMember(run.run));
-  }
-  const names = activeMembers(run).map((m) => m.name);
-  throw usage((t) => t.teamErrors.noMemberAmong(run.run, memberName, names.join(', ')));
 }
 
 /** Whether a name given to a command means the lead: its session name, or `lead` when no member has that name. */

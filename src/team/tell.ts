@@ -8,11 +8,10 @@ import { RefusedError, UsageError } from '../errors.js';
 import { clean } from '../shared/clean-text.js';
 import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender, type Told } from '../shared/mail.js';
 import { isSpendStopped, isStopped } from '../shared/quota.js';
-import { findMember } from './commands.js';
 import { countSent, finishMail, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, takeMail, tellDropped, writeMail } from './mail.js';
 import { askChannel, CHANNEL_ENV } from './opencode/channel.js';
 import { memberHost, type TeamPorts } from './ports.js';
-import { refuseOlder, type RunMember, type TeamRun } from './registry.js';
+import { findMember, refuseOlder, type RunMember, type TeamRun } from './registry.js';
 import { RUN_ENV } from './session-args.js';
 
 const WAIT_MS = 10_000;

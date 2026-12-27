@@ -8,7 +8,7 @@ import { comparable } from '../locations.js';
 import type { PermissionMode, Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
 import { openPlain, plain, readPlain, tempPathOf, writeJsonAtomic, writeNewFile } from '../fs-util.js';
-import { migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
+import { activeMembers, migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type ReadRun, type RunMember, type RunPermission, type RunTier, type TeamRun } from '../shared/run-record.js';
 import type { RunStore } from './ports.js';
 import { stateDir } from '../run-paths.js';
 import { MENU_TEXTS } from '../menu-texts.js';
@@ -75,6 +75,25 @@ export const programRefusal =
 /** Refuses to start such a member, whatever `program` holds. */
 export function refuseProgram(member: RunMember): void {
   if (member.program !== undefined) throw refused(programRefusal(member.name));
+}
+
+/**
+ * The member a command names: its exact name (removed ones included, so commands can say so), else
+ * the only active member with that persona or base name (`rein team attach architect`).
+ */
+export function findMember(run: TeamRun, memberName: string): RunMember {
+  const exact = run.members.find((m) => m.name === memberName);
+  if (exact) return exact;
+  const byPersona = activeMembers(run).filter((m) => m.name.replace(/-\d+$/, '') === memberName || m.persona === memberName);
+  if (byPersona.length === 1) return byPersona[0]!;
+  if (byPersona.length > 1) {
+    throw usage((t) => t.teamErrors.ambiguousMember(memberName, byPersona.map((m) => m.name).join(', ')));
+  }
+  if (/^lead(-\d+)?$/.test(memberName)) {
+    throw usage((t) => t.teamErrors.leadNotMember(run.run));
+  }
+  const names = activeMembers(run).map((m) => m.name);
+  throw usage((t) => t.teamErrors.noMemberAmong(run.run, memberName, names.join(', ')));
 }
 
 /** Writes a run record. */

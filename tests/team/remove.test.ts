@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { findMember, printStatus, removeCommand, removeMember } from '../../src/team/commands.js';
+import { printStatus, removeCommand, removeMember } from '../../src/team/commands.js';
 import { memberState } from '../../src/team/run-state.js';
 import { alreadyUp, createRun, newMember, planResume, recordAdd, resolveAddTarget } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
@@ -14,6 +14,7 @@ import {
   tmuxNameFor,
   updateRun,
   withRunLock,
+  findMember,
   writeRun,
   type TeamRun,
 } from '../../src/team/registry.js';
