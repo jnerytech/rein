@@ -3,14 +3,15 @@
  * the repository's settings only (`--setting-sources project`), so rein passes what a session needs of the user's two settings
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
-import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep, win32 } from 'node:path';
-import { claudeConfigDir } from './claude-store.js';
+import { claudeConfigDir, CONVERSATION_ID } from './claude-store.js';
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { isUnder } from './file-place.js';
 import { safeRead } from './fs-util.js';
-import { checkoutRoot, physical, repositoryRoot, runGit } from './locations.js';
+import { checkoutRoot, physical, reinStateDir, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
@@ -644,4 +645,49 @@ export function repositoryPersonas(catalog: PersonaCatalog, chosen: string | und
     throw refused((t) => t.repoOnly.userPersona(persona.name, shownName(path), shownName(folder)));
   }
   return kept;
+}
+
+/**
+ * The conversations opened with `--repo-only`, so that a resume keeps it. One empty file per conversation in rein's state
+ * folder, under the folder claude keeps its transcript in: a repository cannot take one back, and two sessions that start at
+ * once write over nothing.
+ */
+const recordFolder = (transcripts: string, env: NodeJS.ProcessEnv): string => join(reinStateDir(env), 'repo-only', createHash('sha256').update(transcripts).digest('hex'));
+
+/** How long a record is kept before its transcript is looked for: claude writes one at the first message, not at the start. */
+const UNWRITTEN_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Takes away the records of conversations that are gone. */
+function forgetGone(folder: string, transcripts: string): void {
+  for (const id of readdirSync(folder)) {
+    const file = join(folder, id);
+    if (CONVERSATION_ID.test(id) && !existsSync(join(transcripts, `${id}.jsonl`)) && Date.now() - lstatSync(file).mtimeMs > UNWRITTEN_MS) unlinkSync(file);
+  }
+}
+
+/** Records that conversation `id`, whose transcript goes to `transcripts`, runs with `--repo-only`. Throws where it cannot. */
+export function recordRepoOnly(transcripts: string, id: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (!CONVERSATION_ID.test(id)) return;
+  const folder = recordFolder(transcripts, env);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  try {
+    forgetGone(folder, transcripts);
+  } catch {
+    // What is not forgotten now is forgotten at a later start.
+  }
+  writeFileSync(join(folder, id), '', { mode: 0o600 });
+}
+
+/**
+ * Whether any of `ids` was recorded; with no ids, whether any conversation of `transcripts` was. Undefined where the record
+ * cannot be read.
+ */
+export function recordedRepoOnly(transcripts: string, ids: readonly string[] | undefined, env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+  const folder = recordFolder(transcripts, env);
+  try {
+    if (ids) return ids.some((id) => CONVERSATION_ID.test(id) && lstatSync(join(folder, id), { throwIfNoEntry: false }) !== undefined);
+    return lstatSync(folder, { throwIfNoEntry: false }) !== undefined && readdirSync(folder).length > 0;
+  } catch {
+    return undefined;
+  }
 }

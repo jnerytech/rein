@@ -629,15 +629,21 @@ export async function runInteractive(
     return [name ? join(dir, DEFAULT_LANG, `${name}.md`) : join(dir, DEFAULT_LANG)];
   };
 
+  /** The mode of the session about to open. */
+  const launchMode = (): PermissionMode => {
+    // The guided session has its own mode choice, and its mode is named in its arguments.
+    if (guided) return guidedPermission;
+    // A saved session picked without the permission step keeps the mode it was opened with.
+    return (quick ? resumeMode(cwd, resumeIdOf() ?? '') : undefined) ?? permission;
+  };
+
   const launchStep: Step = async () => {
     for (;;) {
       const session = sessionOf();
       const chosen: LaunchOptions = {
         persona: persona || undefined,
         lang,
-        // The guided session has its own mode choice, and its mode is named in its arguments.
-        // A saved session picked without the permission step keeps the mode it was opened with.
-        permission: guided ? guidedPermission : ((quick ? resumeMode(cwd, resumeIdOf() ?? '') : undefined) ?? permission),
+        permission: launchMode(),
         model: model || undefined,
         effort: effort || undefined,
         session,

@@ -257,6 +257,21 @@ describe('the mode of a conversation that came from another', () => {
     expect(lineage('/home/dev/repos/imgx', again!, claudeDir)).toEqual([again, cleared, first]);
     expect(resumeMode('/home/dev/repos/imgx', again!, claudeDir)).toBe('default');
   });
+
+  it('takes it by the name where `/clear` was followed by nothing, which leaves no other tie', () => {
+    const claudeDir = tmpDir('rein-lineage-');
+    const project = join(claudeDir, 'projects', encodeProjectDir('/home/dev/repos/imgx'));
+    mkdirSync(project, { recursive: true });
+    const [opened, cleared, other] = ['4', '5', '6'].map((n) => `${n.repeat(8)}-1111-4222-8333-944455556666`);
+    const save = (id: string, name: string, ...entries: object[]) =>
+      writeFileSync(join(project, `${id}.jsonl`), [{ type: 'custom-title', customTitle: name }, ...entries].map((entry) => JSON.stringify(entry)).join('\n'));
+    save(opened!, 'imgx-developer-01', { type: 'permission-mode', permissionMode: 'plan' });
+    save(cleared!, 'imgx-developer-01', { type: 'user', message: '/clear' });
+    save(other!, 'imgx-developer-02', { type: 'permission-mode', permissionMode: 'bypassPermissions' });
+    expect(lineage('/home/dev/repos/imgx', cleared!, claudeDir)).toEqual([cleared, opened]);
+    expect(resumeMode('/home/dev/repos/imgx', cleared!, claudeDir)).toBe('plan');
+    expect(lineage('/home/dev/repos/imgx', other!, claudeDir)).toEqual([other]);
+  });
 });
 
 describe('what claude flags resume', () => {

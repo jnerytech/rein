@@ -22,8 +22,13 @@ rein team <name> --repo-only                           # uma equipe salva
   do início. O `rein team status` mostra `contexto: só este repositório (--repo-only)`.
 - **No menu da equipe:** numa equipe nova, escolha **Opções avançadas**, **Abrir** e **Só este repositório**. A tela de
   uma equipe salva tem o mesmo item. Ligar ali vale como digitar a opção.
-- **Uma sessão sozinha** não tem item no menu: digite `--repo-only`, e digite de novo ao retomar a sessão. O que entrou na conversa vindo de fora numa sessão
-  anterior continua nela.
+- **Uma sessão sozinha** não tem item no menu: digite `--repo-only`. A retomada o mantém: o rein registra, fora do
+  repositório, quais sessões foram abertas com ele, e `--last`, `--continue`, `--resume <id>` e o menu o ligam de novo e
+  avisam. Uma sessão que um `/clear` ou um fork começou a partir de uma delas também o mantém. Para trabalhar sem ele,
+  comece uma sessão nova.
+- **Onde o rein não tem como saber**, digite `--repo-only` de novo: quando você escolhe a sessão na lista do próprio
+  Claude, quando o rein avisa que não conseguiu registrar ou ler, e numa sessão aberta antes de o rein guardar esse
+  registro. De um jeito ou de outro, o que entrou na conversa vindo de fora numa sessão anterior continua nela.
 
 ### A partir de uma equipe salva
 

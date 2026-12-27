@@ -24,6 +24,10 @@ export const launchEn = {
       return `${file} asks for --repo-only, which leaves out your own hooks, plugins and skills with any guard they have${found}, and there is no terminal to ask in. To start the team that way, run: ${command}`;
     },
     withSettingSources: '--repo-only and --setting-sources cannot be used together: --repo-only chooses what Claude Code reads.',
+    openedWith: 'This session was opened with --repo-only, so it is resumed with it.',
+    cannotTell: 'rein cannot tell whether the session you resume was opened with --repo-only. If it was, add --repo-only to the line.',
+    backgroundId: 'with --bg, Claude Code chooses the session id itself',
+    notRecorded: (why: string): string => `rein could not record that this session runs with --repo-only, so a resume will not know it (${why}). Add --repo-only when you resume it.`,
     withMenu: '--repo-only and --interactive cannot be used together: start with rein --repo-only, with a persona or with --plain.',
     noBackground: (flag: string): string => `${flag} cannot be used here: with --repo-only, what rein passes of your settings and of the repository's MCP servers goes in a private file, which rein deletes when the session ends.`,
     only: 'Only this repository (--repo-only): left out are your own skills, commands, agents, plugins, MCP servers and CLAUDE.md files, and the skills, plugins and connectors of your claude.ai account. This is not a security sandbox.',
@@ -240,6 +244,10 @@ export const launchPt: typeof launchEn = {
       return `${file} pede --repo-only, que deixa de fora os seus hooks, plugins e skills, com as proteções que tiverem${found}, e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`;
     },
     withSettingSources: '--repo-only e --setting-sources não podem ser usados juntos: o --repo-only escolhe o que o Claude Code lê.',
+    openedWith: 'Esta sessão foi aberta com --repo-only, então é retomada com ele.',
+    cannotTell: 'O rein não sabe se a sessão retomada foi aberta com --repo-only. Se foi, acrescente --repo-only à linha.',
+    backgroundId: 'com --bg, o próprio Claude Code escolhe o id da sessão',
+    notRecorded: (why) => `O rein não conseguiu registrar que esta sessão roda com --repo-only, então uma retomada não vai saber (${why}). Acrescente --repo-only ao retomar.`,
     withMenu: '--repo-only e --interactive não podem ser usados juntos: inicie com rein --repo-only, com uma persona ou com --plain.',
     noBackground: (flag) => `${flag} não pode ser usado aqui: com --repo-only, o que o rein passa das suas configurações e dos servidores MCP do repositório vai num arquivo privado, que o rein apaga quando a sessão termina.`,
     only: 'Só este repositório (--repo-only): ficam de fora as suas skills, comandos, agentes, plugins, servidores MCP e arquivos CLAUDE.md, e as skills, plugins e conectores da sua conta do claude.ai. Isto não é uma caixa de segurança (sandbox).',

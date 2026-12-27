@@ -12,11 +12,12 @@ const BY_STRICTNESS: readonly PermissionMode[] = ['plan', 'default', 'acceptEdit
  * looser than it was; undefined where there is none. A mode rein has no name for is one that asks.
  */
 export function strictestMode(recorded: readonly string[]): PermissionMode | undefined {
-  const modes = recorded.map((name): PermissionMode => {
+  const names = recorded.map((name): PermissionMode => {
     if (name === 'bypassPermissions') return 'yolo';
     return name !== 'yolo' && (PERMISSION_MODES as readonly string[]).includes(name) ? (name as PermissionMode) : 'default';
   });
-  return BY_STRICTNESS.find((mode) => modes.includes(mode));
+  const modes = new Set(names);
+  return BY_STRICTNESS.find((mode) => modes.has(mode));
 }
 
 /** Start a fresh session, continue the latest one, or pick one to resume. */
@@ -122,6 +123,8 @@ export interface LaunchOptions {
   session: SessionMode;
   /** With `session: 'resume'`, the session to resume; without it claude shows its picker. */
   resumeId?: string;
+  /** The id a new conversation gets, where rein has to know it: one with `--repo-only`, so that a resume keeps it. */
+  sessionId?: string;
   /** Session name chosen by the user; when undefined rein derives one. */
   name?: string;
   /** Arguments forwarded to `claude` untouched. */

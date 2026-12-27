@@ -398,7 +398,7 @@ function parseCommand(
     action: 'launch',
     printCmd,
     last,
-    ...(flags.modeTyped ? { modeTyped: true } : {}),
+    modeTyped: flags.modeTyped,
     options: { persona, lang, permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
     // The arguments to give rein for the whole of the request to arrive.
     ...(cut ? { cut: cut.args ? { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } : cut } : {}),

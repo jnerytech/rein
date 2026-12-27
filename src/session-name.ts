@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { claudeConfigDir, newestConversation, originSessions, recordedModes, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
+import { claudeConfigDir, CONVERSATION_ID, newestConversation, originSessions, recordedModes, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
 import { normalizeLang } from './lang.js';
 import { strictestMode, type PermissionMode } from './options.js';
 
@@ -87,10 +87,24 @@ export function latestOrNewSession(
   return { latest, nextName: nextSessionName(base, [...names, ...taken]) };
 }
 
-/** The saved conversation `id` and every session it came from, through any number of `/clear`s and forks. */
+/** The other saved conversations with the name of `id`. */
+function sameName(claudeDir: string, cwd: string, id: string): string[] {
+  const { saved } = scanSessions(claudeDir, cwd, '');
+  const name = saved.find((one) => one.id === id)?.name;
+  return saved.filter((one) => one.name === name && one.id !== id).map((one) => one.id);
+}
+
+/**
+ * The saved conversation `id` and every session it came from, through any number of `/clear`s and forks. One where nothing
+ * was said yet records neither a mode nor where it came from: only the name it kept ties it to the one it replaced.
+ */
 export function lineage(cwd: string, id: string, claudeDir: string = claudeConfigDir()): string[] {
   const ids = new Set([id]);
-  for (const one of ids) for (const origin of originSessions(claudeDir, cwd, one)) ids.add(origin);
+  for (const one of ids) {
+    const origins = originSessions(claudeDir, cwd, one);
+    const silent = origins.length === 0 && recordedModes(claudeDir, cwd, one).length === 0;
+    for (const origin of silent ? sameName(claudeDir, cwd, one) : origins) ids.add(origin);
+  }
   return [...ids];
 }
 
@@ -99,7 +113,8 @@ export function resumeMode(cwd: string, id: string, claudeDir: string = claudeCo
   return strictestMode(lineage(cwd, id, claudeDir).flatMap((one) => recordedModes(claudeDir, cwd, one)));
 }
 
-const CONVERSATION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+/** A flag of claude's that goes on with a saved conversation: `-c` is also written together with `-p`. */
+const RESUMING = /^(?:--(?:continue|resume|from-pr)(?:=.*)?|-r|-p?cp?)$/;
 
 /**
  * The saved conversation that claude's own flags in `args` resume, with its id where rein can tell which: the one named by
@@ -107,19 +122,17 @@ const CONVERSATION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
  */
 export function resumedByClaude(args: readonly string[], cwd: string, claudeDir: string = claudeConfigDir()): { id?: string } | undefined {
   const end = args.indexOf('--');
-  for (const [at, arg] of args.slice(0, end === -1 ? args.length : end).entries()) {
-    const [flag, joined] = arg.startsWith('--') ? arg.split('=', 2) : [arg];
-    if (flag === '--continue' || /^-p?cp?$/.test(arg)) {
-      const id = newestConversation(claudeDir, cwd);
-      return id === undefined ? undefined : { id };
-    }
-    if (flag === '--from-pr') return {};
-    if (flag === '--resume' || flag === '-r') {
-      const value = joined ?? args[at + 1] ?? '';
-      return CONVERSATION_ID.test(value) ? { id: value } : {};
-    }
+  const forwarded = end === -1 ? args : args.slice(0, end);
+  const at = forwarded.findIndex((arg) => RESUMING.test(arg));
+  if (at === -1) return undefined;
+  const [flag, joined] = forwarded[at]!.split('=', 2);
+  if (flag === '--from-pr') return {};
+  if (flag === '--resume' || flag === '-r') {
+    const value = joined ?? forwarded[at + 1] ?? '';
+    return CONVERSATION_ID.test(value) ? { id: value } : {};
   }
-  return undefined;
+  const id = newestConversation(claudeDir, cwd);
+  return id === undefined ? undefined : { id };
 }
 
 /** The words `timeAgo` is written with; the menu has them in its other languages. */

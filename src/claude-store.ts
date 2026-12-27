@@ -311,28 +311,51 @@ function readPart(path: string, from: 'start' | 'end', length: number): { bytes:
   }
 }
 
+type Part = NonNullable<ReturnType<typeof readPart>>;
+
+/** The mode of the line around `found`; undefined too where the part holds only a piece of that line. */
+function modeAt({ bytes, whole }: Part, from: 'start' | 'end', found: number): string | undefined {
+  const start = bytes.lastIndexOf(0x0a, found) + 1;
+  const newline = bytes.indexOf(0x0a, found);
+  // A part that is not the whole file ends, or begins, in the middle of a line.
+  if (!whole && (from === 'start' ? newline === -1 : start === 0)) return undefined;
+  return modeOfLine(bytes.toString('utf8', start, newline === -1 ? bytes.length : newline));
+}
+
+/** Where the mode's key is in `bytes` after the place `found`, going from the start or from the end. */
+function nextKey(bytes: Buffer, from: 'start' | 'end', found: number): number {
+  if (from === 'start') return bytes.indexOf(PERMISSION_KEY, found + 1);
+  return found > 0 ? bytes.lastIndexOf(PERMISSION_KEY, found - 1) : -1;
+}
+
+/** The first mode in a part of a transcript, going from the start or from the end. */
+function modeIn(part: Part, from: 'start' | 'end'): string | undefined {
+  let found = from === 'start' ? part.bytes.indexOf(PERMISSION_KEY) : part.bytes.lastIndexOf(PERMISSION_KEY);
+  while (found !== -1) {
+    const mode = modeAt(part, from, found);
+    if (mode !== undefined) return mode;
+    found = nextKey(part.bytes, from, found);
+  }
+  return undefined;
+}
+
 /** The mode recorded nearest the start of a transcript, or the end; more of it is read only until one is found. */
 function modeNear(path: string, from: 'start' | 'end'): string | undefined {
   for (let length = PART; ; length *= 8) {
     const part = readPart(path, from, length);
     if (!part) return undefined;
-    const { bytes, whole } = part;
-    // A part that is not the whole file ends, or begins, in the middle of a line.
-    const at = from === 'start' ? bytes.indexOf(PERMISSION_KEY) : bytes.lastIndexOf(PERMISSION_KEY);
-    for (let found = at; found !== -1; ) {
-      const start = bytes.lastIndexOf(0x0a, found) + 1;
-      const newline = bytes.indexOf(0x0a, found);
-      const cut = !whole && (from === 'start' ? newline === -1 : start === 0);
-      const mode = cut ? undefined : modeOfLine(bytes.toString('utf8', start, newline === -1 ? bytes.length : newline));
-      if (mode !== undefined) return mode;
-      if (from === 'start') found = bytes.indexOf(PERMISSION_KEY, found + 1);
-      else found = found > 0 ? bytes.lastIndexOf(PERMISSION_KEY, found - 1) : -1;
-    }
-    if (whole) return undefined;
+    const mode = modeIn(part, from);
+    if (mode !== undefined || part.whole) return mode;
   }
 }
 
-const transcriptFile = (claudeDir: string, cwd: string, id: string): string => join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)), `${id}.jsonl`);
+/** The id of a conversation, which names its transcript. */
+export const CONVERSATION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+/** The folder claude keeps the transcripts of `cwd` in. */
+export const transcriptFolder = (claudeDir: string, cwd: string): string => join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
+
+const transcriptFile = (claudeDir: string, cwd: string, id: string): string => join(transcriptFolder(claudeDir, cwd), `${id}.jsonl`);
 
 /**
  * The first and the last permission mode recorded in the saved conversation `id` of `cwd`, as claude names them; none where

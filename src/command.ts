@@ -110,6 +110,15 @@ export function forwardsFlag(passthrough: string[], ...flags: string[]): boolean
   return false;
 }
 
+/** The value a forwarded flag is given before `--`, as `--flag value` or `--flag=value`. */
+export function flagValue(passthrough: readonly string[], flag: string): string | undefined {
+  const end = passthrough.indexOf('--');
+  const args = end === -1 ? passthrough : passthrough.slice(0, end);
+  const at = args.findLastIndex((arg) => arg === flag || arg.startsWith(`${flag}=`));
+  if (at === -1) return undefined;
+  return args[at] === flag ? args[at + 1] : args[at]!.slice(flag.length + 1);
+}
+
 /** The flags of `claude` that leave the session running after rein has ended, when rein has deleted its files. */
 export const DETACH_FLAGS = ['--bg', '--background', '--tmux'];
 
@@ -231,6 +240,7 @@ export function buildClaudeArgs(
   if (window && !forwardsFlag(options.passthrough, '--autocompact')) args.push('--autocompact', window);
 
   args.push(...conversationArgs(options));
+  if (options.sessionId) args.push('--session-id', options.sessionId);
   const name = options.name ?? sessionName;
   if (name) args.push('--name', name);
 
