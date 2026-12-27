@@ -15,6 +15,7 @@ import { RefusedError } from '../../errors.js';
 import { plain } from '../../fs-util.js';
 import { takeLock } from '../registry.js';
 import { opencodeApi, ROUTES, type Api } from './api.js';
+import type { Isolation } from './member-view.js';
 import { endServer, systemProcesses, type ProcessPorts } from './process.js';
 import { refused } from '../../say.js';
 
@@ -36,6 +37,15 @@ export interface ServerOptions {
 
 /** The command that runs `bin args`, when that is not the command itself. */
 export type Wrap = (bin: string, args: readonly string[]) => { file: string; args: string[] };
+
+/** How a server is started inside an isolation, where there is one. */
+export function confined(isolation: Pick<Isolation, 'server' | 'wrap'> | undefined, cwd: string): Pick<ServerOptions, 'reach' | 'wrap'> {
+  if (!isolation) return {};
+  return {
+    ...(isolation.server ? { reach: isolation.server } : {}),
+    wrap: (file, args) => isolation.wrap(file, args, { cwd, detached: true }),
+  };
+}
 
 export interface OpencodeServer {
   api: Api;

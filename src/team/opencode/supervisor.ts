@@ -22,7 +22,7 @@ import { checkVersion, findOpencode } from './binary.js';
 import { startDelivery } from './delivery.js';
 import { lockMember, readAgentState, removeState, statePathOf, writeState } from './member-state.js';
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
-import { startServer, type OpencodeServer, type ServerOptions } from './server.js';
+import { confined, startServer, type OpencodeServer } from './server.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
 import { refused, usage } from '../../say.js';
 
@@ -477,15 +477,6 @@ function prepared(member: RunMember, guarded: GuardedSettings, system: string): 
   const bin = findOpencode(guarded.env);
   checkVersion(bin, guarded.env);
   return { config, bin };
-}
-
-/** How the server is started inside the member's isolation, where it has one. */
-function confined(isolation: GuardedSettings['isolation'], cwd: string): Pick<ServerOptions, 'reach' | 'wrap'> {
-  if (!isolation) return {};
-  return {
-    ...(isolation.server ? { reach: isolation.server } : {}),
-    wrap: (file: string, args: readonly string[]) => isolation.wrap(file, args, { cwd, detached: true }),
-  };
 }
 
 /** A server as the state file names it, so a later start can end one that was left. */

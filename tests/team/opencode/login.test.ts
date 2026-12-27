@@ -1,12 +1,17 @@
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
 import { projectStateDir } from '../../../src/team/opencode/consent.js';
 import { settingsDir } from '../../../src/team/opencode/guards.js';
 import { usesOtherProgram } from '../../../src/team/opencode/consent.js';
-import { loginOpencode, type LoginOptions } from '../../../src/team/opencode/login.js';
+import { canIsolate, isolationReasons } from '../../../src/team/opencode/isolation.js';
+import { loginOpencode, serverHere, type LoginOptions } from '../../../src/team/opencode/login.js';
 import { WINDOWS } from '../../fakes/machine.js';
+import { fakeProgram } from '../../fakes/program.js';
 import { tmpDir } from '../../fakes/tmp.js';
 import { fakeOpencode } from './fake.js';
 
@@ -81,5 +86,58 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
     mkdirSync(join(settingsDir(s.env), 'plugins'), { recursive: true });
     await expect(loginOpencode(s.options)).rejects.toThrow('rein takes only providers');
     expect(s.fake.lines()).toEqual([]);
+  });
+});
+
+describe.skipIf(WINDOWS || !canIsolate(isolationReasons()))('the server of a check, where the system isolates', () => {
+  /** An opencode in one file, so that the isolation shows it whole: as it starts it calls `url`, directly and by the proxy it is given. */
+  function calling(url: string) {
+    const home = tmpDir('rein-home-');
+    const cwd = tmpDir('rein-project-');
+    const fake = readFileSync(fileURLToPath(new URL('../../fakes/opencode.mjs', import.meta.url)), 'utf8');
+    const call = `
+import { request } from 'node:http';
+import { writeFileSync as note } from 'node:fs';
+if (process.argv[2] === 'serve') {
+  const to = new URL(${JSON.stringify(url)});
+  const by = process.env.HTTP_PROXY ? new URL(process.env.HTTP_PROXY) : undefined;
+  const ask = (options) => new Promise((done) => request(options, (res) => done(String(res.statusCode))).on('error', (err) => done(err.code)).end());
+  const direct = await ask({ host: to.hostname, port: to.port, path: '/direct' });
+  const proxied = by && (await ask({ host: by.hostname, port: by.port, path: to.href + 'proxied' }));
+  note(process.env.XDG_DATA_HOME + '/called.json', JSON.stringify({ direct, proxied }));
+}
+`;
+    mkdirSync(join(home, 'bin'));
+    fakeProgram(join(home, 'bin', 'opencode'), `#!${process.execPath}\n${call}${fake}`);
+    const env: NodeJS.ProcessEnv = { PATH: `${join(home, 'bin')}:/usr/bin:/bin`, HOME: home, XDG_STATE_HOME: join(home, 'state'), XDG_CONFIG_HOME: join(home, 'config') };
+    const called = (): unknown => JSON.parse(readFileSync(join(projectStateDir(cwd, env), 'data', 'fake', 'called.json'), 'utf8'));
+    return { options: { cwd, env, provider: 'fake' }, called };
+  }
+  const networks = (): string[] => readdirSync('/tmp').filter((name) => name.startsWith('rein-net-'));
+
+  it('reaches nothing from it, answers all the same, and leaves no folder; the server of a login has its way out', async () => {
+    const asked: string[] = [];
+    const outside = createServer((req, res) => (asked.push(req.url!), res.end()));
+    await new Promise<void>((resolve) => outside.listen(0, '127.0.0.1', resolve));
+    try {
+      const s = calling(`http://127.0.0.1:${(outside.address() as AddressInfo).port}/`);
+      const before = networks();
+
+      const shut = await serverHere(s.options, { noWayOut: true }).start();
+      const made = networks().filter((name) => !before.includes(name));
+      expect(await shut.api.call('GET', '/api/provider')).toMatchObject({ data: [{ id: 'fake' }] });
+      await shut.stop();
+      expect(s.called()).toEqual({ direct: 'ECONNREFUSED', proxied: 'ECONNRESET' });
+      expect(asked).toEqual([]);
+      expect(made.length).toBeGreaterThan(0);
+      expect(networks()).not.toEqual(expect.arrayContaining(made));
+
+      const open = await serverHere(s.options).start();
+      await open.stop();
+      expect(s.called()).toEqual({ direct: '200' });
+      expect(asked).toEqual(['/direct']);
+    } finally {
+      outside.close();
+    }
   });
 });

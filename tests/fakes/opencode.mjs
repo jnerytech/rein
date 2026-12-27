@@ -138,7 +138,7 @@ function serve() {
     console.log(env.FAKE_EXIT);
     process.exit(1);
   }
-  server.listen(0, '127.0.0.1', () => {
+  server.listen(Number(rest[rest.indexOf('--port') + 1]) || 0, '127.0.0.1', () => {
     log(`start ${process.pid} ${JSON.stringify({ args: process.argv.slice(2), config: env.OPENCODE_CONFIG_CONTENT, noProxy: env.NO_PROXY, run: env.REIN_TEAM_RUN, member: env.REIN_TEAM_MEMBER, ceiling: env.GIT_CEILING_DIRECTORIES })}`);
     if (env.FAKE_SILENT) return;
     console.log(`server listening on http://127.0.0.1:${server.address().port}`);
