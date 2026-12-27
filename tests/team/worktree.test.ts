@@ -247,7 +247,8 @@ describe('state', () => {
      */
     function withDriverFile(setDriver: (repo: string, marker: string) => void): Fixture & { marker: string } {
       const f = fixture();
-      const marker = join(f.root, 'DRIVER_RAN');
+      // With forward slashes on Windows too: git's config and the driver's shell both read a backslash as an escape.
+      const marker = join(f.root, 'DRIVER_RAN').replaceAll('\\', '/');
       commit(f.repo, 'conflict.txt', 'L1\nL2\nL3\n');
       setDriver(f.repo, marker);
       create(git, f.spec, { lockReason: 'rein team run' });
@@ -297,7 +298,7 @@ describe('state', () => {
 
     it('reads a branch as not merged when a binary file cannot be three-way merged, and runs no driver', () => {
       const f = fixture();
-      const marker = join(f.root, 'DRIVER_RAN');
+      const marker = join(f.root, 'DRIVER_RAN').replaceAll('\\', '/');
       commit(f.repo, '.gitattributes', 'blob.bin merge=evil\n');
       writeFileSync(join(f.repo, 'blob.bin'), Buffer.from([0, 1, 2, 0, 3]));
       sh(f.repo, 'add', 'blob.bin');

@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
-import type { TeamRun } from '../../src/team/registry.js';
+import { realPorts } from '../../src/team/ports.js';
+import type { RunMember, TeamRun } from '../../src/team/registry.js';
+import { requireCanStart } from '../../src/team/start-checks.js';
 import { stubHome } from '../fakes/machine.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -60,22 +62,38 @@ describe("a team's", () => {
     expect(installed()).toBe(false);
   });
 
+  const fromMenu = () => carryOutChoice({ kind: 'start', confirmed: true, def: teamFromPersonas(['tester']), name: 'forge' } as never, catalog, 'en');
+  // Native Windows has no company policy file that rein knows, so there it cannot tell whether the warning was accepted.
+  const WINDOWS = process.platform === 'win32';
+
   // The menu's start and the command's are told what Claude Code would ask before anything is made, said or asked.
-  it.each([
-    ['whose warning about skipped checks nobody accepted', '.claude/settings.json', '{}', /nobody has accepted/],
-    ['in a folder that is not trusted', '.claude.json', '{"projects":{}}', /has not trusted/],
-  ])('start %s saves, names and installs nothing', async (_, file, text, says) => {
+  const refusesEveryStart = async (file: string, text: string, says: RegExp) => {
     write(join(home, file), text);
     await expect(runTeam(['--members', 'tester', '--save', 'forge', '--project'], catalog, 'en')).rejects.toThrow(says);
     await expect(runTeam(['--members', 'tester'], catalog, 'en')).rejects.toThrow(says);
-    await expect(carryOutChoice({ kind: 'start', confirmed: true, def: teamFromPersonas(['tester']), name: 'forge' } as never, catalog, 'en')).rejects.toThrow(says);
+    await expect(fromMenu()).rejects.toThrow(says);
     expect(console.error).not.toHaveBeenCalled();
     expect(sh(root, 'status', '--porcelain', '--ignored')).toBe('');
     expect(seen).toEqual([]);
+  };
+  it.skipIf(WINDOWS)('start whose warning about skipped checks nobody accepted saves, names and installs nothing', () =>
+    refusesEveryStart('.claude/settings.json', '{}', /nobody has accepted/),
+  );
+  it('start in a folder that is not trusted saves, names and installs nothing', () => refusesEveryStart('.claude.json', '{"projects":{}}', /has not trusted/));
+
+  it.runIf(WINDOWS)('start where rein cannot tell whether the warning was accepted warns, and goes on', async () => {
+    write(join(home, '.claude', 'settings.json'), '{}');
+    await runTeam(['--members', 'tester'], catalog, 'en');
+    await fromMenu();
+    expect(seen).toEqual([true, true]);
+    // `startTeam` is faked here: this is the check it makes before it opens a session, which is what warns.
+    const run = { run: 'shop-team-01', cwd: root, options: { lang: 'en', permission: 'yolo' } } as unknown as TeamRun;
+    requireCanStart(run, [{ name: 'tester-01' } as RunMember], realPorts(), ['program', 'places', 'host']);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('cannot tell whether'));
   });
 
   it('start from the menu', async () => {
-    await carryOutChoice({ kind: 'start', confirmed: true, def: teamFromPersonas(['tester']), name: 'forge' } as never, catalog, 'en');
+    await fromMenu();
     expect(seen).toEqual([true]);
   });
 
