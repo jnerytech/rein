@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
 import { readBlock, replyLanguage } from './blocks.js';
@@ -40,7 +40,7 @@ import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { preferencesBlock } from './memory/preferences.js';
 import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
-import { mergeSettings, personaSettings } from './claude-settings.js';
+import { anchorSettings, mergeSettings, personaSettings } from './claude-settings.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
@@ -443,6 +443,15 @@ function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptio
   return withProjectContext(text, persona.name, options.lang, paths.key, extras, replyLanguage(options.lang));
 }
 
+/** The folder of a `--settings` file as Claude Code takes it, a link followed; of one that no path leads to (a pipe), the path's. */
+function folderOf(file: string): string {
+  try {
+    return dirname(realpathSync(file));
+  } catch {
+    return dirname(file);
+  }
+}
+
 /**
  * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
  * which is taken into it.
@@ -454,7 +463,9 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
   // A team's sessions take the user's `--settings` from nobody: their address and credential come from the folder's settings.json and
   // sign-in alone (ADR 0012, section 10). They are fixed in `--settings` all the same, or the project's files would win over the folder's.
   const team = extras.connection?.team === true;
-  const flag = team ? undefined : taken.object;
+  // A file's settings go on in a copy that is elsewhere, so the paths that count from its folder are written in full.
+  const own = taken.file === undefined ? taken.object : anchorSettings(taken.object!, folderOf(taken.file));
+  const flag = team ? undefined : own;
   // rein deletes the file it builds from the user's when the session ends, and a detached session reads it again (ADR 0012, section 10).
   const fromFile = taken.file !== undefined && !team;
   const detach = fromFile ? detachFlag(options.passthrough) : undefined;

@@ -1,13 +1,14 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { launch, prepare, settingsFilesDir, TICK_MS } from '../src/launch.js';
 import { SETTINGS_FILE_PREFIX } from '../src/connection.js';
 import { parseArgs } from '../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
+import { absoluteRulePath } from '../src/claude-settings.js';
 import { tmpDir } from './fakes/tmp.js';
 import { fakeProgram } from './fakes/program.js';
-import { POSIX_MODES } from './fakes/machine.js';
+import { POSIX_MODES, FILE_LINKS } from './fakes/machine.js';
 
 // ADR 0012, section 10: a `--settings` the user gave as a file is joined with rein's fixed values into a
 // file of mode 600 that lives as long as the session. Every key is a fake one.
@@ -148,5 +149,86 @@ describe('a session with --settings <file> has no background mode (ADR 0012, sec
     const run = JSON.parse(readFileSync(seen, 'utf8')) as { text: string; agentViewOff?: string };
     expect(JSON.parse(run.text)).toMatchObject({ disableAgentView: true, env: { CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' } });
     expect(run.agentViewOff).toBe('1');
+  });
+});
+
+// Claude Code counts some paths of a settings file from that file's folder, and rein passes a copy that is elsewhere.
+describe('the paths in a --settings file', () => {
+  const fileIn = (folder: string, settings: object): string => {
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, 'mine.json');
+    writeFileSync(file, JSON.stringify(settings));
+    return file;
+  };
+  const passed = (value: string) => {
+    const args = argsWith(value);
+    return JSON.parse(args[args.indexOf('--settings') + 1]!.replace(SETTINGS_FILE_PREFIX, '')) as {
+      permissions: { deny: string[]; ask: string[]; allow: string[]; additionalDirectories: string[] };
+      sandbox: { filesystem: Record<string, string[]>; credentials: { files: { path: string; mode: string }[] } };
+      hooks: object;
+    };
+  };
+  const folderOf = () => realpathSync(tmpDir('rein-paths-'));
+
+  it('starts a rule\'s /x at the folder of the file, in deny, ask and allow', () => {
+    const folder = folderOf();
+    const rules = ['Read(/private/**)', 'Edit(/keys)', 'Write(/a/)', 'Grep(/g/**)'];
+    const at = absoluteRulePath(folder);
+    const anchored = [`Read(${at}/private/**)`, `Edit(${at}/keys)`, `Write(${at}/a/)`, `Grep(${at}/g/**)`];
+    const { permissions } = passed(fileIn(folder, { permissions: { deny: rules, ask: rules, allow: rules } }));
+    expect(permissions.deny).toEqual(expect.arrayContaining(anchored));
+    expect(permissions.ask).toEqual(anchored);
+    expect(permissions.allow).toEqual(anchored);
+    for (const rule of rules) expect([...permissions.deny, ...permissions.ask, ...permissions.allow]).not.toContain(rule);
+  });
+
+  it('leaves what means the same in any folder: ~/x, //x, x, ./x, a ! rule, and rules of other tools', () => {
+    const rules = ['Read(~/x)', 'Read(//etc/x)', 'Read(x/**)', 'Read(./x)', 'Read(!/x)', 'Bash(/usr/bin/x:*)', 'WebFetch(domain:example.com)', 'Read'];
+    const hooks = { PreToolUse: [{ matcher: 'Read', hooks: [{ type: 'command', if: 'Read(/x)', command: '/x' }] }] };
+    const settings = passed(fileIn(folderOf(), { permissions: { allow: rules, additionalDirectories: ['./d', '../e'] }, hooks }));
+    expect(settings.permissions.allow).toEqual(rules);
+    expect(settings.permissions.additionalDirectories).toEqual(['./d', '../e']);
+    expect(settings.hooks).toMatchObject(hooks);
+  });
+
+  it('starts the relative paths of the sandbox at the folder of the file, and leaves the others', () => {
+    const folder = folderOf();
+    const paths = ['./a', 'b/c', '../d', '/e', '//f', '~/g'];
+    const anchored = [join(folder, 'a'), join(folder, 'b', 'c'), resolve(folder, '../d'), '/e', '//f', '~/g'];
+    const filesystem = { allowWrite: paths, denyWrite: paths, denyRead: paths, allowRead: paths };
+    const { sandbox } = passed(fileIn(folder, { sandbox: { filesystem, credentials: { files: paths.map((path) => ({ path, mode: 'deny' })) } } }));
+    expect(sandbox.filesystem).toEqual({ allowWrite: anchored, denyWrite: anchored, denyRead: anchored, allowRead: anchored });
+    expect(sandbox.credentials.files).toEqual(anchored.map((path) => ({ path, mode: 'deny' })));
+  });
+
+  it('writes the characters of the folder that a rule reads as a pattern as ?', () => {
+    const folder = join(folderOf(), 'a [b] *c (d) {e}');
+    const { permissions } = passed(fileIn(folder, { permissions: { deny: ['Read(/x/**)'] } }));
+    expect(permissions.deny).toContain(`Read(${absoluteRulePath(folder).replace('[b] *c', '?b? ?c')}/x/**)`);
+  });
+
+  it('writes a deny rule for each spelling of an accented folder, and an allow rule as it is', () => {
+    const folder = join(folderOf(), 'caf\u00e9');
+    const { permissions } = passed(fileIn(folder, { permissions: { deny: ['Read(/x)'], allow: ['Read(/x)'] } }));
+    expect(permissions.deny).toEqual(expect.arrayContaining([folder.normalize('NFC'), folder.normalize('NFD')].map((path) => `Read(${absoluteRulePath(path)}/x)`)));
+    expect(permissions.allow).toEqual([`Read(${absoluteRulePath(folder)}/x)`]);
+  });
+
+  it.runIf(FILE_LINKS)('counts from the folder of the file a link leads to, as Claude Code does', () => {
+    const real = folderOf();
+    const link = join(folderOf(), 'linked.json');
+    symlinkSync(fileIn(real, { permissions: { deny: ['Read(/x)'] } }), link);
+    expect(passed(link).permissions.deny).toContain(`Read(${absoluteRulePath(real)}/x)`);
+  });
+
+  it('leaves the rules of --settings given as JSON text, which count from the working folder either way', () => {
+    const { permissions } = passed('{"permissions":{"deny":["Read(/x)"]},"sandbox":{"filesystem":{"denyRead":["./y"]}}}');
+    expect(permissions.deny).toContain('Read(/x)');
+  });
+
+  it('keeps a part that has not the shape Claude Code takes, for Claude Code to judge', () => {
+    const settings = passed(fileIn(folderOf(), { permissions: { ask: 'Read(/x)', allow: [7, null] }, sandbox: { filesystem: { denyRead: './y' }, credentials: { files: [{ mode: 'deny' }, 'z'] } } }));
+    expect(settings.permissions).toMatchObject({ ask: 'Read(/x)', allow: [7, null] });
+    expect(settings.sandbox).toEqual({ filesystem: { denyRead: './y' }, credentials: { files: [{ mode: 'deny' }, 'z'] } });
   });
 });
