@@ -5,7 +5,7 @@ import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs, type TeamArgs } from './args.js';
 import { languageFlag } from '../args.js';
 import { intro, select } from '../clack.js';
-import { openSessionProject } from '../interactive.js';
+import { openSessionProject } from '../session-project.js';
 import { menuLanguage } from '../menu-language.js';
 import { ask, BACK, wordKeyHints } from '../prompts.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';

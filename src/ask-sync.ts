@@ -5,7 +5,7 @@
  */
 import { readSync } from 'node:fs';
 import type { Ask } from './project-connection.js';
-import { InputClosed } from './prompts.js';
+import { InputClosed } from './errors.js';
 import { visible } from './terminal.js';
 
 /** One line from the terminal, without its line break; undefined when the input ends with nothing typed. */

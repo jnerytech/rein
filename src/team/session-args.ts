@@ -35,11 +35,7 @@ import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profil
 import { boardPath, memberCwd, refuseProgram, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { contextOutOfReach } from './repo-only.js';
 
-/**
- * Set in every session of a team (lead and members), so `rein team add/status/...` run from
- * inside one of them act on that team even when several teams run in the same folder.
- */
-export const RUN_ENV = 'REIN_TEAM_RUN';
+export { RUN_ENV } from '../shared/run-record.js';
 
 /**
  * Variables a member must see as rein saw them. tmux sessions inherit the tmux server's

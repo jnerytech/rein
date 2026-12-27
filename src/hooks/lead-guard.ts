@@ -24,7 +24,7 @@ export const DIRS_ENV = 'REIN_GUARD_DIRS';
  */
 export const KEEP_ENV = 'REIN_GUARD_KEEP';
 
-/** The run of a team's session (`RUN_ENV` in `team/session-args.ts`, which this script cannot import). */
+/** The run of a team's session (`RUN_ENV` in `shared/run-record.ts`, which this script cannot import). */
 const RUN_ENV = 'REIN_TEAM_RUN';
 
 /**

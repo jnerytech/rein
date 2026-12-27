@@ -23,7 +23,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError, RefusedError, UsageError } from '../src/args.js';
 import { textsFor } from '../src/menu-texts.js';
 import { loadContext, projectKey } from '../src/context.js';
-import { openSessionProject } from '../src/interactive.js';
+import { openSessionProject } from '../src/session-project.js';
 import { home, reinConfigDir } from '../src/locations.js';
 import { prepare } from '../src/launch.js';
 import { loadPersonas } from '../src/personas.js';

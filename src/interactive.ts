@@ -1,22 +1,19 @@
 import { confirm, intro, note, outro, select, text } from './clack.js';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { requireClaude } from './claude-bin.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { saidIn } from './say.js';
 import { withSoloHub } from './solo-hub.js';
-import type { ReviewAccount } from './memory/background.js';
-import { installAtStart, startMemory } from './memory/start.js';
 import { notedNames } from './solo-notes.js';
 import { writeFileAtomic } from './fs-util.js';
 import { home, reinConfigDir } from './locations.js';
 import { tildePath } from './file-place.js';
 import { clean } from './shared/clean-text.js';
-import { textsFor, type MenuTexts } from './menu-texts.js';
+import type { MenuTexts } from './menu-texts.js';
 import { LANG_LABELS, menuLanguage, type MenuLanguage } from './menu-language.js';
-import { ask, askStep, BACK, MenuCancelled, walk, wordKeyHints, type Step } from './prompts.js';
+import { ask, askStep, BACK, walk, wordKeyHints, type Step } from './prompts.js';
 import {
   DEFAULT_LANG,
   EFFORT_CHOICES,
@@ -35,7 +32,7 @@ import { readBoardMode } from './storage.js';
 import { insideSession } from './connection.js';
 import { isProject, specsTracked, storageState } from './project.js';
 import { planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage } from './project-storage.js';
-import { contextTarget, openProject, personaContextLines } from './context-command.js';
+import { contextTarget, personaContextLines } from './context-command.js';
 import { setWorktrees, worktreesChoice, worktreesLine } from './project-worktrees.js';
 import type { ContextTarget } from './context-command.js';
 import { copyPaths } from './prompt-copy.js';
@@ -43,7 +40,6 @@ import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace,
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
 import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
-import { RUN_ENV } from './team/session-args.js';
 import { clackScreen, NO_PROFILE, profilesMenu, sessionProfiles, profileLabel } from './profile-menu.js';
 import { userProfileFile, type ProfileFlags } from './profile-session.js';
 
@@ -63,38 +59,6 @@ type StartChoice = 'persona' | 'context' | 'newPersona' | 'team';
 const START_CHOICES: StartChoice[] = ['persona', 'context', 'newPersona', 'team'];
 
 const PERMISSION_CHOICES: PermissionMode[] = ['yolo', 'default', 'acceptEdits', 'auto', 'plan'];
-
-/** What opening a session's project takes from the session and its terminal. */
-export interface OpenedSession {
-  env?: NodeJS.ProcessEnv;
-  /** Whether someone can answer: by default, whether this is a terminal. */
-  tty?: boolean;
-  answer?: (message: string) => Promise<boolean>;
-  /** What the session gives claude. */
-  passthrough?: string[];
-  account?: ReviewAccount;
-  /** A session that only writes context or personas. */
-  guided?: boolean;
-  /** `--repo-only` (ADR 0028). */
-  repoOnly?: boolean;
-}
-
-/**
- * `openProject` as a session opens from this terminal, in the session's language: it asks only when
- * someone can answer, which is never in a team's session. Then what the user is told and asked about the memory
- * (ADR 0026, section 2): `passthrough` is what the session gives claude. Then rein's memory files are installed in the
- * repository (section 4), but not for a `guided` session, which only writes context or personas. With no claude
- * installed it stops first, so nothing is asked or written for a session that cannot start.
- */
-export async function openSessionProject(cwd: string, catalog: PersonaCatalog, lang: string, session: OpenedSession = {}): Promise<void> {
-  const { env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer, passthrough = [], account, guided = false, repoOnly } = session;
-  requireClaude(env);
-  const texts = textsFor(lang);
-  const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
-  await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined, repoOnly });
-  if (await startMemory(cwd, env, texts.memory, passthrough, undefined, account)) throw new MenuCancelled();
-  if (!guided) installAtStart(cwd, env, texts.memory, passthrough);
-}
 
 /** How many saved sessions of the persona the Session step offers to resume. */
 const MAX_RESUME_CHOICES = 5;

@@ -341,6 +341,12 @@ export function nameAndHost(name: string, origin: unknown): string {
   return host ? `${clean(name)} (${host})` : clean(name);
 }
 
+/**
+ * Set in every session of a team (lead and members), so `rein team add/status/...` run from
+ * inside one of them act on that team even when several teams run in the same folder.
+ */
+export const RUN_ENV = 'REIN_TEAM_RUN';
+
 /** Where a session's credential comes from, as `checkFolder` and the solo session tell it. */
 export type AccountKind = 'claude.ai' | 'provider' | 'apiKeyHelper' | 'oauth-token';
 

@@ -50,7 +50,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'ask-sync', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
     'gateway-call', 'launch', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
-    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
+    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
   base: ['args', 'by-code', 'clack', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'member-folder', 'menu-language', 'menu-texts', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'run-paths', 'say', 'spend-file', 'terminal', 'text-lines', 'version'],
 };
@@ -84,7 +84,6 @@ const KNOWN_WRONG_WAY: string[] = [
   'solo-hub.ts -> team/hub.ts',
   'team/context-offer.ts -> context-session.ts',
   'team/index.ts -> context-session.ts',
-  'team/index.ts -> interactive.ts',
   'team/index.ts -> profile-menu.ts',
   'team/member-prompt.ts -> manual.ts',
   'team/menu.ts -> profile-menu.ts',
@@ -238,7 +237,7 @@ const COPIES: { copy: [string, string]; original: [string, string]; as?: (origin
   { copy: ['hooks/quota-guard.ts', 'LEVELS'], original: ['shared/quota.ts', 'LEVELS'] },
   { copy: ['hooks/quota-guard.ts', 'MEMBER'], original: ['shared/hub-status.ts', 'MEMBER_NAME'] },
   { copy: ['hooks/quota-meter.ts', 'MEMBER'], original: ['shared/hub-status.ts', 'MEMBER_NAME'] },
-  { copy: ['hooks/lead-guard.ts', 'RUN_ENV'], original: ['team/session-args.ts', 'RUN_ENV'] },
+  { copy: ['hooks/lead-guard.ts', 'RUN_ENV'], original: ['shared/run-record.ts', 'RUN_ENV'] },
   { copy: ['hooks/lead-guard.ts', 'PERSONA_FILE'], original: ['personas.ts', 'PERSONA_NAME'], as: (name) => name.replace('$/', String.raw`\.md$/`) },
 ];
 

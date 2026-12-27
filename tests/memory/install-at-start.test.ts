@@ -2,7 +2,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { openSessionProject } from '../../src/interactive.js';
+import { openSessionProject } from '../../src/session-project.js';
 import { SCRIPT_PATH, SKILL_FILES } from '../../src/memory/install.js';
 import { installAtStart, type MemoryIo, startMemory } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';

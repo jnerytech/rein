@@ -26,7 +26,7 @@ vi.mock('../../src/team/start-opencode.js', async (original) => ({
     throw new Error('nvidia was not allowed');
   },
 }));
-vi.mock('../../src/interactive.js', async (original) => ({ ...(await original<typeof import('../../src/interactive.js')>()), openSessionProject: async () => {} }));
+vi.mock('../../src/session-project.js', async (original) => ({ ...(await original<typeof import('../../src/session-project.js')>()), openSessionProject: async () => {} }));
 vi.mock('../../src/launch.js', async (original) => ({ ...(await original<typeof import('../../src/launch.js')>()), endLike: () => {} }));
 
 const { carryOutChoice, runTeam } = await import('../../src/team/index.js');
