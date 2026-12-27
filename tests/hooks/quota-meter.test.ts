@@ -31,7 +31,9 @@ const input = (extra: object = {}) =>
     ...extra,
   });
 
-const run = (stdin: string, args: string[] = [dir, 'developer-01', '5h=80,7d=60', profile, samples]) => meter(args, stdin);
+// A slow Windows machine takes over the meter's 2 seconds to start `sh`: the tests of its output wait longer. The
+// limit itself is tested through `chain`.
+const run = (stdin: string, args: string[] = [dir, 'developer-01', '5h=80,7d=60', profile, samples]) => meter(args, stdin, 60_000);
 
 afterEach(() => vi.unstubAllEnvs());
 
