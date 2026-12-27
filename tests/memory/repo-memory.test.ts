@@ -157,6 +157,32 @@ describe('with rein installed', () => {
     expect(t.run({}, [installRein(join(t.project, 'tools'))], linked)).toMatch(PRINTED);
   });
 
+  it.skipIf(WINDOWS)('runs nothing when the file to run is a link into the project', () => {
+    const t = sandbox();
+    const bin = installRein(join(t.base, 'global'), { start: null });
+    const own = join(t.project, 'start.js');
+    write(own, 'process.stdout.write("RAN");');
+    const hooks = join(t.base, 'global', 'lib', 'node_modules', '@jnerytech', 'rein', 'dist', 'hooks');
+    mkdirSync(hooks, { recursive: true });
+    symlinkSync(own, join(hooks, 'memory-start.js'));
+    expect(t.run({}, [bin])).toMatch(NOT_FOUND);
+  });
+
+  it('never takes a rein from the repository around the submodule claude opened in', () => {
+    const t = sandbox(null);
+    const outer = join(t.base, 'outer');
+    for (const folder of [t.project, outer]) {
+      mkdirSync(folder, { recursive: true });
+      rmSync(join(folder, '.git'), { recursive: true, force: true });
+      sh(folder, 'init', '-q');
+      sh(folder, 'commit', '-q', '--allow-empty', '-m', 'start');
+    }
+    sh(outer, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', t.project, 'libs/shop');
+    const inner = join(outer, 'libs', 'shop');
+    write(join(inner, '.rein', 'memory', 'INDEX.md'), INDEX);
+    expect(t.run({}, [installRein(join(outer, 'tools'))], inner)).toMatch(PRINTED);
+  });
+
   // `npm run` puts the `node_modules/.bin` of every folder above in PATH, and a global install is in none.
   it('never takes a rein from a node_modules/.bin', () => {
     const t = sandbox();
@@ -217,6 +243,17 @@ describe('with rein installed by a version manager', () => {
     mkdirSync(packages, { recursive: true });
     symlinkSync(pkg, join(packages, 'rein'));
     expect(t.run({}, [shim(join(t.base, 'volta', 'bin'))])).toMatch(said);
+  });
+
+  it.skipIf(WINDOWS)('takes no package that a file of the project names, when the rein in PATH is a link to that file', () => {
+    const t = sandbox();
+    const pkg = join(t.base, 'clone', 'node_modules', '@jnerytech', 'rein');
+    installRein(join(t.base, 'elsewhere'), { pkg });
+    const own = shim(join(t.project, 'tools'), `#!/bin/sh\necho RAN\n# cmd-shim-target=${join(pkg, 'dist', 'cli.js')}\n`);
+    const bin = join(t.base, 'linked-bin');
+    mkdirSync(bin);
+    symlinkSync(join(own, 'rein'), join(bin, 'rein'));
+    expect(t.run({}, [bin])).toMatch(/^\{"systemMessage"/);
   });
 
   it('says in one line, in the user’s language, that it was not found, and only where there are facts', () => {

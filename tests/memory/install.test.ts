@@ -385,7 +385,7 @@ describe('the versions rein shipped', () => {
     expect(now).toEqual({
       'skills/remember/SKILL.md': '57fb0d1ff55538561258ce7ca725fe711bc5fd59f97738da3ef55f72769593a4',
       'skills/memory-review/SKILL.md': 'a605a7d1dba57eacf1f0194dc48fa02eac68bd7b97d665178ab622daab675f99',
-      'repo/rein-memory.mjs': '8f7b4f86e0d1f3c51fb15bf2fb45fd70b59a0d2906418f4d2b10804c71e79cfe',
+      'repo/rein-memory.mjs': '2cc0b131bf078f23febe6c7b942ddb940d79bf2273833f2b2912e6657a19061c',
     });
   });
 });
