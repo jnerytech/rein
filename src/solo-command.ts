@@ -86,6 +86,12 @@ function resumeLast(options: LaunchOptions): void {
   options.resumeId = latest.id;
 }
 
+/** Says that claude would read only the first word of the request, with the line that sends it whole where one can be shown. */
+function sayCutShort({ first, args }: NonNullable<ActionOf<'launch'>['cut']>, texts: MenuTexts): void {
+  const line = args && formatCommand('rein', args, undefined, undefined, terminalShell());
+  printErrWhole(`rein: ${line && first ? texts.mistyped.oneWord(first, line) : texts.mistyped.oneWordNoLine}`);
+}
+
 export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string): Promise<void> {
   const { repoOnly, persona, lang } = parsed.options;
   // Before anything else, so that the refusal of a persona asks and records nothing (ADR 0028, section 5).
@@ -103,7 +109,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
   const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), extras);
   // Said on the error output, so that what `-p` prints into a pipe stays claude's alone, and whole, so that it pastes.
-  if (parsed.cut) printErrWhole(`rein: ${texts.mistyped.oneWord(parsed.cut.first, formatCommand('rein', parsed.cut.args, undefined, undefined, terminalShell()))}`);
+  if (parsed.cut) sayCutShort(parsed.cut, texts);
   if (parsed.printCmd) printCommand(bin, args);
   else {
     if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);

@@ -167,6 +167,12 @@ describe('a word of `rein team` typed without `team`', () => {
     expect(said(['--architet', 'fix', 'it'], 'pt-BR')).toContain('rein --architect fix it?');
     expect(said(['--safe', '--developr', '--model', 'opus', "what's up"])).toContain(String.raw`rein --safe --developer --model opus 'what'\''s up'?`);
     expect(said(['--profile', 'work', '--no-env', '--developr'])).toContain('rein --profile work --no-env --developer?');
+    // No line is shown where it would repeat what may be a key.
+    for (const [option, value] of [['--settings', '{"env":{"K":"sk-1"}}'], ['--append-system-prompt', 'sk-1'], ['--plugin-url', 'https://u:sk-1@h/p']]) {
+      const message = said(['--developr', option!, value!]);
+      expect(message).toContain('Did you mean --developer? Type your line again with it.');
+      expect(message).not.toContain('sk-1');
+    }
     for (const argv of [['--debug'], ['--pn'], ['--', '--developr'], ['--developer', '--developr']]) expect(said(argv)).toBe('a session opened');
   });
 

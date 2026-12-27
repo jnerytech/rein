@@ -71,7 +71,10 @@ describe('a request that claude would cut short', () => {
     started.length = 0;
   });
 
-  it('is said on the error output, and the session starts with the arguments as typed', async () => {
+  it.each([
+    ['with the line that quotes it', ['--model', 'opus'], "rein --model opus 'fix it'"],
+    ['in words alone where a line would repeat what may be a key', ['--append-system-prompt', 'sk-FAKE'], 'put the request in quotes.'],
+  ])('is said on the error output %s, and the session starts with the arguments as typed', async (_how, options, said) => {
     const base = tmpDir('rein-solo-cut-');
     stubHome(join(base, 'home'));
     vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
@@ -79,7 +82,7 @@ describe('a request that claude would cut short', () => {
     vi.stubEnv('REIN_CLAUDE_BIN', fakeProgram(join(base, 'claude'), '#!/usr/bin/env node\n'));
     vi.stubEnv('REIN_LANG', 'en');
     process.chdir(base);
-    process.argv = ['node', 'rein', '--model', 'opus', 'fix', 'it'];
+    process.argv = ['node', 'rein', ...options, 'fix', 'it'];
     const errors: string[] = [];
     const printed: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((text) => void errors.push(String(text)));
@@ -89,8 +92,9 @@ describe('a request that claude would cut short', () => {
     await import('../src/cli.js');
     await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 10_000 });
 
-    expect(errors.join('')).toContain('Claude Code reads only "fix" of these words');
-    expect(errors.join('')).toContain("rein --model opus 'fix it'");
+    expect(errors.join('')).toContain('Claude Code reads only');
+    expect(errors.join('')).toContain(said);
+    expect(errors.join('')).not.toContain('sk-FAKE');
     expect(printed.join('')).not.toContain('reads only');
     expect(started[0]!.slice(-2)).toEqual(['fix', 'it']);
   });

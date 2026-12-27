@@ -279,11 +279,25 @@ describe('a request that claude would cut short', () => {
     // Words apart from each other, a command of claude's, and what may hold a key.
     [['fix', '--verbose', 'it']],
     [['--model', 'opus', 'mcp', 'list']],
-    [['--settings', '{"env":{}}', 'fix', 'it']],
     [['--add-dir', 'a', '--', 'fix', 'it']],
     [['--model', 'opus', 'fix', '--', 'it']],
   ])('says nothing where rein cannot tell: %j', (argv) => {
     expect(cut(...argv)).toBeUndefined();
+  });
+
+  it.each([
+    // A printed line would hide the value of the settings, or repeat what may be a key.
+    [['--settings', 's.json', 'fix', 'it']],
+    [['--settings=s.json', 'fix', 'it']],
+    [['--settings', '{"env":{}}', 'fix', 'it']],
+    [['--agents={}', 'fix', 'it']],
+    [['--plugin-url', 'https://h/p.zip', 'fix', 'it']],
+    [['--append-system-prompt', 'the key is k', 'fix', 'it']],
+    [['--system-prompt=the key is k', 'fix', 'it']],
+    [['--model', 'opus', 'open', 'https://user:key@h/x']],
+    [['--model', 'opus', 'open', 'https://h/x?key=1']],
+  ])('warns with no line, and repeats no word, where one cannot be shown: %j', (argv) => {
+    expect(cut(...argv)).toEqual({});
   });
 });
 

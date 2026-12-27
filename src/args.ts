@@ -395,7 +395,7 @@ function parseCommand(
     last,
     options: { persona, lang, permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
     // The arguments to give rein for the whole of the request to arrive.
-    ...(cut ? { cut: { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } } : {}),
+    ...(cut ? { cut: cut.args ? { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } : cut } : {}),
   };
 }
 
@@ -494,10 +494,20 @@ function plainWords(args: readonly string[]): number[] | undefined {
   return words;
 }
 
-/** The word claude takes of a request that is left in several arguments, and the arguments with those quoted as one. */
+/** The options of claude whose value is free text or an address, and either may hold a key. */
+const KEY_VALUES: ReadonlySet<string> = new Set(['--append-system-prompt', '--plugin-url', '--system-prompt']);
+
+/** Whether a message that repeats `args` could write a key to the error output: by such an option, inline JSON, or an address with a user or a query. */
+const mayHoldKey = (args: readonly string[]): boolean =>
+  args.some((arg) => KEY_VALUES.has(splitOption(arg)[0]) || arg.includes('{') || (arg.includes('://') && (arg.includes('@') || arg.includes('?'))));
+
+/**
+ * The word claude takes of a request that is left in several arguments, and the arguments with those quoted as one. Neither
+ * is given where no line can show them: one would hold what may be a key, or hide a value and so not run when pasted.
+ */
 export interface CutShort {
-  first: string;
-  args: string[];
+  first?: string;
+  args?: string[];
 }
 
 /**
@@ -505,14 +515,15 @@ export interface CutShort {
  * an option: a quiet miss is better than a wrong warning.
  */
 function cutShort(args: readonly string[]): CutShort | undefined {
-  // Inline JSON may hold a key, which the warning would write to the error output.
-  if (args.includes('--') || args.some((arg) => arg.includes('{'))) return undefined;
+  if (args.includes('--')) return undefined;
   const words = plainWords(args) ?? [];
   const [start] = words;
   // Words apart from each other are not one request to quote.
   if (start === undefined || words.length < 2 || words.at(-1)! - start !== words.length - 1) return undefined;
   const first = args[start]!;
   if (!args.some((arg) => arg === '-p' || arg === '--print') && CLAUDE_COMMANDS.has(first)) return undefined;
+  // A printed command hides the value of `--settings`.
+  if (mayHoldKey(args) || args.some((arg) => splitOption(arg)[0] === '--settings')) return {};
   const end = start + words.length;
   return { first: plain(first), args: [...args.slice(0, start), args.slice(start, end).join(' '), ...args.slice(end)] };
 }
@@ -621,7 +632,8 @@ function refuseSlip(typed: Typed, personaNames: ReadonlySet<string>, builtins: R
     const meant = flag.startsWith('--') ? nearCommand(flag.slice(2), long) : undefined;
     if (meant === undefined) continue;
     const line = pasted([...profileFlags(typed.profile), ...typed.argv.map((arg) => (arg === flag ? `--${meant}` : arg))]);
-    throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => t.mistyped.flag(flag, line));
+    const unshown = mayHoldKey(typed.argv);
+    throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => (unshown ? t.mistyped.flagNoLine(flag, `--${meant}`) : t.mistyped.flag(flag, line)));
   }
   if (word === undefined || word === 'help' || !readsAsArguments(after, personaNames)) return;
   const said = requestLine(words, typed.flags, typed.profile);
