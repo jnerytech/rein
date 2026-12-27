@@ -24,8 +24,8 @@ rein team quota
 rein team quota --limit 5h=70
 ```
 
-When a team starts on a claude.ai plan with no limit, one line says how to set one. It stops for good once you have set a
-limit for any team.
+When a team starts with no limit on a claude.ai plan, one line says how to set one; on an Anthropic API key, the line suggests
+a limit in dollars. It stops for good once you have set a limit for any team.
 
 - **Steps.** Under each limit sit three steps: a warning 10 points under it, a checkpoint 5 under and a stop 2 under
   (80 gives 70, 75 and 78). `--quota-margins 10,5,2` changes the distances; `--quota-margins 7d=15,8,3` changes one window.

@@ -752,3 +752,6 @@ What differs from the text above, or completes it:
 The limit stays off by default. A new team whose lead runs on a claude.ai plan, with no limit, gets one line in the start
 summary with the command that sets one. rein keeps that a limit was ever set, for any team of the machine, in
 `quota-limit-set.json` of its state folder, and the line is then not said again, even after `--off`.
+
+A lead on an Anthropic API key gets the same line with `--limit usd=20` (decided above, "The option"). It goes by the account the
+team recorded at its start, the Claude Code folder's: a gateway, a cloud provider, an Anthropic token and a profile get no line.

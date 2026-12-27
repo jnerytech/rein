@@ -24,8 +24,8 @@ rein team quota
 rein team quota --limit 5h=70
 ```
 
-Quando uma equipe começa num plano do claude.ai sem limite, uma linha diz como pôr um. Ela some de vez depois que você
-põe um limite em qualquer equipe.
+Quando uma equipe começa sem limite num plano do claude.ai, uma linha diz como pôr um; com uma chave de API da Anthropic, a
+linha sugere um limite em dólares. Ela some de vez depois que você põe um limite em qualquer equipe.
 
 - **Degraus.** Abaixo de cada limite ficam três degraus: um aviso 10 pontos abaixo, um ponto de salvamento 5 abaixo e uma parada
   2 abaixo (80 dá 70, 75 e 78). `--quota-margins 10,5,2` muda as distâncias; `--quota-margins 7d=15,8,3` muda uma janela.

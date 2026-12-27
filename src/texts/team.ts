@@ -219,6 +219,7 @@ export const teamEn = {
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: quota limit ${limits}; margins ${margins}` + (resume ? `; resume ${resume}.` : '.'),
     howToLimit: 'This team can use your whole plan. Limit it: rein team quota --limit 5h=80',
+    howToLimitUsd: 'This team spends on your API key. Limit it: rein team quota --limit usd=20',
     projectStatusLine: "rein: the project's own status line is off while the quota limit is on.",
     usdEstimate: 'rein: the limit in dollars is an estimate at list prices, not a bill; for a hard cap, set a spend limit at your provider.',
     usdOnPlan: 'rein: nothing is counted on a claude.ai plan, so the limit in dollars will not stop this team; to limit the plan: rein team quota --limit 5h=80',
@@ -678,6 +679,7 @@ export const teamPt: typeof teamEn = {
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: limite de cota ${limits}; margens ${margins}` + (resume ? `; retomada ${resume}.` : '.'),
     howToLimit: 'A equipe pode gastar seu plano todo. Limite: rein team quota --limit 5h=80',
+    howToLimitUsd: 'A equipe gasta na sua chave de API. Limite: rein team quota --limit usd=20',
     projectStatusLine: 'rein: a linha de status do próprio projeto fica desligada enquanto o limite de cota estiver ligado.',
     usdEstimate: 'rein: o limite em dólares é uma estimativa a preço de tabela, não uma fatura; para um teto rígido, defina um limite de gasto no provedor.',
     usdOnPlan: 'rein: num plano claude.ai nada é contado, então o limite em dólares não vai parar esta equipe; para limitar o plano: rein team quota --limit 5h=80',

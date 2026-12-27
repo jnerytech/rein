@@ -631,7 +631,18 @@ describe('the line on how to set a limit', () => {
   it('is not said of an account that has no plan, nor of a record that does not say', () => {
     const t = team(teamFromPersonas(['developer']));
     expect(limitHint(inAccount(t, 'claude.ai'), t.env)).toBe(HINT);
-    for (const account of ['Anthropic API key', 'gateway api.acme.test:443', undefined]) expect(limitHint(inAccount(t, account), t.env)).toBeUndefined();
+    for (const account of ['Anthropic token', 'cloud provider', 'gateway api.acme.test:443', undefined]) expect(limitHint(inAccount(t, account), t.env)).toBeUndefined();
+  });
+
+  it('suggests a limit in dollars to a lead on an Anthropic API key, and to no profile', () => {
+    const t = team(teamFromPersonas(['developer']));
+    const paid = inAccount(t, 'Anthropic API key');
+    expect(limitHint(paid, t.env)).toBe('This team spends on your API key. Limit it: rein team quota --limit usd=20');
+    expect(limitHint({ ...paid, options: { ...paid.options, lang: 'pt-BR' } }, t.env)).toBe('A equipe gasta na sua chave de API. Limite: rein team quota --limit usd=20');
+    expect(limitHint({ ...paid, options: { ...paid.options, gateway: 'work' } }, t.env)).toBeUndefined();
+    setQuota(t.run(), changeOf('--limit usd=20'), t.ports);
+    setQuota(t.run(), { off: true }, t.ports);
+    expect(limitHint(paid, t.env)).toBeUndefined();
   });
 
   it('is never said again once a limit was set, by a start or by the command, even after it is turned off', () => {

@@ -15,7 +15,7 @@ import { normalizeLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { pathFolders } from '../program-path.js';
-import { sessionAccount, sessionCostKnown } from '../shared/run-record.js';
+import { accountLabel, sessionAccount, sessionCostKnown } from '../shared/run-record.js';
 import {
   applyQuotaChange,
   cleanState,
@@ -79,12 +79,16 @@ export function rememberLimit(ports: Pick<TeamPorts, 'env' | 'now'>): void {
 }
 
 /**
- * How to set a limit, for a new team whose lead spends a claude.ai plan with none set; undefined once a limit was ever
- * set here. An API key or a gateway has no share of a plan to measure.
+ * How to set a limit, for a new team with none set, by what its lead spends: a share of a claude.ai plan, or the dollars of an
+ * Anthropic API key. Undefined once a limit was ever set here, and for any other account: a gateway or a cloud provider has no
+ * plan to measure and may have other prices, and a profile or a token does not say what it is paid by.
  */
 export function limitHint(run: TeamRun, env: NodeJS.ProcessEnv): string | undefined {
-  if (run.options.quota !== undefined || sessionAccount(run, run.options.gateway) !== 'claude.ai' || existsSync(limitSetFile(env))) return undefined;
-  return textsFor(run.options.lang).quota.howToLimit;
+  if (run.options.quota !== undefined || existsSync(limitSetFile(env))) return undefined;
+  const words = textsFor(run.options.lang).quota;
+  const account = sessionAccount(run, run.options.gateway);
+  if (account === 'claude.ai') return words.howToLimit;
+  return account === accountLabel({ host: '', source: 'apiKeyHelper' }) ? words.howToLimitUsd : undefined;
 }
 
 /** Where the meter keeps its calibration samples: in rein's state folder, numbers only. */
