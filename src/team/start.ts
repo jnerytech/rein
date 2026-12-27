@@ -29,7 +29,7 @@ import { ClaimTakenError, leadExec, leadOpen, describePlan, programShows, runPla
 import { catalogTuning, createRun } from './run-factory.js';
 import { programMembers, settleProgramStart, type ProgramStart } from './start-opencode.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
-import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
+import { catalogWorkspace, envIncludeToWrite, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hubPluginArgs } from './hub.js';
 import { sayRepoOnlyTeam, teamCatalog } from './repo-only.js';
@@ -111,6 +111,12 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
   };
 }
 
+/** Said of a team that makes worktrees, now or when its lead recruits: what `envIncludeToWrite` found. */
+function envMissed(run: TeamRun, ports: TeamPorts): string | undefined {
+  const hasWorktrees = run.options.worktrees && (Boolean(run.options.dynamic) || run.members.some((m) => m.worktree));
+  return hasWorktrees ? envIncludeToWrite(run.cwd, ports.git) : undefined;
+}
+
 function startSummary(run: TeamRun, ports: TeamPorts): string[] {
   const lines: string[] = [];
   const info = { ...ports, out: { ...ports.out, info: (line: string) => lines.push(line) } };
@@ -126,6 +132,8 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
   }
   if (dynamic) lines.push(`   ${t.dynamic(dynamic.max)}`);
   if (run.options.worktrees?.dir) lines.push(`   ${t.worktreesFolder(plain(run.options.worktrees.dir))}`);
+  const envList = envMissed(run, ports);
+  if (envList) lines.push(`   ${t.envNotCopied(plain(envList))}`);
   const note = boardNote(run, ports);
   if (note) lines.push(`   ${note}`);
   const hint = limitHint(run, ports.env);

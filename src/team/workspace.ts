@@ -663,3 +663,16 @@ export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts):
 export function missingWorktrees(run: TeamRun, members: readonly RunMember[]): RunMember[] {
   return members.filter((m) => m.worktree && run.options.worktrees && !existsSync(join(m.worktree.root, '.git')));
 }
+
+/**
+ * The `.worktreeinclude` to write for members to get the `.env` their worktrees will miss: git ignores one in the team's
+ * folder or at the repository's root, and there is no such file. A link or a folder of that name is left alone, since rein
+ * copies neither. The `.env` is never read, and rein copies nothing by itself.
+ */
+export function envIncludeToWrite(cwd: string, git: Git): string | undefined {
+  const repo = contextRoot(cwd);
+  const list = join(repo, '.worktreeinclude');
+  if (existsSync(list)) return undefined;
+  const ignoredEnv = (folder: string): boolean => Boolean(lstatSync(join(folder, '.env'), { throwIfNoEntry: false })?.isFile()) && git(folder, ['check-ignore', '--quiet', '--', '.env']).ok;
+  return [...new Set([cwd, repo])].some(ignoredEnv) ? list : undefined;
+}

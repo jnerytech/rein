@@ -521,6 +521,75 @@ describe.skipIf(WINDOWS)('the place "repo"', () => {
   });
 });
 
+// A worktree has only what git tracks: the start of a team says when that leaves the `.env` behind.
+describe.skipIf(WINDOWS)('a .env that members will miss', () => {
+  const list = (f: Fixture): string => join(f.repo, '.worktreeinclude');
+  const told = (f: Fixture): string[] => f.ports.info.filter((line) => line.includes('.env'));
+  function withEnv(ignored = '.env\n'): Fixture {
+    const f = fixture();
+    write(join(f.repo, '.gitignore'), ignored);
+    write(join(f.repo, 'sub', 'a.txt'), 'a');
+    sh(f.repo, 'add', '.gitignore', 'sub/a.txt');
+    sh(f.repo, 'commit', '-q', '-m', 'ignore');
+    return f;
+  }
+
+  it('is said once at the start, naming the file to write and no value', () => {
+    const f = withEnv();
+    write(join(f.repo, '.env'), 'TOKEN=fake-value\n');
+    start(f);
+    expect(told(f)).toEqual([`   Members' worktrees will not have the .env that git ignores here. For rein to copy it, write the line .env in ${list(f)}`]);
+    expect([...f.ports.info, ...f.warnings].join('\n')).not.toContain('fake-value');
+    expect(existsSync(list(f))).toBe(false);
+    expect(existsSync(join(worktreeOf(f), '.env'))).toBe(false);
+  });
+
+  it.each([
+    ['there is none', (_f: Fixture) => {}],
+    ['git tracks it', (f: Fixture) => {
+      write(join(f.repo, '.env'), 'A=1\n');
+      sh(f.repo, 'add', '-f', '.env');
+      sh(f.repo, 'commit', '-q', '-m', 'env');
+    }],
+    ['.worktreeinclude is there', (f: Fixture) => {
+      write(join(f.repo, '.env'), 'A=1\n');
+      write(list(f), 'other\n');
+    }],
+    ['it is a folder, as of a Python environment', (f: Fixture) => write(join(f.repo, '.env', 'pyvenv.cfg'), 'x')],
+  ])('is not said when %s', (_when, arrange) => {
+    const f = withEnv();
+    arrange(f);
+    start(f);
+    expect(told(f)).toEqual([]);
+  });
+
+  it('is not said of a .env that git does not ignore, nor of a team without worktrees', () => {
+    const open = withEnv('other\n');
+    write(join(open.repo, '.env'), 'A=1\n');
+    start(open);
+    expect(told(open)).toEqual([]);
+    const shared = withEnv();
+    write(join(shared.repo, '.env'), 'A=1\n');
+    start(shared, false);
+    expect(told(shared)).toEqual([]);
+  });
+
+  it('is said of one in the subfolder the team runs in, with the file at the root, in the team\'s language', () => {
+    const f = withEnv();
+    write(join(f.repo, 'sub', '.env'), 'A=1\n');
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'pt-BR' }, 'team', catalog, { cwd: join(f.repo, 'sub') }, f.ports);
+    expect(told(f)).toEqual([expect.stringMatching(/^ {3}As worktrees dos membros não terão o \.env/)]);
+    expect(told(f)[0]).toContain(list(f));
+  });
+
+  it('is said to a dynamic team that starts with the lead alone', () => {
+    const f = withEnv();
+    write(join(f.repo, '.env'), 'A=1\n');
+    startTeam({ ...teamFromPersonas([]), dynamic: {} }, 'team', catalog, { cwd: f.repo }, f.ports);
+    expect(told(f)).toHaveLength(1);
+  });
+});
+
 describe.skipIf(WINDOWS)('ignored files', () => {
   const withSecret = (f: Fixture): Fixture => {
     write(join(f.repo, '.gitignore'), '.env\n');
