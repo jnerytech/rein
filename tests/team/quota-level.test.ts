@@ -9,6 +9,7 @@ import {
   parseReading,
   QuotaError,
   quotaLevel,
+  recordedQuota,
   readingFromStatusLine,
   type QuotaReading,
 } from '../../src/shared/quota.js';
@@ -215,5 +216,59 @@ describe('cleanState', () => {
   });
   it('drops a share out of range and a notified level that is unknown', () => {
     expect(cleanState({ level: 'ok', windows: { '5h': { ...window, pct: 140 } }, notified: 'loud' })).toEqual({ level: 'ok', windows: { '5h': { level: 'warn', limit: 80, margins: [10, 5, 2], resetsAt: 5 } } });
+  });
+});
+
+describe('a ceiling in dollars', () => {
+  const options = recordedQuota({ usd: 20 });
+  const at = (spent: number, previous?: ReturnType<typeof quotaLevel>, now = NOW, quota = options) => quotaLevel(quota, [], now, previous, {}, spent);
+
+  it('warns, saves and stops at the margins of the ceiling: 18, 19 and 19.60 of 20', () => {
+    expect([17.9, 18, 18.9, 19, 19.5, 19.6, 30].map((spent) => at(spent).level)).toEqual(['ok', 'warn', 'warn', 'checkpoint', 'checkpoint', 'stopped', 'stopped']);
+    expect(at(19.6).windows.usd).toEqual({ level: 'stopped', limit: 100, margins: [10, 5, 2], pct: 98.00000000000001, spent: 19.6, ceiling: 20, since: NOW });
+  });
+
+  it('keeps the time it got to its level, and takes a new one at a new level', () => {
+    const warned = at(18);
+    const later = at(18.5, warned, NOW + 1000);
+    expect(later.windows.usd?.since).toBe(NOW);
+    expect(at(19.7, later, NOW + 2000).windows.usd?.since).toBe(NOW + 2000);
+  });
+
+  it('holds a level whatever the files say now, until the ceiling or the margins change', () => {
+    const stopped = at(20);
+    expect(at(0, stopped, LATER).level).toBe('stopped');
+    expect(at(20, stopped, NOW, recordedQuota({ usd: 40 })).level).toBe('ok');
+    expect(at(19, stopped, NOW, recordedQuota({ usd: 20, margins: [3, 2, 1] })).level).toBe('ok');
+  });
+
+  it('stands beside the windows, and the team takes the highest level', () => {
+    const both = recordedQuota({ limits: { '5h': 80 }, usd: 20 });
+    expect(quotaLevel(both, [reading(10)], NOW, undefined, {}, 19).level).toBe('checkpoint');
+    expect(quotaLevel(both, [reading(79)], NOW, undefined, {}, 0).level).toBe('stopped');
+    expect(quotaLevel(normalizeQuota({ limits: { '5h': 80 } }), [], NOW, undefined, {}, 19).windows).not.toHaveProperty('usd');
+  });
+
+  it('counts a climbing sum ahead', () => {
+    // 5% of the ceiling in two minutes.
+    expect(quotaLevel(options, [], NOW, undefined, { usd: 5 / 120_000 }, 18).level).toBe('checkpoint');
+  });
+
+  it('is read back from a record only in its shape', () => {
+    const state = at(19);
+    expect(cleanState(state)).toEqual(state);
+    expect(cleanState({ level: 'ok', windows: { usd: { ...state.windows.usd, ceiling: 0 } } })).toBeUndefined();
+    expect(cleanState({ level: 'ok', windows: { usd: { ...state.windows.usd, since: 'x', spent: -1 } } })?.windows.usd).not.toHaveProperty('spent');
+  });
+
+  it('may be the only limit of a record, and is kept by a change', () => {
+    expect(options).toEqual({ limits: {}, usd: 20 });
+    expect(recordedQuota({ limits: {}, usd: 20, margins: [30, 20, 10] })).toEqual({ limits: {}, usd: 20, margins: [30, 20, 10] });
+    expect(() => recordedQuota({ limits: { '5h': 999 }, usd: 20 })).toThrow(QuotaError);
+    expect(() => recordedQuota({ limits: { week: 1 }, usd: 20 })).toThrow(QuotaError);
+    expect(() => normalizeQuota({ usd: 20 })).toThrow(QuotaError);
+    expect(applyQuotaChange(options, { continue: true })).toEqual(options);
+    expect(applyQuotaChange(recordedQuota({ limits: { '5h': 80 }, usd: 20 }), { limits: { '5h': null } })).toEqual({ limits: {}, usd: 20 });
+    expect(applyQuotaChange(options, { off: true })).toBeUndefined();
   });
 });

@@ -68,6 +68,9 @@ const LEVELS: readonly QuotaLevel[] = ['ok', 'resuming', 'warn', 'checkpoint', '
 /** Whether the run's quota limit has stopped the team: nothing then starts a turn in a Claude session. Read as a stranger's. */
 export const isStopped = (options: { quota?: unknown }, state: unknown): boolean => options.quota !== undefined && cleanState(state)?.level === 'stopped';
 
+/** Whether the ceiling in dollars has stopped the team: nothing then starts a turn in a session of any program. Read as a stranger's. */
+export const isSpendStopped = (options: { quota?: unknown }, state: unknown): boolean => usdOf(options.quota) !== undefined && cleanState(state)?.windows.usd?.level === 'stopped';
+
 /** From these levels up a level is held: it does not go down by itself, not at a reset and not by a reading. */
 export const isHeld = (level: QuotaLevel): boolean => level === 'checkpoint' || level === 'checkpointed' || level === 'stopped';
 
@@ -86,10 +89,24 @@ export interface WindowState {
   resetsAt?: number;
 }
 
+/**
+ * The window of the ceiling in dollars (ADR 0013, note of 2026-12-26): its limit is the ceiling itself, 100, and it has no
+ * reset, so only the user frees it.
+ */
+export interface SpendState extends WindowState {
+  ceiling: number;
+  /** What the sessions that count cost at the last look. */
+  spent?: number;
+  /** When this window got to its level, in milliseconds: the team's `since` can be of another window. */
+  since?: number;
+}
+
+export type QuotaWindows = Partial<Record<QuotaWindow, WindowState>> & { usd?: SpendState };
+
 export interface QuotaState {
   /** The highest level of the windows. */
   level: QuotaLevel;
-  windows: Partial<Record<QuotaWindow, WindowState>>;
+  windows: QuotaWindows;
   /** When the level got where it is, in milliseconds. */
   since?: number;
   /** The highest level the user was told about since the team was last `ok`: each level is told once. */
@@ -131,8 +148,8 @@ export const notWokenNow = (state: QuotaState | undefined): [string, NotWoken][]
   Object.entries(state?.notWoken ?? {}).filter(([, entry]) => entry.wakeAt === state?.wakeAt);
 
 /** What keeps the automatic resume from freeing a held team at a reset (ADR 0013, decision 6). */
-export type ResumeBlock = 'manual' | 'resumes' | 'recent' | 'wait';
-const BLOCKS: ReadonlySet<string> = new Set(['manual', 'resumes', 'recent', 'wait']);
+export type ResumeBlock = 'spent' | 'manual' | 'resumes' | 'recent' | 'wait';
+const BLOCKS: ReadonlySet<string> = new Set(['spent', 'manual', 'resumes', 'recent', 'wait']);
 
 /** The least time between two automatic resumes. */
 export const RESUME_GAP_MS = 30 * 60_000;
@@ -333,6 +350,22 @@ export function normalizeQuota(input: unknown): QuotaOptions {
   return out;
 }
 
+/**
+ * The quota of a run's record as rein acts on it: what `normalizeQuota` takes, and the ceiling in dollars, which may be
+ * the only limit. No command and no saved team sets the ceiling yet, so `normalizeQuota` refuses it (ADR 0013, note of
+ * 2026-12-26, step 4).
+ */
+export function recordedQuota(input: unknown): QuotaOptions {
+  const usd = usdOf(input);
+  if (usd === undefined) return normalizeQuota(input);
+  const record = input as Record<string, unknown>;
+  // Window limits that are there and wrong leave the whole quota unread, as without a ceiling.
+  if (record.limits !== undefined && !(isObject(record.limits) && Object.keys(record.limits).length === 0)) return { ...normalizeQuota(input), usd };
+  const out: QuotaOptions = { limits: {}, usd };
+  if (record.margins !== undefined) out.margins = marginsTriple(record.margins);
+  return Object.assign(out, resumeOptions(record));
+}
+
 /** What `rein team quota` changes. A limit of `null` takes the window's limit away. */
 export interface QuotaChange {
   limits?: Partial<Record<QuotaWindow, number | null>>;
@@ -358,8 +391,8 @@ export function applyQuotaChange(options: QuotaOptions | undefined, change: Quot
   if (change.margins) next.margins = change.margins;
   if (change.windowMargins) next.windowMargins = { ...options?.windowMargins, ...change.windowMargins };
   for (const field of ['resume', 'maxResumes', 'maxWaitHours'] as const) if (change[field] !== undefined) next[field] = change[field];
-  if (!Object.keys(next.limits as object).length) return undefined;
-  return normalizeQuota(next);
+  if (!Object.keys(next.limits as object).length && usdOf(next) === undefined) return undefined;
+  return recordedQuota(next);
 }
 
 /**
@@ -484,6 +517,16 @@ function windowState(limit: number, margins: Margins, fresh: ReturnType<typeof f
   return { level: kept && rank(kept.level) > rank(level) ? kept.level : level, limit, margins, ...figures };
 }
 
+/** The ceiling in dollars as a window: the share of it that the team's sessions cost, `ahead` of it for a sum that climbs. */
+function spendState(ceiling: number, margins: Margins, spent: number, was: SpendState | undefined, ahead: number, now: number): SpendState {
+  const pct = Math.min(100, (spent / ceiling) * 100);
+  // As a window of the account: a held level stays while what it was reached under stays, whatever the files say now.
+  const kept = was !== undefined && isHeld(was.level) && was.ceiling === ceiling && was.margins.join() === margins.join() ? was : undefined;
+  const seen = levelFor(Math.min(100, pct + ahead), 100, margins);
+  const level = kept && rank(kept.level) > rank(seen) ? kept.level : seen;
+  return { level, limit: 100, margins, pct, spent, ceiling, since: was?.level === level ? (was.since ?? now) : now };
+}
+
 /**
  * The team's quota: for each window with a limit, the highest share among the readings of the last
  * `MAX_READING_AGE_MS` whose reset is still ahead (the highest is the safe one: a file rewritten to show
@@ -497,7 +540,9 @@ export function quotaLevel(
   now: number,
   previous?: QuotaState,
   /** Percentage points per millisecond each window climbed over the last readings: a climbing window is counted `CLIMB_AHEAD_MS` ahead. */
-  climb: Partial<Record<QuotaWindow, number>> = {},
+  climb: Partial<Record<QuotaWindow | 'usd', number>> = {},
+  /** The dollars of the team's sessions that count; read only with a ceiling. */
+  spent = 0,
 ): QuotaState {
   const windows: QuotaState['windows'] = {};
   let level: QuotaLevel = 'ok';
@@ -509,25 +554,48 @@ export function quotaLevel(
     windows[window] = state;
     level = higher(level, state.level);
   }
+  if (options.usd !== undefined) {
+    const ahead = Math.max(0, climb.usd ?? 0) * CLIMB_AHEAD_MS;
+    windows.usd = spendState(options.usd, options.margins ?? DEFAULT_MARGINS, spent, previous?.windows.usd, ahead, now);
+    level = higher(level, windows.usd.level);
+  }
   return { level, windows };
 }
 
 const isLevel = (value: unknown): value is QuotaLevel => typeof value === 'string' && (LEVELS as readonly string[]).includes(value);
 
+/** One window of a record; undefined when it has not the right shape. */
+function cleanWindow(w: unknown): WindowState | undefined {
+  if (!isObject(w) || !isLevel(w.level) || !finite(w.limit) || !Array.isArray(w.margins) || w.margins.length !== 3 || !w.margins.every(finite)) return undefined;
+  return {
+    level: w.level,
+    limit: w.limit,
+    margins: w.margins as unknown as Margins,
+    ...(finite(w.pct) && w.pct >= 0 && w.pct <= 100 ? { pct: w.pct } : {}),
+    ...(finite(w.resetsAt) ? { resetsAt: w.resetsAt } : {}),
+  };
+}
+
+/** The window of the ceiling of a record; undefined when it has not the right shape. */
+function cleanSpend(w: unknown): SpendState | undefined {
+  const window = cleanWindow(w);
+  if (window === undefined || !isObject(w) || !finite(w.ceiling) || w.ceiling <= 0) return undefined;
+  return { ...window, ceiling: w.ceiling, ...(finite(w.spent) && w.spent >= 0 ? { spent: w.spent } : {}), ...(finite(w.since) ? { since: w.since } : {}) };
+}
+
 /** The `windows` of a record; undefined when one of them has not the right shape. */
 function cleanWindows(input: Record<string, unknown>): QuotaState['windows'] | undefined {
   const windows: QuotaState['windows'] = {};
   for (const window of QUOTA_WINDOWS) {
-    const w = input[window];
-    if (w === undefined) continue;
-    if (!isObject(w) || !isLevel(w.level) || !finite(w.limit) || !Array.isArray(w.margins) || w.margins.length !== 3 || !w.margins.every(finite)) return undefined;
-    windows[window] = {
-      level: w.level,
-      limit: w.limit,
-      margins: w.margins as unknown as Margins,
-      ...(finite(w.pct) && w.pct >= 0 && w.pct <= 100 ? { pct: w.pct } : {}),
-      ...(finite(w.resetsAt) ? { resetsAt: w.resetsAt } : {}),
-    };
+    if (input[window] === undefined) continue;
+    const clean = cleanWindow(input[window]);
+    if (clean === undefined) return undefined;
+    windows[window] = clean;
+  }
+  if (input.usd !== undefined) {
+    const clean = cleanSpend(input.usd);
+    if (clean === undefined) return undefined;
+    windows.usd = clean;
   }
   return windows;
 }
@@ -679,6 +747,11 @@ function whyNot(marks: ReadonlySet<SpendMark | undefined>): SpendMark | undefine
   if (marks.has('subscription')) return 'subscription';
   if (marks.has(undefined)) return undefined;
   return marks.has('unpriced') ? 'unpriced' : 'unknown';
+}
+
+/** Each session of the files once, at its highest, and whether it counts. */
+export function spendSessions(files: readonly { member: string; spend: Spend }[]): Map<string, { usd: number; counts: boolean }> {
+  return new Map([...bySession(files)].map(([session, { usd, marks }]) => [session, { usd, counts: whyNot(marks) === undefined }]));
 }
 
 /**

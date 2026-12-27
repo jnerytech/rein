@@ -13,7 +13,8 @@ export function quotaOf(run: TeamRun): HubQuota | undefined {
   const options = run.options.quota
   if (!options) return undefined
   const state = cleanState(run.quotaState)
-  const windows = QUOTA_WINDOWS.filter(w => options.limits[w] !== undefined).map(window => ({
+  // A record with a ceiling in dollars alone has no window limits.
+  const windows = QUOTA_WINDOWS.filter(w => options.limits?.[w] !== undefined).map(window => ({
     window,
     limit: options.limits[window] as number,
     pct: state?.windows[window]?.pct,

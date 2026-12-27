@@ -248,6 +248,16 @@ async function greet(api: Api, { run, member, env, prompt }: MemberLaunch, sessi
   if (!member.program?.opened || member.program.heldBack !== undefined) rememberOpened(run.run, member.name, env, say);
 }
 
+/** `say`, for a line that is said only the first time. */
+function once(say: (line: string) => void): (line: string) => void {
+  const said = new Set<string>();
+  return (line) => {
+    if (said.has(line)) return;
+    said.add(line);
+    say(line);
+  };
+}
+
 /** What a killed process left: commits not brought out, and git's locks. Nothing of the member runs yet (`claim`). */
 function syncLeftovers(guards: MemberGuards, say: (line: string) => void): void {
   const unsynced = guards.sync?.({ out: true, closed: true });
@@ -555,6 +565,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
   let delivery: ReturnType<typeof startDelivery> | undefined;
   const { isolation } = guarded;
   let stopKeeping: (() => void) | undefined;
+  // Once for each reason: it is written over opencode's screen.
+  const stopWatching = launch.watch?.(once(say));
   const serverEnded = (): Promise<number> => stopAfterServer({ screen, screenExit, isolated: isolation !== undefined, output: () => server?.output(), name: settings.name, say });
   try {
     stopKeeping = isolation?.keep();
@@ -606,6 +618,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     }
     throw err;
   } finally {
+    stopWatching?.();
     await delivery?.stop();
     await following?.stop();
     if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);

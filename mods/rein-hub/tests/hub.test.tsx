@@ -1800,6 +1800,14 @@ test('a run without a limit has no quota line', () => {
   expect(quotaLine(undefined, NOW, W)).toEqual([])
 })
 
+test('a record with a ceiling in dollars alone has no quota line, and no window to wait for', () => {
+  const state = { level: 'stopped', windows: { usd: { level: 'stopped', limit: 100, margins: [10, 5, 2], pct: 100, spent: 20, ceiling: 20, since: NOW } } }
+  const quota = quotaOf(withQuota({ usd: 20 }, state))
+  expect(quota).toMatchObject({ level: 'stopped', windows: [] })
+  expect(quota?.heldUntil).toBeUndefined()
+  expect(quotaLine(quota, NOW, W)).toEqual([])
+})
+
 test('the quota line gives the share and the limit of each window, "–" while no reading is fresh', () => {
   const limits = { '5h': 80, '7d': 60 }
   expect(joined(quotaLine(quotaOf(withQuota({ limits })), NOW, W))).toBe('team 5h –/80% · 7d –/60%')

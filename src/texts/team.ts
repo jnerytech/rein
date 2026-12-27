@@ -249,6 +249,7 @@ export const teamEn = {
     header: (run: string): string => `Quota limit of team ${run}:`,
     levels: { ok: 'within the limit', warn: 'warning', checkpoint: 'checkpoint', checkpointed: 'work saved', resuming: 'resuming', stopped: 'stop' },
     blockedWhy: {
+      spent: 'the limit in dollars was reached, and money has no reset',
       manual: 'manual resume (--resume manual)',
       resumes: 'the automatic resumes are used up (--max-resumes)',
       recent: 'less than 30 minutes since the last resume',
@@ -675,6 +676,7 @@ export const teamPt: typeof teamEn = {
     header: (run: string): string => `Limite de cota da equipe ${run}:`,
     levels: { ok: 'dentro do limite', warn: 'aviso', checkpoint: 'ponto de salvamento', checkpointed: 'trabalho salvo', resuming: 'retomando', stopped: 'parada' },
     blockedWhy: {
+      spent: 'o limite em dólares foi atingido, e dinheiro não se renova',
       manual: 'retomada manual (--resume manual)',
       resumes: 'as retomadas automáticas acabaram (--max-resumes)',
       recent: 'menos de 30 minutos desde a última retomada',

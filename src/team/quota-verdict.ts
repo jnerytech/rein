@@ -26,6 +26,8 @@ export type ResumeVerdict = { go: true } | { go: false; reason: ResumeBlock };
  * the reset itself, and 5, a process that is up, are the caller's.)
  */
 export function resumeVerdict(state: QuotaState, quota: QuotaOptions, at: number): ResumeVerdict {
+  // Money has no reset, so a team the ceiling holds, alone or with a window, is the user's to free.
+  if (levelRank(state.windows.usd?.level ?? 'ok') >= levelRank('checkpoint')) return { go: false, reason: 'spent' };
   if ((quota.resume ?? DEFAULT_RESUME) === 'manual') return { go: false, reason: 'manual' };
   const reset = latestReset(state);
   const waitMs = (quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS) * 3_600_000;

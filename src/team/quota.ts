@@ -27,19 +27,18 @@ import {
   notWokenNow,
   loosening,
   marginsFor,
-  normalizeQuota,
   QUOTA_WINDOWS,
   quotaLevel,
+  recordedQuota,
   QuotaError,
   thresholds,
-  usdOf,
   type QuotaChange,
   type QuotaOptions,
   type QuotaState,
 } from '../shared/quota.js';
 import { denyRules, scriptHook, shWord } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
-import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, writeFlag } from './quota-files.js';
+import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpend, writeFlag } from './quota-files.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
@@ -53,8 +52,7 @@ const REFRESH_SECONDS = 30;
 export function quotaOf(run: TeamRun): QuotaOptions | undefined {
   if (run.options.quota === undefined) return undefined;
   try {
-    const usd = usdOf(run.options.quota);
-    return { ...normalizeQuota(run.options.quota), ...(usd === undefined ? {} : { usd }) };
+    return recordedQuota(run.options.quota);
   } catch {
     return undefined;
   }
@@ -188,6 +186,9 @@ export function quotaNotes(run: TeamRun): string[] {
   ];
 }
 
+/** The dollars the team's sessions cost, for a quota with a ceiling; nothing is read without one. */
+const spentNow = (run: string, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): number => (quota.usd === undefined ? 0 : readSpend(quotaDir(run, ports.env)).usd);
+
 /**
  * The state `--continue` leaves: from the stop level, every window must be below its checkpoint line (the new limits
  * count), and the held windows are cleared; from the checkpoint levels the team stays `checkpointed`. Either way
@@ -199,8 +200,8 @@ function continuedState(current: TeamRun, quota: QuotaOptions, ports: TeamPorts)
   if (!held || (held.level !== 'checkpoint' && held.level !== 'checkpointed' && held.level !== 'stopped')) throw new UsageError(t.continueNothing(current.run));
   const now = ports.now().getTime();
   if (held.level !== 'stopped') return { ...held, level: 'checkpointed', wakeAt: now };
-  const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now);
-  for (const window of QUOTA_WINDOWS) {
+  const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now, undefined, {}, spentNow(current.run, quota, ports));
+  for (const window of [...QUOTA_WINDOWS, 'usd' as const]) {
     const seen = fresh.windows[window];
     if (seen?.pct === undefined) continue;
     const line = thresholds(seen.limit, seen.margins)[1];
@@ -293,7 +294,7 @@ function removeQuota(current: TeamRun, ports: TeamPorts): void {
 /** What the readings and the record say together: the record's level when it is higher (it knows `checkpointed`). */
 function shownState(run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'env' | 'now'>): QuotaState {
   const recorded = cleanState(run.quotaState);
-  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime(), recorded);
+  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime(), recorded, {}, spentNow(run.run, quota, ports));
   return recorded && levelRank(recorded.level) > levelRank(state.level) ? { ...state, level: recorded.level } : state;
 }
 

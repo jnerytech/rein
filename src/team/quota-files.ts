@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { plain, replaceFile, safeRead, writeNewFile, type Unreadable } from '../fs-util.js';
 import { quotaDir } from '../run-paths.js';
-import { parseReading, sumSpend, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
+import { isHeld, parseReading, sumSpend, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
 import { readSpendFile, spendDir } from '../spend-file.js';
 
 export { quotaDir } from '../run-paths.js';
@@ -50,16 +50,16 @@ export function readMeters(dir: string): Meters {
 export type TeamSpend = Spent & Pick<Meters, 'problems'>;
 
 /**
- * What the team has cost, from the spend files in `dir/spend`. Every file counts, a removed member's too. One that
- * cannot be read is left out and listed in `problems`.
+ * The spend files in `dir/spend`. Every file counts, a removed member's too. One that cannot be read is left out and
+ * listed in `problems`.
  */
-export function readSpend(dir: string): TeamSpend {
+export function readSpendFiles(dir: string): { files: { member: string; spend: Spend }[] } & Pick<Meters, 'problems'> {
   const problems: Meters['problems'] = [];
   const files: { member: string; spend: Spend }[] = [];
   for (const folder of [dir, spendDir(dir)]) {
     const stat = lstatSync(folder, { throwIfNoEntry: false });
-    if (stat === undefined) return { usd: 0, left: [], problems };
-    if (!stat.isDirectory()) return { usd: 0, left: [], problems: [{ file: plain(folder), why: 'not-a-file' }] };
+    if (stat === undefined) return { files, problems };
+    if (!stat.isDirectory()) return { files, problems: [{ file: plain(folder), why: 'not-a-file' }] };
   }
   for (const name of readdirSync(spendDir(dir)).toSorted(byCode)) {
     if (!name.endsWith('.json')) continue;
@@ -67,6 +67,12 @@ export function readSpend(dir: string): TeamSpend {
     if (typeof read === 'string') problems.push({ file: plain(name), why: read });
     else files.push({ member: plain(name.slice(0, -'.json'.length)), spend: read });
   }
+  return { files, problems };
+}
+
+/** What the team has cost, from the spend files. */
+export function readSpend(dir: string): TeamSpend {
+  const { files, problems } = readSpendFiles(dir);
   return { ...sumSpend(files), problems };
 }
 
@@ -82,8 +88,10 @@ export const checkpointsDir = (run: string, env: NodeJS.ProcessEnv = process.env
  * member wrote: the hook reads the level from a closed list and `since` as a number.
  */
 export function flagText(state: QuotaState): string {
+  // The ceiling in dollars has no reset: while it holds, the flag names none of another window.
+  const spent = state.windows.usd !== undefined && isHeld(state.windows.usd.level);
   const until = Math.min(
-    ...Object.values(state.windows)
+    ...Object.values(spent ? {} : state.windows)
       .map((w) => w?.resetsAt)
       .filter((t): t is number => t !== undefined),
   );
