@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chain, meter, meterArgs, NO_READING, shortLine, userStatusLine, writeReading } from '../../src/hooks/quota-meter.js';
+import { chain, meter, LINE_WORDS, meterArgs, shortLine, userStatusLine, writeReading } from '../../src/hooks/quota-meter.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, POSIX_MODES, SH, WINDOWS } from '../fakes/machine.js';
 
@@ -46,14 +46,14 @@ describe('quota meter', () => {
   });
 
   it('returns a fixed text for input that is not a status line, and never echoes it', async () => {
-    expect(await run('not json with a secret-key-1234')).toBe(NO_READING);
+    expect(await run('not json with a secret-key-1234')).toBe(LINE_WORDS.en.none);
     expect(existsSync(join(dir, 'developer-01.json'))).toBe(false);
   });
 
   it('writes nothing for a member name that is not plain, or a folder that is a link', async () => {
     expect(meterArgs([dir, '../x', '5h=80'])).toBeUndefined();
     expect(meterArgs(['relative', 'a', '5h=80'])).toBeUndefined();
-    expect(await run(input(), [dir, '../escape', '5h=80', profile, samples])).toBe(NO_READING);
+    expect(await run(input(), [dir, '../escape', '5h=80', profile, samples])).toBe(LINE_WORDS.en.none);
     const real = join(home, 'elsewhere');
     mkdirSync(real);
     symlinkSync(real, join(home, 'linked'), 'junction');
@@ -132,6 +132,24 @@ describe('quota meter', () => {
     expect(Date.now() - started).toBeLessThan(5000);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     expect(existsSync(marker)).toBe(false);
+  });
+
+  it('shows nothing of its own with a ceiling in dollars alone: there is no window to show', async () => {
+    const money = [dir, 'developer-01', '', profile, samples, 'usd'];
+    expect(await run(input(), money)).toBe('');
+    expect(await run('not json', money)).toBe('');
+    if (WINDOWS) vi.stubEnv('PATH', `${dirname(SH)}${delimiter}${process.env.PATH}`);
+    writeFileSync(join(profile, 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'echo mine' } }));
+    expect(await run(input(), money)).toBe('mine');
+  });
+
+  it('is in Portuguese for a team in it, with a ceiling in dollars or not', async () => {
+    for (const spend of ['', '-', 'usd']) {
+      const words = [dir, 'developer-01', '5h=80', profile, samples, spend, 'pt-BR'];
+      expect(await run(input(), words)).toBe('cota 5h 62/80');
+      expect(await run('not json', words)).toBe('cota: ainda sem leitura');
+    }
+    expect(await run(input(), [dir, 'developer-01', '5h=80', profile, samples, '', 'fr'])).toBe('quota 5h 62/80');
   });
 
   it('uses the short line when the status line of the user fails or has no output', async () => {

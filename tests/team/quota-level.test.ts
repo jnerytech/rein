@@ -9,7 +9,6 @@ import {
   parseReading,
   QuotaError,
   quotaLevel,
-  recordedQuota,
   readingFromStatusLine,
   type QuotaReading,
 } from '../../src/shared/quota.js';
@@ -220,7 +219,7 @@ describe('cleanState', () => {
 });
 
 describe('a ceiling in dollars', () => {
-  const options = recordedQuota({ usd: 20 });
+  const options = normalizeQuota({ usd: 20 });
   const at = (spent: number, previous?: ReturnType<typeof quotaLevel>, now = NOW, quota = options) => quotaLevel(quota, [], now, previous, {}, { spent });
 
   it('warns, saves and stops at the margins of the ceiling: 18, 19 and 19.60 of 20', () => {
@@ -238,12 +237,12 @@ describe('a ceiling in dollars', () => {
   it('holds a level whatever the files say now, until the ceiling or the margins change', () => {
     const stopped = at(20);
     expect(at(0, stopped, LATER).level).toBe('stopped');
-    expect(at(20, stopped, NOW, recordedQuota({ usd: 40 })).level).toBe('ok');
-    expect(at(19, stopped, NOW, recordedQuota({ usd: 20, margins: [3, 2, 1] })).level).toBe('ok');
+    expect(at(20, stopped, NOW, normalizeQuota({ usd: 40 })).level).toBe('ok');
+    expect(at(19, stopped, NOW, normalizeQuota({ usd: 20, margins: [3, 2, 1] })).level).toBe('ok');
   });
 
   it('stands beside the windows, and the team takes the highest level', () => {
-    const both = recordedQuota({ limits: { '5h': 80 }, usd: 20 });
+    const both = normalizeQuota({ limits: { '5h': 80 }, usd: 20 });
     expect(quotaLevel(both, [reading(10)], NOW, undefined, {}, { spent: 19 }).level).toBe('checkpoint');
     expect(quotaLevel(both, [reading(79)], NOW, undefined, {}, { spent: 0 }).level).toBe('stopped');
     expect(quotaLevel(normalizeQuota({ limits: { '5h': 80 } }), [], NOW, undefined, {}, { spent: 19 }).windows).not.toHaveProperty('usd');
@@ -271,12 +270,13 @@ describe('a ceiling in dollars', () => {
 
   it('may be the only limit of a record, and is kept by a change', () => {
     expect(options).toEqual({ limits: {}, usd: 20 });
-    expect(recordedQuota({ limits: {}, usd: 20, margins: [30, 20, 10] })).toEqual({ limits: {}, usd: 20, margins: [30, 20, 10] });
-    expect(() => recordedQuota({ limits: { '5h': 999 }, usd: 20 })).toThrow(QuotaError);
-    expect(() => recordedQuota({ limits: { week: 1 }, usd: 20 })).toThrow(QuotaError);
-    expect(() => normalizeQuota({ usd: 20 })).toThrow(QuotaError);
+    expect(normalizeQuota({ limits: {}, usd: 20, margins: [30, 20, 10] })).toEqual({ limits: {}, usd: 20, margins: [30, 20, 10] });
+    expect(() => normalizeQuota({ limits: { '5h': 999 }, usd: 20 })).toThrow(QuotaError);
+    expect(() => normalizeQuota({ limits: { week: 1 }, usd: 20 })).toThrow(QuotaError);
+    expect(normalizeQuota({ usd: 20 })).toEqual({ limits: {}, usd: 20 });
+    expect(() => normalizeQuota({})).toThrow(QuotaError);
     expect(applyQuotaChange(options, { continue: true })).toEqual(options);
-    expect(applyQuotaChange(recordedQuota({ limits: { '5h': 80 }, usd: 20 }), { limits: { '5h': null } })).toEqual({ limits: {}, usd: 20 });
+    expect(applyQuotaChange(normalizeQuota({ limits: { '5h': 80 }, usd: 20 }), { limits: { '5h': null } })).toEqual({ limits: {}, usd: 20 });
     expect(applyQuotaChange(options, { off: true })).toBeUndefined();
   });
 });

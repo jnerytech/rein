@@ -81,6 +81,12 @@ describe('menu texts', () => {
     expect([...pt.keys()].sort()).toEqual([...en.keys()].sort());
   });
 
+  it('start no error with the name that is put before it', () => {
+    // `rein: ` is written before what is caught (src/cli.ts). `promptCopy.refused` is a line of its own, not an error.
+    const isError = (key: string): boolean => key !== 'promptCopy.refused' && /(^|\.)(problems|\w*Errors?)\.|(^|\.)refused\w*$/.test(key);
+    for (const texts of [en, pt]) expect([...texts].filter(([key, text]) => isError(key) && /^rein:/.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
   it('are translated in pt-BR, not copied', () => {
     expect([...en].filter(([key, text]) => pt.get(key) === text).map(([key]) => key).sort()).toEqual([...SAME].sort());
   });

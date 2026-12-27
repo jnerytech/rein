@@ -8,7 +8,7 @@ import type { ProgramChoice } from './program.js';
 import { isValidName, RESERVED_TEAM_NAMES } from './definition.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { parseModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
-import { applyQuotaChange, QuotaError, type QuotaChange, type QuotaOptions } from '../shared/quota.js';
+import { applyQuotaChange, refuseIdleMargins, QuotaError, type QuotaChange, type QuotaOptions } from '../shared/quota.js';
 import { parseProfiles, type ProfileFiles, type ProfileFlags } from './profiles.js';
 import type { ResumeNote } from './member.js';
 import { quotaChange, type QuotaFlags } from './quota-flags.js';
@@ -388,7 +388,9 @@ function parseStart(argv: string[], env: NodeJS.ProcessEnv, lang: string | undef
 function setStartQuota(start: StartArgs, quotaFlags: QuotaFlags): void {
   if (quotaFlags.limit !== undefined) {
     try {
-      start.quota = applyQuotaChange(undefined, quotaChange(quotaFlags, false));
+      const change = quotaChange(quotaFlags, false);
+      start.quota = applyQuotaChange(undefined, change);
+      if (start.quota) refuseIdleMargins(change.windowMargins, start.quota);
     } catch (err) {
       if (err instanceof QuotaError) throw badUsage((t) => err.said(t.problems.quota));
       throw err;

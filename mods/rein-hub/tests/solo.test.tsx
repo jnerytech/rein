@@ -111,13 +111,17 @@ function solo(on: On, env: Record<string, string>, failing = { is: false }) {
     },
     }
   })
-  on('command.register', () => ({ value: { command: 'hub' } }))
+  const told: (string | undefined)[] = []
+  on('command.register', (_, e) => {
+    told.push(e.description)
+    return { value: { command: 'hub' } }
+  })
   on('ui.open', (_, e) => {
     opens.push(e)
     return { value: { isPlaced: true } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  return { clock, failing, opens }
+  return { clock, failing, opens, told }
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: '/work/rein', surface: 'terminal', isInteractive: true })
@@ -248,8 +252,9 @@ test('any other REIN_COST, or none, shows the cost as before', async ($, on) => 
 })
 
 test('a session rein started in Portuguese has its line, its details and its answers in Portuguese', async ($, on) => {
-  solo(on, { HOME: '/home/u', REIN_HUB_LANG: 'pt-BR' })
+  const { told } = solo(on, { HOME: '/home/u', REIN_HUB_LANG: 'pt-BR' })
   await start($)
+  expect(told).toEqual([wordsFor('pt').commands.team, wordsFor('pt').commands.pause, wordsFor('pt').commands.hub])
   expect(await above($)).toContain('rein · opus-5-5 │ ctx 83k/230k 36% · 147k livre │ $1.23 est. · 14 turnos │ 5h 44% (2h00m) │ /hub')
   expect(await hub($)).toEqual(expect.objectContaining({ text: 'hub do rein: aberto.' }))
   expect((await above($)).at(-1)).toBe('atualizado há 0s · /hub')

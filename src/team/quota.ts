@@ -11,35 +11,41 @@ import { isAbsolute, join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { safeRead, writeJsonAtomic } from '../fs-util.js';
-import { normalizeLang } from '../lang.js';
+import { matchLang, normalizeLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { pathFolders } from '../program-path.js';
-import { sessionAccount, sessionCostKnown } from '../shared/run-record.js';
+import { accountLabel, sessionAccount, sessionCostKnown } from '../shared/run-record.js';
 import {
   applyQuotaChange,
   cleanState,
   DEFAULT_MAX_RESUMES,
   DEFAULT_MAX_WAIT_HOURS,
   DEFAULT_RESUME,
+  dollars,
   isHeld,
+  levelFor,
   levelRank,
   notWokenNow,
   loosening,
   marginsFor,
+  normalizeQuota,
   QUOTA_WINDOWS,
   quotaLevel,
-  recordedQuota,
   type Sum,
   QuotaError,
+  refuseIdleMargins,
+  sumSpend,
   thresholds,
+  usdOf,
+  usdSteps,
   type QuotaChange,
   type QuotaOptions,
   type QuotaState,
 } from '../shared/quota.js';
 import { denyRules, scriptHook, shWord } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
-import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpendFiles, sumOf, writeFlag } from './quota-files.js';
+import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpendFiles, showsAmount, sumOf, uncountedOf, writeFlag } from './quota-files.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
@@ -52,7 +58,7 @@ const REFRESH_SECONDS = 30;
 export function quotaOf(run: TeamRun): QuotaOptions | undefined {
   if (run.options.quota === undefined) return undefined;
   try {
-    return recordedQuota(run.options.quota);
+    return normalizeQuota(run.options.quota);
   } catch {
     return undefined;
   }
@@ -73,12 +79,16 @@ export function rememberLimit(ports: Pick<TeamPorts, 'env' | 'now'>): void {
 }
 
 /**
- * How to set a limit, for a new team whose lead spends a claude.ai plan with none set; undefined once a limit was ever
- * set here. An API key or a gateway has no share of a plan to measure.
+ * How to set a limit, for a new team with none set, by what its lead spends: a share of a claude.ai plan, or the dollars of an
+ * Anthropic API key. Undefined once a limit was ever set here, and for any other account: a gateway or a cloud provider has no
+ * plan to measure and may have other prices, and a profile or a token does not say what it is paid by.
  */
 export function limitHint(run: TeamRun, env: NodeJS.ProcessEnv): string | undefined {
-  if (run.options.quota !== undefined || sessionAccount(run, run.options.gateway) !== 'claude.ai' || existsSync(limitSetFile(env))) return undefined;
-  return textsFor(run.options.lang).quota.howToLimit;
+  if (run.options.quota !== undefined || existsSync(limitSetFile(env))) return undefined;
+  const words = textsFor(run.options.lang).quota;
+  const account = sessionAccount(run, run.options.gateway);
+  if (account === 'claude.ai') return words.howToLimit;
+  return account === accountLabel({ host: '', source: 'apiKeyHelper' }) ? words.howToLimitUsd : undefined;
 }
 
 /** Where the meter keeps its calibration samples: in rein's state folder, numbers only. */
@@ -129,6 +139,8 @@ export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPort
     const { gateway } = (member === 'lead' ? run.lead : run.members.find((one) => one.name === member)) ?? {};
     words.push(sessionCostKnown(run, gateway) ? 'usd' : 'unpriced');
   }
+  // Last, and only for Portuguese: the line is in English without it.
+  if (matchLang(run.options.lang, ['en', 'pt-BR']) === 'pt-BR') words.push(...(quota.usd === undefined ? [''] : []), 'pt-BR');
   const command = platform === 'win32' ? windowsLine(words, run.options.lang) : [process.execPath, ...words].map(shWord).join(' ');
   return { statusLine: { type: 'command', command, refreshInterval: REFRESH_SECONDS }, ...guardSettings(run, member, ports.env, platform, quota.usd !== undefined) };
 }
@@ -170,25 +182,53 @@ export function projectHasStatusLine(cwd: string, repoOnly = false): boolean {
   });
 }
 
-const limitsText = (quota: QuotaOptions): string => QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined).map((w) => `${w} ${quota.limits[w]}%`).join(', ');
+const limitsText = (quota: QuotaOptions): string =>
+  [...QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined).map((w) => `${w} ${quota.limits[w]}%`), ...(quota.usd === undefined ? [] : [dollars(quota.usd)])].join(', ');
+
+/** Whether every session of the team runs on a claude.ai plan, where nothing is paid by the token. */
+const onPlanOnly = (run: TeamRun): boolean =>
+  activeMembers(run).every((member) => member.program === undefined) &&
+  [run.lead, ...activeMembers(run)].every((one) => sessionAccount(run, one.gateway ?? run.options.gateway) === 'claude.ai');
 
 /**
  * What the start says before the sessions open, whether the limit came from the command line or from a
- * saved team's file (which a repository can hold): the limits that count, and that the project's status line is off.
+ * saved team's file (which a repository can hold): the limits that count, what a limit in dollars is, and that the
+ * project's status line is off.
  */
 export function quotaNotes(run: TeamRun): string[] {
   const quota = quotaOf(run);
   if (!quota) return [];
   const t = textsFor(run.options.lang).quota;
-  const margins = QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined).map((w) => marginsFor(quota, w).join(','));
+  const targets = [...QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined), ...(quota.usd === undefined ? [] : ['usd' as const])];
+  const margins = targets.map((target) => marginsFor(quota, target).join(','));
+  const money = onPlanOnly(run) ? t.usdOnPlan : t.usdEstimate;
   return [
-    t.limitLine(limitsText(quota), [...new Set(margins)].join(' / '), quota.resume ?? DEFAULT_RESUME),
+    // Resuming is of a window that resets: money alone has none.
+    t.limitLine(limitsText(quota), [...new Set(margins)].join(' / '), Object.keys(quota.limits).length ? (quota.resume ?? DEFAULT_RESUME) : ''),
+    ...(quota.usd === undefined ? [] : [money]),
     ...(projectHasStatusLine(run.cwd, run.options.repoOnly) ? [t.projectStatusLine] : []),
   ];
 }
 
 /** What the team's sessions cost, for a quota with a ceiling; nothing is read without one. */
-const spentNow = (run: string, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): Sum => (quota.usd === undefined ? { spent: 0 } : sumOf(readSpendFiles(quotaDir(run, ports.env))));
+const spentNow = (run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): Sum => {
+  if (quota.usd === undefined) return { spent: 0 };
+  const read = readSpendFiles(quotaDir(run.run, ports.env));
+  return sumOf(read, stillSilent(run, read.files));
+};
+
+/** Those the last look saw with no amount that have shown none since. */
+const stillSilent = (run: TeamRun, files: ReturnType<typeof readSpendFiles>['files']): string[] => {
+  const active = new Set(['lead', ...activeMembers(run).map((member) => member.name)]);
+  return (cleanState(run.quotaState)?.noAmount ?? []).filter((name) => active.has(name) && !showsAmount(files, name));
+};
+
+/** ` · count incomplete: a, b` while the sum does not have all of what the team spends; empty when it does. */
+function incomplete(run: TeamRun, ports: Pick<TeamPorts, 'env'>): string {
+  const read = readSpendFiles(quotaDir(run.run, ports.env));
+  const names = uncountedOf(run, read, stillSilent(run, read.files)).map((one) => one.member);
+  return names.length ? textsFor(run.options.lang).quota.countIncomplete(names.join(', ')) : '';
+}
 
 /**
  * The state `--continue` leaves: from the stop level, every window must be below its checkpoint line (the new limits
@@ -201,14 +241,46 @@ function continuedState(current: TeamRun, quota: QuotaOptions, ports: TeamPorts)
   if (!held || (held.level !== 'checkpoint' && held.level !== 'checkpointed' && held.level !== 'stopped')) throw new UsageError(t.continueNothing(current.run));
   const now = ports.now().getTime();
   if (held.level !== 'stopped') return { ...held, level: 'checkpointed', wakeAt: now };
-  const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now, undefined, {}, spentNow(current.run, quota, ports));
-  for (const window of [...QUOTA_WINDOWS, 'usd' as const]) {
+  const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now, undefined, {}, spentNow(current, quota, ports));
+  // Money first: it has no reset to wait for.
+  const money = fresh.windows.usd;
+  if (money?.pct !== undefined && money.pct >= thresholds(money.limit, money.margins)[1]) {
+    const [spent, ceiling, line] = [money.spent ?? 0, money.ceiling, usdSteps(money.ceiling, money.margins)[1]].map(dollars) as [string, string, string];
+    throw usage((words) => words.quota.continueAboveUsd(spent, ceiling, line));
+  }
+  for (const window of QUOTA_WINDOWS) {
     const seen = fresh.windows[window];
     if (seen?.pct === undefined) continue;
     const line = thresholds(seen.limit, seen.margins)[1];
     if (seen.pct >= line) throw new UsageError(t.continueAbove(window, Math.round(seen.pct), line));
   }
-  return { ...fresh, since: now, wakeAt: now, ...(held.pane ? { pane: held.pane } : {}) };
+  return { ...fresh, since: now, wakeAt: now, ...(held.pane ? { pane: held.pane } : {}), ...(held.toldPartial ? { toldPartial: held.toldPartial } : {}) };
+}
+
+/** Refuses a new ceiling in dollars that what the team has spent is already at: it would stop the team at once. */
+function refuseSpent(current: TeamRun, change: QuotaChange, next: QuotaOptions | undefined, ports: Pick<TeamPorts, 'env'>): void {
+  if (change.limits?.usd === undefined || next?.usd === undefined || next.usd === usdOf(current.options.quota)) return;
+  const { spent } = spentNow(current, next, ports);
+  const margins = marginsFor(next, 'usd');
+  if (levelFor(Math.min(100, (spent / next.usd) * 100), 100, margins) !== 'stopped') return;
+  const ceiling = next.usd;
+  throw usage((t) => t.quota.usdAlreadySpent(dollars(spent), dollars(ceiling), dollars(usdSteps(ceiling, margins)[2])));
+}
+
+/**
+ * What the answer to a change of a held team says of what comes next: that the members go on, when nothing holds it
+ * under the new limits, or that a new ceiling in dollars still leaves it held. Nothing for a team the user stopped.
+ */
+function whatComes(current: TeamRun, change: QuotaChange, next: QuotaOptions | undefined, ports: Pick<TeamPorts, 'env' | 'now'>): string | undefined {
+  const held = cleanState(current.quotaState);
+  const moves = change.limits ?? change.margins ?? change.windowMargins;
+  if (!moves || change.continue || current.stoppedAt || !held || !isHeld(held.level)) return undefined;
+  const t = textsFor(current.options.lang).quota;
+  if (!next) return t.goOn;
+  const after = quotaLevel(next, readMeters(quotaDir(current.run, ports.env)).readings, ports.now().getTime(), held, {}, spentNow(current, next, ports));
+  if (!isHeld(after.level)) return t.goOn;
+  const money = after.windows.usd;
+  return change.limits?.usd !== undefined && money && isHeld(money.level) ? t.usdStillHeld(dollars(money.spent ?? 0), dollars(money.ceiling)) : undefined;
 }
 
 /**
@@ -222,9 +294,12 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
   const confined = insideSession(ports.env) || ports.ask === undefined;
   let measured = false;
   let continued = false;
+  let comes: string | undefined;
   const { run: latest } = ports.runs.update(run.run, (current) => {
     const before = current.options.quota;
     const next = changedQuota(current, change, confined);
+    refuseSpent(current, change, next, ports);
+    comes = whatComes(current, change, next, ports);
     // A limit whose status line cannot be written would stop every later resume: refused here, with nothing written.
     if (next) meterSettings({ ...current, options: { ...current.options, quota: next } }, 'lead', ports);
     // Under the lock, with the new limits: what `--continue` makes of the state, or why it cannot.
@@ -244,12 +319,14 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
       const { resumes: _count, blocked: _why, ...rest } = current.quotaState;
       current.quotaState = rest;
     }
-    measured = before === undefined && next !== undefined;
+    // What a session costs is kept from its start on, as its windows are.
+    measured = next !== undefined && (before === undefined || (next.usd !== undefined && usdOf(before) === undefined));
   });
   const quota = quotaOf(latest);
   if (quota) rememberLimit(ports);
   if (continued) ports.out.info(t.continued(run.run));
   if (!continued || Object.keys(change).length > 1) ports.out.info(quota ? t.changed(run.run) : t.off(run.run));
+  if (comes) ports.out.info(comes);
   if (measured) ports.out.info(t.restart(run.run));
   return latest;
 }
@@ -262,6 +339,7 @@ function changedQuota(current: TeamRun, change: QuotaChange, confined: boolean):
   let next: QuotaOptions | undefined;
   try {
     next = applyQuotaChange(prior, change);
+    if (next) refuseIdleMargins(change.windowMargins, next);
   } catch (err) {
     if (err instanceof QuotaError) throw usage((t) => err.said(t.problems.quota));
     throw err;
@@ -295,7 +373,7 @@ function removeQuota(current: TeamRun, ports: TeamPorts): void {
 /** What the readings and the record say together: the record's level when it is higher (it knows `checkpointed`). */
 function shownState(run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'env' | 'now'>): QuotaState {
   const recorded = cleanState(run.quotaState);
-  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime(), recorded, {}, spentNow(run.run, quota, ports));
+  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime(), recorded, {}, spentNow(run, quota, ports));
   return recorded && levelRank(recorded.level) > levelRank(state.level) ? { ...state, level: recorded.level } : state;
 }
 
@@ -326,11 +404,16 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
     const window = state.windows[w]!;
     return `${w} ${window.pct === undefined ? '–' : Math.round(window.pct)}/${window.limit}`;
   });
+  const money = state.windows.usd;
+  // `+`: not all of what the team spends is in the sum.
+  if (money) cells.push(`${dollars(money.spent ?? 0)}${money.partial ? '+' : ''}/${dollars(money.ceiling)}`);
   const recorded = cleanState(run.quotaState);
   const why = stillHeld(run, quota, ports.now().getTime());
   const asleep = notWokenNow(recorded).map(([name, entry]) => ` · ${t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang))).trim()}`);
   const held = why ? ` · ${why}` : '';
-  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${held}${asleep.join('')}`;
+  const missing = money ? incomplete(run, ports) : '';
+  const gap = missing ? ` · ${missing}` : '';
+  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${gap}${held}${asleep.join('')}`;
 }
 
 /** Each window's limit, share, level and steps. */
@@ -345,6 +428,37 @@ function showWindows(run: TeamRun, state: QuotaState, out: TeamPorts['out']): vo
     const [warn, checkpoint, stop] = thresholds(seen.limit, seen.margins);
     out.info(t.steps(window, warn, checkpoint, stop));
   }
+}
+
+/** Who is not all in the sum, one line each and why. */
+function showLeftOut(run: TeamRun, ports: TeamPorts): void {
+  const t = textsFor(run.options.lang).quota;
+  const { out } = ports;
+  const { files, problems } = readSpendFiles(quotaDir(run.run, ports.env));
+  const missing = incomplete(run, ports);
+  if (missing) out.info(`  ${missing}`);
+  // One with no amount after a turn is said so, whatever its file holds.
+  const silent = new Set(stillSilent(run, files));
+  for (const name of silent) out.info(t.notCounted(name, t.notCountedWhy.silent));
+  for (const { member, why } of sumSpend(files).left) if (why !== 'unknown' || !silent.has(member)) out.info(t.notCounted(member, t.notCountedWhy[why]));
+  for (const { member, spend } of files) if (spend.full) out.info(t.notCounted(member, t.notCountedWhy.full));
+  for (const { file, why } of problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
+  const kept = new Set([...files.map((one) => `${one.member}.json`), ...problems.map((one) => one.file)]);
+  for (const name of ['lead', ...activeMembers(run).map((member) => member.name)]) {
+    if (!kept.has(`${name}.json`) && !silent.has(name)) out.info(t.notCounted(name, t.notCountedWhy.none));
+  }
+}
+
+/** The ceiling in dollars, the sum, the level and its steps, and whose sessions are not in the sum, and why. */
+function showSpend(run: TeamRun, state: QuotaState, ports: TeamPorts): void {
+  const money = state.windows.usd;
+  if (!money) return;
+  const t = textsFor(run.options.lang).quota;
+  const { out } = ports;
+  out.info(t.usdLine(dollars(money.ceiling), `${dollars(money.spent ?? 0)}${money.partial ? '+' : ''}`, t.levels[money.level]));
+  const [warn, checkpoint, stop] = usdSteps(money.ceiling, money.margins).map(dollars) as [string, string, string];
+  out.info(t.usdStepsLine(warn, checkpoint, stop));
+  showLeftOut(run, ports);
 }
 
 /** What the lead and each member wrote when the checkpoint level came: shown here, never given to a model. */
@@ -370,15 +484,17 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
   const state = shownState(run, quota, ports);
   out.info(t.header(run.run));
   showWindows(run, state, out);
+  showSpend(run, state, ports);
   const recorded = cleanState(run.quotaState);
   if (recorded?.since !== undefined) out.info(t.state(t.levels[state.level], new Date(recorded.since).toLocaleString(normalizeLang(run.options.lang))));
   if (recorded?.tampered) out.warn(t.tampered);
   showCheckpoints(run, state.level, ports);
-  out.info(t.options(quota.resume ?? DEFAULT_RESUME, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS));
+  if (Object.keys(quota.limits).length) out.info(t.options(quota.resume ?? DEFAULT_RESUME, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS));
   if (recorded && (recorded.resumes ?? 0) > 0) out.info(t.resumesLine(recorded.resumes!, quota.maxResumes ?? DEFAULT_MAX_RESUMES, quota.resume ?? DEFAULT_RESUME));
   const why = stillHeld(run, quota, ports.now().getTime());
   if (why) out.info(`  ${why}`);
   for (const [name, entry] of notWokenNow(recorded)) out.info(t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleString(normalizeLang(run.options.lang))));
   for (const { file, why } of meters.problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
-  if (!meters.readings.some((r) => r.fiveHour || r.sevenDay)) out.info(t.noReadings);
+  // With money alone there is no window to read.
+  if (Object.keys(quota.limits).length > 0 && !meters.readings.some((r) => r.fiveHour ?? r.sevenDay)) out.info(t.noReadings);
 }

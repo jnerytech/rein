@@ -241,7 +241,8 @@ members are being brought back.
 - **A hard brake.** Two minutes after `stopped`, the lead's process stops the session of a member still
   busy (`host.stop`), as the hook did not end its turn (a long tool, say). The conversation stays and
   resume starts it again (ADR 0002). Without the lead's process there is no brake: the hook is the
-  enforcement and the brake a second layer.
+  enforcement and the brake a second layer. Closing the session of a stuck member on opencode does not end it: the brake
+  then ends what it left (ADR 0021, section 1).
 - **Margins.** A reading comes from the last response, and the flag takes effect at the next tool batch. If
   one tool batch lasts a minute and the team spends 1 USD per minute, and if 1 USD is one point of the
   window (not known), then 2 points are about one minute. This is an assumption, not a measure. The first
@@ -727,8 +728,30 @@ The gateway's own limit (`spend`, section 8) stays accepted and unbuilt until so
 - What does `/new`, typed by a person on an opencode member's screen, do to the count? Proposed answer: developer tries it in step 2; if it is a session
   with no parent, the supervisor counts every session its server ran.
 
+### As built (2026-12-27, step 4)
+
+What differs from the text above, or completes it:
+
+- **One rule for a person's change.** A higher amount, or none, that leaves nothing holding the team frees it and wakes it, with no `--continue`, as
+  a higher window limit does. The command's answer says that the members go on, or that the team stays held and by how much.
+- **`--limit usd=N` is refused when its stop line is at or under the sum**, not only when the amount is under it.
+- **The margins of a new team** are `--quota-margins usd=30,20,10`; `--margins` is for a running team.
+- **A claude.ai plan** is said at the start, by the account's label, when every session is on it. There is no later notice that no session counts.
+- **The `+`** and the one notice by name are for a model with no known price and for a file that is full or cannot be read, not for `subscription` or `unknown`.
+- **A change of the amount** reaches the meter, the deny rules and the opencode supervisors of a running team that had none only when the sessions restart.
+- **The hub** draws `$4.10/$20` after the windows, and no reset time for a stop on dollars.
+- **A session with no amount** (in place of "a busy session ... for ten minutes"). One that has had a turn, seen at work at a look or by the call counter
+  of its hook, and has shown no amount 90 seconds after, is named: the sum gets the `+`, `rein team status` and `rein team quota` say
+  "count incomplete" with the names, the lead's pane says it once per session, and the lead's hook tells the lead how many there are. It does
+  not stop the team, and the name goes once an amount comes. Not seen: a turn with no tool call that begins and ends between two looks, and
+  a session that showed an amount once and then stopped showing it, whose sum can then be low with no `+`.
+- **Margins with no limit** are refused by `rein team quota`, at the start and from a team file; a limit taken away takes its margins along.
+
 ## Note (2026-12-27): the start says how to set a limit
 
 The limit stays off by default. A new team whose lead runs on a claude.ai plan, with no limit, gets one line in the start
 summary with the command that sets one. rein keeps that a limit was ever set, for any team of the machine, in
 `quota-limit-set.json` of its state folder, and the line is then not said again, even after `--off`.
+
+A lead on an Anthropic API key gets the same line with `--limit usd=20` (decided above, "The option"). It goes by the account the
+team recorded at its start, the Claude Code folder's: a gateway, a cloud provider, an Anthropic token and a profile get no line.

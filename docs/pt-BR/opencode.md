@@ -185,6 +185,10 @@ O que ele não protege:
 - `rein team status` mostra o estado, o modelo, o contexto e o custo dele, e os avisos que não puderam ser
   enviados à líder.
 - `rein team stop` para o membro, e `rein team remove <name>` o tira da equipe.
+- Quando fechar a sessão não o encerra, porque o processo que o mantém travou, o rein encerra o servidor do opencode
+  dele, os comandos que rodam abaixo do servidor e esse processo. O `stop`, o `remove` e o freio de
+  [um limite](limits.md) fazem o mesmo. Sem isolamento, um comando que foi para o segundo plano como daemon pode
+  continuar depois do membro.
 - Quando ele não inicia, a líder é avisada do motivo em poucas palavras: sem login, algo não permitido, ou outro
   erro. A tela dele, `rein team attach <name>`, diz o resto.
 - `rein team resume` o traz de volta, com a conversa e o trabalho. Ele confere de novo o que este sistema consegue
@@ -199,8 +203,8 @@ O que ele não protege:
 
 - O opencode não pode ser a líder.
 - O [limite de cota](limits.md#o-limite-de-cota) mede a sua conta do Claude. No nível de parada, os membros no
-  opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Não há limite em dinheiro: o
-  hub mostra o custo.
+  opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Um
+  [limite em dólares](limits.md#um-limite-em-dólares) conta também o que eles custam, e para-os com o resto da equipe.
 - Depois de um limite de cota, a retomada automática só traz de volta um membro no opencode quando nada precisa
   ser perguntado. Senão ele continua parado: a líder é avisada do motivo, o `rein team status` o mostra, e o
   `rein team resume` pergunta.

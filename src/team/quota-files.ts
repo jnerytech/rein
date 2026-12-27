@@ -11,6 +11,7 @@ import { plain, replaceFile, safeRead, writeNewFile, type Unreadable } from '../
 import { quotaDir } from '../run-paths.js';
 import { isHeld, parseReading, sumSpend, type Sum, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
 import { readSpendFile, spendDir } from '../spend-file.js';
+import type { TeamRun } from './registry.js';
 
 export { quotaDir } from '../run-paths.js';
 
@@ -70,10 +71,33 @@ export function readSpendFiles(dir: string): { files: { member: string; spend: S
   return { files, problems };
 }
 
+/** Whether the spend file of `member` shows what it spends, or why none of it counts. */
+export const showsAmount = (files: ReturnType<typeof readSpendFiles>['files'], member: string): boolean =>
+  files.some((one) => one.member === member && [...one.spend.values()].some(({ mark, usd }) => mark === 'subscription' || mark === 'unpriced' || (mark === undefined && usd > 0)));
+
+/** Those whose spending is not all in the sum, and why: a model with no known price, a file that is full or cannot be read, no amount. */
+export interface Uncounted {
+  member: string;
+  why: 'unpriced' | 'full' | 'file' | 'silent';
+}
+
+/** `noAmount` is who had a turn and shows none. Only the lead and the members of `run`, removed ones included, are named. */
+export function uncountedOf(run: TeamRun, { files, problems }: ReturnType<typeof readSpendFiles>, noAmount: readonly string[]): Uncounted[] {
+  const all: Uncounted[] = [
+    ...sumSpend(files).left.flatMap(({ member, why }) => (why === 'unpriced' ? [{ member, why }] : [])),
+    ...files.flatMap(({ member, spend }) => (spend.full ? [{ member, why: 'full' as const }] : [])),
+    // A file is named after its member; a problem of the folder itself is of no member.
+    ...problems.flatMap(({ file }) => (file.endsWith('.json') ? [{ member: file.slice(0, -'.json'.length), why: 'file' as const }] : [])),
+    ...noAmount.map((member) => ({ member, why: 'silent' as const })),
+  ];
+  const names = new Set(['lead', ...run.members.map((member) => member.name)]);
+  return all.filter((one, i) => names.has(one.member) && all.findIndex((other) => other.member === one.member) === i);
+}
+
 /** What the team's sessions cost, and whether some of it is not counted. A session on an account is not paid for, so it is not missed. */
-export function sumOf({ files, problems }: ReturnType<typeof readSpendFiles>): Sum {
+export function sumOf({ files, problems }: ReturnType<typeof readSpendFiles>, noAmount: readonly string[] = []): Sum {
   const { usd, left } = sumSpend(files);
-  const partial = problems.length > 0 || files.some((one) => one.spend.full) || left.some((one) => one.why === 'unpriced');
+  const partial = noAmount.length > 0 || problems.length > 0 || files.some((one) => one.spend.full) || left.some((one) => one.why === 'unpriced');
   return { spent: usd, ...(partial ? { partial } : {}) };
 }
 
@@ -102,7 +126,9 @@ export function flagText(state: QuotaState): string {
       .map((w) => w?.resetsAt)
       .filter((t): t is number => t !== undefined),
   );
-  return JSON.stringify({ level: state.level, since: state.since ?? 0, ...(Number.isFinite(until) ? { until } : {}) });
+  // Who shows no amount: the lead's hook marks each by name and tells only how many (ADR 0013). Cut so the flag stays small.
+  const uncounted = state.noAmount?.slice(0, 32);
+  return JSON.stringify({ level: state.level, since: state.since ?? 0, ...(Number.isFinite(until) ? { until } : {}), ...(uncounted?.length ? { uncounted } : {}) });
 }
 
 export interface FlagWrite {

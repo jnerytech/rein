@@ -2,7 +2,7 @@
 import { AUTOCOMPACT_FORMATS, FORMATS_PT } from './common.js';
 import type { PermissionMode } from '../options.js';
 import { MAX_CALLS, MODEL_CALL_PROBLEMS } from '../shared/model-calls.js';
-import { MAX_RESUMES_LIMIT, MAX_WAIT_HOURS_LIMIT, QUOTA_PROBLEMS, QUOTA_WINDOWS } from '../shared/quota.js';
+import { MAX_RESUMES_LIMIT, MAX_USD, MAX_WAIT_HOURS_LIMIT, QUOTA_PROBLEMS, QUOTA_WINDOWS } from '../shared/quota.js';
 
 const WINDOWS_PT = QUOTA_WINDOWS.join(' e ');
 
@@ -378,7 +378,9 @@ export const launchPt: typeof launchEn = {
         const what = window ? `O limite de ${window}` : 'O limite';
         return `${what} precisa ser um número inteiro de 1 a 99, e não "${text}".`;
       },
-      notPair: (part) => `"${part}" não é <window>=<percent>; as janelas são ${WINDOWS_PT}, por exemplo 5h=80,7d=60.`,
+      notPair: (part) => `"${part}" não é <window>=<percent> nem usd=<dólares>; as janelas são ${WINDOWS_PT}, por exemplo 5h=80,7d=60 ou usd=20.`,
+      usdAmount: (text) => `O limite em dólares é um número de 1 a ${MAX_USD} com no máximo duas casas, e não "${text}".`,
+      usdComma: (pointed) => `Escreva os dólares com ponto, não com vírgula: "usd=${pointed}".`,
       windowTwice: (window) => `A janela ${window} foi dada duas vezes.`,
       notWindow: (name) => `"${name}" não é uma janela; as janelas são ${WINDOWS_PT}.`,
       marginsText: (text) => `As margens são três números inteiros, como 10,5,2 (aviso, checkpoint, parada), e não "${text}".`,
@@ -386,18 +388,19 @@ export const launchPt: typeof launchEn = {
         const where = window ? `de ${window}` : 'da equipe';
         return `As margens ${where} precisam descer: aviso, depois checkpoint, depois parada, como 10,5,2 (e não ${margins}).`;
       },
+      marginsNoLimit: (target) => `Não há limite para ${target}, então não há margens a definir para ele: defina também o limite (${target}=<valor>).`,
       marginsThree: (window) => {
         const where = window ? `de ${window}` : 'da equipe';
         return `As margens ${where} são três números inteiros, como 10,5,2.`;
       },
       noLimits: () => 'A cota não tem "limits".',
       limitWhole: (window) => `O limite de ${window} precisa ser um número inteiro de 1 a 99.`,
-      noWindowLimit: () => 'A cota não tem limite para nenhuma janela.',
+      noWindowLimit: () => 'A cota não tem limite: defina um para uma janela, ou em dólares.',
       windowMarginsShape: () => '"windowMargins" é um objeto com uma lista por janela.',
       resume: () => '"resume" é auto ou manual.',
       maxResumes: () => `"maxResumes" é um número inteiro de 0 a ${MAX_RESUMES_LIMIT}.`,
       maxWaitHours: () => `"maxWaitHours" é um número acima de 0, até ${MAX_WAIT_HOURS_LIMIT}.`,
-      notObject: () => 'A cota é um objeto com "limits".',
+      notObject: () => 'A cota é um objeto com "limits" ou "usd".',
       tooLow: (window, limit, margins) => `O limite de ${window} (${limit}) é baixo demais para as margens ${margins}: o aviso começaria abaixo de 1%.`,
     },
     modelCalls: {

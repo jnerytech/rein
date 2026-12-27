@@ -121,6 +121,12 @@ The tmux session runs `rein team member <run> <member>`, as for every member. Fo
 4. When the screen closes or the pane is stopped, it ends the server. **The server can outlive a killed parent,** so its pid and start time
    are in the state file, and `stop`, `remove`, `resume` and a new start end a leftover one. The member can write that file, so rein also checks the process itself:
    it is `opencode serve`, of this user, on the recorded port. Otherwise it ends nothing and says so.
+   **A stuck supervisor** keeps its server after its session is closed. Once rein has closed it (`stop`, `remove`, the hard
+   brake of ADR 0013), a supervisor that goes on with its server running is ended with it: the server first, then what ran
+   under it, then the supervisor, each checked by pid, start time and user, and the supervisor by being node with rein's
+   `team member <run> <member>`. One whose server has ended is left, as it may
+   be bringing the member's commits over. With no isolation a command that became a daemon is under no process of the
+   member, and stays.
 
 - **The contract is `MemberProgram`** (`src/team/program.ts`): check that the program can run; run the member; end a leftover. The rest of
   rein reads only the state file and the message folders, which have nothing of opencode in them. Another program later is another

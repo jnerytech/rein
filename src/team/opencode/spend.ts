@@ -23,51 +23,79 @@ export interface SpendKeeper {
   keep(read: (session: string) => Promise<unknown[]>): Promise<boolean>;
 }
 
+/** Adds what a read gave; false when it should have answered and did not. */
+async function readInto(found: Map<string, { usd: number; used: boolean }>, read: Promise<unknown[]>): Promise<boolean> {
+  try {
+    for (const one of await read) {
+      const cost = costOf(one);
+      if (cost && ID.test(cost.id)) found.set(cost.id, cost);
+    }
+    return true;
+  } catch (err) {
+    // What the file has of it stays. A session that is gone is no loss; with any other answer the sum may be late.
+    return (err as { status?: number }).status === 404;
+  }
+}
+
+/**
+ * What the sessions of `ids` cost, one after the other for at most `ms`. `whole` is false when the time ran out, at
+ * `stoppedAt`, or when a read that should have answered did not.
+ */
+async function costsOf(ids: readonly string[], read: (id: string) => Promise<unknown[]>, ms: number): Promise<{ found: Map<string, { usd: number; used: boolean }>; whole: boolean; stoppedAt?: string }> {
+  const found = new Map<string, { usd: number; used: boolean }>();
+  let missed = false;
+  let over = false;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<unknown[]>((resolve) => {
+    timer = setTimeout(() => {
+      over = true;
+      resolve([]);
+    }, ms);
+  });
+  let stoppedAt: string | undefined;
+  for (const id of ids) {
+    // A helper of one already read was read with it.
+    if (found.has(id)) continue;
+    if (!(await readInto(found, Promise.race([read(id), late])))) missed = true;
+    if (over) {
+      stoppedAt = id;
+      break;
+    }
+  }
+  clearTimeout(timer);
+  return { found, whole: stoppedAt === undefined && !missed, ...(stoppedAt === undefined ? {} : { stoppedAt }) };
+}
+
+/** The session an event of the server says ran, and whether what it cost may have changed. */
+function sessionRan(input: unknown): { id: string; costs: boolean } | undefined {
+  const event = (input ?? {}) as { type?: unknown; data?: { sessionID?: unknown } };
+  const id = event.data?.sessionID;
+  if (typeof event.type !== 'string' || !RAN.test(event.type) || typeof id !== 'string' || !ID.test(id)) return undefined;
+  return { id, costs: COSTS.test(event.type) };
+}
+
+/** Puts what was read in the member's spend file; false when it could not be written. */
+function writeCosts(quota: string, member: string, found: ReadonlyMap<string, { usd: number; used: boolean }>): boolean {
+  return updateSpend(quota, member, (spend) => {
+    for (const [id, { usd, used }] of found) addProgramReading(spend, id, usd, used);
+  });
+}
+
 export function spendKeeper(quota: string, member: string, session: string, roundMs = ROUND_MS): SpendKeeper {
   const ran = new Set([session]);
   // Where a round starts: past the session being read when the last one ran out of time, so what hangs holds up no other.
   let from = 0;
   return {
     heard(input) {
-      const event = (input ?? {}) as { type?: unknown; data?: { sessionID?: unknown } };
-      const id = event.data?.sessionID;
-      if (typeof event.type !== 'string' || !RAN.test(event.type) || typeof id !== 'string' || !ID.test(id)) return false;
-      ran.add(id);
-      return COSTS.test(event.type);
+      const seen = sessionRan(input);
+      if (seen) ran.add(seen.id);
+      return seen?.costs ?? false;
     },
     async keep(read) {
-      const found = new Map<string, { usd: number; used: boolean }>();
-      let over = false;
-      let timer: NodeJS.Timeout | undefined;
-      const late = new Promise<unknown[]>((resolve) => {
-        timer = setTimeout(() => {
-          over = true;
-          resolve([]);
-        }, roundMs);
-      });
       const ids = [...ran];
-      for (const id of [...ids.slice(from), ...ids.slice(0, from)]) {
-        // A helper of one already read was read with it.
-        if (found.has(id)) continue;
-        try {
-          for (const one of await Promise.race([read(id), late])) {
-            const cost = costOf(one);
-            if (cost && ID.test(cost.id)) found.set(cost.id, cost);
-          }
-        } catch {
-          // Gone, or the server does not answer: what the file has of it stays.
-        }
-        if (over) {
-          from = ids.indexOf(id) + 1;
-          break;
-        }
-      }
-      clearTimeout(timer);
-      if (found.size === 0) return !over;
-      const written = updateSpend(quota, member, (spend) => {
-        for (const [id, { usd, used }] of found) addProgramReading(spend, id, usd, used);
-      });
-      return written && !over;
+      const { found, whole, stoppedAt } = await costsOf([...ids.slice(from), ...ids.slice(0, from)], read, roundMs);
+      if (stoppedAt !== undefined) from = ids.indexOf(stoppedAt) + 1;
+      return found.size === 0 ? whole : writeCosts(quota, member, found) && whole;
     },
   };
 }

@@ -10,15 +10,17 @@ import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { normalizeLang } from '../lang.js';
-import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isSpendStopped, spendSessions, type Sum, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isSpendStopped, dollars, spendSessions, type Sum, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import { isSessionAlive } from '../claude-store.js';
 import { TICK_MS } from '../launch.js';
 import type { TeamPorts } from './ports.js';
 import { quotaOf } from './quota.js';
-import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, readSpendFiles, sumOf, writeFlag } from './quota-files.js';
+import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, readSpendFiles, showsAmount, sumOf, uncountedOf, writeFlag, type Uncounted } from './quota-files.js';
 import { readAgentState } from './opencode/member-state.js';
+import { readCounter } from '../hooks/model-calls-guard.js';
+import { turnsDir } from '../run-paths.js';
 import { isAgentStateCurrent } from '../shared/agent-state.js';
 import { activeMembers, type RunMember, type TeamRun } from './registry.js';
 import { memberHost } from './ports.js';
@@ -139,7 +141,7 @@ function worst(state: QuotaState): { window: (typeof QUOTA_WINDOWS)[number]; pct
 
 /** The comparison that decides whether the record is written: what the numbers do not change every minute. */
 const shape = (state: QuotaState | undefined): string =>
-  JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]), ceiling: state.windows.usd?.ceiling, partial: state.windows.usd?.partial });
+  JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, toldPartial: state.toldPartial, noAmount: state.noAmount, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]), ceiling: state.windows.usd?.ceiling, partial: state.windows.usd?.partial });
 
 /** What one process remembers between its ticks: the numbers that changed in the last minutes and the last wake it acted on. */
 export interface WatchMemory {
@@ -152,6 +154,10 @@ export interface WatchMemory {
   woken?: number;
   /** The last automatic resume the lead's process brought the closed members back for, or left as it is. */
   reopened?: number;
+  /** When each session that shows no amount was first seen at work. */
+  atWork?: Map<string, number>;
+  /** The members whose leftovers the brake is ending. */
+  ending?: Set<string>;
 }
 
 /** What a watch knows before its first look. */
@@ -222,11 +228,33 @@ function spendClimb(memory: WatchMemory, sessions: ReturnType<typeof spendSessio
   return rate === undefined ? undefined : (rate * 100) / ceiling;
 }
 
-/** What the team's sessions cost, and how fast that climbs; nothing is read without a ceiling. */
-function spendNow(runId: string, ceiling: number | undefined, memory: WatchMemory, now: number, env: NodeJS.ProcessEnv): { sum: Sum; climb?: number } {
-  if (ceiling === undefined) return { sum: { spent: 0 } };
-  const read = readSpendFiles(quotaDir(runId, env));
-  return { sum: sumOf(read), climb: spendClimb(memory, spendSessions(read.files), ceiling, now) };
+/** How long after a session is first seen at work its amount is waited for: two status lines of a session at rest, and a look. */
+const AMOUNT_SETTLE_MS = 90_000;
+
+/**
+ * The sessions that have had a turn and show no amount (ADR 0013): what they spend is not in the sum. A turn is seen by
+ * a session at work at a look, or by the call counter its hook writes. One named stays so until an amount of it comes.
+ */
+function silentSessions(run: TeamRun, files: ReturnType<typeof readSpendFiles>['files'], memory: WatchMemory, now: number, ports: TeamPorts): string[] {
+  const atWork = (memory.atWork ??= new Map<string, number>());
+  const named = new Set(cleanState(run.quotaState)?.noAmount);
+  const turns = turnsDir(run.run, ports.env);
+  const sessions = [{ name: 'lead', session: run.lead.session, program: undefined }, ...activeMembers(run)];
+  return sessions.flatMap(({ name, session, program }) => {
+    if (showsAmount(files, name)) return [];
+    const working = program ? sessionsOf(run.run, name, now, ports) > 0 : (ports.claude.liveState(session) ?? 'idle') !== 'idle';
+    if (!atWork.has(name) && (working || readCounter(turns, name))) atWork.set(name, now);
+    const since = atWork.get(name);
+    return named.has(name) || (since !== undefined && now - since >= AMOUNT_SETTLE_MS) ? [name] : [];
+  });
+}
+
+/** What the team's sessions cost, how fast that climbs and who is not all in the sum; nothing is read without a ceiling. */
+function spendNow(run: TeamRun, ceiling: number | undefined, memory: WatchMemory, now: number, ports: TeamPorts): { sum: Sum; climb?: number; noAmount: string[]; uncounted: Uncounted[] } {
+  if (ceiling === undefined) return { sum: { spent: 0 }, noAmount: [], uncounted: [] };
+  const read = readSpendFiles(quotaDir(run.run, ports.env));
+  const noAmount = silentSessions(run, read.files, memory, now, ports);
+  return { sum: sumOf(read, noAmount), climb: spendClimb(memory, spendSessions(read.files), ceiling, now), noAmount, uncounted: uncountedOf(run, read, noAmount) };
 }
 
 /** What a tick tells the user, made under the lock. */
@@ -236,6 +264,7 @@ type Notice =
   | { kind: 'forecast'; state: QuotaState }
   | { kind: 'resumed'; state: QuotaState }
   | { kind: 'blocked'; reason: ResumeBlock; at: number }
+  | ({ kind: 'uncounted' } & Uncounted)
   | { kind: 'notWoken'; member: string; reason: NotWokenReason };
 
 /** What one look of a process saw, as the next state is made from it. */
@@ -246,6 +275,8 @@ interface Look {
   climb: Partial<Record<QuotaWindow | 'usd', number>>;
   /** What the team's sessions cost. */
   sum: Sum;
+  uncounted: readonly Uncounted[];
+  noAmount: readonly string[];
   /** There is a reading from the last ten minutes, or no window to read. */
   fresh: boolean;
   /** When the team started, or was last resumed. */
@@ -276,7 +307,7 @@ function lookAt(run: TeamRun, runId: string, who: string, ports: TeamPorts, memo
   const started = Date.parse(run.resumedAt ?? run.startedAt);
   // First the windows: they drop the samples that are too old.
   const climbed = climbNow(memory, meters, now);
-  const spend = spendNow(runId, quota.usd, memory, now, ports.env);
+  const spend = spendNow(run, quota.usd, memory, now, ports);
   const climb = { ...climbed, ...(spend.climb === undefined ? {} : { usd: spend.climb }) };
   // At the first look, only a resume of the last two minutes is acted on.
   if (memory.reopened === undefined) {
@@ -287,7 +318,7 @@ function lookAt(run: TeamRun, runId: string, who: string, ports: TeamPorts, memo
   const pane = who === 'lead' ? paneOf(ports.env) : undefined;
   // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
   const mayResume = who === 'lead' || !leadWatches(runId, ports.env, now);
-  return { who, now, meters, climb, sum: spend.sum, fresh, started, pane, mayResume, live, sessionsOf: (member) => sessionsOf(runId, member, now, ports) };
+  return { who, now, meters, climb, sum: spend.sum, noAmount: spend.noAmount, uncounted: spend.uncounted, fresh, started, pane, mayResume, live, sessionsOf: (member) => sessionsOf(runId, member, now, ports) };
 }
 
 /**
@@ -312,6 +343,7 @@ function resumedState(was: QuotaState, released: QuotaState, { now, pane }: Look
     lastResumeAt: now,
     wakeAt: now,
     ...(was.tampered ? { tampered: true } : {}),
+    ...(was.toldPartial ? { toldPartial: was.toldPartial } : {}),
     ...(shownIn ? { pane: shownIn } : {}),
   };
 }
@@ -363,6 +395,7 @@ function heldState(
     ...(blocked && isHeld(level.level) ? { blocked } : {}),
     ...(was?.tampered && level.level !== 'ok' ? { tampered: true } : {}),
     ...(was?.silent ? { silent: true } : {}),
+    ...(was?.toldPartial ? { toldPartial: was.toldPartial } : {}),
     ...(shownIn ? { pane: shownIn } : {}),
   };
 }
@@ -378,19 +411,31 @@ function untoldNotWoken(notWoken: [string, NotWoken][]): Notice[] {
   return notices;
 }
 
+/** The lead's pane says once, by name, that what a member spends is not all in the sum. */
+function untoldUncounted(state: QuotaState, uncounted: readonly Uncounted[]): Notice[] {
+  const notices: Notice[] = [];
+  for (const { member, why } of uncounted) {
+    if (state.toldPartial?.includes(member)) continue;
+    state.toldPartial = [...(state.toldPartial ?? []), member];
+    notices.push({ kind: 'uncounted', member, why });
+  }
+  return notices;
+}
+
 /** What there is to tell of the change from `was` to `state`; what was told is noted in `state`. */
 function noticesOf(
   was: QuotaState | undefined,
   state: QuotaState,
   { stopped, reset, notWoken }: { stopped: boolean; reset: number | undefined; notWoken: [string, NotWoken][] },
-  { who, now, fresh, started }: Look,
+  { who, now, fresh, started, uncounted }: Look,
 ): Notice[] {
-  const notices: Notice[] = who === 'lead' ? untoldNotWoken(notWoken) : [];
+  const notices: Notice[] = who === 'lead' ? [...untoldNotWoken(notWoken), ...untoldUncounted(state, uncounted)] : [];
   // A level is told once: when it is higher than the one told last. It falls with the level.
   const higher = levelRank(state.level) > levelRank(was?.notified ?? 'ok');
   if (higher) notices.push({ kind: 'level', level: state.level, state });
   if (state.blocked && was?.blocked !== state.blocked) notices.push({ kind: 'blocked', reason: state.blocked, at: reset! });
-  if (!stopped && state.level === 'stopped' && higher) notices.push({ kind: 'forecast', state });
+  // What the ceiling in dollars stopped, its own notice says whole: there is no reset to forecast.
+  if (!stopped && state.level === 'stopped' && higher && state.windows.usd?.level !== 'stopped') notices.push({ kind: 'forecast', state });
   if (state.level === 'ok') delete state.notified;
   else state.notified = state.level;
   // No reading in ten minutes: told once; the next reading clears it.
@@ -401,6 +446,9 @@ function noticesOf(
   }
   return notices;
 }
+
+/** `state` with who shows no amount at this look. */
+const withNoAmount = (state: QuotaState, { noAmount }: Look): QuotaState => (noAmount.length ? { ...state, noAmount: [...noAmount] } : state);
 
 /** The state the record should hold after this look, with what to tell; undefined when the record is right as it is. */
 function nextState(current: TeamRun, look: Look, env: NodeJS.ProcessEnv): { state: QuotaState; notices: Notice[] } | undefined {
@@ -413,7 +461,7 @@ function nextState(current: TeamRun, look: Look, env: NodeJS.ProcessEnv): { stat
   // Every window that holds the team has passed its reset.
   const due = was && reset !== undefined && reset <= now ? atReset(was, quota, stopped, look) : undefined;
   if (due === 'resume') {
-    const state = resumedState(was!, quotaLevel(quota, meters, now, undefined, climb, sum), look);
+    const state = withNoAmount(resumedState(was!, quotaLevel(quota, meters, now, undefined, climb, sum), look), look);
     return { state, notices: [{ kind: 'resumed', state }] };
   }
   // What still holds: nothing of a stretch that ended, so a level reached again is timed from now.
@@ -421,7 +469,7 @@ function nextState(current: TeamRun, look: Look, env: NodeJS.ProcessEnv): { stat
   const level = quotaLevel(quota, meters, now, held, climb, sum);
   const notWoken = notWokenNow(was).map(([name, entry]): [string, NotWoken] => [name, { ...entry }]);
   const stretch = stretchOf(current, { was, held }, level, look, env);
-  const state = heldState(level, was, { ...stretch, notWoken, blocked: typeof due === 'object' ? due.blocked : undefined, pane: look.pane });
+  const state = withNoAmount(heldState(level, was, { ...stretch, notWoken, blocked: typeof due === 'object' ? due.blocked : undefined, pane: look.pane }), look);
   // A held level that went down did so because the limit or the margins changed: that frees the team like `--continue`.
   if (!stopped && was && isHeld(was.level) && levelRank(state.level) < levelRank(was.level)) state.wakeAt = now;
   const notices = noticesOf(was, state, { stopped, reset, notWoken }, look);
@@ -481,14 +529,31 @@ function noticeLine(notice: Notice, latest: TeamRun, quota: QuotaOptions, who: s
     case 'notWoken':
       return t.notWoken(notice.member, words.notWokenWhy[notice.reason]);
     case 'blocked':
-      return t.blocked(when(notice.at), words.blockedWhy[notice.reason]);
-    default: {
-      const at = latestReset(notice.state);
-      // What the ceiling holds has no reset to be judged at.
-      const verdict = at === undefined && quota.usd === undefined ? undefined : resumeVerdict(notice.state, quota, at ?? ports.now().getTime());
-      return verdict?.go ? t.forecastAt(when(at)) : t.forecastStays(words.blockedWhy[verdict?.reason ?? 'wait']);
-    }
+      return blockedText(notice, latest, words, when);
+    case 'uncounted':
+      return t.usdUncounted(notice.member, words.notCountedWhy[notice.why]);
+    default:
+      return forecastText(notice.state, quota, words, when, ports);
   }
+}
+
+type QuotaWords = ReturnType<typeof textsFor>['quota'];
+type When = (at: number | undefined) => string;
+
+/** Why a team is still held after a reset; for the ceiling in dollars, with the sum and what frees it. */
+function blockedText(notice: Extract<Notice, { kind: 'blocked' }>, latest: TeamRun, words: QuotaWords, when: When): string {
+  const spent = notice.reason === 'spent' ? sumAndCeiling(cleanState(latest.quotaState)) : undefined;
+  return spent ? words.notice.usdBlocked(when(notice.at), ...spent) : words.notice.blocked(when(notice.at), words.blockedWhy[notice.reason]);
+}
+
+/** What comes of a stop at the reset, said at the stop. */
+function forecastText(state: QuotaState, quota: QuotaOptions, words: QuotaWords, when: When, ports: TeamPorts): string {
+  const at = latestReset(state);
+  // What the ceiling holds has no reset to be judged at.
+  const verdict = at === undefined && quota.usd === undefined ? undefined : resumeVerdict(state, quota, at ?? ports.now().getTime());
+  if (verdict?.go) return words.notice.forecastAt(when(at));
+  const spent = verdict?.reason === 'spent' ? sumAndCeiling(state) : undefined;
+  return spent ? words.notice.usdStays(...spent) : words.notice.forecastStays(words.blockedWhy[verdict?.reason ?? 'wait']);
 }
 
 /**
@@ -524,13 +589,13 @@ export function quotaTick(
     const recorded = cleanState(run.quotaState);
     const flagOk = flagAgrees(runId, recorded, ports.env);
     if (!nextState(run, look, ports.env) && flagOk) {
-      brake(run, who, now, ports, live);
+      brake(run, who, now, memory, { ...ports, out: { ...ports.out, warn } }, live);
       wakeMember(run, who, recorded, memory, ports, live);
       reopen(run, who, memory, ports, display);
       return 'on';
     }
     const { latest, notices } = record(runId, look, ports);
-    brake(latest, who, now, ports, live);
+    brake(latest, who, now, memory, { ...ports, out: { ...ports.out, warn } }, live);
     wakeMember(latest, who, cleanState(latest.quotaState), memory, ports, live);
     const target = cleanState(latest.quotaState)?.pane;
     for (const notice of notices) {
@@ -545,11 +610,25 @@ export function quotaTick(
   }
 }
 
+/** The sum and the ceiling in dollars, as the notices say them; undefined with no ceiling. */
+const sumAndCeiling = (state: QuotaState | undefined): [string, string] | undefined => {
+  const money = state?.windows.usd;
+  // `+`: not all of what the team spends is in the sum.
+  return money && [`${dollars(money.spent ?? 0)}${money.partial ? '+' : ''}`, dollars(money.ceiling)];
+};
+
+/** The words of a level the ceiling in dollars holds the team at, as much as any window does: it has no reset. */
+function spentText(level: Exclude<QuotaLevel, 'ok' | 'resuming'>, state: QuotaState, t: ReturnType<typeof textsFor>['quota']['notice']): string {
+  const words = { warn: t.usdWarn, checkpoint: t.usdCheckpoint, checkpointed: t.usdCheckpointed, stopped: t.usdStopped }[level];
+  return words(...sumAndCeiling(state)!);
+}
+
 function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof textsFor>['quota']['notice'], lang: string, othersGoOn: boolean): string | undefined {
   const w = worst(state);
-  if (level === 'ok' || !w) return undefined;
-  // A level the ceiling in dollars alone brought is not a window's to tell; its words come with the option.
-  if (levelRank(state.windows.usd?.level ?? 'ok') > levelRank(state.windows[w.window]!.level)) return undefined;
+  if (level === 'ok' || level === 'resuming') return undefined;
+  const money = levelRank(state.windows.usd?.level ?? 'ok');
+  if (money > 0 && money >= levelRank(w ? state.windows[w.window]!.level : 'ok')) return spentText(level, state, t);
+  if (!w) return undefined;
   if (level === 'warn') return t.warn(w.window, w.pct, w.limit);
   if (level === 'checkpoint') return t.checkpoint(w.window, w.pct, w.limit);
   if (level === 'checkpointed') {
@@ -559,11 +638,23 @@ function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof texts
   return t.stopped(w.window, w.pct, w.limit, w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(normalizeLang(lang)));
 }
 
+/** Ends what a braked member left, without holding the tick back; a member is looked at once at a time. */
+function endLeftBehind(run: TeamRun, member: RunMember, memory: WatchMemory, ports: TeamPorts): void {
+  const ending = (memory.ending ??= new Set());
+  if (ending.has(member.name)) return;
+  ending.add(member.name);
+  // Loaded only here: most of what reads this module ends no member, and need not load what runs one.
+  void import('./leftovers.js')
+    .then(({ endLeftoverServers }) => endLeftoverServers(run, [member], ports))
+    .catch((err: Error) => ports.out.warn(`rein: quota watcher: ${plain(err.message)}`))
+    .finally(() => ending.delete(member.name));
+}
+
 /**
  * The hard brake: two minutes after the stop level, the lead's process closes the sessions of the members that
  * are still working. A member that hooks do not reach (a long tool call, hooks turned off) cannot spend past the line.
  */
-function brake(run: TeamRun, who: string, now: number, ports: TeamPorts, live: (member: { session: string }) => string | undefined): void {
+function brake(run: TeamRun, who: string, now: number, memory: WatchMemory, ports: TeamPorts, live: (member: { session: string }) => string | undefined): void {
   const state = cleanState(run.quotaState);
   if (who !== 'lead' || state?.level !== 'stopped') return;
   const late = (since: number | undefined): boolean => now - (since ?? now) >= BRAKE_MS;
@@ -576,7 +667,10 @@ function brake(run: TeamRun, who: string, now: number, ports: TeamPorts, live: (
   };
   const closed: string[] = [];
   for (const member of activeMembers(run)) {
-    if (working(member) && memberHost(member, ports).stop(member.host.id)) closed.push(member.name);
+    if (!working(member)) continue;
+    if (memberHost(member, ports).stop(member.host.id)) closed.push(member.name);
+    // Closing its session does not end a member that is stuck: what it left is ended.
+    if (member.program !== undefined) endLeftBehind(run, member, memory, ports);
   }
   const target = state.pane;
   if (closed.length > 0 && target) displayInPane(target, textsFor(run.options.lang).quota.notice.braked(closed.join(', ')));

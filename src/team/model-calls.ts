@@ -4,6 +4,7 @@
  * a Claude Code session, or a command with no terminal, is refused when it would loosen the limit), the lines of
  * `rein team status`, and the lead's process, which copies who went over the stop into the record and says so once in its pane.
  */
+import { turnsDir } from '../run-paths.js';
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,11 +27,10 @@ import { COUNTER_PREFIX, LIMITS_FILE, readCounter } from '../hooks/model-calls-g
 import { denyRules, scriptHook } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
 import { displayInPane, paneOf } from './quota-watch.js';
-import { runDir, type TeamRun } from './registry.js';
+import type { TeamRun } from './registry.js';
 import { usage } from '../say.js';
 
-/** `<run>/turns`: the counters of the sessions and the limits, next to the run's record. Not in `quota`, whose `*.json` are meter files. */
-export const turnsDir = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(run, env), 'turns');
+export { turnsDir } from '../run-paths.js';
 
 /** The limits the run's record means: the defaults when it says nothing, `undefined` for off. */
 export const modelCallsOf = (run: TeamRun): ModelCallsLimits | undefined => limitsOf(run.options.modelCalls);

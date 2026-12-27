@@ -986,3 +986,59 @@ describe.skipIf(WINDOWS)('messages to an opencode member', () => {
     expect(file).not.toContain('jane');
   });
 });
+
+describe.skipIf(process.platform !== 'linux')('a member that is stuck, its session closed', () => {
+  const up = (child: ChildProcess) => new Promise<string>((resolve) => child.stdout!.once('data', (chunk) => resolve(String(chunk))));
+  const gone = (child: ChildProcess) => vi.waitFor(() => expect(child.exitCode ?? child.signalCode).not.toBeNull(), WAIT);
+  const stays = (child: ChildProcess) => expect(child.exitCode ?? child.signalCode).toBeNull();
+
+  /** A server, and a process that keeps it and neither ends nor ends it, as the state file names them. */
+  async function stuck({ args = ['team', 'member', 'shop-01', 'reviewer-01'], served = true } = {}) {
+    const s = setup();
+    const server = spawn(s.fake.bin, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { env: { ...s.fake.env, OPENCODE_PASSWORD: 'x' }, stdio: ['ignore', 'pipe', 'ignore'] });
+    // Named as rein's script, which is what tells the process that keeps a member.
+    const script = join(s.fake.dir, 'cli.js');
+    writeFileSync(script, "process.on('SIGTERM', () => {}); process.on('SIGHUP', () => {}); setInterval(() => {}, 1000); console.log('up')");
+    const keeper = spawn(process.execPath, [script, ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
+    children.push(server, keeper);
+    const [listening] = await Promise.all([up(server), up(keeper)]);
+    const processes = systemProcesses();
+    const named = (child: ChildProcess) => ({ pid: child.pid!, start: processes.startOf(child.pid!)! });
+    const file = { version: 1, run: 'shop-01', member: 'reviewer-01', at: 1, state: 'busy', supervisor: named(keeper), ...(served ? { server: { ...named(server), port: Number(/:(\d+)/.exec(listening)![1]) } } : {}) };
+    mkdirSync(dirname(s.path), { recursive: true });
+    writeFileSync(s.path, JSON.stringify(file));
+    // The waits are short ones: what is waited for does not come, or comes at once.
+    const program = opencodeProgram({ ...s.ports, processes: { ...processes, wait: () => new Promise((resolve) => setTimeout(resolve, 10)) } });
+    return { ...s, server, keeper, look: (closed: boolean) => program.endLeftover(s.run, s.member, s.env, { closed }) };
+  }
+
+  it('has its server ended and then the process that keeps it', async () => {
+    const s = await stuck();
+    expect(await s.look(true)).toEqual({ ended: true });
+    await gone(s.server);
+    await gone(s.keeper);
+    expect(existsSync(s.path)).toBe(false);
+  });
+
+  it('is left alone while its session is not closed', async () => {
+    const s = await stuck();
+    expect(await s.look(false)).toEqual({ ended: false, kept: `process ${s.keeper.pid} already keeps it`, running: true });
+    stays(s.server);
+    stays(s.keeper);
+  });
+
+  it('is left alone with no server: it may be bringing the commits over', async () => {
+    const s = await stuck({ served: false });
+    expect(await s.look(true)).toEqual({ ended: false, kept: `process ${s.keeper.pid} already keeps it`, running: true });
+    stays(s.keeper);
+    expect(existsSync(s.path)).toBe(true);
+  });
+
+  it('has its server ended, and keeps a process that the file names and that keeps another member', async () => {
+    const s = await stuck({ args: ['team', 'member', 'shop-01', 'developer-01'] });
+    expect(await s.look(true)).toEqual({ ended: true, running: true, kept: `process ${s.keeper.pid} was not ended: it does not keep this member` });
+    await gone(s.server);
+    stays(s.keeper);
+    expect(existsSync(s.path)).toBe(true);
+  });
+});

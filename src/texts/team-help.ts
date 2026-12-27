@@ -144,6 +144,10 @@ a table above its prompt with each member's state, context, model, cost and acti
 it for one line; REIN_HUB=off leaves it out).`,
     /** The end of the help, which a user of a team does not need (ADR 0025, section 5). */
     advanced: `Advanced:
+  --quota usd=20, rein team quota --limit usd=20
+                                         A limit in dollars on what the team's sessions cost, alone or beside the
+                                         windows (5h=80,usd=20); margins: --margins usd=10,5,2. An estimate at list
+                                         prices, not a hard cap
   rein team add <persona> --program opencode --model <provider/model> [--effort <variant>]
                                          Add a new member that runs on opencode, on that model. The first time for a
                                          provider you are asked, in a terminal of your own (rein opencode login first)
@@ -305,6 +309,10 @@ refresh. A líder também carrega o rein hub (uma sessão avulsa também; /hub m
 uma tabela acima do prompt com o estado, o contexto, o modelo, o custo e a atividade de cada membro (/team a
 troca por uma linha; REIN_HUB=off a deixa de fora).`,
     advanced: `Avançado:
+  --quota usd=20, rein team quota --limit usd=20
+                                         Um limite em dólares sobre o que as sessões da equipe gastam, sozinho ou com
+                                         as janelas (5h=80,usd=20); margens: --margins usd=10,5,2. É uma estimativa a
+                                         preço de tabela, não um teto rígido
   rein team add <persona> --program opencode --model <provider/model> [--effort <variant>]
                                          Acrescenta um membro novo em opencode, nesse modelo. Na primeira vez de um
                                          provedor, pergunta num terminal seu (antes, rein opencode login)

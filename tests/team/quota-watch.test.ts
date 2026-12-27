@@ -1,3 +1,5 @@
+import { writeCounter } from '../../src/hooks/model-calls-guard.js';
+import { turnsDir } from '../../src/team/model-calls.js';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
@@ -21,7 +23,13 @@ import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, WINDOWS } from '../fakes/machine.js';
 
+// What the brake leaves of a member on another program is ended by `leftovers.ts`, which has its own tests.
+const left = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
+vi.mock('../../src/team/leftovers.js', () => ({ endLeftoverServers: left }));
+
 // ADR 0013, decision 3: the tick that every rein process of the team runs. The host and Claude Code are fakes.
+
+beforeEach(() => left.mockClear());
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
@@ -651,8 +659,8 @@ describe('checkpoint, flag file, brake and wake', () => {
 
 describe('the tick of a team with a ceiling in dollars', () => {
   /** A team whose record has a ceiling of 20 dollars, which no command sets yet; `spend` is what one session cost. */
-  function capped(limits: Partial<Record<'5h', number>> = {}) {
-    const t = team(limited());
+  function capped(limits: Partial<Record<'5h', number>> = {}, env: NodeJS.ProcessEnv = {}) {
+    const t = team(limited(), env);
     t.ports.runs.update(RUN, (run) => {
       run.options.quota = { limits, usd: 20 };
     });
@@ -713,7 +721,7 @@ describe('the tick of a team with a ceiling in dollars', () => {
     expect(t.state().level).toBe('checkpointed');
   });
 
-  it('closes, two minutes after the dollars stopped it, a member on another program that still runs a session', () => {
+  it('closes, two minutes after the dollars stopped it, a member on another program that still runs a session', async () => {
     const t = capped();
     let clock = NOW.getTime();
     vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
@@ -729,9 +737,58 @@ describe('the tick of a team with a ceiling in dollars', () => {
     clock += BRAKE_MS - 1000;
     look();
     expect(stopped).toEqual([]);
+    expect(left).not.toHaveBeenCalled();
     clock += 2000;
     look();
     expect(stopped).toEqual(['reviewer-01']);
+    // Its session closed, what it left is ended: a stuck member keeps its server.
+    await vi.waitFor(() => expect(left).toHaveBeenCalled());
+    expect(left.mock.calls).toEqual([[expect.anything(), [expect.objectContaining({ name: 'reviewer-01' })], expect.anything()]]);
+  });
+
+  it('looks once at a time for what a braked member left, also when its session is already gone', async () => {
+    const t = capped();
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    vi.spyOn(t.fake.host, 'stop').mockReturnValue(false);
+    const memory = { samples: [] };
+    const look = () => {
+      t.program('reviewer-01', 1);
+      quotaTick(RUN, 'lead', t.ports, () => {}, undefined, memory);
+    };
+    let done: () => void = () => {};
+    left.mockImplementationOnce(() => new Promise<void>((resolve) => (done = resolve)));
+    t.spend(19.7);
+    look();
+    clock += BRAKE_MS + 1000;
+    look();
+    look();
+    await vi.waitFor(() => expect(left).toHaveBeenCalled());
+    expect(left).toHaveBeenCalledTimes(1);
+    done();
+    await new Promise((resolve) => setImmediate(resolve));
+    look();
+    await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(2));
+  });
+
+  it('says once what could not be ended of a braked member, however often it looks', async () => {
+    const t = capped();
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    vi.spyOn(t.fake.host, 'stop').mockReturnValue(false);
+    const cannot = async (...args: unknown[]) => (args[2] as TeamPorts).out.warn('rein: reviewer-01: process 7 did not end');
+    left.mockImplementationOnce(cannot).mockImplementationOnce(cannot);
+    t.spend(19.7);
+    t.program('reviewer-01', 1);
+    const tick = quotaWatcher(RUN, 'lead', t.ports)!;
+    tick();
+    for (const look of [1, 2]) {
+      clock += BRAKE_MS + 1000;
+      t.program('reviewer-01', 1);
+      tick();
+      await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(look));
+    }
+    expect(t.fake.warnings.filter((line) => line.includes('did not end'))).toEqual(['rein: reviewer-01: process 7 did not end']);
   });
 
   it('closes no member on another program for a window of the Claude account', () => {
@@ -750,6 +807,123 @@ describe('the tick of a team with a ceiling in dollars', () => {
     expect(stopped).toEqual([]);
   });
 
+  it('tells of money where the ceiling holds the team, with the sum and what frees it, and no reset', () => {
+    const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+    const shown: string[] = [];
+    const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text));
+    for (const usd of [18, 19, 19.6]) {
+      t.spend(usd);
+      tick();
+    }
+    expect(shown).toEqual([
+      'rein quota: $18 of the limit of $20: warning.',
+      'rein quota: $19 of the limit of $20: checkpoint level, the sessions are saving their work.',
+      'rein quota: $19.60 of the limit of $20: stop level. Money has no reset: to go on, run rein team quota --limit usd=<higher> --continue in another terminal.',
+    ]);
+  });
+
+  it('says once, by name, whose spending is not all in the sum', () => {
+    const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+    const shown: string[] = [];
+    const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text));
+    updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addProgramReading(sessions, 'local', 0, true));
+    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'lead.json'), 'x');
+    tick();
+    tick();
+    expect(shown).toEqual([
+      'rein quota: not all of what developer-01 spends is in the sum: its model has no known price.',
+      'rein quota: not all of what lead spends is in the sum: its spend file cannot be read.',
+    ]);
+    expect(t.state().toldPartial).toEqual(['developer-01', 'lead']);
+  });
+
+  describe('a session that shows no amount', () => {
+    function watched() {
+      const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+      let now = NOW.getTime();
+      vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(now));
+      const shown: string[] = [];
+      const memory = { samples: [] };
+      const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text), () => {}, memory);
+      const later = (ms: number) => {
+        now += ms;
+        tick();
+      };
+      const member = t.run().members[0]!;
+      return { ...t, shown, later, member };
+    }
+    const told = 'rein quota: not all of what developer-01 spends is in the sum: no amount was seen from its session.';
+
+    it('is named soon after its first turn: the sum gets a +, the pane says so once and the flag counts it', () => {
+      const t = watched();
+      t.later(0);
+      expect(t.state().noAmount).toBeUndefined();
+      t.fake.claude.live.set(t.member.session, 'busy');
+      t.later(15_000);
+      t.fake.claude.live.set(t.member.session, 'idle');
+      t.later(60_000);
+      expect(t.state().noAmount).toBeUndefined();
+      t.later(45_000);
+      t.later(15_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      expect(t.state().windows.usd).toMatchObject({ spent: 0, partial: true, level: 'ok' });
+      expect(t.shown).toEqual([told]);
+      expect(t.flag()).toMatchObject({ uncounted: ['developer-01'], level: 'ok' });
+      t.fake.info.length = 0;
+      printStatus(t.run(), t.ports);
+      expect(t.fake.info).toContain('  quota: $0+/$20 (within the limit) · count incomplete: developer-01');
+      t.fake.info.length = 0;
+      showQuota(t.run(), t.ports);
+      expect(t.fake.info).toContain('  count incomplete: developer-01');
+      expect(t.fake.info).toContain('  not in the sum: developer-01: no amount was seen from its session');
+      expect(t.fake.info.filter((line) => line.includes('not in the sum: developer-01'))).toHaveLength(1);
+    });
+
+    it('is seen by the calls its hook counted, when its turn fell between two looks', () => {
+      const t = watched();
+      writeCounter(turnsDir(RUN, t.env), 'developer-01', { turn: 'a', calls: 1, streak: 0 } as never);
+      t.later(0);
+      t.later(90_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+    });
+
+    it('is named no more once an amount of it comes, and is never one that had no turn', () => {
+      const t = watched();
+      t.later(0);
+      t.later(10 * 60_000);
+      expect(t.state().noAmount).toBeUndefined();
+      t.fake.claude.live.set(t.member.session, 'busy');
+      t.later(15_000);
+      t.later(90_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      t.spend(2);
+      t.later(15_000);
+      expect(t.state().noAmount).toBeUndefined();
+      expect(t.state().windows.usd).toMatchObject({ spent: 2 });
+      expect(t.state().windows.usd).not.toHaveProperty('partial');
+      expect(t.flag()).not.toHaveProperty('uncounted');
+    });
+
+    it('does not stop the team', () => {
+      const t = watched();
+      t.fake.claude.live.set(t.member.session, 'busy');
+      t.later(0);
+      t.later(60 * 60_000);
+      expect(t.state().level).toBe('ok');
+    });
+  });
+
+  it('says nothing more of a spend file that is of no member of the team', () => {
+    const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+    const shown: string[] = [];
+    const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text));
+    t.spend(1);
+    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'developer-01 (copy).json'), 'x');
+    tick();
+    tick();
+    expect(shown).toEqual([]);
+  });
+
   it('is never resumed by itself, also beside a window that reset', () => {
     const t = capped({ '5h': 80 });
     t.pct(79);
@@ -765,7 +939,7 @@ describe('the tick of a team with a ceiling in dollars', () => {
     t.spend(19.7);
     t.tick();
     const ports: TeamPorts = { ...t.ports, ask: (() => undefined) as unknown as TeamPorts['ask'] };
-    expect(() => setQuota(t.run(), { continue: true }, ports)).toThrow('usd is at 99%');
+    expect(() => setQuota(t.run(), { continue: true }, ports)).toThrow('spent $19.70 of the limit of $20, not below its checkpoint line ($19)');
     t.ports.runs.update(RUN, (run) => {
       run.options.quota = { limits: {}, usd: 40 };
     });

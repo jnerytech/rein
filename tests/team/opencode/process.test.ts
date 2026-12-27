@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
-import { endServer, isSameProcess, procInspect, systemProcesses, type ProcessPorts } from '../../../src/team/opencode/process.js';
+import { endKeeper, endProcesses, endServer, isSameProcess, processesUnder, procInspect, systemProcesses, type ProcessPorts } from '../../../src/team/opencode/process.js';
 import { fakeOpencode } from './fake.js';
 
 const SERVER = { pid: 500, start: '123', port: 4100 };
@@ -16,6 +16,7 @@ function system(change: Partial<ProcessPorts> & { args?: string[]; owner?: numbe
     startOf: () => '123',
     inspect: () => (living ? { uid: change.owner ?? 1000, args: change.args ?? ['/x/bin/opencode', 'serve', '--port', '0'] } : 'gone'),
     listens: (_pid, port) => port === 4100,
+    under: () => [],
     signal: (_pid, signal) => {
       sent.push(signal);
       if (signal === (change.dies ?? 'SIGTERM')) living = false;
@@ -100,6 +101,41 @@ describe('ending a leftover server', () => {
   });
 });
 
+describe('ending the process that keeps a member', () => {
+  const keeper = { pid: 500, start: '123' };
+  const args = ['/usr/bin/node', '/n/rein/dist/cli.js', 'team', 'member', 'shop-01', 'reviewer-01', '--revived'];
+
+  it('ends the one that keeps this member', async () => {
+    const { ports, sent } = system({ args });
+    expect(await endKeeper(keeper, 'shop-01', 'reviewer-01', ports)).toEqual({ ended: true });
+    expect(sent).toEqual(['SIGTERM']);
+  });
+
+  it.each([
+    ['another member\'s', { args }, 'developer-01', 'does not keep this member'],
+    ['a tmux server that started with its command', { args: ['tmux', '-S', '/s', 'new-session', '-d', '--', ...args] }, 'reviewer-01', 'does not keep this member'],
+    ['a shell that holds those words', { args: ['/bin/sh', '/n/rein/dist/cli.js', 'team', 'member', 'shop-01', 'reviewer-01'] }, 'reviewer-01', 'does not keep this member'],
+    ['node running another script', { args: ['node', '/x/run.js', 'team', 'member', 'shop-01', 'reviewer-01'] }, 'reviewer-01', 'does not keep this member'],
+    ['one that started at another time', { args, startOf: () => '999' }, 'reviewer-01', 'did not start when'],
+    ['another user\'s', { args, owner: 0 }, 'reviewer-01', 'another user'],
+  ])('leaves %s alone', async (_what, change, member, why) => {
+    const { ports, sent } = system(change);
+    expect((await endKeeper(keeper, 'shop-01', member, ports)).kept).toContain(why);
+    expect(sent).toEqual([]);
+  });
+
+  it('names what runs under a process, never this one, and ends only what is still the same', async () => {
+    const under = processesUnder(1, system({ under: () => [501, process.pid, 502], startOf: (pid) => (pid === 502 ? undefined : '123') }).ports);
+    expect(under).toEqual([{ pid: 501, start: '123' }]);
+    const another = system({ startOf: () => '999' });
+    await endProcesses(under, another.ports);
+    expect(another.sent).toEqual([]);
+    const same = system();
+    await endProcesses(under, same.ports);
+    expect(same.sent).toEqual(['SIGTERM']);
+  });
+});
+
 describe.skipIf(process.platform !== 'linux')('ending a leftover server, with real processes', () => {
   const children: ChildProcess[] = [];
   afterEach(() => {
@@ -125,6 +161,17 @@ describe.skipIf(process.platform !== 'linux')('ending a leftover server, with re
     expect((await endServer({ ...server, port: server.port === 1 ? 2 : 1 })).kept).toContain('does not listen');
     expect((await endServer({ ...server, start: '1' })).kept).toContain('did not start when');
     expect(isProcessAlive(server.pid)).toBe(true);
+  });
+
+  it('ends what runs under a process, one that left its terminal too', async () => {
+    const shell = spawn('/bin/sh', ['-c', 'setsid sleep 60 & echo up; wait'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    children.push(shell);
+    await new Promise((resolve) => shell.stdout.once('data', resolve));
+    await expect.poll(() => processesUnder(shell.pid!).map((one) => systemProcesses().inspect(one.pid))).toEqual([expect.objectContaining({ args: ['sleep', '60'] })]);
+    const under = processesUnder(shell.pid!);
+    shell.kill('SIGKILL');
+    await endProcesses(under);
+    expect(systemProcesses().inspect(under[0]!.pid)).toBe('gone');
   });
 
   it('leaves a process that is not opencode, whatever the file says', async () => {

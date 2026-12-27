@@ -1,9 +1,10 @@
 /**
- * Telling a process for what it is, to end a member's opencode server that outlived its supervisor (ADR 0021, section 1).
- * The record of it is in the member's state file, which the member can write, so the file alone proves nothing: the process
- * must be `opencode serve`, or the outer process of an isolation that runs it (`jail.ts`), of this user, started when the
- * file says, and listening, itself or a process under it, on the recorded port. Otherwise nothing is ended. Linux reads
- * `/proc`; macOS asks `ps` and `lsof`; elsewhere rein cannot tell and ends nothing.
+ * Telling a process for what it is, to end what a member left running: a server that outlived its supervisor, or both
+ * when the supervisor is stuck (ADR 0021, section 1). The record of them is in the member's state file, which the member
+ * can write, so the file alone proves nothing: a process must be of this user and started when the file says. A server
+ * must be `opencode serve`, or the outer process of an isolation that runs it (`jail.ts`), and listen, itself or a process
+ * under it, on the recorded port; a supervisor must be `rein team member` of this member. Otherwise nothing is ended.
+ * Linux reads `/proc`; macOS asks `ps` and `lsof`; elsewhere rein cannot tell and ends nothing.
  */
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs';
@@ -30,6 +31,8 @@ export interface ProcessPorts {
   inspect(pid: number): Inspected;
   /** Whether it, or a process under it, listens on this TCP port of this machine. */
   listens(pid: number, port: number): boolean;
+  /** Every process under it; empty where rein cannot look. */
+  under(pid: number): number[];
   signal(pid: number, signal: NodeJS.Signals): void;
   wait(ms: number): Promise<void>;
 }
@@ -111,6 +114,12 @@ function procListens(pid: number, port: number): boolean {
   });
 }
 
+function psUnder(pid: number): number[] {
+  const rows = (command('ps', ['-A', '-o', 'pid=,ppid=']) ?? '').split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+  const under = (of: number): number[] => rows.filter(([, parent]) => parent === of).flatMap(([child]) => [child!, ...under(child!)]);
+  return under(pid);
+}
+
 function psInspect(pid: number): Inspected {
   const found = /^\s*(\d+)\s+(\S.*)$/.exec(command('ps', ['-o', 'uid=,command=', '-p', String(pid)]) ?? '');
   if (found) return { uid: Number(found[1]), args: found[2]!.split(' ') };
@@ -130,6 +139,7 @@ export function systemProcesses(platform: NodeJS.Platform = process.platform): P
       return isProcessAlive(pid) ? 'unknown' : 'gone';
     },
     listens: (pid, port) => (mac ? command('lsof', ['-nP', '-a', '-p', String(pid), `-iTCP:${port}`, '-sTCP:LISTEN', '-t']) !== undefined : procListens(pid, port)),
+    under: (pid) => (mac ? psUnder(pid) : family(pid).slice(1)),
     signal: (pid, signal) => process.kill(pid, signal),
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
@@ -158,48 +168,93 @@ function runsServer(args: readonly string[]): boolean {
   return basename(args[0] ?? '') === 'unshare' && args.includes(JAIL_MARK) && args.some((one) => OPENCODE.test(basename(one)));
 }
 
-/** Why the process is not ended, and whether it may be the recorded server all the same. */
-function notTheServer(server: NonNullable<AgentState['server']>, info: ProcessInfo, ports: ProcessPorts): { why: string; running: boolean } | undefined {
-  const start = ports.startOf(server.pid);
+/** Why a process is not ended, and whether it may be the recorded one all the same. */
+type Other = { why: string; running: boolean } | undefined;
+
+/** What every recorded process is: started when the record says, and this user's. */
+function notRecorded(named: AgentProcess, what: string, info: ProcessInfo, ports: ProcessPorts): Other {
+  const start = ports.startOf(named.pid);
   // Without a start time a pid may be anyone's by now.
-  if (server.start === undefined || start !== server.start) return { why: 'it did not start when the recorded server did', running: server.start === undefined || start === undefined };
+  if (named.start === undefined || start !== named.start) return { why: `it did not start when the ${what} did`, running: named.start === undefined || start === undefined };
   if (ports.uid === undefined || info.uid !== ports.uid) return { why: 'it belongs to another user', running: ports.uid === undefined };
+  return undefined;
+}
+
+function notTheServer(server: NonNullable<AgentState['server']>, info: ProcessInfo, ports: ProcessPorts): Other {
+  const other = notRecorded(server, 'recorded server', info, ports);
+  if (other) return other;
   if (!runsServer(info.args)) return { why: 'it is not opencode serve', running: false };
   if (!ports.listens(server.pid, server.port)) return { why: `it does not listen on port ${server.port}`, running: true };
   return undefined;
 }
 
-/** How long a server is given to end after being asked, before it is killed. */
+const NODE = /^node(js)?(\.exe)?$/;
+
+/**
+ * Whether the arguments are node running `rein team member <run> <member>`, the process that keeps one (`session-args.ts`).
+ * A command that only holds those words is not it: a tmux server keeps the command of the session that started it.
+ */
+const keeps = (args: readonly string[], run: string, member: string): boolean =>
+  NODE.test(basename(args[0] ?? '')) && args.some((one, i) => one.endsWith('cli.js') && args[i + 1] === 'team' && args[i + 2] === 'member' && args[i + 3] === run && args[i + 4] === member);
+
+/** How long a process is given to end after being asked, before it is killed. */
 const END_MS = 5_000;
 const POLL_MS = 100;
 
-async function endedWithin(server: AgentProcess, ms: number, ports: ProcessPorts): Promise<boolean> {
+async function endedWithin(named: AgentProcess, ms: number, ports: ProcessPorts): Promise<boolean> {
   for (let waited = 0; ; waited += POLL_MS) {
-    if (ports.inspect(server.pid) === 'gone' || !isSameProcess(server, ports)) return true;
+    if (ports.inspect(named.pid) === 'gone' || !isSameProcess(named, ports)) return true;
     if (waited >= ms) return false;
     await ports.wait(POLL_MS);
   }
 }
 
-/**
- * Ends the recorded server when the process can be shown to be it: asked first, killed if it stays. `kept` says which
- * process was left alone and why; with neither, there was nothing to end.
- */
-export async function endServer(server: NonNullable<AgentState['server']>, ports: ProcessPorts = systemProcesses()): Promise<{ ended: boolean; kept?: string; running?: boolean }> {
+/** What became of a process: ended, or why it was left alone, with `running` when it may still be the recorded one. */
+export interface Ended {
+  ended: boolean;
+  kept?: string;
+  running?: boolean;
+}
+
+/** Ends a process that `other` shows to be the recorded one: asked first, killed if it stays. */
+async function end(named: AgentProcess, other: (info: ProcessInfo) => Other, ports: ProcessPorts): Promise<Ended> {
   for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
-    const info = ports.inspect(server.pid);
+    const info = ports.inspect(named.pid);
     if (info === 'gone') return { ended: signal === 'SIGKILL' };
     // Where rein cannot look, the process is said, not passed over.
-    if (info === 'unknown') return { ended: false, kept: `process ${server.pid} was not ended: rein cannot tell what it is`, running: true };
+    if (info === 'unknown') return { ended: false, kept: `process ${named.pid} was not ended: rein cannot tell what it is`, running: true };
     // Looked at again before the kill: the pid can have changed hands while rein waited.
-    const other = notTheServer(server, info, ports);
-    if (other) return { ended: false, kept: `process ${server.pid} was not ended: ${other.why}`, running: other.running };
+    const not = other(info);
+    if (not) return { ended: false, kept: `process ${named.pid} was not ended: ${not.why}`, running: not.running };
     try {
-      ports.signal(server.pid, signal);
+      ports.signal(named.pid, signal);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') return { ended: false, kept: `process ${server.pid} could not be ended: ${(err as Error).message}`, running: true };
+      if ((err as NodeJS.ErrnoException).code !== 'ESRCH') return { ended: false, kept: `process ${named.pid} could not be ended: ${(err as Error).message}`, running: true };
     }
-    if (await endedWithin(server, END_MS, ports)) return { ended: true };
+    if (await endedWithin(named, END_MS, ports)) return { ended: true };
   }
-  return { ended: false, kept: `process ${server.pid} did not end`, running: true };
+  return { ended: false, kept: `process ${named.pid} did not end`, running: true };
+}
+
+/** Ends the recorded server when the process can be shown to be it; with neither `ended` nor `kept`, there was nothing to end. */
+export function endServer(server: NonNullable<AgentState['server']>, ports: ProcessPorts = systemProcesses()): Promise<Ended> {
+  return end(server, (info) => notTheServer(server, info, ports), ports);
+}
+
+/** Ends the recorded supervisor when the process can be shown to keep this member. */
+export function endKeeper(keeper: AgentProcess, run: string, member: string, ports: ProcessPorts = systemProcesses()): Promise<Ended> {
+  return end(keeper, (info) => notRecorded(keeper, 'recorded process', info, ports) ?? (keeps(info.args, run, member) ? undefined : { why: 'it does not keep this member', running: false }), ports);
+}
+
+/** What runs under `pid` now, named so that each can still be told after `pid` has ended. Never this process. */
+export function processesUnder(pid: number, ports: ProcessPorts = systemProcesses()): AgentProcess[] {
+  return ports.under(pid).flatMap((one) => {
+    const start = one === process.pid ? undefined : ports.startOf(one);
+    return start === undefined ? [] : [{ pid: one, start }];
+  });
+}
+
+/** Ends those of `processesUnder` that are still there. */
+export async function endProcesses(named: readonly AgentProcess[], ports: ProcessPorts = systemProcesses()): Promise<void> {
+  await Promise.all(named.map((one) => end(one, (info) => notRecorded(one, 'process seen', info, ports), ports)));
 }
