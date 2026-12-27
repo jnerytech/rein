@@ -1,0 +1,194 @@
+# Usar só o que o repositório traz
+
+[← rein](README.md) · [English](../en/repo-only.md)
+
+`--repo-only` inicia uma sessão, ou uma equipe, com o contexto de um repositório só. As suas instruções, skills, agentes,
+plugins e servidores MCP ficam de fora. Use quando as sessões precisam agir igual para todos que trabalham no
+repositório, ou quando a sua própria configuração atrapalha o projeto.
+
+**Isto não é uma caixa de segurança (sandbox).** A opção muda o que o modelo recebe, não o que uma sessão consegue fazer.
+Leia [o que ela não protege](#o-que-ela-não-protege) antes de confiar nela.
+
+## Iniciar uma sessão ou uma equipe
+
+```sh
+rein --repo-only --developer                           # uma sessão, com uma persona
+rein --repo-only --plain                               # uma sessão, sem persona
+rein team --members developer,reviewer --repo-only     # uma equipe nova
+rein team <name> --repo-only                           # uma equipe salva
+```
+
+- **Uma equipe:** toda sessão da equipe tem a opção, e `resume`, `refresh` e `add` a seguem. Não dá para mudá-la depois
+  do início. O `rein team status` mostra `contexto: só este repositório (--repo-only)`.
+- **No menu da equipe:** numa equipe nova, escolha **Opções avançadas**, **Abrir** e **Só este repositório**. A tela de
+  uma equipe salva tem o mesmo item. Ligar ali vale como digitar a opção.
+- **Uma sessão sozinha** não tem item no menu: digite `--repo-only`, e digite de novo ao retomar a sessão. O que entrou na conversa vindo de fora numa sessão
+  anterior continua nela.
+
+### A partir de uma equipe salva
+
+Um [arquivo de equipe](teams.md#o-arquivo-da-equipe) pode pedir a opção com `"repoOnly": true`.
+
+Quando o arquivo é do repositório, em `.rein/teams`, o rein pergunta a cada início, porque a opção também tira as suas
+proteções (os exemplos desta página estão em inglês):
+
+```
+rein: /home/ana/code/my-shop/.rein/teams/t.json asks for --repo-only: your own hooks, plugins and skills are
+      left out, with any guard they have.
+rein: among them, what can stop an action: hooks PreToolUse (Bash); plugins guard@market
+Start the team that way? [y/N]
+```
+
+O Enter sozinho é um não, e então nada começa. Sem um terminal para perguntar, o rein recusa. Para iniciar sem a
+pergunta, digite você a opção: `rein team <name> --repo-only`.
+
+## Ler o que ficou de fora
+
+No início, e quando você retoma uma equipe, o rein diz o que fica de fora:
+
+```
+rein: Only this repository (--repo-only): left out are your own skills, commands, agents, plugins, MCP servers
+      and CLAUDE.md files, and the skills, plugins and connectors of your claude.ai account. This is not a
+      security sandbox.
+rein: left out of your settings: theme, permissions.additionalDirectories, enabledPlugins, 2 environment
+      variables, 2 other hooks
+rein: these hooks of yours no longer protect you here: PreToolUse (Bash)
+rein: these plugins of yours, with any guard they have, no longer protect you here: guard@market
+rein: MCP servers of the repository that start, as you approved them: repo-server
+```
+
+## O que fica de fora
+
+| De onde | O que fica de fora |
+|---|---|
+| A sua pasta do Claude Code | `CLAUDE.md`, regras, skills, comandos, agentes, plugins, estilo de saída, hooks, a memória do próprio Claude Code |
+| `~/.claude.json` | Os seus servidores MCP |
+| Pastas acima do repositório | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, regras, `.mcp.json` |
+| Os arquivos locais da pasta do repositório | `CLAUDE.local.md`, e `.claude/settings.local.json` menos o que está abaixo |
+| Arquivos fora do repositório que o `CLAUDE.md` dele importa | O texto importado, mesmo que você já tenha aprovado a importação |
+| A sua conta do claude.ai | Skills, plugins e conectores, e o Claude no Chrome |
+| O que você guarda no rein | Os seus [arquivos de contexto](project-context.md), inclusive os deste projeto, as preferências aceitas e as personas |
+
+## O que ainda entra
+
+**Do repositório:** o `CLAUDE.md`, as regras, skills, comandos, agentes, hooks e a pasta `.rein/` dele, e os plugins que
+as configurações dele ligam, sem os servidores MCP deles. As personas que vêm com o rein, o hub e as ferramentas de
+equipe funcionam como sempre. O quadro, as specs, as notas, os fatos, as pesquisas e os registros de decisão do projeto
+também, mesmo quando o projeto os guarda fora do repositório.
+
+**De você,** porque a sessão precisa, ou porque só serve para segurar:
+
+| O quê | De onde |
+|---|---|
+| O seu login | como sempre |
+| O endereço, as chaves, o programa que dá a chave, o provedor de nuvem, os proxies e os certificados | o seu `settings.json` |
+| Os nomes de modelo em `env` | o seu `settings.json`, quando o repositório não define nenhum |
+| `model`, `cleanupPeriodDays` | o seu `settings.json`, quando o repositório não define, e o seu `settings.local.json`. Um `model` de lá fica de fora quando um arquivo desses define uma conta ou uma chave |
+| Regras de permissão `allow`, `deny` e `ask` | os seus dois arquivos de configurações |
+| `sandbox` | os seus dois arquivos de configurações. Um valor único do seu `settings.json` não afrouxa um do repositório |
+| Configurações que só restringem, como `deniedMcpServers` ou `disableBypassPermissionsMode` | os seus dois arquivos de configurações |
+| A sua resposta ao aviso sobre pular as checagens de permissão | os seus dois arquivos de configurações. O rein a repete e nunca a dá por você |
+| Variáveis que só impedem o Claude Code de enviar dados, como `DISABLE_TELEMETRY` | os seus dois arquivos de configurações |
+
+Os dois arquivos são o `settings.json` da sua pasta do Claude Code e o `.claude/settings.local.json` do projeto. Mais
+nada das suas configurações passa, os seus hooks e `additionalDirectories` inclusive.
+
+O rein trata um `settings.local.json` como seu quando a pasta está num repositório git, o git não acompanha o arquivo e
+nenhum link leva a ele. Senão, aproveita só o que restringe: nenhuma regra `allow` e nenhuma resposta ao aviso. Uma conta
+ou uma chave nesse arquivo nunca é usada: a sessão usa a sua própria conta, e o início avisa.
+
+Um membro no [opencode](opencode.md) recebe os arquivos de contexto do repositório, nenhuma preferência sua e nenhum
+servidor MCP do repositório.
+
+**O que você digita** para a sessão passa, e o início de uma sessão sozinha lista: `--mcp-config`, `--plugin-dir`,
+`--plugin-url`, `--add-dir`, `--settings`, `--agents` e `--chrome`.
+
+**O que nada consegue impedir:**
+
+- As políticas da sua empresa, com o `CLAUDE.md` e os plugins obrigatórios delas. Onde a empresa tem o próprio arquivo de
+  servidores MCP, é ele que decide quais iniciam.
+- Fatos que o Claude Code acrescenta sozinho, como o seu nome de usuário do git, o e-mail da conta e uma descrição do
+  sistema.
+- Uma mensagem de outra sessão sua do Claude.
+
+## Aprovar os servidores MCP do repositório
+
+Nenhum servidor do `.mcp.json` do repositório inicia até você dizer sim a ele no rein. Uma aprovação que você deu no
+Claude Code, ou uma nas configurações do repositório, não conta.
+
+O rein pergunta quando você inicia uma sessão ou uma equipe, ou roda `rein team resume`, `add` ou `refresh`, num terminal
+e fora de qualquer sessão do Claude Code. Ele mostra a definição inteira de cada servidor:
+
+```
+rein: the repository's .mcp.json has an MCP server you have not said yes to: "repo-server". Its definition, 7
+      lines:
+  {
+    "command": "/opt/node/bin/node",
+    "args": [
+      "./tools/server.mjs",
+      "repo-server"
+    ]
+  }
+rein: What it runs can read what the session can, your account's key or token included.
+rein: A yes covers this definition, not what its command runs or what its address answers: a change there asks
+      nothing.
+Let the sessions of this project start "repo-server" (the 7 lines above)? [y/N]
+```
+
+1. Leia a definição. Ela diz o que vai rodar. Num servidor em um endereço, o rein também diz quais variáveis envia para
+   lá, e aponta valores que parecem segredos.
+2. Leia o script ou o pacote que o comando roda. A pergunta não o mostra.
+3. Digite `s` para iniciá-lo (`y` quando o rein está em inglês, como no exemplo), ou aperte Enter para deixá-lo de fora.
+
+- O rein guarda só o sim, para aquela definição exata naquele projeto. Pergunta de novo quando a definição muda, e depois
+  de um não. Uma definição que volta a ser uma que você já aprovou não pergunta nada.
+- Para recusar um servidor de vez, ou retirar um sim, ponha o nome dele em `disabledMcpjsonServers` nas suas
+  configurações. Vale também o nome como o Claude Code o escreve nos nomes das ferramentas: `my_server` recusa também
+  `my server`.
+- Sem ninguém para perguntar, como num membro que a líder acrescenta, um servidor sem o seu sim fica de fora, e o início o
+  nomeia.
+- O rein pergunta sobre o `.mcp.json` da pasta em que você inicia, e o das pastas acima dela até a raiz do repositório.
+  Vale o mais próximo. Depois, cada sessão confere os arquivos da própria pasta contra o seu sim. Uma
+  definição que o branch de um membro mudou ou acrescentou fica de fora e é nomeada, e o membro inicia.
+- O rein pergunta sobre no máximo 20 servidores por início. Os outros ficam de fora.
+- Ficam de fora sem pergunta: uma definição que usa uma variável da sua conta ou do modelo, uma grande demais para mostrar
+  inteira (mais de 100 linhas ou 8 KB) e um servidor com nome igual ao do próprio rein.
+- O `--print-cmd` mostra só os nomes dos servidores.
+
+## O que ela não protege
+
+- **O script por trás de um servidor que você aprovou.** O sim vale para a definição, como `node ./tools/server.mjs`, não
+  para o que está no arquivo. Mude o arquivo, e o próximo início roda o texto novo sem pergunta. Vale também nos modos de
+  permissão que perguntam antes de rodar um comando: um membro que consegue editar o script consegue fazê-lo rodar no
+  próximo início, sem o pedido de permissão para o comando.
+- **A cópia de cada membro.** Um caminho relativo numa definição conta a partir da pasta da sessão. Um membro na própria
+  [worktree](worktrees.md) roda o arquivo que o branch dele tem lá.
+- **As suas proteções.** Os seus hooks não rodam, e os seus plugins e skills ficam de fora, com as proteções que tiverem.
+  O início nomeia os hooks que poderiam impedir uma ação (`PreToolUse`, `PermissionRequest`) e os seus plugins: no máximo
+  dez de cada, e só a contagem dos que estão num `settings.local.json` que o rein não sabe se é seu. As suas regras `deny`
+  e `ask` continuam valendo. Um hook de que o projeto precisa deve ficar no repositório.
+- **A própria sessão.** Ela pode ler qualquer arquivo, rodar programas e acessar a rede, conforme as permissões. O seu
+  `~/.claude/CLAUDE.md` não é carregado, mas a sessão ainda consegue ler o arquivo.
+- **O repositório.** As instruções, os hooks e as configurações dele valem por inteiro. Use a opção para deixar a sua
+  configuração fora de um projeto, não para abrir um repositório em que você não confia.
+- **Um link no repositório.** Um `CLAUDE.md` que é um link para um arquivo de fora é lido.
+
+Esta página foi testada no Linux, com o Claude Code 2.1.358. macOS, Windows nativo, políticas de empresa e provedor de
+nuvem não foram testados.
+
+## Quando o rein recusa
+
+| A mensagem fala de | O que fazer |
+|---|---|
+| A sua própria pasta do Claude Code (você está na sua pasta pessoal) | Inicie num repositório |
+| Uma regra ou um caminho das suas configurações que o rein não sabe o que quer dizer | Corrija no arquivo que o rein nomeia |
+| Uma persona que é só sua, inclusive uma que a equipe pode recrutar | Copie o arquivo para `.rein/personas/<lang>/` |
+| `--interactive` ou `--setting-sources` | Tire essa opção |
+| `--bg`, `--background` ou `--tmux` | Tire a opção. Isso acontece quando o rein passa um servidor, ou um texto das suas configurações, num arquivo temporário que ele apaga quando a sessão termina |
+
+Dois outros casos não impedem o início:
+
+- Uma regra `allow` que conta a partir de uma pasta cujo caminho tem `[`, `]`, `*` ou `?` (ou `\` no macOS e no Linux)
+  fica de fora e é nomeada.
+- Quando um `claudeMdExcludes` do repositório, ou do seu `--settings`, tem um padrão que começa com `!`, nenhum
+  `CLAUDE.md` é lido. O início avisa.

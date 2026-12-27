@@ -113,6 +113,9 @@ without you knowing. With none of them set, the session uses your claude.ai acco
 choice too: `"ANTHROPIC_BASE_URL": ""` in your `settings.json` means Anthropic's own address, also when your terminal
 exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session with a gateway in your terminal. On native Windows, the path of your `settings.json` and the address in it must be free of [the characters `cmd.exe` changes](profiles.md#on-native-windows).
 
+With [`--repo-only`](repo-only.md), a session or a team reads less of your settings. The address, the key and the
+proxies of your `settings.json` still pass, and the project's `settings.local.json` gives no account.
+
 - **A gateway in the project's `.claude/settings.json`** is not used. rein asks once: "This project sets its
   own gateway, which rein does not use. Go on with your claude.ai account?" The question names what the
   session will use instead: your gateway (its host), your own key (its variable name, never its value) or
