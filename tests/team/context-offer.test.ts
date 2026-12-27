@@ -52,6 +52,13 @@ function sandbox() {
   return { base, cwd, env };
 }
 
+/** A repository that tracks `.rein/`, unasked on this machine, has rein keep what it writes outside it. */
+function keptOutside(cwd: string): void {
+  mkdirSync(join(cwd, '.rein'), { recursive: true });
+  writeFileSync(join(cwd, '.rein', 'note'), 'x\n');
+  execFileSync('git', ['-C', cwd, 'add', '-f', '.rein']);
+}
+
 describe('the offer to set a project up when a team starts', () => {
   function setup(list: boolean[] | undefined) {
     const { cwd, env } = sandbox();
@@ -73,6 +80,14 @@ describe('the offer to set a project up when a team starts', () => {
     writeFileSync(join(own.cwd, '.rein', 'personas', 'en', 'all.md'), 'Use pnpm.\n');
     expect(await offerSetup(['lead'], own.deps(never.session), own.ports)).toBeUndefined();
     expect(own.terminal.asked).toEqual([]);
+  });
+
+  it('offers a team of --repo-only no setup whose files it would not read', async () => {
+    const s = setup([true]);
+    keptOutside(s.cwd);
+    const never = fakeSession(s);
+    expect(await offerSetup(['lead'], { ...s.deps(never.session), repoOnly: true }, s.ports)).toBeUndefined();
+    expect([s.terminal.asked, never.calls, pendingSetup(s.cwd, personas, s.env) !== undefined]).toEqual([[], [], true]);
   });
 
   it('asks nothing inside a Claude Code session, even with a terminal', async () => {
@@ -178,6 +193,16 @@ describe('rein team resume --context', () => {
   }
   const deps = (session: OfferDeps['session'], cwd: string): OfferDeps => ({ catalog, lang: 'en', session, cwd });
   const kept = (...names: string[]): ContextSessionResult['kept'] => names.map((name) => ({ layer: 'repo' as const, name }));
+
+  it('runs no session for a team of --repo-only whose project keeps its context outside the repository', async () => {
+    const s = team();
+    const never = fakeSession(s);
+    keptOutside(s.cwd);
+    const run = s.run();
+    run.options.repoOnly = true;
+    expect(await offerUpdate(run, deps(never.session, s.cwd), s.ports)).toBeUndefined();
+    expect([never.calls, s.fake.info]).toEqual([[], [t.outOfReach(run.run)]]);
+  });
 
   it('refuses without a terminal, before any session', async () => {
     const s = team();

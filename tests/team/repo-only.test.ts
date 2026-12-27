@@ -100,13 +100,13 @@ describe('a team of --repo-only', () => {
   it('counts only the repository\'s files as context in use, and offers to write none it could not read', () => {
     const inRepo = team();
     expect(contextInUse(inRepo.cwd, new Set(['lead']), inRepo.env, true)).toBeDefined();
-    expect(contextOutOfReach(inRepo.run, inRepo.env)).toBe(false);
+    expect(contextOutOfReach(true, inRepo.cwd, inRepo.env)).toBe(false);
     const outside = team({ context: 'private' });
     rmSync(join(outside.base, 'config', 'rein', 'personas', 'en', 'all.md'));
     expect(contextInUse(outside.cwd, new Set(['lead']), outside.env, true)).toBeUndefined();
     expect(contextInUse(outside.cwd, new Set(['lead']), outside.env)).toBeDefined();
-    expect(contextOutOfReach(outside.run, outside.env)).toBe(true);
-    expect(contextOutOfReach({ ...outside.run, options: { ...outside.run.options, repoOnly: undefined } }, outside.env)).toBe(false);
+    expect(contextOutOfReach(true, outside.cwd, outside.env)).toBe(true);
+    expect(contextOutOfReach(undefined, outside.cwd, outside.env)).toBe(false);
   });
 
   it('takes a persona of the user\'s from no command on it', () => {

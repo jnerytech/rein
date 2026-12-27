@@ -246,7 +246,7 @@ export function leadArgs(
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();
-  const setup = contextOutOfReach(run, ports.env) ? undefined : pendingSetup(run.cwd, personas, ports.env);
+  const setup = contextOutOfReach(run.options.repoOnly, run.cwd, ports.env) ? undefined : pendingSetup(run.cwd, personas, ports.env);
   const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env, run.options.repoOnly);
   const board = boardPath(run, ports.env);
   const team = [teamDescription(run, catalog, board, note, ports.host, notes.folder, researchFolder(run, ports.env))];

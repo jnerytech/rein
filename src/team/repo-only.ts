@@ -88,8 +88,8 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
  * Whether the project of a run keeps its context where a session of `--repo-only` reads none of it: outside the repository.
  * rein then offers to write no context for the team, which could not read it.
  */
-export function contextOutOfReach(run: Pick<TeamRun, 'options' | 'cwd'>, env: NodeJS.ProcessEnv): boolean {
-  if (!run.options.repoOnly) return false;
-  const paths = projectPaths(run.cwd, env, () => {});
+export function contextOutOfReach(repoOnly: boolean | undefined, cwd: string, env: NodeJS.ProcessEnv): boolean {
+  if (!repoOnly) return false;
+  const paths = projectPaths(cwd, env, () => {});
   return paths.context !== contextFolder(join(paths.root, REIN_DIR));
 }
