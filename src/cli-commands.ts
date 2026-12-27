@@ -1,87 +1,29 @@
-/** Every command of `rein`, loaded by the entry (`cli.ts`) when what it was asked is not one it answers itself. */
-import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClient } from './args.js';
-import { MenuCancelled } from './errors.js';
-import { withPromptRefresh } from './claude-cli.js';
-import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
-import { requireClaude } from './claude-bin.js';
-import { helpText } from './help.js';
-import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
-import { forgetGitPlaces, keepGitPlaces } from './locations.js';
-import { badLine, refused } from './say.js';
-import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
-import { exportForHub, withSoloHub } from './solo-hub.js';
-import { notedNames, soloSession } from './solo-notes.js';
-import { runInteractive, type InteractiveResult } from './interactive.js';
-import { openSessionProject } from './session-project.js';
-import { menuLanguage } from './menu-language.js';
-import { terminalAsk } from './ask-sync.js';
-import { textsFor, type MenuTexts } from './menu-texts.js';
-import { checkSessionProject, describeSessionProject } from './project-connection.js';
-import { profileLines, soloHooks, startProfileSession, withTranslator, type ProfileFlags, type ProfileSession } from './profile-session.js';
-import { runProfile } from './profile-command.js';
-import { clackPrompter } from './profile-prompts.js';
-import type { LaunchOptions } from './options.js';
-import { builtinPersonaNames, complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
-import { dropTypedInput, reviewPending, terminalReviewIo } from './context-review.js';
-import { finishPendingReview, openGuided, runPersonaCopy, runPersonaReviewed, runReviewed } from './context-session.js';
-import { parsePersonaCopy } from './persona-copy.js';
-import { markLabel, personaCopyMarks } from './prompt-copy.js';
-import { contextNewLaunch, contextNewSession, maintainerOffer, parseContextNew } from './context-new.js';
-import type { ContextTarget } from './context-command.js';
-import { parsePersonaNew, personaNewLaunch, personaNewSession, preparePersonaDir, type PersonaTarget } from './persona-new.js';
-import { privatePersonasOf } from './project.js';
-import { personaContextLines, prepareContextFile, refuseContextWrite, runContext } from './context-command.js';
-import { runProject } from './project-command.js';
-import { savedProfile } from './project-answers.js';
-import { comment, printErr, printOut, printWhole, terminalWidth } from './terminal.js';
-import { latestOrNewSession, timeAgo } from './session-name.js';
-import { activeMemberCount, activeRuns, openMembersOn } from './team/active-runs.js';
-import { carryOutChoice, runTeam } from './team/index.js';
-import { runNote } from './team/note-command.js';
-import { newerVersion } from './update-notice.js';
-import { runMemory, runMemoryReview } from './memory/command.js';
-import { reviewerFor } from './memory/reviewer.js';
-import { reviewPreferences } from './memory/start.js';
-import { takeLock } from './team/registry.js';
-import { enterMemberFolder } from './team/launch.js';
-import { runTeamMenu } from './team/menu.js';
-import { runOpencode } from './team/opencode/command.js';
-import { version } from './version.js';
-
-
-
-/** Says that a newer rein is out, in a terminal only, before the menu or a single session. */
-function sayNewer(texts: MenuTexts): void {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) return;
-  const installed = version();
-  const latest = newerVersion(installed);
-  if (latest !== undefined) printErr(texts.newerVersion(latest, installed));
-}
-
-/** The project's files before a solo session: stops, or asks once. With `printCmd`, asks nothing and returns the comment to show. */
-function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = false, repoOnly?: boolean): string | undefined {
-  const session = { cwd: process.cwd(), env: process.env, passthrough, repoOnly, texts, ask: terminalAsk(), say: (line: string) => printErr(`rein: ${line}`) };
-  if (printCmd) return describeSessionProject(session);
-  checkSessionProject(session);
-  return undefined;
-}
-
 /**
- * `--print-cmd` of a single session: the text that goes in the prompt file, as comment lines, then the command. The text is partly the
- * project's, so a lone carriage return ends a line as well, and any other control character but a tab is written out.
+ * Every command of `rein`, loaded by the entry (`cli.ts`) when what it was asked is not one it answers itself. Each command
+ * imports its own modules here, once the arguments are read and before it asks, writes or starts anything: a file that
+ * cannot be loaded then stops it whole, and an update of rein during a question mixes no two versions.
  */
-function printCommand(bin: string, args: string[]): void {
-  const prompt = args.find((arg) => arg.startsWith(PROMPT_FILE_PREFIX))?.slice(PROMPT_FILE_PREFIX.length);
-  if (prompt !== undefined) {
-    printWhole('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
-    const written = (char: string): string => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`;
-    for (const line of prompt.split(/\r\n|\r|\n/)) printWhole(`#   ${line.replaceAll(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
-  }
-  printWhole(formatCommand(bin, args, undefined, undefined, terminalShell()));
-}
+import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type ActionOf, type McpClient } from './args.js';
+import { terminalAsk } from './ask-sync.js';
+import { MenuCancelled } from './errors.js';
+import { claudeBin } from './claude-bin.js';
+import { forgetGitPlaces, keepGitPlaces } from './locations.js';
+import { menuLanguage } from './menu-language.js';
+import { textsFor } from './menu-texts.js';
+import { complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
+import { privatePersonasOf } from './project.js';
+import { printErr, printOut, printWhole, terminalWidth } from './terminal.js';
+import { version } from './version.js';
 
 /** `rein memory review`: the account and the profile are those of this terminal or session. */
 async function reviewMemory(argv: string[], lang: string | undefined): Promise<void> {
+  const [{ runMemoryReview }, { reviewerFor }, { takeLock }, { refused }, { soloProfile }] = await Promise.all([
+    import('./memory/command.js'),
+    import('./memory/reviewer.js'),
+    import('./team/registry.js'),
+    import('./say.js'),
+    import('./solo-command.js'),
+  ]);
   const ask = terminalAsk();
   printOut(
     await runMemoryReview(argv, {
@@ -96,54 +38,13 @@ async function reviewMemory(argv: string[], lang: string | undefined): Promise<v
   );
 }
 
-/**
- * The profile of `.env` files a solo or guided session uses (ADR 0018): stops, or asks once, and says where the session goes.
- * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
- */
-async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], texts: MenuTexts, printCmd = false): Promise<ProfileSession | undefined> {
-  const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd, saved: savedProfile(process.cwd()) });
-  if (!session) return undefined;
-  if (session.configDir) process.env.CLAUDE_CONFIG_DIR = session.configDir;
-  for (const line of profileLines(session, texts)) {
-    if (printCmd) printWhole(comment(line));
-    else printErr(`rein: ${line}`);
-  }
-  // `--print-cmd` starts nothing: it shows where the translator's address will be.
-  return printCmd ? session : withTranslator(session, process.env, texts);
-}
-
-/** The guard of a creator session over the context file or the persona it writes (ADR 0015, section 2), and the lines to tell first. */
-function creatorGuard(target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, bin: string, texts: MenuTexts, permission: LaunchOptions['permission']) {
-  const personas = complementNames();
-  if (target.context) return contextNewSession(target.context, personas, bin, texts, { permission, copies: target.copies, maintainer: maintainerOffer(process.cwd(), catalog, permission) });
-  return target.persona ? personaNewSession(target.persona, personas, bin, texts, permission) : undefined;
-}
-
-/** Runs a session the command line or the menu opened: with the review after one that writes, else until `claude` ends rein. */
-async function runOpened(bin: string, args: string[], hooks: LaunchHooks, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, catalog: PersonaCatalog, texts: MenuTexts, permission: LaunchOptions['permission']): Promise<void> {
-  if (target.context) endLike((await runReviewed(bin, args, hooks, target.context, texts, target.copies, maintainerOffer(process.cwd(), catalog, permission))).end);
-  else if (target.persona) endLike(await runPersonaReviewed(bin, args, hooks, target.persona, texts));
-  else launch(bin, args, hooks);
-}
-
-/** Opens the persona-creator session that `context new` and `persona new` prepared. */
-async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, flags?: ProfileFlags): Promise<void> {
-  const texts = menuLanguage(lang).texts;
-  const profile = await soloProfile(flags, options.passthrough, texts);
-  options = { ...options, profile };
-  checkSoloProject(options.passthrough, texts);
-  await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, guided: true });
-  const guard = creatorGuard(target, catalog, bin, texts, options.permission);
-  await openGuided({ bin, catalog, options, guard, refreshPrompt: true, userFlags: options.passthrough }, (args, hooks) =>
-    runOpened(bin, args, hooks, target, catalog, texts, options.permission),
-  );
-}
-
-function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<string, number>): void {
+async function printList(catalog: PersonaCatalog, lang: string): Promise<void> {
   if (catalog.size === 0) {
     printOut('No personas found.');
     return;
   }
+  const [{ personaContextLines }, { markLabel, personaCopyMarks }] = await Promise.all([import('./context-command.js'), import('./prompt-copy.js')]);
+  const context = personaContextLines(process.cwd(), complementNames());
   const width = terminalWidth();
   const t = textsFor(lang);
   const marks = new Map([...context].map(([name, lines]) => [name, width === undefined ? t.personaContext(lines).trim() : t.personaContextShort(lines)]));
@@ -153,20 +54,6 @@ function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<s
     if (stale.length) marks.set(name, [marks.get(name), ...stale].filter(Boolean).join(' '));
   }
   for (const line of personaList(catalog, lang, marks, width, t.personaDescriptions)) printWhole(line);
-}
-
-/** For --last: switch to resuming the newest saved session of the persona, if there is one. */
-function resumeLast(options: LaunchOptions): void {
-  const { latest, nextName } = latestOrNewSession(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!));
-  if (!latest) {
-    printErr(`rein: no saved ${options.persona} session in this folder; starting a new one.`);
-    // Named here, from the same scan, so the launch does not read the folder again to pick the name.
-    if (!options.name && shouldNameSession(options)) options.name = nextName;
-    return;
-  }
-  printErr(`rein: resuming ${latest.name} (${timeAgo(latest.updatedAt)}).`);
-  options.session = 'resume';
-  options.resumeId = latest.id;
 }
 
 /** `rein mcp` (ADR 0020). The server and the SDK are loaded here alone, so no other command pays for them. */
@@ -198,9 +85,8 @@ async function runMcpConfig(client: McpClient, only: readonly string[] | undefin
   console.log(result.text);
 }
 
-type ActionOf<A extends ReturnType<typeof parseArgs>['action']> = Extract<ReturnType<typeof parseArgs>, { action: A }>;
-
 async function profileCommand(parsed: ActionOf<'profile'>): Promise<void> {
+  const [{ runProfile }, { clackPrompter }] = await Promise.all([import('./profile-command.js'), import('./profile-prompts.js')]);
   const texts = menuLanguage(parsed.lang).texts;
   const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
   await runProfile(parsed.argv, { cwd: process.cwd(), env: process.env, texts, say: printOut, terminal, ...(terminal ? { prompter: clackPrompter(texts) } : {}) });
@@ -208,128 +94,12 @@ async function profileCommand(parsed: ActionOf<'profile'>): Promise<void> {
 
 async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
   if (!parsed.argv.length) {
+    const { reviewPreferences } = await import('./memory/start.js');
     if (await reviewPreferences(process.cwd(), process.env, menuLanguage(parsed.lang).texts.memory)) throw new MenuCancelled();
   } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1), parsed.lang);
-  else printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts));
-}
-
-async function contextCommand(parsed: ActionOf<'context'>, catalog: PersonaCatalog, bin: string): Promise<void> {
-  if (parsed.argv[0] === 'review') {
-    const texts = menuLanguage(parsed.lang).texts;
-    if (parsed.argv.length > 1) throw badLine('Usage: rein context review');
-    if (!(await reviewPending(process.cwd(), complementNames(), terminalReviewIo(), texts.contextReview))) printOut(texts.contextReview.nothingPending);
-    return;
-  }
-  if (parsed.argv[0] === 'new') {
-    refuseContextWrite('context new', process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
-    // Before the file and its folders are made.
-    requireClaude();
-    await finishPendingReview(complementNames(), menuLanguage(parsed.lang).texts);
-    const request = parseContextNew(parsed.argv.slice(1), complementNames());
-    const { options, targets, copies } = contextNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
-    for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-    await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies }, parsed.profile);
-    return;
-  }
-  const ask = terminalAsk();
-  const { texts } = menuLanguage(parsed.lang);
-  const { contextEdit } = texts;
-  // Any line answers: the question only waits for the person.
-  const done =
-    ask &&
-    (() => {
-      ask(contextEdit.finished, 'Enter', []);
-    });
-  runContext(parsed.argv, complementNames(), process.cwd(), process.env, undefined, Boolean(process.stdin.isTTY && process.stdout.isTTY), { done, texts });
-}
-
-async function personaCommand(parsed: ActionOf<'persona'>, catalog: PersonaCatalog, bin: string): Promise<void> {
-  if (parsed.argv[0] === 'copy' || parsed.argv[0] === 'new') refuseContextWrite(`persona ${parsed.argv[0]}`, process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY));
-  if (parsed.argv[0] === 'copy') {
-    const texts = menuLanguage(parsed.lang).texts;
-    const request = parsePersonaCopy(parsed.argv.slice(1), new Set(builtinPersonaNames()), texts);
-    endLike(
-      await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), async (passthrough) => {
-        const profile = await soloProfile(parsed.profile, passthrough, texts);
-        checkSoloProject(passthrough, texts);
-        return profile;
-      }),
-    );
-    return;
-  }
-  if (parsed.argv[0] !== 'new') throw badLine('Usage: rein persona new [<name>] [--global|--project|--repo] [--mode <mode>|--safe]\n       rein persona copy <persona>... [--lang <lang>] [--mode <mode>|--safe]');
-  const request = parsePersonaNew(parsed.argv.slice(1));
-  requireClaude();
-  const { options, target } = personaNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
-  for (const line of preparePersonaDir(target)) printErr(line);
-  await launchCreator(options, catalog, bin, parsed.lang, { persona: target }, parsed.profile);
-}
-
-/** Opens the session the menu of `rein` chose. */
-async function openChosen(result: InteractiveResult, parsed: ActionOf<'interactive'>, catalog: PersonaCatalog, bin: string, texts: MenuTexts): Promise<void> {
-  const { confirmed, contextNew, contextCopies, personaNew } = result;
-  if (!confirmed) return;
-  if (contextNew) refuseContextWrite('context new', process.env, true);
-  if (personaNew) refuseContextWrite('persona new', process.env, true);
-  requireClaude();
-  if (contextNew) await finishPendingReview(complementNames(), texts);
-  for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
-  if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
-  const profile = await soloProfile(parsed.profile ?? result.profile, result.options.passthrough, texts);
-  const options = { ...result.options, profile };
-  checkSoloProject(options.passthrough, texts);
-  const target = { context: contextNew, copies: contextCopies, persona: personaNew };
-  if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, account: { profile: options.profile?.name }, guided: Boolean(contextNew ?? personaNew) });
-  const guard = creatorGuard(target, catalog, bin, texts, options.permission);
-  const unguarded = guard ? undefined : soloSession(options.persona, options.lang);
-  await openGuided({ bin, catalog, options, guard, unguarded, refreshPrompt: false, userFlags: options.passthrough }, (args, hooks) =>
-    runOpened(bin, args, hooks, target, catalog, texts, options.permission),
-  );
-}
-
-async function interactiveCommand(parsed: ActionOf<'interactive'>, catalog: PersonaCatalog, bin: string): Promise<void> {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) {
-    printOut(helpText(menuLanguage(parsed.lang).texts));
-    return;
-  }
-  const language = menuLanguage(parsed.lang);
-  if (language.notice) printErr(`rein: ${language.notice}`);
-  sayNewer(language.texts);
-  let result = await runInteractive(catalog, bin, process.cwd(), { language, profile: parsed.profile });
-  while (result.startTeam) {
-    const team = await runTeamMenu(catalog, process.cwd(), { back: true, language });
-    // Esc on the team menu's first screen: the Start step again, under the same header.
-    if (team.kind === 'back') {
-      result = await runInteractive(catalog, bin, process.cwd(), { header: false, language, profile: parsed.profile });
-      continue;
-    }
-    await carryOutChoice(team, catalog, language.lang);
-    return;
-  }
-  await openChosen(result, parsed, catalog, bin, language.texts);
-}
-
-async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string): Promise<void> {
-  const { repoOnly, persona, lang } = parsed.options;
-  // Before anything else, so that the refusal of a persona asks and records nothing (ADR 0028, section 5).
-  const catalog = repoOnly ? repositoryPersonas(all, persona, lang) : all;
-  if (parsed.last) resumeLast(parsed.options);
-  const texts = menuLanguage(languageFlag(process.argv.slice(2))).texts;
-  // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.
-  const profile = await soloProfile(parsed.profile, parsed.options.passthrough, texts, parsed.printCmd);
-  parsed.options.profile = profile;
-  const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
-  if (note) printWhole(comment(note));
-  // Only a session with a persona has project context; --print-cmd records nothing about the project.
-  if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly });
-  if (repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: parsed.options.lang, drop: dropTypedInput });
-  const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), extras);
-  if (parsed.printCmd) printCommand(bin, args);
   else {
-    if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);
-    exportForHub(args, parsed.options.lang);
-    launch(bin, args, soloHooks(profile, undefined, parsed.options.passthrough));
+    const { runMemory } = await import('./memory/command.js');
+    printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts));
   }
 }
 
@@ -338,7 +108,8 @@ export async function runCommand(entry: string): Promise<void> {
   const mcp = mcpArgv(process.argv.slice(2));
   if (mcp) return runMcp(mcp, entry);
   const bin = claudeBin();
-  enterMemberFolder(process.argv.slice(2));
+  // The process of a member or of a lead enters its folder before anything is read from the one it is in.
+  if (process.argv[2] === 'team') (await import('./team/launch.js')).enterMemberFolder(process.argv.slice(2));
   // The start of a session and `rein note` ask git where the repository is once; any other command asks each time.
   keepGitPlaces();
   const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
@@ -349,37 +120,39 @@ export async function runCommand(entry: string): Promise<void> {
 
   switch (parsed.action) {
     case 'help':
-      printOut(helpText(menuLanguage(languageFlag(process.argv.slice(2))).texts, parsed.topic));
+      printOut((await import('./help.js')).helpText(menuLanguage(languageFlag(process.argv.slice(2))).texts, parsed.topic));
       return;
     case 'version':
       console.log(version());
       return;
     case 'list':
-      printList(catalog, parsed.lang, personaContextLines(process.cwd(), complementNames()));
+      await printList(catalog, parsed.lang);
       return;
     case 'profile':
       await profileCommand(parsed);
       return;
     case 'team':
-      await runTeam(parsed.argv, catalog, parsed.lang);
+      await (await import('./team/index.js')).runTeam(parsed.argv, catalog, parsed.lang);
       return;
     case 'note':
-      await runNote(parsed.argv);
+      await (await import('./team/note-command.js')).runNote(parsed.argv);
       return;
     case 'memory':
       await memoryCommand(parsed);
       return;
     case 'context':
-      await contextCommand(parsed, catalog, bin);
+      await (await import('./creator-command.js')).contextCommand(parsed, catalog, bin);
       return;
-    case 'persona': {
-      await personaCommand(parsed, catalog, bin);
+    case 'persona':
+      await (await import('./creator-command.js')).personaCommand(parsed, catalog, bin);
       return;
-    }
-    case 'opencode':
+    case 'opencode': {
+      const [{ runOpencode }, { openMembersOn }] = await Promise.all([import('./team/opencode/command.js'), import('./team/active-runs.js')]);
       await runOpencode(parsed.argv, parsed.lang ?? process.env.REIN_LANG, { cwd: process.cwd(), env: process.env, terminal: Boolean(process.stdin.isTTY && process.stdout.isTTY), openMembers: (provider) => openMembersOn(provider, process.cwd()) });
       return;
+    }
     case 'project': {
+      const [{ runProject }, { activeMemberCount, activeRuns }] = await Promise.all([import('./project-command.js'), import('./team/active-runs.js')]);
       const { texts } = menuLanguage(parsed.lang);
       const ask = terminalAsk();
       runProject(parsed.argv, {
@@ -392,10 +165,10 @@ export async function runCommand(entry: string): Promise<void> {
       return;
     }
     case 'interactive':
-      await interactiveCommand(parsed, catalog, bin);
+      await (await import('./menu-command.js')).interactiveCommand(parsed, catalog, bin);
       return;
     case 'launch':
-      await launchCommand(parsed, catalog, bin);
+      await (await import('./solo-command.js')).launchCommand(parsed, catalog, bin);
       return;
   }
 }

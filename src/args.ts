@@ -429,3 +429,6 @@ export function unknownPersona(name: string, personaNames: ReadonlySet<string>):
   const known = [...personaNames].join(', ');
   return usage((t) => t.commandErrors.unknownPersona(name, known || t.commandErrors.noPersona));
 }
+
+/** What `parseArgs` gives for one command. */
+export type ActionOf<A extends ReturnType<typeof parseArgs>['action']> = Extract<ReturnType<typeof parseArgs>, { action: A }>;

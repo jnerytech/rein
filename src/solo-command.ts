@@ -1,0 +1,111 @@
+/**
+ * `rein --<persona>`, `rein --plain` and whatever else opens one session from the command line, with the checks every single
+ * session has before it: its profile, the project's files and the notice of a newer rein. It is what most starts pay for, so
+ * nothing of a team, of the menus or of the creators is imported here (tests/cli-loads.test.ts counts the files).
+ */
+import { languageFlag } from './args.js';
+import { terminalAsk } from './ask-sync.js';
+import { withPromptRefresh } from './claude-cli.js';
+import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
+import { dropTypedInput } from './context-review.js';
+import { launch, prepare } from './launch.js';
+import { menuLanguage } from './menu-language.js';
+import type { MenuTexts } from './menu-texts.js';
+import type { LaunchOptions } from './options.js';
+import type { ActionOf } from './args.js';
+import type { PersonaCatalog } from './personas.js';
+import { profileLines, soloHooks, startProfileSession, withTranslator, type ProfileFlags, type ProfileSession } from './profile-session.js';
+import { savedProfile } from './project-answers.js';
+import { checkSessionProject, describeSessionProject } from './project-connection.js';
+import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
+import { latestOrNewSession, timeAgo } from './session-name.js';
+import { openSessionProject } from './session-project.js';
+import { exportForHub, withSoloHub } from './solo-hub.js';
+import { notedNames, soloSession } from './solo-notes.js';
+import { comment, printErr, printWhole } from './terminal.js';
+import { newerVersion } from './update-notice.js';
+import { version } from './version.js';
+
+/** Says that a newer rein is out, in a terminal only, before the menu or a single session. */
+export function sayNewer(texts: MenuTexts): void {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+  const installed = version();
+  const latest = newerVersion(installed);
+  if (latest !== undefined) printErr(texts.newerVersion(latest, installed));
+}
+
+/** The project's files before a solo session: stops, or asks once. With `printCmd`, asks nothing and returns the comment to show. */
+export function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = false, repoOnly?: boolean): string | undefined {
+  const session = { cwd: process.cwd(), env: process.env, passthrough, repoOnly, texts, ask: terminalAsk(), say: (line: string) => printErr(`rein: ${line}`) };
+  if (printCmd) return describeSessionProject(session);
+  checkSessionProject(session);
+  return undefined;
+}
+
+/**
+ * `--print-cmd` of a single session: the text that goes in the prompt file, as comment lines, then the command. The text is partly the
+ * project's, so a lone carriage return ends a line as well, and any other control character but a tab is written out.
+ */
+function printCommand(bin: string, args: string[]): void {
+  const prompt = args.find((arg) => arg.startsWith(PROMPT_FILE_PREFIX))?.slice(PROMPT_FILE_PREFIX.length);
+  if (prompt !== undefined) {
+    printWhole('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
+    const written = (char: string): string => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`;
+    for (const line of prompt.split(/\r\n|\r|\n/)) printWhole(`#   ${line.replaceAll(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
+  }
+  printWhole(formatCommand(bin, args, undefined, undefined, terminalShell()));
+}
+
+/**
+ * The profile of `.env` files a solo or guided session uses (ADR 0018): stops, or asks once, and says where the session goes.
+ * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
+ */
+export async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], texts: MenuTexts, printCmd = false): Promise<ProfileSession | undefined> {
+  const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd, saved: savedProfile(process.cwd()) });
+  if (!session) return undefined;
+  if (session.configDir) process.env.CLAUDE_CONFIG_DIR = session.configDir;
+  for (const line of profileLines(session, texts)) {
+    if (printCmd) printWhole(comment(line));
+    else printErr(`rein: ${line}`);
+  }
+  // `--print-cmd` starts nothing: it shows where the translator's address will be.
+  return printCmd ? session : withTranslator(session, process.env, texts);
+}
+
+/** For --last: switch to resuming the newest saved session of the persona, if there is one. */
+function resumeLast(options: LaunchOptions): void {
+  const { latest, nextName } = latestOrNewSession(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!));
+  if (!latest) {
+    printErr(`rein: no saved ${options.persona} session in this folder; starting a new one.`);
+    // Named here, from the same scan, so the launch does not read the folder again to pick the name.
+    if (!options.name && shouldNameSession(options)) options.name = nextName;
+    return;
+  }
+  printErr(`rein: resuming ${latest.name} (${timeAgo(latest.updatedAt)}).`);
+  options.session = 'resume';
+  options.resumeId = latest.id;
+}
+
+export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string): Promise<void> {
+  const { repoOnly, persona, lang } = parsed.options;
+  // Before anything else, so that the refusal of a persona asks and records nothing (ADR 0028, section 5).
+  const catalog = repoOnly ? repositoryPersonas(all, persona, lang) : all;
+  if (parsed.last) resumeLast(parsed.options);
+  const texts = menuLanguage(languageFlag(process.argv.slice(2))).texts;
+  // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.
+  const profile = await soloProfile(parsed.profile, parsed.options.passthrough, texts, parsed.printCmd);
+  parsed.options.profile = profile;
+  const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
+  if (note) printWhole(comment(note));
+  // Only a session with a persona has project context; --print-cmd records nothing about the project.
+  if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly });
+  if (repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: parsed.options.lang, drop: dropTypedInput });
+  const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), extras);
+  if (parsed.printCmd) printCommand(bin, args);
+  else {
+    if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);
+    exportForHub(args, parsed.options.lang);
+    launch(bin, args, soloHooks(profile, undefined, parsed.options.passthrough));
+  }
+}
