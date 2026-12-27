@@ -95,11 +95,11 @@ export const launchEn = {
   },
   /** A word that is almost a command. */
   mistyped: {
-    command: (word: string, command: string, prompt: string): string => `"${word}" is not a command of rein. Did you mean: rein ${command}? To send what you typed to Claude as the prompt: rein -- ${prompt}`,
+    command: (word: string, command: string, prompt: string): string => `"${word}" is not a command of rein. Did you mean: rein ${command}? To send what you typed to Claude as the prompt: rein ${prompt}`,
     team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
-    menu: (typed: string, prompt: string): string => `"${typed}" is not a command of rein. The menu opens with: rein. To send what you typed to Claude as the prompt: rein -- ${prompt}`,
+    menu: (typed: string, prompt: string): string => `"${typed}" is not a command of rein. The menu opens with: rein. To send what you typed to Claude as the prompt: rein ${prompt}`,
     flag: (given: string, meant: string): string => `"${given}" is not an option of rein. Did you mean: rein ${meant}?`,
-    help: (words: string, prompt: string): string => `No help for "${words}": it names no command of rein. To send what you typed to Claude as the prompt: rein -- ${prompt}`,
+    help: (words: string, prompt: string): string => `No help for "${words}": it names no command of rein. To send what you typed to Claude as the prompt: rein ${prompt}`,
   },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
@@ -296,11 +296,11 @@ export const launchPt: typeof launchEn = {
     pasteCode: 'Rode esta linha no seu shell: ela adiciona o rein ao Claude Code, em todas as pastas.',
   },
   mistyped: {
-    command: (word, command, prompt) => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}? Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
+    command: (word, command, prompt) => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}? Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
     team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,
-    menu: (typed, prompt) => `"${typed}" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
+    menu: (typed, prompt) => `"${typed}" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
     flag: (given, meant) => `"${given}" não é uma opção do rein. Você quis dizer: rein ${meant}?`,
-    help: (words, prompt) => `Não há ajuda para "${words}": não é o nome de um comando do rein. Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
+    help: (words, prompt) => `Não há ajuda para "${words}": não é o nome de um comando do rein. Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
   },
   claudeBin: {
     notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code (npm install -g @anthropic-ai/claude-code, ou veja https://docs.claude.com/en/docs/claude-code/setup), rode "claude" uma vez para entrar na sua conta e tente de novo. Se ele já está instalado, defina REIN_CLAUDE_BIN com o caminho completo dele.`,

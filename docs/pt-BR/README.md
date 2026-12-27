@@ -71,7 +71,7 @@ O pacote tem escopo, mas o comando é só `rein`.
 3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
    `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
    plano. Um terminal fechado deixa a líder rodando: `rein team attach lead` volta para ela.
-4. Qualquer outra coisa que você digitar vai para o `claude` sem mudança: `rein --debugger --model opus "why does the build fail?"`.
+4. Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.
 5. Para deixar a sua configuração fora de um projeto, acrescente `--repo-only` ([o que faz e não faz](repo-only.md)).
 
 ## Como uma equipe funciona

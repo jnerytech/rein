@@ -21,7 +21,7 @@ Options:
   --repo-only        Only this repository's context, none of your own
   --print-cmd        Print the claude command instead of running it
 
-Other arguments go to claude unchanged (e.g. -c, --model opus, "a prompt").
+Other arguments go to claude (e.g. -c, --model opus, "a prompt").
 rein help <command>: one of team, context, persona, project, memory, note
 rein help all: every command, option and environment variable`,
     /** Around the part of one command. */
@@ -110,7 +110,9 @@ Options:
   -h, --help         Show the basics; rein help <command> shows one command, rein help all everything
   --version          Show rein's version; so does rein version
 
-Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
+Any other argument is passed to claude (e.g. -c, --model opus, "a prompt").
+A request needs no quotes (rein fix the login page), except after an option of claude's that
+takes a value, and when its first word is a command of claude's (update).
 A persona can set a default --model and --effort (see --list); passing either replaces it.
 New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
 A session only keeps its number once you send it a message; empty ones are not saved.
@@ -174,7 +176,7 @@ Opções:
   --repo-only        Só o contexto deste repositório, sem o seu
   --print-cmd        Mostra o comando claude em vez de rodá-lo
 
-Outros argumentos vão para o claude como estão (p. ex. -c, --model opus).
+Outros argumentos vão para o claude (p. ex. -c, --model opus, "um pedido").
 rein help <command>: um entre team, context, persona, project, memory e note
 rein help all: todos os comandos, opções e variáveis de ambiente`,
     usage: 'Uso:',
@@ -261,7 +263,9 @@ Opções:
   -h, --help         Mostra o básico; rein help <command> mostra um comando, rein help all tudo
   --version          Mostra a versão do rein; rein version também
 
-Qualquer outro argumento vai para o claude sem mudança (p. ex. -c, --model opus, "um pedido").
+Qualquer outro argumento vai para o claude (p. ex. -c, --model opus, "um pedido").
+Um pedido dispensa aspas (rein fix the login page), menos depois de uma opção do claude que leva
+valor, e quando a primeira palavra é um comando do claude (update).
 Uma persona pode definir um --model e um --effort padrão (veja --list); passar um deles o substitui.
 Sessões novas de persona se chamam <pasta>-<persona>-<NN>, a menos que você passe --name, -c ou --resume.
 Uma sessão só guarda o número depois que você manda uma mensagem; as vazias não são salvas.

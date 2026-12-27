@@ -187,6 +187,68 @@ describe('a language before a subcommand', () => {
   });
 });
 
+// Claude Code takes one argument as the prompt and drops the rest.
+describe('the words of a request', () => {
+  const sent = (...argv: string[]) => launch(argv).options.passthrough;
+
+  it('reach claude as one argument', () => {
+    expect(sent('add', 'a', 'login', 'page')).toEqual(['add a login page']);
+    expect(sent('--safe', 'fix', '--pt', 'it')).toEqual(['fix it']);
+    expect(sent('--architect', 'fix', 'the', 'login')).toEqual(['fix the login']);
+    expect(sent('fix', 'the login page')).toEqual(['fix the login page']);
+  });
+
+  it.each(['-p', '--print', '-c', '--continue', '--verbose', '--dangerously-skip-permissions'])('do so after %s, which takes no value', (flag) => {
+    expect(sent(flag, 'fix', 'it')).toEqual([flag, 'fix it']);
+    expect(sent('--verbose', flag, 'fix', 'it')).toEqual(['--verbose', flag, 'fix it']);
+  });
+
+  it('do so after --, whatever stands before it, and cannot become options there', () => {
+    expect(sent('--', 'fix', '-p', '--model', 'x')).toEqual(['--', 'fix -p --model x']);
+    expect(sent('--add-dir', 'a', 'b', '--', 'fix', 'it')).toEqual(['--add-dir', 'a', 'b', '--', 'fix it']);
+    expect(sent('--', 'mcp', 'list')).toEqual(['--', 'mcp list']);
+  });
+
+  it.each([
+    [['  fix\nthe  bug ']],
+    [['update the docs']],
+    [['-p', 'two words']],
+    [['--', 'two words']],
+    [['--']],
+    [[]],
+  ])('stay byte for byte when they are one argument already: %j', (argv) => {
+    expect(sent('--safe', ...argv)).toEqual(argv);
+  });
+
+  it.each([
+    // A word may be the value of an option that claude reads.
+    [['--add-dir', 'a', 'b']],
+    [['--model', 'opus', 'fix', 'it']],
+    [['--debug', 'fix', 'it']],
+    [['-pc', 'fix', 'it']],
+    // A flag that is not listed, as one a later claude adds.
+    [['--new-flag', 'fix', 'it']],
+    [['-p', '--new-flag', 'fix', 'it']],
+    [['fix', '--verbose', 'it']],
+    [['fix', 'it', '-c']],
+  ])('are left as typed beside an option that may take them: %j', (argv) => {
+    expect(sent(...argv)).toEqual(argv);
+  });
+
+  it.each(['agents', 'auth', 'doctor', 'install', 'mcp', 'plugin', 'project', 'remote-control', 'update', 'upgrade'])('leave claude its command %s', (command) => {
+    expect(sent('--safe', command, 'some', 'thing')).toEqual([command, 'some', 'thing']);
+    expect(sent('--verbose', command, 'some')).toEqual(['--verbose', command, 'some']);
+    // With -p claude runs no command, so these are words of a request.
+    expect(sent('-p', command, 'some', 'thing')).toEqual(['-p', `${command} some thing`]);
+  });
+
+  // claude runs these only as its first argument, and rein puts a flag ahead of the words.
+  it('are joined after a word such as stop or rm', () => {
+    expect(sent('stop', 'the', 'server')).toEqual(['stop the server']);
+    expect(sent('rm', 'dead', 'code')).toEqual(['rm dead code']);
+  });
+});
+
 describe('languageFlag', () => {
   it('finds --lang or --pt wherever they are, and nothing after --', () => {
     expect(languageFlag(['team', 'build', '--pt'])).toBe('pt-BR');

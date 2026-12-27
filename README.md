@@ -70,7 +70,7 @@ The package is scoped, but the command is just `rein`.
 3. To work with several personas at once, install [tmux](https://github.com/tmux/tmux/wiki) and run
    `rein team --members developer,reviewer`. The terminal becomes the lead, and the members run in the
    background. A closed terminal leaves the lead running: `rein team attach lead` comes back to it.
-4. Anything else you type goes to `claude` unchanged: `rein --debugger --model opus "why does the build fail?"`.
+4. Anything else you type goes to `claude`: `rein --debugger --model opus "why does the build fail?"`.
 5. To keep your own setup out of a project, add `--repo-only` ([what it does and does not](docs/en/repo-only.md)).
 
 ## How a team works

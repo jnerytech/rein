@@ -166,7 +166,7 @@ export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env
   // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note`, `project` and `opencode` have no use for them.
   if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode') return parseCommand(argv, personaNames, env, builtins);
   const { argv: rest, flags } = takeProfileFlags(argv);
-  const parsed = parseCommand(rest, personaNames, env, builtins);
+  const parsed = parseCommand(rest, personaNames, env, builtins, flags);
   const asked = flags.name !== undefined || flags.noEnv === true;
   if (!asked || !['interactive', 'context', 'persona', 'launch'].includes(parsed.action)) return parsed;
   return { ...parsed, profile: flags } as ParsedArgs;
@@ -203,7 +203,7 @@ function namedHelp(words: readonly string[], lang: { lang?: string }): ParsedArg
 }
 
 /** `rein help` and `rein help <words>`. Words that name no command stop here: a session is not opened with them. */
-function parseHelp(after: string[], lang: string | undefined): ParsedArgs {
+function parseHelp(after: string[], lang: string | undefined, profile: ProfileFlags): ParsedArgs {
   // The language flags count after the word as before it, and `-h` beside a command asks for no more than `help` did.
   const { argv, ...withLang } = takeLanguage(after, lang);
   const words = argv.filter((word) => word !== '-h' && word !== '--help');
@@ -211,7 +211,10 @@ function parseHelp(after: string[], lang: string | undefined): ParsedArgs {
   const help = namedHelp(words, withLang);
   if (help) return help;
   const named = words.join(' ');
-  throw new LocalizedError(`No help for "${named}".`, (t) => t.mistyped.help(named, asPrompt(['help', ...words])));
+  // `--safe` typed among the words is rein's and no part of the request: the line keeps it as an option.
+  const permission = words.includes('--safe') ? 'default' : 'yolo';
+  const line = requestLine(['help', ...words.filter((word) => word !== '--safe')], { lang: withLang.lang, permission }, profile);
+  throw new LocalizedError(`No help for "${named}".`, (t) => t.mistyped.help(named, line));
 }
 
 /** `rein team …`: a subcommand takes the language flags after its word too; a start reads its own, with its other options. */
@@ -228,13 +231,13 @@ function parseWords(action: 'memory' | 'context' | 'persona' | 'profile' | 'proj
 }
 
 /** A subcommand of rein, with the arguments after it; undefined when there is none. */
-function parseSubcommand(argv: string[]): ParsedArgs | undefined {
+function parseSubcommand(argv: string[], profile: ProfileFlags): ParsedArgs | undefined {
   // Only a leading "team" is the subcommand (after any language flags), so `rein --architect team` still sends "team" to claude.
   const { lang, rest } = leadingLanguage(argv);
   const [command, ...after] = rest;
   switch (command) {
     case 'help':
-      return parseHelp(after, lang);
+      return parseHelp(after, lang, profile);
     case 'version':
       // With more words than a language it is a prompt.
       return takeLanguage(after, lang).argv.length ? undefined : { action: 'version' };
@@ -365,9 +368,10 @@ function parseCommand(
   personaNames: ReadonlySet<string>,
   env: NodeJS.ProcessEnv,
   builtins: ReadonlySet<string>,
+  profile: ProfileFlags = {},
 ): ParsedArgs {
   if (argv.length === 0) return { action: 'interactive' };
-  const subcommand = parseSubcommand(argv);
+  const subcommand = parseSubcommand(argv, profile);
   if (subcommand) return subcommand;
   const menuLang = languageOnly(argv);
   if (menuLang) return { action: 'interactive', lang: menuLang };
@@ -379,14 +383,14 @@ function parseCommand(
   if (flags.list) return { action: 'list', lang };
   refuseRepoOnly(flags);
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
-  if (!persona) refuseMistyped(passthrough, personaNames, builtins);
+  if (!persona) refuseMistyped({ words: passthrough, argv, flags, profile }, personaNames, builtins);
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
 
   return {
     action: 'launch',
     printCmd,
     last,
-    options: { persona, lang, permission, session: 'new', passthrough, ...(repoOnly ? { repoOnly } : {}) },
+    options: { persona, lang, permission, session: 'new', passthrough: joinedPrompt(passthrough), ...(repoOnly ? { repoOnly } : {}) },
   };
 }
 
@@ -407,52 +411,138 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * `words` as a message gives them to send as the prompt, after `rein --`: Claude takes one argument as the prompt and drops
- * the rest, so several words go quoted as one.
+ * The flags of claude that take no value, so what follows them is the request and not a value of theirs. One that is not listed
+ * leaves the arguments as typed: a list that is behind claude joins too little, never wrongly.
  */
-const asPrompt = (words: readonly string[]): string => shellQuote(words.join(' '));
+const FLAGS_WITHOUT_VALUE: ReadonlySet<string> = new Set(['-p', '--print', '-c', '--continue', '--verbose', '--dangerously-skip-permissions']);
+
+/**
+ * What claude runs as a command of its own when it is the first word, after the flag rein puts ahead of it (Claude Code
+ * 2.1.358). With `-p` it runs none. A command that claude adds goes here, or its words are sent as a request.
+ */
+const CLAUDE_COMMANDS: ReadonlySet<string> = new Set([
+  'accept-program', 'agents', 'auth', 'auto-mode', 'doctor', 'gateway', 'import', 'install', 'mcp', 'plugin', 'plugins',
+  'project', 'purge', 'rc', 'remote-control', 'setup-token', 'ultrareview', 'update', 'upgrade',
+]);
+
+/**
+ * The arguments for claude, with the words of a request joined: claude takes one argument as the prompt and drops the rest.
+ * Everything after `--` is the request. With no `--`, the words are one where only flags that take no value stand before them.
+ */
+function joinedPrompt(args: string[]): string[] {
+  const dashes = args.indexOf('--');
+  const start = dashes === -1 ? args.findIndex((arg) => !FLAGS_WITHOUT_VALUE.has(arg)) : dashes + 1;
+  const words = args.slice(start);
+  if (start === -1 || words.length < 2) return args;
+  if (dashes === -1) {
+    const print = args.slice(0, start).some((flag) => flag === '-p' || flag === '--print');
+    if (words.some((word) => word.startsWith('-')) || (!print && CLAUDE_COMMANDS.has(words[0]!))) return args;
+  }
+  return [...args.slice(0, start), words.join(' ')];
+}
+
+/** What a message needs of a launch to suggest a command for it: the line typed, and what rein read of it. */
+interface Typed {
+  words: readonly string[];
+  argv: readonly string[];
+  flags: Pick<LaunchFlags, 'lang' | 'permission'> & Partial<Pick<LaunchFlags, 'printCmd' | 'repoOnly'>>;
+  profile: ProfileFlags;
+}
+
+/** `args` as a message gives them after `rein`, to paste into a shell. */
+const pasted = (args: readonly string[]): string => args.map(shellQuote).join(' ');
+
+function languageFlags(lang: string | undefined): string[] {
+  if (lang === undefined) return [];
+  return lang === 'pt-BR' ? ['--pt'] : ['--lang', lang];
+}
+
+function permissionFlags(permission: LaunchOptions['permission']): string[] {
+  if (permission === 'yolo') return [];
+  return permission === 'default' ? ['--safe'] : ['--mode', permission];
+}
+
+function profileFlags({ name, noEnv }: ProfileFlags): string[] {
+  return [...(name === undefined ? [] : ['--profile', name]), ...(noEnv ? ['--no-env'] : [])];
+}
+
+/**
+ * What follows `rein` in the line that sends `words` to claude as the request, with rein's options that were typed, so that
+ * pasting it asks for permission where the person asked for it.
+ */
+function requestLine(words: readonly string[], flags: Typed['flags'], profile: ProfileFlags): string {
+  const options = [
+    ...languageFlags(flags.lang),
+    ...permissionFlags(flags.permission),
+    ...(flags.repoOnly ? ['--repo-only'] : []),
+    ...(flags.printCmd ? ['--print-cmd'] : []),
+    ...profileFlags(profile),
+  ];
+  return pasted([...options, '--', words.join(' ')]);
+}
+
+/** The commands that take a permission flag of their own, after their words. */
+const OWN_PERMISSION: ReadonlySet<string> = new Set(['context new', 'persona new', 'persona copy']);
+
+/** What follows `rein` in the line that runs the command `meant`, with the typed options that it takes. */
+function commandLine(meant: string, { flags }: Typed): string {
+  const after = OWN_PERMISSION.has(meant) ? permissionFlags(flags.permission) : [];
+  return [...languageFlags(flags.lang).map(shellQuote), meant, ...after].join(' ');
+}
 
 /**
  * Stops at a persona flag with a slip (`--developr`), at a word of `rein team` typed without `team`, and at such a word
  * alone with a slip of its own (`staus`).
  */
-function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
+function refuseSlip(typed: Typed, personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
+  const { words } = typed;
   const [word, ...after] = words;
   // Built-in names only, checked against the flags of claude: a persona of the user's could be one letter from `--model`.
   // Short names are too close to them as well.
   const long = [...builtins].filter((name) => name.length > 4);
   for (const flag of words.slice(0, words.includes('--') ? words.indexOf('--') : words.length)) {
     const meant = flag.startsWith('--') ? nearCommand(flag.slice(2), long) : undefined;
-    if (meant !== undefined) throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => t.mistyped.flag(flag, `--${meant}`));
+    if (meant === undefined) continue;
+    const line = pasted([...profileFlags(typed.profile), ...typed.argv.map((arg) => (arg === flag ? `--${meant}` : arg))]);
+    throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => t.mistyped.flag(flag, line));
   }
   if (word === undefined || word === 'help' || !readsAsArguments(after, personaNames)) return;
-  const typed = words.join(' ');
-  const said = asPrompt(words);
-  if (word === 'menu') throw new LocalizedError('"menu" is not a command of rein.', (t) => t.mistyped.menu(word, said));
-  const subcommands = COMMANDS.team!.filter((command) => command !== 'help');
-  if (subcommands.includes(word)) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${typed}`, said));
+  const said = requestLine(words, typed.flags, typed.profile);
+  const command = (meant: string) => new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, commandLine(meant, typed), said));
+  const menu = () => new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.menu(word, said));
+  if (word === 'menu') throw menu();
+  const subcommands = COMMANDS.team!.filter((name) => name !== 'help');
+  if (subcommands.includes(word)) {
+    const line = pasted([...languageFlags(typed.flags.lang), 'team', ...words]);
+    throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, line, said));
+  }
   // A word of its own, not a slip of a command: `rein nots` is near `note`, which the caller tells.
   const meant = after.length || nearCommand(word, Object.keys(COMMANDS)) !== undefined ? undefined : slippedWord(word, [...subcommands, 'menu']);
-  if (meant === 'menu') throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.menu(word, said));
-  if (meant !== undefined) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${meant}`, said));
+  if (meant === 'menu') throw menu();
+  if (meant !== undefined) throw command(`team ${meant}`);
 }
 
 /**
  * Stops at a word that is almost a command, alone or before a subcommand of it, which would open claude with it as the prompt.
  * Any other words after it are a prompt, and so is what comes after `--`.
  */
-function refuseMistyped(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
-  refuseSlip(words, personaNames, builtins);
+function refuseMistyped(typed: Typed, personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
+  refuseSlip(typed, personaNames, builtins);
+  const { words } = typed;
   const [word, next] = words;
+  const refuse = (given: string, meant: string) => {
+    const said = requestLine(words, typed.flags, typed.profile);
+    return new LocalizedError(`"${given}" is not a command of rein.`, (t) => t.mistyped.command(given, commandLine(meant, typed), said));
+  };
   // `help` is no key of `COMMANDS`: after a flag it is refused where the word after it names a command, as `team stop` is.
   if (word === 'help' && (next === undefined || namedHelp([next], {}))) {
-    const typed = next === undefined ? word : `${word} ${next}`;
-    throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, typed, asPrompt(words)));
+    const given = next === undefined ? word : `${word} ${next}`;
+    throw refuse(given, given);
   }
   const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;
-  const [meant, typed] = next === undefined ? [command, word!] : [`${command} ${next}`, `${word} ${next}`];
-  throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, meant, asPrompt(words)));
+  if (next === undefined) throw refuse(word!, command);
+  throw refuse(`${word} ${next}`, `${command} ${next}`);
 }
 
 export function unknownPersona(name: string, personaNames: ReadonlySet<string>): UsageError {

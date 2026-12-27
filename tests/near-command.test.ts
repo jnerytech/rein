@@ -145,7 +145,7 @@ describe('a word of `rein team` typed without `team`', () => {
     [['--print-cmd', 'help', 'context'], 'help context'],
   ])('stops at `help` typed after a flag: %j', (argv, meant) => {
     expect(said(argv)).toContain(`rein ${meant}?`);
-    expect(said(argv)).toContain(`rein -- ${shellQuote(argv.slice(1).join(' '))}`);
+    expect(said(argv)).toContain(`rein ${argv[0]} -- ${shellQuote(argv.slice(1).join(' '))}`);
   });
 
   it('says how to send to Claude the words after `help` that name no command', () => {
@@ -163,7 +163,10 @@ describe('a word of `rein team` typed without `team`', () => {
 
   it('names the persona flag a slip stands for', () => {
     expect(said(['--developr'])).toContain('rein --developer?');
-    expect(said(['--architet', 'fix', 'it'], 'pt-BR')).toContain('rein --architect?');
+    // The line as typed, with the slip put right: no flag of it is lost.
+    expect(said(['--architet', 'fix', 'it'], 'pt-BR')).toContain('rein --architect fix it?');
+    expect(said(['--safe', '--developr', '--model', 'opus', "what's up"])).toContain(String.raw`rein --safe --developer --model opus 'what'\''s up'?`);
+    expect(said(['--profile', 'work', '--no-env', '--developr'])).toContain('rein --profile work --no-env --developer?');
     for (const argv of [['--debug'], ['--pn'], ['--', '--developr'], ['--developer', '--developr']]) expect(said(argv)).toBe('a session opened');
   });
 
@@ -235,3 +238,46 @@ describe('a team that is not saved', () => {
     for (const name of ['payments', 'members']) await expect(runTeam([name], new Map(), 'en')).rejects.toThrow(`No saved team "${name}". See rein team list.`);
   });
 });
+
+describe('a suggested command and the options typed with the mistyped one', () => {
+  const said = (argv: string[]): string => {
+    try {
+      parseArgs(argv, PERSONAS, {});
+    } catch (err) {
+      return (err as LocalizedError).localized(MENU_TEXTS.en);
+    }
+    throw new Error('not refused');
+  };
+  const request = (argv: string[]): string => said(argv).split('as the prompt: ')[1]!;
+
+  it.each([
+    [['--safe', 'tema'], 'rein --safe -- tema'],
+    [['tema', '--safe'], 'rein --safe -- tema'],
+    [['--mode', 'plan', 'tema', 'status'], "rein --mode plan -- 'tema status'"],
+    [['--pt', '--repo-only', '--print-cmd', 'staus'], 'rein --pt --repo-only --print-cmd -- staus'],
+    [['--lang=es', 'menu'], 'rein --lang es -- menu'],
+    [['--profile', 'work', '--no-env', '--safe', 'tema'], 'rein --safe --profile work --no-env -- tema'],
+    [['help', 'me'], "rein -- 'help me'"],
+    [['help', 'me', '--safe'], "rein --safe -- 'help me'"],
+    [['--pt', 'help', 'me'], "rein --pt -- 'help me'"],
+    [['--profile', 'work', 'help', 'me'], "rein --profile work -- 'help me'"],
+  ])('are in the line that sends the words: %j', (argv, line) => {
+    expect(request(argv)).toBe(line);
+  });
+
+  it('asks for permission when the suggested line is pasted, as the person did', () => {
+    // No word of this line is quoted, so splitting it at spaces reads it as a shell does.
+    const [, ...argv] = request(['--safe', 'tema']).split(' ');
+    expect(parseArgs(argv, PERSONAS, {})).toMatchObject({ options: { permission: 'default', passthrough: ['--', 'tema'] } });
+  });
+
+  it('keeps the language on a command, and the permission only where the command takes it', () => {
+    expect(said(['--safe', '--pt', 'contxt', 'new'])).toContain('rein --pt context new --safe?');
+    expect(said(['--mode', 'plan', 'persona', 'copy'])).toContain('rein persona copy --mode plan?');
+    expect(said(['--safe', 'context', 'status'])).toContain('rein context status?');
+    expect(said(['--safe', 'resume'])).toContain('rein team resume?');
+    expect(said(['--pt', 'tema', 'status'])).toContain('rein --pt team status?');
+    expect(said(['--pt', 'status'])).toContain('rein --pt team status?');
+  });
+});
+

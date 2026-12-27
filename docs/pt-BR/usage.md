@@ -50,7 +50,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
 | `--print-cmd` | Mostra o comando `claude` em vez de rodá-lo; pode escrever o [`.rein/.gitignore`](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
-| `-h`, `--help` | Mostra o básico em uma tela, como `rein help`. `rein help <command>` mostra um comando (`rein team --help` para equipes, `rein team <command> --help` para um comando delas), `rein help all` tudo. `help` seguido de palavras que não são o nome de um comando é recusado; `rein -- "help me"` as manda ao Claude como pedido: entre aspas, pois o Claude recebe um só argumento como pedido |
+| `-h`, `--help` | Mostra o básico em uma tela, como `rein help`. `rein help <command>` mostra um comando (`rein team --help` para equipes, `rein team <command> --help` para um comando delas), `rein help all` tudo. `help` seguido de palavras que não são o nome de um comando é recusado; `rein -- help me` as manda ao Claude como pedido |
 | `--version` | Mostra a versão do rein; `rein version` também |
 
 O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha do "rein help all". Isso vale
@@ -64,7 +64,7 @@ como você os deu: o PowerShell descarta um que seja só `--%`, e o PowerShell 7
 não seja JSON. Um nome entre `<…>` representa um texto que o rein grava ou monta quando roda: troque-o antes de rodar a
 linha.
 
-Todo o resto é repassado ao `claude` sem mudança, na mesma ordem. Há uma exceção, que protege de um erro de digitação:
+Todo o resto é repassado ao `claude`, na mesma ordem. Há uma exceção, que protege de um erro de digitação:
 uma palavra que é quase um comando, sozinha ou antes do
 subcomando dele (`rein tem`, `rein tema status`), é recusada com o comando mais próximo. `rein -- tem` manda a palavra
 como pedido.
@@ -73,6 +73,14 @@ O mesmo vale para uma palavra de `rein team` digitada sem `team` (`rein status`,
 palavras (`rein add a login page`) continua sendo o pedido. Uma dessas palavras sozinha e com erro também é recusada
 (`rein staus`), quando tem quatro letras ou mais e falta uma letra no meio, há uma digitada duas vezes ou duas
 trocadas de lugar; uma palavra como `lint` ou `step` não é.
+
+Um pedido dispensa aspas: `rein fix the login page`. O Claude Code recebe um só argumento como pedido, então o rein
+junta as palavras em um. Ele faz isso com tudo o que vem depois de `--`, e quando só sobram palavras depois de lidas as
+opções do rein, sem nada antes delas além de `-p`/`--print`, `-c`/`--continue`, `--verbose` ou
+`--dangerously-skip-permissions`. Nos outros casos os argumentos vão como você os digitou, então ponha o pedido entre
+aspas: depois de qualquer outra opção (`rein --model opus "why does it fail?"`), quando uma opção vem depois das
+palavras, e quando a primeira palavra é um comando do Claude Code (`rein "update the docs"`; depois de `--` não precisa
+de aspas). O seu shell ainda lê a linha antes: ponha entre aspas um texto que tenha `'`, `?`, `*` ou `$`.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto

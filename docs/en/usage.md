@@ -50,7 +50,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it; it may write [`.rein/.gitignore`](project-files.md#where-rein-keeps-project-files) |
-| `-h`, `--help` | Show the basics in one screen, as `rein help` does. `rein help <command>` shows one command (`rein team --help` for teams, `rein team <command> --help` for one of their commands), `rein help all` everything. `help` followed by words that name no command is refused; `rein -- "help me"` sends them to Claude as the prompt: in quotes, since Claude takes one argument as the prompt |
+| `-h`, `--help` | Show the basics in one screen, as `rein help` does. `rein help <command>` shows one command (`rein team --help` for teams, `rein team <command> --help` for one of their commands), `rein help all` everything. `help` followed by words that name no command is refused; `rein -- help me` sends them to Claude as the prompt |
 | `--version` | Show rein's version; `rein version` too |
 
 rein exits with code 2 when it refuses, with a one-line message and no "rein help all" line. That covers a
@@ -63,12 +63,20 @@ whole line, so that both versions hand it on the same way. Two arguments of your
 PowerShell drops one that is only `--%`, and PowerShell 7 splits one that holds `\"` and a space and is not JSON. A name
 in `<…>` stands for a text rein writes or builds when it runs: replace it before you run the line.
 
-Everything else is passed to `claude` unchanged, in order. One exception protects you from a typo: a word that is almost a command, alone or before its subcommand
+Everything else is passed to `claude`, in order. One exception protects you from a typo: a word that is almost a command, alone or before its subcommand
 (`rein tem`, `rein tema status`), is refused with the nearest command. `rein -- tem` sends the word as the prompt.
 The same holds for a word of `rein team` typed without `team` (`rein status`, `rein attach lead`), for `rein menu` and
 for a persona flag with a typo (`--developr`). A sentence that only begins with such a word (`rein add a login page`)
 is still the prompt. Such a word alone with a typo is refused too (`rein staus`), when four letters or more are there
 and a letter is missing in the middle, typed twice or swapped with its neighbour; a word like `lint` or `step` is not.
+
+A request needs no quotes: `rein fix the login page`. Claude Code takes one argument as the prompt, so rein joins
+the words into one. It does so for everything after `--`, and when only words are left once rein's own options are
+read, with nothing before them but `-p`/`--print`, `-c`/`--continue`, `--verbose` or `--dangerously-skip-permissions`.
+Otherwise the arguments go as you typed them, so quote the request: after any other option (`rein --model opus "why
+does it fail?"`), when an option follows the words, and when the first word is a command of Claude Code
+(`rein "update the docs"`; after `--` it needs no quotes). Your shell still reads the line first: quote a text that
+has `'`, `?`, `*` or `$` in it.
 
 ```sh
 rein --architect -c                       # continue the last session as the architect
