@@ -327,8 +327,8 @@ function stoppingHooks(hooks: unknown): string[] {
 }
 
 /** The plugins the files turn on. A file in doubt turns none off: what restricts is kept in doubt. */
-function pluginsOf(files: readonly OwnFile[], sure: boolean): string[] {
-  const on = new Map<string, boolean>();
+function pluginsOf(files: readonly OwnFile[], sure: boolean, found: readonly string[] = []): string[] {
+  const on = new Map(found.map((name): [string, boolean] => [name, true]));
   for (const { settings, from } of files) {
     if ((from !== 'doubt') !== sure || !isRecord(settings.enabledPlugins)) continue;
     for (const [name, value] of Object.entries(settings.enabledPlugins)) on.set(name, value !== false);
@@ -336,9 +336,28 @@ function pluginsOf(files: readonly OwnFile[], sure: boolean): string[] {
   return [...on].filter(([, enabled]) => enabled).map(([name]) => name);
 }
 
-function protectionsOf(files: readonly OwnFile[]): Protections {
+/** The plugins Claude Code loads from the user's skills folder, with no entry in any settings, as `<name>@skills-dir` (tried with 2.1.358). */
+function skillsPlugins(claudeDir: string): string[] {
+  const skills = join(claudeDir, 'skills');
+  try {
+    return readdirSync(skills).flatMap((folder) => {
+      try {
+        const { name } = JSON.parse(readFileSync(join(skills, folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { name?: unknown };
+        return [`${typeof name === 'string' && name !== '' ? name : folder}@skills-dir`];
+      } catch {
+        // No plugin, or one Claude Code would not load either.
+        return [];
+      }
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** `found` are the plugins that are on with no entry in a settings file, which only a `false` there turns off. */
+function protectionsOf(files: readonly OwnFile[], found: readonly string[]): Protections {
   const hooksOf = (sure: boolean): string[] => files.filter((file) => (file.from !== 'doubt') === sure).flatMap((file) => stoppingHooks(file.settings.hooks));
-  const plugins = pluginsOf(files, true);
+  const plugins = pluginsOf(files, true, found);
   const unsurePlugins = pluginsOf(files, false).filter((name) => !plugins.includes(name)).length;
   return { hooks: hooksOf(true), unsureHooks: hooksOf(false).length, plugins, unsurePlugins };
 }
@@ -451,9 +470,9 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
  * `files` are in Claude Code's order, the later one over the earlier: the user's, then the local ones. `repository` holds the
  * repository's `settings.json` files, which Claude Code reads itself. Stops the start on a rule it cannot rewrite with certainty.
  */
-export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = []): Passed {
+export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = [], found: readonly string[] = []): Passed {
   const otherAccount = [...new Set(files.filter((file) => file.from !== 'user').flatMap(accountOf))];
-  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: protectionsOf(files), otherHooks: 0, doubted: [] };
+  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: protectionsOf(files, found), otherHooks: 0, doubted: [] };
   const around: Around = {
     repository,
     listed: new Set(ALLOWLISTS.filter((key) => files.some((file) => file.from !== 'doubt' && Array.isArray(file.settings[key])))),
@@ -570,7 +589,7 @@ export interface RepoOnlySession {
 /** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
 export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): RepoOnlySession {
   const { checkout, files, repository, memoryHook } = sessionFiles(cwd, env);
-  const passed = passedSettings(files, repository);
+  const passed = passedSettings(files, repository, skillsPlugins(claudeConfigDir(env)));
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const lines = (t: MenuTexts, typed: readonly string[], flag: Json = {}): string[] => {
     const servers = repositoryServers(cwd, checkout);

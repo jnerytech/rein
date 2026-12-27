@@ -15,11 +15,14 @@ export const launchEn = {
     guardHooks: (names: string): string => `hooks ${names}`,
     guardPlugins: (names: string): string => `plugins ${names}, with any guard they have`,
     unnamed: (count: number): string => `${count} more not named here`,
-    teamHooks: (file: string, what: string): string => `${file} asks for --repo-only. With it, these of yours no longer protect you: ${what}`,
+    teamAsks: (file: string): string => `${file} asks for --repo-only: your own hooks, plugins and skills are left out, with any guard they have.`,
+    teamFound: (what: string): string => `among them, what can stop an action: ${what}`,
     teamQuestion: 'Start the team that way?',
-    teamNotStarted: (command: string): string => `Nothing was started. To start the team without them, run: ${command}`,
-    teamNoTerminal: (file: string, what: string, command: string): string =>
-      `${file} asks for --repo-only, which switches off what of yours can stop an action (${what}), and there is no terminal to ask in. To start the team that way, run: ${command}`,
+    teamNotStarted: (command: string): string => `Nothing was started. To start the team that way with no question, run: ${command}`,
+    teamNoTerminal: (file: string, what: string, command: string): string => {
+      const found = what === '' ? '' : ` (${what})`;
+      return `${file} asks for --repo-only, which leaves out your own hooks, plugins and skills with any guard they have${found}, and there is no terminal to ask in. To start the team that way, run: ${command}`;
+    },
     withSettingSources: '--repo-only and --setting-sources cannot be used together: --repo-only chooses what Claude Code reads.',
     withMenu: '--repo-only and --interactive cannot be used together: start with rein --repo-only, with a persona or with --plain.',
     noBackground: (flag: string): string => `${flag} cannot be used here: with --repo-only, what rein passes of your settings goes in a private file, which rein deletes when the session ends.`,
@@ -198,11 +201,14 @@ export const launchPt: typeof launchEn = {
     guardHooks: (names) => `os hooks ${names}`,
     guardPlugins: (names) => `os plugins ${names}, com as proteções que tiverem`,
     unnamed: (count) => `${count} a mais sem nome aqui`,
-    teamHooks: (file, what) => `${file} pede --repo-only. Com ele, isto de seu deixa de proteger você: ${what}`,
+    teamAsks: (file) => `${file} pede --repo-only: os seus hooks, plugins e skills ficam de fora, com as proteções que tiverem.`,
+    teamFound: (what) => `entre eles, o que pode impedir uma ação: ${what}`,
     teamQuestion: 'Iniciar a equipe assim?',
-    teamNotStarted: (command) => `Nada foi iniciado. Para iniciar a equipe sem isso, rode: ${command}`,
-    teamNoTerminal: (file, what, command) =>
-      `${file} pede --repo-only, que desliga o que é seu e pode impedir uma ação (${what}), e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`,
+    teamNotStarted: (command) => `Nada foi iniciado. Para iniciar a equipe assim sem a pergunta, rode: ${command}`,
+    teamNoTerminal: (file, what, command) => {
+      const found = what === '' ? '' : ` (${what})`;
+      return `${file} pede --repo-only, que deixa de fora os seus hooks, plugins e skills, com as proteções que tiverem${found}, e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`;
+    },
     withSettingSources: '--repo-only e --setting-sources não podem ser usados juntos: o --repo-only escolhe o que o Claude Code lê.',
     withMenu: '--repo-only e --interactive não podem ser usados juntos: inicie com rein --repo-only, com uma persona ou com --plain.',
     noBackground: (flag) => `${flag} não pode ser usado aqui: com --repo-only, o que o rein passa das suas configurações vai num arquivo privado, que o rein apaga quando a sessão termina.`,

@@ -266,12 +266,24 @@ describe('a team file of the repository that asks for --repo-only', () => {
     expect(t.questions).toHaveLength(1);
   });
 
-  it('asks for a plugin of theirs that is on, which may hold a guard', () => {
-    const t = asking(false, { enabledPlugins: { 'guard@market': true, 'off@market': false } });
+  // A list of where a guard can be would be too short one day: it never decides whether to ask.
+  it('asks when it finds nothing of theirs too', () => {
+    const t = asking(false, {});
     expect(() => t.run({ file })).toThrow('rein team web --repo-only');
-    expect(t.warnings.join('\n')).toContain('plugins guard@market, with any guard they have');
-    expect(t.warnings.join('\n')).not.toContain('off@market');
-    expect(() => asking(false, { enabledPlugins: { 'off@market': false } }).run({ file })).not.toThrow();
+    expect(t.warnings).toEqual([expect.stringContaining('your own hooks, plugins and skills are left out')]);
+    expect(t.questions).toHaveLength(1);
+    expect(() => asking(undefined, {}).run({ file })).toThrow(/with any guard they have, and there is no terminal/);
+  });
+
+  it('names a plugin of theirs that is on, from the settings and from the skills folder', () => {
+    const t = place({ enabledPlugins: { 'guard@market': true, 'off@market': false, 'quiet@skills-dir': false } });
+    const skills = join(t.base, '.claude', 'skills');
+    write(join(skills, 'folder', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'loose' }));
+    write(join(skills, 'other', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'quiet' }));
+    write(join(skills, 'just-a-skill', 'SKILL.md'), 'x');
+    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: () => false })).toThrow();
+    expect(t.warnings.join('\n')).toContain('plugins loose@skills-dir, guard@market, with any guard they have');
+    expect(t.warnings.join('\n')).not.toMatch(/off@market|quiet|just-a-skill/);
   });
 
   it('is not filled by the hooks of a file the repository may have written', () => {
@@ -298,7 +310,6 @@ describe('a team file of the repository that asks for --repo-only', () => {
   it.each([
     ['the option was typed', { file, typed: true }, HOOK],
     ['the file is the user\'s own', {}, HOOK],
-    ['no hook of theirs can stop an action', { file }, {}],
   ])('asks nothing when %s', (_when, from, settings) => {
     const t = asking(false, settings);
     expect(() => t.run(from)).not.toThrow();

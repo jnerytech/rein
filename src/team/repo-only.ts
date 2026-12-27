@@ -58,8 +58,9 @@ export function bypassUnderRepoOnly(claudeDir: string, cwd: string, folder: stri
 }
 
 /**
- * A team file of the repository may ask for `--repo-only`, which switches off the user's hooks that can stop an action:
- * the user answers for that (ADR 0028, section 1). Nothing is kept, so each start asks.
+ * A team file of the repository that asks for `--repo-only` leaves the user's hooks, plugins and skills out, guards among
+ * them, with nothing typed: the user answers for that at each start, whatever rein finds of theirs, since a guard can be
+ * where rein does not look (ADR 0028, section 1). Nothing is kept.
  */
 export function allowRepoOnly(def: TeamDef, from: { team: string; file?: string; typed?: boolean }, cwd: string, ports: TeamPorts): void {
   const { file, team, typed } = from;
@@ -70,11 +71,11 @@ export function allowRepoOnly(def: TeamDef, from: { team: string; file?: string;
     const { hooks, plugins } = session!.stopping(texts);
     return [...(hooks === undefined ? [] : [texts.repoOnly.guardHooks(hooks)]), ...(plugins === undefined ? [] : [texts.repoOnly.guardPlugins(plugins)])].join('; ');
   };
-  if (what(t) === '') return;
   const shown = plain(file);
   const command = `rein team ${plain(team)} --repo-only`;
   if (!ports.ask) throw refused((texts) => texts.repoOnly.teamNoTerminal(shown, what(texts), command));
-  ports.out.warn(`rein: ${t.repoOnly.teamHooks(shown, what(t))}`);
+  ports.out.warn(`rein: ${t.repoOnly.teamAsks(shown)}`);
+  if (what(t) !== '') ports.out.warn(`rein: ${t.repoOnly.teamFound(what(t))}`);
   if (!ports.ask(t.repoOnly.teamQuestion, t.connection.answerHint, t.connection.yesAnswers)) throw refused((t) => t.repoOnly.teamNotStarted(command));
 }
 
