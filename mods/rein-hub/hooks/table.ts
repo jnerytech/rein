@@ -19,7 +19,7 @@ import {
   stateTone,
   tone,
 } from './format'
-import type { Words } from './format'
+import type { Words } from './words'
 
 export type Segment = { text: string; color?: string; bold?: boolean; dim?: boolean }
 
@@ -215,7 +215,7 @@ function columns(now: number, w: Words): Column[] {
         if (row.program) return { text: '' }
         if (row.compact === 'off') return { text: w.off, color: 'warning' }
         if (row.compact !== 'on' || row.compactAt === undefined) return { text: w.auto, dim: true }
-        const at = `on · @${fmtK(row.compactAt)}`
+        const at = w.on(fmtK(row.compactAt))
         if (row.contextTokens === undefined) return { text: at, dim: true }
         const left = row.compactAt - row.contextTokens
         const nearColor = left / row.compactAt < COMPACT_WARN ? 'warning' : undefined
@@ -284,7 +284,7 @@ function columns(now: number, w: Words): Column[] {
       cell: row => {
         if (row.lastTool === undefined) return missing(row)
         // Without a time the age part stays, empty: the tool still lines up, and is cut, as the others.
-        const ago = row.lastToolAt !== undefined ? `${fmtDuration(Math.max(0, now - row.lastToolAt))} ${w.ago}` : ''
+        const ago = row.lastToolAt !== undefined ? w.ago(fmtDuration(Math.max(0, now - row.lastToolAt))) : ''
         return { text: `${row.lastTool} ${ago}`.trimEnd(), parts: [row.lastTool, ago], dim: true }
       },
     },

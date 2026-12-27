@@ -20,7 +20,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import { teamReview } from './review.js';
 import { hasUncommittedWork } from '../memory/install.js';
 import { refuseHooksOff } from './hooks-check.js';
-import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
+import { limitHint, meterSettings, nodeMissing, quotaNotes, rememberLimit } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, memberCwd, type TeamRun } from './registry.js';
 import { requireCanStart } from './start-checks.js';
@@ -125,6 +125,8 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
   if (run.options.worktrees?.dir) lines.push(`   ${t.worktreesFolder(plain(run.options.worktrees.dir))}`);
   const note = boardNote(run, ports);
   if (note) lines.push(`   ${note}`);
+  const hint = limitHint(run, ports.env);
+  if (hint) lines.push(`   ${hint}`);
   lines.push(`   ${t.statusAndStop(run.run)}\n`, `└  ${t.startingLead}\n`);
   return lines;
 }
@@ -186,6 +188,7 @@ function warnNewTeam(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, ports:
   warnUncommitted(run, ports);
   // The limits that count, before a session opens: a saved team's file may have set them.
   for (const line of quotaNotes(run)) ports.out.info(line);
+  if (run.options.quota) rememberLimit(ports);
   if (run.members.length === 0) warnNoHost(run, ports);
 }
 

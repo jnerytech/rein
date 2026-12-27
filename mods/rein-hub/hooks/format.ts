@@ -2,8 +2,8 @@
 // so tests call them directly.
 
 import { deriveMemberState, probeWithoutHost } from '../shared/member-state.js'
-import { waitingWords } from '../shared/program-row.js'
 import type { HubModelUse, HubRow, MemberState } from '../types'
+import type { Words } from './words'
 
 // Shared with rein (src/shared, copied by npm run sync:hub).
 export { parseProcStart } from '../shared/claude-paths.js'
@@ -202,7 +202,7 @@ export function tallyModels(tallies: readonly Tally[]): HubModelUse[] {
   for (const t of tallies) {
     for (const id in t.uses) {
       const u = t.uses[id]!
-      const key = u.model === '' ? W.unknown : shortModel(u.model)
+      const key = u.model === '' ? '?' : shortModel(u.model)
       const sum = byModel.get(key) ?? { model: key, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, usd: 0 }
       addUse(sum, u, t.costUnknown)
       if (!t.costUnknown) measured.add(key)
@@ -394,62 +394,6 @@ export function bar(ratio: number, cells: number): { filled: string; empty: stri
   return { filled: '━'.repeat(n), empty: '─'.repeat(cells - n) }
 }
 
-/** The hub's labels: always English, whatever the team's language. */
-export const W = {
-  team: 'team',
-  lead: 'lead',
-  active: 'active',
-  busy: 'busy',
-  idle: 'idle',
-  starting: 'starting',
-  error: 'error',
-  stuck: 'stuck',
-  exited: 'exited',
-  stopped: 'stopped',
-  removed: 'removed',
-  unknown: '?',
-  for: 'for',
-  last: 'last',
-  turn: 'turn',
-  ago: 'ago',
-  total: 'total',
-  sum: 'sum',
-  totalsHidden: 'totals hidden',
-  est: 'est.',
-  noTeam: 'No rein team: REIN_TEAM_RUN is not set in this session.',
-  noData: 'no transcript yet',
-  up: 'up',
-  updated: 'updated',
-  more: 'more',
-  hMember: 'member',
-  hPersona: 'persona',
-  hState: 'state',
-  hCtx: 'ctx',
-  hTokens: 'tokens',
-  hModel: 'model',
-  hEffort: 'effort',
-  hCost: 'cost',
-  hProgram: 'program',
-  hBranch: 'branch',
-  hProfile: 'account',
-  hIn: 'in',
-  hCacheWrite: 'cache wr',
-  hCacheRead: 'cache rd',
-  hLast: 'last',
-  hCompact: 'compact',
-  hCompactions: 'compacted',
-  hTurns: 'turns',
-  hTools: 'tools',
-  hOut: 'out',
-  hAge: 'age',
-  left: 'left',
-  off: 'off',
-  auto: 'auto',
-  contextOutOfDate: 'context out of date',
-} as const
-
-export type Words = typeof W
-
 /** An account that needs no saying: the user's claude.ai login, or none that rein knows (ADR 0025, section 5). */
 export const isOwnLogin = (account: string | undefined): boolean => account === undefined || account === 'claude.ai'
 
@@ -491,14 +435,14 @@ export const STATE_MARK: Record<MemberState, string> = {
 
 /** The word of a state: what Claude Code calls one the hub does not know, and why a member waits. */
 function stateWord(row: HubRow, w: Words): string {
-  if (row.state === 'unknown') return row.rawStatus ?? w.unknown
-  return row.state === 'waiting' ? waitingWords(row.waitingFor) : w[row.state]
+  if (row.state === 'unknown') return row.rawStatus ?? w.states.unknown
+  return row.state === 'waiting' && row.waitingFor ? w.waitingFor[row.waitingFor] : w.states[row.state]
 }
 
 /** The state in a table cell: ["idle", "6m"], without the "for"; just the word when its start is unknown. */
 export function stateCell(row: HubRow, now: number, w: Words): [string] | [string, string] {
   // With a next try, the time left says more than the time waited.
-  if (row.state === 'waiting' && row.retryAt !== undefined && row.retryAt > now) return [`${waitingWords(row.waitingFor)} · ${fmtDuration(row.retryAt - now)}`]
+  if (row.state === 'waiting' && row.retryAt !== undefined && row.retryAt > now) return [`${stateWord(row, w)} · ${fmtDuration(row.retryAt - now)}`]
   const label = stateWord(row, w)
   if (['busy', 'idle', 'waiting', 'error', 'unknown'].includes(row.state) && row.stateSince !== undefined) {
     return [label, fmtDuration(Math.max(0, now - row.stateSince))]

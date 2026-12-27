@@ -77,7 +77,8 @@ line, in a team or in a single session, and `/team` and `/hub` then show nothing
 the `plugin panel hidden` line left in its place, brings it back.
 
 Times in the table count up every second; the data is read again every 5 seconds. The hub only reads: it
-changes nothing in the team. The hub is in English, whatever the team's language.
+changes nothing in the team. The hub is in the team's language, and in a single session in the session's: English or
+Portuguese.
 
 The hub is a Claude Code mod shipped inside the rein package (`mods/rein-hub`). rein loads it only into
 the lead, with `--plugin-dir`, when it starts or resumes a team, and into a single session (below);

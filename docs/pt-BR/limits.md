@@ -23,6 +23,9 @@ rein team quota
 rein team quota --limit 5h=70
 ```
 
+Quando uma equipe começa num plano do claude.ai sem limite, uma linha diz como pôr um. Ela some de vez depois que você
+põe um limite em qualquer equipe.
+
 - **Degraus.** Abaixo de cada limite ficam três degraus: um aviso 10 pontos abaixo, um ponto de salvamento 5 abaixo e uma parada
   2 abaixo (80 dá 70, 75 e 78). `--quota-margins 10,5,2` muda as distâncias; `--quota-margins 7d=15,8,3` muda uma janela.
   `--quota-resume auto|manual` diz o que vem depois de uma parada: `auto` (o padrão) retoma sozinha quando a janela renova, e `manual` espera o `--continue` (os dois abaixo).
@@ -73,7 +76,7 @@ rein team quota --limit 5h=70
   o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.
 - **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum). O menu de uma equipe a retomar mostra
   "Seguir depois da parada por cota" enquanto a equipe está retida, que é `rein team quota --continue`.
-  O hub mostra `team 5h 44/80% · 7d 37/60%` na linha de cima, no nível de parada quando a janela zera e, depois disso, por que a equipe continua presa.
+  O hub mostra `equipe 5h 44/80% · 7d 37/60%` na linha de cima, no nível de parada quando a janela zera e, depois disso, por que a equipe continua presa.
 - **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` e `--continue`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
   não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`, `--continue`): rode esses você mesmo, num terminal.
@@ -99,7 +102,7 @@ Um lote de ferramentas em paralelo é uma chamada só, e as chamadas de subagent
 - **Três paradas seguidas** do mesmo membro, sem um turno no meio que ficou abaixo da parada, o põem em pausa: no turno seguinte o primeiro lote de chamadas que não seja só de mensagens encerra o turno, então ele só pode escrever
   à líder. O painel, o `rein team status` e o hub avisam você, para ver o que ele está fazendo. O turno depois desse é livre.
 - **Ver.** `rein team status` e `rein team calls` mostram os números e quem passou da parada; a linha de cima do hub os nomeia
-  (`model calls dev-01 over the stop · dev-02 paused`).
+  (`chamadas ao modelo dev-01 passou da parada · dev-02 em pausa`).
 - **Mudar.** `rein team calls [<run>] --max-model-calls warn=100,stop=200` (um número sozinho muda só ele), `off` para desligar,
   ou `--max-model-calls` ao iniciar a equipe; um arquivo de equipe guarda `"modelCalls": { "warn": 100, "stop": 200 }` ou `{ "off": true }`. Uma sessão do Claude Code, ou um comando
   sem terminal para responder, pode apertar o limite mas não afrouxá-lo (um número maior, `off`): rode esses você mesmo num terminal.

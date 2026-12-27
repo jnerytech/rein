@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchOptions } from '../src/options.js';
-import { EFFORT_ENV, exportEffort, withSoloHub } from '../src/solo-hub.js';
+import { EFFORT_ENV, exportForHub, HUB_LANG_ENV, withSoloHub } from '../src/solo-hub.js';
 import { buildClaudeArgs } from '../src/command.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { leadArgs, createRun, memberArgs } from '../src/team/launch.js';
@@ -38,9 +38,11 @@ describe('the rein hub in a single session', () => {
 
   it('hands the effort to the hub through the environment, and clears a stale one', () => {
     const env: NodeJS.ProcessEnv = {};
-    exportEffort(['--model', 'opus', '--effort', 'high'], env);
+    exportForHub(['--model', 'opus', '--effort', 'high'], 'pt-BR', env);
+    expect(env[HUB_LANG_ENV]).toBe('pt-BR');
     expect(env[EFFORT_ENV]).toBe('high');
-    exportEffort(['--model', 'opus'], env);
+    exportForHub(['--model', 'opus'], 'en', env);
+    expect(env[HUB_LANG_ENV]).toBe('en');
     expect(env[EFFORT_ENV]).toBeUndefined();
   });
 });

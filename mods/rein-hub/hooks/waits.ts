@@ -11,6 +11,7 @@ import type { HubRow, HubWait, HubWaits } from '../types'
 import { fmtDuration } from './format'
 import { isDeliverer, send, type Mailroom } from './mail'
 import type { Segment } from './table'
+import type { Words } from './words'
 
 /** Members run without prompts, so a wait rarely ends by itself; this leaves time to someone already answering. */
 export const WAIT_LIMIT_MS = 2 * 60_000
@@ -42,15 +43,15 @@ export async function readWaits($: EngineInterface, rows: readonly HubRow[], now
 }
 
 /**
- * The lines above the prompt: who waits, for how long, and how to open it. In English, as all of the hub (`W` in format.ts). Where the
+ * The lines above the prompt: who waits, for how long, and how to open it. Where the
  * two do not fit side by side the command takes a line of its own: cut, it would open nobody.
  */
-export function waitLines(over: readonly HubWait[] | undefined, now: number, columns: number): Segment[][] {
+export function waitLines(over: readonly HubWait[] | undefined, now: number, columns: number, w: Words): Segment[][] {
   const all = over ?? []
   const more = all.length - MAX_LINES
   return all.slice(0, MAX_LINES).flatMap(({ name, since }, i): Segment[][] => {
-    const who = `${name} waits for an answer, ${fmtDuration(now - since)}`
-    const others = more > 0 && i === MAX_LINES - 1 ? ` · +${more} more` : ''
+    const who = w.waits(name, fmtDuration(now - since))
+    const others = more > 0 && i === MAX_LINES - 1 ? ` · ${w.more(more)}` : ''
     const how = `rein team attach ${name}${others}`
     const isShort = `${who} · ${how}`.length <= columns
     const first: Segment = { text: who, color: 'warning', bold: true }

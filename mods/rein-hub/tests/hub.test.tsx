@@ -1,9 +1,10 @@
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, totalCostText, W } from '../hooks/format'
+import { addLine, compactGap, costOf, emptyTally, estimateCompactAt, fmtK, modelWindow, parseAutocompact, parseProcStart, stateOf, tallyCost, tallyModels, totalCostText } from '../hooks/format'
 import { callsLine, callsOverOf } from '../hooks/calls'
 import { quotaLine, quotaOf } from '../hooks/quota'
+import { wordsFor } from '../hooks/words'
 import { bandRows, fitBand, modelLines, modelTable, orderRows, table } from '../hooks/table'
 import { contextDigest } from '../shared/context-digest.js'
 import type { HubRow } from '../types'
@@ -11,6 +12,8 @@ import { slashed } from './slashed'
 
 // ------------------------------------------------------------------ fixtures
 
+const W = wordsFor('en')
+const PT = wordsFor('pt-BR')
 const NOW = Date.parse('2026-12-10T19:00:00.000Z')
 const HOME = '/home/u'
 const CWD = '/work/rein'
@@ -29,7 +32,7 @@ const RUN = {
     { name: 'sdd-01', persona: 'sdd', session: 'rein-forge-01-sdd-01', host: { kind: 'tmux', id: 't2' }, addedAt: '2026-12-10T13:00:00.000Z' },
     { name: 'qa-01', persona: 'qa', session: 'rein-forge-01-qa-01', host: { kind: 'tmux', id: 't3' }, addedAt: '2026-12-10T13:00:00.000Z', removedAt: '2026-12-10T14:00:00.000Z' },
   ],
-  options: { lang: 'pt-BR', permission: 'yolo', model: 'opus', effort: 'medium', dynamic: { max: 6 } },
+  options: { lang: 'en', permission: 'yolo', model: 'opus', effort: 'medium', dynamic: { max: 6 } },
   stoppedAt: null,
 }
 
@@ -1794,28 +1797,28 @@ const withQuota = (quota: object | undefined, quotaState?: object) => ({ ...RUN,
 
 test('a run without a limit has no quota line', () => {
   expect(quotaOf(RUN as never)).toBeUndefined()
-  expect(quotaLine(undefined, NOW)).toEqual([])
+  expect(quotaLine(undefined, NOW, W)).toEqual([])
 })
 
 test('the quota line gives the share and the limit of each window, "–" while no reading is fresh', () => {
   const limits = { '5h': 80, '7d': 60 }
-  expect(joined(quotaLine(quotaOf(withQuota({ limits })), NOW))).toBe('team 5h –/80% · 7d –/60%')
+  expect(joined(quotaLine(quotaOf(withQuota({ limits })), NOW, W))).toBe('team 5h –/80% · 7d –/60%')
   const state = { level: 'warn', windows: { '5h': { level: 'warn', limit: 80, margins: [10, 5, 2], pct: 44.4, resetsAt: NOW + 3_600_000 }, '7d': { level: 'ok', limit: 60, margins: [10, 5, 2], pct: 37 } } }
   const quota = quotaOf(withQuota({ limits }, state))
   expect(quota?.level).toBe('warn')
-  expect(joined(quotaLine(quota, NOW))).toBe('team 5h 44/80% · 7d 37/60%')
+  expect(joined(quotaLine(quota, NOW, W))).toBe('team 5h 44/80% · 7d 37/60%')
 })
 
 test('a stopped team says when its window resets, and a state that is not what rein writes is ignored', () => {
   const state = { level: 'stopped', windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2], pct: 79, resetsAt: NOW + 3_900_000 } } }
-  expect(joined(quotaLine(quotaOf(withQuota({ limits: { '5h': 80 } }, state)), NOW))).toBe('team 5h 79/80% · stop level · resets in 1h05m')
+  expect(joined(quotaLine(quotaOf(withQuota({ limits: { '5h': 80 } }, state)), NOW, W))).toBe('team 5h 79/80% · stop level · resets in 1h05m')
   expect(quotaOf(withQuota({ limits: { '5h': 80 } }, { level: 'stopped', windows: 'x' }))?.level).toBe('ok')
 })
 
 test('a team still held after its reset says why', () => {
   const held = (level: string, extra: object = {}, run: object = {}) => {
     const windows = { '5h': { level, limit: 80, margins: [10, 5, 2], pct: 6, resetsAt: NOW - 60_000 }, '7d': { level: 'ok', limit: 60, margins: [10, 5, 2], pct: 9, resetsAt: NOW + 3_600_000 } }
-    return joined(quotaLine(quotaOf({ ...RUN, options: { ...RUN.options, quota: { limits: { '5h': 80, '7d': 60 } } }, quotaState: { level, windows, ...extra }, ...run } as never), NOW))
+    return joined(quotaLine(quotaOf({ ...RUN, options: { ...RUN.options, quota: { limits: { '5h': 80, '7d': 60 } } }, quotaState: { level, windows, ...extra }, ...run } as never), NOW, W))
   }
   expect(held('stopped')).toBe('team 5h 6/80% · 7d 9/60% · stop level · window reset, not resumed yet')
   expect(held('stopped', { blocked: 'resumes' })).toBe('team 5h 6/80% · 7d 9/60% · stop level · window reset, not resumed: automatic resumes used up')
@@ -1828,10 +1831,10 @@ test('a team still held after its reset says why', () => {
 
 test('the table names the sessions that passed the model-call stop, and says nothing when none did', () => {
   expect(callsOverOf(RUN as never)).toEqual([])
-  expect(callsLine([])).toEqual([])
+  expect(callsLine([], W)).toEqual([])
   const over = callsOverOf({ ...RUN, modelCallsOver: { 'dev-01': { at: 5 }, 'dev-02': { at: 9, paused: true }, 'a;b': { at: 1 }, '-x': { at: 'n' } } } as never)
   expect(over).toEqual([{ name: 'dev-01', at: 5, paused: false }, { name: 'dev-02', at: 9, paused: true }])
-  expect(callsLine(over).map(s => s.text).join('')).toBe('model calls dev-01 over the stop · dev-02 paused')
+  expect(callsLine(over, W).map(s => s.text).join('')).toBe('model calls dev-01 over the stop · dev-02 paused')
 })
 
 // ADR 0019, section 9: a session on a profile the record marks `openai` has no cost in the hub: a dash, and no dollar in any sum.
@@ -2130,3 +2133,56 @@ for (const [said, home] of [['with no HOME', {}], ['with another HOME', { HOME: 
   })
 }
 
+// ------------------------------------------------------------------ the team's language
+
+const inPortuguese = { ...RUN, options: { ...RUN.options, lang: 'pt-BR', quota: { limits: { '5h': 80 } } } }
+
+test('a team in Portuguese has its table, its one line and what /team answers in Portuguese', async ($, on) => withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(inPortuguese) }, async () => {
+  world(on, TEAM_ENV)
+  await $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  const drawn = async () => {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, maxRows: 50 }, viewport: ROOMY, surface: 'terminal' })
+    const all = (await ui.findAll({ type: 'Text' })).map(t => t.text)
+    await ui.unmount()
+    return all
+  }
+  const open = await drawn()
+  expect(open.some(l => /^ +membro .* estado .* modelo .* custo +turnos/.test(l))).toBe(true)
+  expect(open.some(l => l.startsWith('equipe forge · rein-forge-01'))).toBe(true)
+  expect(open.some(l => l.includes('/6 ativos · 1 removido · '))).toBe(true)
+  expect(open.some(l => l.includes('equipe 5h –/80%'))).toBe(true)
+  expect(open.some(l => /^atualizado há \d+s · \/team$/.test(l))).toBe(true)
+  // Nothing of the table is left in English.
+  expect(open.filter(l => /\b(member|state|idle|busy|turns|left|ago|updated|active|removed)\b/.test(l))).toEqual([])
+  expect(await teamCommand($)).toMatchObject({ text: 'hub do rein: fechado.' })
+  expect((await drawn()).find(l => l.endsWith('│ /team'))).toMatch(/^equipe forge │ \d\/6 ativos · \d ocupados? · 1 saiu │ /)
+}))
+
+test('in Portuguese the table fits every width, with the columns that English has at 80', () => {
+  const states: Partial<HubRow>[] = [{ state: 'busy' }, { state: 'starting' }, { state: 'waiting', program: 'opencode', waitingFor: 'rate-limit', retryAt: NOW + 40_000 }, { state: 'waiting', program: 'opencode', waitingFor: 'person', stateSince: NOW - 3_900_000 }]
+  const rows = teamRows().map((row, i) => ({ ...row, ...states[i] }))
+  for (const width of [158, 120, 100, 80, 60]) {
+    const text = [table(rows, NOW, width, PT)].flatMap(t => [t.header, ...t.lines]).map(l => l.map(s => s.text).join(''))
+    expect(Math.max(...text.map(l => [...l].length))).toBeLessThanOrEqual(width)
+    // No state and no header is cut.
+    expect(text.join('\n')).not.toContain('…')
+    expect(text[0]).toMatch(/ turnos$/)
+    expect(text[3]).toContain('limitado · 40s')
+    expect(text[4]).toContain('pergunta 1h05m')
+  }
+  // A team as most are, on Claude Code alone: the wider words push no column out.
+  const usual = teamRows().map(({ branch: _branch, ...row }) => ({ ...row, compactions: 0 }))
+  expect(table(usual, NOW, 80, PT).shown).toEqual(table(usual, NOW, 80, W).shown)
+})
+
+test('the other lines of the hub are in Portuguese too', () => {
+  const state = { level: 'stopped', windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2], pct: 81, resetsAt: NOW + 3_900_000 } } }
+  expect(joined(quotaLine(quotaOf(withQuota({ limits: { '5h': 80 } }, state)), NOW, PT))).toBe('equipe 5h 81/80% · nível de parada · renova em 1h05m')
+  expect(joined(callsLine([{ name: 'dev-01', at: NOW, paused: false }, { name: 'dev-02', at: NOW, paused: true }], PT))).toBe('chamadas ao modelo dev-01 passou da parada · dev-02 em pausa')
+})
+
+test('a language the hub has no words for shows English, and any Portuguese shows Portuguese', () => {
+  expect(wordsFor('fr')).toBe(W)
+  expect(wordsFor(undefined)).toBe(W)
+  expect(wordsFor('pt')).toBe(PT)
+})

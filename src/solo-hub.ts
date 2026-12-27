@@ -11,6 +11,9 @@ import { hubDir, hubPluginArgs } from './team/hub.js';
 /** Read by the hub for the effort the session was asked for: Claude Code does not tell a mod. */
 export const EFFORT_ENV = 'REIN_EFFORT';
 
+/** The language the hub of a single session writes in. A team's hub reads its own from the run's record. */
+export const HUB_LANG_ENV = 'REIN_HUB_LANG';
+
 /**
  * The options with the hub added to what is forwarded to `claude`: not under `-p` (nothing to draw
  * on), not with `REIN_HUB=off`, and not twice. Team sessions never pass through here.
@@ -22,8 +25,9 @@ export function withSoloHub(options: LaunchOptions, env: NodeJS.ProcessEnv = pro
   return plugin.length ? { ...options, passthrough: [...plugin, ...passthrough] } : options;
 }
 
-/** Puts the session's `--effort` in the environment `claude` starts with, for the hub; none: leaves it unset. */
-export function exportEffort(args: string[], env: NodeJS.ProcessEnv = process.env): void {
+/** Puts what the hub cannot ask Claude Code in the environment `claude` starts with: the session's language and its `--effort`; no effort leaves it unset. */
+export function exportForHub(args: string[], lang: string, env: NodeJS.ProcessEnv = process.env): void {
+  env[HUB_LANG_ENV] = lang;
   const at = args.indexOf('--effort');
   const value = at === -1 ? undefined : args[at + 1];
   if (value && !value.startsWith('-')) env[EFFORT_ENV] = value;

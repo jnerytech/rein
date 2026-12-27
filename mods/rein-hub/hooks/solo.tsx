@@ -7,8 +7,9 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { SoloSnapshot } from '../types'
 import { modelWindow } from './format'
-import { SOLO, soloBand, soloLines, STALE_MS } from './solo-view'
+import { COMMAND, soloBand, soloLines, STALE_MS } from './solo-view'
 import type { Segment } from './table'
+import { wordsFor } from './words'
 
 const REFRESH_MS = 5000
 /** The details' times move this often, from stored timestamps. */
@@ -21,7 +22,7 @@ const isOpen = atom({ plugin: 'rein-hub', key: 'isSoloOpen' } as const, false)
 /** While readings fail: when the last good one was, and the time of this failure (so the band redraws). */
 const lost = atom({ plugin: 'rein-hub', key: 'soloLost' } as const, null as { since: number; at: number } | null)
 
-// REIN_EFFORT is set by rein when it starts the session: the effort the session was asked for.
+// REIN_EFFORT and REIN_HUB_LANG are set by rein when it starts the session: the effort and the language it was asked for.
 
 async function isTeam($: EngineInterface): Promise<boolean> {
   return Boolean(await $.env.get('REIN_TEAM_RUN'))
@@ -50,6 +51,7 @@ async function reading($: EngineInterface): Promise<SoloSnapshot> {
   const model = await $.session.model()
   const isOn = b ? b.isAutoCompactEnabled && b.autoCompactThreshold !== undefined : undefined
   return {
+    lang: await $.env.get('REIN_HUB_LANG'),
     model,
     effort: (await $.env.get('REIN_EFFORT')) || undefined,
     account: accountOf(await $.env.get('REIN_ACCOUNT')),
@@ -109,7 +111,7 @@ export async function soloStart($: EngineInterface): Promise<void> {
   tick?.cancel()
   second?.cancel()
   if (await isTeam($)) return
-  await $.command.register({ name: SOLO.command, description: 'Show the details of this session above the prompt, or its one line' })
+  await $.command.register({ name: COMMAND, description: 'Show the details of this session above the prompt, or its one line' })
   tick = $.clock.every(REFRESH_MS, () => refresh($))
   second = $.clock.every(TICK_MS, async () => {
     if (!(await read($, isOpen))) return
@@ -134,10 +136,11 @@ export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterf
   const columns = e.props.bodyColumns
   if (await read($, isOpen)) {
     const now = Math.max(await read($, clock), await $.clock.now())
+    const age = `${Math.max(0, Math.round((now - s.at) / 1000))}s`
     return (
       <Box flexDirection="column" marginTop={1}>
         {soloLines(s, now, columns).map(l => line(Text, l))}
-        <Text dimColor wrap="truncate-end">{`${SOLO.updated} ${Math.max(0, Math.round((now - s.at) / 1000))}s ago · /${SOLO.command}`}</Text>
+        <Text dimColor wrap="truncate-end">{`${wordsFor(s.lang).updated(age)} · /${COMMAND}`}</Text>
       </Box>
     )
   }
@@ -148,10 +151,11 @@ export async function soloBandRow($: EngineInterface, e: Parameters<EngineInterf
 }
 
 export const registerSolo = (on: Parameters<Register>[0]): void => {
-  on('command.run', { command: SOLO.command }, async $ => {
+  on('command.run', { command: COMMAND }, async $ => {
     const wasOpen = await read($, isOpen)
     if (!wasOpen) await refresh($)
     await update($, isOpen, () => !wasOpen)
-    return { text: wasOpen ? SOLO.closed : SOLO.opened }
+    const w = wordsFor(await $.env.get('REIN_HUB_LANG'))
+    return { text: wasOpen ? w.closed : w.opened }
   })
 }

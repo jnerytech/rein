@@ -39,10 +39,13 @@ function prose(text: string): string {
     .join('\n');
 }
 
+const HUB_LINE = /^.* (│ \/hub|· rein team attach \S+)$/;
+
 /**
  * The fenced code blocks, in order. Commands and sample output stay in English, so the two
  * languages must match. Comments after `#` in a shell block are prose and may be translated,
- * and a persona-file example in a markdown block has one translated sentence.
+ * and a persona-file example in a markdown block has one translated sentence. A line of the hub is in the
+ * language of its page, as on the screen: only that it is there is compared.
  */
 function codeBlocks(text: string): string[] {
   const blocks: string[] = [];
@@ -55,7 +58,7 @@ function codeBlocks(text: string): string[] {
     } else {
       const [fence = '', ...body] = current;
       if (fence === '```markdown') blocks.push(fence);
-      else blocks.push([fence, ...body.map((l) => (fence === '```sh' ? l.replace(/\s+#\s.*$/, '') : l))].join('\n'));
+      else blocks.push([fence, ...body.map((l) => (fence === '```sh' ? l.replace(/\s+#\s.*$/, '') : l.replace(HUB_LINE, '<a line of the hub>')))].join('\n'));
       current = undefined;
     }
   }

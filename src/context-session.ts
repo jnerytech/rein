@@ -21,7 +21,7 @@ import { declineSetup, prepareContextFile, type ContextTarget } from './context-
 import { copyItems, englishAt, finishCopies, watchCopies } from './prompt-copy.js';
 import { soloHooks, withTranslator, type ProfileSession } from './profile-session.js';
 import { saidIn } from './say.js';
-import { exportEffort, withSoloHub } from './solo-hub.js';
+import { exportForHub, withSoloHub } from './solo-hub.js';
 import { printErr } from './terminal.js';
 
 /** How a guided session ended, and the files the user kept after its review. */
@@ -102,7 +102,7 @@ export function openGuided<T>(opening: GuidedOpening, run: (args: string[], hook
   for (const line of guard?.notes ?? []) printErr(line);
   const session = withSoloHub(withNotices(options, guard));
   const args = prepare(catalog, refreshPrompt ? withPromptRefresh(session, bin) : session, guard ? { settings: guard.settings } : unguarded);
-  exportEffort(args);
+  exportForHub(args, options.lang);
   return run(args, soloHooks(options.profile, guard?.env, userFlags));
 }
 
