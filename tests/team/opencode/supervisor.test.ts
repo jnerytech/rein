@@ -10,6 +10,7 @@ import type { LeadNotice } from '../../../src/team/opencode/watch.js';
 import { mailState, newMailId, waitingMail, writeMail } from '../../../src/team/mail.js';
 import { StartRefused } from '../../../src/errors.js';
 import type { MemberGuards, MemberLaunch } from '../../../src/team/program.js';
+import { quotaDir, readSpend } from '../../../src/team/quota-files.js';
 import type { Isolation } from '../../../src/team/opencode/member-view.js';
 import { readRun, stateDir, writeRun, type RunMember, type TeamRun } from '../../../src/team/registry.js';
 import { WINDOWS } from '../../fakes/machine.js';
@@ -387,6 +388,71 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
       },
     });
     await vi.waitFor(() => expect(s.state()?.costUsd).toBeCloseTo(5.25), WAIT);
+  });
+
+  describe('in a team with a ceiling in dollars', () => {
+    const used = { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } };
+    const spent = (id: string, cost: number, parentID?: string) => sessionNow({ id, cost, tokens: used, ...(parentID ? { parentID } : {}) });
+    const ran = (sessionID: string) => ({ type: 'session.step.ended', data: { sessionID } });
+    /** The record's own quota: no command sets the ceiling yet. */
+    const capped = (s: ReturnType<typeof setup>) => ({ run: { ...s.launch.run, options: { quota: { usd: 20 } } as unknown as TeamRun['options'] } });
+    const quota = (s: ReturnType<typeof setup>) => quotaDir(s.launch.run.run, s.launch.env);
+
+    it('keeps what its session, its helpers and a session of /new cost, and nothing of another member', async () => {
+      const s = setup();
+      const { closeScreen } = s.start(capped(s));
+      await s.ready();
+      await s.server({
+        state: {
+          sessions: {
+            ses_r1: spent('ses_r1', 4),
+            ses_h1: spent('ses_h1', 0.5, 'ses_r1'),
+            // What `/new` makes on the member's screen: no parent, told only by the server that runs it.
+            ses_new: spent('ses_new', 2),
+            ses_new_helper: spent('ses_new_helper', 0.25, 'ses_new'),
+            // Another member's, on the same database: this server never ran it.
+            ses_other: spent('ses_other', 9),
+          },
+        },
+        events: [ran('ses_new')],
+      });
+      await vi.waitFor(() => expect(readSpend(quota(s))).toEqual({ usd: 6.75, left: [], problems: [] }), WAIT);
+      // Read once more as it ends, after the last look.
+      await s.server({ state: { sessions: { ses_r1: spent('ses_r1', 5), ses_h1: spent('ses_h1', 0.5, 'ses_r1'), ses_new: spent('ses_new', 2) } } });
+      expect(await closeScreen()).toBe(0);
+      expect(readSpend(quota(s)).usd).toBe(7.75);
+    });
+
+    it('marks a session with tokens used and nothing spent as one with no price', async () => {
+      const s = setup();
+      s.start(capped(s));
+      await s.ready();
+      await s.server({ state: { sessions: { ses_r1: spent('ses_r1', 0) } } });
+      await vi.waitFor(() => expect(readSpend(quota(s)).left).toEqual([{ member: 'reviewer-01', why: 'unpriced' }]), WAIT);
+    });
+
+    it('says once that it could not be written, and goes on', async () => {
+      const s = setup();
+      mkdirSync(quota(s), { recursive: true });
+      // A file where the folder goes.
+      writeFileSync(join(quota(s), 'spend'), '');
+      const { closeScreen } = s.start(capped(s));
+      await s.ready();
+      await s.server({ state: { sessions: { ses_r1: spent('ses_r1', 4) } } });
+      await vi.waitFor(() => expect(s.state()?.costUsd).toBe(4), WAIT);
+      expect(await closeScreen()).toBe(0);
+      expect(s.said.filter((line) => line.includes('sessions cost'))).toEqual(["rein: what the member's sessions cost could not be written"]);
+    });
+
+    it('keeps nothing in a team without one', async () => {
+      const s = setup();
+      const { closeScreen } = s.start();
+      await s.ready();
+      await s.server({ state: { sessions: { ses_r1: spent('ses_r1', 4) } }, events: [ran('ses_r1')] });
+      await vi.waitFor(() => expect(s.state()?.costUsd).toBe(4), WAIT);
+      expect(await closeScreen()).toBe(0);
+      expect(existsSync(quota(s))).toBe(false);
+    });
   });
 
   const kept = (s: ReturnType<typeof setup>, change: Record<string, unknown> = {}) =>

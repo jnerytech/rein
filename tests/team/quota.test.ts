@@ -134,6 +134,36 @@ describe('the meter in the sessions', () => {
   });
 });
 
+describe('a team with a ceiling in dollars', () => {
+  /** No command sets it yet (ADR 0013, note of 2026-12-26): the record is changed as a test may. */
+  const ceiling = (t: ReturnType<typeof team>, gateways?: Record<string, { api: 'openai'; host: string }>, gateway?: string) => {
+    const run = t.run();
+    return {
+      ...run,
+      lead: { ...run.lead, ...(gateway ? { gateway } : {}) },
+      options: { ...run.options, quota: { ...(run.options.quota as object), usd: 20 }, ...(gateways ? { gateways } : {}) },
+    } as typeof run;
+  };
+  type Settings = { statusLine: { command: string }; permissions: { deny: string[] } };
+
+  it('tells the meter to keep what a session cost, and denies the writing of those files', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    const without = meterSettings(t.run(), 'lead', t.ports) as Settings;
+    const settings = meterSettings(ceiling(t), 'lead', t.ports) as Settings;
+    expect(settings.statusLine.command).toBe(`${without.statusLine.command} usd`);
+    const added = settings.permissions.deny.filter((rule) => !without.permissions.deny.includes(rule));
+    expect(added.length).toBeGreaterThan(0);
+    for (const rule of added) expect(rule).toMatch(/^Edit\(.*\/quota\/spend\/\*\*\)$/);
+    expect(JSON.stringify(without)).not.toContain('spend');
+  });
+
+  it('marks a session on an OpenAI gateway as one with no price', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    const settings = meterSettings(ceiling(t, { local: { api: 'openai', host: 'http://127.0.0.1:1' } }, 'local'), 'lead', t.ports) as Settings;
+    expect(settings.statusLine.command).toMatch(/ unpriced$/);
+  });
+});
+
 describe('the start', () => {
   it('says the limits in force before a session opens, from a team file too', () => {
     const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }));

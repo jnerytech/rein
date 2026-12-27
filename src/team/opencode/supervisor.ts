@@ -11,6 +11,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { plain } from '../../fs-util.js';
 import { StartRefused } from '../../errors.js';
 import { gitCeiling, reinStateDir } from '../../locations.js';
+import { quotaDir } from '../../run-paths.js';
+import { usdOf } from '../../shared/quota.js';
 import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, programModelFault, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
@@ -23,6 +25,7 @@ import { startDelivery } from './delivery.js';
 import { lockMember, readAgentState, removeState, statePathOf, writeState } from './member-state.js';
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
 import { confined, startServer, type OpencodeServer } from './server.js';
+import { spendKeeper, type SpendKeeper } from './spend.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
 import { refused, usage } from '../../say.js';
 import { printErr } from '../../terminal.js';
@@ -317,7 +320,7 @@ function follow(
   session: string,
   watch: SessionWatch,
   write: () => void,
-  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>> & { sync: NonNullable<MemberGuards['sync']> },
+  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>> & { sync: NonNullable<MemberGuards['sync']>; spend: SpendKeeper | undefined },
 ): { listening: Promise<void>; stop: () => Promise<void> } {
   let stopped = false;
   let gather: NodeJS.Timeout | undefined;
@@ -351,6 +354,15 @@ function follow(
   };
   let ended = end();
   let unsynced: string | undefined;
+  let unkept = false;
+  /** For a team with a ceiling in dollars. Said once when it cannot be written, as it is written over the screen. */
+  const keepSpend = async (): Promise<void> => {
+    if (!ports.spend) return;
+    const read = async (id: string): Promise<unknown[]> => [data(await server.api.call('GET', `/api/session/${id}`)), ...(await helpersOf(server.api, id))];
+    const kept = await ports.spend.keep(read).catch(() => false);
+    if (!kept && !unkept) ports.say("rein: what the member's sessions cost could not be written");
+    unkept = !kept;
+  };
   /** One at a time, so an older answer never lands after a newer one, and at most one more waiting: a server that hangs piles none up. */
   const refresh = (): Promise<void> => {
     if (waiting) return work;
@@ -374,6 +386,7 @@ function follow(
       } catch {
         // Their cost is only shown: what was known stays.
       }
+      await keepSpend();
       try {
         await watch.tell(ends, ports.notify);
         untold = '';
@@ -404,7 +417,8 @@ function follow(
     if (stopped) return;
     try {
       const opened = await server.api.events((event) => {
-        if (watch.event(event)) soon();
+        const costs = ports.spend?.heard(event) === true;
+        if (watch.event(event) || costs) soon();
         // An answer streams an event for each piece of text: the file is written only when it would differ.
         else if (JSON.stringify(watch.figures()) !== saved) save();
       });
@@ -439,6 +453,8 @@ function follow(
       clearTimeout(retry);
       stream?.close();
       await work;
+      // The last answer may have ended since the last look.
+      await keepSpend();
     },
   };
 }
@@ -558,7 +574,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     await guards.ready(server.api);
     await takeSession(server.api, settings, cwd, watch, tell);
     write();
-    following = follow(server, settings.session, watch, write, { notify, say, beatMs, sync: (what) => guards.sync?.(what) });
+    const spend = usdOf(run.options.quota) === undefined ? undefined : spendKeeper(quotaDir(run.run, env), settings.name, settings.session);
+    following = follow(server, settings.session, watch, write, { notify, say, beatMs, spend, sync: (what) => guards.sync?.(what) });
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
     // Not in the member's folder: the screen would run the plugins the project holds.

@@ -38,6 +38,8 @@ export interface QuotaOptions {
   resume?: 'auto' | 'manual';
   maxResumes?: number;
   maxWaitHours?: number;
+  /** A ceiling in dollars. No command and no saved team sets it yet (ADR 0013, note of 2026-12-26, step 4). */
+  usd?: number;
 }
 
 /** What a usage window had at a moment: the share spent and when it resets. */
@@ -570,4 +572,126 @@ function notWokenOf(input: unknown): { notWoken: Record<string, NotWoken> } | Re
     out[name] = { reason: entry.reason as NotWokenReason, at: entry.at, wakeAt: entry.wakeAt, ...(entry.told === true ? { told: true as const } : {}) };
   }
   return Object.keys(out).length > 0 ? { notWoken: out } : {};
+}
+
+/** The most dollars a ceiling can be. */
+export const MAX_USD = 100_000;
+
+/**
+ * The dollar ceiling of a quota as a record holds it; undefined when it has none. With one, what each session costs is
+ * kept. `normalizeQuota` leaves it out, so no command line and no saved team brings one in.
+ */
+export const usdOf = (quota: unknown): number | undefined => (isObject(quota) && finite(quota.usd) && quota.usd > 0 && quota.usd <= MAX_USD ? quota.usd : undefined);
+
+/** Why the amount of a session does not count: it runs on an account, its price is not known, or which it is is not yet known. */
+export const SPEND_MARKS = ['subscription', 'unpriced', 'unknown'] as const;
+
+export type SpendMark = (typeof SPEND_MARKS)[number];
+
+export interface SessionSpend {
+  /** The most the session was seen to cost; it never goes down. */
+  usd: number;
+  /** What it was first seen with. */
+  first: number;
+  /** Absent: it counts. */
+  mark?: SpendMark;
+}
+
+/** The sessions of one member, by id. */
+export type Spend = Map<string, SessionSpend>;
+
+/** A spend file larger than this is not read: room for some hundreds of sessions. */
+export const MAX_SPEND_BYTES = 64 * 1024;
+
+/** The sessions a spend file holds that can be read; undefined when it is not one. */
+export function parseSpend(text: string): Spend | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isObject(data)) return undefined;
+  const spend: Spend = new Map();
+  for (const [session, one] of Object.entries(data)) {
+    if (!SESSION.test(session) || !isObject(one) || !finite(one.usd) || one.usd < 0 || !finite(one.first) || one.first < 0) continue;
+    const mark = SPEND_MARKS.find((known) => known === one.mark);
+    spend.set(session, { usd: one.usd, first: one.first, ...(mark ? { mark } : {}) });
+  }
+  return spend;
+}
+
+/**
+ * Adds a reading of a Claude session. Claude Code gives a dollar amount on an account too, which nobody pays; the sign is
+ * a usage window, which comes only with an answer, after the amount of a resumed session is already shown. So a session
+ * starts `unknown` and counts, whole, once its amount rose at an earlier reading and this one still shows no window. A
+ * window seen at any time takes it out for good. `priced` is false where the price of its model is not known.
+ */
+export function addClaudeReading(spend: Spend, session: string, usd: number, { window, priced }: { window: boolean; priced: boolean }): void {
+  const was = spend.get(session);
+  let mark: SpendMark | undefined = 'unknown';
+  if (window || was?.mark === 'subscription') mark = 'subscription';
+  else if (!priced) mark = 'unpriced';
+  else if (was && (was.mark === undefined || was.usd > was.first)) mark = undefined;
+  spend.set(session, { usd: Math.max(was?.usd ?? 0, usd), first: was?.first ?? usd, ...(mark ? { mark } : {}) });
+}
+
+/**
+ * Adds a reading of a session of another program, which says what it cost. `used` is whether it has tokens: with tokens
+ * and no cost its price is not known (an account, a local model or a missing price all look so).
+ */
+export function addProgramReading(spend: Spend, session: string, usd: number, used: boolean): void {
+  const was = spend.get(session);
+  const most = Math.max(was?.usd ?? 0, usd);
+  spend.set(session, { usd: most, first: was?.first ?? usd, ...(most === 0 && used ? { mark: 'unpriced' as const } : {}) });
+}
+
+export interface Spent {
+  /** The dollars of the sessions that count. */
+  usd: number;
+  /** The members with a session that does not count, and why: once for each pair. */
+  left: { member: string; why: SpendMark }[];
+}
+
+interface SeenSession {
+  usd: number;
+  marks: Set<SpendMark | undefined>;
+  members: Set<string>;
+}
+
+/** One session id of several files as one: at its highest, with every mark and member seen for it. */
+function bySession(files: readonly { member: string; spend: Spend }[]): Map<string, SeenSession> {
+  const sessions = new Map<string, SeenSession>();
+  for (const { member, spend } of files) {
+    for (const [session, one] of spend) {
+      const seen = sessions.get(session) ?? { usd: 0, marks: new Set(), members: new Set() };
+      seen.usd = Math.max(seen.usd, one.usd);
+      seen.marks.add(one.mark);
+      seen.members.add(member);
+      sessions.set(session, seen);
+    }
+  }
+  return sessions;
+}
+
+/** Why a session with these marks does not count; undefined when it does. */
+function whyNot(marks: ReadonlySet<SpendMark | undefined>): SpendMark | undefined {
+  if (marks.has('subscription')) return 'subscription';
+  if (marks.has(undefined)) return undefined;
+  return marks.has('unpriced') ? 'unpriced' : 'unknown';
+}
+
+/**
+ * The team's sum over every member's sessions. One session id in two files counts once, at its highest; a window seen for
+ * it in either takes it out, and else one file that counts it is enough.
+ */
+export function sumSpend(files: readonly { member: string; spend: Spend }[]): Spent {
+  let usd = 0;
+  const left = new Map<string, Spent['left'][number]>();
+  for (const { usd: most, marks, members } of bySession(files).values()) {
+    const why = whyNot(marks);
+    if (why === undefined) usd += most;
+    else for (const member of members) left.set(`${member} ${why}`, { member, why });
+  }
+  return { usd, left: [...left.values()] };
 }

@@ -41,6 +41,13 @@ function spent(session: Fields, helpers: readonly Fields[]): number | undefined 
   const used = all.some((each) => output(fields(each.tokens)) + (number(fields(each.tokens).input) ?? 0) > 0);
   return cost > 0 || !used ? cost : undefined;
 }
+/** What one session says it cost, and whether it has tokens; undefined for what is not a session with a cost. */
+export function costOf(session: unknown): { id: string; usd: number; used: boolean } | undefined {
+  const { id, cost, tokens } = fields(session);
+  const usd = number(cost);
+  if (typeof id !== 'string' || usd === undefined) return undefined;
+  return { id, usd, used: output(fields(tokens)) + (number(fields(tokens).input) ?? 0) > 0 };
+}
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 
 /** Why a turn ended in an error, from the error opencode records. */

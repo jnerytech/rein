@@ -15,6 +15,7 @@ import { normalizeLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { pathFolders } from '../program-path.js';
+import { sessionCostKnown } from '../shared/run-record.js';
 import {
   applyQuotaChange,
   cleanState,
@@ -31,6 +32,7 @@ import {
   quotaLevel,
   QuotaError,
   thresholds,
+  usdOf,
   type QuotaChange,
   type QuotaOptions,
   type QuotaState,
@@ -51,7 +53,8 @@ const REFRESH_SECONDS = 30;
 export function quotaOf(run: TeamRun): QuotaOptions | undefined {
   if (run.options.quota === undefined) return undefined;
   try {
-    return normalizeQuota(run.options.quota);
+    const usd = usdOf(run.options.quota);
+    return { ...normalizeQuota(run.options.quota), ...(usd === undefined ? {} : { usd }) };
   } catch {
     return undefined;
   }
@@ -123,28 +126,35 @@ export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPort
   const limits = QUOTA_WINDOWS.filter((window) => quota.limits[window] !== undefined).map((window) => `${window}=${quota.limits[window]}`);
   const platform = ports.platform ?? process.platform;
   const words = [script, quotaDir(run.run, ports.env), member, limits.join(','), run.options.profile?.dir ?? '', samplesFile(ports.env)];
+  // Only a team with a ceiling in dollars keeps what its sessions cost.
+  if (quota.usd !== undefined) {
+    const { gateway } = (member === 'lead' ? run.lead : run.members.find((one) => one.name === member)) ?? {};
+    words.push(sessionCostKnown(run, gateway) ? 'usd' : 'unpriced');
+  }
   const command = platform === 'win32' ? windowsLine(words, run.options.lang) : [process.execPath, ...words].map(shWord).join(' ');
-  return { statusLine: { type: 'command', command, refreshInterval: REFRESH_SECONDS }, ...guardSettings(run, member, ports.env, platform) };
+  return { statusLine: { type: 'command', command, refreshInterval: REFRESH_SECONDS }, ...guardSettings(run, member, ports.env, platform, quota.usd !== undefined) };
 }
 
 /**
  * What keeps a session inside the stop level (ADR 0013, decision 5): the `PostToolBatch` hook that reads the flag file,
  * with its paths on the command line and in `env` (where a project's own settings cannot change them), and deny rules on
- * the files no session may write: the flag, the meter files and the watchers' and hook's folders, one by one. The
- * checkpoint folder stays writable. A member is also denied `rein team quota`, and suggests no next prompt.
+ * the files no session may write: the flag, the meter files, the spend files of a team with a ceiling in dollars and the
+ * watchers' and hook's folders, one by one. The checkpoint folder stays writable. A member is also denied `rein team
+ * quota`, and suggests no next prompt.
  */
-function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): object {
+function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, spend: boolean): object {
   const script = fileURLToPath(new URL('../hooks/quota-guard.js', import.meta.url));
   const dir = quotaDir(run.run, env);
   const values = { flag: flagFile(run.run, env), member, checkpoint: join(checkpointsDir(run.run, env), `${member}.md`) };
   // The hook fails open, as the flag it reads does: it is no guard (which would stop a team for a missing file).
   const hook = scriptHook([script, values.flag, values.member, values.checkpoint], { platform });
   const commands = ['Bash(rein team quota*)', 'PowerShell(rein team quota*)'];
+  const files = ['/*.json', '/watch/**', '/seen/**', ...(spend ? ['/spend/**'] : [])];
   return {
     hooks: { PostToolBatch: [{ hooks: [hook] }] },
     env: { [GUARD_ENV.flag]: values.flag, [GUARD_ENV.member]: values.member, [GUARD_ENV.checkpoint]: values.checkpoint },
     ...(member === 'lead' ? {} : { promptSuggestionEnabled: false }),
-    permissions: { deny: [...denyRules('Edit', values.flag), ...['/*.json', '/watch/**', '/seen/**'].flatMap((below) => denyRules('Edit', dir, below)), ...(member === 'lead' ? [] : commands)] },
+    permissions: { deny: [...denyRules('Edit', values.flag), ...files.flatMap((below) => denyRules('Edit', dir, below)), ...(member === 'lead' ? [] : commands)] },
   };
 }
 

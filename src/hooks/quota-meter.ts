@@ -6,8 +6,9 @@
  * never run: it comes from a repository, outside Claude Code's trust check.
  *
  * Standalone, run from `dist/hooks/quota-meter.js` with the run's quota folder, the member's name, the limits,
- * the Claude Code folder and the samples file as arguments (no environment variable, which a project could
- * set). It never prints its input or an error: the text it prints is its own.
+ * the Claude Code folder, the samples file and, for a team with a ceiling in dollars, whether the session's price is
+ * known, as arguments (no environment variable, which a project could set). It never prints its input or an error:
+ * the text it prints is its own.
  */
 import { spawn } from 'node:child_process';
 import { closeSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeSync } from 'node:fs';
@@ -15,7 +16,8 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openPlain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { programPath } from '../program-path.js';
-import { MAX_READING_AGE_MS, parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
+import { updateSpend } from '../spend-file.js';
+import { addClaudeReading, MAX_READING_AGE_MS, parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
 
 /** How long the user's own status line command may take. */
 const CHAIN_MS = 2000;
@@ -36,12 +38,14 @@ export interface MeterArgs {
   /** The team's Claude Code folder, whose `settings.json` may have a status line of the person's own. */
   profile?: string;
   samples?: string;
+  /** Given only for a team with a ceiling in dollars: `unpriced` where the price of the session's model is not known. */
+  spend?: 'usd' | 'unpriced';
 }
 
-/** `argv` after the script: quota folder, member, limits (`5h=80,7d=60`), Claude Code folder and samples file (empty: none). */
+/** `argv` after the script: quota folder, member, limits (`5h=80,7d=60`), Claude Code folder, samples file (empty: none) and `usd` or `unpriced`. */
 export function meterArgs(argv: string[]): MeterArgs | undefined {
   // `-` stands for no value: on Windows the status line has no empty word (team/quota.ts).
-  const [dir, member, limits = '', profile = '', samples = ''] = argv.map((word) => (word === '-' ? '' : word));
+  const [dir, member, limits = '', profile = '', samples = '', spend = ''] = argv.map((word) => (word === '-' ? '' : word));
   if (!dir || !isAbsolute(dir) || !member || !MEMBER.test(member)) return undefined;
   let parsed: QuotaOptions['limits'] = {};
   try {
@@ -49,7 +53,7 @@ export function meterArgs(argv: string[]): MeterArgs | undefined {
   } catch {
     parsed = {};
   }
-  return { dir, member, limits: parsed, ...(profile ? { profile } : {}), ...(samples ? { samples } : {}) };
+  return { dir, member, limits: parsed, ...(profile ? { profile } : {}), ...(samples ? { samples } : {}), ...(spend === 'usd' || spend === 'unpriced' ? { spend } : {}) };
 }
 
 /** Writes the reading through a temporary file and a rename, so no reader sees half of it. False when it could not. */
@@ -182,6 +186,16 @@ export function chain(command: string, input: string): Promise<string | undefine
   });
 }
 
+/** Keeps what this session has cost, for a team with a ceiling in dollars. Best effort, as the reading is. */
+function keepSpend({ dir, member, spend }: MeterArgs, { session, costUsd, fiveHour, sevenDay }: QuotaReading): void {
+  if (!spend || session === undefined || costUsd === undefined) return;
+  try {
+    updateSpend(dir, member, (sessions) => addClaudeReading(sessions, session, costUsd, { window: Boolean(fiveHour ?? sevenDay), priced: spend === 'usd' }));
+  } catch {
+    // The line is still printed.
+  }
+}
+
 /** The status line for `input` (the JSON Claude Code pipes in): keeps the reading and returns the text to print. */
 export async function meter(argv: string[], input: string): Promise<string> {
   const args = meterArgs(argv);
@@ -192,6 +206,7 @@ export async function meter(argv: string[], input: string): Promise<string> {
     reading = undefined;
   }
   if (!args || !reading) return NO_READING;
+  keepSpend(args, reading);
   try {
     const before = readReading(args.dir, args.member);
     // The first render of a session has no `rate_limits`. The file of a reading that is under ten minutes old

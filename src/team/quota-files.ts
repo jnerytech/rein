@@ -2,18 +2,17 @@
  * The files of a team's quota meter (ADR 0013): `<run>/quota/<member>.json`, which each session's status
  * line writes and every rein process reads. A member can write there, so a file is read only as a regular
  * file of a few bytes: never through a link, never a named pipe (opening one for reading would block).
+ * The spend files of `quota/spend/` are read here the same way, and added up.
  */
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { plain, replaceFile, safeRead, writeNewFile, type Unreadable } from '../fs-util.js';
-import { parseReading, type QuotaReading, type QuotaState } from '../shared/quota.js';
-import { runDir } from './registry.js';
+import { quotaDir } from '../run-paths.js';
+import { parseReading, sumSpend, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
+import { readSpendFile, spendDir } from '../spend-file.js';
 
-/** `<run>/quota`, next to the run's record. */
-export function quotaDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
-  return join(runDir(run, env), 'quota');
-}
+export { quotaDir } from '../run-paths.js';
 
 export interface Meters {
   readings: QuotaReading[];
@@ -46,6 +45,29 @@ export function readMeters(dir: string): Meters {
     else out.problems.push({ file: plain(name), why: 'invalid' });
   }
   return out;
+}
+
+export type TeamSpend = Spent & Pick<Meters, 'problems'>;
+
+/**
+ * What the team has cost, from the spend files in `dir/spend`. Every file counts, a removed member's too. One that
+ * cannot be read is left out and listed in `problems`.
+ */
+export function readSpend(dir: string): TeamSpend {
+  const problems: Meters['problems'] = [];
+  const files: { member: string; spend: Spend }[] = [];
+  for (const folder of [dir, spendDir(dir)]) {
+    const stat = lstatSync(folder, { throwIfNoEntry: false });
+    if (stat === undefined) return { usd: 0, left: [], problems };
+    if (!stat.isDirectory()) return { usd: 0, left: [], problems: [{ file: plain(folder), why: 'not-a-file' }] };
+  }
+  for (const name of readdirSync(spendDir(dir)).toSorted(byCode)) {
+    if (!name.endsWith('.json')) continue;
+    const read = readSpendFile(join(spendDir(dir), name));
+    if (typeof read === 'string') problems.push({ file: plain(name), why: read });
+    else files.push({ member: plain(name.slice(0, -'.json'.length)), spend: read });
+  }
+  return { ...sumSpend(files), problems };
 }
 
 /** The flag the hooks read, in the quota folder (ADR 0013, decision 5). Not a meter file. */

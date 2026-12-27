@@ -1,0 +1,52 @@
+/**
+ * `<run>/quota/spend/<member>.json` (ADR 0013, note of 2026-12-26): what each session of a member has cost, by session id.
+ * The meter writes it for a Claude session, the supervisor for one of another program. A member can write there, so it is
+ * read as the meter's own files are: as a regular file of a few kilobytes, never through a link or from a named pipe.
+ */
+import { lstatSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { replaceFile, safeRead, writeNewFile, type Unreadable } from './fs-util.js';
+import { MAX_SPEND_BYTES, parseSpend, type Spend } from './shared/quota.js';
+
+/** The folder of the spend files, in the run's quota folder. */
+export const spendDir = (quota: string): string => join(quota, 'spend');
+
+/** What the file at `path` holds, or why it cannot be read. */
+export function readSpendFile(path: string): Spend | Unreadable | 'invalid' {
+  const read = safeRead(path, MAX_SPEND_BYTES);
+  return 'unreadable' in read ? read.unreadable : (parseSpend(read.text) ?? 'invalid');
+}
+
+/**
+ * Writes what `change` makes of the member's sessions, through a temporary file and a rename; nothing when it changes
+ * nothing. A file that cannot be read starts again, so a deleted or damaged one gets the running sessions back. False
+ * when it could not be written.
+ */
+export function updateSpend(quota: string, member: string, change: (spend: Spend) => void): boolean {
+  const dir = spendDir(quota);
+  for (const folder of [quota, dir]) {
+    const stat = lstatSync(folder, { throwIfNoEntry: false });
+    if (stat === undefined) mkdirSync(folder, { recursive: true, mode: 0o700 });
+    else if (!stat.isDirectory()) return false;
+  }
+  const file = join(dir, `${member}.json`);
+  const read = safeRead(file, MAX_SPEND_BYTES);
+  const was = 'text' in read ? read.text : undefined;
+  const spend: Spend = (was === undefined ? undefined : parseSpend(was)) ?? new Map();
+  change(spend);
+  const now = JSON.stringify(Object.fromEntries(spend));
+  if (now === was) return true;
+  // What rein writes it can read again: past the limit, what is there stays.
+  if (Buffer.byteLength(now) > MAX_SPEND_BYTES) return false;
+  const tmp = join(dir, `.${member}.${process.pid}.tmp`);
+  try {
+    // A link put at the temporary name is removed first, and `writeNewFile` refuses to follow one made since.
+    rmSync(tmp, { force: true });
+    writeNewFile(tmp, now, 0o600);
+    replaceFile(tmp, file);
+    return true;
+  } catch {
+    rmSync(tmp, { force: true });
+    return false;
+  }
+}
