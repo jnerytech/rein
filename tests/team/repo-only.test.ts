@@ -61,6 +61,9 @@ function team({ repoOnly = true, context = 'repo' }: { repoOnly?: boolean; conte
   return { base, cwd, env, ports, catalog, run: runs.read(id) as TeamRun };
 }
 
+/** What rein says of a warning that nothing accepted: on native Windows it knows no managed settings file, so it cannot tell. */
+const UNSETTLED = process.platform === 'win32' ? 'unknown' : 'asks';
+
 const marks = (text: string) => [...new Set(text.match(/MARK-[A-Z-]+/g))].sort();
 
 describe('a team of --repo-only', () => {
@@ -233,7 +236,7 @@ describe('the warning about skipped permission checks, with --repo-only', () => 
     write(local(own), accepted);
     expect(asked(own)).toBe('settled');
     const user = team();
-    expect(asked(user)).toBe('asks');
+    expect(asked(user)).toBe(UNSETTLED);
     write(join(user.base, '.claude', 'settings.json'), accepted);
     expect(asked(user)).toBe('settled');
   });
@@ -242,7 +245,7 @@ describe('the warning about skipped permission checks, with --repo-only', () => 
     const t = team();
     write(local(t), accepted);
     sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
-    expect(asked(t)).toBe('asks');
+    expect(asked(t)).toBe(UNSETTLED);
   });
 
   it.runIf(FILE_LINKS)('is not settled by one behind a link', () => {
@@ -250,7 +253,15 @@ describe('the warning about skipped permission checks, with --repo-only', () => 
     write(join(t.cwd, 'elsewhere.json'), accepted);
     mkdirSync(join(t.cwd, '.claude'));
     symlinkSync(join(t.cwd, 'elsewhere.json'), local(t));
-    expect(asked(t)).toBe('asks');
+    expect(asked(t)).toBe(UNSETTLED);
+  });
+
+  it('is told, and the team starts, when rein cannot tell whether it was accepted', () => {
+    const t = place();
+    (t.ports as unknown as { bypass: string }).bypass = 'unknown';
+    t.start();
+    expect(t.ports.runs.list()).toHaveLength(1);
+    expect(t.warnings.filter((line) => line.includes('rein cannot tell whether'))).toHaveLength(1);
   });
 
   it('is settled by the repository turning the mode off', () => {
