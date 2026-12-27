@@ -136,8 +136,9 @@ exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session 
 - **`--settings`**: a file or a JSON text you pass is the base; rein adds its fixed values to it. A file becomes
   a temporary copy (mode 600, in `$XDG_STATE_HOME/rein/settings`) that rein deletes when the session ends, and
   the files of sessions that were killed at the next start. An invalid file stops rein with a message that does not repeat its content.
-  A permission rule that starts with a single `/` and a relative path of `sandbox` still count from the folder of
-  your file, since rein writes them in full in the copy. Where the name of that folder has `[`, `]`, `*`, `?` or
+  A permission rule that starts with a single `/`, and a relative path in `sandbox.filesystem` or
+  `sandbox.credentials.files`, still count from the folder of your file, since rein writes them in full in the
+  copy. Where the name of that folder has `[`, `]`, `*`, `?` or
   `\`, an `allow` rule of this kind could let in a folder beside yours too: rein leaves it out and names it, so
   Claude Code does not take it as allowed.
   A session started with a file has no background mode, because a detached session would read the deleted copy: rein

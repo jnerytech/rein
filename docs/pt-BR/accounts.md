@@ -139,8 +139,9 @@ terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, tam
 - **`--settings`**: um arquivo ou um texto JSON que você passa é a base; o rein soma os valores fixos dele. Um
   arquivo vira uma cópia temporária (modo 600, em `$XDG_STATE_HOME/rein/settings`) que o rein apaga quando a
   sessão termina, e os das sessões que foram mortas, no próximo início. Um arquivo inválido faz o rein parar com uma mensagem que não repete o conteúdo.
-  Uma regra de permissão que começa com uma única `/` e um caminho relativo de `sandbox` continuam contando a
-  partir da pasta do seu arquivo, porque o rein os escreve por inteiro na cópia. Quando o nome dessa pasta tem `[`,
+  Uma regra de permissão que começa com uma só `/`, e um caminho relativo em `sandbox.filesystem` ou em
+  `sandbox.credentials.files`, continuam contando a partir da pasta do seu arquivo, porque o rein os escreve por
+  inteiro na cópia. Quando o nome dessa pasta tem `[`,
   `]`, `*`, `?` ou `\`, uma regra `allow` desse tipo liberaria também uma pasta vizinha: o rein a deixa de fora e
   diz qual, então o Claude Code não a trata como liberada.
   Uma sessão iniciada com um arquivo não tem segundo plano, porque uma sessão destacada leria a cópia apagada: o rein

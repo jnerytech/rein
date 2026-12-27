@@ -36,9 +36,6 @@ export function denyRules(tool: 'Read' | 'Edit', path: string, below = ''): stri
  */
 const RULE_FROM_FILE = /^(Read|Edit|Write|NotebookEdit|MultiEdit|NotebookRead|Glob|Grep|LS|Cd)\((\/(?!\/)[\s\S]*)\)$/;
 
-/** The path lists of `sandbox.filesystem`. */
-const SANDBOX_PATHS = ['allowWrite', 'denyWrite', 'denyRead', 'allowRead'];
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
@@ -84,15 +81,17 @@ function anchoredRules(rule: unknown, folders: readonly string[]): unknown[] {
 
 function anchoredSandbox(sandbox: Record<string, unknown>, folder: string): Record<string, unknown> {
   const at = (path: unknown): unknown => (typeof path === 'string' && path !== '' && !path.startsWith('~') && !isAbsolute(path) ? resolve(folder, path) : path);
+  const inObject = (entry: unknown): unknown => (isRecord(entry) && 'path' in entry ? { ...entry, path: at(entry.path) } : entry);
   const anchored = { ...sandbox };
   if (isRecord(sandbox.filesystem)) {
     const filesystem = { ...sandbox.filesystem };
-    for (const list of SANDBOX_PATHS) if (Array.isArray(filesystem[list])) filesystem[list] = filesystem[list].map(at);
+    // Every list of `filesystem` holds paths, one that a later Claude Code adds included, so none is named here. An entry
+    // of `ask` may be an object with the `path`.
+    for (const [key, list] of Object.entries(filesystem)) if (Array.isArray(list)) filesystem[key] = list.map((entry: unknown) => inObject(at(entry)));
     anchored.filesystem = filesystem;
   }
   if (isRecord(sandbox.credentials) && Array.isArray(sandbox.credentials.files)) {
-    const files = sandbox.credentials.files.map((file: unknown) => (isRecord(file) && 'path' in file ? { ...file, path: at(file.path) } : file));
-    anchored.credentials = { ...sandbox.credentials, files };
+    anchored.credentials = { ...sandbox.credentials, files: sandbox.credentials.files.map(inObject) };
   }
   return anchored;
 }

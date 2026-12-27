@@ -196,8 +196,11 @@ describe('the paths in a --settings file', () => {
     const paths = ['./a', 'b/c', '../d', '/e', '//f', '~/g'];
     const anchored = [join(folder, 'a'), join(folder, 'b', 'c'), resolve(folder, '../d'), '/e', '//f', '~/g'];
     const filesystem = { allowWrite: paths, denyWrite: paths, denyRead: paths, allowRead: paths };
-    const { sandbox } = passed(fileIn(folder, { sandbox: { filesystem, credentials: { files: paths.map((path) => ({ path, mode: 'deny' })) } } }));
-    expect(sandbox.filesystem).toEqual({ allowWrite: anchored, denyWrite: anchored, denyRead: anchored, allowRead: anchored });
+    // `ask` takes a path, or an object with one and more.
+    const objects = (all: string[]) => all.map((path) => ({ path, access: 'read' }));
+    const ask = [...paths, ...objects(paths)];
+    const { sandbox } = passed(fileIn(folder, { sandbox: { filesystem: { ...filesystem, ask, addedLater: paths, disabled: false }, credentials: { files: paths.map((path) => ({ path, mode: 'deny' })) } } }));
+    expect(sandbox.filesystem).toEqual({ allowWrite: anchored, denyWrite: anchored, denyRead: anchored, allowRead: anchored, ask: [...anchored, ...objects(anchored)], addedLater: anchored, disabled: false });
     expect(sandbox.credentials.files).toEqual(anchored.map((path) => ({ path, mode: 'deny' })));
   });
 
