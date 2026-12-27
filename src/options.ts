@@ -34,6 +34,67 @@ export function isTier(value: unknown): value is Tier {
   return (TIERS as readonly unknown[]).includes(value);
 }
 
+/**
+ * The options of claude, by the values they take. Read from `claude --help` of `CLAUDE_FLAGS_VERSION`, and from the program
+ * for the ones it takes and does not list. rein counts the arguments of a request with them, and no persona is named like
+ * one (`CLAUDE_FLAG_NAMES`). An option that a later claude adds is in no list until it is written here.
+ */
+export const CLAUDE_FLAGS_VERSION = '2.1.358';
+
+/** Those that take no value and are common before a request: rein joins the words after them into one. */
+export const CLAUDE_FLAGS_WITHOUT_VALUE: ReadonlySet<string> = new Set(['-p', '--print', '-c', '--continue', '--verbose', '--dangerously-skip-permissions']);
+
+/** The other ones that take no value. */
+export const CLAUDE_OTHER_SWITCHES: ReadonlySet<string> = new Set([
+  '--allow-account-switch', '--allow-dangerously-skip-permissions', '--ax-screen-reader', '--background', '--bare', '--bg', '--brief',
+  '--chrome', '--desktop', '--disable-slash-commands', '--exclude-dynamic-system-prompt-sections', '--fork-session',
+  '--forward-subagent-text', '--ide', '--include-hook-events', '--include-partial-messages', '--no-chrome',
+  '--no-session-persistence', '--replay-user-messages', '--restricted', '--safe-mode', '--strict-mcp-config',
+]);
+
+export const CLAUDE_TAKES_ONE: ReadonlySet<string> = new Set([
+  '--agent', '--agents', '--append-system-prompt', '--append-system-prompt-file', '--autocompact', '--debug-file', '--effort',
+  '--environment', '--fallback-model', '--input-format', '--json-schema', '--max-budget-usd', '--model', '--name', '-n',
+  '--output-format', '--permission-mode', '--permission-prompts', '--plugin-dir', '--plugin-url',
+  '--remote-control-session-name-prefix', '--session-id', '--setting-sources', '--settings', '--system-prompt',
+  '--system-prompt-snapshot',
+]);
+
+/** Those that take every argument after them, up to the next option. */
+export const CLAUDE_TAKES_MANY: ReadonlySet<string> = new Set([
+  '--add-dir', '--allowed-tools', '--allowedTools', '--betas', '--disallowed-tools', '--disallowedTools', '--file',
+  '--mcp-config', '--tools',
+]);
+
+/** Those whose value may be left out: rein cannot count what follows one. */
+const CLAUDE_OPTIONAL_VALUE = ['--cloud', '--debug', '--from-pr', '--prompt-suggestions', '--remote-control', '--resume', '--teleport', '--tmux', '--worktree'];
+
+/** Those claude takes and its help does not list. */
+const CLAUDE_UNLISTED = [
+  '--advisor', '--agent-color', '--agent-id', '--agent-name', '--agent-type', '--agents-view-if-allowed',
+  '--allow-other-models', '--append-subagent-system-prompt', '--append-subagent-system-prompt-file', '--attach-serve',
+  '--await-claim', '--await-initialize', '--channels', '--checkout-stand-in', '--client-data-url', '--correlation-id',
+  '--dangerously-load-development-channels', '--debug-to-stderr', '--deep-link-cwd-b64', '--deep-link-last-fetch',
+  '--deep-link-origin', '--deep-link-repo', '--enable-auth-status', '--enable-auto-mode', '--fast-mode',
+  '--forward-home-settings', '--hold-repository-while-parked', '--host-auth-is-org-sign-in', '--ignore-persisted-trust',
+  '--include-unsupported-models', '--inherit-permission-mode', '--init', '--init-only', '--initialize-fields',
+  '--instruction-dirs', '--launch-model-request', '--lead-shell-folder', '--lead-verify-key', '--maintenance',
+  '--managed-settings', '--managed-settings-in-initialize', '--max-thinking-tokens', '--max-turns',
+  '--messaging-socket-path', '--metadata', '--on-branch', '--parent-session-id', '--permission-prompt-tool',
+  '--plan-mode-instructions', '--plan-mode-required', '--plugin-dir-no-mcp', '--pool', '--prefill', '--prefill-b64',
+  '--proactivity', '--project-config-root', '--rc', '--ref', '--remote', '--reply-on-resume', '--resume-drops-turn',
+  '--resume-session-at', '--rewind-files', '--runner-declares', '--sdk-url', '--self-hosted-runner-wizard',
+  '--session-began-as-copy', '--session-mirror', '--stand-in-rules-from-checkout', '--system-prompt-file',
+  '--task-budget', '--team-name', '--teammate-mode', '--thinking', '--thinking-display', '--tree-ready-file',
+  '--watch-artifact', '--watch-artifact-no-autoreact', '--workload',
+];
+
+/** The long name of each of them, without its dashes. */
+export const CLAUDE_FLAG_NAMES: readonly string[] = [
+  ...CLAUDE_FLAGS_WITHOUT_VALUE, ...CLAUDE_OTHER_SWITCHES, ...CLAUDE_TAKES_ONE, ...CLAUDE_TAKES_MANY,
+  ...CLAUDE_OPTIONAL_VALUE, ...CLAUDE_UNLISTED,
+].filter((flag) => flag.startsWith('--')).map((flag) => flag.slice(2));
+
 /** Everything needed to build the `claude` command line, whichever mode produced it. */
 export interface LaunchOptions {
   persona?: string;

@@ -51,7 +51,7 @@ describe('parsePersonaNew', () => {
     }
   });
 
-  it.each(['profile', 'no-env'])('says why %s is no persona name: rein reads it as its own flag', (name) => {
+  it.each(['profile', 'no-env', 'permission-mode', 'add-dir', 'worktree'])('says why %s is no persona name: it is a flag of rein or of claude', (name) => {
     expect(() => parsePersonaNew([name])).toThrow(`"${name}" is a command-line flag or a name rein uses, not a persona name`);
   });
 });

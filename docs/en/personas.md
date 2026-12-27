@@ -157,9 +157,9 @@ stderr each time it runs, when:
 - `name:` is missing, or is not the file name;
 - the name is not lowercase letters, digits and hyphens, starting with a letter or digit;
 - the name is a flag of rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `persona`,
-  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `version`) or one it passes to claude (`autocompact`, `continue`, `effort`,
-  `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `setting-sources`,
-  `settings`);
+  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `version`) or of Claude Code, which rein passes on (such as
+  `model`, `permission-mode`, `settings` or `add-dir`, and the flags its help does not show). rein knows the flags of
+  Claude Code 2.1.358: one that a later version adds can still be a persona's name until rein is updated;
 - there is no prompt after the frontmatter.
 
 A file refused this way replaces nothing: the persona of the same name and language in an earlier layer

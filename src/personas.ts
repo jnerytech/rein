@@ -5,7 +5,7 @@ import { configPathProblem, describeProblem, type FileProblem, layerPathProblem 
 import { readBlock } from './blocks.js';
 import { byCode } from './by-code.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
-import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
+import { CLAUDE_FLAG_NAMES, DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
 import { plain, readPlain } from './fs-util.js';
 import { matchLang } from './lang.js';
 import { MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
@@ -72,11 +72,11 @@ export type PersonaCatalog = Map<string, Persona> & {
 export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** A persona named like a flag would take it over (`--model` would pick the persona), or never be opened by it (`--profile` is rein's). */
-export const RESERVED_PERSONA_NAMES = new Set([
+export const RESERVED_PERSONA_NAMES: ReadonlySet<string> = new Set([
   // rein's own
   'help', 'interactive', 'lang', 'last', 'list', 'mode', 'no-env', 'persona', 'plain', 'print-cmd', 'profile', 'pt', 'repo-only', 'safe', 'version',
   // claude's, which rein passes on
-  'autocompact', 'continue', 'effort', 'model', 'name', 'print', 'rc', 'remote-control', 'resume', 'setting-sources', 'settings',
+  ...CLAUDE_FLAG_NAMES,
 ]);
 
 export function builtinPersonaDir(): string {

@@ -1,7 +1,7 @@
 import { LocalizedError, UsageError } from './errors.js';
 import { nearCommand, readsAsArguments, slippedWord } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
-import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
+import { CLAUDE_FLAGS_WITHOUT_VALUE, CLAUDE_OTHER_SWITCHES, CLAUDE_TAKES_MANY, CLAUDE_TAKES_ONE, DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 import { usage } from './say.js';
 import { plain, shellQuote } from './fs-util.js';
 
@@ -416,12 +416,6 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * The flags of claude that take no value, so what follows them is the request and not a value of theirs. One that is not listed
- * leaves the arguments as typed: a list that is behind claude joins too little, never wrongly.
- */
-const FLAGS_WITHOUT_VALUE: ReadonlySet<string> = new Set(['-p', '--print', '-c', '--continue', '--verbose', '--dangerously-skip-permissions']);
-
-/**
  * What claude runs as a command of its own when it is the first word, after the flag rein puts ahead of it (Claude Code
  * 2.1.358). With `-p` it runs none. A command that claude adds goes here, or its words are sent as a request.
  */
@@ -436,7 +430,7 @@ const CLAUDE_COMMANDS: ReadonlySet<string> = new Set([
  */
 function joinedPrompt(args: string[]): string[] {
   const dashes = args.indexOf('--');
-  const start = dashes === -1 ? args.findIndex((arg) => !FLAGS_WITHOUT_VALUE.has(arg)) : dashes + 1;
+  const start = dashes === -1 ? args.findIndex((arg) => !CLAUDE_FLAGS_WITHOUT_VALUE.has(arg)) : dashes + 1;
   const words = args.slice(start);
   if (start === -1 || words.length < 2) return args;
   if (dashes === -1) {
@@ -446,35 +440,13 @@ function joinedPrompt(args: string[]): string[] {
   return [...args.slice(0, start), words.join(' ')];
 }
 
-/**
- * The other options of claude that rein can count the values of: none, one, or every word that follows (Claude Code 2.1.358).
- * Beside one that is in no list here, or whose value may be left out, rein cannot tell which words are left.
- */
-const OTHER_SWITCHES: ReadonlySet<string> = new Set([
-  '--allow-account-switch', '--allow-dangerously-skip-permissions', '--ax-screen-reader', '--background', '--bare', '--bg', '--brief',
-  '--chrome', '--desktop', '--disable-slash-commands', '--exclude-dynamic-system-prompt-sections', '--fork-session',
-  '--forward-subagent-text', '--ide', '--include-hook-events', '--include-partial-messages', '--no-chrome',
-  '--no-session-persistence', '--replay-user-messages', '--restricted', '--safe-mode', '--strict-mcp-config',
-]);
-const TAKES_ONE: ReadonlySet<string> = new Set([
-  '--agent', '--agents', '--append-system-prompt', '--append-system-prompt-file', '--autocompact', '--debug-file', '--effort',
-  '--environment', '--fallback-model', '--input-format', '--json-schema', '--max-budget-usd', '--model', '--name', '-n',
-  '--output-format', '--permission-mode', '--permission-prompts', '--plugin-dir', '--plugin-url',
-  '--remote-control-session-name-prefix', '--session-id', '--setting-sources', '--settings', '--system-prompt',
-  '--system-prompt-snapshot',
-]);
-const TAKES_MANY: ReadonlySet<string> = new Set([
-  '--add-dir', '--allowed-tools', '--allowedTools', '--betas', '--disallowed-tools', '--disallowedTools', '--file',
-  '--mcp-config', '--tools',
-]);
-
 /** How many arguments after `args[at]`, an option, are its values; undefined where rein cannot tell. */
 function valuesOf(args: readonly string[], at: number): number | undefined {
   const arg = args[at]!;
-  if (FLAGS_WITHOUT_VALUE.has(arg) || OTHER_SWITCHES.has(arg)) return 0;
+  if (CLAUDE_FLAGS_WITHOUT_VALUE.has(arg) || CLAUDE_OTHER_SWITCHES.has(arg)) return 0;
   const [name, joined] = splitOption(arg);
-  if (TAKES_ONE.has(name)) return joined === undefined ? 1 : 0;
-  if (!TAKES_MANY.has(name) || joined !== undefined) return undefined;
+  if (CLAUDE_TAKES_ONE.has(name)) return joined === undefined ? 1 : 0;
+  if (!CLAUDE_TAKES_MANY.has(name) || joined !== undefined) return undefined;
   const next = args.findIndex((other, i) => i > at && other.startsWith('-'));
   return (next === -1 ? args.length : next) - at - 1;
 }

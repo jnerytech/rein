@@ -156,9 +156,9 @@ stderr toda vez que roda, quando:
 - `name:` está ausente, ou não é o nome do arquivo;
 - o nome não são letras minúsculas, números e hífens, começando por uma letra ou um número;
 - o nome é uma flag do rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `persona`,
-  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `version`) ou uma que ele passa ao claude (`autocompact`, `continue`, `effort`,
-  `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `setting-sources`,
-  `settings`);
+  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `version`) ou do Claude Code, que o rein repassa (como
+  `model`, `permission-mode`, `settings` ou `add-dir`, e as flags que a ajuda dele não mostra). O rein conhece as flags do
+  Claude Code 2.1.358: uma que uma versão posterior acrescente ainda pode ser nome de persona até o rein ser atualizado;
 - não há prompt depois do frontmatter.
 
 Um arquivo recusado assim não substitui nada: a persona de mesmo nome e idioma em uma camada anterior

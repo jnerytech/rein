@@ -12,7 +12,7 @@ import { tmpDir } from './fakes/tmp.js';
 import { write } from './fakes/repo.js';
 import { systemPrompt } from './fakes/prompt.js';
 
-/** `tuned` (opus, medium), `bare` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
+/** `tuned` (opus, medium), `terse` (nothing), `broken` (an invalid effort) and `bilingual` (pt-BR keeps no model). */
 function catalog() {
   const root = tmpDir('rein-personas-');
   const write = (lang: string, name: string, text: string) => {
@@ -20,7 +20,7 @@ function catalog() {
     writeFileSync(join(root, lang, `${name}.md`), personaText(name, text));
   };
   write('en', 'tuned', '---\nmodel: opus\neffort: medium\n---\nTuned persona.');
-  write('en', 'bare', '---\ndescription: Bare\n---\nBare persona.');
+  write('en', 'terse', '---\ndescription: Terse\n---\nTerse persona.');
   write('en', 'broken', '---\nmodel: sonnet\neffort: turbo\n---\nBroken persona.');
   write('en', 'bilingual', '---\nmodel: opus\neffort: high\n---\nEnglish.');
   write('pt-BR', 'bilingual', '---\nmodel: default\n---\nPortuguês.');
@@ -71,7 +71,7 @@ describe('the writing rule', () => {
       }
     }
     // A persona of the user's gets it without a placeholder; `english` has no pt-BR text, so English.
-    expect(systemPrompt(argv('--bare'))).toBe(`Bare persona.\n\n${readBlock('writing', 'en')}`);
+    expect(systemPrompt(argv('--terse'))).toBe(`Terse persona.\n\n${readBlock('writing', 'en')}`);
     expect(systemPrompt(argv('--english', '--lang', 'pt-BR'))).toContain(readBlock('writing', 'en'));
   });
 });
@@ -122,7 +122,7 @@ describe('persona model and effort in solo sessions', () => {
   });
 
   it('adds nothing for a persona that declares nothing', () => {
-    const args = argv('--bare');
+    const args = argv('--terse');
     expect(args).not.toContain('--model');
     expect(args).not.toContain('--effort');
   });

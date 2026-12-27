@@ -2,12 +2,24 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { builtinPersonaDir, builtinPersonaNames, loadPersonas, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, RESERVED_PERSONA_NAMES, resolveVariant } from '../src/personas.js';
+import { builtinPersonaDir, builtinPersonaNames, loadPersonas, PERSONA_NAME, parsePersonaFile, personaList, personaTuning, personaWorkspace, pickTuning, projectPersonaDir, renderPersona, RESERVED_PERSONA_NAMES, resolveVariant } from '../src/personas.js';
 import { findProjectRoot } from '../src/locations.js';
+import { parseArgs } from '../src/args.js';
+import { claudeProgram } from '../src/claude-bin.js';
+import { CLAUDE_FLAG_NAMES, CLAUDE_FLAGS_VERSION } from '../src/options.js';
 import { readBlock } from '../src/blocks.js';
 import { personaText } from './fakes/persona-file.js';
 import { tmpDir } from './fakes/tmp.js';
 import { CONTROL_CHARACTER_NAMES, FILE_LINKS, NAMED_PIPES } from './fakes/machine.js';
+
+/** The `claude` of this machine, when it has one. */
+function installedClaude(): string | undefined {
+  try {
+    return claudeProgram('claude');
+  } catch {
+    return undefined;
+  }
+}
 
 /** A file as given: a shared block, or a persona file to be refused. */
 function writeRaw(root: string, lang: string, name: string, text: string): void {
@@ -266,15 +278,15 @@ describe('persona names', () => {
 
   it('refuses a file without `name:`, or whose `name:` is not the file name, and loads the others', () => {
     const dir = root();
-    writeRaw(dir, 'en', 'bare', 'No frontmatter.');
+    writeRaw(dir, 'en', 'headless', 'No frontmatter.');
     writeRaw(dir, 'en', 'nameless', '---\ndescription: d\nname:\n---\nbody');
     writeRaw(dir, 'en', 'dba', '---\nname: DBA\n---\nbody');
     write(dir, 'en', 'good', 'body');
     const catalog = load(dir);
     expect([...catalog.keys()]).toEqual(['good']);
     expect(catalog.refused!.sort()).toEqual([
-      `${join(dir, 'en', 'bare.md')}: no "name:" in its frontmatter (add "name: bare"); not loading it`,
       `${join(dir, 'en', 'dba.md')}: "name: DBA" is not the file name (expected "name: dba"); not loading it`,
+      `${join(dir, 'en', 'headless.md')}: no "name:" in its frontmatter (add "name: headless"); not loading it`,
       `${join(dir, 'en', 'nameless.md')}: no "name:" in its frontmatter (add "name: nameless"); not loading it`,
     ]);
   });
@@ -291,13 +303,11 @@ describe('persona names', () => {
   });
 
   it('reserves the name of every option rein reads before a persona', () => {
-    // The lists of claude's own options are left out: rein counts their values among what is left after the personas.
-    const source = readFileSync(new URL('../src/args.ts', import.meta.url), 'utf8').replaceAll(/^const (?:FLAGS_WITHOUT_VALUE|OTHER_SWITCHES|TAKES_ONE|TAKES_MANY|KEY_VALUES)\b[^\]]*\]\);$/gm, '');
+    const source = readFileSync(new URL('../src/args.ts', import.meta.url), 'utf8');
     const options = [...new Set([...source.matchAll(/'--([a-z][a-z-]*)=?'/g)].map((match) => match[1]!))];
     expect(options).toContain('print-cmd');
-    // `--only` and `--client` follow `rein mcp`, where no persona is read; `--permission-mode` is claude's, looked for among
-    // the words of a message.
-    const others = ['only', 'client', 'permission-mode'];
+    // `--only` and `--client` follow `rein mcp`, where no persona is read.
+    const others = ['only', 'client'];
     expect(options.filter((option) => !RESERVED_PERSONA_NAMES.has(option) && !others.includes(option))).toEqual([]);
   });
 
@@ -312,6 +322,34 @@ describe('persona names', () => {
     expect([...catalog.keys()]).toEqual(['lead']);
     expect(catalog.refused).toHaveLength(flags.length);
     expect(catalog.refused).toContain(`${join(dir, 'en', 'list.md')}: "list" is a command-line flag, not a persona name; not loading it`);
+  });
+
+  it('refuses every flag name of claude, in any language folder, and leaves the flag to claude', () => {
+    const dir = root();
+    const names = CLAUDE_FLAG_NAMES.filter((name) => PERSONA_NAME.test(name));
+    expect(names).toEqual(expect.arrayContaining(['permission-mode', 'safe-mode', 'restricted', 'strict-mcp-config', 'disallowed-tools', 'settings', 'add-dir', 'permission-prompt-tool', 'worktree']));
+    for (const lang of ['en', 'pt-BR']) for (const name of names) write(dir, lang, name, 'body');
+    write(dir, 'en', 'good', 'body');
+    const catalog = loadPersonas('/nonexistent', '/nonexistent', dir);
+    expect([...catalog.keys()]).toEqual(['good']);
+    expect(catalog.refused).toContain(`${join(dir, 'pt-BR', 'permission-mode.md')}: "permission-mode" is a command-line flag, not a persona name; not loading it`);
+    const known = new Set(catalog.keys());
+    for (const argv of [['--permission-mode', 'plan'], ['--safe-mode'], ['--permission-mode=plan'], ['--add-dir', '/tmp']]) {
+      expect(parseArgs(argv, known, {}), argv.join(' ')).toMatchObject({ options: { persona: undefined, passthrough: argv } });
+    }
+    expect(() => parseArgs(['--persona', 'permission-mode'], known, {})).toThrow('Unknown persona "permission-mode"');
+  });
+
+  const claude = installedClaude();
+
+  // Fails when a newer claude lists a flag that no list has: write it in src/options.ts and move CLAUDE_FLAGS_VERSION.
+  it.skipIf(claude === undefined)('knows every flag that the installed claude lists in its help', () => {
+    const home = tmpDir('rein-help-');
+    const help = execFileSync(claude!, ['--help'], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), DISABLE_AUTOUPDATER: '1' } });
+    // An option's line starts with two spaces and a dash, and its names end at the first run of two spaces.
+    const listed = help.split('\n').filter((line) => /^ {2}-/.test(line)).flatMap((line) => line.trim().split(/ {2,}/, 1)[0]!.match(/(?<=--)[a-z][a-z-]*/gi) ?? []);
+    expect(listed).toContain('permission-mode');
+    expect(listed.filter((name) => !RESERVED_PERSONA_NAMES.has(name)), `flags that are in no list of src/options.ts (read from claude ${CLAUDE_FLAGS_VERSION})`).toEqual([]);
   });
 
   it('refuses a file with nothing after the frontmatter, and keeps the earlier layer', () => {
