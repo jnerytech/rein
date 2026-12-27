@@ -85,7 +85,7 @@ The profile called `empresa-a` uses names that start with `REIN_EMPRESA_A_`. Lin
 | `REIN_KEY_MODE` | `helper` (the default) or `token`: how the key reaches Claude Code, see [below](#what-rein-does-to-keep-the-key-safe). Not used with `openai`: rein refuses it |
 | `REIN_GATEWAY_API` | `anthropic` (the default) or `openai`: the API the gateway speaks, see [below](#use-a-gateway-that-speaks-the-openai-api) |
 | `REIN_THINKING` | `on` or `off`, only with `openai`: ask the model to reason first, or not to. With no line, rein says nothing about it and the server decides. Reasoning makes the answers slower |
-| `REIN_CONFIG_DIR` | The Claude Code folder of the profile, for a solo session. Read only from your user file |
+| `REIN_CONFIG_DIR` | The Claude Code folder of the profile, for a solo session. Read only from your user file. Your `~/.claude/CLAUDE.md` is not read there: see [how to keep it](accounts.md#a-teams-account) |
 | `REIN_PROFILE` | The profile the files choose by default. Without it, `env` when the files have `REIN_GATEWAY_URL` |
 
 The terminal's own `REIN_GATEWAY_URL` or `REIN_GATEWAY_KEY` is not a source: rein ignores it and says so. A bad value stops the session that uses that profile and names the file and the line, never the value. A profile that no session uses can be broken: `rein profile list` only shows its problem.
