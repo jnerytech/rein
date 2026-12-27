@@ -74,6 +74,7 @@ O mesmo vale para uma palavra de `rein team` digitada sem `team` (`rein status`,
 palavras (`rein add a login page`) continua sendo o pedido. Uma dessas palavras sozinha e com erro também é recusada
 (`rein staus`), quando tem quatro letras ou mais e falta uma letra no meio, há uma digitada duas vezes ou duas
 trocadas de lugar; uma palavra como `lint` ou `step` não é.
+Quando a linha digitada pode conter uma chave, a recusa não a escreve de novo: ela diz em palavras como mandá-la.
 
 Um pedido dispensa aspas: `rein fix the login page`. O Claude Code recebe um só argumento como pedido, então o rein
 junta as palavras em um. Ele faz isso com tudo o que vem depois de `--`, e quando só sobram palavras depois de lidas as

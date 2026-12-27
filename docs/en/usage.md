@@ -70,6 +70,7 @@ The same holds for a word of `rein team` typed without `team` (`rein status`, `r
 for a persona flag with a typo (`--developr`). A sentence that only begins with such a word (`rein add a login page`)
 is still the prompt. Such a word alone with a typo is refused too (`rein staus`), when four letters or more are there
 and a letter is missing in the middle, typed twice or swapped with its neighbour; a word like `lint` or `step` is not.
+Where the line you typed may hold a key, the refusal does not write it again: it says in words how to send it.
 
 A request needs no quotes: `rein fix the login page`. Claude Code takes one argument as the prompt, so rein joins the
 words into one. It does so for everything after `--`, and when only words are left once rein's own options are read,

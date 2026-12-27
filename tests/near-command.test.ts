@@ -319,3 +319,45 @@ describe('a suggested command and the options typed with the mistyped one', () =
   });
 });
 
+
+describe('a mistyped line that may hold a key', () => {
+  const said = (argv: string[], lang: 'en' | 'pt-BR'): string => {
+    try {
+      parseArgs(argv, new Set(['developer']), {});
+    } catch (err) {
+      const { message } = err as LocalizedError;
+      return `${message} ${(err as LocalizedError).localized(MENU_TEXTS[lang])}`;
+    }
+    throw new Error('not refused');
+  };
+  // Made up, and put together here so that no scanner takes the file for one that holds a key.
+  const known = `sk-ant-${'made-up-'.repeat(3)}`;
+  const unknown = 'a1b2c3d4'.repeat(5);
+
+  it.each([
+    [['profil', 'key', 'work', known], known, 'rein profile key?'],
+    [['profil', 'key', 'work', unknown], unknown, 'rein profile key?'],
+    [['profil', 'key', 'work', `API_KEY=madeup`], 'madeup', 'rein profile key?'],
+    [['--safe', 'tell', 'developer-01', known], known, 'rein team tell?'],
+    [['add', '--system-prompt', 'madeup'], 'madeup', 'rein team add?'],
+    [['profil', 'add', '--mcp-config={"env":{"K":"madeup"}}'], 'madeup', 'rein profile add?'],
+    [['menu', '--plugin-url', 'https://u:madeup@h/p'], 'madeup', 'rein'],
+    [['help', 'me', known], known, ''],
+    [['help', 'me', '--append-system-prompt', 'madeup'], 'madeup', ''],
+  ])('is not written again: %j', (argv, key, command) => {
+    for (const lang of ['en', 'pt-BR'] as const) {
+      const message = said(argv, lang);
+      expect(message, message).not.toContain(key);
+      expect(message).toContain(command);
+      // No line to paste for the prompt: it is said in words.
+      expect(message).not.toMatch(/rein (?:--\S+ )*-- /);
+      expect(message).toMatch(lang === 'en' ? /may hold a key, so rein does not write/ : /(?:pode|podem) conter uma chave, então o rein não/);
+    }
+  });
+
+  it('leaves the line in where no word can be a key', () => {
+    expect(said(['profil', 'key', 'work'], 'en')).toContain("as the prompt: rein -- 'profil key work'");
+    expect(said(['tell', 'developer-01', 'run the tests of claude-sonnet-4-5-20250929'], 'en')).toContain('as the prompt: rein -- ');
+    expect(said(['help', 'me'], 'en')).toContain('rein -- \'help me\'');
+  });
+});
