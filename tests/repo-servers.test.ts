@@ -197,6 +197,9 @@ describe('the question about a server', () => {
     const { questions, said } = await asked(t.repo, [false]);
     expect(questions[0]).toContain('start "ok\\" is approved. Next: \\"b" (');
     expect(said).not.toContain('"ok" is');
+    // With a backslash of the name's own before the quote.
+    const own = world({ 'a\\" b': docs });
+    expect((await asked(own.repo, [false])).questions[0]).toContain('start "a\\\\\\" b" (');
   });
 
   it('gives way to a refusal the user adds after a yes', async () => {
