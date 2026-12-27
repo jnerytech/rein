@@ -60,3 +60,39 @@ describe('a session with a persona gets the notes', () => {
     expect(guided[0]).toBeFalsy();
   });
 });
+
+describe('a request that claude would cut short', () => {
+  const before = { cwd: process.cwd(), argv: process.argv };
+  afterEach(() => {
+    process.chdir(before.cwd);
+    process.argv = before.argv;
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    started.length = 0;
+  });
+
+  it('is said on the error output, and the session starts with the arguments as typed', async () => {
+    const base = tmpDir('rein-solo-cut-');
+    stubHome(join(base, 'home'));
+    vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
+    vi.stubEnv('XDG_STATE_HOME', join(base, 'state'));
+    vi.stubEnv('REIN_CLAUDE_BIN', fakeProgram(join(base, 'claude'), '#!/usr/bin/env node\n'));
+    vi.stubEnv('REIN_LANG', 'en');
+    process.chdir(base);
+    process.argv = ['node', 'rein', '--model', 'opus', 'fix', 'it'];
+    const errors: string[] = [];
+    const printed: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((text) => void errors.push(String(text)));
+    vi.spyOn(console, 'log').mockImplementation((text) => void printed.push(String(text)));
+
+    vi.resetModules();
+    await import('../src/cli.js');
+    await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 10_000 });
+
+    expect(errors.join('')).toContain('Claude Code reads only "fix" of these words');
+    expect(errors.join('')).toContain("rein --model opus 'fix it'");
+    expect(printed.join('')).not.toContain('reads only');
+    expect(started[0]!.slice(-2)).toEqual(['fix', 'it']);
+  });
+});
+

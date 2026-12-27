@@ -22,7 +22,7 @@ import { latestOrNewSession, timeAgo } from './session-name.js';
 import { openSessionProject } from './session-project.js';
 import { exportForHub, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
-import { comment, printErr, printWhole } from './terminal.js';
+import { comment, printErr, printErrWhole, printWhole } from './terminal.js';
 import { newerVersion } from './update-notice.js';
 import { version } from './version.js';
 
@@ -102,6 +102,8 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   if (repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: parsed.options.lang, drop: dropTypedInput });
   const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
   const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), extras);
+  // Said on the error output, so that what `-p` prints into a pipe stays claude's alone, and whole, so that it pastes.
+  if (parsed.cut) printErrWhole(`rein: ${texts.mistyped.oneWord(parsed.cut.first, formatCommand('rein', parsed.cut.args, undefined, undefined, terminalShell()))}`);
   if (parsed.printCmd) printCommand(bin, args);
   else {
     if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);

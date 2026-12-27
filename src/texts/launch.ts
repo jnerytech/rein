@@ -96,6 +96,7 @@ export const launchEn = {
   /** A word that is almost a command. */
   mistyped: {
     command: (word: string, command: string, prompt: string, note = ''): string => `"${word}" is not a command of rein. Did you mean: rein ${command}?${note} To send what you typed to Claude as the prompt: rein ${prompt}`,
+    oneWord: (first: string, command: string): string => `Claude Code reads only "${first}" of these words as the request. To send them all, quote them: ${command}`,
     teamMode: 'A team starts its members in the mode saved with it, not in the one you typed.',
     startMode: (mode: string): string => `A team is started by name, and the mode goes with it: rein team <name> ${mode}.`,
     team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
@@ -299,6 +300,7 @@ export const launchPt: typeof launchEn = {
   },
   mistyped: {
     command: (word, command, prompt, note = '') => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}?${note} Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
+    oneWord: (first, command) => `O Claude Code lê só "${first}" dessas palavras como pedido. Para mandar todas, ponha-as entre aspas: ${command}`,
     teamMode: 'Uma equipe inicia os membros no modo salvo com ela, não no que você digitou.',
     startMode: (mode) => `Uma equipe é iniciada pelo nome, e o modo vai junto: rein team <name> ${mode}.`,
     team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,

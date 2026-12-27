@@ -80,8 +80,10 @@ opções do rein, sem nada antes delas além de `-p`/`--print`, `-c`/`--continue
 `--dangerously-skip-permissions`. Nos outros casos os argumentos vão como você os digitou, então ponha o pedido entre
 aspas: depois de qualquer outra opção (`rein --model opus "why does it fail?"`), quando uma opção vem depois das
 palavras, e quando a primeira palavra é um comando do Claude Code (`rein "update the docs"`; depois de `--` não precisa
-de aspas, mas uma palavra de comando sozinha ainda roda o comando: `rein -- doctor`). O seu shell ainda lê a linha
-antes: ponha entre aspas um texto que tenha um caractere que ele lê, como `'`, `#`, `&`, `(`, `;`, `|`, `?`, `*` ou `$`.
+de aspas, mas uma palavra de comando sozinha ainda roda o comando: `rein -- doctor`). Quando o rein consegue perceber
+que palavras ficariam para trás, como depois de `--model opus`, ele avisa, mostra o comando com aspas e inicia a sessão
+mesmo assim. O seu shell ainda lê a linha antes: ponha entre aspas um texto que tenha um caractere que ele lê, como `'`,
+`#`, `&`, `(`, `;`, `|`, `?`, `*` ou `$`.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto

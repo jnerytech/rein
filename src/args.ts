@@ -3,7 +3,7 @@ import { nearCommand, readsAsArguments, slippedWord } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 import { usage } from './say.js';
-import { shellQuote } from './fs-util.js';
+import { plain, shellQuote } from './fs-util.js';
 
 export { FolderError, LocalizedError, RefusedError, UsageError } from './errors.js';
 
@@ -26,7 +26,7 @@ export type ParsedArgs =
   | { action: 'project'; argv: string[]; lang?: string }
   /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
   | { action: 'opencode'; argv: string[]; lang?: string }
-  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; profile?: ProfileFlags };
+  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; profile?: ProfileFlags; cut?: CutShort };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
 export function takeValue(argv: string[], index: number, flag: string): { value: string; used: number } {
@@ -387,11 +387,15 @@ function parseCommand(
   if (!persona) refuseMistyped({ words: passthrough, argv, flags, profile }, personaNames, builtins);
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
 
+  const joined = joinedPrompt(passthrough);
+  const cut = cutShort(joined);
   return {
     action: 'launch',
     printCmd,
     last,
-    options: { persona, lang, permission, session: 'new', passthrough: joinedPrompt(passthrough), ...(repoOnly ? { repoOnly } : {}) },
+    options: { persona, lang, permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
+    // The arguments to give rein for the whole of the request to arrive.
+    ...(cut ? { cut: { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } } : {}),
   };
 }
 
@@ -442,11 +446,82 @@ function joinedPrompt(args: string[]): string[] {
   return [...args.slice(0, start), words.join(' ')];
 }
 
+/**
+ * The other options of claude that rein can count the values of: none, one, or every word that follows (Claude Code 2.1.358).
+ * Beside one that is in no list here, or whose value may be left out, rein cannot tell which words are left.
+ */
+const OTHER_SWITCHES: ReadonlySet<string> = new Set([
+  '--allow-account-switch', '--allow-dangerously-skip-permissions', '--ax-screen-reader', '--background', '--bare', '--bg', '--brief',
+  '--chrome', '--desktop', '--disable-slash-commands', '--exclude-dynamic-system-prompt-sections', '--fork-session',
+  '--forward-subagent-text', '--ide', '--include-hook-events', '--include-partial-messages', '--no-chrome',
+  '--no-session-persistence', '--replay-user-messages', '--restricted', '--safe-mode', '--strict-mcp-config',
+]);
+const TAKES_ONE: ReadonlySet<string> = new Set([
+  '--agent', '--agents', '--append-system-prompt', '--append-system-prompt-file', '--autocompact', '--debug-file', '--effort',
+  '--environment', '--fallback-model', '--input-format', '--json-schema', '--max-budget-usd', '--model', '--name', '-n',
+  '--output-format', '--permission-mode', '--permission-prompts', '--plugin-dir', '--plugin-url',
+  '--remote-control-session-name-prefix', '--session-id', '--setting-sources', '--settings', '--system-prompt',
+  '--system-prompt-snapshot',
+]);
+const TAKES_MANY: ReadonlySet<string> = new Set([
+  '--add-dir', '--allowed-tools', '--allowedTools', '--betas', '--disallowed-tools', '--disallowedTools', '--file',
+  '--mcp-config', '--tools',
+]);
+
+/** How many arguments after `args[at]`, an option, are its values; undefined where rein cannot tell. */
+function valuesOf(args: readonly string[], at: number): number | undefined {
+  const arg = args[at]!;
+  if (FLAGS_WITHOUT_VALUE.has(arg) || OTHER_SWITCHES.has(arg)) return 0;
+  const [name, joined] = splitOption(arg);
+  if (TAKES_ONE.has(name)) return joined === undefined ? 1 : 0;
+  if (!TAKES_MANY.has(name) || joined !== undefined) return undefined;
+  const next = args.findIndex((other, i) => i > at && other.startsWith('-'));
+  return (next === -1 ? args.length : next) - at - 1;
+}
+
+/** Where the arguments that are no option and no value of one are; undefined where rein cannot tell. */
+function plainWords(args: readonly string[]): number[] | undefined {
+  const words: number[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (!args[i]!.startsWith('-')) {
+      words.push(i);
+      continue;
+    }
+    const values = valuesOf(args, i);
+    if (values === undefined) return undefined;
+    i += values;
+  }
+  return words;
+}
+
+/** The word claude takes of a request that is left in several arguments, and the arguments with those quoted as one. */
+export interface CutShort {
+  first: string;
+  args: string[];
+}
+
+/**
+ * What claude would read only the start of. Nothing is said where rein cannot tell the words of a request from the values of
+ * an option: a quiet miss is better than a wrong warning.
+ */
+function cutShort(args: readonly string[]): CutShort | undefined {
+  // Inline JSON may hold a key, which the warning would write to the error output.
+  if (args.includes('--') || args.some((arg) => arg.includes('{'))) return undefined;
+  const words = plainWords(args) ?? [];
+  const [start] = words;
+  // Words apart from each other are not one request to quote.
+  if (start === undefined || words.length < 2 || words.at(-1)! - start !== words.length - 1) return undefined;
+  const first = args[start]!;
+  if (!args.some((arg) => arg === '-p' || arg === '--print') && CLAUDE_COMMANDS.has(first)) return undefined;
+  const end = start + words.length;
+  return { first: plain(first), args: [...args.slice(0, start), args.slice(start, end).join(' '), ...args.slice(end)] };
+}
+
 /** What a message needs of a launch to suggest a command for it: the line typed, and what rein read of it. */
 interface Typed {
   words: readonly string[];
   argv: readonly string[];
-  flags: Pick<LaunchFlags, 'lang' | 'permission'> & Partial<Pick<LaunchFlags, 'printCmd' | 'repoOnly' | 'persona'>>;
+  flags: Pick<LaunchFlags, 'lang' | 'permission'> & Partial<Pick<LaunchFlags, 'printCmd' | 'repoOnly' | 'persona' | 'last'>>;
   profile: ProfileFlags;
 }
 
@@ -482,22 +557,26 @@ function splitPermissionMode(words: readonly string[]): { mode: string[]; rest: 
   return { mode, rest };
 }
 
+/** rein's options that were read of a launch, written again for a line that runs it. */
+function typedOptions(flags: Typed['flags'], profile: ProfileFlags): string[] {
+  return [
+    ...languageFlags(flags.lang),
+    ...permissionFlags(flags.permission),
+    ...(flags.repoOnly ? ['--repo-only'] : []),
+    ...(flags.printCmd ? ['--print-cmd'] : []),
+    ...(flags.persona === undefined ? [] : [`--${flags.persona}`]),
+    ...(flags.last ? ['--last'] : []),
+    ...profileFlags(profile),
+  ];
+}
+
 /**
  * What follows `rein` in the line that sends `words` to claude as the request, with the options that were typed, so that
  * pasting it asks for permission where the person asked for it.
  */
 function requestLine(words: readonly string[], flags: Typed['flags'], profile: ProfileFlags): string {
   const { mode, rest } = splitPermissionMode(words);
-  const options = [
-    ...languageFlags(flags.lang),
-    ...permissionFlags(flags.permission),
-    ...(flags.repoOnly ? ['--repo-only'] : []),
-    ...(flags.printCmd ? ['--print-cmd'] : []),
-    ...(flags.persona === undefined ? [] : [`--${flags.persona}`]),
-    ...profileFlags(profile),
-    ...mode,
-  ];
-  return pasted([...options, '--', rest.join(' ')]);
+  return pasted([...typedOptions(flags, profile), ...mode, '--', rest.join(' ')]);
 }
 
 /** The commands that take a permission flag of their own, after their words. */

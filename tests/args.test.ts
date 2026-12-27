@@ -249,6 +249,44 @@ describe('the words of a request', () => {
   });
 });
 
+describe('a request that claude would cut short', () => {
+  const cut = (...argv: string[]) => launch(argv).cut;
+
+  it.each([
+    [['--model', 'opus', 'fix', 'it', 'now'], 'fix', ['--model', 'opus', 'fix it now']],
+    [['--safe', '--pt', '--architect', '--model=opus', 'fix', 'it'], 'fix', ['--pt', '--safe', '--architect', '--model=opus', 'fix it']],
+    [['--mode', 'plan', '--print-cmd', '--profile', 'work', '--effort', 'low', 'fix', 'it'], 'fix', ['--mode', 'plan', '--print-cmd', '--profile', 'work', '--effort', 'low', 'fix it']],
+    [['fix', 'it', '-p'], 'fix', ['fix it', '-p']],
+    [['--add-dir', 'a', 'b', '--verbose', 'fix', 'it'], 'fix', ['--add-dir', 'a', 'b', '--verbose', 'fix it']],
+    [['-p', '--strict-mcp-config', 'add', 'a', 'page'], 'add', ['-p', '--strict-mcp-config', 'add a page']],
+    [['-p', '--model', 'opus', 'mcp', 'list'], 'mcp', ['-p', '--model', 'opus', 'mcp list']],
+  ])('gives the line that sends it whole: %j', (argv, first, args) => {
+    expect(cut(...argv)).toEqual({ first, args });
+    // That line is not cut in turn.
+    expect(cut(...args)).toBeUndefined();
+  });
+
+  it.each([
+    [['fix', 'it']],
+    [['--model', 'opus', 'fix it']],
+    // The words may be values: of an option that takes many, or one that may be left out, or one rein does not know.
+    [['--add-dir', 'a', 'b']],
+    [['--add-dir=a', 'fix', 'it']],
+    [['--debug', 'fix', 'the', 'bug']],
+    [['--resume', 'fix', 'it']],
+    [['--new-flag', 'fix', 'it']],
+    [['-pc', 'fix', 'it']],
+    // Words apart from each other, a command of claude's, and what may hold a key.
+    [['fix', '--verbose', 'it']],
+    [['--model', 'opus', 'mcp', 'list']],
+    [['--settings', '{"env":{}}', 'fix', 'it']],
+    [['--add-dir', 'a', '--', 'fix', 'it']],
+    [['--model', 'opus', 'fix', '--', 'it']],
+  ])('says nothing where rein cannot tell: %j', (argv) => {
+    expect(cut(...argv)).toBeUndefined();
+  });
+});
+
 describe('languageFlag', () => {
   it('finds --lang or --pt wherever they are, and nothing after --', () => {
     expect(languageFlag(['team', 'build', '--pt'])).toBe('pt-BR');
