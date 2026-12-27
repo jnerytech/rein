@@ -320,7 +320,7 @@ async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bi
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.
-  if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name } });
+  if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly });
   const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
   const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), extras);
   if (parsed.printCmd) printCommand(bin, args);

@@ -14,7 +14,7 @@ export const accountEn = {
     inSettings: (name: string, file: string): string => `${name} in ${file}`,
     profileAddress: (name: string): string => `the address of profile ${name}`,
     allowLeftOut: (file: string, rules: string): string =>
-      `${file}: left out, so Claude Code does not take them as allowed: ${rules}. The name of its folder has characters that a rule reads as a pattern, so a folder beside it would be let in too.`,
+      `${file}: left out, so Claude Code does not take them as allowed: ${rules}. A folder in its path has characters in its name that a rule reads as a pattern, so a folder beside it would be let in too.`,
     fileNoBackground: (flag: string): string =>
       `${flag} cannot be used with --settings <file>: rein deletes the file it builds from yours when the session ends, and a background session reads it again. Put the settings in the settings.json of your Claude Code folder, or pass them as JSON text, --settings '{...}', with no key in it (other processes can see a command line).`,
     badAddress: 'The gateway address (ANTHROPIC_BASE_URL) is not a URL. Use an address such as https://gateway.example.com.',
@@ -162,7 +162,7 @@ export const accountPt: typeof accountEn = {
     inSettings: (name, file) => `${name} em ${file}`,
     profileAddress: (name) => `o endereço do perfil ${name}`,
     allowLeftOut: (file, rules) =>
-      `${file}: deixadas de fora, então o Claude Code não as trata como liberadas: ${rules}. O nome da pasta tem caracteres que uma regra lê como padrão, e uma pasta vizinha também seria liberada.`,
+      `${file}: deixadas de fora, então o Claude Code não as trata como liberadas: ${rules}. Uma pasta do caminho tem no nome caracteres que uma regra lê como padrão, e uma pasta vizinha também seria liberada.`,
     fileNoBackground: (flag) =>
       `${flag} não funciona com --settings <arquivo>: o rein apaga o arquivo que monta a partir do seu quando a sessão termina, e uma sessão em segundo plano o lê de novo. Ponha as configurações no settings.json da pasta do Claude Code, ou passe-as como texto JSON, --settings '{...}', sem chave nele (outros processos veem a linha de comando).`,
     badAddress: 'O endereço do gateway (ANTHROPIC_BASE_URL) não é uma URL. Use um endereço como https://gateway.exemplo.com.',

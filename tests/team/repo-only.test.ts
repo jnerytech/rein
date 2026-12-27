@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hooksBlock } from '../../src/claude-settings.js';
-import { contextInUse } from '../../src/context-command.js';
+import { contextInUse, openProject } from '../../src/context-command.js';
 import { lookupProject } from '../../src/project.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { addMember, addsNewMember } from '../../src/team/add.js';
@@ -115,6 +115,17 @@ describe('a team of --repo-only', () => {
     expect(addsNewMember(t.run, 'mine', {}, t.catalog, t.ports)).toBe(false);
     const all = team({ repoOnly: false });
     expect(addsNewMember(all.run, 'mine', {}, all.catalog, all.ports)).toBe(true);
+  });
+
+  it('names no context file of the user\'s as taken, and leaves them for a session that reads them', async () => {
+    const t = team();
+    const said = async (repoOnly: boolean) => {
+      const lines: string[] = [];
+      await openProject(t.cwd, { personas: new Set(['all']), env: t.env, warn: (line) => lines.push(line), repoOnly });
+      return lines.join('\n');
+    };
+    expect(await said(true)).not.toContain('global/all.md');
+    expect(await said(false)).toContain('global/all.md');
   });
 
   it('is not stopped by a settings.local.json that no session of it reads', () => {

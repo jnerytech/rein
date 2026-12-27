@@ -167,7 +167,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     name = args.save;
   }
   if (!args.printCmd) {
-    await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG);
+    await openSessionProject(process.cwd(), catalog, def.lang ?? DEFAULT_LANG, { repoOnly: def.repoOnly });
     const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG, startingProfile(name, args.profile, def.lang ?? DEFAULT_LANG)));
     if (ended) return endLike(ended);
   }
@@ -248,7 +248,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   // As in `runTeam`: the menu of `rein` starts teams through here too.
   dropGitRepositoryEnv();
   if (result.kind === 'resume') {
-    await openSessionProject(result.run.cwd, catalog, result.run.options.lang);
+    await openSessionProject(result.run.cwd, catalog, result.run.options.lang, { repoOnly: result.run.options.repoOnly });
     if (result.context) {
       const ended = await offerUpdate(result.run, offerDeps(catalog, result.run.options.lang, resumingProfile(result.run)));
       if (ended) return endLike(ended);
@@ -260,7 +260,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     requireNoQuestionsYet(result.def, process.cwd());
     allowRepoOnly(result.def, { team: result.name, file: result.projectFile }, process.cwd(), realPorts());
     const programs = await prepareProgramStart(result.def, { team: result.name, cwd: process.cwd(), projectFile: result.projectFile }, realPorts());
-    await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
+    await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang, { repoOnly: result.def.repoOnly });
     const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang)));
     if (ended) return endLike(ended);
     startTeam(result.def, result.name, catalog, { projectFile: result.projectFile, profile: result.profile, programs });
@@ -310,7 +310,7 @@ function sayAdded(run: TeamRun, { member, revived, removedAt, resumes }: AddResu
 
 async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): Promise<void> {
   const run = await pickResumable(args.run);
-  if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang);
+  if (!args.printCmd) await openSessionProject(run.cwd, catalog, run.options.lang, { repoOnly: run.options.repoOnly });
   if (args.context) {
     const ended = await offerUpdate(run, offerDeps(catalog, run.options.lang, resumingProfile(run)));
     if (ended) return endLike(ended);

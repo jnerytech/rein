@@ -638,6 +638,8 @@ export interface OpenProjectOptions {
   warn?: (line: string) => void;
   /** How the question about a moved project is worded; English when left out. */
   texts?: MenuTexts;
+  /** The session takes its context from the repository alone (ADR 0028). */
+  repoOnly?: boolean;
 }
 
 /**
@@ -647,7 +649,7 @@ export interface OpenProjectOptions {
  * git is made to ignore it first (`ignoreReinDir`).
  */
 export async function openProject(cwd: string, opts: OpenProjectOptions): Promise<void> {
-  const { personas, env = process.env, confirm, warn = (line: string) => printErr(line), texts = MENU_TEXTS.en } = opts;
+  const { personas, env = process.env, confirm, warn = (line: string) => printErr(line), texts = MENU_TEXTS.en, repoOnly = false } = opts;
   const project = lookupProject(cwd, env);
   const { root, key, moved, warnings } = project;
   for (const line of warnings) warn(line);
@@ -664,7 +666,9 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
     const news = announceRepoContext(checkoutRoot(cwd), personas, seen, warn);
     if (record && Object.keys(news).length) trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }), warn);
-    // After the notice of new repository files: a file of any layer that changed outside rein.
+    // After the notice of new repository files: a file of any layer that changed outside rein. A session of `--repo-only`
+    // takes none of the user's, so none is named; nothing is recorded either, and the next session that reads them tells.
+    if (repoOnly) return;
     try {
       announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, new Set(Object.keys(news).map((file) => `repo/${basename(file)}`)));
     } catch (err) {
