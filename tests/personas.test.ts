@@ -291,11 +291,13 @@ describe('persona names', () => {
   });
 
   it('reserves the name of every option rein reads before a persona', () => {
-    const source = readFileSync(new URL('../src/args.ts', import.meta.url), 'utf8');
+    // The lists of claude's own options are left out: rein counts their values among what is left after the personas.
+    const source = readFileSync(new URL('../src/args.ts', import.meta.url), 'utf8').replaceAll(/^const (?:FLAGS_WITHOUT_VALUE|OTHER_SWITCHES|TAKES_ONE|TAKES_MANY|KEY_VALUES)\b[^\]]*\]\);$/gm, '');
     const options = [...new Set([...source.matchAll(/'--([a-z][a-z-]*)=?'/g)].map((match) => match[1]!))];
     expect(options).toContain('print-cmd');
-    // `--only` and `--client` follow `rein mcp`, where no persona is read.
-    const others = ['only', 'client'];
+    // `--only` and `--client` follow `rein mcp`, where no persona is read; `--permission-mode` is claude's, looked for among
+    // the words of a message.
+    const others = ['only', 'client', 'permission-mode'];
     expect(options.filter((option) => !RESERVED_PERSONA_NAMES.has(option) && !others.includes(option))).toEqual([]);
   });
 
