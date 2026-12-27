@@ -52,6 +52,80 @@ describe('a mistyped command before one of its subcommands', () => {
   });
 });
 
+describe('a word of `rein team` typed without `team`', () => {
+  const personas = new Set(['architect', 'developer', 'pm']);
+  const said = (argv: string[], lang: 'en' | 'pt-BR' = 'en'): string => {
+    try {
+      parseArgs(argv, personas, {});
+    } catch (err) {
+      return (err as LocalizedError).localized(MENU_TEXTS[lang]);
+    }
+    return 'a session opened';
+  };
+
+  it.each(COMMANDS.team!.filter((word) => word !== 'help'))('rein %s stops, and names it with `team`', (word) => {
+    for (const lang of ['en', 'pt-BR'] as const) {
+      expect(said([word], lang)).toContain(`rein team ${word}?`);
+      expect(said([word], lang)).toContain(`rein -- ${word}`);
+    }
+  });
+
+  it.each([
+    [['attach', 'lead']],
+    [['add', 'developer']],
+    [['add', 'developer', '--run', 'shop-team-01']],
+    [['add', 'developer', '--autocompact=400k']],
+    [['remove', 'developer-02']],
+    [['stop', 'shop-team-01']],
+    [['resume', 'shop-calm-otter-01']],
+    [['tell', 'developer-02', 'ship', 'it']],
+    [['status', '--json']],
+    [['set', '--tier', 'low']],
+    [['prune', '--older', '30d']],
+    [['refresh', 'developer', 'architect']],
+  ])('stops with what the command takes: %j', (argv) => {
+    expect(said(argv)).toContain(`rein team ${argv.join(' ')}?`);
+    expect(said(argv)).toContain(`rein -- ${argv.join(' ')}`);
+  });
+
+  it.each([
+    [['add', 'a', 'login', 'page']],
+    [['add', 'tests']],
+    [['add', 'utf-16', 'support']],
+    [['add', 'lead', 'time', 'chart']],
+    [['add', 'a login page']],
+    [['add', '--verbose', 'flag', 'to', 'the', 'CLI']],
+    [['stop', 'the', 'server']],
+    [['status', 'of', 'the', 'build']],
+    [['list', 'all', 'TODOs']],
+    [['resume', 'where', 'we', 'left', 'off']],
+    [['set', 'up', 'CI']],
+    [['edit', 'README.md']],
+    [['remove', 'dead', 'code']],
+    [['copy', 'src', 'to', 'dist']],
+    [['tell', 'me', 'a', 'story']],
+    [['menu', 'bar', 'is', 'broken']],
+    [['help', 'me']],
+    [['add a login page']],
+    [['--', 'status']],
+    [['--developer', 'status']],
+    [['-p', 'status']],
+  ])('opens a session for a sentence: %j', (argv) => {
+    expect(said(argv)).toBe('a session opened');
+  });
+
+  it('names how the menu opens', () => {
+    expect(said(['menu'])).toContain('opens with: rein.');
+    expect(said(['menu'], 'pt-BR')).toContain('rein -- menu');
+  });
+
+  it('names the persona flag a slip stands for', () => {
+    expect(said(['--developr'])).toContain('rein --developer?');
+    expect(said(['--architet', 'fix', 'it'], 'pt-BR')).toContain('rein --architect?');
+    for (const argv of [['--debug'], ['--pn'], ['--', '--developr'], ['--developer', '--developr']]) expect(said(argv)).toBe('a session opened');
+  });
+});
+
 describe('help and version as words', () => {
   it('show them, as the flags do, and the help of the command named', () => {
     expect(parseArgs(['help'], PERSONAS, {})).toEqual({ action: 'help' });

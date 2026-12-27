@@ -1,5 +1,5 @@
 import { LocalizedError, UsageError } from './errors.js';
-import { nearCommand } from './near-command.js';
+import { nearCommand, readsAsArguments } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 import { usage } from './say.js';
@@ -343,7 +343,7 @@ function parseCommand(
   const lang = flags.lang ?? (env.REIN_LANG || DEFAULT_LANG);
   if (flags.list) return { action: 'list', lang };
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
-  if (!persona) refuseMistyped(passthrough);
+  if (!persona) refuseMistyped(passthrough, personaNames);
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
 
   return {
@@ -367,11 +367,27 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   mcp: ['config'],
 };
 
+/** Stops at a persona flag with a slip (`--developr`), and at a word of `rein team` typed without `team`. */
+function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>): void {
+  const [word, ...after] = words;
+  // Short names are too close to flags of claude.
+  const long = [...personaNames].filter((name) => name.length > 4);
+  for (const flag of words.slice(0, words.includes('--') ? words.indexOf('--') : words.length)) {
+    const meant = flag.startsWith('--') ? nearCommand(flag.slice(2), long) : undefined;
+    if (meant !== undefined) throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => t.mistyped.flag(flag, `--${meant}`));
+  }
+  if (word === undefined || word === 'help' || !readsAsArguments(after, personaNames)) return;
+  const said = words.join(' ');
+  if (word === 'menu') throw new LocalizedError('"menu" is not a command of rein.', (t) => t.mistyped.menu(said));
+  if (COMMANDS.team!.includes(word)) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${said}`, said));
+}
+
 /**
  * Stops at a word that is almost a command, alone or before a subcommand of it, which would open claude with it as the prompt.
  * Any other words after it are a prompt, and so is what comes after `--`.
  */
-function refuseMistyped(words: readonly string[]): void {
+function refuseMistyped(words: readonly string[], personaNames: ReadonlySet<string>): void {
+  refuseSlip(words, personaNames);
   const [word, next] = words;
   const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;

@@ -67,6 +67,9 @@ Todo o resto é repassado ao `claude` sem mudança, na mesma ordem. Há uma exce
 uma palavra que é quase um comando, sozinha ou antes do
 subcomando dele (`rein tem`, `rein tema status`), é recusada com o comando mais próximo. `rein -- tem` manda a palavra
 como pedido.
+O mesmo vale para uma palavra de `rein team` digitada sem `team` (`rein status`, `rein attach lead`), para
+`rein menu` e para uma flag de persona com erro de digitação (`--developr`). Uma frase que só começa com uma dessas
+palavras (`rein add a login page`) continua sendo o pedido.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto

@@ -64,6 +64,9 @@ in `<…>` stands for a text rein writes or builds when it runs: replace it befo
 
 Everything else is passed to `claude` unchanged, in order. One exception protects you from a typo: a word that is almost a command, alone or before its subcommand
 (`rein tem`, `rein tema status`), is refused with the nearest command. `rein -- tem` sends the word as the prompt.
+The same holds for a word of `rein team` typed without `team` (`rein status`, `rein attach lead`), for `rein menu` and
+for a persona flag with a typo (`--developr`). A sentence that only begins with such a word (`rein add a login page`)
+is still the prompt.
 
 ```sh
 rein --architect -c                       # continue the last session as the architect
