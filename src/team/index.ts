@@ -64,7 +64,7 @@ import { tell } from './tell.js';
 import { dropTypedInput } from '../context-review.js';
 import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 import { refused, usage } from '../say.js';
-import { allowRepoOnly, teamCatalog } from './repo-only.js';
+import { allowRepoOnly, sayLeftOutServers, teamCatalog } from './repo-only.js';
 import { askRepositoryServers } from '../repo-only.js';
 
 /** The offers of a guided context session, with the real session behind them. */
@@ -360,6 +360,7 @@ async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise
     : await prepareOpencodeRevival(run, args.target, opts, catalog, realPorts());
   const added = addMember(run, args.target, { ...opts, ...prepared }, catalog);
   sayAdded(run, added);
+  sayLeftOutServers(run, added.member, realPorts());
   printOut(textsFor(run.options.lang).addMember.openIt(attachLine(added.member, realPorts().host)));
 }
 

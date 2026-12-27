@@ -8,7 +8,7 @@ import { repoOnlyTeamLines } from '../launch.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { projectFiles } from '../project-connection.js';
 import { repoOnlySession, repositoryPersonas, type RepoOnlySession } from '../repo-only.js';
-import type { RunProfile } from '../shared/run-record.js';
+import type { RunMember, RunProfile } from '../shared/run-record.js';
 import { plain } from '../fs-util.js';
 import { refused } from '../say.js';
 import { DEFAULT_LANG } from '../options.js';
@@ -16,7 +16,7 @@ import { teamFolder, folderEnv } from './account.js';
 import type { TeamDef } from './definition.js';
 import type { TeamPorts } from './ports.js';
 import { withoutUserPersonas, type PersonaCatalog } from '../personas.js';
-import type { TeamRun } from './registry.js';
+import { memberCwd, type TeamRun } from './registry.js';
 
 /** rein's and the repository's personas; stops on one of `chosen` that is only the user's. */
 function ofRepository(catalog: PersonaCatalog, chosen: readonly string[], lang: string): PersonaCatalog {
@@ -86,6 +86,16 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
   const [session] = sessionsIn(ports, profile, [run.cwd]);
   const team = { personas: personasOf(run), userPersonas: catalog.userLeftOut ?? 0 };
   for (const line of repoOnlyTeamLines(session!, run.cwd, run.options.lang, team, folderEnv(ports.env, profile))) ports.out.warn(`rein: ${line}`);
+}
+
+/**
+ * What `add` says of the repository's servers that stay out of the member it started (ADR 0028, section 4): a lead has
+ * nobody to ask, and sees no more than the command prints. A member on another program is given none of them.
+ */
+export function sayLeftOutServers(run: TeamRun, member: RunMember, ports: TeamPorts): void {
+  if (!run.options.repoOnly || member.program !== undefined) return;
+  const [session] = sessionsIn(ports, run.options.profile ?? teamFolder(ports.env), [memberCwd(run, member)]);
+  for (const line of session!.leftOutServers(textsFor(run.options.lang))) ports.out.warn(`rein: ${line}`);
 }
 
 /**

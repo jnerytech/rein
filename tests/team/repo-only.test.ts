@@ -15,7 +15,7 @@ import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { projectHasStatusLine } from '../../src/team/quota.js';
 import type { TeamRun } from '../../src/team/registry.js';
-import { allowRepoOnly, bypassUnderRepoOnly, contextOutOfReach } from '../../src/team/repo-only.js';
+import { allowRepoOnly, bypassUnderRepoOnly, contextOutOfReach, sayLeftOutServers } from '../../src/team/repo-only.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { sessionContext } from '../../src/team/session-record.js';
 import { textsFor } from '../../src/menu-texts.js';
@@ -201,6 +201,19 @@ describe('a start of rein team --repo-only', () => {
     expect(() => addMember(t.run, 'mine', {}, t.catalog, undefined, t.ports)).toThrow('persona "mine"');
     expect(t.ports.runs.read('shop-team-01').members).toHaveLength(1);
     expect(addMember(t.run, 'ours', {}, t.catalog, undefined, t.ports).member.persona).toBe('ours');
+  });
+
+  it('names to add the servers of the repository that stay out of the new member', () => {
+    const t = team();
+    write(join(t.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { docs: { command: 'node' } } }));
+    const said: string[] = [];
+    const ports: TeamPorts = { ...t.ports, out: { ...t.ports.out, warn: (line) => said.push(line) } };
+    const { member } = addMember(t.run, 'ours', {}, t.catalog, undefined, ports);
+    sayLeftOutServers(t.run, member, ports);
+    expect(said.join('\n')).toContain('left out, with no yes from you for this definition: docs.');
+    said.length = 0;
+    sayLeftOutServers({ ...t.run, options: { ...t.run.options, repoOnly: undefined } }, member, ports);
+    expect(said).toEqual([]);
   });
 
   it('has a line in status', () => {
