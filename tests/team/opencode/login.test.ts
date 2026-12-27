@@ -178,8 +178,11 @@ if (process.argv[2] === 'serve') {
   );
   it.for(cases)('leaves no process and no folder on $signal while its server is $when, on a system $system', async ({ system, signal, starting }, { skip }) => {
     skip(process.platform !== 'linux' || (system === 'isolated' && !CAN), 'this machine cannot isolate, or lists no processes in /proc');
+    // The child runs the built file: a run of the tests before `npm run build` has none.
+    const built = new URL('../../../dist/team/opencode/login.js', import.meta.url);
+    skip(!existsSync(built), 'dist is not built');
+    const login = built.href;
     const s = calling('http://127.0.0.1:9/', starting);
-    const login = new URL('../../../dist/team/opencode/login.js', import.meta.url).href;
     const script = join(tmpDir('rein-check-'), 'check.mjs');
     writeFileSync(
       script,
