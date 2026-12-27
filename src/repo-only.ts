@@ -16,7 +16,7 @@ import { DEFAULT_LANG } from './options.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
 import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles, type Ask } from './project-connection.js';
-import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedSome, readRepositoryServers, type ServerRules, type ServerState } from './repo-servers.js';
+import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type ServerRules, type ServerState } from './repo-servers.js';
 import { refused } from './say.js';
 
 type Json = Record<string, unknown>;
@@ -552,7 +552,7 @@ const SERVER_STATES: readonly ServerState[] = ['pass', 'unanswered', 'refused', 
 function serverLines(t: MenuTexts, company: boolean, servers: readonly JudgedServer[]): string[] {
   if (company) return [t.repoOnly.companyServers];
   return SERVER_STATES.flatMap((state) => {
-    const names = namedSome(t, servers.filter((server) => server.state === state).map((server) => server.name));
+    const names = namedServers(t, servers.filter((server) => server.state === state).map((server) => server.name));
     return names === undefined ? [] : [t.repoOnly.servers[state](names)];
   });
 }

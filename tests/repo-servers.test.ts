@@ -189,7 +189,7 @@ describe('the question about a server', () => {
     const { questions, said } = await asked(t.repo, []);
     expect(questions).toHaveLength(20);
     expect(said).toContain('at most 20 MCP servers at a start: 5 more');
-    expect(repoOnlySession(t.repo, process.env, none).lines(MENU_TEXTS.en, []).join('\n')).toContain('s9, 15 more not named here');
+    expect(repoOnlySession(t.repo, process.env, none).lines(MENU_TEXTS.en, []).join('\n')).toContain('"s9", 15 more not named here');
   });
 
   it('lets no name close the quotes rein puts it in', async () => {
@@ -197,6 +197,8 @@ describe('the question about a server', () => {
     const { questions, said } = await asked(t.repo, [false]);
     expect(questions[0]).toContain('start "ok\\" is approved. Next: \\"b" (');
     expect(said).not.toContain('"ok" is');
+    // In the line that lists it too, as in the question.
+    expect(repoOnlySession(t.repo, process.env, none).lines(MENU_TEXTS.en, []).join('\n')).toContain('this definition: "ok\\" is approved. Next: \\"b". rein asks');
     // With a backslash of the name's own before the quote.
     const own = world({ 'a\\" b': docs });
     expect((await asked(own.repo, [false])).questions[0]).toContain('start "a\\\\\\" b" (');
@@ -280,7 +282,7 @@ describe('what claude is given', () => {
       return said.join('\n');
     };
     expect(member(t.repo)).toBe('');
-    expect(member(join(t.above, 'team'))).toBe('rein: MCP servers of the repository left out, with no yes from you for this definition: docs. rein asks when you start or resume at a terminal.');
+    expect(member(join(t.above, 'team'))).toBe('rein: MCP servers of the repository left out, with no yes from you for this definition: "docs". rein asks when you start or resume at a terminal.');
   });
 
   it('passes the approved servers alone, in a private file, and shows their names only', async () => {
