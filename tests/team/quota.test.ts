@@ -11,7 +11,7 @@ import { printStatus } from '../../src/team/commands.js';
 import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import type { TeamPorts } from '../../src/team/ports.js';
-import { meterSettings, quotaNotes, setQuota, showQuota } from '../../src/team/quota.js';
+import { limitHint, meterSettings, quotaNotes, setQuota, showQuota } from '../../src/team/quota.js';
 import { quotaDir, readMeters } from '../../src/team/quota-files.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { realPorts } from '../../src/team/ports.js';
@@ -158,8 +158,9 @@ describe('the start', () => {
     expect(fake.info).toContain('rein: limite de cota 5h 80%; margens 10,5,2; retomada auto.');
   });
 
-  it('says nothing about a quota when there is none', () => {
-    expect(team(teamFromPersonas(['developer'])).fake.info.join('\n')).not.toMatch(/quota/i);
+  it('says nothing about a quota when there is none, once a limit was set before', () => {
+    const before = team(withLimit({ limits: { '5h': 80 } }));
+    expect(team(teamFromPersonas(['developer']), { env: { XDG_STATE_HOME: before.env.XDG_STATE_HOME } }).fake.info.join('\n')).not.toMatch(/quota/i);
   });
 
   it('refuses a team file with a quota that cannot be a limit', () => {
@@ -410,5 +411,41 @@ describe('--continue', () => {
     expect(t.run().quotaState?.level).toBe('stopped');
     const u = team(withLimit({ limits: { '5h': 80 } }));
     expect(() => setQuota(u.run(), changeOf('--continue'), u.ports)).toThrow(/nothing to continue/);
+  });
+});
+
+describe('the line on how to set a limit', () => {
+  const HINT = 'This team can use your whole plan. Limit it: rein team quota --limit 5h=80';
+  const said = (t: ReturnType<typeof team>) => t.fake.info.filter((line) => line.includes('--limit 5h=80'));
+  /** The run as if its lead ran in `account`. */
+  const inAccount = (t: ReturnType<typeof team>, account: string | undefined) => ({ ...t.run(), options: { ...t.run().options, account } });
+
+  it('is said once at the start of a team on a claude.ai plan, in its language', () => {
+    expect(said(team(teamFromPersonas(['developer'])))).toEqual([`   ${HINT}`]);
+    expect(said(team({ ...teamFromPersonas(['developer']), lang: 'pt-BR' }))).toEqual(['   A equipe pode gastar seu plano todo. Limite: rein team quota --limit 5h=80']);
+  });
+
+  it('is not said of an account that has no plan, nor of a record that does not say', () => {
+    const t = team(teamFromPersonas(['developer']));
+    expect(limitHint(inAccount(t, 'claude.ai'), t.env)).toBe(HINT);
+    for (const account of ['Anthropic API key', 'gateway api.acme.test:443', undefined]) expect(limitHint(inAccount(t, account), t.env)).toBeUndefined();
+  });
+
+  it('is never said again once a limit was set, by a start or by the command, even after it is turned off', () => {
+    const started = team(withLimit({ limits: { '5h': 80 } }));
+    expect(said(started)).toEqual([]);
+    const later = team(teamFromPersonas(['developer']), { env: { XDG_STATE_HOME: started.env.XDG_STATE_HOME } });
+    expect(said(later)).toEqual([]);
+
+    const changed = team(teamFromPersonas(['developer']));
+    setQuota(changed.run(), changeOf('--limit 5h=70'), changed.ports);
+    setQuota(changed.run(), { off: true }, changed.ports);
+    expect(limitHint(changed.run(), changed.env)).toBeUndefined();
+  });
+
+  it('turning off a limit that was never there does not count as setting one', () => {
+    const t = team(teamFromPersonas(['developer']));
+    setQuota(t.run(), { off: true }, t.ports);
+    expect(limitHint(t.run(), t.env)).toBe(HINT);
   });
 });

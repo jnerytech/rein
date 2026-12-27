@@ -216,6 +216,7 @@ export const teamEn = {
   },
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: quota limit ${limits}; margins ${margins}; resume ${resume}.`,
+    howToLimit: 'This team can use your whole plan. Limit it: rein team quota --limit 5h=80',
     projectStatusLine: "rein: the project's own status line is off while the quota limit is on.",
     noNode: 'rein: `node` is not in PATH, so the quota limit is not measured: on Windows its status line starts `node`. Add the folder of node.exe to PATH, then open the team again.',
     unquotable: (word: string): string =>
@@ -629,6 +630,7 @@ export const teamPt: typeof teamEn = {
   },
   quota: {
     limitLine: (limits: string, margins: string, resume: string): string => `rein: limite de cota ${limits}; margens ${margins}; retomada ${resume}.`,
+    howToLimit: 'A equipe pode gastar seu plano todo. Limite: rein team quota --limit 5h=80',
     projectStatusLine: 'rein: a linha de status do próprio projeto fica desligada enquanto o limite de cota estiver ligado.',
     noNode: 'rein: o `node` não está no PATH, então o limite de cota não é medido: no Windows a linha de status chama o `node`. Ponha a pasta do node.exe no PATH e abra a equipe de novo.',
     unquotable: (word: string): string =>

@@ -706,3 +706,9 @@ The gateway's own limit (`spend`, section 8) stays accepted and unbuilt until so
 - Let a member with no known price work? Proposed answer: yes, told once and with the `+`.
 - What does `/new`, typed by a person on an opencode member's screen, do to the count? Proposed answer: developer tries it in step 2; if it is a session
   with no parent, the supervisor counts every session its server ran.
+
+## Note (2026-12-27): the start says how to set a limit
+
+The limit stays off by default. A new team whose lead runs on a claude.ai plan, with no limit, gets one line in the start
+summary with the command that sets one. rein keeps that a limit was ever set, for any team of the machine, in
+`quota-limit-set.json` of its state folder, and the line is then not said again, even after `--off`.

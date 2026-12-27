@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { isAbsolute, join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
 import { insideSession } from '../connection.js';
-import { safeRead } from '../fs-util.js';
+import { safeRead, writeJsonAtomic } from '../fs-util.js';
 import { normalizeLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
@@ -42,6 +42,7 @@ import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
 import { usage } from '../say.js';
+import { sessionAccount } from '../shared/run-record.js';
 
 /** How often a session's status line runs while the session is idle, in seconds. */
 const REFRESH_SECONDS = 30;
@@ -54,6 +55,29 @@ export function quotaOf(run: TeamRun): QuotaOptions | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** There once a quota limit was set on this machine, for any team: the start then no longer says how to set one. */
+const limitSetFile = (env: NodeJS.ProcessEnv): string => join(reinStateDir(env), 'quota-limit-set.json');
+
+/** Keeps that a limit was set. Nothing stops over it: at worst, the start says once more how to set one. */
+export function rememberLimit(ports: Pick<TeamPorts, 'env' | 'now'>): void {
+  const file = limitSetFile(ports.env);
+  if (existsSync(file)) return;
+  try {
+    writeJsonAtomic(file, { at: ports.now().toISOString() });
+  } catch {
+    // Said again at the next start.
+  }
+}
+
+/**
+ * How to set a limit, for a new team whose lead spends a claude.ai plan with none set; undefined once a limit was ever
+ * set here. An API key or a gateway has no share of a plan to measure.
+ */
+export function limitHint(run: TeamRun, env: NodeJS.ProcessEnv): string | undefined {
+  if (run.options.quota !== undefined || sessionAccount(run, run.options.gateway) !== 'claude.ai' || existsSync(limitSetFile(env))) return undefined;
+  return textsFor(run.options.lang).quota.howToLimit;
 }
 
 /** Where the meter keeps its calibration samples: in rein's state folder, numbers only. */
@@ -211,6 +235,7 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
     measured = before === undefined && next !== undefined;
   });
   const quota = quotaOf(latest);
+  if (quota) rememberLimit(ports);
   if (continued) ports.out.info(t.continued(run.run));
   if (!continued || Object.keys(change).length > 1) ports.out.info(quota ? t.changed(run.run) : t.off(run.run));
   if (measured) ports.out.info(t.restart(run.run));
