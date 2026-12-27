@@ -65,7 +65,7 @@ describe('the status of a team with a member on another program', () => {
     t.onOpencode();
     t.state({ ...WAITING, retryAt: NOW.getTime() + 572_000 });
     expect(t.row('developer-01')).toContain('waiting (rate limit · 10m)');
-    const column = (name: string) => t.row(name).indexOf('  fake attach ');
+    const column = (name: string) => t.row(name).indexOf('  rein team attach ');
     expect(column('developer-01')).toBeGreaterThan(0);
     expect(column('devops-01')).toBe(column('developer-01'));
   });

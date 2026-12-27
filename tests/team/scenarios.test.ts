@@ -92,7 +92,8 @@ describe('scenarios', () => {
     expect(ports.host.starts[0]!.spec.argv.slice(-4)).toEqual(['team', 'member', 'imgx-team-01', 'tester-01']);
     expect(ports.host.starts[0]!.spec.cwd).toBe(CWD);
     expect(ports.info).toContain('   Status: rein team status · Stop: rein team stop imgx-team-01\n');
-    expect(ports.info.some((l) => l.includes('fake attach rein-imgx-team-01-reviewer-01'))).toBe(true);
+    // With `--run`: the team's folder is not the one these tests run in.
+    expect(ports.info.some((l) => l.includes('rein team attach reviewer-01 --run imgx-team-01'))).toBe(true);
 
     expect(ports.records).toEqual(['imgx-team-01 imgx-team-01-lead-01']);
     expect(ports.execs).toHaveLength(1);

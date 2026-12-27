@@ -223,7 +223,7 @@ describe("a session's project context", () => {
     printStatus(run, ports);
     const line = (name: string) => ports.info.find((l) => l.startsWith(`  ${name} `))!;
     expect(line('lead')).toMatch(/idle {2}\(context out of date\)$/);
-    expect(line('developer-01')).toMatch(/busy .* attach .* {2}\(context out of date\)$/);
+    expect(line('developer-01')).toMatch(/busy .*\(context out of date\)$/);
     expect(line('reviewer-01')).not.toContain('context');
     expect(line('tester-01')).not.toContain('context');
   });

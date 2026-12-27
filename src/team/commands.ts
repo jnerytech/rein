@@ -11,7 +11,7 @@ import { effectiveTuning } from '../shared/member-state.js';
 import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listedMember, listTeams } from './definition.js';
 import { hostMissing } from './host.js';
-import { attachLine } from './member.js';
+import { attachCommands, openMember } from './open-command.js';
 import { availableHost, programMemberRow } from './member-row.js';
 import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memberState, type LiveStates, shownState } from './run-state.js';
 import { isLeadThere, leadSessionId } from './lead-place.js';
@@ -229,13 +229,15 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     isUp && ports.sessions.isContextOutOfDate(run.run, session) ? textsFor(run.options.lang).teamStatus.outOfDate : '';
   // Another program's state can say why it waits: the column grows to the longest, so what follows stays in line.
   const stateWidth = Math.max(8, ...[...others].filter(([m]) => !(m as RunMember).removedAt).map(([, row]) => programState(row, ports.now().getTime()).length));
-  const leadState = hosted ? `${lead.padEnd(stateWidth)}  rein team attach lead --run ${run.run}` : lead;
+  const command = attachCommands(run, ports, states);
+  const leadState = hosted ? `${lead.padEnd(stateWidth)}  ${command('lead')}` : lead;
   ports.out.info(`${cells('lead', run.lead)}  ${leadState}${outOfDate(run.lead.session, lead !== 'not running')}`);
   for (const m of run.members) {
     const other = others.get(m);
     const inTeam = () => (other ? programState(other, ports.now().getTime()) : shownState(memberState(m, ports, states)));
     const state = m.removedAt ? textsFor(run.options.lang).teamStatus.removed(timeAgo(new Date(m.removedAt), ports.now(), textsFor(run.options.lang).ago)) : inTeam();
-    const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
+    const opened = m.removedAt ? undefined : openMember(m, command, ports);
+    const attach = opened === undefined ? '' : `  ${opened}`;
     // The context a member on another program started with is not tracked.
     const note = heldBackNote(run, m, other) ?? outOfDate(m.session, !m.removedAt && !other && !isDown(state));
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(stateWidth)}${attach}${note}`.trimEnd());

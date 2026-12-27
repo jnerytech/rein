@@ -48,13 +48,15 @@ rein team list                             # equipes salvas, em execução e ret
 rein team prune                            # escolha runs antigas desta pasta para apagar (só arquivos do rein; as conversas do Claude Code ficam)
 ```
 
-Ao iniciar, o rein mostra o nome da sessão e o comando `tmux attach` de cada membro, e então abre a líder:
+Ao iniciar, o rein mostra o nome da sessão de cada membro e o comando que o abre, e então abre a líder. O
+`rein team status` mostra o mesmo comando, e nenhum para um membro sem sessão. Ele termina em `--run <execução>` quando o
+comando curto não chegaria a esta equipe: de outra pasta, ou com outra equipe rodando aqui.
 
 ```text
 ◇  Team imgx-design-review-01: 2 members started in the background (yolo):
 
-   architect-01   session imgx-design-review-01-architect-01   tmux attach -t rein-imgx-design-review-01-architect-01
-   reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
+   architect-01   session imgx-design-review-01-architect-01   rein team attach architect-01
+   reviewer-01    session imgx-design-review-01-reviewer-01    rein team attach reviewer-01
 ```
 
 A partir daí a líder trabalha para você: aqui ela relata uma mudança que o reviewer verificou, com o
@@ -232,8 +234,8 @@ Windows nativo o status mostra o que a sessão disse por último.
 `Claude Code is suspended. Run fg to bring it back`, mas não há um shell onde digitar `fg`, então o próprio processo rein
 do membro olha o terminal a cada 5 segundos e traz o Claude Code de volta, em cerca de 10 segundos. No seu próprio shell,
 o `Ctrl+Z` funciona como sempre. Se o painel de um membro continuar assim (o rein lê o terminal com o `stty`, e para de
-olhar onde não consegue), este comando o traz de volta de outro terminal (`<name>` é o que vem depois de `tmux attach -t`
-na linha do membro no `rein team status`):
+olhar onde não consegue), este comando o traz de volta de outro terminal (`<name>` é a sessão tmux do membro,
+`rein-<equipe>-<membro>`: o `tmux ls` lista todas):
 
 ```bash
 kill -CONT -"$(tmux display-message -p -t '=<name>:' '#{pane_pid}')"
@@ -470,9 +472,9 @@ então editar o frontmatter de uma persona não muda uma equipe em execução:
 ```text
 Team imgx-review-01 in /home/me/imgx
   tier medium
-  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead --run imgx-review-01
-  developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
-  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
+  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead
+  developer-01  imgx-review-01-developer-01    sonnet·high  busy      rein team attach developer-01
+  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      rein team attach reviewer-01
 ```
 
 `--save` salva só o que você digitou, não os padrões das personas.

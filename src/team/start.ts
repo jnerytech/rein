@@ -16,7 +16,8 @@ import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { describeAutoStart } from './auto-check.js';
 import { stopExitedLead, viewOfMember } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
-import { attachLine, type ResumeNote } from './member.js';
+import type { ResumeNote } from './member.js';
+import { attachCommands, openMember } from './open-command.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { teamReview } from './review.js';
 import { hasUncommittedWork } from '../memory/install.js';
@@ -71,14 +72,16 @@ function warnUncommitted(run: TeamRun, ports: TeamPorts): void {
   if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.warn(`rein: ${textsFor(run.options.lang).teamStart.uncommitted(run.cwd)}`);
 }
 
-export function printMembers(run: TeamRun, ports: TeamPorts = realPorts()): void {
+/** `starting`: said before the members start, so each gets its command; else one with no session gets none. */
+export function printMembers(run: TeamRun, ports: TeamPorts = realPorts(), starting = false): void {
   const members = activeMembers(run);
   const nameWidth = Math.max(...members.map((m) => m.name.length));
   const sessionWidth = Math.max(...members.map((m) => m.session.length));
   const { lang } = run.options;
   const { session } = textsFor(lang).launch;
+  const command = attachCommands(run, ports);
   for (const m of members) {
-    ports.out.info(`   ${m.name.padEnd(nameWidth)}   ${session} ${m.session.padEnd(sessionWidth)}   ${attachLine(m, ports.host, lang)}`);
+    ports.out.info(`   ${m.name.padEnd(nameWidth)}   ${session} ${m.session.padEnd(sessionWidth)}   ${(starting ? command(m.name) : (openMember(m, command, ports, lang) ?? ''))}`.trimEnd());
   }
 }
 
@@ -126,7 +129,7 @@ function startSummary(run: TeamRun, ports: TeamPorts): string[] {
   const dynamic = run.options.dynamic;
   if (run.members.length) {
     lines.push(`\n◇  ${t.membersStarted(run.run, run.members.length, mode)}\n`);
-    printMembers(run, info);
+    printMembers(run, info, true);
     lines.push(`\n   ${t.openMember}`);
   } else {
     lines.push(`\n◇  ${t.noMembersYet(run.run, mode)}\n`);

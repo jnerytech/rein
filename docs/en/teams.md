@@ -48,13 +48,15 @@ rein team list                             # saved, running and resumable teams 
 rein team prune                            # pick old runs of this folder to delete (rein's files only; Claude Code conversations stay)
 ```
 
-On start, rein prints each member's session name and `tmux attach` command, then opens the lead:
+On start, rein prints each member's session name and the command that opens it, then opens the lead. `rein team status`
+shows the same command, and none for a member with no session. It ends in `--run <run>` where the short command would
+not reach this team: from another folder, or with another team running here.
 
 ```text
 ◇  Team imgx-design-review-01: 2 members started in the background (yolo):
 
-   architect-01   session imgx-design-review-01-architect-01   tmux attach -t rein-imgx-design-review-01-architect-01
-   reviewer-01    session imgx-design-review-01-reviewer-01    tmux attach -t rein-imgx-design-review-01-reviewer-01
+   architect-01   session imgx-design-review-01-architect-01   rein team attach architect-01
+   reviewer-01    session imgx-design-review-01-reviewer-01    rein team attach reviewer-01
 ```
 
 The lead then works for you: here it reports a change that the reviewer verified, with the [rein hub](hub.md) above
@@ -230,8 +232,8 @@ Windows the status shows what the session last said.
 `Claude Code is suspended. Run fg to bring it back`, but there is no shell to type `fg` in, so the member's own rein
 process looks at the terminal every 5 seconds and brings Claude Code back, in about 10 seconds. In your own shell,
 `Ctrl+Z` works as always. If a member's pane stays that way (rein reads the terminal with `stty`, and stops looking
-where it cannot), this brings it back from another terminal (`<name>` is what follows `tmux attach -t` on the member's
-line in `rein team status`):
+where it cannot), this brings it back from another terminal (`<name>` is the member's tmux session,
+`rein-<team>-<member>`: `tmux ls` lists them):
 
 ```bash
 kill -CONT -"$(tmux display-message -p -t '=<name>:' '#{pane_pid}')"
@@ -466,9 +468,9 @@ so editing a persona's frontmatter does not change a running team:
 ```text
 Team imgx-review-01 in /home/me/imgx
   tier medium
-  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead --run imgx-review-01
-  developer-01  imgx-review-01-developer-01    sonnet·high  busy      tmux attach -t rein-imgx-review-01-developer-01
-  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      tmux attach -t rein-imgx-review-01-reviewer-01
+  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead
+  developer-01  imgx-review-01-developer-01    sonnet·high  busy      rein team attach developer-01
+  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      rein team attach reviewer-01
 ```
 
 `--save` saves only what you typed, not the persona defaults.
