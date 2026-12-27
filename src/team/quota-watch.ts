@@ -526,13 +526,13 @@ export function quotaTick(
     const recorded = cleanState(run.quotaState);
     const flagOk = flagAgrees(runId, recorded, ports.env);
     if (!nextState(run, look, ports.env) && flagOk) {
-      brake(run, who, now, memory, ports, live);
+      brake(run, who, now, memory, { ...ports, out: { ...ports.out, warn } }, live);
       wakeMember(run, who, recorded, memory, ports, live);
       reopen(run, who, memory, ports, display);
       return 'on';
     }
     const { latest, notices } = record(runId, look, ports);
-    brake(latest, who, now, memory, ports, live);
+    brake(latest, who, now, memory, { ...ports, out: { ...ports.out, warn } }, live);
     wakeMember(latest, who, cleanState(latest.quotaState), memory, ports, live);
     const target = cleanState(latest.quotaState)?.pane;
     for (const notice of notices) {

@@ -741,7 +741,7 @@ describe('the tick of a team with a ceiling in dollars', () => {
     expect(stopped).toEqual(['reviewer-01']);
     // Its session closed, what it left is ended: a stuck member keeps its server.
     await vi.waitFor(() => expect(left).toHaveBeenCalled());
-    expect(left.mock.calls).toEqual([[expect.anything(), [expect.objectContaining({ name: 'reviewer-01' })], t.ports]]);
+    expect(left.mock.calls).toEqual([[expect.anything(), [expect.objectContaining({ name: 'reviewer-01' })], expect.anything()]]);
   });
 
   it('looks once at a time for what a braked member left, also when its session is already gone', async () => {
@@ -767,6 +767,26 @@ describe('the tick of a team with a ceiling in dollars', () => {
     await new Promise((resolve) => setImmediate(resolve));
     look();
     await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(2));
+  });
+
+  it('says once what could not be ended of a braked member, however often it looks', async () => {
+    const t = capped();
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    vi.spyOn(t.fake.host, 'stop').mockReturnValue(false);
+    const cannot = async (...args: unknown[]) => (args[2] as TeamPorts).out.warn('rein: reviewer-01: process 7 did not end');
+    left.mockImplementationOnce(cannot).mockImplementationOnce(cannot);
+    t.spend(19.7);
+    t.program('reviewer-01', 1);
+    const tick = quotaWatcher(RUN, 'lead', t.ports)!;
+    tick();
+    for (const look of [1, 2]) {
+      clock += BRAKE_MS + 1000;
+      t.program('reviewer-01', 1);
+      tick();
+      await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(look));
+    }
+    expect(t.fake.warnings.filter((line) => line.includes('did not end'))).toEqual(['rein: reviewer-01: process 7 did not end']);
   });
 
   it('closes no member on another program for a window of the Claude account', () => {
