@@ -24,24 +24,30 @@ const inside = (path, folder) => {
 
 /**
  * The folders that count as the project's: the repository `root` is in, so a folder beside the one Claude Code opened in
- * does too, and in a linked worktree the main checkout.
+ * does too, in a linked worktree the main checkout, and for a submodule the repository around it.
  */
 function project() {
+  const found = [];
   for (let at = real(root); at !== dirname(at); at = dirname(at)) {
     if (!existsSync(join(at, '.git'))) continue;
+    found.push(at);
     try {
       // In a linked worktree `.git` is a file that names its folder in the repository's `.git`, which names the latter.
       const own = resolve(at, /^gitdir: (.*)$/m.exec(readFileSync(join(at, '.git'), 'utf8'))[1].trim());
+      // A submodule's is in the `.git/modules` of the repository around it, which is next on the way up.
+      if (/[\\/]\.git[\\/](.*[\\/])?modules[\\/]/.test(own)) continue;
       const common = resolve(own, readFileSync(join(own, 'commondir'), 'utf8').trim());
-      if (basename(common) === '.git') return [at, dirname(common)];
+      if (basename(common) === '.git') return [...found, dirname(common)];
     } catch {
       // `.git` is a folder, or not a worktree's file.
     }
-    return [at];
+    return found;
   }
-  return [root];
+  return found.length ? found : [root];
 }
 
+/** What runs of rein's package. */
+const startOf = (folder) => join(folder, 'dist', 'hooks', 'memory-start.js');
 const isRein = (folder) => {
   try {
     return JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')).name === '@jnerytech/rein';
@@ -50,7 +56,33 @@ const isRein = (folder) => {
   }
 };
 
-/** The folder of the package of the first `rein` in PATH, '' when it is there and its package is not to be used. */
+/** The program a script written by pnpm names in its last line. */
+function named(script) {
+  try {
+    if (lstatSync(script).size > 1 << 16) return undefined;
+    return /^# cmd-shim-target=(.+)$/m.exec(readFileSync(script, 'utf8'))?.[1].trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Where the package of the `rein` in `folder` can be. A version manager puts a program of its own there, which says
+ * nothing of the package: it is asked for by its place, and never run, as it reads the project's files to choose what
+ * it runs.
+ */
+function places(folder, name, ofProject) {
+  const file = real(join(folder, name));
+  // A link may lead to a file of the project, whose text would choose the package.
+  const program = [file, ofProject(file) ? undefined : named(file)].find((path) => path !== undefined && isAbsolute(path) && path.endsWith(join('dist', 'cli.js')));
+  return [
+    ...(program ? [dirname(dirname(real(program)))] : []),
+    // npm, then Volta. asdf and mise need no place here: their `node` runs this script with its own folder in PATH.
+    ...[folder, join(folder, '..', 'lib'), ...['', 'lib'].map((lib) => join(folder, '..', 'tools', 'image', 'packages', '@jnerytech', 'rein', lib))].map((at) => join(at, 'node_modules', '@jnerytech', 'rein')),
+  ];
+}
+
+/** The first `rein` in PATH: its `shim`, and the `folder` of its package, absent when there is none to use. */
 function installed() {
   const name = process.platform === 'win32' ? 'rein.cmd' : 'rein';
   const projects = project();
@@ -59,10 +91,7 @@ function installed() {
     // A relative entry, or one in the project, is a file the project chose; so is a `node_modules/.bin`, which `npm run`
     // puts in PATH for every folder above and no global install is in.
     if (!isAbsolute(folder) || /[\\/]node_modules[\\/]\.bin[\\/]*$/i.test(folder) || ofProject(folder) || !existsSync(join(folder, name))) continue;
-    const target = real(join(folder, name));
-    const linked = target.endsWith(join('dist', 'cli.js')) ? dirname(dirname(target)) : undefined;
-    const places = [linked, join(folder, 'node_modules', '@jnerytech', 'rein'), join(folder, '..', 'lib', 'node_modules', '@jnerytech', 'rein')];
-    return places.find((place) => place && !ofProject(place) && isRein(place)) ?? '';
+    return { shim: join(folder, name), folder: places(folder, name, ofProject).find((place) => !ofProject(place) && !ofProject(startOf(place)) && isRein(place)) };
   }
   return undefined;
 }
@@ -89,15 +118,27 @@ function committed() {
   return `${head}${[...lines.slice(0, shown), ...(shown < lines.length ? [more(lines.length - shown)] : [])].join('\n')}${foot}`;
 }
 
+/** For the person, not for the model: Claude Code shows a `systemMessage` and gives it to nobody else. */
+function notLoaded(shim) {
+  const path = shim.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+  const text = /^pt([-_]|$)/i.test(process.env.REIN_LANG ?? '')
+    ? `rein: os fatos deste projeto não foram carregados: o pacote do rein não foi encontrado a partir de ${path}. Uma sessão aberta com uma persona (rein --developer) os carrega.`
+    : `rein: this project's facts were not loaded: rein's package was not found from ${path}. A session opened with a persona (rein --developer) loads them.`;
+  return JSON.stringify({ systemMessage: text });
+}
+
 try {
   // A session that rein opened has rein's own hook: nothing is loaded twice.
   if (!process.env.REIN_TEAM_RUN && !process.env.REIN_SOLO_PERSONA) {
     const rein = installed();
     if (rein === undefined) process.stdout.write(committed());
-    else {
-      const start = join(rein, 'dist', 'hooks', 'memory-start.js');
-      // An older rein has no such file, and what a clone brought is not loaded in its name.
-      if (rein && existsSync(start)) spawnSync(process.execPath, [start, root], { stdio: 'inherit', timeout: 20_000 });
+    else if (rein.folder === undefined) {
+      // What a clone brought is not loaded in rein's name. Said only where there is something to load.
+      if (committed()) process.stdout.write(notLoaded(rein.shim));
+    } else {
+      const start = startOf(rein.folder);
+      // An older rein has no such file.
+      if (existsSync(start)) spawnSync(process.execPath, [start, root], { stdio: 'inherit', timeout: 20_000 });
     }
   }
 } catch {
