@@ -197,9 +197,11 @@ export function planResumeSteps(
   const plan: Plan = { steps, endedByStop: run.run, goesOnWithout: true };
   // The automatic resume asks nothing, and the lead is there for the members it brought back.
   if (automatic) return plan;
-  const change = (latest: TeamRun): void => {
-    // Unless another resume or a stop came after this one.
-    if (latest.resumedAt === resumedAt && !latest.stoppedAt) Object.assign(latest, before);
+  const change = (latest: TeamRun): boolean => {
+    if (latest.resumedAt !== resumedAt) return false;
+    // A stop that came after this resume keeps its own time.
+    if (!latest.stoppedAt) Object.assign(latest, before);
+    return true;
   };
   return { ...plan, takeBack: { run: run.run, lang: run.options.lang, change } };
 }

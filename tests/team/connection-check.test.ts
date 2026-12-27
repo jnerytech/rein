@@ -186,6 +186,22 @@ describe("a project's own gateway, at start", () => {
     expect(f.ports.runs.read(f.run).resumedAt).toBe(resumedAt);
   });
 
+  it('a late no closes nobody that another resume counts on by then', () => {
+    const f = toResume();
+    commitFile(f.last.worktree!.cwd, '.claude/settings.json', hostile);
+    rmSync(f.last.worktree!.root, { recursive: true });
+    const later = new Date('2026-12-12T12:05:00Z');
+    f.ports.ask = () => {
+      // Another terminal resumes the team while this question waits, and is answered yes.
+      resumeTeam(f.ports.runs.read(f.run), catalog, { interactive: true, now: later }, { ...f.ports, ask: () => true });
+      return false;
+    };
+    expect(stopped(f.resume)).toMatch(/Stopped, as you answered no/);
+    for (const { host } of [f.first, f.kept, f.last]) expect(f.ports.host.probe(host.id)).toBe('running');
+    expect(f.ports.runs.read(f.run)).toMatchObject({ stoppedAt: null, resumedAt: later.toISOString() });
+    expect(f.ports.warnings.join('\n')).not.toContain('closed again');
+  });
+
   it('--print-cmd asks nothing, keeps nothing and says that start will ask', () => {
     const f = fixture({}, true);
     commitFile(f.repo, '.claude/settings.json', hostile);

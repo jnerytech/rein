@@ -131,9 +131,10 @@ export interface Plan {
   goesOnWithout?: true;
   /**
    * The project's files of a member stopped its start, by a "no" or by what they hold: the sessions this plan started end,
-   * no other, and the run's record is changed by this. Without it they stay.
+   * no other, and the run's record is changed by this. False from it: another resume came after, and counts on them, so
+   * they stay, as they do without it.
    */
-  takeBack?: { run: string; lang: string; change: (latest: TeamRun) => void };
+  takeBack?: { run: string; lang: string; change: (latest: TeamRun) => boolean };
 }
 
 export interface PlanResult {
@@ -330,8 +331,9 @@ function stopSession(step: StepOf<'stop-session'>, { result, skip }: Progress, p
 
 /** Ends what the plan started, when the project's files of a later member stopped it: with no lead, nobody would lead them. */
 function takeBack({ run, lang, change }: NonNullable<Plan['takeBack']>, { result, startedIds }: Progress, ports: TeamPorts): void {
+  // The record first: it says whether another resume came meanwhile.
+  if (!ports.runs.update(run, change).result) return;
   for (const { host, id } of startedIds) host.stop(id);
-  ports.runs.update(run, change);
   if (result.started.length > 0) ports.out.warn(`rein: ${textsFor(lang).launch.takenBack(result.started.join(', '))}`);
 }
 
