@@ -15,6 +15,7 @@ import { namedProfileSession, profileEnv, profileLines, startProfileSession, use
 import type { TeamProfileChoice } from '../project.js';
 import { assertPlainPath } from '../context-command.js';
 import { savedProfile, teamProfileChoice } from '../project-answers.js';
+import { comment } from '../terminal.js';
 import type { TeamPorts } from './ports.js';
 import type { RunGateway, RunMember, TeamRun } from './registry.js';
 
@@ -156,7 +157,7 @@ function changedAddress(run: TeamRun, name: string, session: ProfileSession, por
   // A profile no session of the team uses yet (a member added with its own): there is no address to compare, only to record.
   if (was === undefined && !profileNames(run).includes(name)) return entry;
   const before = was ?? '(none)';
-  if (printCmd) ports.out.info(`# ${texts.profileSession.hostChanged(name, before, now)}`);
+  if (printCmd) ports.out.info(comment(texts.profileSession.hostChanged(name, before, now)));
   else if (!ports.ask) throw new LocalizedError(`Profile ${name} is at ${now} now, not ${before}.`, (t) => t.profileSession.hostChangedNoTerminal(name, before, now));
   else if (!ports.ask(texts.profileSession.hostChanged(name, before, now), texts.connection.answerHint, texts.connection.yesAnswers)) {
     throw new LocalizedError(`Profile ${name} stays at ${before}.`, (t) => t.profileSession.hostChangedDeclined(name, before));

@@ -19,6 +19,7 @@ import { attachLine, type ResumeNote } from './member.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { teamReview } from './review.js';
 import { hasUncommittedWork } from '../memory/install.js';
+import { comment } from '../terminal.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
@@ -166,9 +167,9 @@ function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: st
   const programs = others.length > 0 ? settleProgramStart(def, cwd, ports) : undefined;
   const run = createRun(def, team, cwd, { programs, tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
   const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
-  if (account) out.info(`# ${plain(account)}`);
-  for (const line of profiles.lines) out.info(`# ${plain(line)}`);
-  if (others.length > 0) out.info(`# ${opencodeTexts(lang).notChecked(others.join(', '))}`);
+  if (account) out.info(comment(account));
+  for (const line of profiles.lines) out.info(comment(line));
+  if (others.length > 0) out.info(comment(opencodeTexts(lang).notChecked(others.join(', '))));
   // Or the commands would leave the worktrees out with no word of why.
   warnNoWorktrees(run, def, catalog, ports);
   // As the command would do it from a terminal, which is where the printed lines are meant to be run.

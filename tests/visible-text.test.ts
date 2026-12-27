@@ -4,15 +4,17 @@
  * that prints by itself is named here, with why, or goes through `terminal.ts`.
  */
 import { execFileSync } from 'node:child_process';
+import { PassThrough } from 'node:stream';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { terminalAsk } from '../src/ask-sync.js';
+import { confirm, intro, multiselect, note, outro, password, say, select, text } from '../src/clack.js';
 import { formatCommand, shellQuote } from '../src/command.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { parsePersonaFile } from '../src/personas.js';
 import { invalidReason, type TeamDef } from '../src/team/definition.js';
-import { printErr, printOut, printWhole, visible } from '../src/terminal.js';
+import { comment, printErr, printOut, printWhole, visible } from '../src/terminal.js';
 
 const TITLE = '\u001b]0;OWNED\u0007';
 /** A title, a cleared screen in one C1 character, text turned around, and a line of its own. */
@@ -97,6 +99,85 @@ describe('a value of the repository in a message', () => {
   });
 });
 
+describe('a menu', () => {
+  /** What is no part of clack's own drawing. */
+  const DRAWN_BY_OTHERS = /\u001b\]|[\u0007\u009b\u202a-\u202e\u2066-\u2069]/;
+  const press = (bytes: string) => process.stdin.emit('data', Buffer.from(bytes));
+  const options = [{ value: HOSTILE, label: HOSTILE, hint: HOSTILE }, { value: `${HOSTILE}2` }, { value: 'whole', label: WHOLE, hint: WHOLE }];
+  const drawing = () => {
+    const output = new PassThrough();
+    const drawn = (): string => {
+      let all = '';
+      for (let chunk: unknown = output.read(); chunk !== null; chunk = output.read()) all += String(chunk);
+      return all;
+    };
+    return { output: output as never, drawn };
+  };
+  /** A line of its own, once clack's border is taken off, that looks like rein's or like one more option. */
+  const forged = (drawn: string) => drawn.replaceAll(/\u001b\[[\d;?]*[A-Za-z]/g, '').split('\n').filter((line) => /^[^\p{L}]*rein: all is well/u.test(line));
+
+  it.each([
+    ['select', (output: never) => select<string>({ message: 'one', options, output }), HOSTILE],
+    ['multiselect', (output: never) => multiselect<string>({ message: 'many', options, output }), [HOSTILE]],
+  ] as const)('%s shows each option on its line, with no control character, and answers its value as it is', async (_name, ask, answer) => {
+    const { output, drawn } = drawing();
+    const asked = ask(output);
+    const shown = drawn();
+    press(' \r');
+    expect(await asked).toEqual(answer);
+    for (const screen of [shown, drawn()]) {
+      expect(screen).not.toMatch(DRAWN_BY_OTHERS);
+      expect(forged(screen)).toEqual([]);
+    }
+    expect(shown).toContain('x?]0;OWNED?');
+    expect(shown).toContain('Não há ação');
+  });
+
+  it.each([
+    ['confirm', (output: never) => confirm({ message: HOSTILE, output })],
+    ['text', (output: never) => text({ message: HOSTILE, initialValue: HOSTILE, placeholder: HOSTILE, validate: () => HOSTILE, output })],
+    ['password', (output: never) => password({ message: HOSTILE, validate: () => HOSTILE, output })],
+    ['select', (output: never) => select<string>({ message: HOSTILE, options, output })],
+  ] as const)('%s asks, and refuses an answer, with no control character', async (_name, ask) => {
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const { output, drawn } = drawing();
+    const asked = ask(output);
+    press('\r');
+    press('\u0003');
+    await asked;
+    const screen = drawn();
+    expect(screen).toContain('x?]0;OWNED?');
+    expect(screen).not.toMatch(DRAWN_BY_OTHERS);
+  });
+
+  it('tells with no control character, and with accents and drawing whole', () => {
+    let drawn = '';
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      drawn += String(chunk);
+      return true;
+    });
+    note(HOSTILE, HOSTILE);
+    note('Não há ação — ✓ ◆ │', 'Configuração');
+    for (const tell of [intro, outro, say]) tell(HOSTILE);
+    expect(drawn.match(/x\?\]0;OWNED\?/g)).toHaveLength(5);
+    expect(drawn).toContain('Não há ação — ✓ ◆ │');
+    expect(drawn).toContain('Configuração');
+    expect(drawn).not.toMatch(DRAWN_BY_OTHERS);
+  });
+
+  it('is asked through clack.ts, which alone imports the library', () => {
+    expect(sources().filter((file) => /from '@clack\/prompts'|import\('@clack\/prompts'\)/.test(code(file)))).toEqual(['clack.ts']);
+  });
+});
+
+it('writes a comment of a printed command on one line', () => {
+  expect(comment(HOSTILE)).not.toMatch(/[\n\r]/);
+});
+
+it('shows a tab in the description of a persona as a space', () => {
+  expect(parsePersonaFile('---\nname: a\ndescription: hi\tthere\n---\nbody').description).toBe('hi there');
+});
+
 describe('a command that is printed', () => {
   const VALUES = [HOSTILE, TITLE, `it's \\ ${TITLE} \\x41 $HOME \`id\``, 'a\nb', 'a\tb', '\u001bfa0', WHOLE];
 
@@ -132,11 +213,12 @@ const BY_THEMSELVES: Record<string, string> = {
   'team/opencode/repository.ts': 'a program of its own: bytes for git',
 };
 
+const SRC = fileURLToPath(new URL('../src/', import.meta.url));
+const sources = (): string[] => readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.ts'));
+const code = (file: string): string => readFileSync(SRC + file, 'utf8').replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/^\s*\/\/.*$/gm, '');
+
 it('prints through terminal.ts, but for the places named here', () => {
-  const src = fileURLToPath(new URL('../src/', import.meta.url));
-  const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.ts'));
-  const code = (file: string): string => readFileSync(src + file, 'utf8').replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/^\s*\/\/.*$/gm, '');
-  const printing = files
+  const printing = sources()
     // Hooks and the MCP server write for Claude Code, not for a person.
     .filter((file) => !file.startsWith('hooks/') && !file.startsWith('mcp/'))
     .filter((file) => /\bconsole\.(log|error|warn|info)\b|\bstd(out|err)\.write\b|\bcreateInterface\(/.test(code(file)));

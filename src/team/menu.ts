@@ -1,4 +1,4 @@
-import { multiselect, note, outro, select, text, type Option } from '@clack/prompts';
+import { multiselect, note, outro, select, text, type Option } from '../clack.js';
 import { parseWindow, resolveWindow } from '../command.js';
 import { LANG_LABELS, menuLanguage, type MenuLanguage } from '../menu-language.js';
 import { ask, askStep, BACK, choose, type Choice, waitStep, walk, wordKeyHints, type Step } from '../prompts.js';

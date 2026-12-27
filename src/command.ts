@@ -234,7 +234,7 @@ const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 const EACH_HIDDEN = new RegExp(HIDDEN, 'g');
 
 /** `char` as the bytes `$'…'` reads back. */
-const inBytes = (char: string): string => [...Buffer.from(char, 'utf8')].map((byte) => String.raw`\x${byte.toString(16).padStart(2, '0')}`).join('');
+const inBytes = (char: string): string => [...Buffer.from(char, 'utf8')].map((byte) => `\\${byte.toString(8).padStart(3, '0')}`).join('');
 
 /**
  * A word of a command, for a person to paste. One with a hidden character goes in `$'…'` (bash, zsh, ksh), which gives the

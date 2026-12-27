@@ -2,7 +2,7 @@
  * The program of a member in the team menu (ADR 0021, step 2c): asked only where the project already uses opencode
  * (ADR 0025), and with the rules of a team file. Nothing here accepts a provider: the start asks.
  */
-import { note, text } from '@clack/prompts';
+import { note, text } from '../clack.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { askStep, BACK, choose, type Step } from '../prompts.js';
 import { programModelFault } from '../shared/agent-state.js';

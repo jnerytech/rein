@@ -4,7 +4,7 @@ import { nearCommand } from '../near-command.js';
 import type { PersonaCatalog } from '../personas.js';
 import { parseTeamArgs, type StartArgs, type TeamArgs } from './args.js';
 import { languageFlag } from '../args.js';
-import { intro, select } from '@clack/prompts';
+import { intro, select } from '../clack.js';
 import { openSessionProject } from '../interactive.js';
 import { menuLanguage } from '../menu-language.js';
 import { ask, BACK, wordKeyHints } from '../prompts.js';

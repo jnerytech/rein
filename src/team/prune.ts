@@ -1,4 +1,4 @@
-import { confirm, multiselect } from '@clack/prompts';
+import { confirm, multiselect } from '../clack.js';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../errors.js';

@@ -1,5 +1,5 @@
 /** The questions of `rein profile`, asked with `@clack/prompts`: the one place that touches the terminal, so the rest can be tested without one. */
-import { confirm, password, select, text } from '@clack/prompts';
+import { confirm, password, select, text } from './clack.js';
 import { ask } from './prompts.js';
 import type { MenuTexts } from './menu-texts.js';
 

@@ -22,6 +22,7 @@ import { requireCanStart } from './start-checks.js';
 import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
 import { saidIn, usage } from '../say.js';
 import { textsFor as rosterTexts } from '../menu-texts.js';
+import { comment } from '../terminal.js';
 
 /** What `rein team add <target>` means: a new member of a persona, or a removed member brought back. */
 export type AddTarget = { kind: 'new'; persona: string } | { kind: 'revive'; member: RunMember };
@@ -290,12 +291,12 @@ export function describeAdd(
   const returning = latest.members.some((m) => m.name === target && m.removedAt && m.program !== undefined);
   // Its checks start a server and ask, so they are not made here: said, and shown as this system would start it.
   if (returning && !opts.program) opts = { ...opts, ownRepository: canIsolate(reasons()) };
-  const unchecked = returning && !opts.program ? [`# ${textsFor(latest.options.lang).notChecked(target)}`] : [];
+  const unchecked = returning && !opts.program ? [comment(textsFor(latest.options.lang).notChecked(target))] : [];
   const account = describeTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run: latest });
   const profile = addProfile(latest, target, opts, new Set(catalog.keys()), ports, true);
   const added = recordAdd(latest, target, opts, new Set(catalog.keys()), now ?? ports.now(), { tuningOf: catalogTuning(catalog, ports), ports, workspaceOf: catalogWorkspace(catalog), profile });
   const what = added.revived ? `${added.member.name} active again` : `new member ${added.member.name}`;
-  return [...(account ? [`# ${account}`] : []), ...unchecked, `# record: ${what} in team run ${run.run}`, ...describePlan(planAdd(latest, added, catalog, ports), ports)];
+  return [...(account ? [comment(account)] : []), ...unchecked, comment(`record: ${what} in team run ${run.run}`), ...describePlan(planAdd(latest, added, catalog, ports), ports)];
 }
 
 /** A member's record goes back as it was when it cannot start: removed again, or not there at all. */

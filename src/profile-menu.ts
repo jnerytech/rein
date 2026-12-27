@@ -7,7 +7,7 @@
  */
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { multiselect, password, select, text, confirm, log } from '@clack/prompts';
+import { multiselect, password, select, text, confirm, say } from './clack.js';
 import { LocalizedError, RefusedError } from './errors.js';
 import { chooseProfile, isProfileName, readEnvProfiles, type EnvProfiles, type Profile } from './env-profile.js';
 import { askStep, BACK, walk, type Step } from './prompts.js';
@@ -44,7 +44,7 @@ export function clackScreen(texts: MenuTexts): Screen {
     password: (message, options = {}) =>
       askStep(password({ message, mask: '*', ...(options.validate ? { validate: (value) => options.validate!(value ?? '') } : {}) }), texts).then((value) => (value === BACK ? BACK : String(value))),
     multiselect: (message, options, initial) => askStep(multiselect<string>({ message, options: options as never, initialValues: initial, required: true }), texts) as never,
-    say: (line) => log.message(line),
+    say,
   };
 }
 
