@@ -5,7 +5,7 @@
  */
 import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { replaceFile, safeRead, writeNewFile, type Unreadable } from './fs-util.js';
+import { readPlain, replaceFile, safeRead, writeNewFile, type OpenPorts, type Unreadable } from './fs-util.js';
 import { MAX_SPEND_BYTES, parseSpend, type Spend } from './shared/quota.js';
 
 /** The folder of the spend files, in the run's quota folder. */
@@ -17,12 +17,16 @@ export function readSpendFile(path: string): Spend | Unreadable | 'invalid' {
   return 'unreadable' in read ? read.unreadable : (parseSpend(read.text) ?? 'invalid');
 }
 
+/** What says a file is gone or is nothing rein wrote: no regular file of the size. */
+const NOT_OURS = new Set(['ENOENT', 'ELOOP', 'EISDIR', 'EFTYPE']);
+
 /**
  * Writes what `change` makes of the member's sessions, through a temporary file and a rename; nothing when it changes
- * nothing. A file that cannot be read starts again, so a deleted or damaged one gets the running sessions back. False
- * when it could not be written.
+ * nothing. A deleted or damaged file, or a link in its place, starts again, so the running sessions come back. One that
+ * cannot be opened for any other reason is left as it is: what older sessions cost is in it alone. False when nothing
+ * could be written.
  */
-export function updateSpend(quota: string, member: string, change: (spend: Spend) => void): boolean {
+export function updateSpend(quota: string, member: string, change: (spend: Spend) => void, ports?: OpenPorts): boolean {
   const dir = spendDir(quota);
   for (const folder of [quota, dir]) {
     const stat = lstatSync(folder, { throwIfNoEntry: false });
@@ -30,8 +34,12 @@ export function updateSpend(quota: string, member: string, change: (spend: Spend
     else if (!stat.isDirectory()) return false;
   }
   const file = join(dir, `${member}.json`);
-  const read = safeRead(file, MAX_SPEND_BYTES);
-  const was = 'text' in read ? read.text : undefined;
+  let was: string | undefined;
+  try {
+    was = readPlain(file, MAX_SPEND_BYTES, ports).toString('utf8');
+  } catch (err) {
+    if (!NOT_OURS.has((err as NodeJS.ErrnoException).code ?? '')) return false;
+  }
   const spend: Spend = (was === undefined ? undefined : parseSpend(was)) ?? new Map();
   change(spend);
   const now = JSON.stringify(Object.fromEntries(spend));

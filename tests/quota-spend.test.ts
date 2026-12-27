@@ -121,6 +121,20 @@ describe('the spend files', () => {
     expect(readSpend(quota).usd).toBe(1);
   });
 
+  it('are left as they are when they cannot be opened for a moment', () => {
+    keep('developer-01', 's1', 5);
+    const before = readFileSync(file('developer-01'), 'utf8');
+    for (const code of ['EACCES', 'EBUSY', 'EPERM', 'EMFILE']) {
+      const open = () => {
+        throw Object.assign(new Error(code), { code });
+      };
+      expect(updateSpend(quota, 'developer-01', (spend) => addProgramReading(spend, 's2', 2, true), { open })).toBe(false);
+    }
+    expect(readFileSync(file('developer-01'), 'utf8')).toBe(before);
+    keep('developer-01', 's2', 2);
+    expect(readSpend(quota).usd).toBe(7);
+  });
+
   it('are listed when one is damaged or too large, and written again', () => {
     keep('developer-01', 's1', 1);
     writeFileSync(file('developer-02'), '{');
