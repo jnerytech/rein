@@ -1,9 +1,26 @@
 /** Which conversations `--repo-only` was used for is kept outside the repository, one file each (ADR 0028). */
-import { mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { recordedRepoOnly, recordRepoOnly } from '../src/repo-only.js';
 import { tmpDir } from './fakes/tmp.js';
+
+/** Whether a path through a file is answered as Windows answers it: no such entry, where Linux says it is no folder. */
+const windows = vi.hoisted(() => ({ on: false }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<Record<string, (...args: unknown[]) => unknown>>();
+  const answering =
+    (look: (...args: unknown[]) => unknown) =>
+    (...args: unknown[]) => {
+      try {
+        return look(...args);
+      } catch (error) {
+        if (windows.on && (error as NodeJS.ErrnoException).code === 'ENOTDIR' && (args[1] as { throwIfNoEntry?: boolean })?.throwIfNoEntry === false) return undefined;
+        throw error;
+      }
+    };
+  return { ...fs, lstatSync: answering(fs.lstatSync!), statSync: answering(fs.statSync!) };
+});
 
 const [OLD, SAVED, NEW] = ['1', '2', '3'].map((n) => `${n.repeat(8)}-1111-4222-8333-944455556666`) as [string, string, string];
 
@@ -47,5 +64,31 @@ describe('the record of the conversations opened with --repo-only', () => {
     expect(recordedRepoOnly(claudeDir, [SAVED], env)).toBeUndefined();
     expect(recordedRepoOnly(claudeDir, undefined, env)).toBeUndefined();
     expect(() => recordRepoOnly(claudeDir, SAVED, env)).toThrow();
+  });
+
+  // A path through a file, or through a link to nothing, can answer "no such entry": the first on Windows, the second anywhere.
+  it.each(['rein', join('rein', 'repo-only')])('cannot tell where something that is no folder stands at %s', (place) => {
+    for (const stand of [(path: string) => writeFileSync(path, ''), (path: string) => symlinkSync(join(dirname(path), 'nowhere'), path, 'junction')]) {
+      const { claudeDir, env } = setup();
+      const path = join(env.XDG_STATE_HOME, place);
+      mkdirSync(dirname(path), { recursive: true });
+      stand(path);
+      expect(recordedRepoOnly(claudeDir, [SAVED], env)).toBeUndefined();
+      expect(recordedRepoOnly(claudeDir, undefined, env)).toBeUndefined();
+    }
+  });
+
+  it.each(['rein', join('rein', 'repo-only')])('cannot tell either where a file at %s is answered as on Windows', (place) => {
+    const { claudeDir, env } = setup();
+    const path = join(env.XDG_STATE_HOME, place);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, '');
+    windows.on = true;
+    try {
+      expect(recordedRepoOnly(claudeDir, [SAVED], env)).toBeUndefined();
+      expect(recordedRepoOnly(claudeDir, undefined, env)).toBeUndefined();
+    } finally {
+      windows.on = false;
+    }
   });
 });

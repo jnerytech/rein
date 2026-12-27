@@ -4,7 +4,7 @@
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:path';
 import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-store.js';
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
@@ -678,14 +678,27 @@ export function recordRepoOnly(claudeDir: string, id: string, env: NodeJS.Proces
 }
 
 /**
+ * Whether no more than folders stand at `path` and above it. Windows answers "no such entry" for a path through a file, and
+ * every system for one through a link to nothing: only what is there tells that from a record not begun.
+ */
+function onlyFolders(path: string): boolean {
+  for (let at = path; ; at = dirname(at)) {
+    if (lstatSync(at, { throwIfNoEntry: false })) return statSync(at, { throwIfNoEntry: false })?.isDirectory() === true;
+    if (dirname(at) === at) return true;
+  }
+}
+
+/**
  * Whether any of `ids` was recorded; with no ids, whether any conversation of `claudeDir` was. Undefined where the record
  * cannot be read.
  */
 export function recordedRepoOnly(claudeDir: string, ids: readonly string[] | undefined, env: NodeJS.ProcessEnv = process.env): boolean | undefined {
   const folder = recordFolder(claudeDir, env);
+  const there = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
   try {
-    if (ids) return ids.some((id) => CONVERSATION_ID.test(id) && lstatSync(join(folder, id), { throwIfNoEntry: false }) !== undefined);
-    return lstatSync(folder, { throwIfNoEntry: false }) !== undefined && readdirSync(folder).length > 0;
+    const recorded = ids ? ids.some((id) => CONVERSATION_ID.test(id) && there(join(folder, id))) : there(folder) && readdirSync(folder).length > 0;
+    if (recorded) return true;
+    return onlyFolders(folder) ? false : undefined;
   } catch {
     return undefined;
   }
