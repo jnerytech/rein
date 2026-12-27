@@ -30,7 +30,10 @@ export function denyRules(tool: 'Read' | 'Edit', path: string, below = ''): stri
   return [...new Set([path, path.normalize('NFC'), path.normalize('NFD')])].map((spelled) => `${tool}(${absoluteRulePath(spelled)}${below})`);
 }
 
-/** A rule of a tool that takes paths, whose path starts with one `/`. */
+/**
+ * A rule of a tool that takes paths, whose path starts with one `/`. The tools are Claude Code's, as of 2.1.358: keep them in
+ * step with it, as the rule of a tool that is missing here goes on as written, and then counts from another folder.
+ */
 const RULE_FROM_FILE = /^(Read|Edit|Write|NotebookEdit|MultiEdit|NotebookRead|Glob|Grep|LS|Cd)\((\/(?!\/)[\s\S]*)\)$/;
 
 /** The path lists of `sandbox.filesystem`. */
@@ -42,8 +45,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  * The settings of a file in `folder`, saying the same wherever they are copied to (ADR 0012, section 10). Claude Code counts
  * two kinds of path from the folder of the file that holds them, and they are made absolute here: `/x` in a permission rule,
  * and a relative path of `sandbox`. Every other path means the same anywhere. Measured with Claude Code 2.1.358.
+ *
+ * An `allow` rule that the folder's name would widen is left out, and `leftOut` is told of it: Claude Code then asks.
  */
-export function anchorSettings(settings: Record<string, unknown>, folder: string): Record<string, unknown> {
+export function anchorSettings(settings: Record<string, unknown>, folder: string, leftOut: (rule: string) => void = () => {}): Record<string, unknown> {
   const anchored = { ...settings };
   if (isRecord(settings.permissions)) {
     const permissions = { ...settings.permissions };
@@ -51,7 +56,14 @@ export function anchorSettings(settings: Record<string, unknown>, folder: string
     const spelled = [...new Set([folder, folder.normalize('NFC'), folder.normalize('NFD')])];
     for (const [kind, folders] of [['deny', spelled], ['ask', spelled], ['allow', [folder]]] as const) {
       const rules = permissions[kind];
-      if (Array.isArray(rules)) permissions[kind] = rules.flatMap((rule: unknown) => anchoredRules(rule, folders));
+      if (!Array.isArray(rules)) continue;
+      // A name that is written as `?`, or that has one, stands for any one character or more: a folder beside this one could match.
+      const wide = kind === 'allow' && /[[\]*?\\]/.test(absoluteRulePath(folder));
+      permissions[kind] = rules.flatMap((rule: unknown) => {
+        if (!wide || typeof rule !== 'string' || !RULE_FROM_FILE.test(rule)) return anchoredRules(rule, folders);
+        leftOut(rule);
+        return [];
+      });
     }
     anchored.permissions = permissions;
   }

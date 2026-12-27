@@ -756,7 +756,9 @@ these steps.
     holds them: `/x` in a permission rule of a tool that takes paths, and a relative path of `sandbox`
     (`filesystem`, `credentials.files`). rein makes them absolute, from the folder of the file a link leads to
     (`anchorSettings` in `src/claude-settings.ts`). `[`, `]`, `*` and `\` in that folder's name are written as `?`
-    in a rule. Measured with Claude Code 2.1.358: the other paths of a rule, `additionalDirectories`, a hook's
+    in a rule, which stands for any one character: a `deny` or `ask` rule may then hold for a neighbour of the folder
+    too, and an `allow` rule would let it in, so such an `allow` rule is left out and named (also for a `?` in the
+    name), and Claude Code does not take it as allowed. Measured with Claude Code 2.1.358: the other paths of a rule, `additionalDirectories`, a hook's
     `if` and a plugin marketplace count from the working folder or are absolute, and stay as they are. So does
     `--settings` given as text. `sandbox.network.allowUnixSockets`, a macOS setting, was not tried.
   - A session with a file has no background mode. A detached session (`--bg`, `--tmux`, `/bg`) keeps the path and

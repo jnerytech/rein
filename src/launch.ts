@@ -464,8 +464,10 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
   // sign-in alone (ADR 0012, section 10). They are fixed in `--settings` all the same, or the project's files would win over the folder's.
   const team = extras.connection?.team === true;
   // A file's settings go on in a copy that is elsewhere, so the paths that count from its folder are written in full.
-  const own = taken.file === undefined ? taken.object : anchorSettings(taken.object!, folderOf(taken.file));
+  const dropped: string[] = [];
+  const own = taken.file === undefined ? taken.object : anchorSettings(taken.object!, folderOf(taken.file), (rule) => dropped.push(rule));
   const flag = team ? undefined : own;
+  if (!team && dropped.length > 0) printErr(`rein: ${textsFor(options.lang).connection.allowLeftOut(taken.file!, dropped.join(', '))}`);
   // rein deletes the file it builds from the user's when the session ends, and a detached session reads it again (ADR 0012, section 10).
   const fromFile = taken.file !== undefined && !team;
   const detach = fromFile ? detachFlag(options.passthrough) : undefined;

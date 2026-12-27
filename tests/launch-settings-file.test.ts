@@ -209,6 +209,33 @@ describe('the paths in a --settings file', () => {
     expect(anchorSettings({ permissions: { deny: ['Read(/x)'] } }, '/a/b*')).toMatchObject({ permissions: { deny: ['Read(//a/b?/x)'] } });
   });
 
+  it.each(WILDCARD_NAMES ? ['a [b]', 'a*', 'a?'] : ['a [b]'])('leaves out and names an allow /x rule where the folder "%s" would also let in one beside it', (name) => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const folder = join(folderOf(), name);
+    const file = fileIn(folder, { permissions: { deny: ['Read(/x)'], ask: ['Read(/y)'], allow: ['Read(/z/**)', 'Edit(/w)', 'Read(~/kept)', 'Bash(ls:*)'] } });
+    const { permissions } = passed(file);
+    expect(permissions.allow).toEqual(['Read(~/kept)', 'Bash(ls:*)']);
+    expect(permissions.deny.some((rule) => rule.endsWith('/x)'))).toBe(true);
+    expect(permissions.ask.some((rule) => rule.endsWith('/y)'))).toBe(true);
+    const line = said.mock.calls.flat().join('\n');
+    for (const part of [file, 'Read(/z/**)', 'Edit(/w)']) expect(line).toContain(part);
+  });
+
+  // No folder is made, so this runs where the system refuses these names.
+  it.each(['/a/b*', '/a/b?', '/a/[b]'])('leaves out an allow /x rule of a file in %s, and tells of it', (folder) => {
+    const told: string[] = [];
+    expect(anchorSettings({ permissions: { allow: ['Read(/x)', 'Bash(ls:*)'] } }, folder, (rule) => told.push(rule))).toEqual({ permissions: { allow: ['Bash(ls:*)'] } });
+    expect(told).toEqual(['Read(/x)']);
+  });
+
+  it('keeps the allow rules, and says nothing, where the folder has no such character', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const folder = join(folderOf(), 'a (b) {c}');
+    const { permissions } = passed(fileIn(folder, { permissions: { allow: ['Read(/z)'] } }));
+    expect(permissions.allow).toEqual([`Read(${absoluteRulePath(folder)}/z)`]);
+    expect(said.mock.calls.flat().join('\n')).not.toContain('Read(/z)');
+  });
+
   it('writes a deny rule for each spelling of an accented folder, and an allow rule as it is', () => {
     const folder = join(folderOf(), 'caf\u00e9');
     const { permissions } = passed(fileIn(folder, { permissions: { deny: ['Read(/x)'], allow: ['Read(/x)'] } }));
