@@ -629,12 +629,15 @@ export async function runInteractive(
     return [name ? join(dir, DEFAULT_LANG, `${name}.md`) : join(dir, DEFAULT_LANG)];
   };
 
-  /** The mode of the session about to open. */
+  /** The mode of the session about to open; said where it is that of a saved session and rein does not know it. */
   const launchMode = (): PermissionMode => {
     // The guided session has its own mode choice, and its mode is named in its arguments.
     if (guided) return guidedPermission;
     // A saved session picked without the permission step keeps the mode it was opened with, and asks where none is known.
-    return quick ? (resumeMode(cwd, resumeIdOf() ?? '') ?? 'default') : permission;
+    if (!quick) return permission;
+    const kept = resumeMode(cwd, resumeIdOf() ?? '');
+    if (kept === undefined) note(t.resumeMode.unknown);
+    return kept ?? 'default';
   };
 
   const launchStep: Step = async () => {

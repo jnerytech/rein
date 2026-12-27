@@ -349,6 +349,8 @@ describe('what a saved conversation records of its permission mode', () => {
     at('2026-02-01', later!, { type: 'user', entrypoint: 'cli' }, { type: 'user', entrypoint: 'sdk-cli' });
     at('2026-03-01', unattended!, { type: 'user', entrypoint: 'sdk-cli' }, { type: 'user', entrypoint: 'cli' });
     at('2026-04-01', 'not-a-conversation', { type: 'user', entrypoint: 'cli' });
+    // Newest, with no message: claude passes over it.
+    at('2026-05-01', '44444444-1111-4222-8333-944455556666', { type: 'custom-title', customTitle: name });
     expect(continuedConversation(claudeDir, cwd, false)).toBe(later);
     expect(continuedConversation(claudeDir, cwd, true)).toBe(unattended);
   });

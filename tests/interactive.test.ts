@@ -879,8 +879,9 @@ describe('continuing a saved session from the menu', () => {
     ]);
     expect(step.initialValue).toBe('id:new');
     expect(confirmed).toBe(true);
-    // Neither saved session records a mode, so the resumed one asks before acting.
+    // Neither saved session records a mode, so the resumed one asks before acting, and says why.
     expect(options).toMatchObject({ persona: 'architect', session: 'resume', resumeId: 'new', permission: 'default' });
+    expect(notes.map(unfold).join(' ')).toContain('does not know which mode');
     expect(options.model).toBeUndefined();
     expect(unfold(notes.at(-1))).toContain('--resume new');
   });

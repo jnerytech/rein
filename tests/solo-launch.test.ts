@@ -1,5 +1,5 @@
 /** Each way of starting a session with a persona gives it what a single session gets of the notes (ADR 0024). */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeProjectDir } from '../src/shared/claude-paths.js';
@@ -81,7 +81,7 @@ describe('a resumed session is not looser than it was opened', () => {
   const UNKNOWN = 'does not know which mode';
 
   /** Starts rein beside one saved session of the architect, which recorded `modes`; what claude gets, and what rein says. */
-  const run = async (argv: string[], modes: string[]) => {
+  const run = async (argv: string[], modes: string[], more?: (project: string) => void) => {
     const base = tmpDir('rein-solo-resume-');
     stubHome(join(base, 'home'));
     vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
@@ -92,8 +92,9 @@ describe('a resumed session is not looser than it was opened', () => {
     process.chdir(base);
     const project = join(base, 'claude-folder', 'projects', encodeProjectDir(process.cwd()));
     mkdirSync(project, { recursive: true });
-    const lines = [{ type: 'custom-title', customTitle: `${basename(process.cwd())}-architect-01` }, ...modes.map((permissionMode) => ({ type: 'permission-mode', permissionMode }))];
+    const lines = [{ type: 'custom-title', customTitle: `${basename(process.cwd())}-architect-01` }, { type: 'user', entrypoint: 'cli' }, ...modes.map((permissionMode) => ({ type: 'permission-mode', permissionMode }))];
     writeFileSync(join(project, `${ID}.jsonl`), lines.map((line) => JSON.stringify(line)).join('\n'));
+    more?.(project);
     process.argv = ['node', 'rein', ...argv];
     const said: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((text) => void said.push(String(text)));
@@ -161,6 +162,19 @@ describe('a resumed session is not looser than it was opened', () => {
 
   it.each([[[`-r${ID}`]], [['-pr', ID]], [[`-pr${ID}`]]])('reads %j as a resume, as claude does', async (argv) => {
     expect((await run(argv, ['plan'])).mode).toBe('plan');
+  });
+
+  it.each([
+    ['in a terminal', ['--continue'], 'default'],
+    ['with -p', ['-p', '--continue', 'x'], 'yolo'],
+  ])('judges the conversation claude continues %s, beside a newer one of `claude -p`', async (_how, argv, mode) => {
+    const unattended = '22222222-1111-4222-8333-944455556666';
+    const result = await run(argv, ['default'], (project) => {
+      const file = join(project, `${unattended}.jsonl`);
+      writeFileSync(file, [{ type: 'user', entrypoint: 'sdk-cli' }, { type: 'permission-mode', permissionMode: 'bypassPermissions' }].map((line) => JSON.stringify(line)).join('\n'));
+      utimesSync(file, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+    });
+    expect([result.args[result.args.indexOf('--resume') + 1], result.mode]).toEqual([mode === 'yolo' ? unattended : ID, mode]);
   });
 
   it('gives claude the id it judged in place of `--continue`', async () => {
@@ -241,7 +255,7 @@ describe('a session opened with --repo-only is resumed with it', () => {
 
   /** What claude leaves of the conversation `id`. */
   const save = (transcripts: string, id: string, ...entries: object[]) =>
-    writeFileSync(join(transcripts, `${id}.jsonl`), [{ type: 'custom-title', customTitle: 'shop-architect-01' }, { type: 'permission-mode', permissionMode: 'default' }, ...entries].map((entry) => JSON.stringify(entry)).join('\n'));
+    writeFileSync(join(transcripts, `${id}.jsonl`), [{ type: 'custom-title', customTitle: 'shop-architect-01' }, { type: 'user', entrypoint: 'cli' }, { type: 'permission-mode', permissionMode: 'default' }, ...entries].map((entry) => JSON.stringify(entry)).join('\n'));
 
   it.each([
     ['--last', ['--architect', '--last']],

@@ -396,21 +396,35 @@ export function originSessions(claudeDir: string, id: string): string[] {
 
 const ENTRYPOINT_KEY = Buffer.from('"entrypoint":"');
 
-/** Whether the conversation was started by `claude -p` or the SDK: claude goes by how it began, and `-c` passes it over. */
-function startedUnattended(path: string): boolean {
-  const bytes = readPart(path, 'start', PART)?.bytes;
-  const at = bytes?.indexOf(ENTRYPOINT_KEY) ?? -1;
-  return at !== -1 && bytes!.toString('utf8', at + ENTRYPOINT_KEY.length, at + ENTRYPOINT_KEY.length + 3) === 'sdk';
+/**
+ * The first letters of the entry point a conversation began with, which each of its messages names; undefined where it
+ * holds no message. More of the file is read only until one is found.
+ */
+function beganAt(path: string): string | undefined {
+  for (let length = PART; ; length *= 8) {
+    const part = readPart(path, 'start', length);
+    if (!part) return undefined;
+    const at = part.bytes.indexOf(ENTRYPOINT_KEY);
+    if (at !== -1) return part.bytes.toString('utf8', at + ENTRYPOINT_KEY.length, at + ENTRYPOINT_KEY.length + 3);
+    if (part.whole) return undefined;
+  }
 }
 
-/** The conversation `claude --continue` takes in `cwd`: the last changed one, among those with a screen unless `print`. */
+/**
+ * The conversation `claude --continue` takes in `cwd`: the last changed one that holds a message. Without `print`, claude
+ * passes over those that began in `claude -p` or the SDK, however they were used since.
+ */
 export function continuedConversation(claudeDir: string, cwd: string, print: boolean): string | undefined {
   const folder = transcriptFolder(claudeDir, cwd);
   const saved = safeList(folder)
     .filter((file) => file.endsWith('.jsonl') && CONVERSATION_ID.test(file.slice(0, -'.jsonl'.length)))
     .map((file) => ({ file, at: statSync(join(folder, file), { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
     .sort((a, b) => b.at - a.at);
-  return saved.find(({ file }) => print || !startedUnattended(join(folder, file)))?.file.slice(0, -'.jsonl'.length);
+  const taken = saved.find(({ file }) => {
+    const began = beganAt(join(folder, file));
+    return began !== undefined && (print || began !== 'sdk');
+  });
+  return taken?.file.slice(0, -'.jsonl'.length);
 }
 
 export interface SessionScan {
