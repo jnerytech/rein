@@ -29,7 +29,7 @@ import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts }
 import { leadWay, printedSource } from './lead-open.js';
 import { launchLead, leadStep, printMembers, warnNoHost } from './start.js';
 import { requireCanStart } from './start-checks.js';
-import { sweepRun } from './sweep.js';
+import { sayStillGone, sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 import { refused, usage } from '../say.js';
 import { comment } from '../terminal.js';
@@ -470,10 +470,16 @@ interface Brought {
 function bringBack(written: TeamRun, { decision, revive, resumeIds, plan, retuned }: Resume, catalog: PersonaCatalog, ports: TeamPorts): Brought {
   const { out } = ports;
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
-  if (written.options.worktrees) sweepRun(written.run, ports);
+  // A worktree that is gone is said after the members started: most are made again with them.
+  const swept = written.options.worktrees ? sweepRun(written.run, ports, { goneLater: true }) : [];
   // Before the lead takes this terminal.
   teamReview(written, ports);
-  const result = runPlan(plan, ports);
+  let result: ReturnType<typeof runPlan>;
+  try {
+    result = runPlan(plan, ports);
+  } finally {
+    sayStillGone(written, swept, ports);
+  }
   for (const { name, why } of result.unentered) out.warn(`rein: ${name}: ${why}`);
   if (result.stopped) {
     throw refused((t) => t.teamErrors.stoppedWhileResuming(written.run, result.started.join(', ')));

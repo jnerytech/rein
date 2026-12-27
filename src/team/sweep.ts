@@ -34,6 +34,11 @@ export interface SweepOptions {
   asRead?: TeamRun;
   /** Only decides: nothing is changed or printed. */
   dryRun?: boolean;
+  /**
+   * The caller makes worktrees again after the sweep: the line of one that is gone is not printed here, and the
+   * caller says it with `sayStillGone` once it has made them (`resume`).
+   */
+  goneLater?: boolean;
   /** Default: the ports' git. */
   git?: Git;
 }
@@ -76,6 +81,8 @@ export interface SweepEntry {
   submodule?: true;
   /** The pid of a `busy` member's Claude Code that a signal stopped: it does not become idle by itself. */
   stuck?: number;
+  /** Kept because there is no folder to sweep: deleted by hand, or removed after its merge. */
+  gone?: true;
 }
 
 type Action = 'reset' | 'unchanged' | 'remove' | 'discard' | 'busy' | 'keep';
@@ -96,6 +103,7 @@ interface Decision {
   submodule?: true;
   stuck?: number;
   take?: string;
+  gone?: true;
 }
 
 /** The words of the run's language. */
@@ -195,7 +203,7 @@ function decideMerged(read: Decision, found: WorktreeState, run: TeamRun, ports:
   if (found.kind !== 'merged') return { ...read, action: 'keep' };
   if (read.leaving) return goes(read, 'remove', run, ports, live);
   // Its folder was deleted by hand: nothing to reset (git has no folder to run in); resume or add makes it again.
-  if (found.folderMissing) return { ...read, note: words(run).gone };
+  if (found.folderMissing) return { ...read, note: words(run).gone, gone: true };
   if (!isIdle(ports, run, read.member, live)) return { ...read, ...busy(ports, read.member, live) };
   return { ...read, action: found.tip === found.base ? 'unchanged' : 'reset' };
 }
@@ -221,7 +229,7 @@ function decide(run: TeamRun, member: RunMember, spec: WorktreeSpec, ports: Team
     // Gone already (removed by hand, or by an earlier sweep that was cut short): git's own list is cleaned.
     return leaving
       ? { ...base, action: 'remove' }
-      : { ...base, note: words(run).gone };
+      : { ...base, note: words(run).gone, gone: true };
   }
   const read = readWorktree(git, spec, base, words(run));
   if (opts.discard) return dropped(read, run, ports, git, live, opts);
@@ -238,6 +246,7 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     ...(d.work ? { work: d.work } : {}),
     ...((note ?? d.note) ? { note: note ?? d.note } : {}),
     ...(d.away ? { away: d.away } : {}),
+    ...(d.gone ? { gone: d.gone } : {}),
     ...(d.refused ? { refused: d.refused } : {}),
     ...(d.unconfirmed !== undefined ? { unconfirmed: d.unconfirmed } : {}),
     ...(d.submodule ? { submodule: d.submodule } : {}),
@@ -376,6 +385,19 @@ export function describeEntry(e: SweepEntry, base: string, t: MenuTexts['sweep']
   }
 }
 
+/** Prints the line of a swept worktree: kept work, and what was kept for a reason, as a warning. */
+function sayEntry(e: SweepEntry, base: string, run: TeamRun, ports: TeamPorts): void {
+  const line = describeEntry(e, base, words(run));
+  if (e.outcome === 'kept' && (e.leaving || e.note)) ports.out.warn(`rein: ${line}`);
+  else ports.out.info(line);
+}
+
+/** What a sweep with `goneLater` left unsaid, for the worktrees that are still gone. */
+export function sayStillGone(run: TeamRun, entries: SweepEntry[], ports: TeamPorts): void {
+  // The base is only named in the line of a worktree that was reset or left unchanged.
+  for (const e of entries) if (e.gone && !existsSync(e.path)) sayEntry(e, '', run, ports);
+}
+
 /**
  * Before `--discard` deletes anything, asks about the worktrees of run `id` that it does not delete on its own,
  * in a terminal that is not a Claude Code session, and returns the ones said yes to (`SweepOptions.confirmed`).
@@ -447,9 +469,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
   for (const d of decisions) {
     const done = carryOut(d, id, run, ports, git, opts);
     entries.push(done);
-    const line = describeEntry(done, d.spec.base, words(run));
-    if (done.outcome === 'kept' && (done.leaving || done.note)) ports.out.warn(`rein: ${line}`);
-    else ports.out.info(line);
+    if (!(opts.goneLater && done.gone)) sayEntry(done, d.spec.base, run, ports);
   }
   return entries;
 }
