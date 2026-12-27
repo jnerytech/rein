@@ -55,6 +55,7 @@ const SAME = new Set([
   'memory.facts.line',
   // For a provider, its variable and address as they are.
   'connection.accountOf',
+  'repoOnly.personas',
 ]);
 
 describe('the subjects in src/texts', () => {

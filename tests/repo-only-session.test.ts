@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
-import { buildClaudeArgs, formatCommand } from '../src/command.js';
+import { buildClaudeArgs, formatCommand, PROMPT_FILE_PREFIX } from '../src/command.js';
 import { SETTINGS_PRIVATE_PREFIX, shownSettings } from '../src/connection.js';
 import { absoluteRulePath, managedMcpFile } from '../src/claude-settings.js';
 import { prepare, withSettingsFile } from '../src/launch.js';
@@ -10,10 +12,12 @@ import { MENU_TEXTS } from '../src/menu-texts.js';
 import type { LaunchOptions } from '../src/options.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import type { ProfileSession } from '../src/profile-session.js';
+import { lookupProject } from '../src/project.js';
 import { checkSessionProject, describeSessionProject } from '../src/project-connection.js';
-import { repoOnlySession } from '../src/repo-only.js';
+import { repoOnlySession, repositoryPersonas } from '../src/repo-only.js';
 import { parseTeamArgs } from '../src/team/args.js';
 import { POSIX_MODES, stubHome } from './fakes/machine.js';
+import { fakeProgram } from './fakes/program.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -123,7 +127,7 @@ describe('the settings of a --repo-only session', () => {
 
   it.each(['--bg', '--background', '--tmux'])('refuse %s when they hold a key', (flag) => {
     const { repo } = world(LOGIN);
-    expect(() => started(repo, [flag])).toThrow(`${flag} cannot be used with --repo-only`);
+    expect(() => started(repo, [flag])).toThrow(`${flag} cannot be used here: with --repo-only`);
   });
 
   // A rule saved by "don't ask again" is the whole command, key and all.
@@ -144,7 +148,7 @@ describe('the settings of a --repo-only session', () => {
     expect(printed).not.toContain('ghp_FAKEinArule');
     // A count: rein has rules of its own in these lists.
     expect(printed).toMatch(/<\d+ hidden>/);
-    expect(() => started(repo, ['--bg'])).toThrow('--bg cannot be used with --repo-only');
+    expect(() => started(repo, ['--bg'])).toThrow('--bg cannot be used here: with --repo-only');
   });
 
   it.each([
@@ -264,5 +268,108 @@ describe('what the start of a --repo-only session says', () => {
     const lines = repoOnlySession(repo, process.env, company).lines(MENU_TEXTS.en, []).join('\n');
     expect(lines).toContain('your company\'s file of MCP servers decides');
     expect(lines).not.toContain('tools');
+  });
+});
+
+// ADR 0028, section 5: rein's own part. A mark for each file a session could take text from.
+describe('the prompt of a --repo-only session', () => {
+  const persona = (name: string, mark: string) => `---\nname: ${name}\ndescription: ${mark}\n---\n${mark}\n`;
+
+  function marked(files: 'repository' | 'private' = 'repository') {
+    const { home, repo, above } = world(LOGIN);
+    const config = join(home, '.config', 'rein');
+    vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
+    const key = lookupProject(repo).key;
+    const own = join(config, 'projects', key);
+    const layers = { GLOBAL: join(config, 'personas', 'en'), PRIVATE: join(own, 'personas', 'en'), ...(files === 'repository' ? { REPO: join(repo, '.rein', 'personas', 'en') } : {}) };
+    for (const [layer, folder] of Object.entries(layers)) {
+      write(join(folder, 'all.md'), `MARK-${layer}-ALL`);
+      write(join(folder, 'lead.md'), `MARK-${layer}-LEAD`);
+    }
+    write(join(config, 'personas', 'en', 'mine.md'), persona('mine', 'MARK-USER-PERSONA'));
+    write(join(own, 'personas', 'en', 'hidden.md'), persona('hidden', 'MARK-PRIVATE-PERSONA'));
+    write(join(repo, '.rein', 'personas', 'en', 'ours.md'), persona('ours', 'MARK-PROJECT-PERSONA'));
+    write(join(own, 'preferences', 'accepted', 'a.json'), JSON.stringify({ rule: 'MARK-PREFERENCE', source: 'said', author: 'lead' }));
+    const load = () => loadPersonas(builtinPersonaDir(), join(config, 'personas'), join(repo, '.rein', 'personas'), join(own, 'personas'));
+    return { home, repo, above, config, own, key, load };
+  }
+
+  function promptOf(repo: string, catalog: ReturnType<typeof loadPersonas>, argv: string[], more: Partial<LaunchOptions> = {}) {
+    const said: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((line: string) => void said.push(line));
+    const parsed = parseArgs(argv, new Set(catalog.keys()), {});
+    if (parsed.action !== 'launch') throw new Error('not a launch');
+    const options = { ...parsed.options, ...more };
+    const used = options.repoOnly ? repositoryPersonas(catalog, options.persona, options.lang) : catalog;
+    const args = prepare(used, options, { cwd: repo });
+    const prompt = args.find((arg) => arg.startsWith(PROMPT_FILE_PREFIX))!.slice(PROMPT_FILE_PREFIX.length);
+    return { prompt, marks: [...new Set(prompt.match(/MARK-[A-Z-]+/g))].sort(), said: said.join('\n') };
+  }
+
+  it('takes the repository\'s context files alone, no preference and no persona of the user\'s, and says so by number', () => {
+    const { repo, load } = marked();
+    const all = promptOf(repo, load(), ['--lead']);
+    expect(all.marks).toEqual(expect.arrayContaining(['MARK-GLOBAL-ALL', 'MARK-GLOBAL-LEAD', 'MARK-PRIVATE-ALL', 'MARK-PRIVATE-LEAD', 'MARK-REPO-ALL', 'MARK-REPO-LEAD', 'MARK-PREFERENCE', 'MARK-USER-PERSONA', 'MARK-PRIVATE-PERSONA', 'MARK-PROJECT-PERSONA']));
+    const only = promptOf(repo, load(), ['--lead', '--repo-only']);
+    expect(only.marks).toEqual(['MARK-PROJECT-PERSONA', 'MARK-REPO-ALL', 'MARK-REPO-LEAD']);
+    expect(only.said).toContain('rein: left out of what you keep in rein: 4 context files, 1 accepted preference, 2 personas');
+    expect(all.said).not.toContain('left out of what you keep');
+    // A resumed conversation is given the same.
+    expect(promptOf(repo, load(), ['--lead', '--repo-only'], { session: 'continue', refreshPrompt: true }).marks).toEqual(only.marks);
+    expect(promptOf(repo, load(), ['--lead', '--repo-only', '--pt']).said).toContain('4 arquivos de contexto, 1 preferência aceita, 2 personas');
+  });
+
+  it('takes no context file when the project keeps them outside the repository', () => {
+    const { repo, load } = marked('private');
+    expect(promptOf(repo, load(), ['--lead', '--repo-only']).marks.filter((mark) => mark.startsWith('MARK-GLOBAL') || mark.startsWith('MARK-PRIVATE'))).toEqual([]);
+  });
+
+  it('takes the main checkout\'s .rein/ in a worktree that has none', () => {
+    const { repo, above, load } = marked();
+    write(join(repo, '.gitignore'), '.rein/\n');
+    sh(repo, 'add', '.gitignore');
+    sh(repo, '-c', 'user.name=r', '-c', 'user.email=r@example.com', 'commit', '-qm', 'x');
+    const worktree = join(above, 'worktree');
+    sh(repo, 'worktree', 'add', '-q', worktree);
+    expect(promptOf(worktree, load(), ['--lead', '--repo-only']).marks).toEqual(['MARK-PROJECT-PERSONA', 'MARK-REPO-ALL', 'MARK-REPO-LEAD']);
+  });
+
+  it.each([['mine'], ['hidden']])('refuses the persona %s, which only the user has, with its file', (name) => {
+    const { load } = marked();
+    const catalog = load();
+    const path = catalog.get(name)!.variants.get('en')!.path;
+    expect(() => repositoryPersonas(catalog, name, 'en')).toThrow(`it is yours, not this repository's (${path})`);
+  });
+
+  it('keeps the project\'s file of a persona the user has in another language too', () => {
+    const { repo, config, load } = marked();
+    write(join(config, 'personas', 'pt-BR', 'ours.md'), persona('ours', 'MARK-USER-PT'));
+    const kept = repositoryPersonas(load(), 'ours', 'pt-BR');
+    expect([...kept.get('ours')!.variants.keys()]).toEqual(['en']);
+    expect(promptOf(repo, load(), ['--ours', '--repo-only', '--pt']).marks).not.toContain('MARK-USER-PT');
+  });
+});
+
+const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+
+// The built rein, end to end. Skipped until `npm run build` has made dist/.
+describe.skipIf(!existsSync(cli))('rein --repo-only with a persona only the user has', () => {
+  it('stops before anything is asked or recorded, and names the file and where to copy it', () => {
+    const base = tmpDir('rein-repo-only-e2e-');
+    const repo = join(base, 'repo');
+    mkdirSync(repo);
+    sh(repo, 'init', '-q');
+    const mine = join(base, 'config', 'rein', 'personas', 'en', 'mine.md');
+    write(mine, '---\nname: mine\ndescription: mine\n---\nmine\n');
+    const fake = fakeProgram(join(base, 'claude'), `#!${process.execPath}\nrequire('fs').writeFileSync(${JSON.stringify(join(base, 'ran'))}, 'ran');\n`);
+    const env = { PATH: process.env.PATH!, HOME: base, XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), REIN_CLAUDE_BIN: fake, REIN_LANG: 'en' };
+    const run = spawnSync(process.execPath, [cli, '--mine', '--repo-only'], { cwd: repo, env, encoding: 'utf8' });
+    // A refusal, with no pointer to the help.
+    expect(run.status).toBe(2);
+    expect(run.stderr).not.toContain('--help');
+    expect(run.stderr).toContain(`it is yours, not this repository's (${mine}). To use it here, copy the file to .rein/personas/en/.`);
+    expect(run.stderr).not.toContain('unknown');
+    expect(existsSync(join(base, 'ran'))).toBe(false);
+    expect(existsSync(join(base, 'config', 'rein', 'projects'))).toBe(false);
   });
 });

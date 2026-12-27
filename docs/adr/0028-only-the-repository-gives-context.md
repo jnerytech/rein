@@ -101,7 +101,7 @@ What the repository brings stayed in every run: `CLAUDE.md`, rules, skills, comm
 | The login; from the user's `settings.json`, the address, credentials, key helper, cloud provider, model names, proxies and certificates | without them there is no model |
 | Company policies | rein cannot and should not turn them off |
 | rein's hub, guards, team tools and built-in personas | they are how rein works |
-| The project's own board, specs and notes, also when the project keeps them outside the repository | they are this project's work, not the user's context |
+| The project's own board, specs, notes, facts, research and decision records, also when the project keeps them outside the repository | they are this project's work, not the user's context |
 | The user's permission rules (`allow`, `deny`, `ask`) and `sandbox`, from both their files | they say what the user permits and tell the model nothing; without the allow rules, a member in another mode than yolo would stop at new questions |
 | Other settings that only restrict: `disableBypassPermissionsMode`, `disableAutoMode`, `permissions.denyInsteadOfPrompting`, `deniedMcpServers`, `disableSkillShellExecution`, `allowedHttpHookUrls`, `httpHookAllowedEnvVars` | the protection stays as it is |
 | `cleanupPeriodDays` | conversations are kept as long as the user asked |
@@ -134,7 +134,7 @@ With `--strict-mcp-config` this is rein's decision alone, so rein asks for its o
 
 ### 5. What rein leaves out of its own
 
-Of the context files, only the repository's layer (`contextPaths`). No accepted preferences, and no personas of the user's: personas are the built-in ones and those in `.rein/`. A team that names another persona is refused, with the file's path and the advice to copy it to `.rein/personas`. A team saved in `~/.config/rein/teams` can be used: it holds the user's choice of members and models, and no text for the model.
+Of the context files, only the repository's layer (`contextPaths`). No accepted preferences, and no personas of the user's: personas are the built-in ones and those in `.rein/`. A team that names another persona, or a single session started with one, is refused, with the file's path and the advice to copy it to `.rein/personas`. The repository's `.rein/` counts as the repository's even when git ignores it. A team saved in `~/.config/rein/teams` can be used: it holds the user's choice of members and models, and no text for the model.
 
 A project that keeps its files outside the repository has its private context files left out too, since they are the user's.
 

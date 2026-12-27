@@ -8,11 +8,12 @@ import { basename, dirname, join, relative, sep, win32 } from 'node:path';
 import { claudeConfigDir } from './claude-store.js';
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, isAccountVar, isModelVar, NETWORK_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
-import { LocalizedError } from './errors.js';
 import { isUnder } from './file-place.js';
 import { checkoutRoot, physical, repositoryRoot, runGit } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
+import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles } from './project-connection.js';
+import { refused } from './say.js';
 
 type Json = Record<string, unknown>;
 
@@ -288,7 +289,7 @@ function refuseUnreadable(source: OwnFile): void {
   if (!found) return;
   const shown = shownName(JSON.stringify(found.what));
   const file = shownName(source.file);
-  throw new LocalizedError(`--repo-only cannot be used: rein cannot tell for sure what ${shown} of ${file} stands for.`, (t) => t.repoOnly.unreadableRule(file, shown));
+  throw refused((t) => t.repoOnly.unreadableRule(file, shown));
 }
 
 /** `more` added to `all`: lists are joined, objects are merged, and of anything else the value of `more` stands. */
@@ -431,7 +432,7 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
   // In the home folder the "repository's" `.claude/` is the user's own, which Claude Code would read as the project's.
   const own = [cwd, checkout].map((folder) => join(folder, '.claude')).find((folder) => physical(folder) === physical(claudeDir));
   if (own !== undefined) {
-    throw new LocalizedError(`--repo-only cannot be used here: ${shownName(own)} is your own Claude Code folder.`, (t) => t.repoOnly.ownFolder(shownName(own)));
+    throw refused((t) => t.repoOnly.ownFolder(shownName(own)));
   }
   const project = projectFiles(cwd);
   const files: OwnFile[] = [];
@@ -525,4 +526,18 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
     ];
   };
   return { settings: added(passed.settings, keepOut), ofTheUser: holdsAny(passed.settings), lines };
+}
+
+/**
+ * The personas a session of `--repo-only` has (ADR 0028, section 5): rein's and the repository's. Stops the start when the one
+ * chosen is only the user's.
+ */
+export function repositoryPersonas(catalog: PersonaCatalog, chosen: string | undefined, lang: string): PersonaCatalog {
+  const kept = withoutUserPersonas(catalog);
+  const persona = chosen === undefined || kept.has(chosen) ? undefined : catalog.get(chosen);
+  if (persona) {
+    const { path, lang: folder } = resolveVariant(persona, lang).variant;
+    throw refused((t) => t.repoOnly.userPersona(persona.name, shownName(path), shownName(folder)));
+  }
+  return kept;
 }

@@ -1,7 +1,7 @@
 import { mkdirSync, symlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LocalizedError } from '../src/args.js';
+import { RefusedError } from '../src/errors.js';
 import { absoluteRulePath } from '../src/claude-settings.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { claudeMdExcludes, type OwnFile, passedSettings, surelyOwn } from '../src/repo-only.js';
@@ -237,9 +237,9 @@ describe('what a --repo-only session is given of the user\'s files', () => {
     } catch (err) {
       caught = err;
     }
-    expect(caught).toBeInstanceOf(LocalizedError);
+    expect(caught).toBeInstanceOf(RefusedError);
     for (const texts of [MENU_TEXTS.en, MENU_TEXTS['pt-BR']]) {
-      const said = (caught as LocalizedError).localized(texts);
+      const said = (caught as RefusedError).localized!(texts);
       expect(said).toContain('/home/u/.claude/settings.json');
       expect(said).toContain(named);
     }

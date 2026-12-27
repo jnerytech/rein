@@ -27,6 +27,11 @@ export const launchEn = {
     typed: (flags: string): string => `kept, as you typed them: ${flags}`,
     negation: 'a claudeMdExcludes of the repository or of your --settings has a pattern that starts with "!": together with the one of rein, no CLAUDE.md is read, those of the repository included.',
     resumed: 'this conversation is resumed: what came into it from outside the repository in an earlier session is still in it.',
+    reinOwn: (what: string): string => `left out of what you keep in rein: ${what}`,
+    contextFiles: (count: number): string => (count === 1 ? '1 context file' : `${count} context files`),
+    preferences: (count: number): string => (count === 1 ? '1 accepted preference' : `${count} accepted preferences`),
+    personas: (count: number): string => (count === 1 ? '1 persona' : `${count} personas`),
+    userPersona: (name: string, path: string, lang: string): string => `--repo-only cannot use the persona "${name}": it is yours, not this repository's (${path}). To use it here, copy the file to .rein/personas/${lang}/.`,
   },
   newerVersion: (latest: string, installed: string): string => `rein ${latest} is out (you have ${installed}). To update: npm install -g @jnerytech/rein@latest`,
   /** `rein mcp config` (ADR 0020, section 2): everything it says besides what is pasted. */
@@ -195,6 +200,11 @@ export const launchPt: typeof launchEn = {
     typed: (flags) => `mantidas, como você digitou: ${flags}`,
     negation: 'um claudeMdExcludes do repositório ou do seu --settings tem um padrão que começa com "!": junto com o do rein, nenhum CLAUDE.md é lido, nem os do repositório.',
     resumed: 'esta conversa foi retomada: o que entrou nela de fora do repositório numa sessão anterior continua nela.',
+    reinOwn: (what) => `deixado de fora do que você guarda no rein: ${what}`,
+    contextFiles: (count) => (count === 1 ? '1 arquivo de contexto' : `${count} arquivos de contexto`),
+    preferences: (count) => (count === 1 ? '1 preferência aceita' : `${count} preferências aceitas`),
+    personas: (count) => (count === 1 ? '1 persona' : `${count} personas`),
+    userPersona: (name, path, lang) => `o --repo-only não pode usar a persona "${name}": ela é sua, não deste repositório (${path}). Para usá-la aqui, copie o arquivo para .rein/personas/${lang}/.`,
   },
   newerVersion: (latest: string, installed: string): string => `O rein ${latest} saiu (você tem o ${installed}). Para atualizar: npm install -g @jnerytech/rein@latest`,
   mcpConfig: {

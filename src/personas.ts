@@ -64,6 +64,8 @@ export type PersonaCatalog = Map<string, Persona> & {
   unreadable?: number;
   /** The names rein ships: what a user's or a project's persona is not. */
   builtins?: ReadonlySet<string>;
+  /** How many personas `withoutUserPersonas` took out, or took files of. */
+  userLeftOut?: number;
 };
 
 /** Persona names become CLI flags, so keep them flag-friendly. */
@@ -398,6 +400,21 @@ export function loadPersonas(
   // A file or folder name is chosen by whoever wrote the layer, a repository included: no control character reaches the terminal.
   const printable = refused.map((line) => line.replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, (char) => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`));
   return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable, unreadable: unreadable.length, builtins: builtinNames });
+}
+
+/**
+ * The catalog without what the user keeps outside the repository (ADR 0028, section 5): the files of the user's and of the
+ * private layer. A persona with no file left goes; a built-in's or the project's file of another language is what is left.
+ */
+export function withoutUserPersonas(catalog: PersonaCatalog): PersonaCatalog {
+  const kept: PersonaCatalog = new Map();
+  let userLeftOut = 0;
+  for (const [name, persona] of catalog) {
+    const variants = new Map([...persona.variants].filter(([, variant]) => variant.source !== 'user' && variant.source !== 'private'));
+    if (variants.size < persona.variants.size) userLeftOut++;
+    if (variants.size > 0) kept.set(name, { name, variants });
+  }
+  return Object.assign(kept, { refused: catalog.refused, unreadable: catalog.unreadable, builtins: catalog.builtins, userLeftOut });
 }
 
 /**

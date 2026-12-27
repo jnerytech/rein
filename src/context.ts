@@ -132,11 +132,13 @@ export function linesLabel(lines: number): string {
 
 /**
  * Where a session of `persona` can take context from, in reading order, whether the files are there or not. Only a built-in
- * persona has a complement: the file of a persona of the user's own is the persona (ADR 0017).
+ * persona has a complement: the file of a persona of the user's own is the persona (ADR 0017). With `repoOnly`, the
+ * repository's alone (ADR 0028, section 5).
  */
-export function contextPaths(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env): [ContextLayer, string][] {
+export function contextPaths(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv = process.env, repoOnly = false): [ContextLayer, string][] {
   const names = complementNames().has(persona) ? ['all', persona] : ['all'];
-  return contextDirs(checkout, key, env).flatMap(([layer, dir]) => names.map((name): [ContextLayer, string] => [layer, join(dir, `${name}.md`)]));
+  const dirs = contextDirs(checkout, key, env).filter(([layer]) => !repoOnly || layer === 'repo');
+  return dirs.flatMap(([layer, dir]) => names.map((name): [ContextLayer, string] => [layer, join(dir, `${name}.md`)]));
 }
 
 /**
@@ -151,10 +153,11 @@ export function loadContext(
   persona: string,
   env: NodeJS.ProcessEnv = process.env,
   texts?: RepoFileTexts,
+  repoOnly = false,
 ): LoadedContext {
   const files: ContextFile[] = [];
   const warnings: string[] = [];
-  for (const [layer, path] of contextPaths(checkout, key, persona, env)) {
+  for (const [layer, path] of contextPaths(checkout, key, persona, env, repoOnly)) {
     try {
       const text = readContextFile(path);
       if (text !== undefined) files.push({ path, layer, lines: lineCount(text), text });
