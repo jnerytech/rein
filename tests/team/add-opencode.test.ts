@@ -370,7 +370,8 @@ describe('rein team refresh of a member on opencode', () => {
     const { member } = t.add('developer');
     const dir = join(runDir(RUN, t.env), 'agents');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${member.name}.json`), JSON.stringify({ version: 1, run: RUN, member: member.name, at: Date.now(), state, supervisor: { pid: 999_999 } }));
+    // Dated by the team's clock, which stands still: by the real one a machine slow by 5 s writes a state from the future.
+    writeFileSync(join(dir, `${member.name}.json`), JSON.stringify({ version: 1, run: RUN, member: member.name, at: t.ports.now().getTime(), state, supervisor: { pid: 999_999 } }));
     t.fake.host.starts.length = 0;
     const ports: TeamPorts = { ...t.ports, ask: () => true };
     const refresh = async (allow: (options: AllowOptions) => Promise<void>) => {
