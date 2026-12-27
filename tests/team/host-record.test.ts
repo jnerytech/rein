@@ -64,10 +64,10 @@ describe('host in the run record', () => {
     expect(ports.host.starts.map((s) => s.id)).toEqual([member.host!.id]);
   });
 
-  it('the lead is told how to open each member, from its host', () => {
+  it('the lead is told how to open each member with rein, naming the team', () => {
     const ports = fakePorts(NOW);
     const run = claimNewRun(teamFromPersonas(['tester']), 'team', CWD, {}, ports);
-    expect(teamDescription(run, catalog, BOARD, undefined, ports.host)).toContain('fake attach rein-imgx-team-01-tester-01');
+    expect(teamDescription(run, catalog, BOARD, undefined, ports.host)).toContain('rein team attach tester-01 --run imgx-team-01');
   });
 
   it('list shows older runs apart from the resumable ones, stopped or not', () => {
