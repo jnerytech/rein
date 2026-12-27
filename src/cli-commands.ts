@@ -9,6 +9,7 @@ import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, keepGitPlaces } from './locations.js';
 import { badLine, refused } from './say.js';
+import { repositoryPersonas } from './repo-only.js';
 import { exportForHub, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
@@ -308,7 +309,10 @@ async function interactiveCommand(parsed: ActionOf<'interactive'>, catalog: Pers
   await openChosen(result, parsed, catalog, bin, language.texts);
 }
 
-async function launchCommand(parsed: ActionOf<'launch'>, catalog: PersonaCatalog, bin: string): Promise<void> {
+async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string): Promise<void> {
+  const { repoOnly, persona, lang } = parsed.options;
+  // Before anything else, so that the refusal of a persona asks and records nothing (ADR 0028, section 5).
+  const catalog = repoOnly ? repositoryPersonas(all, persona, lang) : all;
   if (parsed.last) resumeLast(parsed.options);
   const texts = menuLanguage(languageFlag(process.argv.slice(2))).texts;
   // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.

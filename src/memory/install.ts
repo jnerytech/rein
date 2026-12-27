@@ -172,6 +172,13 @@ function isOwnEntry(entry: unknown, config: string): boolean {
   return script === SHOWN_ARGUMENT || (script === normalize(script) && dirname(dirname(script)) === join(config, 'projects') && basename(script) === SCRIPT_NAME);
 }
 
+/** `settings` without the entry rein wrote to run its memory script; undefined when there is none. */
+export function withoutMemoryEntry(settings: Record<string, unknown>, env: NodeJS.ProcessEnv): Record<string, unknown> | undefined {
+  if (!Array.isArray((settings.hooks as Json | undefined)?.SessionStart)) return undefined;
+  const without = withoutOwnEntries(settings, reinConfigDir(env));
+  return without === settings ? undefined : without;
+}
+
 /** Replaces a file whole and keeps the mode it had, whatever the umask: git shares a repository among a group by it. */
 function replaceText(file: string, text: string): void {
   const stat = statSync(file, { throwIfNoEntry: false });

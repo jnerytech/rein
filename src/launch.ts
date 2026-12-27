@@ -21,7 +21,7 @@ import {
 } from './connection.js';
 import { contextBlock, contextFolder, linesLabel, loadContext, MAX_CONTEXT_LINES, type ContextFile } from './context.js';
 import { checkoutRoot, forgetGitPlaces, reinStateDir } from './locations.js';
-import { textsFor } from './menu-texts.js';
+import { textsFor, type MenuTexts } from './menu-texts.js';
 import { writeNewFile } from './fs-util.js';
 import { DEFAULT_LANG, type LaunchOptions, type Tier } from './options.js';
 import {
@@ -36,12 +36,12 @@ import {
 } from './personas.js';
 import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, projectPaths } from './project.js';
-import { saidIn } from './say.js';
+import { refused, saidIn } from './say.js';
 import { printErr, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
-import { preferencesBlock } from './memory/preferences.js';
-import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
+import { listPreferences, preferencesBlock, preferencesDir } from './memory/preferences.js';
+import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, managedMcpFile, mergeSettings, personaSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
@@ -318,6 +318,20 @@ export function endLike(end: SessionEnd): void {
 /** The longest system prompt rein builds: what one argument can carry on Linux, where the text still is one beside a user's file. */
 const MAX_PROMPT_BYTES = 128 * 1024 - 1;
 
+/** What `--repo-only` leaves out of what the user keeps in rein, by number (ADR 0028, section 5). */
+interface ReinOwn {
+  context: number;
+  preferences: number;
+}
+
+/** The number of the user's context files and accepted preferences a session of `persona` would have had. */
+function reinOwn(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv): ReinOwn {
+  return {
+    context: loadContext(checkout, key, persona, env).files.filter((file) => file.layer !== 'repo').length,
+    preferences: listPreferences(preferencesDir(key, env), 'accepted').length,
+  };
+}
+
 /**
  * `prompt`, then the project context of `persona`, then `appendix`: the system prompt, and the
  * context files it takes, which are also listed on stderr. One that would make it longer than
@@ -326,14 +340,16 @@ const MAX_PROMPT_BYTES = 128 * 1024 - 1;
 function withProjectContext(
   prompt: string,
   persona: string,
-  lang: string,
+  { lang, repoOnly }: LaunchOptions,
   key: string,
   extras: PrepareExtras,
   tail = '',
-): { prompt: string; files: string[] } {
-  const preferences = preferencesBlock(key, extras.env ?? process.env);
+): { prompt: string; files: string[]; own?: ReinOwn } {
+  const env = extras.env ?? process.env;
+  // With `--repo-only` the repository's context files are the only ones, and no preference goes in.
+  const preferences = repoOnly ? '' : preferencesBlock(key, env);
   const cwd = extras.cwd ?? process.cwd();
-  const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(lang).problems.repoFile);
+  const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(lang).problems.repoFile, repoOnly);
   for (const warning of warnings) printErr(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
     [prompt, preferences, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
@@ -351,7 +367,7 @@ function withProjectContext(
         `nothing is cut, but consider trimming it (rein context status ${persona})`,
     );
   }
-  return { prompt: compose(taken), files: taken.map((file) => file.path) };
+  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(checkoutRoot(cwd), key, persona, env) } : {}) };
 }
 
 export interface PrepareExtras {
@@ -405,7 +421,7 @@ export function withPersonaTuning(catalog: PersonaCatalog, options: LaunchOption
 }
 
 /** The persona's text with the writing rules and its project context, and the context files it took. */
-function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptions, extras: PrepareExtras): { prompt: string | undefined; files: string[] } {
+function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptions, extras: PrepareExtras): { prompt: string | undefined; files: string[]; own?: ReinOwn } {
   const persona = catalog.get(id);
   if (!persona) throw unknownPersona(id, new Set(catalog.keys()));
   const { variant, fellBack } = resolveVariant(persona, options.lang);
@@ -446,7 +462,7 @@ function personaPrompt(catalog: PersonaCatalog, id: string, options: LaunchOptio
     lang: options.lang,
   });
   const text = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
-  return withProjectContext(text, persona.name, options.lang, paths.key, extras, replyLanguage(options.lang));
+  return withProjectContext(text, persona.name, options, paths.key, extras, replyLanguage(options.lang));
 }
 
 /** The folder of a `--settings` file as Claude Code takes it, a link followed; of one that no path leads to (a pipe), the path's. */
@@ -467,11 +483,21 @@ function typedAdditions(typed: string[]): string[] {
 
 const ADDING_FLAGS = new Set(['--mcp-config', '--plugin-dir', '--plugin-url', '--add-dir', '--settings', '--agents', '--chrome']);
 
+/** The line of what is left out of the user's own in rein; none when there is nothing. */
+function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | undefined): string[] {
+  if (!own) return [];
+  const { contextFiles, preferences, personas, reinOwn: line } = texts.repoOnly;
+  const kinds: [number, (count: number) => string][] = [[own.context, contextFiles], [own.preferences, preferences], [own.personas, personas]];
+  const what = kinds.filter(([count]) => count > 0).map(([count, said]) => said(count));
+  return what.length > 0 ? [line(what.join(', '))] : [];
+}
+
 /** What the start of a `--repo-only` session says (ADR 0028, section 7). */
-function sayRepoOnly(repoOnly: RepoOnlySession, options: LaunchOptions, typed: string[], flag: object | undefined): void {
+function sayRepoOnly(repoOnly: RepoOnlySession, options: LaunchOptions, typed: string[], flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
   const texts = textsFor(options.lang);
   const resumed = resumesConversation(options) ? [texts.repoOnly.resumed] : [];
-  for (const line of [...repoOnly.lines(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined), ...resumed]) printErr(`rein: ${line}`);
+  const lines = repoOnly.lines(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined);
+  for (const line of [...lines, ...reinOwnLines(texts, own), ...resumed]) printErr(`rein: ${line}`);
 }
 
 /**
@@ -485,14 +511,14 @@ function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object,
   const detach = prefix ? detachFlag(options.passthrough) : undefined;
   if (!detach) return prefix;
   if (fromFile) throw new LocalizedError(`${detach} cannot be used with --settings <file>.`, (t) => t.connection.fileNoBackground(detach));
-  throw new LocalizedError(`${detach} cannot be used with --repo-only when rein passes settings of yours.`, (t) => t.repoOnly.noBackground(detach));
+  throw refused((t) => t.repoOnly.noBackground(detach));
 }
 
 /**
  * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
  * which is taken into it.
  */
-function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value: string; passthrough: string[] } {
+function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRein?: ReinOwn & { personas: number }): { value: string; passthrough: string[] } {
   const env = extras.env ?? process.env;
   const taken = takeSettingsFlag(options.passthrough, extras.cwd);
   const user = readUserSettings(env);
@@ -512,7 +538,10 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
   const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
   // Every session but the persona creator's is kept off the persona and context files (ADR 0017). The rules are added to the
   // user's own `permissions`, which `joinSettings` would replace with them.
-  const extra = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
+  // A persona's session has the project's facts by rein's hook already; a plain one had them by the file it no longer reads.
+  const facts = repoOnly?.memoryHook && !options.persona ? memorySettings(extras.cwd ?? process.cwd()) : undefined;
+  const given = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), facts);
+  const extra = mergeSettings(given, personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
   const joined = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
   // Under rein's values and the typed ones: what Claude Code no longer reads of the user's settings under `--repo-only`.
   const settings = repoOnly ? added(repoOnly.settings, joined) : joined;
@@ -528,7 +557,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
     settings.disableAgentView = true;
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }
-  if (repoOnly) sayRepoOnly(repoOnly, options, extras.typed ?? options.passthrough, flag);
+  if (repoOnly) sayRepoOnly(repoOnly, options, extras.typed ?? options.passthrough, flag, leftOfRein);
   return { value: prefix + JSON.stringify(settings), passthrough: taken.passthrough };
 }
 
@@ -540,13 +569,14 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
 export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras: PrepareExtras = {}): string[] {
   let prompt: string | undefined;
   let files: string[] = [];
+  let own: ReinOwn | undefined;
   if (extras.personaTuning !== false) {
     const tuned = withPersonaTuning(catalog, options);
     for (const warning of tuned.warnings) printErr(`rein: ${warning}`);
     options = tuned.options;
   }
   if (options.persona) {
-    ({ prompt, files } = personaPrompt(catalog, options.persona, options, extras));
+    ({ prompt, files, own } = personaPrompt(catalog, options.persona, options, extras));
   } else {
     // `rein --plain` has no text of rein's to add to; a session with an appendix (a team's, a creator's) ends with the reply language.
     prompt = extras.appendix ? [extras.appendix, replyLanguage(options.lang)].filter(Boolean).join('\n\n') : undefined;
@@ -554,6 +584,6 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
-  const { value, passthrough } = sessionSettings(options, extras);
+  const { value, passthrough } = sessionSettings(options, extras, own && { ...own, personas: catalog.userLeftOut ?? 0 });
   return buildClaudeArgs({ ...options, passthrough }, prompt, name, undefined, value, options.repoOnly === true && existsSync(managedMcpFile()));
 }
