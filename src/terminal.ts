@@ -115,11 +115,15 @@ export function printOut(text: string): void {
   else for (const line of fitText(text, width)) console.log(line);
 }
 
-/** `printOut` for stderr, with `console.error`. */
+/** Many messages start with rein's name, and what prints them puts `rein: ` before anything it says. */
+const NAMED_TWICE = /^rein: (?=(?:[Oo] )?rein )/;
+
+/** `printOut` for stderr, with `console.error`. A message that starts with rein's name is not given it a second time. */
 export function printErr(text: string): void {
+  const said = text.replace(NAMED_TWICE, '');
   const width = terminalWidth(process.stderr);
-  if (width === undefined) console.error(text);
-  else for (const line of fitText(text, width)) console.error(line);
+  if (width === undefined) console.error(said);
+  else for (const line of fitText(said, width)) console.error(line);
 }
 
 /** A path as short as it can be told: relative to the folder when it is inside it, with `~` for the home folder, else as it is. */

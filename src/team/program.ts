@@ -54,6 +54,8 @@ export interface MemberGuards {
    * and with `closed` once nothing of the member runs any longer.
    */
   sync?(what: { out: boolean; closed?: boolean }): string | undefined;
+  /** Removes what `prepare` made outside the folders that stay. Asked when the member's process is done, a refused one too. */
+  release?(): void;
 }
 
 /** The prompt of one member (ADR 0021, step 1d), ready made. */

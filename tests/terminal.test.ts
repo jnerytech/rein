@@ -141,4 +141,17 @@ describe('printOut and printErr', () => {
       for (const [line] of spy.mock.calls) expect([...String(line)].length).toBeLessThanOrEqual(40);
     }
   });
+
+  it.each([
+    ['rein: rein cannot tell whether it was accepted.', 'rein cannot tell whether it was accepted.'],
+    ['rein: O rein não consegue dizer se foi aceito.', 'O rein não consegue dizer se foi aceito.'],
+    ['rein: o rein não abre conexão.', 'o rein não abre conexão.'],
+    ['rein: developer-01: rein cannot look at it', 'rein: developer-01: rein cannot look at it'],
+    ['rein: reinstall it', 'rein: reinstall it'],
+  ])('says its own name once: %s', (text, said) => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setTty(process.stderr, false);
+    printErr(text);
+    expect(err.mock.calls).toEqual([[said]]);
+  });
 });

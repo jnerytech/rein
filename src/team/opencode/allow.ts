@@ -19,7 +19,7 @@ export interface AllowOptions extends SettingsOptions {
 /** Throws unless the user allows, or allowed before, every address the provider has in this project. */
 export async function allowProvider({ ask, command, say = (line) => console.error(line), startMs, ...options }: AllowOptions): Promise<void> {
   const { cwd, provider, env, lang } = options;
-  const here = serverHere(options);
+  const here = serverHere(options, { noWayOut: true });
   // Before a server starts: what the settings say is read from their files.
   const configured = settingsAddresses(env, provider, textsFor(lang));
   const server = await here.start(startMs);

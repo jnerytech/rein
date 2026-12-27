@@ -15,6 +15,7 @@ import { RefusedError } from '../../errors.js';
 import { plain } from '../../fs-util.js';
 import { takeLock } from '../registry.js';
 import { opencodeApi, ROUTES, type Api } from './api.js';
+import type { Isolation } from './member-view.js';
 import { endServer, systemProcesses, type ProcessPorts } from './process.js';
 import { refused } from '../../say.js';
 
@@ -32,10 +33,21 @@ export interface ServerOptions {
   wrap?: Wrap;
   /** The port and socket file of a server in a network of its own. */
   reach?: { port: number; socket: string };
+  /** Told the server's process as soon as there is one, before it answers. */
+  onSpawn?(child: ChildProcess): void;
 }
 
 /** The command that runs `bin args`, when that is not the command itself. */
 export type Wrap = (bin: string, args: readonly string[]) => { file: string; args: string[] };
+
+/** How a server is started inside an isolation, where there is one. */
+export function confined(isolation: Pick<Isolation, 'server' | 'wrap'> | undefined, cwd: string): Pick<ServerOptions, 'reach' | 'wrap'> {
+  if (!isolation) return {};
+  return {
+    ...(isolation.server ? { reach: isolation.server } : {}),
+    wrap: (file, args) => isolation.wrap(file, args, { cwd, detached: true }),
+  };
+}
 
 export interface OpencodeServer {
   api: Api;
@@ -125,6 +137,7 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
   const serve = ['serve', '--hostname', '127.0.0.1', '--port', String(opts.reach?.port ?? 0)];
   const command = opts.wrap?.(opts.bin, serve) ?? { file: opts.bin, args: serve };
   const child = spawn(command.file, command.args, { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  opts.onSpawn?.(child);
   let printed = '';
   let listening: (port: number) => void;
   const port = new Promise<number>((resolve) => (listening = resolve));

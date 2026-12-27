@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { askConsent, projectStateDir } from '../../../src/team/opencode/consent.js';
 import { RefusedError } from '../../../src/args.js';
 import { memberEnvironment, opencodeGuards, screenFolder, settingsDir, unblockedPush, withoutNpmCredentials } from '../../../src/team/opencode/guards.js';
@@ -325,6 +325,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       createOwn({ repo: s.project, path: folder, branch: s.member.worktree.branch, base: 'main', run: RUN, member: 'dev-01', state: projectStateDir(s.project, s.seen) }, realGit(s.seen), s.seen);
       const given = opencodeGuards({ cwd: folder, folders: [], provider: 'fake', env: { ...s.seen, PATH: `${s.at('bin')}:${process.env.PATH}` }, member: { run: s.run, member: s.member }, command: '', reasons: () => [], tell: noTell });
       const settings = given.prepare();
+      onTestFinished(() => given.release!());
       expect(settings.env).toBe(settings.isolation!.env);
       expect(settings.env.HOME).toBe(join(projectStateDir(s.project, s.seen), 'home'));
       expect(settings.note).toContain('no Docker');
@@ -365,6 +366,11 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       expect(s.git(s.project, 'rev-parse', `rein/${RUN}/dev-01`).trim()).toBe(tip);
       inside('git checkout -q -b aside');
       expect(given.sync!({ out: true, closed: true })).toContain('not on your branch');
+      // The socket files' folders are made with the view, and go also for a member that never ran in it.
+      const sockets = dirname(dirname(settings.isolation!.server!.socket));
+      expect(existsSync(sockets)).toBe(true);
+      given.release!();
+      expect(existsSync(sockets)).toBe(false);
     // It opens the isolation many times: the limit is for a hung test, also on a busy machine.
     }, 120_000);
 

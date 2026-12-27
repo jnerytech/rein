@@ -33,7 +33,7 @@ export interface MemberNetwork {
   forwards: { server: readonly Forward[]; screen: readonly Forward[] };
   /** `env` with every program that takes a proxy led to rein's. */
   environment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
-  /** Removes the folders. */
+  /** Removes the folders. A rein killed outright (SIGKILL) runs nothing: its folders stay in `/tmp`, with their socket files, and so may the server of a check. */
   remove(): void;
 }
 
