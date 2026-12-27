@@ -355,13 +355,23 @@ function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, t: MenuText
   );
 }
 
+/** Which session opens, as the Session question says it; `saved` is the name of the one picked. */
+function sessionLine({ session, resumeId, name }: LaunchOptions, saved: string | undefined, words: MenuTexts['session']): string {
+  if (resumeId !== undefined) return words.resumeNamed(clean(saved ?? resumeId));
+  if (session !== 'new') return words[session];
+  return name ? `${words.new}: ${clean(name)}` : words.new;
+}
+
 /** What the session is, in a few lines: who, with which model, what it may do and where it writes. The command is a choice of the last question. */
-function showSummary(options: LaunchOptions, { catalog, cwd, writes }: { catalog: PersonaCatalog; cwd: string; writes: string[] }, t: MenuTexts): void {
+function showSummary(options: LaunchOptions, { catalog, cwd, writes, saved }: { catalog: PersonaCatalog; cwd: string; writes: string[]; saved?: string }, t: MenuTexts): void {
   const words = t.session;
   const { persona, lang, permission, model, effort } = withPersonaTuning(catalog, options).options;
+  // With no --model, Claude Code opens a saved session on the model it was saved with.
+  const unset = options.session === 'new' ? words.claudeModel : words.savedModel;
   const rows = [
+    [words.message, sessionLine(options, saved, words)],
     [words.persona, persona ? `${persona} (${lang})` : words.noneHint],
-    [words.model, [model ?? words.claudeModel, ...(effort ? [`${words.effort.toLowerCase()} ${effort}`] : [])].join(', ')],
+    [words.model, [model ?? unset, ...(effort ? [`${words.effort.toLowerCase()} ${effort}`] : [])].join(', ')],
     [words.permissions, `${permission}: ${words.permissionHints[permission]}`],
     ...(writes.length ? writes : [cwd]).map((path) => [writes.length ? words.writes : words.worksIn, clean(tildePath(path, home()))]),
   ];
@@ -671,7 +681,7 @@ export async function runInteractive(
       // Here, so the command the user can ask to see is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);
 
-      showSummary(options, { catalog, cwd, writes: guidedFiles() }, t);
+      showSummary(options, { catalog, cwd, writes: guidedFiles(), saved: savedSessions().find(({ id }) => id === resumeIdOf())?.name }, t);
       const decision = await askLaunch(Boolean(givenLang()), () => showCommand(options, { catalog, claudeBin, lang }, t), t);
       if (decision === BACK) return 'back';
       if (decision !== 'language') {

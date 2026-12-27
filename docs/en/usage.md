@@ -52,7 +52,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `-h`, `--help` | Show the basics in one screen, as `rein help` does. `rein help <command>` shows one command (`rein team --help` for teams), `rein help all` everything |
 | `--version` | Show rein's version; `rein version` too |
 
-rein exits with code 2 when it refuses, with a one-line message and no "see rein --help" line. That covers a
+rein exits with code 2 when it refuses, with a one-line message and no "rein help all" line. That covers a
 busy team lock, a worktree that cannot be made, a project record that cannot be read and an editor that fails.
 
 **The printed commands.** In a terminal of native Windows, the lines of `--print-cmd` are for PowerShell (Windows
@@ -230,7 +230,7 @@ and effort. With no saved sessions, nothing changes.
 
 The session step offers a new session, the persona's five most recent saved sessions in this folder
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
-rein then sums the session up (persona, model, permissions and where it works, or the file it writes) and asks before
+rein then sums the session up (session, persona, model, permissions and where it works, or the file it writes) and asks before
 launching. **Show the command** prints the `claude` command it runs.
 
 ### Esc and Ctrl+C

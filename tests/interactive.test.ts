@@ -249,6 +249,7 @@ describe('the summary before Launch?', () => {
     answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(rows()).toEqual([
+      ['Session', 'New session'],
       ['Persona', 'architect (en)'],
       ['Model', 'opus, effort medium'],
       ['Permissions', 'yolo: skip all permission checks'],
@@ -881,6 +882,25 @@ describe('continuing a saved session from the menu', () => {
     expect(options).toMatchObject({ persona: 'architect', session: 'resume', resumeId: 'new', permission: 'yolo' });
     expect(options.model).toBeUndefined();
     expect(unfold(notes.at(-1))).toContain('--resume new');
+  });
+
+  it('sums up which session opens, with the model it was saved with unless one is set', async () => {
+    twoSessions();
+    const summaryOf = async (...steps: unknown[]) => {
+      answers = [...steps, 'cancel'];
+      await runInteractive(catalog, 'claude', cwd);
+      return Object.fromEntries(notes.at(-1)!.split('\n').map((line) => line.split(/ {2,}/)));
+    };
+    // The persona sets a model, and rein passes it to a resumed session too.
+    expect(await summaryOf('persona', 'architect', 'id:old')).toMatchObject({ Session: `Resume ${base()}-01`, Model: 'opus, effort medium' });
+    expect(await summaryOf('persona', NONE, 'yolo', NONE, NONE, 'continue')).toMatchObject({
+      Session: 'Continue the latest session here (--continue)',
+      Model: 'the one it was saved with',
+    });
+    expect(await summaryOf('persona', NONE, 'yolo', NONE, 'low', 'resume')).toMatchObject({ Model: 'the one it was saved with, effort low' });
+    expect(await summaryOf('persona', NONE, 'yolo', 'haiku', NONE, 'continue')).toMatchObject({ Model: 'haiku' });
+    expect(await summaryOf('persona', NONE, 'yolo', NONE, NONE, 'new')).toMatchObject({ Session: 'New session', Model: "Claude Code's default" });
+    expect(await summaryOf('persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, 'mine')).toMatchObject({ Session: 'New session: mine' });
   });
 
   it('takes the permissions of last time, not a language (a stale one in last.json is ignored)', async () => {

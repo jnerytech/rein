@@ -47,6 +47,7 @@ export const menuEn = {
     /** The few lines before the last question, and what they name. */
     summary: 'This session',
     claudeModel: "Claude Code's default",
+    savedModel: 'the one it was saved with',
     worksIn: 'Works in',
     writes: 'Writes',
     command: 'Command',
@@ -228,6 +229,7 @@ export const menuPt: typeof menuEn = {
     prompt: (persona, lang) => `persona ${persona}, ${lang}`,
     summary: 'Esta sessão',
     claudeModel: 'o padrão do Claude Code',
+    savedModel: 'o que ela tinha quando foi salva',
     worksIn: 'Trabalha em',
     writes: 'Escreve',
     command: 'Comando',

@@ -128,7 +128,7 @@ export const launchEn = {
     windowOfMember: (name: string): string => `for member "${name}"`,
     windowOfRecruits: 'for recruits',
     windowInEnv: 'in REIN_AUTOCOMPACT',
-    usageHint: 'Run "rein --help" for usage.',
+    usageHint: 'Run "rein help all" for usage.',
     badWindow: (typed: string, who: string): string => `Invalid auto-compact window "${typed}" ${who}. Use ${AUTOCOMPACT_FORMATS}.`,
     highLimit: (max: number): string =>
       `A dynamic limit of ${max} allows ${max + 1} Claude sessions at once. Idle members cost no tokens, but each one that works does, and each session uses memory (about 250 MB).`,
@@ -297,7 +297,7 @@ export const launchPt: typeof launchEn = {
     windowOfMember: (name) => `para o membro "${name}"`,
     windowOfRecruits: 'para os recrutas',
     windowInEnv: 'em REIN_AUTOCOMPACT',
-    usageHint: 'Rode "rein --help" para ver o uso.',
+    usageHint: 'Rode "rein help all" para ver o uso.',
     badWindow: (typed, who) => `Janela de auto-compactação inválida "${typed}" ${who}. Use ${FORMATS_PT}.`,
     highLimit: (max) =>
       `Um limite dinâmico de ${max} permite ${max + 1} sessões do Claude ao mesmo tempo. Membros ociosos não gastam tokens, mas cada um que trabalha gasta, e cada sessão usa memória (uns 250 MB).`,

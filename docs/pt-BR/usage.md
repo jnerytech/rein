@@ -52,7 +52,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `-h`, `--help` | Mostra o básico em uma tela, como `rein help`. `rein help <command>` mostra um comando (`rein team --help` para equipes), `rein help all` tudo |
 | `--version` | Mostra a versão do rein; `rein version` também |
 
-O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha "see rein --help". Isso vale
+O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha do "rein help all". Isso vale
 para uma trava de equipe ocupada, uma worktree que não pode ser criada, um registro de projeto que não pode ser lido e um editor que falha.
 
 **Os comandos impressos.** Num terminal do Windows nativo, as linhas do `--print-cmd` são para o PowerShell (Windows
@@ -233,7 +233,7 @@ persona. Sem sessões salvas, nada muda.
 
 A etapa da sessão oferece uma sessão nova, as cinco sessões salvas mais recentes da persona nesta pasta
 (por exemplo `Retomar imgx-architect-02`, com a data do último uso), continuar a última ou o seletor do próprio Claude.
-Em seguida o rein resume a sessão (persona, modelo, permissões e onde ela trabalha, ou o arquivo que escreve) e pergunta
+Em seguida o rein resume a sessão (sessão, persona, modelo, permissões e onde ela trabalha, ou o arquivo que escreve) e pergunta
 antes de iniciar. **Mostrar o comando** mostra o comando `claude` que ele roda.
 
 ### Esc e Ctrl+C
