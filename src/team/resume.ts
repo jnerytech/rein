@@ -553,6 +553,18 @@ function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: P
 }
 
 /**
+ * Said at every resume of a team with a member on opencode whose mode is not yolo, as at its start: the member has
+ * rein's own rules (ADR 0021), and a team made by an older rein was never told. With `printCmd`, a comment.
+ */
+function sayModeNotFollowed({ options }: TeamRun, members: RunMember[], printCmd: boolean, ports: TeamPorts): void {
+  const { permission = 'yolo', lang } = options;
+  if (permission === 'yolo' || !members.some((m) => m.program !== undefined)) return;
+  const line = textsFor(lang).summary.modeNotOpencode(permission);
+  if (printCmd) ports.out.info(comment(line));
+  else ports.out.warn(`rein: ${line}`);
+}
+
+/**
  * `rein team resume`: brings back the members that are down, then reopens the lead here, or opens the one in tmux. Its
  * stages: the questions, the plan, the record, the members, the lead.
  */
@@ -562,6 +574,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   checkPersonas(run, catalog);
   const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
   sayRepoOnlyTeam(run, catalog, ports);
+  sayModeNotFollowed(resume.run, activeMembers(resume.run), opts.printCmd === true, ports);
   if (opts.printCmd) {
     describeResume(resume, catalog, opts, ports);
     return;
