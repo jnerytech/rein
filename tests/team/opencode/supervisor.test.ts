@@ -720,7 +720,8 @@ describe.skipIf(WINDOWS)('an opencode member while the ceiling in dollars holds 
     expect(t.texts()[1]).toBe('The team may work again. If you wrote where you stopped, read it. Then continue.');
     await t.aWhile();
     expect(t.texts()).toHaveLength(2);
-    expect(t.program()).not.toHaveProperty('cut');
+    // The record is written once the server has answered, after it logged the text.
+    await vi.waitFor(() => expect(t.program()).not.toHaveProperty('cut'), WAIT);
   });
 
   it('asks a member with a session running to save, once for each time the level is reached', async () => {
@@ -736,12 +737,13 @@ describe.skipIf(WINDOWS)('an opencode member while the ceiling in dollars holds 
     await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
     await t.aWhile();
     expect(t.texts()).toEqual([PROMPT.kickoff, 'The team is close to its limit. Save your work now, write where you stopped, and end your turn. Do not start new work.']);
-    expect(t.program().asked).toBe(2_000);
+    // The record is written once the server has answered, after it logged the text.
+    await vi.waitFor(() => expect(t.program().asked).toBe(2_000), WAIT);
     // Saved, and the team continues: it is told to go on.
     await t.server({ state: { active: {} } });
     t.at('ok', 3_000);
     await vi.waitFor(() => expect(t.texts()).toHaveLength(3), WAIT);
-    expect(t.program()).not.toHaveProperty('asked');
+    await vi.waitFor(() => expect(t.program()).not.toHaveProperty('asked'), WAIT);
     // The level again, later.
     await t.running(['ses_r1']);
     t.at('checkpoint', 4_000);
@@ -765,7 +767,7 @@ describe.skipIf(WINDOWS)('an opencode member while the ceiling in dollars holds 
     await t.running(['ses_r1']);
     await t.aWhile();
     expect(t.texts()).toHaveLength(3);
-    expect(t.program()).not.toHaveProperty('asked');
+    await vi.waitFor(() => expect(t.program()).not.toHaveProperty('asked'), WAIT);
   });
 
   it('tells a cut one to go on when a changed limit takes the stop down to the checkpoint, and then asks it to save', async () => {
