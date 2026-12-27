@@ -3,6 +3,7 @@ import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
 import { timeAgo } from '../session-name.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { checkAutoAdd } from './auto-check.js';
 import { viewOfMember } from './lead-place.js';
 import { memberState, shownState } from './run-state.js';
 import { requireProgramPersona } from './member-prompt.js';
@@ -223,6 +224,7 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
   // A gateway profile is Claude Code's.
   if (opts.program) return {};
   const gateway = addMemberProfile(run, resolved.persona, opts.name, opts.profile, teamProfileChoice(run.cwd, run.team, ports.env));
+  if (!printCmd) checkAutoAdd(run, gateway, ports);
   const hosts = checkTeamProfiles(run, gateway === undefined ? [] : [gateway], ports, printCmd);
   return { gateway, hosts };
 }

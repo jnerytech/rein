@@ -13,6 +13,7 @@ import type { ProfileSession } from '../profile-session.js';
 import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
+import { describeAutoStart } from './auto-check.js';
 import { stopExitedLead, viewOfMember } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
 import { attachLine, type ResumeNote } from './member.js';
@@ -181,6 +182,7 @@ function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: st
   const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
   if (account) out.info(comment(account));
   for (const line of profiles.lines) out.info(comment(line));
+  describeAutoStart(def, { team, cwd, profile: opts.profile }, ports);
   if (others.length > 0) out.info(comment(opencodeTexts(lang).notChecked(others.join(', '))));
   sayRepoOnlyTeam(run, catalog, ports);
   // Or the commands would leave the worktrees out with no word of why.

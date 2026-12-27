@@ -152,6 +152,23 @@ Da [página do Claude Code sobre modos de permissão](https://code.claude.com/do
   normal, que pergunta, e um membro pararia na primeira pergunta.
 - **Não é uma garantia.** A própria página diz isso: revise você mesmo o que for sensível.
 
+**Atrás de um gateway, o `auto` pode não funcionar.** Quem faz a checagem de segurança é o servidor da Anthropic, dentro
+dos próprios pedidos da sessão, então o gateway precisa deixar a checagem passar. Testamos o Claude Code 2.1.358 com um
+endereço que não deixa: o primeiro comando que precisava da checagem abriu "Auto mode can't check actions in this
+session", e a sessão ficou esperando uma pessoa. Um membro ficaria parado ali.
+
+- Com um gateway, na sua pasta do Claude Code ou num [perfil](profiles.md), o rein avisa antes de iniciar. Ele
+  não tem como saber se o seu deixa a checagem passar. Para descobrir, abra uma sessão com
+  `rein --plain --mode auto --profile <nome>` (para o gateway da sua pasta, tire
+  o `--profile` e, se você tiver perfis, acrescente `--no-env`), peça para ela rodar os testes do projeto e digite `/status`. A checagem passa quando os testes rodaram e a linha **Auto mode server** diz
+  `Enabled`. Com `Disabled`, a checagem não passa: o Claude Code usa uma alternativa própria, que só funciona até 16 de
+  fevereiro de 2027.
+- Com um perfil de um gateway que fala a API da OpenAI, o `auto` não tem como funcionar, e o rein não inicia.
+- Para quem cuida do gateway, a página do Claude Code diz
+  [o que ele precisa repassar](https://code.claude.com/docs/en/auto-mode-classifier-billing#make-the-session-eligible).
+- Bedrock, Vertex e Foundry: a mesma página diz que a checagem pode ainda não ter chegado a todas as plataformas ou regiões. O rein não
+  avisa sobre elas, e não as testamos.
+
 **Mensagens entre sessões em modos diferentes.** As sessões do Claude Code de uma equipe têm o mesmo modo, então as mensagens entre
 elas chegam. Uma mensagem de uma sessão em yolo para uma em `auto` fica retida: a sessão que recebe a mostra, com
 **Deny** (recusar) já escolhido, e a descarta se ninguém responder em 5 minutos. Quem enviou é avisado, e a equipe

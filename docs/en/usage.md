@@ -147,6 +147,23 @@ From [Claude Code's page on permission modes](https://code.claude.com/docs/en/pe
   which asks, so a member would stop at its first question.
 - **It is not a guarantee.** The page says so itself: review sensitive work yourself.
 
+**`auto` behind a gateway may not work.** Anthropic's server makes the safety check, inside the session's own requests, so
+the gateway has to let it through. We tried Claude Code 2.1.358 with an address that does not: the first command that
+needed the check opened "Auto mode can't check actions in this session", and the session waited for a person. A member
+would stand still there.
+
+- With a gateway, in your Claude Code folder or in a [profile](profiles.md), rein warns before it starts. It
+  cannot tell whether yours lets the check through. To find out, open one session with
+  `rein --plain --mode auto --profile <name>` (for the gateway of your folder,
+  leave `--profile` out, and add `--no-env` if you have profiles), ask it to run the project's tests, then type `/status`. The check passes when the tests ran and the **Auto mode server** row says
+  `Enabled`. With `Disabled`, the check does not pass: Claude Code is using a fallback of its own, which works only until
+  February 16, 2027.
+- With a profile for a gateway that speaks the OpenAI API, `auto` cannot work, and rein does not start.
+- For whoever runs the gateway, Claude Code's page says
+  [what it has to pass on](https://code.claude.com/docs/en/auto-mode-classifier-billing#make-the-session-eligible).
+- Bedrock, Vertex and Foundry: the same page says that the check may not have reached every platform or region yet. rein does not warn
+  about them, and we did not try them.
+
 **Messages between sessions in different modes.** The Claude Code sessions of one team share a mode, so their messages arrive. A
 message from a session in yolo to one in `auto` is held: the receiving session shows it, with **Deny** already chosen,
 and drops it if nobody answers in 5 minutes. The sender is told, and the team goes on working. To let it in, open that

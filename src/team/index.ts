@@ -12,6 +12,7 @@ import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
+import { checkAutoStart } from './auto-check.js';
 import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember, prepareOpencodeRevival } from './add-opencode.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import {
@@ -161,6 +162,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   validateTeam(def, new Set(catalog.keys()), textsFor(def.lang ?? DEFAULT_LANG).problems);
   if (!args.printCmd) {
     requireNoQuestionsYet(def, process.cwd());
+    checkAutoStart(def, { team: args.team ?? args.save ?? args.name ?? '', cwd: process.cwd(), profile: args.profile }, realPorts());
     allowRepoOnly(def, { team: args.team ?? '', file: projectFile, typed: args.repoOnly }, process.cwd(), realPorts());
   }
   // Before the team is saved, or anything of it is made: a no leaves nothing behind.
@@ -268,6 +270,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   } else if (result.kind === 'start' && result.confirmed) {
     catalog = teamCatalog(result.def, catalog);
     requireNoQuestionsYet(result.def, process.cwd());
+    checkAutoStart(result.def, { team: result.name, cwd: process.cwd(), profile: result.profile }, realPorts());
     allowRepoOnly(result.def, { team: result.name, file: result.projectFile, typed: result.repoOnlyChosen }, process.cwd(), realPorts());
     const programs = await prepareProgramStart(result.def, { team: result.name, cwd: process.cwd(), projectFile: result.projectFile }, realPorts());
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang, { repoOnly: result.def.repoOnly });

@@ -6,12 +6,12 @@
 import { languageFlag } from './args.js';
 import { terminalAsk } from './ask-sync.js';
 import { withPromptRefresh } from './claude-cli.js';
-import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
+import { formatCommand, forwardsFlag, modeOf, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { dropTypedInput } from './context-review.js';
 import { launch, prepare } from './launch.js';
 import { menuLanguage } from './menu-language.js';
 import type { MenuTexts } from './menu-texts.js';
-import type { LaunchOptions } from './options.js';
+import type { LaunchOptions, PermissionMode } from './options.js';
 import type { ActionOf } from './args.js';
 import type { PersonaCatalog } from './personas.js';
 import { profileLines, soloHooks, startProfileSession, withTranslator, type ProfileFlags, type ProfileSession } from './profile-session.js';
@@ -19,6 +19,7 @@ import { savedProfile } from './project-answers.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
+import { refused } from './say.js';
 import { openSessionProject } from './session-project.js';
 import { exportForHub, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
@@ -57,10 +58,25 @@ function printCommand(bin: string, args: string[]): void {
 }
 
 /**
+ * Before the first question of a single session in auto mode: says that its gateway may not let the safety check through, or stops where
+ * it cannot. Loaded only then: other modes have no such check.
+ */
+async function checkSoloAuto(flags: ProfileFlags, passthrough: string[], texts: MenuTexts, printCmd: boolean): Promise<void> {
+  const { soloNotice } = await import('./auto-check.js');
+  const notice = soloNotice(flags, savedProfile(process.cwd()), passthrough, process.cwd(), process.env);
+  if (!notice) return;
+  const text = notice.text(texts);
+  if (printCmd) printWhole(comment(notice.refused ? texts.connection.willStop(text) : text));
+  else if (notice.refused) throw refused(notice.text);
+  else printErr(`rein: ${text}`);
+}
+
+/**
  * The profile of `.env` files a solo or guided session uses (ADR 0018): stops, or asks once, and says where the session goes.
  * With `printCmd` it asks nothing and prints the same lines as comments. It sets the profile's Claude Code folder, if it has one.
  */
-export async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], texts: MenuTexts, printCmd = false): Promise<ProfileSession | undefined> {
+export async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[], permission: PermissionMode, texts: MenuTexts, printCmd = false): Promise<ProfileSession | undefined> {
+  if (modeOf(permission, passthrough) === 'auto') await checkSoloAuto(flags ?? {}, passthrough, texts, printCmd);
   const session = startProfileSession({ cwd: process.cwd(), env: process.env, flags: flags ?? {}, passthrough, texts, ask: terminalAsk(), say: (line) => printErr(`rein: ${line}`), printCmd, saved: savedProfile(process.cwd()) });
   if (!session) return undefined;
   if (session.configDir) process.env.CLAUDE_CONFIG_DIR = session.configDir;
@@ -99,7 +115,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   if (parsed.last) resumeLast(parsed.options);
   const texts = menuLanguage(languageFlag(process.argv.slice(2))).texts;
   // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.
-  const profile = await soloProfile(parsed.profile, parsed.options.passthrough, texts, parsed.printCmd);
+  const profile = await soloProfile(parsed.profile, parsed.options.passthrough, parsed.options.permission, texts, parsed.printCmd);
   parsed.options.profile = profile;
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) printWhole(comment(note));

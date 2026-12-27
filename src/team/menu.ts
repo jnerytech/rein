@@ -48,6 +48,7 @@ import { needsClaudeCode } from './program.js';
 import { resumableHere, resumeHint, runLabels, stoppedHere } from './commands.js';
 import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
+import { startNotice } from './auto-check.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
 import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf, teamPickState, teamProfileSteps, type TeamPick } from '../profile-menu.js';
@@ -284,7 +285,7 @@ function editedTeam({ team, def, shownLang }: SavedScreen): TeamDef | undefined 
 /** Shows the team and asks what to do with it. */
 function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }: SavedScreen): Promise<SavedChoice | typeof BACK> {
   const words = t.team;
-  const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
+  const warnings = validateTeam(def, new Set(catalog.keys()), t.problems).concat(autoLines(t, def, { team: team.name, cwd, profile: teamPickFlags(pick) }));
   const shown = summary(t, def, `${runFolderName(cwd)}-${team.name}-NN`, warnings, catalog);
   const spoken = langs.length > 1 ? `\n${t.summary.language(LANG_LABELS[def.lang!] ?? def.lang!)}` : '';
   const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
@@ -561,6 +562,16 @@ async function askSave(t: MenuTexts, file: string, starting: boolean): Promise<S
 function modeLine({ summary: words }: MenuTexts, { permission = 'yolo', members }: TeamDef): string {
   if (permission === 'yolo') return words.yolo;
   return members.some((m) => m.program !== undefined) ? words.modeNotOpencode(permission) : words.mode(permission);
+}
+
+/** What the review says of auto mode when the sessions do not go straight to Anthropic; a settings file it cannot read stops the start itself. */
+function autoLines(t: MenuTexts, def: TeamDef, place: Parameters<typeof startNotice>[1]): string[] {
+  try {
+    const notice = startNotice(def, place, process.env);
+    return notice ? [notice.text(t)] : [];
+  } catch {
+    return [];
+  }
 }
 
 /** The team before it starts. The table's rows stay short enough for an 80-column terminal. */
@@ -1101,7 +1112,7 @@ async function buildTeam(
     const def = draftDef(d);
     let saving: string = words.notSaved;
     if (d.save !== 'none') saving = d.save === 'project' ? words.willSaveProject(d.name!) : words.willSaveUser(d.name!, sourceDir('user'));
-    const warnings = validateTeam(def, new Set(catalog.keys()), t.problems);
+    const warnings = validateTeam(def, new Set(catalog.keys()), t.problems).concat(autoLines(t, def, { team: d.name!, cwd, profile: teamPickFlags(pick) }));
     const shown = summary(t, def, `${runFolderName(cwd)}-${d.name}-NN`, warnings, catalog);
     const profiles = hasProfiles ? `\n${teamPickState(t, pick, sessionProfiles(cwd, process.env).first)}` : '';
     note(fold(`${shown}\n${t.summary.language(LANG_LABELS[d.lang] ?? d.lang)}${profiles}\n${saving}`), t.summary.title);

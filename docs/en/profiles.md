@@ -138,6 +138,7 @@ The address is the base of the gateway, the one that has `/chat/completions` und
 **What does not work.**
 
 - Images do not pass: the model gets the text `[an image was omitted]`, so an image read with `Read` is not seen.
+- [`auto` mode](usage.md#permission-modes) does not work: the safety check of that mode is made by Anthropic's server. rein does not start it, and says so.
 - There is no `count_tokens` (Claude Code estimates) and no prompt cache.
 - The model's quality decides. A model that calls tools badly makes Claude Code work badly, and `rein profile test` only says what it saw.
 - rein does not know the model's context window, and Claude Code assumes 1M for a name it does not recognize. If the window is smaller than rein's default of 400K, set [`REIN_AUTOCOMPACT`](usage.md#context-window-compaction-at-400k) to it (100K or more).

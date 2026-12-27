@@ -128,6 +128,15 @@ export const accountEn = {
     willAsk: (what: 'gateway' | 'credential' | 'network'): string =>
       `rein will ask, when it starts, whether to go on without this project's own ${what === 'network' ? 'proxy or certificate' : what} (it stops when there is no terminal).`,
     willStop: (message: string): string => `rein will stop here: ${message}`,
+    /** Auto mode through a gateway (src/auto-check.ts): `hosts` may not let Claude Code's safety check through. */
+    autoGateway: (hosts: string): string =>
+      `auto mode needs a safety check made by Anthropic's server, and ${hosts} may not let it through. If the session says that auto mode can't check actions, use another mode.`,
+    autoGatewayTeam: (hosts: string, commands: string[]): string =>
+      `${hosts} may not let the safety check of auto mode through, and each Claude Code session can then stop and wait for you. To find out, run ${commands.join(' or ')}, ask it to run the project's tests, and look for "Auto mode server: Enabled" in /status.`,
+    autoOpenai: (profile: string): string =>
+      `auto mode does not work with profile ${profile}, which speaks the OpenAI API: the safety check of auto mode is made by Anthropic's server. Choose another mode or another profile.`,
+    autoOpenaiResumed: (profile: string): string =>
+      `auto mode does not work with profile ${profile}, which speaks the OpenAI API: a session waits for you at each action that needs the check. In its terminal, Shift+Tab chooses another mode.`,
     /** An account as the record keeps it: its kind and address (ADR 0012, decision 13). */
     accountOf: (kind: string, origin: string): string => {
       if (kind === 'gateway') return `the gateway ${origin}`;
@@ -281,6 +290,14 @@ export const accountPt: typeof accountEn = {
       return `O rein vai perguntar, ao começar, se segue sem ${own} deste projeto (sem terminal para perguntar, ele não inicia).`;
     },
     willStop: (message) => `O rein vai parar aqui: ${message}`,
+    autoGateway: (hosts) =>
+      `o modo auto precisa de uma checagem de segurança feita pelo servidor da Anthropic, e ${hosts} pode não deixar essa checagem passar. Se a sessão disser que o modo auto não consegue checar as ações, use outro modo.`,
+    autoGatewayTeam: (hosts, commands) =>
+      `${hosts} pode não deixar passar a checagem de segurança do modo auto, e então cada sessão do Claude Code pode parar e esperar por você. Para descobrir, rode ${commands.join(' ou ')}, peça que rode os testes do projeto e procure "Auto mode server: Enabled" no /status.`,
+    autoOpenai: (profile) =>
+      `o modo auto não funciona com o perfil ${profile}, que fala a API da OpenAI: a checagem de segurança do modo auto é feita pelo servidor da Anthropic. Escolha outro modo ou outro perfil.`,
+    autoOpenaiResumed: (profile) =>
+      `o modo auto não funciona com o perfil ${profile}, que fala a API da OpenAI: uma sessão espera por você em cada ação que precisa da checagem. No terminal dela, Shift+Tab escolhe outro modo.`,
     accountOf: (kind, origin) => {
       if (kind === 'gateway') return `o gateway ${origin}`;
       if (kind === 'claude.ai') return 'uma conta claude.ai';

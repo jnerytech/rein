@@ -625,6 +625,19 @@ describe('team menu: advanced options', () => {
     expect(review()).toContain('yolo mode');
   });
 
+  it('say in the review that a gateway may not let the check of auto mode through, and nothing of it in yolo', async () => {
+    const claudeDir = tmpDir('rein-menu-gateway-');
+    writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({ apiKeyHelper: 'true', env: { ANTHROPIC_BASE_URL: 'https://gateway.example.com' } }));
+    process.env.CLAUDE_CONFIG_DIR = claudeDir;
+    const review = () => unfold(notes.filter((n) => n.includes('Every session runs')).at(-1));
+    answers = [...upTo, 'open', 'permission', 'auto', 'done', 'dynamic', 'user', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    expect(review()).toContain('gateway.example.com may not let the safety check of auto mode through');
+    answers = [...upTo, 'open', 'done', 'dynamic', 'user', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    expect(review()).not.toContain('gateway.example.com');
+  });
+
   it('turn git worktrees off for the team, and leave them on unless asked', async () => {
     answers = [...upTo, 'open', 'worktrees', false, 'done', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBe(false);

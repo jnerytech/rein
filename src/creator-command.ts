@@ -36,7 +36,7 @@ export async function runOpened(bin: string, args: string[], hooks: LaunchHooks,
 /** Opens the persona-creator session that `context new` and `persona new` prepared. */
 async function launchCreator(options: LaunchOptions, catalog: PersonaCatalog, bin: string, lang: string | undefined, target: { context?: ContextTarget[]; persona?: PersonaTarget; copies?: string[] }, flags?: ProfileFlags): Promise<void> {
   const texts = menuLanguage(lang).texts;
-  const profile = await soloProfile(flags, options.passthrough, texts);
+  const profile = await soloProfile(flags, options.passthrough, options.permission, texts);
   options = { ...options, profile };
   checkSoloProject(options.passthrough, texts);
   await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, guided: true });
@@ -83,7 +83,7 @@ export async function personaCommand(parsed: ActionOf<'persona'>, catalog: Perso
     const request = parsePersonaCopy(parsed.argv.slice(1), new Set(builtinPersonaNames()), texts);
     endLike(
       await runPersonaCopy(request, catalog, parsed.lang ?? (process.env.REIN_LANG || undefined), async (passthrough) => {
-        const profile = await soloProfile(parsed.profile, passthrough, texts);
+        const profile = await soloProfile(parsed.profile, passthrough, 'yolo', texts);
         checkSoloProject(passthrough, texts);
         return profile;
       }),

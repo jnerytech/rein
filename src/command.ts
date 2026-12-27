@@ -1,6 +1,6 @@
 import { LocalizedError, type Worded } from './errors.js';
 import { shownSettings } from './connection.js';
-import type { LaunchOptions } from './options.js';
+import type { LaunchOptions, PermissionMode } from './options.js';
 import { parseAutocompact } from './shared/session-record.js';
 import { HIDDEN, shellQuote } from './fs-util.js';
 
@@ -165,6 +165,16 @@ function systemPromptArgs(prompt: string, passthrough: string[]): string[] {
   if (forwardsFlag(passthrough, '--append-system-prompt')) return [];
   if (forwardsFlag(passthrough, '--append-system-prompt-file', ...DETACH_FLAGS)) return ['--append-system-prompt', prompt];
   return ['--append-system-prompt-file', PROMPT_FILE_PREFIX + prompt];
+}
+
+/** The permission mode of a single session: one forwarded to claude decides over rein's own. */
+export function modeOf(permission: PermissionMode, passthrough: readonly string[]): string {
+  const end = passthrough.indexOf('--');
+  const args = end === -1 ? passthrough : passthrough.slice(0, end);
+  if (args.includes('--dangerously-skip-permissions')) return 'yolo';
+  const at = args.findLastIndex((arg) => arg === '--permission-mode' || arg.startsWith('--permission-mode='));
+  if (at === -1) return permission;
+  return args[at] === '--permission-mode' ? (args[at + 1] ?? permission) : args[at]!.slice('--permission-mode='.length);
 }
 
 function permissionArgs({ permission, passthrough }: LaunchOptions): string[] {

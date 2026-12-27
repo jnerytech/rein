@@ -1,4 +1,5 @@
 import { type Accepted, checkTeamAccount, describeTeamAccount } from './account.js';
+import { sayAutoResume } from './auto-check.js';
 import { checkConnection } from './connection-check.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
 import { restartRetuned, retune, switchWorktrees, type Retuned, type TeamChange } from './set.js';
@@ -254,6 +255,7 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   let network: Record<string, string> | undefined;
   let accepted: Accepted | undefined;
   let label: string | undefined;
+  sayAutoResume(given, printCmd, ports);
   if (printCmd) {
     const account = describeTeamAccount(ports, { kind: 'resume', ...about });
     if (account) ports.out.info(comment(account));

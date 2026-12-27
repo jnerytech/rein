@@ -30,7 +30,7 @@ async function reviewMemory(argv: string[], lang: string | undefined): Promise<v
       // Two at once never: a lock of a process that died is taken over.
       lock: (file) => takeLock(file, () => refused((t) => t.commandErrors.reviewRunning), { timeoutMs: 0, staleMs: 10_000 }),
       reviewer: async (flags) => {
-        const profile = await soloProfile(flags, [], menuLanguage(lang).texts);
+        const profile = await soloProfile(flags, [], 'default', menuLanguage(lang).texts);
         return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
