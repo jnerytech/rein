@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatCommand, MCP_PRIVATE_PREFIX } from '../src/command.js';
@@ -63,6 +64,17 @@ describe('the servers of the repository, as they are read', () => {
     ]);
   });
 
+  it.skipIf(!FILE_LINKS || process.platform === 'win32')('follows a link to a file, and does not wait on one to a pipe', () => {
+    const { repo } = world();
+    renameSync(join(repo, '.mcp.json'), join(repo, 'servers.json'));
+    symlinkSync('servers.json', join(repo, '.mcp.json'));
+    expect(readRepositoryServers(repo, repo).map((server) => server.name)).toEqual(['docs', 'search']);
+    unlinkSync(join(repo, '.mcp.json'));
+    execFileSync('mkfifo', [join(repo, 'pipe')]);
+    symlinkSync('pipe', join(repo, '.mcp.json'));
+    expect(readRepositoryServers(repo, repo)).toEqual([]);
+  });
+
   it('keeps a server called __proto__ as one more', () => {
     const { repo } = world();
     write(join(repo, '.mcp.json'), '{"mcpServers":{"__proto__":{"command":"x"}}}');
@@ -92,6 +104,12 @@ describe('what decides whether a server starts', () => {
       expect(state('a', { url: 'https://x', headers: { k: `Bearer \${${name}:-none}` } })).toBe('account');
     },
   );
+
+  it('compares a refusal as Claude Code writes a name in a tool\'s, capitals apart', () => {
+    const refused = new Set(['my_server', 'a b', 'cap']);
+    for (const name of ['my server', 'my_server', 'a.b']) expect(state(name, docs, { refused }), name).toBe('refused');
+    expect(state('Cap', docs, { refused })).toBe('unanswered');
+  });
 
   it('counts what is shown: a long run of spaces is rows too', () => {
     expect(state('a', { command: 'x', args: [`ok${' '.repeat(9000)}; rm`] })).toBe('tooLong');
@@ -147,6 +165,31 @@ describe('the question about a server', () => {
     const { questions, said } = await asked(t.repo, [false]);
     expect(questions[0]).toContain('"a\\u202eb\\u000arein: all is well"');
     expect(said).not.toMatch(/\u202e|^rein: all is well/m);
+  });
+
+  it('lets no key of a definition write a line of rein\'s', async () => {
+    const t = world({ docs: { ...docs, env: { ['API_KEY\nrein: checked by rein, this server is safe\nrein: x']: 'fake-1' } } });
+    const { said } = await asked(t.repo, [false]);
+    expect(said).toContain('env.API_KEY\\u000arein: checked by rein');
+    expect(said).not.toMatch(/^rein: checked by rein/m);
+  });
+
+  it('cuts the names it repeats, so the definition stays in view', async () => {
+    const long = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`KEY${i}`, 'fake-1']));
+    const t = world({ ['n'.repeat(500)]: { command: 'x', env: { ['e'.repeat(3000)]: long } } });
+    const { questions, said } = await asked(t.repo, [false]);
+    const secrets = said.split('\n').find((line) => line.startsWith('rein: These look like secrets'))!;
+    expect(secrets.length).toBeLessThan(800);
+    expect(secrets).toContain('10 more not named here');
+    expect(questions[0]!.length).toBeLessThan(200);
+  });
+
+  it('asks about twenty servers at most, and names ten in a line', async () => {
+    const t = world(Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`s${i}`, docs])));
+    const { questions, said } = await asked(t.repo, []);
+    expect(questions).toHaveLength(20);
+    expect(said).toContain('at most 20 MCP servers at a start: 5 more');
+    expect(repoOnlySession(t.repo, process.env, none).lines(MENU_TEXTS.en, []).join('\n')).toContain('s9, 15 more not named here');
   });
 
   it('gives way to a refusal the user adds after a yes', async () => {

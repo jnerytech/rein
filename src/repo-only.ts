@@ -16,7 +16,7 @@ import { DEFAULT_LANG } from './options.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
 import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles, type Ask } from './project-connection.js';
-import { askServers, judgeServers, keptAnswers, readRepositoryServers, type AskAbout, type JudgedServer, type ServerRules, type ServerState } from './repo-servers.js';
+import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedSome, readRepositoryServers, type ServerRules, type ServerState } from './repo-servers.js';
 import { refused } from './say.js';
 
 type Json = Record<string, unknown>;
@@ -370,18 +370,6 @@ function protectionsOf(files: readonly OwnFile[], found: readonly string[]): Pro
   return { hooks: hooksOf(true), unsureHooks: hooksOf(false).length, plugins, unsurePlugins };
 }
 
-/** The most of one kind a line names, and the most of one name: whoever writes a settings file must not fill the screen. */
-const MOST_NAMED = 10;
-const LONGEST_NAME = 60;
-
-function namedSome(t: MenuTexts, names: readonly string[], unsure: number): string | undefined {
-  const cut = (name: string): string => ([...name].length > LONGEST_NAME ? `${[...name].slice(0, LONGEST_NAME).join('')}…` : name);
-  const shown = names.slice(0, MOST_NAMED).map((name) => cut(shownName(name)));
-  const rest = names.length - shown.length + unsure;
-  const all = [...shown, ...(rest > 0 ? [t.repoOnly.unnamed(rest)] : [])];
-  return all.length > 0 ? all.join(', ') : undefined;
-}
-
 /** The hooks and the plugins of `stopping` as a line names them; neither when there are none. */
 const namedProtections = (t: MenuTexts, stopping: Protections): { hooks?: string; plugins?: string } => ({
   hooks: namedSome(t, stopping.hooks, stopping.unsureHooks),
@@ -564,8 +552,8 @@ const SERVER_STATES: readonly ServerState[] = ['pass', 'unanswered', 'refused', 
 function serverLines(t: MenuTexts, company: boolean, servers: readonly JudgedServer[]): string[] {
   if (company) return [t.repoOnly.companyServers];
   return SERVER_STATES.flatMap((state) => {
-    const names = servers.filter((server) => server.state === state).map((server) => shownName(server.name));
-    return names.length > 0 ? [t.repoOnly.servers[state](names.join(', '))] : [];
+    const names = namedSome(t, servers.filter((server) => server.state === state).map((server) => server.name));
+    return names === undefined ? [] : [t.repoOnly.servers[state](names)];
   });
 }
 

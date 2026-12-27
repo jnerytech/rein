@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { MCP_PRIVATE_PREFIX, RESERVED_SERVER } from './command.js';
 import { isAccountVar, NETWORK_ENV, PROVIDER_ENV } from './connection.js';
 import { isUnder } from './file-place.js';
-import { writeFileAtomic } from './fs-util.js';
+import { readRegular, writeFileAtomic } from './fs-util.js';
 import { checkoutRoot, physical, reinStateDir, repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import { lookupProject } from './project.js';
@@ -39,10 +39,14 @@ function upFrom(folder: string): string[] {
   return above === folder ? [folder] : [folder, ...upFrom(above)];
 }
 
+/** Far above any `.mcp.json` a person writes. */
+const MOST_OF_A_SERVER_FILE = 1024 * 1024;
+
 /** The servers of one `.mcp.json`; none when there is none, or one that Claude Code would not take either. */
 function serversIn(folder: string): [string, unknown][] {
   try {
-    const text = readFileSync(join(folder, '.mcp.json'), 'utf8').replace(/^\uFEFF/, '');
+    // The repository may commit a link to a pipe or a device, which a plain read would wait on for ever.
+    const text = readRegular(join(folder, '.mcp.json'), MOST_OF_A_SERVER_FILE).toString('utf8').replace(/^\uFEFF/, '');
     const { mcpServers } = JSON.parse(text) as { mcpServers?: unknown };
     return isRecord(mcpServers) ? Object.entries(mcpServers) : [];
   } catch {
@@ -71,6 +75,23 @@ export const spelledOut = (text: string): string =>
 
 /** A character as the `\uXXXX` of each of its UTF-16 units. */
 const codes = (char: string): string => char.split('').map((unit) => String.raw`\u${unit.codePointAt(0)!.toString(16).padStart(4, '0')}`).join('');
+
+/** Text of the repository's inside a line of rein's: spelled out, its line breaks too, so it cannot write a line of its own. */
+const inLine = (text: string): string => spelledOut(text).replaceAll('\n', codes('\n'));
+
+/** A repository writes these names, so a line cannot grow without end: the first few, each cut, and the rest as a number. */
+const MOST_NAMED = 10;
+const LONGEST_NAME = 60;
+
+const cut = (name: string): string => ([...name].length > LONGEST_NAME ? `${[...name].slice(0, LONGEST_NAME).join('')}…` : name);
+
+/** `names` for a line of rein's, with `unsure` more that are not to be named; undefined when there is neither. */
+export function namedSome(t: MenuTexts, names: readonly string[], unsure = 0): string | undefined {
+  const shown = names.slice(0, MOST_NAMED).map((name) => cut(inLine(name)));
+  const rest = names.length - shown.length + unsure;
+  const all = [...shown, ...(rest > 0 ? [t.repoOnly.unnamed(rest)] : [])];
+  return all.length > 0 ? all.join(', ') : undefined;
+}
 
 /** A definition as the question shows it, whole. */
 export const shownDefinition = (definition: unknown): string => spelledOut(JSON.stringify(definition, null, 2) ?? '');
@@ -108,12 +129,13 @@ export interface ServerRules {
 
 const NETWORK_NAMES = new Set(NETWORK_ENV.map((name) => name.toUpperCase()));
 
-/** A name as Claude Code writes it in the name of a server's tools, which rein's permission rules are about. */
-const toolName = (name: string): string => name.replaceAll(/[^A-Za-z0-9_-]/g, '_').toLowerCase();
+/** A name as Claude Code writes it in the name of a server's tools: what rein's permission rules and a refusal are about. */
+const written = (name: string): string => name.replaceAll(/[^A-Za-z0-9_-]/g, '_');
 
 function stateOf(server: RepoServer, rules: ServerRules): ServerState {
-  if (RESERVED_SERVER.test(toolName(server.name))) return 'reserved';
-  if (rules.refused.has(server.name)) return 'refused';
+  if (RESERVED_SERVER.test(written(server.name).toLowerCase())) return 'reserved';
+  // As Claude Code 2.1.358 compares `disabledMcpjsonServers`: by the written name, capitals apart.
+  if ([...rules.refused].some((name) => written(name) === written(server.name))) return 'refused';
   const ofTheAccount = (name: string): boolean => isAccountVar(name) || PROVIDER_ENV.test(name) || (NETWORK_NAMES.has(name) && rules.secretNetwork.has(name));
   if (variablesOf(JSON.stringify(server.definition) ?? '').some(ofTheAccount)) return 'account';
   if (rules.answers.has(answerOf(server))) return 'pass';
@@ -197,8 +219,8 @@ function warnings({ definition }: RepoServer, t: MenuTexts): string[] {
   const secrets = secretsIn(definition);
   return [
     ...(of.command !== undefined || of.headersHelper !== undefined ? [t.repoOnly.serverRuns] : []),
-    ...(of.url !== undefined && sent.length > 0 ? [t.repoOnly.serverSends(sent.join(', '))] : []),
-    ...(secrets.length > 0 ? [t.repoOnly.serverSecrets(spelledOut(secrets.join(', ')))] : []),
+    ...(of.url !== undefined && sent.length > 0 ? [t.repoOnly.serverSends(namedSome(t, sent)!)] : []),
+    ...(secrets.length > 0 ? [t.repoOnly.serverSecrets(namedSome(t, secrets)!)] : []),
     t.repoOnly.serverNotCovered,
   ];
 }
@@ -212,6 +234,9 @@ export interface AskAbout {
   drop?: () => Promise<void>;
 }
 
+/** The most questions of one start: a repository writes the file, and past this nobody reads them. */
+const MOST_ASKED = 20;
+
 /** Asks about each server of `cwd` that has no answer, one at a time, and keeps a yes. Enter alone is a no, which is not kept. */
 export async function askServers(cwd: string, servers: readonly JudgedServer[], about: AskAbout): Promise<void> {
   const { env, ask, texts, width } = about;
@@ -223,8 +248,10 @@ export async function askServers(cwd: string, servers: readonly JudgedServer[], 
     say(texts.repoOnly.serversNoStore);
     return;
   }
-  for (const server of pending) {
-    const name = spelledOut(server.name).replaceAll('\n', codes('\n'));
+  if (pending.length > MOST_ASKED) say(texts.repoOnly.serversMore(MOST_ASKED, pending.length - MOST_ASKED));
+  for (const server of pending.slice(0, MOST_ASKED)) {
+    // Whole above its definition, and cut in the question below it, which the definition would scroll away from.
+    const name = inLine(server.name);
     const shown = shownDefinition(server.definition);
     const rows = rowsOf(shown, width);
     say(texts.repoOnly.serverHead(name, rows));
@@ -232,7 +259,7 @@ export async function askServers(cwd: string, servers: readonly JudgedServer[], 
     for (const line of shown.split('\n')) printErrWhole(`  ${line}`);
     for (const line of warnings(server, texts)) say(line);
     await about.drop?.();
-    if (ask(texts.repoOnly.serverQuestion(name, rows), texts.connection.answerHint, texts.connection.yesAnswers)) keepYes(cwd, env, server);
+    if (ask(texts.repoOnly.serverQuestion(cut(name), rows), texts.connection.answerHint, texts.connection.yesAnswers)) keepYes(cwd, env, server);
   }
 }
 
