@@ -402,8 +402,14 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
  * looked at once more when its member starts.
  */
 function askProject({ run, source, plan }: Resume, interactive: boolean, ports: TeamPorts): void {
-  // A member on another program does not send through Claude Code's connection.
-  for (const step of plan.steps) if (step.kind === 'start-session' && step.member.program === undefined) checkConnection(ports, step.spec.cwd, step.lang, step.network);
+  for (const step of plan.steps) {
+    // A member on another program does not send through Claude Code's connection.
+    if (step.kind !== 'start-session' || step.member.program !== undefined) continue;
+    // Until a worktree is made again, the files found from its place are the main folder's, which the member may never read.
+    // A question about them costs little; with no terminal it would be a refusal, and the member's start looks anyway.
+    if (!interactive && !ports.folderExists(step.spec.cwd)) continue;
+    checkConnection(ports, step.spec.cwd, step.lang, step.network);
+  }
   // With no terminal the lead is not opened, and neither is one that is open elsewhere.
   if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
 }
