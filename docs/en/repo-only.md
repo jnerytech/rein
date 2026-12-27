@@ -54,7 +54,7 @@ rein: left out of your settings: theme, permissions.additionalDirectories, enabl
       variables, 2 other hooks
 rein: these hooks of yours no longer protect you here: PreToolUse (Bash)
 rein: these plugins of yours, with any guard they have, no longer protect you here: guard@market
-rein: MCP servers of the repository that start, as you approved them: repo-server
+rein: MCP servers of the repository that start, as you approved them: "repo-server"
 ```
 
 ## What stays out

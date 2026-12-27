@@ -213,7 +213,7 @@ describe('a start of rein team --repo-only', () => {
     const ports: TeamPorts = { ...t.ports, out: { ...t.ports.out, warn: (line) => said.push(line) } };
     const { member } = addMember(t.run, 'ours', {}, t.catalog, undefined, ports);
     sayLeftOutServers(t.run, member, ports);
-    expect(said.join('\n')).toContain('left out, with no yes from you for this definition: docs.');
+    expect(said.join('\n')).toContain('left out, with no yes from you for this definition: "docs".');
     said.length = 0;
     sayLeftOutServers({ ...t.run, options: { ...t.run.options, repoOnly: undefined } }, member, ports);
     expect(said).toEqual([]);

@@ -85,13 +85,22 @@ const LONGEST_NAME = 60;
 
 const cut = (name: string): string => ([...name].length > LONGEST_NAME ? `${[...name].slice(0, LONGEST_NAME).join('')}…` : name);
 
+/**
+ * A server's name as it stands between rein's quotes: a quote of its own is escaped, so it cannot close them, and a
+ * backslash of its own too, or it would undo that.
+ */
+const escapedName = (name: string): string => inLine(name.replaceAll(/[\\"]/g, String.raw`\$&`));
+
 /** `names` for a line of rein's, with `unsure` more that are not to be named; undefined when there is neither. */
-export function namedSome(t: MenuTexts, names: readonly string[], unsure = 0): string | undefined {
-  const shown = names.slice(0, MOST_NAMED).map((name) => cut(inLine(name)));
+export function namedSome(t: MenuTexts, names: readonly string[], unsure = 0, show = (name: string): string => cut(inLine(name))): string | undefined {
+  const shown = names.slice(0, MOST_NAMED).map(show);
   const rest = names.length - shown.length + unsure;
   const all = [...shown, ...(rest > 0 ? [t.repoOnly.unnamed(rest)] : [])];
   return all.length > 0 ? all.join(', ') : undefined;
 }
+
+/** `namedSome` of servers of a repository: each name between quotes, as the question has it. */
+export const namedServers = (t: MenuTexts, names: readonly string[]): string | undefined => namedSome(t, names, 0, (name) => `"${cut(escapedName(name))}"`);
 
 /** A definition as the question shows it, whole. */
 export const shownDefinition = (definition: unknown): string => spelledOut(JSON.stringify(definition, null, 2) ?? '');
@@ -251,8 +260,7 @@ export async function askServers(cwd: string, servers: readonly JudgedServer[], 
   if (pending.length > MOST_ASKED) say(texts.repoOnly.serversMore(MOST_ASKED, pending.length - MOST_ASKED));
   for (const server of pending.slice(0, MOST_ASKED)) {
     // Whole above its definition, and cut in the question below it, which the definition would scroll away from.
-    // A backslash of the name's own is escaped too, or it would undo the escape of a quote.
-    const name = inLine(server.name.replaceAll(/[\\"]/g, String.raw`\$&`));
+    const name = escapedName(server.name);
     const shown = shownDefinition(server.definition);
     const rows = rowsOf(shown, width);
     say(texts.repoOnly.serverHead(name, rows));
