@@ -114,9 +114,10 @@ rein team quota --limit usd=       # tira o limite
   sessões do Claude Code e membros no opencode, os agentes auxiliares deles e os membros que você removeu.
 - **O que não é contado.** Uma sessão num plano claude.ai, onde ninguém paga por uso (limite-a com `5h=80`); um modelo sem
   preço conhecido (um gateway da API da OpenAI, um modelo local); uma sessão aberta desde antes do limite, até reiniciar;
-  um arquivo de gasto cheio ou ilegível. `rein team quota` diz quem ficou de fora e por quê, e um `+` depois da soma diz
-  que falta parte da equipe (`$4.10+/$20`). Por um gateway, com desconto ou preços da empresa, o valor pode ficar longe
-  da fatura.
+  um arquivo de gasto cheio ou ilegível. O `rein team quota` diz quem ficou de fora e por quê. Um `+` depois da soma
+  (`$4.10+/$20`) diz que o rein sabe que falta parte do gasto: um modelo sem preço conhecido, uma sessão que não mostra
+  valor (abaixo) ou um arquivo de gasto cheio ou ilegível. Uma sessão num plano claude.ai não põe o `+`. Por um gateway,
+  com desconto ou preços da empresa, o valor pode ficar longe da fatura.
 - **Uma sessão que não mostra valor.** Quando uma já teve um turno e o rein continua sem ver valor dela, um minuto e
   meio depois o `rein team status` e o `rein team quota` dizem `contagem incompleta` com o nome, a soma leva o `+`, e o
   painel da líder e a líder são avisados uma vez. A equipe não para por isso, então ela pode gastar mais que o limite:

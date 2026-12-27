@@ -112,9 +112,10 @@ rein team quota --limit usd=       # take it away
   sessions and members on opencode, their helper agents and the members you removed.
 - **What is not counted.** A session on a claude.ai plan, where nobody pays by use (limit it with `5h=80`); a model with
   no known price (a gateway of the OpenAI API, a local model); a session open since before the limit, until it restarts;
-  a spend file that is full or cannot be read. `rein team quota` says who is left out and why, and `+` after a sum says
-  that some of the team is missing (`$4.10+/$20`). Through a gateway, with a discount or a company's prices, the figure can
-  be far from the bill.
+  a spend file that is full or cannot be read. `rein team quota` says who is left out and why. A `+` after a sum
+  (`$4.10+/$20`) says that rein knows some spending is missing: a model with no known price, a session that shows no
+  amount (below), or a spend file that is full or cannot be read. A session on a claude.ai plan adds no `+`. Through a
+  gateway, with a discount or a company's prices, the figure can be far from the bill.
 - **A session that shows no amount.** When one has had a turn and rein still sees no amount from it, a minute and a half
   later `rein team status` and `rein team quota` say `count incomplete` with its name, the sum has the `+`, and the lead's
   pane and the lead are told once. The team is not stopped for it, so it can spend more than the limit: look at why that

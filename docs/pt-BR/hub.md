@@ -19,7 +19,7 @@ Uma equipe com limite de cota (veja [o limite de cota](limits.md#o-limite-de-cot
 a parte de cada janela usada pela equipe e o seu limite, em amarelo ou vermelho quando a equipe está no nível de aviso, de ponto de salvamento ou de parada. Uma equipe no nível de parada acrescenta
 `nível de parada · renova em 1h05m`. Uma equipe que continua presa depois dessa renovação diz isso, com a condição que falhou: `janela renovada, não retomada: retomada manual`,
 ou `janela renovada, ainda não retomada` enquanto nenhuma foi registrada. Um [limite em dólares](limits.md#um-limite-em-dólares) acrescenta o que a
-equipe gastou e o valor, `$4.10/$20` (`$4.10+/$20` quando parte da equipe não é contada); uma parada por dólares não tem hora a esperar. O hub só mostra o que o rein registrou; ele não decide nada.
+equipe gastou e o valor, `$4.10/$20` (`$4.10+/$20` quando o rein sabe que falta parte do gasto); uma parada por dólares não tem hora a esperar. O hub só mostra o que o rein registrou; ele não decide nada.
 
 Depois vêm as colunas. A linha da líder vem primeiro; as outras seguem pelo estado (ocupado, iniciando, esperando, erro e
 travado, ocioso, saiu, parado), então quem está trabalhando fica no alto.
