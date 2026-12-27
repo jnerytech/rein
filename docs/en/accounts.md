@@ -93,6 +93,17 @@ set. A tmux server that rein opens from inside a session holds none of these var
 account for one member, or an address of the project's. To have another account for a team, start it from a terminal whose
 `CLAUDE_CONFIG_DIR` points to a folder with that account.
 
+**Your own instructions stay in `~/.claude`.** A session in another Claude Code folder does not read
+`~/.claude/CLAUDE.md` or `~/.claude/rules/`. This goes for a team and for a solo session. We saw it with Claude Code
+2.1.358; 2.1.330 still read the file in a project inside your home folder. To have your instructions in both, put this
+line in the `CLAUDE.md` of the other folder:
+
+```
+@~/.claude/CLAUDE.md
+```
+
+For the rules, make `rules` in the other folder a link to `~/.claude/rules`. We tried the line, not the link.
+
 **Before you change the account of a folder** (its address, its key or a `/login`), close the sessions that use it,
 those of teams too. If the key changes before the address, an open session sends the new key to the old address, and a
 `/login` to another account changes the open sessions too.

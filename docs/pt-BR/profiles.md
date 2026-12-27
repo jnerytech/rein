@@ -85,7 +85,7 @@ O perfil chamado `empresa-a` usa nomes que começam com `REIN_EMPRESA_A_`. Linha
 | `REIN_KEY_MODE` | `helper` (o padrão) ou `token`: como a chave chega ao Claude Code, veja [abaixo](#o-que-o-rein-faz-para-proteger-a-chave). Não vale com `openai`: o rein o recusa |
 | `REIN_GATEWAY_API` | `anthropic` (o padrão) ou `openai`: a API que o gateway fala, veja [abaixo](#use-um-gateway-que-fala-a-api-da-openai) |
 | `REIN_THINKING` | `on` ou `off`, só com `openai`: pede ao modelo que raciocine antes, ou que não raciocine. Sem a linha, o rein não diz nada sobre isso e o servidor decide. O raciocínio deixa as respostas mais lentas |
-| `REIN_CONFIG_DIR` | A pasta do Claude Code do perfil, para uma sessão solo. Lido só do seu arquivo de usuário |
+| `REIN_CONFIG_DIR` | A pasta do Claude Code do perfil, para uma sessão solo. Lido só do seu arquivo de usuário. O seu `~/.claude/CLAUDE.md` não é lido ali: veja [como mantê-lo](accounts.md#a-conta-de-uma-equipe) |
 | `REIN_PROFILE` | O perfil que os arquivos escolhem por padrão. Sem ele, `env` quando os arquivos têm `REIN_GATEWAY_URL` |
 
 O `REIN_GATEWAY_URL` ou o `REIN_GATEWAY_KEY` do próprio terminal não é uma fonte: o rein o ignora e avisa. Um valor ruim faz parar a sessão que usa aquele perfil, e a mensagem nomeia o arquivo e a linha, nunca o valor. Um perfil que nenhuma sessão usa pode estar quebrado: o `rein profile list` só mostra o problema dele.

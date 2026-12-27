@@ -94,6 +94,17 @@ abre de dentro de uma sessão não guarda nenhuma dessas variáveis.
 conta diferente para um membro, nem um endereço do projeto. Para ter outra conta numa equipe, abra-a de um
 terminal cujo `CLAUDE_CONFIG_DIR` aponte para uma pasta com essa conta.
 
+**As suas instruções ficam em `~/.claude`.** Uma sessão em outra pasta do Claude Code não lê o
+`~/.claude/CLAUDE.md` nem o `~/.claude/rules/`. Isso vale para uma equipe e para uma sessão solo. Vimos isso no Claude
+Code 2.1.358; o 2.1.330 ainda lia o arquivo num projeto dentro da sua pasta pessoal. Para ter as suas instruções nas
+duas, ponha esta linha no `CLAUDE.md` da outra pasta:
+
+```
+@~/.claude/CLAUDE.md
+```
+
+Para as regras, faça de `rules`, na outra pasta, um link para `~/.claude/rules`. Testamos a linha, não o link.
+
 **Antes de trocar a conta de uma pasta** (o endereço, a chave ou um `/login`), feche as sessões que a usam, as das
 equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao endereço antigo, e um
 `/login` em outra conta muda as sessões abertas também.
