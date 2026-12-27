@@ -22,13 +22,10 @@ import { findTemplate, templateWarning } from '../templates.js';
 import { printErr } from '../terminal.js';
 import { messageFile } from '../shared/mail.js';
 import { memberKickoff, memberPreamble } from './member.js';
-import type { MemberPrompt } from './program.js';
+import { needsClaudeCode, type MemberPrompt } from './program.js';
 import { boardPath, memberCwd, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { teamText } from './texts.js';
 import { usage } from '../say.js';
-
-/** Built-in personas that drive Claude Code sessions and ask the person with its tools. */
-const CLAUDE_CODE_ONLY = new Set(['lead', 'persona-creator']);
 
 /**
  * The program gets the text in one environment variable of its settings, beside a few KiB of them: Linux takes 131,071
@@ -66,9 +63,9 @@ function projectInstructions(checkout: string, warn: (line: string) => void): st
   return '';
 }
 
-/** Throws unless a member on another program can have the persona. A built-in's name is taken by no other persona. */
+/** Throws unless a member on another program can have the persona. */
 export function requireProgramPersona(persona: string): void {
-  if (!CLAUDE_CODE_ONLY.has(persona)) return;
+  if (!needsClaudeCode(persona)) return;
   throw usage((t) => t.teamErrors.claudeOnlyPersona(persona));
 }
 

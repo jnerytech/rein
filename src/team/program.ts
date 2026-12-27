@@ -13,6 +13,11 @@ export interface ProgramChoice {
   effort?: string;
 }
 
+/** Built-in personas that drive Claude Code sessions and ask the person with its tools: a member on another program cannot have them. A built-in's name is taken by no other persona. */
+const CLAUDE_CODE_ONLY = new Set(['lead', 'persona-creator']);
+
+export const needsClaudeCode = (persona: string): boolean => CLAUDE_CODE_ONLY.has(persona);
+
 /** One rule of the program's permissions: the last one that matches wins. */
 export interface PermissionRule {
   action: string;

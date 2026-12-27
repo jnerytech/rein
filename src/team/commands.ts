@@ -11,7 +11,7 @@ import { opencodeProgram } from './opencode/supervisor.js';
 import type { MemberProgram } from './program.js';
 import { effectiveTuning } from '../shared/member-state.js';
 import { profileLabel } from '../shared/run-record.js';
-import { findTeam, listTeams } from './definition.js';
+import { findTeam, listedMember, listTeams } from './definition.js';
 import { hostMissing } from './host.js';
 import { attachLine } from './member.js';
 import { availableHost, programMemberRow } from './member-row.js';
@@ -558,7 +558,7 @@ export function printList(personas?: ReadonlySet<string>, cwd: string = process.
       ports.out.info(`${head}  ${t.invalid(team.error)}`);
       continue;
     }
-    const members = team.def.members.map((m) => m.name).join(', ') || t.none;
+    const members = team.def.members.map(listedMember).join(', ') || t.none;
     ports.out.info(`${head}  ${team.def.dynamic ? t.dynamic : ''}${t.members(members)}`);
   }
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.

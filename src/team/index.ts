@@ -33,7 +33,7 @@ import {
 } from './commands.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
-import { defaultTeamSource, findTeam, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
+import { defaultTeamSource, findTeam, refuseProgramMembers, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamHelpText } from './help.js';
 import { addsNewMember, describeAdd, type AddResult } from './add.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
@@ -147,7 +147,9 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   const { projectFile } = asked;
   const def = withOverrides(asked.def, args);
   // A team that would not start stops here, before anything is saved or installed; startTeam prints the warnings.
-  validateTeam(def, new Set(catalog.keys()), textsFor(def.lang ?? DEFAULT_LANG).problems);
+  const { problems } = textsFor(def.lang ?? DEFAULT_LANG);
+  validateTeam(def, new Set(catalog.keys()), problems);
+  refuseProgramMembers(def, problems);
   if (!args.printCmd) requireNoQuestionsYet(def, process.cwd());
   let name = asked.name === undefined ? nameOfNewTeam(args) : (args.name ?? asked.name);
   if (args.save) {
@@ -248,6 +250,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     const programs = await checkOpencodeResume(result.run, catalog, realPorts());
     resumeTeam(result.run, catalog, { programs, ...(result.tier ? { change: { tier: result.tier } } : {}) });
   } else if (result.kind === 'start' && result.confirmed) {
+    refuseProgramMembers(result.def, textsFor(result.def.lang ?? lang).problems);
     requireNoQuestionsYet(result.def, process.cwd());
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
     const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang)));

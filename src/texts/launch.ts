@@ -113,6 +113,12 @@ export const launchEn = {
     twice: (name: string): string => `Member name "${name}" is used twice.`,
     programOutsideMember: 'The team file has a "program" outside a member. Only a member can run on another program: remove it.',
     unknownProgram: (member: string, program: string): string => `Member "${member}" asks for the program ${program}, which rein does not know. Remove "program" to run it on Claude Code.`,
+    programField: (member: string, field: string): string =>
+      `Member "${member}" runs on opencode and has the field ${field}, which a team file cannot set for it. Keep only name, persona, program, model and effort.`,
+    programPersona: (member: string, persona: string): string => `Member "${member}" has the persona ${persona}, which needs Claude Code: remove "program", or choose another persona.`,
+    programModel: (member: string): string => `Member "${member}" runs on opencode, so it needs a "model" written as provider/model.`,
+    programEffort: (member: string): string => `The "effort" of member "${member}" must be a variant of its model, in lowercase letters, such as "low" or "high".`,
+    programWorktrees: (member: string): string => `Member "${member}" runs on opencode and needs git worktrees: remove "worktrees": false from the team file, or start without --no-worktrees.`,
     programInFile: (member: string, persona: string, model: string): string =>
       `Member "${member}" runs on opencode, and rein does not start such a member from a team file yet. Take it out of the file, start the team, then add it: rein team add ${persona} --program opencode --model ${model}`,
     badPermission: (permission: string): string => `Invalid permission "${permission}".`,
@@ -246,6 +252,12 @@ export const launchPt: typeof launchEn = {
     twice: (name) => `O nome de membro "${name}" aparece duas vezes.`,
     programOutsideMember: 'O arquivo da equipe tem um "program" fora de um membro. Só um membro pode rodar em outro programa: tire esse campo.',
     unknownProgram: (member, program) => `O membro "${member}" pede o programa ${program}, que o rein não conhece. Tire "program" para rodá-lo no Claude Code.`,
+    programField: (member, field) =>
+      `O membro "${member}" roda no opencode e tem o campo ${field}, que um arquivo de equipe não pode definir para ele. Deixe só name, persona, program, model e effort.`,
+    programPersona: (member, persona) => `O membro "${member}" tem a persona ${persona}, que precisa do Claude Code: tire "program" ou escolha outra persona.`,
+    programModel: (member) => `O membro "${member}" roda no opencode, então precisa de um "model" escrito como provedor/modelo.`,
+    programEffort: (member) => `O "effort" do membro "${member}" precisa ser uma variante do modelo dele, em letras minúsculas, como "low" ou "high".`,
+    programWorktrees: (member) => `O membro "${member}" roda no opencode e precisa de worktrees do git: tire "worktrees": false do arquivo da equipe, ou inicie sem --no-worktrees.`,
     programInFile: (member, persona, model) =>
       `O membro "${member}" roda no opencode, e o rein ainda não inicia um membro assim a partir de um arquivo de equipe. Tire-o do arquivo, inicie a equipe e depois adicione-o: rein team add ${persona} --program opencode --model ${model}`,
     badPermission: (permission) => `Permissão inválida "${permission}".`,

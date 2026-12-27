@@ -10,7 +10,7 @@ import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { ProfileSession } from '../profile-session.js';
-import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
+import { numberMembers, projectTeamNotice, refuseProgramMembers, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { stopExitedLead, viewOfMember } from './lead-place.js';
@@ -144,6 +144,7 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
 function warnDefinition(def: TeamDef, catalog: PersonaCatalog, projectFile: string | undefined, ports: TeamPorts): void {
   const texts = textsFor(def.lang ?? DEFAULT_LANG);
   for (const warning of validateTeam(def, new Set(catalog.keys()), texts.problems)) ports.out.warn(`rein: ${warning}`);
+  refuseProgramMembers(def, texts.problems);
   if (!projectFile) return;
   ports.out.warn(`rein: ${projectTeamNotice(projectFile, def)}`);
   // A team file is committed: a profile name never goes there, so one that is there is not used.
