@@ -68,6 +68,8 @@ export async function offerSetup(personas: readonly string[], deps: OfferDeps, p
     await deps.drop?.();
     return ask(question, words.connection.answerHint, words.connection.yesAnswers);
   };
+  // What a yes does, before the question that asks for it.
+  out.info(t.about);
   if (!(await yes(t.setup))) {
     recordDecline(cwd, ports);
     out.info(t.declined);

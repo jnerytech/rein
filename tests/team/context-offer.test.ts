@@ -103,7 +103,8 @@ describe('the offer to set a project up when a team starts', () => {
     const never = fakeSession(s);
     expect(await offerSetup(['lead', 'developer'], s.deps(never.session), s.ports)).toBeUndefined();
     expect(s.terminal.asked).toEqual([t.setup]);
-    expect(s.fake.info).toEqual([t.declined]);
+    // The line that says what a yes does comes before the question.
+    expect(s.fake.info).toEqual([t.about, t.declined]);
     expect(never.calls).toEqual([]);
     expect(pendingSetup(s.cwd, personas, s.env)).toBeUndefined();
     const again = answers([true]);
@@ -130,7 +131,7 @@ describe('the offer to set a project up when a team starts', () => {
     expect(await offerSetup(['lead', 'developer', 'developer', 'ghost'], s.deps(session.session), s.ports)).toBeUndefined();
     expect(s.terminal.asked).toEqual([t.setup, t.git]);
     expect(session.calls).toEqual([['all', 'lead', 'developer']]);
-    expect(s.fake.info).toEqual([]);
+    expect(s.fake.info).toEqual([t.about]);
     expect(projectStorage(s.cwd, s.env).tracking).toBe(false);
   });
 
@@ -145,7 +146,7 @@ describe('the offer to set a project up when a team starts', () => {
     const s = setup([true, false]);
     const session = fakeSession(s);
     expect(await offerSetup(['lead'], s.deps(session.session), s.ports)).toBeUndefined();
-    expect(s.fake.info).toEqual([t.nothingKept]);
+    expect(s.fake.info).toEqual([t.about, t.nothingKept]);
     expect(pendingSetup(s.cwd, personas, s.env)).toBeUndefined();
   });
 

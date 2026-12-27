@@ -71,6 +71,7 @@ export const contextEn = {
     },
   },
   contextOffer: {
+    about: 'rein: context is what every session is told about this project: what it is, how to build and test it, its rules. Yes opens a session that writes it with you, and you review it.',
     setup: 'This project has no context yet. Set it up now?',
     git: 'Should git track .rein/, so the team shares the context and the ADRs? Until you say yes, rein keeps them on this machine only.',
     gitDone: 'rein: git tracks .rein/ from now on.',
@@ -190,6 +191,7 @@ export const contextPt: typeof contextEn = {
     },
   },
   contextOffer: {
+    about: 'rein: contexto é o que toda sessão fica sabendo sobre este projeto: o que é, como compilar e testar, as regras. Sim abre uma sessão que o escreve com você, e você revisa.',
     setup: 'Este projeto ainda não tem contexto. Preparar agora?',
     git: 'O git deve acompanhar o .rein/, para a equipe compartilhar o contexto e os ADRs? Até você dizer sim, o rein os guarda só nesta máquina.',
     gitDone: 'rein: o git acompanha o .rein/ a partir de agora.',

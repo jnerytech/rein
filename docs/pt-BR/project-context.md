@@ -216,7 +216,8 @@ do rein.
 ## A oferta quando uma equipe começa
 
 Quando você inicia uma equipe num terminal, num projeto sem contexto e em que você não recusou, o rein pergunta antes de
-começar qualquer coisa: "Este projeto ainda não tem contexto. Preparar agora?" A resposta padrão é não.
+começar qualquer coisa: diz numa linha o que é o contexto e o que um sim faz, e então pergunta "Este projeto ainda não
+tem contexto. Preparar agora?" A resposta padrão é não.
 
 - **Sim** pergunta, uma vez, se o git deve acompanhar o `.rein/` (a mesma escolha do `rein project store`; não deixa os
   arquivos só nesta máquina) e depois roda uma sessão guiada, como a do `rein context new`, para `all`, a líder e as

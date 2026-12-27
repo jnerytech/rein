@@ -214,7 +214,8 @@ rein.
 ## The offer when a team starts
 
 When you start a team in a terminal, in a project that has no context and where you did not decline, rein asks before
-anything starts: "This project has no context yet. Set it up now?" The default is no.
+anything starts: it says in one line what context is and what a yes does, then asks "This project has no context yet. Set
+it up now?" The default is no.
 
 - **Yes** asks, once, whether git should track `.rein/` (the same choice as `rein project store`; no keeps the files on
   this machine), and then runs one guided session, as `rein context new` does, for `all`, the lead and the personas of the
