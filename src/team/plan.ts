@@ -129,6 +129,11 @@ export interface Plan {
   endedByStop?: string;
   /** A member whose folder cannot be entered or made is left out, and told in `unentered`: the others start. Without it, the plan fails. */
   goesOnWithout?: true;
+  /**
+   * The project's files of a member stopped its start, by a "no" or by what they hold: the sessions this plan started end,
+   * no other, and the run's record is changed by this. Without it they stay.
+   */
+  takeBack?: { run: string; lang: string; change: (latest: TeamRun) => void };
 }
 
 export interface PlanResult {
@@ -323,7 +328,14 @@ function stopSession(step: StepOf<'stop-session'>, { result, skip }: Progress, p
   }
 }
 
-function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, progress: Progress, ports: TeamPorts): void {
+/** Ends what the plan started, when the project's files of a later member stopped it: with no lead, nobody would lead them. */
+function takeBack({ run, lang, change }: NonNullable<Plan['takeBack']>, { result, startedIds }: Progress, ports: TeamPorts): void {
+  for (const { host, id } of startedIds) host.stop(id);
+  ports.runs.update(run, change);
+  if (result.started.length > 0) ports.out.warn(`rein: ${textsFor(lang).launch.takenBack(result.started.join(', '))}`);
+}
+
+function startSession(step: StepOf<'start-session'>, plan: Plan, progress: Progress, ports: TeamPorts): void {
   const { result, skip, startedIds } = progress;
   if (skip.has(step.member.name) || isRemoved(step.member, result.run)) return;
   let host: SessionHost;
@@ -332,11 +344,11 @@ function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, pro
     host = memberHost(step.member, ports);
     // The member's worktree exists by now: its branch's files are what its session would read. One on another program
     // reads none of Claude Code's project files, and sends through its own provider (ADR 0021).
-    if (step.member.program === undefined) checkConnection(ports, step.spec.cwd, step.lang, step.network);
+    if (step.member.program === undefined) checkMember(step, plan, progress, ports);
     outcome = host.start(step.hostId, step.spec);
     if (outcome === 'exists' && step.ifExists !== undefined) throw existsError(host, step.hostId, step.ifExists);
   } catch (err) {
-    if (goesOnWithout && err instanceof FolderError) {
+    if (plan.goesOnWithout && err instanceof FolderError) {
       result.unentered.push({ name: step.member.name, why: saidIn(err, textsFor(step.lang)) });
       return;
     }
@@ -348,6 +360,16 @@ function startSession(step: StepOf<'start-session'>, goesOnWithout: boolean, pro
     result.started.push(step.member.name);
   } else {
     result.existed.push(step.member.name);
+  }
+}
+
+/** The check of the project's files, right before the member's session starts. */
+function checkMember(step: StepOf<'start-session'>, plan: Plan, progress: Progress, ports: TeamPorts): void {
+  try {
+    checkConnection(ports, step.spec.cwd, step.lang, step.network);
+  } catch (err) {
+    if (plan.takeBack) takeBack(plan.takeBack, progress, ports);
+    throw err;
   }
 }
 
@@ -414,7 +436,7 @@ function runStep(step: Step, plan: Plan, progress: Progress, ports: TeamPorts): 
       stopSession(step, progress, ports);
       break;
     case 'start-session':
-      startSession(step, plan.goesOnWithout === true, progress, ports);
+      startSession(step, plan, progress, ports);
       break;
     case 'say':
       for (const line of step.lines) ports.out.info(line);

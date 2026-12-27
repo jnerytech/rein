@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../../src/args.js';
@@ -131,6 +131,59 @@ describe("a project's own gateway, at start", () => {
     f.ports.ask = (question) => (f.asked.push(question), true);
     resumeTeam(f.ports.runs.read(run.run), catalog, { interactive: true }, f.ports);
     expect(f.ports.host.starts.length).toBeGreaterThan(0);
+  });
+
+  /** A team of two that writes, each in a worktree, and one that was left running; the other two have exited. */
+  function toResume() {
+    const f = fixture({}, true);
+    start(f, ['developer', 'reviewer', 'tester']);
+    const { run, members } = f.ports.runs.list()[0]!;
+    const [first, kept, last] = members;
+    for (const { host } of [first!, last!]) f.ports.host.exit(host.id);
+    f.ports.host.starts.length = 0;
+    f.ports.execs.length = 0;
+    f.ports.warnings.length = 0;
+    f.ports.ask = (question) => (f.asked.push(question), false);
+    const resume = () => resumeTeam(f.ports.runs.read(run), catalog, { interactive: true, now: new Date('2026-12-12T12:00:00Z') }, f.ports);
+    return { ...f, run, first: first!, kept: kept!, last: last!, resume, record: () => JSON.stringify(f.ports.runs.read(run)) };
+  }
+
+  it("a no at a resume, to the last member's files, starts nobody and leaves the record as it was", () => {
+    const f = toResume();
+    commitFile(f.last.worktree!.cwd, '.claude/settings.json', hostile);
+    const before = f.record();
+    expect(stopped(f.resume)).toMatch(/Stopped, as you answered no/);
+    expect(f.asked).toHaveLength(1);
+    expect(f.ports.host.starts).toEqual([]);
+    expect(f.ports.execs).toEqual([]);
+    expect(f.record()).toBe(before);
+    expect(f.ports.host.probe(f.kept.host.id)).toBe('running');
+  });
+
+  it("asks about the lead's files before a member starts too", () => {
+    const f = toResume();
+    // The members to bring back work in worktrees, which do not have the file.
+    commitFile(f.repo, '.claude/settings.json', hostile);
+    const before = f.record();
+    expect(stopped(f.resume)).toMatch(/Stopped, as you answered no/);
+    expect(f.ports.host.starts).toEqual([]);
+    expect(f.record()).toBe(before);
+  });
+
+  it('a no to the files of a worktree made again ends what this resume started, and nothing else', () => {
+    const f = toResume();
+    commitFile(f.last.worktree!.cwd, '.claude/settings.json', hostile);
+    // Its files cannot be seen before it is there again.
+    rmSync(f.last.worktree!.root, { recursive: true });
+    const { stoppedAt, resumedAt } = f.ports.runs.read(f.run);
+    expect(stopped(f.resume)).toMatch(/Stopped, as you answered no/);
+    expect(f.ports.host.starts.map((one) => one.id)).toEqual([f.first.host.id]);
+    expect(f.ports.host.probe(f.first.host.id)).toBe('absent');
+    expect(f.ports.host.probe(f.kept.host.id)).toBe('running');
+    expect(f.ports.execs).toEqual([]);
+    expect(f.ports.warnings.join('\n')).toContain(`closed again: ${f.first.name}`);
+    expect(f.ports.runs.read(f.run)).toMatchObject({ stoppedAt });
+    expect(f.ports.runs.read(f.run).resumedAt).toBe(resumedAt);
   });
 
   it('--print-cmd asks nothing, keeps nothing and says that start will ask', () => {

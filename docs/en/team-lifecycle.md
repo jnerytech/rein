@@ -293,6 +293,10 @@ restarted as `set` does (a busy one is named, to refresh later). An invalid tier
 the last "yes": a "no", or `--print-cmd`, leaves the team's record as it was. With no terminal, the option still
 applies and nothing more is asked.
 
+A "no" also starts nobody: the questions about the project's files come before any member starts, the lead's too. The
+exception is a worktree that `resume` has just made again or reset, whose files can only be read then. A "no" there
+closes the members this `resume` had started, and says which. Members that were running before stay open.
+
 A team that began before its project kept its files in `.rein/` also gets the question of moving its board and specs there: see [Where rein keeps project files](project-files.md#choosing-the-mode).
 
 With worktrees, `resume` sweeps the team's worktrees first, and a member it starts gets its worktree again

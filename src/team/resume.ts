@@ -151,6 +151,7 @@ export function planResumeSteps(
   ports: TeamPorts = realPorts(),
   { printCmd = false, automatic = false }: { printCmd?: boolean; automatic?: boolean } = {},
 ): Plan {
+  const before = { stoppedAt: run.stoppedAt, resumedAt: run.resumedAt };
   const steps: Step[] = [
     {
       kind: 'update-run',
@@ -193,7 +194,14 @@ export function planResumeSteps(
           : { bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` },
     });
   }
-  return { steps, endedByStop: run.run, goesOnWithout: true };
+  const plan: Plan = { steps, endedByStop: run.run, goesOnWithout: true };
+  // The automatic resume asks nothing, and the lead is there for the members it brought back.
+  if (automatic) return plan;
+  const change = (latest: TeamRun): void => {
+    // Unless another resume or a stop came after this one.
+    if (latest.resumedAt === resumedAt && !latest.stoppedAt) Object.assign(latest, before);
+  };
+  return { ...plan, takeBack: { run: run.run, lang: run.options.lang, change } };
 }
 
 /** Whether a specs folder holds anything but the `.gitignore` rein puts there. */
@@ -387,20 +395,31 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
 }
 
 /**
- * The third stage: returns the record with what the resume changes. The project's files are asked about first, and only
- * then the network and the change are written: a "no" leaves the record as it was (ADR 0012, section 10).
+ * What the project's files make rein ask, for every session this resume opens, the lead's too: before the record changes
+ * or a member starts, so a "no" leaves all as it was (ADR 0012, section 10). A worktree that is made again or reset is
+ * looked at once more when its member starts.
  */
-function writeResume({ run, revive, decision, plan, moved, network, accepted, change, retuned, tuningOf }: Resume, catalog: PersonaCatalog, ports: TeamPorts): TeamRun {
+function askProject({ run, source, plan }: Resume, interactive: boolean, ports: TeamPorts): void {
+  // A member on another program does not send through Claude Code's connection.
+  for (const step of plan.steps) if (step.kind === 'start-session' && step.member.program === undefined) checkConnection(ports, step.spec.cwd, step.lang, step.network);
+  // With no terminal the lead is not opened, and neither is one that is open elsewhere.
+  if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
+}
+
+/** Whether this terminal can hold the lead. */
+const isInteractive = (opts: ResumeOptions): boolean => opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+
+/** The third stage: the last questions, and then the record with what the resume changes. */
+function writeResume(resume: Resume, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): TeamRun {
+  const { run, revive, decision, moved, network, accepted, change, retuned, tuningOf } = resume;
   // Before the record changes or a session starts: the members to bring back, and those a new tier restarts (ADR 0005, section 9.4).
   requirePlaces(run, retuned?.members ?? [], ports);
   // Those on another program that are still here passed their checks.
   requireCanStart(run, revive.map((p) => p.member), ports, ['program']);
   if (!revive.length) warnNoHost(run, ports);
+  askProject(resume, isInteractive(opts), ports);
   const writes = Object.keys(moved).length > 0 || network !== undefined || accepted !== undefined || retuned !== undefined || change?.worktrees !== undefined;
   if (!writes) return run;
-  // A member on another program does not send through Claude Code's connection.
-  for (const step of plan.steps) if (step.kind === 'start-session' && step.member.program === undefined) checkConnection(ports, step.spec.cwd, step.lang, step.network);
-  if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
   const written = ports.runs.update(run.run, (latest) => {
     if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };
     if (network) latest.options.network = network;
@@ -488,7 +507,7 @@ function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: P
     if (retuned?.lead) out.info(textsFor(run.options.lang).change.leadTier);
   };
   // Asked again right before opening: another terminal may have opened it meanwhile.
-  const interactive = opts.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const interactive = isInteractive(opts);
   const lead = leadWay(run, source, interactive, ports);
   if (lead.way === 'elsewhere') {
     sayLeadTier();
@@ -534,6 +553,6 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
     describeResume(resume, catalog, opts, ports);
     return;
   }
-  const written = writeResume(resume, catalog, ports);
+  const written = writeResume(resume, catalog, opts, ports);
   reopenLead(bringBack(written, resume, catalog, ports), resume, catalog, opts, ports);
 }
