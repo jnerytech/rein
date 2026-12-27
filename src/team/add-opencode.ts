@@ -162,7 +162,8 @@ export async function prepareOpencodeRevival(
 
 /**
  * What `rein team refresh` checks of the members on opencode it names, before it stops any: one that could not start
- * again is left running. One that is not running is not started by it, so nothing is asked for it.
+ * again is left running. One that is down, or too busy to be restarted, is not in the answer: the refresh does not
+ * restart it, even if it is free by then.
  */
 export async function checkOpencodeRefresh(
   run: TeamRun,
@@ -175,7 +176,7 @@ export async function checkOpencodeRefresh(
   refuseOlder(run);
   const latest = ports.runs.read(run.run);
   const named = latest.stoppedAt ? [] : activeMembers(latest).filter((member) => member.program !== undefined && (all || names.includes(member.name)));
-  // One that is down, or too busy to be restarted, is not asked about: the refresh says so itself.
+  // The others are not asked about: the refresh says itself why it leaves them.
   const there = named.filter((member) => {
     const probe = memberHost(member, ports).probe(member.host.id);
     if (probe !== 'running' || force) return probe !== 'absent';
@@ -183,7 +184,5 @@ export async function checkOpencodeRefresh(
     return state === 'idle' || state === 'error';
   });
   const command = `rein team refresh ${there.map((member) => member.name).join(' ')} --run ${latest.run}`;
-  const checked = await checkStarts(latest, there, ports, { command, printCmd: false }, allow, reasons);
-  for (const member of named) if (!there.includes(member)) checked.set(member.name, undefined);
-  return checked;
+  return checkStarts(latest, there, ports, { command, printCmd: false }, allow, reasons);
 }

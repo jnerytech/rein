@@ -371,14 +371,16 @@ describe('rein team refresh of a member on opencode', () => {
     const dir = join(runDir(RUN, t.env), 'agents');
     mkdirSync(dir, { recursive: true });
     // Dated by the team's clock, which stands still: by the real one a machine slow by 5 s writes a state from the future.
-    writeFileSync(join(dir, `${member.name}.json`), JSON.stringify({ version: 1, run: RUN, member: member.name, at: t.ports.now().getTime(), state, supervisor: { pid: 999_999 } }));
+    const says = (now: string): void =>
+      writeFileSync(join(dir, `${member.name}.json`), JSON.stringify({ version: 1, run: RUN, member: member.name, at: t.ports.now().getTime(), state: now, supervisor: { pid: 999_999 } }));
+    says(state);
     t.fake.host.starts.length = 0;
     const ports: TeamPorts = { ...t.ports, ask: () => true };
     const refresh = async (allow: (options: AllowOptions) => Promise<void>) => {
       const programs = await checkOpencodeRefresh(t.run(), [member.name], {}, ports, allow);
       refreshMembers(t.run(), [member.name], { programs }, catalog, ports);
     };
-    return { ...t, ports, member, refresh, started: () => t.fake.host.starts.map((start) => start.id) };
+    return { ...t, ports, member, says, refresh, started: () => t.fake.host.starts.map((start) => start.id) };
   }
 
   it.each(['idle', 'error'] as const)('starts one that is %s again, keeping its conversation', async (state) => {
@@ -397,6 +399,18 @@ describe('rein team refresh of a member on opencode', () => {
     expect(asked).toEqual([]);
     expect(t.started()).toEqual([]);
     expect(t.fake.host.probe(t.member.host.id)).toBe('running');
+  });
+
+  it.each([
+    ['busy', (t: ReturnType<typeof open>) => t.says('idle')],
+    ['busy, and has exited', (t: ReturnType<typeof open>) => t.fake.host.exit(t.member.host.id)],
+  ] as const)('does not restart, unchecked, one that was %s when the others were checked', async (_was, then) => {
+    const t = open('busy');
+    const programs = await checkOpencodeRefresh(t.run(), [], { all: true }, t.ports, async () => {});
+    then(t);
+    expect(() => refreshMembers(t.run(), [], { all: true, programs }, catalog, t.ports)).toThrow(`${t.member.name} was not idle when rein checked`);
+    expect(t.started()).not.toContain(t.member.host.id);
+    expect(t.fake.host.probe(t.member.host.id)).not.toBe('absent');
   });
 
   it('leaves one that could not start again running, saying why', async () => {
