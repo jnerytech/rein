@@ -101,7 +101,7 @@ export function pauseText(lang: string, run: string, share: boolean, otherProgra
  * The team's language, and whether a member runs on another program. When its record cannot be read, so that a pause
  * is never lost over it: English, with the line on such a member.
  */
-async function teamOf($: EngineInterface, run: string): Promise<{ lang: string; otherProgram: boolean }> {
+export async function teamOf($: EngineInterface, run: string): Promise<{ lang: string; otherProgram: boolean }> {
   try {
     const { stateDir } = await resolvePaths($)
     const { options, members } = migrateRun(JSON.parse(await $.fs.read(`${stateDir}/${run}.json`)))

@@ -98,7 +98,7 @@ const toBase64 = (bytes: Uint8Array): string => (bytes as unknown as { toBase64(
 const UNREADABLE = new Set<string>()
 
 /** Answers `$.fs` from FILES, and the session's own nouns, beneath the plugin. */
-type World = { threshold?: number | null; rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; opens?: object[] }
+type World = { threshold?: number | null; rateLimits?: { kind: string; percentUsed: number; resetsAt?: string }[]; opens?: object[]; told?: (string | undefined)[] }
 
 /** The paths the fake disk reports as symbolic links, with the kind of what each leads to. */
 const LINKS = new Map<string, 'file' | 'other'>()
@@ -160,7 +160,10 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
       startedAt: NOW - 60_000,
     },
   }))
-  on('command.register', () => ({ value: { command: 'team' } }))
+  on('command.register', (_, e) => {
+    opts.told?.push(e.description)
+    return { value: { command: 'team' } }
+  })
   // The hub draws above the prompt and opens no pane, which the engine would frame: a test reads `opens`.
   on('ui.open', (_, e) => {
     opts.opens?.push(e)
@@ -2186,6 +2189,21 @@ test('a team in Portuguese has its table, its one line and what /team answers in
   expect(open.filter(l => /\b(member|state|idle|busy|turns|left|ago|updated|active|removed)\b/.test(l))).toEqual([])
   expect(await teamCommand($)).toMatchObject({ text: 'hub do rein: fechado.' })
   expect((await drawn()).find(l => l.endsWith('│ /team'))).toMatch(/^equipe forge │ \d\/6 ativos · \d ocupados? · 1 saiu │ /)
+}))
+
+test('the commands of a team in Portuguese are described in Portuguese, and in English when its record cannot be read', async ($, on) => withFiles({ [`${STATE}/rein-forge-01.json`]: JSON.stringify(inPortuguese) }, async () => {
+  const told: (string | undefined)[] = []
+  world(on, TEAM_ENV, { told })
+  const start = () => $.session.start({ cwd: CWD, surface: 'terminal', isInteractive: true })
+  await start()
+  expect(told.splice(0)).toEqual([PT.commands.team, PT.commands.pause])
+  UNREADABLE.add(`${STATE}/rein-forge-01.json`)
+  try {
+    await start()
+  } finally {
+    UNREADABLE.clear()
+  }
+  expect(told).toEqual([W.commands.team, W.commands.pause])
 }))
 
 test('in Portuguese the table fits every width, with the columns that English has at 80', () => {

@@ -11,7 +11,7 @@ import { isAbsolute, join } from 'node:path';
 import { RefusedError, UsageError } from '../errors.js';
 import { insideSession } from '../connection.js';
 import { safeRead, writeJsonAtomic } from '../fs-util.js';
-import { normalizeLang } from '../lang.js';
+import { matchLang, normalizeLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { pathFolders } from '../program-path.js';
@@ -139,6 +139,8 @@ export function meterSettings(run: TeamRun, member: string, ports: Pick<TeamPort
     const { gateway } = (member === 'lead' ? run.lead : run.members.find((one) => one.name === member)) ?? {};
     words.push(sessionCostKnown(run, gateway) ? 'usd' : 'unpriced');
   }
+  // Last, and only for Portuguese: the line is in English without it.
+  if (matchLang(run.options.lang, ['en', 'pt-BR']) === 'pt-BR') words.push(...(quota.usd === undefined ? [''] : []), 'pt-BR');
   const command = platform === 'win32' ? windowsLine(words, run.options.lang) : [process.execPath, ...words].map(shWord).join(' ');
   return { statusLine: { type: 'command', command, refreshInterval: REFRESH_SECONDS }, ...guardSettings(run, member, ports.env, platform, quota.usd !== undefined) };
 }

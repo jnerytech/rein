@@ -20,6 +20,12 @@ const EN = {
   sum: 'sum',
   totalsHidden: 'totals hidden',
   est: 'est.',
+  /** What Claude Code's list of commands says of each of the hub's. */
+  commands: {
+    team: 'Show the rein team table above the prompt, or its one line',
+    pause: 'Stop the work where it can go on later',
+    hub: 'Show the details of this session above the prompt, or its one line',
+  },
   noTeam: 'No rein team: REIN_TEAM_RUN is not set in this session.',
   opened: 'rein hub: opened.',
   closed: 'rein hub: closed.',
@@ -103,6 +109,11 @@ const PT: Words = {
   sum: 'soma',
   totalsHidden: 'totais ocultos',
   est: 'est.',
+  commands: {
+    team: 'Mostra a tabela da equipe do rein acima do prompt, ou a linha dela',
+    pause: 'Para o trabalho num ponto de onde dá para continuar depois',
+    hub: 'Mostra os detalhes desta sessão acima do prompt, ou a linha dela',
+  },
   noTeam: 'Nenhuma equipe do rein: REIN_TEAM_RUN não está definida nesta sessão.',
   opened: 'hub do rein: aberto.',
   closed: 'hub do rein: fechado.',

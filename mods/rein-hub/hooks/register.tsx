@@ -13,7 +13,7 @@ import { quotaLine } from './quota'
 import { deliverMail, newMailroom } from './mail'
 import type { Mailroom } from './mail'
 import { writeStatus } from './status'
-import { registerPause } from './pause'
+import { registerPause, teamOf } from './pause'
 import { readWaits, tellWaits, waitLines } from './waits'
 import { wordsFor } from './words'
 
@@ -200,13 +200,15 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    await $.command.register({ name: 'team', description: 'Show the rein team table above the prompt, or its one line' })
+    const run = await teamRun($)
+    const { commands } = wordsFor(run ? (await teamOf($, run)).lang : await $.env.get('REIN_HUB_LANG'))
+    await $.command.register({ name: 'team', description: commands.team })
     // Refused when the user has a command of that name: theirs stays, and the hub goes on without it.
-    await $.command.register({ name: 'pause', argumentHint: '[--share]', description: 'Stop the work where it can go on later' }).catch(err => $.ui.log(`rein-hub: ${String(err)}`))
+    await $.command.register({ name: 'pause', argumentHint: '[--share]', description: commands.pause }).catch(err => $.ui.log(`rein-hub: ${String(err)}`))
     ctx.tick?.cancel()
     ctx.second?.cancel()
     ctx.post?.cancel()
-    if (await teamRun($)) {
+    if (run) {
       ctx.tick = $.clock.every(REFRESH_MS, () => refresh($, ctx))
       ctx.second = $.clock.every(TICK_MS, () => second($, ctx))
       ctx.post = $.clock.every(MAIL_MS, () => post($, ctx))

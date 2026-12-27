@@ -111,7 +111,7 @@ export async function soloStart($: EngineInterface): Promise<void> {
   tick?.cancel()
   second?.cancel()
   if (await isTeam($)) return
-  await $.command.register({ name: COMMAND, description: 'Show the details of this session above the prompt, or its one line' })
+  await $.command.register({ name: COMMAND, description: wordsFor(await $.env.get('REIN_HUB_LANG')).commands.hub })
   tick = $.clock.every(REFRESH_MS, () => refresh($))
   second = $.clock.every(TICK_MS, async () => {
     if (!(await read($, isOpen))) return

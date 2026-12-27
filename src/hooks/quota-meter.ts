@@ -6,8 +6,8 @@
  * never run: it comes from a repository, outside Claude Code's trust check.
  *
  * Standalone, run from `dist/hooks/quota-meter.js` with the run's quota folder, the member's name, the limits,
- * the Claude Code folder, the samples file and, for a team with a ceiling in dollars, whether the session's price is
- * known, as arguments (no environment variable, which a project could set). It never prints its input or an error:
+ * the Claude Code folder, the samples file, for a team with a ceiling in dollars whether the session's price is known,
+ * and the team's language when it is Portuguese, as arguments (no environment variable, which a project could set). It never prints its input or an error:
  * the text it prints is its own.
  */
 import { spawn } from 'node:child_process';
@@ -26,8 +26,12 @@ const CHAIN_MAX_BYTES = 4096;
 /** The samples file stops growing here. */
 const SAMPLES_MAX_BYTES = 5 * 1024 * 1024;
 const MEMBER = /^[a-z0-9][a-z0-9-]{0,62}$/;
-/** What the line says when the JSON had nothing to keep. */
-export const NO_READING = 'quota: no reading yet';
+/** The words of the line, here and not in `src/texts`: it is drawn every few seconds, so it loads little. `none` is for a JSON with nothing to keep. */
+export const LINE_WORDS = {
+  en: { quota: 'quota', none: 'quota: no reading yet' },
+  'pt-BR': { quota: 'cota', none: 'cota: ainda sem leitura' },
+} as const;
+type LineLang = keyof typeof LINE_WORDS;
 
 const READING_KEY = { '5h': 'fiveHour', '7d': 'sevenDay' } as const;
 
@@ -40,12 +44,15 @@ export interface MeterArgs {
   samples?: string;
   /** Given only for a team with a ceiling in dollars: `unpriced` where the price of the session's model is not known. */
   spend?: 'usd' | 'unpriced';
+  lang: LineLang;
 }
 
-/** `argv` after the script: quota folder, member, limits (`5h=80,7d=60`), Claude Code folder, samples file (empty: none) and `usd` or `unpriced`. */
+const lineLang = (lang: string | undefined): LineLang => (lang === 'pt-BR' ? 'pt-BR' : 'en');
+
+/** `argv` after the script: quota folder, member, limits (`5h=80,7d=60`), Claude Code folder, samples file (empty: none), `usd` or `unpriced` (empty: neither), and `pt-BR` for a line in Portuguese. */
 export function meterArgs(argv: string[]): MeterArgs | undefined {
   // `-` stands for no value: on Windows the status line has no empty word (team/quota.ts).
-  const [dir, member, limits = '', profile = '', samples = '', spend = ''] = argv.map((word) => (word === '-' ? '' : word));
+  const [dir, member, limits = '', profile = '', samples = '', spend = '', lang = ''] = argv.map((word) => (word === '-' ? '' : word));
   if (!dir || !isAbsolute(dir) || !member || !MEMBER.test(member)) return undefined;
   let parsed: QuotaOptions['limits'] = {};
   try {
@@ -53,7 +60,7 @@ export function meterArgs(argv: string[]): MeterArgs | undefined {
   } catch {
     parsed = {};
   }
-  return { dir, member, limits: parsed, ...(profile ? { profile } : {}), ...(samples ? { samples } : {}), ...(spend === 'usd' || spend === 'unpriced' ? { spend } : {}) };
+  return { dir, member, limits: parsed, ...(profile ? { profile } : {}), ...(samples ? { samples } : {}), ...(spend === 'usd' || spend === 'unpriced' ? { spend } : {}), lang: lineLang(lang) };
 }
 
 /** Writes the reading through a temporary file and a rename, so no reader sees half of it. False when it could not. */
@@ -129,12 +136,12 @@ export function recordSamples(samples: string, dir: string, member: string, befo
 }
 
 /** The short line: each window with a limit, its share and its limit. */
-export function shortLine(reading: QuotaReading, limits: QuotaOptions['limits']): string {
+export function shortLine(reading: QuotaReading, limits: QuotaOptions['limits'], lang: LineLang = 'en'): string {
   const parts = QUOTA_WINDOWS.filter((window) => limits[window] !== undefined).map((window) => {
     const seen = reading[READING_KEY[window]];
     return `${window} ${seen ? Math.round(seen.pct) : '–'}/${limits[window]}`;
   });
-  return parts.length ? `quota ${parts.join(' · ')}` : NO_READING;
+  return parts.length ? `${LINE_WORDS[lang].quota} ${parts.join(' · ')}` : LINE_WORDS[lang].none;
 }
 
 /** The command of the status line in the team's Claude Code folder, or undefined. Only the `command` type counts. */
@@ -207,7 +214,7 @@ export async function meter(argv: string[], input: string): Promise<string> {
   }
   // With a ceiling in dollars alone there is no window to show: the person's own line, or nothing.
   const none = args?.spend !== undefined && Object.keys(args.limits).length === 0;
-  if (!args || !reading) return none ? '' : NO_READING;
+  if (!args || !reading) return none ? '' : LINE_WORDS[args?.lang ?? 'en'].none;
   keepSpend(args, reading);
   try {
     const before = readReading(args.dir, args.member);
@@ -220,7 +227,7 @@ export async function meter(argv: string[], input: string): Promise<string> {
     // The line is still printed.
   }
   const own = userStatusLine(args.profile);
-  return (own ? await chain(own, input) : undefined) ?? (none ? '' : shortLine(reading, args.limits));
+  return (own ? await chain(own, input) : undefined) ?? (none ? '' : shortLine(reading, args.limits, args.lang));
 }
 
 async function main(): Promise<void> {

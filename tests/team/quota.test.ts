@@ -160,6 +160,17 @@ describe('a team with a ceiling in dollars', () => {
     expect(JSON.stringify(without)).not.toContain('spend');
   });
 
+  it('tells the meter the language of a team in Portuguese, and only of one', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    const line = (run: ReturnType<typeof t.run>, lang: string, platform: NodeJS.Platform = 'linux') =>
+      (meterSettings({ ...run, options: { ...run.options, lang } }, 'lead', { env: t.env, platform }) as Settings).statusLine.command;
+    const english = line(t.run(), 'en');
+    expect(line(t.run(), 'fr')).toBe(english);
+    for (const lang of ['pt-BR', 'pt']) expect(line(t.run(), lang)).toBe(`${english} '' pt-BR`);
+    expect(line(ceiling(t), 'pt-BR')).toBe(`${english} usd pt-BR`);
+    expect(line(t.run(), 'pt-BR', 'win32')).toMatch(/ '-' 'pt-BR'$/);
+  });
+
   it('marks a session on an OpenAI gateway as one with no price', () => {
     const t = team(withLimit({ limits: { '5h': 80 } }));
     const settings = meterSettings(ceiling(t, { local: { api: 'openai', host: 'http://127.0.0.1:1' } }, 'local'), 'lead', t.ports) as Settings;
