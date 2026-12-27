@@ -5,7 +5,7 @@ import { contextFolder } from '../context.js';
 import { projectPaths } from '../project.js';
 import { REIN_DIR } from '../storage.js';
 import { repoOnlyTeamLines } from '../launch.js';
-import { textsFor } from '../menu-texts.js';
+import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { projectFiles } from '../project-connection.js';
 import { repoOnlySession, repositoryPersonas, type RepoOnlySession } from '../repo-only.js';
 import type { RunProfile } from '../shared/run-record.js';
@@ -65,13 +65,16 @@ export function allowRepoOnly(def: TeamDef, from: { team: string; file?: string;
   const { file, team, typed } = from;
   if (!def.repoOnly || typed || file === undefined) return;
   const [session] = sessionsIn(ports, teamFolder(ports.env), [cwd]);
-  if (session!.stopping.length === 0) return;
-  const hooks = session!.stopping.join(', ');
+  const t = textsFor(def.lang ?? DEFAULT_LANG);
+  const what = (texts: MenuTexts): string => {
+    const { hooks, plugins } = session!.stopping(texts);
+    return [...(hooks === undefined ? [] : [texts.repoOnly.guardHooks(hooks)]), ...(plugins === undefined ? [] : [texts.repoOnly.guardPlugins(plugins)])].join('; ');
+  };
+  if (what(t) === '') return;
   const shown = plain(file);
   const command = `rein team ${plain(team)} --repo-only`;
-  if (!ports.ask) throw refused((t) => t.repoOnly.teamNoTerminal(shown, hooks, command));
-  const t = textsFor(def.lang ?? DEFAULT_LANG);
-  ports.out.warn(`rein: ${t.repoOnly.teamHooks(shown, hooks)}`);
+  if (!ports.ask) throw refused((texts) => texts.repoOnly.teamNoTerminal(shown, what(texts), command));
+  ports.out.warn(`rein: ${t.repoOnly.teamHooks(shown, what(t))}`);
   if (!ports.ask(t.repoOnly.teamQuestion, t.connection.answerHint, t.connection.yesAnswers)) throw refused((t) => t.repoOnly.teamNotStarted(command));
 }
 

@@ -113,6 +113,17 @@ export interface OwnFile {
   from: 'user' | 'local' | 'doubt';
 }
 
+export interface Protections {
+  /** The hooks that could stop an action, as `event (matcher)`, of the files that are surely the user's. */
+  hooks: string[];
+  /** How many more such hooks a file rein cannot tell about has: a repository may have written them, so none is named. */
+  unsureHooks: number;
+  /** The plugins that are on, by those files: what they hold is not read, so each may hold a guard. */
+  plugins: string[];
+  /** As `unsureHooks`, of plugins. */
+  unsurePlugins: number;
+}
+
 export interface Passed {
   /** What goes into rein's `--settings`. */
   settings: Json;
@@ -126,8 +137,8 @@ export interface Passed {
   /** The allow rules left out because, written for their folder, they could open one beside it, and the files they are in. */
   dropped: string[];
   droppedFrom: string[];
-  /** The user's hooks that could stop an action, as `event (matcher)`: they no longer protect. */
-  stopping: string[];
+  /** What of the user's could stop an action and no longer does: its hooks, and their plugins, which may hold one. */
+  stopping: Protections;
   /** How many other hooks of the user's are left out. */
   otherHooks: number;
   /** The files rein cannot tell are the user's, when something of them was left out. */
@@ -315,6 +326,41 @@ function stoppingHooks(hooks: unknown): string[] {
   });
 }
 
+/** The plugins the files turn on. A file in doubt turns none off: what restricts is kept in doubt. */
+function pluginsOf(files: readonly OwnFile[], sure: boolean): string[] {
+  const on = new Map<string, boolean>();
+  for (const { settings, from } of files) {
+    if ((from !== 'doubt') !== sure || !isRecord(settings.enabledPlugins)) continue;
+    for (const [name, value] of Object.entries(settings.enabledPlugins)) on.set(name, value !== false);
+  }
+  return [...on].filter(([, enabled]) => enabled).map(([name]) => name);
+}
+
+function protectionsOf(files: readonly OwnFile[]): Protections {
+  const hooksOf = (sure: boolean): string[] => files.filter((file) => (file.from !== 'doubt') === sure).flatMap((file) => stoppingHooks(file.settings.hooks));
+  const plugins = pluginsOf(files, true);
+  const unsurePlugins = pluginsOf(files, false).filter((name) => !plugins.includes(name)).length;
+  return { hooks: hooksOf(true), unsureHooks: hooksOf(false).length, plugins, unsurePlugins };
+}
+
+/** The most of one kind a line names, and the most of one name: whoever writes a settings file must not fill the screen. */
+const MOST_NAMED = 10;
+const LONGEST_NAME = 60;
+
+function namedSome(t: MenuTexts, names: readonly string[], unsure: number): string | undefined {
+  const cut = (name: string): string => ([...name].length > LONGEST_NAME ? `${[...name].slice(0, LONGEST_NAME).join('')}…` : name);
+  const shown = names.slice(0, MOST_NAMED).map((name) => cut(shownName(name)));
+  const rest = names.length - shown.length + unsure;
+  const all = [...shown, ...(rest > 0 ? [t.repoOnly.unnamed(rest)] : [])];
+  return all.length > 0 ? all.join(', ') : undefined;
+}
+
+/** The hooks and the plugins of `stopping` as a line names them; neither when there are none. */
+const namedProtections = (t: MenuTexts, stopping: Protections): { hooks?: string; plugins?: string } => ({
+  hooks: namedSome(t, stopping.hooks, stopping.unsureHooks),
+  plugins: namedSome(t, stopping.plugins, stopping.unsurePlugins),
+});
+
 /** How many hooks the user has for the events that stop nothing. */
 function otherHooks(hooks: unknown): number {
   if (!isRecord(hooks)) return 0;
@@ -407,7 +453,7 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
  */
 export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = []): Passed {
   const otherAccount = [...new Set(files.filter((file) => file.from !== 'user').flatMap(accountOf))];
-  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: [], otherHooks: 0, doubted: [] };
+  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: protectionsOf(files), otherHooks: 0, doubted: [] };
   const around: Around = {
     repository,
     listed: new Set(ALLOWLISTS.filter((key) => files.some((file) => file.from !== 'doubt' && Array.isArray(file.settings[key])))),
@@ -415,7 +461,6 @@ export function passedSettings(files: readonly OwnFile[], repository: readonly J
   };
   for (const source of files) {
     refuseUnreadable(source);
-    result.stopping.push(...stoppingHooks(source.settings.hooks));
     result.otherHooks += otherHooks(source.settings.hooks);
     const drop = (rule: string): void => {
       result.dropped.push(rule);
@@ -479,6 +524,7 @@ function repositoryServers(cwd: string, checkout: string): string[] {
 
 /** The lines that say which of the user's settings were left out: variables and hooks by number, other keys by name. */
 function leftOutLines({ leftOut, stopping, otherHooks: others }: Passed, t: MenuTexts): string[] {
+  const { hooks, plugins } = namedProtections(t, stopping);
   const variables = leftOut.filter((key) => key.startsWith('env.')).length;
   const keys = [
     ...leftOut.filter((key) => !key.startsWith('env.') && key !== 'hooks').map(shownName),
@@ -487,7 +533,8 @@ function leftOutLines({ leftOut, stopping, otherHooks: others }: Passed, t: Menu
   ];
   return [
     ...(keys.length > 0 ? [t.repoOnly.leftOut(keys.join(', '))] : []),
-    ...(stopping.length > 0 ? [t.repoOnly.stopping(stopping.map(shownName).join(', '))] : []),
+    ...(hooks === undefined ? [] : [t.repoOnly.stopping(hooks)]),
+    ...(plugins === undefined ? [] : [t.repoOnly.stoppingPlugins(plugins)]),
   ];
 }
 
@@ -514,8 +561,8 @@ export interface RepoOnlySession {
   ofTheUser: boolean;
   /** Whether a `settings.local.json`, which the session does not read, runs rein's memory script. */
   memoryHook: boolean;
-  /** The user's hooks that could stop an action and no longer apply, as a terminal can show them. */
-  stopping: string[];
+  /** The user's hooks and plugins that could stop an action and no longer apply, as a line names them. */
+  stopping: (t: MenuTexts) => { hooks?: string; plugins?: string };
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
   lines: (t: MenuTexts, typed: readonly string[], flag?: Json) => string[];
 }
@@ -538,7 +585,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
     ];
   };
-  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: passed.stopping.map(shownName), lines };
+  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: (t) => namedProtections(t, passed.stopping), lines };
 }
 
 /**

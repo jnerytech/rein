@@ -266,6 +266,27 @@ describe('a team file of the repository that asks for --repo-only', () => {
     expect(t.questions).toHaveLength(1);
   });
 
+  it('asks for a plugin of theirs that is on, which may hold a guard', () => {
+    const t = asking(false, { enabledPlugins: { 'guard@market': true, 'off@market': false } });
+    expect(() => t.run({ file })).toThrow('rein team web --repo-only');
+    expect(t.warnings.join('\n')).toContain('plugins guard@market, with any guard they have');
+    expect(t.warnings.join('\n')).not.toContain('off@market');
+    expect(() => asking(false, { enabledPlugins: { 'off@market': false } }).run({ file })).not.toThrow();
+  });
+
+  it('is not filled by the hooks of a file the repository may have written', () => {
+    const t = place(HOOK);
+    const many = Array.from({ length: 3000 }, (_, at) => ({ matcher: `forged-${at}`, hooks: [] }));
+    write(join(t.cwd, '.claude', 'settings.local.json'), JSON.stringify({ hooks: { PreToolUse: many }, enabledPlugins: { ['x'.repeat(500)]: true } }));
+    sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
+    const questions: string[] = [];
+    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: (question) => (questions.push(question), false) })).toThrow();
+    const said = t.warnings.join('\n');
+    expect(said).toContain('hooks PreToolUse (Bash), 3000 more not named here; plugins 1 more not named here, with any guard they have');
+    expect(said).not.toContain('forged');
+    expect(said.length).toBeLessThan(400);
+  });
+
   it('goes on after a yes', () => {
     expect(() => asking(true).run({ file })).not.toThrow();
   });
