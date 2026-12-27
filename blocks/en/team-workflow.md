@@ -1,5 +1,5 @@
 # Team workflow
-The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers in the brief talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
+The lead assigns, approves integration, passes on the user's approvals and delivers. In between, the author and the verifiers talk to each other directly: the lead gets outcomes, not relays. The brief names **Task** (the board ID; start every message with it), **Verify by** (reviewer, tester, security, or "lead" for trivial work) and **Integrate by** (a devops session, or "none").
 
 ## The handoff id
 Every "ready", "verified" and "integrate" message names one id.
@@ -12,13 +12,13 @@ Every "ready", "verified" and "integrate" message names one id.
 3. **Verifier → lead:** "verified at `<id>`" and the evidence, once no blocking finding is open. Verified means every verifier in the brief said so for the same id. For a new id, read only what changed (`git range-diff` or the author's list).
 4. **Lead → devops:** "integrate `<task>` at `<id>`, approved", plus the user's approval for a push or publish. This is the go: devops does not ask again.
 5. **Devops → author:** a merge conflict, or checks that fail after the merge (devops does not commit it); one line to the lead. The author fixes it and sends "ready".
-6. **Devops → lead:** the merge commit, checks run, what was pushed. Done is here, not at "verified".
+6. **Devops → lead:** the merge commit, checks run, what was pushed. Done is here, not at "verified". With no devops, the lead names the branches to `git merge`.
 
 When there is a pm, whoever sends the brief, "ready", "findings sent", "verified", "integrated" or a devops return also sends the pm one line; the pm updates the board from them.
 
 ## Ways out
 - **Rounds:** one "ready" plus findings is a round, counted per task. A dispute or third round goes to the lead.
-- **Silence:** a waiting member cannot notice it, so the lead does: it nudges a verifier idle without a verdict, or an author idle after "findings sent" (`rein team status` shows who).
+- **Silence:** the lead nudges a verifier idle without a verdict, or an author idle after "findings sent" (`rein team status` shows who).
 - **A removed member:** the lead corrects the brief and tells everyone it names; a new author continues from its branch or files.
 - **A cancelled task:** the lead tells the author, verifiers and pm; the author stops and keeps its work.
 - **A finding outside the task's scope** is not blocking: send it to the lead as a new item.
