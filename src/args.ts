@@ -1,5 +1,5 @@
 import { LocalizedError, UsageError } from './errors.js';
-import { nearCommand, readsAsArguments } from './near-command.js';
+import { nearCommand, readsAsArguments, slippedWord } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 import { usage } from './say.js';
@@ -388,7 +388,10 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   mcp: ['config'],
 };
 
-/** Stops at a persona flag with a slip (`--developr`), and at a word of `rein team` typed without `team`. */
+/**
+ * Stops at a persona flag with a slip (`--developr`), at a word of `rein team` typed without `team`, and at such a word
+ * alone with a slip of its own (`staus`).
+ */
 function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
   const [word, ...after] = words;
   // Built-in names only, checked against the flags of claude: a persona of the user's could be one letter from `--model`.
@@ -400,8 +403,13 @@ function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>,
   }
   if (word === undefined || word === 'help' || !readsAsArguments(after, personaNames)) return;
   const said = words.join(' ');
-  if (word === 'menu') throw new LocalizedError('"menu" is not a command of rein.', (t) => t.mistyped.menu(said));
-  if (COMMANDS.team!.includes(word)) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${said}`, said));
+  if (word === 'menu') throw new LocalizedError('"menu" is not a command of rein.', (t) => t.mistyped.menu(word, said));
+  const subcommands = COMMANDS.team!.filter((command) => command !== 'help');
+  if (subcommands.includes(word)) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${said}`, said));
+  // A word of its own, not a slip of a command: `rein nots` is near `note`, which the caller tells.
+  const meant = after.length || nearCommand(word, Object.keys(COMMANDS)) !== undefined ? undefined : slippedWord(word, [...subcommands, 'menu']);
+  if (meant === 'menu') throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.menu(word, said));
+  if (meant !== undefined) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${meant}`, said));
 }
 
 /**

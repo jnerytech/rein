@@ -69,7 +69,9 @@ subcomando dele (`rein tem`, `rein tema status`), é recusada com o comando mais
 como pedido.
 O mesmo vale para uma palavra de `rein team` digitada sem `team` (`rein status`, `rein attach lead`), para
 `rein menu` e para uma flag de persona com erro de digitação (`--developr`). Uma frase que só começa com uma dessas
-palavras (`rein add a login page`) continua sendo o pedido.
+palavras (`rein add a login page`) continua sendo o pedido. Uma dessas palavras sozinha e com erro também é recusada
+(`rein staus`), quando tem quatro letras ou mais e falta uma letra no meio, há uma digitada duas vezes ou duas
+trocadas de lugar; uma palavra como `lint` ou `step` não é.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto

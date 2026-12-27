@@ -71,6 +71,22 @@ describe('a word of `rein team` typed without `team`', () => {
     }
   });
 
+  it.each([['staus', 'team status'], ['stauts', 'team status'], ['stpo', 'team stop'], ['stopp', 'team stop'], ['atach', 'team attach'], ['resme', 'team resume'], ['lsit', 'team list'], ['remvoe', 'team remove']])('rein %s alone stops, and names rein %s', (typed, meant) => {
+    for (const lang of ['en', 'pt-BR'] as const) {
+      expect(said([typed], lang)).toContain(`rein ${meant}?`);
+      expect(said([typed], lang)).toContain(`rein -- ${typed}`);
+    }
+  });
+
+  it('names the menu for a slip of `menu`', () => {
+    expect(said(['meun'])).toContain('"meun" is not a command of rein. The menu opens with: rein.');
+  });
+
+  // Real words a letter from a subcommand, a slip with words after it, and what is too short to tell apart.
+  it.each([[['lint']], [['step']], [['shop']], [['top']], [['last']], [['exit']], [['remote']], [['sleep']], [['call']], [['staus', 'of', 'the', 'build']], [['atach', 'lead']], [['stp']], [['--', 'staus']]])('leaves a prompt alone: %j', (argv) => {
+    expect(said(argv)).toBe('a session opened');
+  });
+
   it.each([
     [['attach', 'lead']],
     [['add', 'developer']],
