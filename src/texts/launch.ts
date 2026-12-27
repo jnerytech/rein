@@ -358,6 +358,7 @@ export const launchPt: typeof launchEn = {
         const where = window ? `de ${window}` : 'da equipe';
         return `As margens ${where} precisam descer: aviso, depois checkpoint, depois parada, como 10,5,2 (e não ${margins}).`;
       },
+      marginsNoLimit: (target) => `Não há limite para ${target}, então não há margens a definir para ele: defina também o limite (${target}=<valor>).`,
       marginsThree: (window) => {
         const where = window ? `de ${window}` : 'da equipe';
         return `As margens ${where} são três números inteiros, como 10,5,2.`;

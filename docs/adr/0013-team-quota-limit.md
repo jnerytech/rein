@@ -743,7 +743,9 @@ What differs from the text above, or completes it:
 - **A session with no amount** (in place of "a busy session ... for ten minutes"). One that has had a turn, seen at work at a look or by the call counter
   of its hook, and has shown no amount 90 seconds after, is named: the sum gets the `+`, `rein team status` and `rein team quota` say
   "count incomplete" with the names, the lead's pane says it once per session, and the lead's hook tells the lead how many there are. It does
-  not stop the team, and the name goes once an amount comes. Not seen: a turn with no tool call that begins and ends between two looks.
+  not stop the team, and the name goes once an amount comes. Not seen: a turn with no tool call that begins and ends between two looks, and
+  a session that showed an amount once and then stopped showing it, whose sum can then be low with no `+`.
+- **Margins with no limit** are refused by `rein team quota`, at the start and from a team file; a limit taken away takes its margins along.
 
 ## Note (2026-12-27): the start says how to set a limit
 

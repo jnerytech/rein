@@ -430,6 +430,14 @@ describe('the limit in dollars', () => {
     expect(person.run().options.quota).toEqual({ limits: { '5h': 80 }, usd: 20, windowMargins: { usd: [30, 20, 10] } });
   });
 
+  it('takes no margins without a limit at the start or from a team file, and drops those of a limit taken away', () => {
+    expect(() => parseTeamArgs(['--members', 'developer', '--quota', 'usd=20', '--quota-margins', '7d=30,20,10'])).toThrow('There is no limit for 7d');
+    expect(() => validateTeam(withLimit({ limits: { '5h': 80 }, windowMargins: { usd: [3, 2, 0] } }), new Set(catalog.keys()))).toThrow('There is no limit for usd');
+    const t = capped({ limits: { '5h': 80 }, usd: 20, windowMargins: { usd: [30, 20, 10] } });
+    t.change('--limit usd=');
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 80 } });
+  });
+
   it('is not set at or under what the team has spent', () => {
     const t = capped({ limits: {}, usd: 100 });
     t.spend(19.7);

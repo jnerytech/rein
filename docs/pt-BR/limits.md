@@ -122,6 +122,11 @@ rein team quota --limit usd=       # tira o limite
   painel da líder e a líder são avisados uma vez. A equipe não para por isso, então ela pode gastar mais que o limite:
   veja por que aquela sessão não tem linha de status (hooks ou linha de status desligados, ou uma sessão aberta desde
   antes do limite).
+  Isto vale para uma sessão que nunca mostrou um valor. A que mostrou algum e depois parou não é percebida: a soma pode
+  então ficar menor que a real, sem o `+`. O limite é um freio contra surpresas, não um muro contra um membro que escreva
+  números falsos.
+- **Uma alta rápida.** Uma soma que sobe depressa é contada dois minutos à frente, então a parada pode vir um pouco antes
+  do valor, e pode não sobrar tempo para pedir às sessões que salvem. O que está nas worktrees delas continua lá.
 - **Uma equipe rodando.** O primeiro valor em dólares é medido depois que as sessões reiniciam, mesmo junto de um limite
   por janela: `rein team refresh --all`, e `rein team resume` para a líder.
 - **Onde você vê.** `rein team status` mostra `quota: 5h 44/80 · $4.10/$20 (aviso)`. Com um limite só em dólares, a linha

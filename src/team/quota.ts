@@ -34,11 +34,11 @@ import {
   quotaLevel,
   type Sum,
   QuotaError,
+  refuseIdleMargins,
   sumSpend,
   thresholds,
   usdOf,
   usdSteps,
-  type QuotaTarget,
   type QuotaChange,
   type QuotaOptions,
   type QuotaState,
@@ -325,13 +325,6 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
   return latest;
 }
 
-/** Margins with no limit would wait, unseen, for the limit a person sets later, and move its steps (ADR 0013). */
-function refuseIdleMargins(change: QuotaChange, next: QuotaOptions | undefined): void {
-  if (!next) return;
-  const idle = (Object.keys(change.windowMargins ?? {}) as QuotaTarget[]).find((target) => (target === 'usd' ? next.usd : next.limits[target]) === undefined);
-  if (idle) throw usage((t) => t.quota.marginsNoLimit(idle));
-}
-
 /** The limit the record should hold after `change`; throws, with nothing written, when the change is not to be made. */
 function changedQuota(current: TeamRun, change: QuotaChange, confined: boolean): QuotaOptions | undefined {
   const t = textsFor(current.options.lang).quota;
@@ -340,12 +333,12 @@ function changedQuota(current: TeamRun, change: QuotaChange, confined: boolean):
   let next: QuotaOptions | undefined;
   try {
     next = applyQuotaChange(prior, change);
+    if (next) refuseIdleMargins(change.windowMargins, next);
   } catch (err) {
     if (err instanceof QuotaError) throw usage((t) => err.said(t.problems.quota));
     throw err;
   }
   if (before === undefined && next === undefined && !change.off) throw usage((t) => t.commandErrors.noQuotaLimit(current.run));
-  refuseIdleMargins(change, next);
   // A record that holds nonsense cannot be compared: from a session, it is not changed either.
   const compared = prior === undefined ? 'off' : loosening(prior, next);
   const kind = before === undefined ? undefined : compared;

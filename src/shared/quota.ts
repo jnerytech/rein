@@ -180,6 +180,7 @@ export const QUOTA_PROBLEMS = {
     const where = window ? `of ${window}` : 'of the team';
     return `The margins ${where} must fall: warning, then checkpoint, then stop, such as 10,5,2 (not ${margins}).`;
   },
+  marginsNoLimit: (target: string): string => `There is no limit for ${target}, so there are no margins to set for it: set the limit too (${target}=<value>).`,
   marginsThree: (window: string | undefined): string => {
     const where = window ? `of ${window}` : 'of the team';
     return `The margins ${where} are three whole numbers, such as 10,5,2.`;
@@ -396,6 +397,21 @@ export interface QuotaChange {
   continue?: boolean;
 }
 
+const limited = (quota: Pick<QuotaOptions, 'limits' | 'usd'>, target: QuotaTarget): boolean => (target === 'usd' ? quota.usd : quota.limits[target]) !== undefined;
+
+/** Margins for a target with no limit would wait, unseen, for the limit a person sets later, and move its steps (ADR 0013). */
+export function refuseIdleMargins(margins: QuotaOptions['windowMargins'], quota: QuotaOptions): void {
+  const idle = (Object.keys(margins ?? {}) as QuotaTarget[]).find((target) => !limited(quota, target));
+  if (idle) throw new QuotaError((words) => words.marginsNoLimit(idle));
+}
+
+/** `quota` without the margins of what it no longer limits: a limit taken away takes its margins along. */
+export function withoutIdleMargins(quota: QuotaOptions): QuotaOptions {
+  const { windowMargins, ...rest } = quota;
+  const kept = Object.entries(windowMargins ?? {}).filter(([target]) => limited(quota, target as QuotaTarget));
+  return kept.length ? { ...rest, windowMargins: Object.fromEntries(kept) } : rest;
+}
+
 /** `options` with `change` applied and checked; `undefined` for `off`, or when nothing is left to watch. */
 export function applyQuotaChange(options: QuotaOptions | undefined, change: QuotaChange): QuotaOptions | undefined {
   if (change.off) return undefined;
@@ -409,7 +425,7 @@ export function applyQuotaChange(options: QuotaOptions | undefined, change: Quot
   if (change.windowMargins) next.windowMargins = { ...options?.windowMargins, ...change.windowMargins };
   for (const field of ['resume', 'maxResumes', 'maxWaitHours'] as const) if (change[field] !== undefined) next[field] = change[field];
   if (!Object.keys(next.limits as object).length && next.usd === undefined) return undefined;
-  return normalizeQuota(next);
+  return withoutIdleMargins(normalizeQuota(next));
 }
 
 /**

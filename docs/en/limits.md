@@ -119,6 +119,11 @@ rein team quota --limit usd=       # take it away
   later `rein team status` and `rein team quota` say `count incomplete` with its name, the sum has the `+`, and the lead's
   pane and the lead are told once. The team is not stopped for it, so it can spend more than the limit: look at why that
   session has no status line (hooks or status line turned off, or a session open since before the limit).
+  This covers a session that never showed an amount. One that showed some and then stopped is not noticed: the sum can then
+  be lower than the real one, with no `+`. The limit is a brake against surprises, not a wall against a member that writes
+  false numbers.
+- **A fast rise.** A sum that climbs fast is counted two minutes ahead, so the stop can come a little before the amount,
+  and there may be no time to ask the sessions to save. What is in their worktrees stays there.
 - **A running team.** A first amount in dollars is measured after the sessions restart, even beside a window limit:
   `rein team refresh --all`, and `rein team resume` for the lead.
 - **Where you see it.** `rein team status` shows `quota: 5h 44/80 · $4.10/$20 (warning)`. With a limit in dollars alone,

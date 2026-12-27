@@ -13,7 +13,7 @@ import { nextSessionName } from '../session-name.js';
 import { isShownProgramModel, programModelProblem } from '../shared/agent-state.js';
 import { EFFORT_NAME } from '../shared/hub-status.js';
 import { needsClaudeCode } from './program.js';
-import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
+import { normalizeQuota, refuseIdleMargins, QuotaError, type QuotaOptions } from '../shared/quota.js';
 import { normalizeModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { LEAD_PERSONA } from '../personas.js';
 import { errorOf, usage } from '../say.js';
@@ -256,7 +256,8 @@ function checkSettings(def: TeamDef, texts: MenuTexts['problems']): void {
 function checkLimits(def: TeamDef, texts: MenuTexts['problems']): void {
   if (def.quota !== undefined) {
     try {
-      normalizeQuota(def.quota);
+      const quota = normalizeQuota(def.quota);
+      refuseIdleMargins(quota.windowMargins, quota);
     } catch (err) {
       if (err instanceof QuotaError) throw new UsageError(texts.badQuota(err.said(texts.quota)));
       throw err;

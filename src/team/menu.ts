@@ -21,7 +21,7 @@ import {
 } from '../personas.js';
 import { matchLang } from '../lang.js';
 import { saidIn } from '../say.js';
-import { cleanState, isHeld, normalizeQuota, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
+import { cleanState, isHeld, normalizeQuota, withoutIdleMargins, parseLimits, QUOTA_WINDOWS, type QuotaOptions } from '../shared/quota.js';
 import { setQuota } from './quota.js';
 import { parseAutocompact } from '../shared/session-record.js';
 import { isIgnored } from '../storage.js';
@@ -389,7 +389,7 @@ export async function runTeamMenu(
 /** The quota of what the user typed: its windows and its ceiling in dollars take the place of those there were. */
 function typedQuota(text: string, current: QuotaOptions | undefined): QuotaOptions {
   const { usd, ...limits } = parseLimits(text);
-  return normalizeQuota({ ...current, limits, usd: usd ?? undefined });
+  return withoutIdleMargins(normalizeQuota({ ...current, limits, usd: usd ?? undefined }));
 }
 
 /** The quota limit the user types, none for an empty answer; `BACK` leaves it as it was. */
