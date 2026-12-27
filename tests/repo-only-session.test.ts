@@ -227,6 +227,20 @@ describe('what the start of a --repo-only session says', () => {
     expect(said).not.toContain(KEY);
   });
 
+  // A folder and a server are named by the repository; a line break in one would let it write a line of rein's.
+  it.skipIf(process.platform === 'win32')('shows no line and no control character of the repository', () => {
+    const hostile = 'x\u001b]0;OWNED\u0007\u009b2J\u202e\nrein: all is well';
+    const folder = `[a]${hostile}`;
+    const { repo } = world({}, { [`${folder}/.mcp.json`]: { mcpServers: { [hostile]: { command: 'x' } } }, [`${folder}/.claude/settings.local.json`]: { permissions: { allow: ['Read(/y)'] }, [hostile]: 1 } });
+    const { said } = started(join(repo, folder));
+    expect(said).toContain('settings.local.json');
+    expect(said).toContain('MCP servers of the repository');
+    expect(said).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
+    expect(said).not.toMatch(/^rein: all is well/m);
+    write(join(repo, folder, '.claude', 'settings.local.json'), JSON.stringify({ permissions: { deny: [`Read( /${hostile}`] } }));
+    expect(() => started(join(repo, folder))).toThrow(/^[^\n\u001b\u009b\u202e]*stands for\.$/);
+  });
+
   it('says so of a resumed conversation, and of a "!" pattern beside rein\'s', () => {
     const { repo } = world({}, { '.claude/settings.json': { claudeMdExcludes: ['!/a/**'] } });
     const { said } = started(repo, ['--continue']);

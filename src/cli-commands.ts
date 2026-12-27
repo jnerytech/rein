@@ -1,6 +1,7 @@
 /** Every command of `rein`, loaded by the entry (`cli.ts`) when what it was asked is not one it answers itself. */
 import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClient } from './args.js';
 import { MenuCancelled } from './errors.js';
+import { plain } from './fs-util.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { requireClaude } from './claude-bin.js';
@@ -31,7 +32,7 @@ import { privatePersonasOf } from './project.js';
 import { personaContextLines, prepareContextFile, refuseContextWrite, runContext } from './context-command.js';
 import { runProject } from './project-command.js';
 import { savedProfile } from './project-answers.js';
-import { printErr, printOut, terminalWidth } from './terminal.js';
+import { printErr, printOut, printWhole, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns, openMembersOn } from './team/active-runs.js';
 import { carryOutChoice, runTeam } from './team/index.js';
@@ -71,11 +72,11 @@ function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = fa
 function printCommand(bin: string, args: string[]): void {
   const prompt = args.find((arg) => arg.startsWith(PROMPT_FILE_PREFIX))?.slice(PROMPT_FILE_PREFIX.length);
   if (prompt !== undefined) {
-    console.log('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
+    printWhole('# <system prompt> is a file rein writes as claude starts and deletes when it ends. Its text:');
     const written = (char: string): string => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`;
-    for (const line of prompt.split(/\r\n|\r|\n/)) console.log(`#   ${line.replaceAll(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
+    for (const line of prompt.split(/\r\n|\r|\n/)) printWhole(`#   ${line.replaceAll(/[^\P{Cc}\t]/gu, written)}`.trimEnd());
   }
-  console.log(formatCommand(bin, args, undefined, undefined, terminalShell()));
+  printWhole(formatCommand(bin, args, undefined, undefined, terminalShell()));
 }
 
 /** `rein memory review`: the account and the profile are those of this terminal or session. */
@@ -103,7 +104,7 @@ async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[
   if (!session) return undefined;
   if (session.configDir) process.env.CLAUDE_CONFIG_DIR = session.configDir;
   for (const line of profileLines(session, texts)) {
-    if (printCmd) console.log(`# ${line}`);
+    if (printCmd) printWhole(`# ${plain(line)}`);
     else printErr(`rein: ${line}`);
   }
   // `--print-cmd` starts nothing: it shows where the translator's address will be.
@@ -150,7 +151,7 @@ function printList(catalog: PersonaCatalog, lang: string, context: ReadonlyMap<s
     const stale = personaCopyMarks(name).map((mark) => markLabel(mark, t.promptCopy));
     if (stale.length) marks.set(name, [marks.get(name), ...stale].filter(Boolean).join(' '));
   }
-  for (const line of personaList(catalog, lang, marks, width, t.personaDescriptions)) console.log(line);
+  for (const line of personaList(catalog, lang, marks, width, t.personaDescriptions)) printWhole(line);
 }
 
 /** For --last: switch to resuming the newest saved session of the persona, if there is one. */
@@ -314,7 +315,7 @@ async function launchCommand(parsed: ActionOf<'launch'>, catalog: PersonaCatalog
   const profile = await soloProfile(parsed.profile, parsed.options.passthrough, texts, parsed.printCmd);
   parsed.options.profile = profile;
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
-  if (note) console.log(`# ${note}`);
+  if (note) printWhole(`# ${plain(note)}`);
   // Only a session with a persona has project context; --print-cmd records nothing about the project.
   if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name } });
   const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };

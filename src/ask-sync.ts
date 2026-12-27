@@ -6,6 +6,7 @@
 import { readSync } from 'node:fs';
 import type { Ask } from './project-connection.js';
 import { InputClosed } from './prompts.js';
+import { visible } from './terminal.js';
 
 /** One line from the terminal, without its line break; undefined when the input ends with nothing typed. */
 function readLine(fd: number): string | undefined {
@@ -35,7 +36,7 @@ function readLine(fd: number): string | undefined {
 export function terminalAsk(): Ask | undefined {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
   return (question, hint, yes) => {
-    process.stdout.write(`${question} [${hint}] `);
+    process.stdout.write(`${visible(question)} [${hint}] `);
     const line = readLine(0);
     // A question with no "yes" only waits for the person, and goes on.
     if (line === undefined && yes.length > 0) throw new InputClosed();

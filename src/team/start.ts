@@ -166,8 +166,8 @@ function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: st
   const programs = others.length > 0 ? settleProgramStart(def, cwd, ports) : undefined;
   const run = createRun(def, team, cwd, { programs, tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
   const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
-  if (account) out.info(`# ${account}`);
-  for (const line of profiles.lines) out.info(`# ${line}`);
+  if (account) out.info(`# ${plain(account)}`);
+  for (const line of profiles.lines) out.info(`# ${plain(line)}`);
   if (others.length > 0) out.info(`# ${opencodeTexts(lang).notChecked(others.join(', '))}`);
   // Or the commands would leave the worktrees out with no word of why.
   warnNoWorktrees(run, def, catalog, ports);

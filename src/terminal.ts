@@ -6,6 +6,7 @@
 import { homedir } from 'node:os';
 import { isAbsolute, relative } from 'node:path';
 import { isUnder, tildePath } from './file-place.js';
+import { plain } from './fs-util.js';
 
 /** What this module needs from a stream; `process.stdout` and `process.stderr` have it. */
 export interface TextStream {
@@ -106,13 +107,28 @@ export function fitText(text: string, width: number | undefined): string[] {
 }
 
 /**
+ * A text as it goes to a terminal: `plain`, with its line breaks and tabs kept. A name or a value from a file of the
+ * repository can be anywhere in what rein says, so every text is made safe here, where it is printed, and no message has
+ * to remember it. A line break inside a value is not told from rein's own: who builds the message takes it out.
+ */
+export function visible(text: string): string {
+  return text.replaceAll('\r\n', '\n').split(/([\n\t])/).map((part, i) => (i % 2 ? part : plain(part))).join('');
+}
+
+/**
  * Prints a text with `console.log`, fitted to the terminal; as it is, in one call, when stdout is not one.
  * `console.log` and not `stdout.write`: tests that watch the console keep working.
  */
 export function printOut(text: string): void {
+  const said = visible(text);
   const width = terminalWidth(process.stdout);
-  if (width === undefined) console.log(text);
-  else for (const line of fitText(text, width)) console.log(line);
+  if (width === undefined) console.log(said);
+  else for (const line of fitText(said, width)) console.log(line);
+}
+
+/** `printOut` for what is not to be fitted: a command to copy, or a table that has its width already. */
+export function printWhole(text: string): void {
+  console.log(visible(text));
 }
 
 /** Many messages start with rein's name, and what prints them puts `rein: ` before anything it says. */
@@ -120,7 +136,7 @@ const NAMED_TWICE = /^rein: (?=(?:[Oo] )?rein )/;
 
 /** `printOut` for stderr, with `console.error`. A message that starts with rein's name is not given it a second time. */
 export function printErr(text: string): void {
-  const said = text.replace(NAMED_TWICE, '');
+  const said = visible(text).replace(NAMED_TWICE, '');
   const width = terminalWidth(process.stderr);
   if (width === undefined) console.error(said);
   else for (const line of fitText(said, width)) console.error(line);

@@ -308,7 +308,8 @@ export function validateTeam(
     return checkTeam(def, personaNames, texts);
   } catch (err) {
     // Already said in the language asked for; marked so, the hint under it is said in the user's.
-    if (err instanceof UsageError) throw errorOf(UsageError, () => err.message);
+    // Each is one line, and many quote a value of the file, which may be the repository's: `plain` here covers them all.
+    if (err instanceof UsageError) throw errorOf(UsageError, () => plain(err.message));
     throw err;
   }
 }
@@ -363,7 +364,7 @@ function readTeamFile(path: string, texts: MenuTexts['problems']): { def: TeamDe
   try {
     return { def: JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')) as TeamDef };
   } catch (err) {
-    return { def: { members: [] }, error: texts.unreadable(path, (err as Error).message) };
+    return { def: { members: [] }, error: plain(texts.unreadable(path, (err as Error).message)) };
   }
 }
 

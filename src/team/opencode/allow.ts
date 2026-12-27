@@ -3,6 +3,7 @@
  * where the provider sends, it is stopped, and then the person is asked. Nothing is sent to a model.
  */
 import type { Ask } from '../../project-connection.js';
+import { printErr } from '../../terminal.js';
 import { askConsent, providerHosts, noAddressRefusal, settingsAddresses } from './consent.js';
 import { serverHere, type SettingsOptions } from './login.js';
 import { textsFor } from './texts.js';
@@ -17,7 +18,7 @@ export interface AllowOptions extends SettingsOptions {
 }
 
 /** Where the provider sends, as a server with the member's settings says. Throws when that cannot be told: a login is missing. */
-export async function providerAddresses({ say = (line) => console.error(line), startMs, ...options }: SettingsOptions & Pick<AllowOptions, 'say' | 'startMs'>): Promise<string[]> {
+export async function providerAddresses({ say = printErr, startMs, ...options }: SettingsOptions & Pick<AllowOptions, 'say' | 'startMs'>): Promise<string[]> {
   const { provider, env, lang } = options;
   const here = serverHere(options, { noWayOut: true });
   // Before a server starts: what the settings say is read from their files.

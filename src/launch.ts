@@ -282,9 +282,9 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       release();
       cleanUp();
       if (err.code === 'ENOENT') {
-        console.error(`rein: ${textsFor(env.REIN_LANG || DEFAULT_LANG).claudeBin.notFound(bin)}`);
+        printErr(`rein: ${textsFor(env.REIN_LANG || DEFAULT_LANG).claudeBin.notFound(bin)}`);
       } else {
-        console.error(`rein: could not start ${bin}: ${err.message}`);
+        printErr(`rein: could not start ${bin}: ${err.message}`);
       }
       // An error of a claude that did start (a signal that could not be sent) is not this.
       if (child.pid === undefined) hooks.onNotStarted?.();

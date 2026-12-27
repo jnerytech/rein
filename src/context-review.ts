@@ -27,7 +27,7 @@ import { contextText } from './shared/context-digest.js';
 import { contextFiles, lookupProject } from './project.js';
 import { contextPrevDir, markContextSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
 import { assertReinPath } from './storage.js';
-import { printErr } from './terminal.js';
+import { printErr, visible } from './terminal.js';
 import { diffLines, escaped, hardChars, type Op, splitLines } from './text-lines.js';
 
 type Texts = MenuTexts['contextReview'];
@@ -759,7 +759,7 @@ export function terminalReviewIo(): ReviewIo {
       try {
         const answer = await new Promise<string>((resolve) => {
           rl.once('close', () => resolve(''));
-          rl.question(`${question} [${hint}] `, resolve);
+          rl.question(`${visible(question)} [${hint}] `, resolve);
         });
         // `y` and `yes` count in every language: the prompts around this one are answered so.
         return ['y', 'yes', ...yesAnswers].includes(answer.trim().toLowerCase());

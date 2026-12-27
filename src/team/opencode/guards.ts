@@ -28,6 +28,7 @@ import { quoted } from './jail.js';
 import { channelFolder, serveChannel } from './channel.js';
 import { bring, incoming, ownSpecOf, removeLocks, sync as syncRepository } from './repository.js';
 import { realGit } from '../../git-port.js';
+import { printErr } from '../../terminal.js';
 import { withoutLogin } from './project-logins.js';
 import { parseJsonc, SERVER_FILES, settingsDir } from './settings.js';
 import { textsFor, type OpencodeTexts } from './texts.js';
@@ -440,7 +441,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
     const outside = { run: run.run, member: member.name, bringOver: () => sync({ out: true }) };
     return serveChannel(folder, {
       send: ({ send, text }) => options.tell(outside, send, text),
-      say: (line) => console.error(line),
+      say: printErr,
     });
   };
   /** The view the member is contained in, with the way out it gives. */
@@ -456,7 +457,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
     const network = {
       ...made,
       serve: () => {
-        const stop = serveProxy(made.way, { opened, env: options.env, refusal, say: (line) => console.error(line), shut: () => (checked ? undefined : t.notOpenYet) });
+        const stop = serveProxy(made.way, { opened, env: options.env, refusal, say: printErr, shut: () => (checked ? undefined : t.notOpenYet) });
         return () => {
           stop();
           made.remove();

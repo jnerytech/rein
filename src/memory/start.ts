@@ -8,6 +8,7 @@ import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
 import { dropTypedInput, terminalReviewIo, type ReviewIo } from '../context-review.js';
 import { plain } from '../fs-util.js';
+import { visible } from '../terminal.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, notesFolder } from '../project.js';
@@ -48,7 +49,7 @@ async function askTerminal<T extends FactsAnswer>(question: string, hint: string
   try {
     const typed = await new Promise<string | undefined>((resolve) => {
       rl.once('close', () => resolve(undefined));
-      rl.question(`${question} [${hint}] `, resolve);
+      rl.question(`${visible(question)} [${hint}] `, resolve);
     });
     // What is printed next would share the line of the question.
     if (typed === undefined) process.stderr.write('\n');

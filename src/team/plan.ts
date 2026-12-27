@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { textsFor } from '../menu-texts.js';
 import { FolderError, UsageError, type Worded } from '../errors.js';
 import { formatCommand, inFolder, shellQuote, terminalShell, withEnv } from '../command.js';
+import { plain } from '../fs-util.js';
 import { contextRoot } from '../locations.js';
 import { specsTracked } from '../project.js';
 import { isRepoBoardDir, isRepoRunDir, isRepoSpecsDir, prepareBoardDir, prepareRunDir, prepareSpecsDir } from '../storage.js';
@@ -583,5 +584,6 @@ function stepLines(step: Step, show: Show): string[] {
 export function describePlan(plan: Plan, ports: TeamPorts): string[] {
   const shell = terminalShell(ports.env, ports.platform ?? process.platform);
   const command: Show['command'] = (bin, args, promptLabel, settingsLabel) => formatCommand(bin, args, promptLabel, settingsLabel, shell);
-  return plan.steps.flatMap((step) => stepLines(step, { command, shell, ports }));
+  // A comment is one line, whatever its values hold: what follows a line break in it would run when the plan is pasted.
+  return plan.steps.flatMap((step) => stepLines(step, { command, shell, ports })).map((line) => (line.startsWith('#') ? plain(line) : line));
 }
