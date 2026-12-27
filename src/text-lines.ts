@@ -1,6 +1,6 @@
 /**
- * Lines of a text, compared and drawn: what a terminal draws with no surprise, the characters a context file may not
- * carry, and the line diff the guided review shows (ADR 0015). The reading copies of prompts check the same characters
+ * Lines of a text, picked, compared and drawn: a command's lines of a help (ADR 0009), what a terminal draws with no
+ * surprise, the characters a context file may not carry, and the line diff the guided review shows (ADR 0015). The reading copies of prompts check the same characters
  * (`prompt-copy.ts`).
  */
 
@@ -8,6 +8,18 @@
 export function splitLines(text: string): string[] {
   const body = text.replaceAll('\r\n', '\n').replace(/\n$/, '');
   return body === '' && text === '' ? [] : body.split('\n');
+}
+
+/** The lines of `command` in the `whole` text of a help: each of its signatures, with the description under it. */
+export function commandLines(whole: string, command: string): string[] {
+  const part: string[] = [];
+  let inside = false;
+  for (const line of whole.split('\n')) {
+    // A signature starts at two spaces, and what belongs to it is further in.
+    if (!line.startsWith('   ')) inside = line.startsWith(`  rein ${command} `);
+    if (inside) part.push(line);
+  }
+  return part;
 }
 
 /** A character the file may not carry: control, format, separator, variation selectors. A newline, a tab and a plain space are allowed. */
