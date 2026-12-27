@@ -113,7 +113,7 @@ its Claude Code sessions, the lead included, and keeps it for as long as the tea
 
 **A member on opencode does not follow the mode.** It runs without asking, whatever you choose, within the limits rein
 sets for it: see [What the member can and cannot do](opencode.md#what-the-member-can-and-cannot-do). rein says so when
-such a member joins a team that is not in yolo.
+such a member joins a team that is not in yolo, and again at every `rein team resume`.
 
 | Mode | What Claude may do |
 | --- | --- |

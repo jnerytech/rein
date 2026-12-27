@@ -160,9 +160,10 @@ export function userStatusLine(profile: string | undefined): string | undefined 
 
 /**
  * Runs the person's own status line with the same input, in a group of its own so that a command that does
- * not end in `CHAIN_MS` is killed with what it started. Its output, or undefined when it failed or was empty.
+ * not end in `ms` (`CHAIN_MS`; a test gives more on a slow machine) is killed with what it started. Its output,
+ * or undefined when it failed or was empty.
  */
-export function chain(command: string, input: string): Promise<string | undefined> {
+export function chain(command: string, input: string, ms = CHAIN_MS): Promise<string | undefined> {
   return new Promise((done) => {
     // Never a `sh` of the session's folder. Node's own shell is this one on Linux and macOS.
     const shell = process.platform === 'win32' ? programPath('sh') : '/bin/sh';
@@ -183,7 +184,7 @@ export function chain(command: string, input: string): Promise<string | undefine
         // Already gone.
       }
       finish(undefined);
-    }, CHAIN_MS);
+    }, ms);
     child.stdout.on('data', (chunk: Buffer) => {
       if (out.length < CHAIN_MAX_BYTES) out += chunk.toString('utf8');
     });
@@ -206,7 +207,7 @@ function keepSpend({ dir, member, spend }: MeterArgs, { session, costUsd, fiveHo
 }
 
 /** The status line for `input` (the JSON Claude Code pipes in): keeps the reading and returns the text to print. */
-export async function meter(argv: string[], input: string): Promise<string> {
+export async function meter(argv: string[], input: string, chainMs = CHAIN_MS): Promise<string> {
   const args = meterArgs(argv);
   let reading: QuotaReading | undefined;
   try {
@@ -229,7 +230,7 @@ export async function meter(argv: string[], input: string): Promise<string> {
     // The line is still printed.
   }
   const own = userStatusLine(args.profile);
-  return (own ? await chain(own, input) : undefined) ?? (none ? '' : shortLine(reading, args.limits, args.lang));
+  return (own ? await chain(own, input, chainMs) : undefined) ?? (none ? '' : shortLine(reading, args.limits, args.lang));
 }
 
 async function main(): Promise<void> {

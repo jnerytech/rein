@@ -79,6 +79,22 @@ describe('a member that runs on another program', () => {
     expect(fake.warnings.join('\n')).not.toContain('The hub is off');
   });
 
+  it('is said on resume not to follow the permission mode, when the mode is not yolo', () => {
+    const { fake, ports, run } = team();
+    const line = 'rein: The Claude Code sessions run in auto mode. A member on opencode does not follow it: it runs without asking, within the limits rein sets for it.';
+    resumeTeam(run(), catalog, { interactive: false }, ports);
+    expect(fake.warnings).not.toContain(line);
+    ports.runs.update(RUN, (latest) => {
+      latest.options.permission = 'auto';
+    });
+    // Also when the member is up: it runs by rein's rules either way.
+    resumeTeam(run(), catalog, { interactive: false }, ports);
+    expect(fake.warnings.filter((w) => w === line)).toHaveLength(1);
+    fake.info.length = 0;
+    resumeTeam(run(), catalog, { printCmd: true }, ports);
+    expect(fake.info.join('\n')).toContain('# The Claude Code sessions run in auto mode.');
+  });
+
   it('is told of on a resume without the hub, where nobody delivers what such a member writes', () => {
     vi.stubEnv('REIN_HUB', 'off');
     const { fake, ports, run, developer } = team();

@@ -29,7 +29,7 @@ import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts }
 import { leadWay, printedSource } from './lead-open.js';
 import { launchLead, leadStep, printMembers, warnNoHost } from './start.js';
 import { requireCanStart } from './start-checks.js';
-import { sweepRun } from './sweep.js';
+import { sayStillGone, sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 import { refused, usage } from '../say.js';
 import { comment } from '../terminal.js';
@@ -470,10 +470,16 @@ interface Brought {
 function bringBack(written: TeamRun, { decision, revive, resumeIds, plan, retuned }: Resume, catalog: PersonaCatalog, ports: TeamPorts): Brought {
   const { out } = ports;
   // Before any session starts: merged branches go back to the base, work in progress stays (ADR 0005, section 4).
-  if (written.options.worktrees) sweepRun(written.run, ports);
+  // A worktree that is gone is said after the members started: most are made again with them.
+  const swept = written.options.worktrees ? sweepRun(written.run, ports, { goneLater: true }) : [];
   // Before the lead takes this terminal.
   teamReview(written, ports);
-  const result = runPlan(plan, ports);
+  let result: ReturnType<typeof runPlan>;
+  try {
+    result = runPlan(plan, ports);
+  } finally {
+    sayStillGone(written, swept, ports);
+  }
   for (const { name, why } of result.unentered) out.warn(`rein: ${name}: ${why}`);
   if (result.stopped) {
     throw refused((t) => t.teamErrors.stoppedWhileResuming(written.run, result.started.join(', ')));
@@ -553,6 +559,18 @@ function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: P
 }
 
 /**
+ * Said at every resume of a team with a member on opencode whose mode is not yolo, as at its start: the member has
+ * rein's own rules (ADR 0021), and a team made by an older rein was never told. With `printCmd`, a comment.
+ */
+function sayModeNotFollowed({ options }: TeamRun, members: RunMember[], printCmd: boolean, ports: TeamPorts): void {
+  const { permission = 'yolo', lang } = options;
+  if (permission === 'yolo' || !members.some((m) => m.program !== undefined)) return;
+  const line = textsFor(lang).summary.modeNotOpencode(permission);
+  if (printCmd) ports.out.info(comment(line));
+  else ports.out.warn(`rein: ${line}`);
+}
+
+/**
  * `rein team resume`: brings back the members that are down, then reopens the lead here, or opens the one in tmux. Its
  * stages: the questions, the plan, the record, the members, the lead.
  */
@@ -562,6 +580,7 @@ export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOp
   checkPersonas(run, catalog);
   const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
   sayRepoOnlyTeam(run, catalog, ports);
+  sayModeNotFollowed(resume.run, activeMembers(resume.run), opts.printCmd === true, ports);
   if (opts.printCmd) {
     describeResume(resume, catalog, opts, ports);
     return;

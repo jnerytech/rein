@@ -118,7 +118,7 @@ todas as sessões do Claude Code dela, a líder incluída, e fica com ele enquan
 
 **Um membro no opencode não segue o modo.** Ele roda sem perguntar, qualquer que seja a sua escolha, dentro dos limites
 que o rein põe nele: veja [O que o membro pode e não pode fazer](opencode.md#o-que-o-membro-pode-e-não-pode-fazer). O
-rein avisa quando um membro assim entra numa equipe que não está em yolo.
+rein avisa quando um membro assim entra numa equipe que não está em yolo, e de novo em todo `rein team resume`.
 
 | Modo | O que o Claude pode fazer |
 | --- | --- |

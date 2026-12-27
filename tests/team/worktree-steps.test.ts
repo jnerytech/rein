@@ -363,6 +363,34 @@ describe('resume', () => {
     expect(f.ports.host.starts[0]!.spec.view).toEqual(viewOfMember('en'));
   });
 
+  it('does not say that a worktree is gone when it makes it again with the member', () => {
+    const f = fixture();
+    start(f, teamFromPersonas(['developer']));
+    const run = theRun(f);
+    const dev = memberOf(f, 'developer-01');
+    // As `stop` does with a merged worktree: folder and branch go.
+    sweepRun(run.run, f.ports, { leaving: true });
+    expect(existsSync(dev.worktree!.root)).toBe(false);
+    f.ports.host.sessions.clear();
+    f.ports.warnings.length = 0;
+    resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports);
+    expect(existsSync(join(dev.worktree!.root, '.git'))).toBe(true);
+    expect(f.ports.warnings.join('\n')).not.toContain('worktree is gone');
+  });
+
+  it('says that a worktree is gone when its member is left running, so nothing makes it again', () => {
+    const f = fixture();
+    start(f, teamFromPersonas(['developer']));
+    const dev = memberOf(f, 'developer-01');
+    f.ports.claude.live.set(dev.session, 'idle');
+    sh(f.repo, 'worktree', 'unlock', dev.worktree!.root);
+    rmSync(dev.worktree!.root, { recursive: true });
+    f.ports.warnings.length = 0;
+    resumeTeam(theRun(f), catalog, { interactive: false, now: NOW }, f.ports);
+    expect(existsSync(dev.worktree!.root)).toBe(false);
+    expect(f.ports.warnings.filter((w) => w.includes('its worktree is gone'))).toHaveLength(1);
+  });
+
   it('leaves a worktree that is there as it is, with the work in it', () => {
     const f = fixture();
     start(f, teamFromPersonas(['developer']));
