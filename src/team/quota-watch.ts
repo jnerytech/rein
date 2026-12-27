@@ -17,7 +17,7 @@ import { isSessionAlive } from '../claude-store.js';
 import { TICK_MS } from '../launch.js';
 import type { TeamPorts } from './ports.js';
 import { quotaOf } from './quota.js';
-import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, readSpendFiles, showsAmount, sumOf, uncountedOf, writeFlag, type Uncounted } from './quota-files.js';
+import { amountStopped, flagFile, flagText, quotaDir, readCheckpoint, readMeters, readSpendFiles, showsAmount, sumOf, uncountedOf, writeFlag, type Uncounted } from './quota-files.js';
 import { readAgentState } from './opencode/member-state.js';
 import { readCounter } from '../hooks/model-calls-guard.js';
 import { turnsDir } from '../run-paths.js';
@@ -240,13 +240,16 @@ function silentSessions(run: TeamRun, files: ReturnType<typeof readSpendFiles>['
   const named = new Set(cleanState(run.quotaState)?.noAmount);
   const turns = turnsDir(run.run, ports.env);
   const sessions = [{ name: 'lead', session: run.lead.session, program: undefined }, ...activeMembers(run)];
-  return sessions.flatMap(({ name, session, program }) => {
+  const silent = sessions.flatMap(({ name, session, program }) => {
     if (showsAmount(files, name)) return [];
     const working = program ? sessionsOf(run.run, name, now, ports) > 0 : (ports.claude.liveState(session) ?? 'idle') !== 'idle';
     if (!atWork.has(name) && (working || readCounter(turns, name))) atWork.set(name, now);
     const since = atWork.get(name);
     return named.has(name) || (since !== undefined && now - since >= AMOUNT_SETTLE_MS) ? [name] : [];
   });
+  // Removed members too: what one spent and did not show stays missing from the sum.
+  const stopped = ['lead', ...run.members.map((member) => member.name)].filter((name) => amountStopped(files, quotaDir(run.run, ports.env), name, now));
+  return [...new Set([...silent, ...stopped])];
 }
 
 /** What the team's sessions cost, how fast that climbs and who is not all in the sum; nothing is read without a ceiling. */

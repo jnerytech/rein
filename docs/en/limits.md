@@ -120,9 +120,12 @@ rein team quota --limit usd=       # take it away
   later `rein team status` and `rein team quota` say `count incomplete` with its name, the sum has the `+`, and the lead's
   pane and the lead are told once. The team is not stopped for it, so it can spend more than the limit: look at why that
   session has no status line (hooks or status line turned off, or a session open since before the limit).
-  This covers a session that never showed an amount. One that showed some and then stopped is not noticed: the sum can then
-  be lower than the real one, with no `+`. The limit is a brake against surprises, not a wall against a member that writes
-  false numbers.
+  An amount that stops coming is noticed too, and the name leaves when it comes back: a Claude Code session that runs
+  tools twice with no new amount from its status line, or a member on opencode whose cost cannot be read for three minutes.
+  After `/clear` the name stays, since what the old session did not show is gone. Not noticed: a turn with no tool call
+  after the status line died, a session with hooks turned off as well, one that never showed an amount beside an earlier one
+  that did, and a member whose own process hangs. The limit is a brake against surprises, not a wall against a member that
+  writes false numbers.
 - **A fast rise.** A sum that climbs fast is counted two minutes ahead, so the stop can come a little before the amount,
   and there may be no time to ask the sessions to save. What is in their worktrees stays there.
 - **A running team.** A first amount in dollars is measured after the sessions restart, even beside a window limit:

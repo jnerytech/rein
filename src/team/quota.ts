@@ -45,7 +45,7 @@ import {
 } from '../shared/quota.js';
 import { denyRules, scriptHook, shWord } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
-import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpendFiles, showsAmount, sumOf, uncountedOf, writeFlag } from './quota-files.js';
+import { amountStopped, checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpendFiles, showsAmount, sumOf, uncountedOf, writeFlag } from './quota-files.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
@@ -211,22 +211,24 @@ export function quotaNotes(run: TeamRun): string[] {
 }
 
 /** What the team's sessions cost, for a quota with a ceiling; nothing is read without one. */
-const spentNow = (run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): Sum => {
+const spentNow = (run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'env' | 'now'>): Sum => {
   if (quota.usd === undefined) return { spent: 0 };
   const read = readSpendFiles(quotaDir(run.run, ports.env));
-  return sumOf(read, stillSilent(run, read.files));
+  return sumOf(read, stillSilent(run, read.files, ports));
 };
 
-/** Those the last look saw with no amount that have shown none since. */
-const stillSilent = (run: TeamRun, files: ReturnType<typeof readSpendFiles>['files']): string[] => {
+/** Those the last look saw with no amount, or one that stopped, that have shown none since. */
+const stillSilent = (run: TeamRun, files: ReturnType<typeof readSpendFiles>['files'], ports: Pick<TeamPorts, 'env' | 'now'>): string[] => {
   const active = new Set(['lead', ...activeMembers(run).map((member) => member.name)]);
-  return (cleanState(run.quotaState)?.noAmount ?? []).filter((name) => active.has(name) && !showsAmount(files, name));
+  const dir = quotaDir(run.run, ports.env);
+  // One whose amount stopped stays, removed or not: what it did not show is still missing.
+  return (cleanState(run.quotaState)?.noAmount ?? []).filter((name) => (active.has(name) && !showsAmount(files, name)) || amountStopped(files, dir, name, ports.now().getTime()));
 };
 
 /** ` · count incomplete: a, b` while the sum does not have all of what the team spends; empty when it does. */
-function incomplete(run: TeamRun, ports: Pick<TeamPorts, 'env'>): string {
+function incomplete(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>): string {
   const read = readSpendFiles(quotaDir(run.run, ports.env));
-  const names = uncountedOf(run, read, stillSilent(run, read.files)).map((one) => one.member);
+  const names = uncountedOf(run, read, stillSilent(run, read.files, ports)).map((one) => one.member);
   return names.length ? textsFor(run.options.lang).quota.countIncomplete(names.join(', ')) : '';
 }
 
@@ -258,7 +260,7 @@ function continuedState(current: TeamRun, quota: QuotaOptions, ports: TeamPorts)
 }
 
 /** Refuses a new ceiling in dollars that what the team has spent is already at: it would stop the team at once. */
-function refuseSpent(current: TeamRun, change: QuotaChange, next: QuotaOptions | undefined, ports: Pick<TeamPorts, 'env'>): void {
+function refuseSpent(current: TeamRun, change: QuotaChange, next: QuotaOptions | undefined, ports: Pick<TeamPorts, 'env' | 'now'>): void {
   if (change.limits?.usd === undefined || next?.usd === undefined || next.usd === usdOf(current.options.quota)) return;
   const { spent } = spentNow(current, next, ports);
   const margins = marginsFor(next, 'usd');
@@ -432,6 +434,10 @@ function showWindows(run: TeamRun, state: QuotaState, out: TeamPorts['out']): vo
   }
 }
 
+function warnUnread(problems: ReturnType<typeof readSpendFiles>['problems'], t: ReturnType<typeof textsFor>['quota'], out: TeamPorts['out']): void {
+  for (const { file, why } of problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
+}
+
 /** Who is not all in the sum, one line each and why. */
 function showLeftOut(run: TeamRun, ports: TeamPorts): void {
   const t = textsFor(run.options.lang).quota;
@@ -440,11 +446,13 @@ function showLeftOut(run: TeamRun, ports: TeamPorts): void {
   const missing = incomplete(run, ports);
   if (missing) out.info(`  ${missing}`);
   // One with no amount after a turn is said so, whatever its file holds.
-  const silent = new Set(stillSilent(run, files));
-  for (const name of silent) out.info(t.notCounted(name, t.notCountedWhy.silent));
+  const silent = new Set(stillSilent(run, files, ports));
+  // One that showed an amount is here because it stopped.
+  const noneFrom = (name: string): string => t.notCountedWhy[showsAmount(files, name) ? 'stale' : 'silent'];
+  for (const name of silent) out.info(t.notCounted(name, noneFrom(name)));
   for (const { member, why } of sumSpend(files).left) if (why !== 'unknown' || !silent.has(member)) out.info(t.notCounted(member, t.notCountedWhy[why]));
   for (const { member, spend } of files) if (spend.full) out.info(t.notCounted(member, t.notCountedWhy.full));
-  for (const { file, why } of problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
+  warnUnread(problems, t, out);
   const kept = new Set([...files.map((one) => `${one.member}.json`), ...problems.map((one) => one.file)]);
   for (const name of ['lead', ...activeMembers(run).map((member) => member.name)]) {
     if (!kept.has(`${name}.json`) && !silent.has(name)) out.info(t.notCounted(name, t.notCountedWhy.none));

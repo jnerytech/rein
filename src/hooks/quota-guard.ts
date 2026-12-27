@@ -9,6 +9,9 @@
  * - anywhere else, or when the flag is missing, unreadable or invalid: lets the work go on. A guard that
  *   fails closed would stop a team over a damaged file, which the watchers repair on their next tick.
  *
+ * At each batch of the member's own (not a subagent's, which draws no status line) it also notes the batch beside the
+ * session's last saved cost, so an amount that stopped coming is noticed (`quota-marks.ts`).
+ *
  * Standalone, run from `dist/hooks/quota-guard.js` with the flag file, the member's name, the member's checkpoint
  * file as arguments. They come from the command line rein built, which a project's settings
  * cannot change; the same three values are in the hook's `env` for a person to read, and are the fallback
@@ -18,6 +21,8 @@ import { closeSync, fstatSync, lstatSync, mkdirSync, readSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openPlain, writeNewFile } from '../fs-util.js';
+import { noteBatch, SESSION } from '../quota-marks.js';
+import { readStdin } from './model-calls-guard.js';
 
 /** The flag is a few dozen bytes; anything bigger is not ours. */
 const FLAG_MAX_BYTES = 4096;
@@ -47,7 +52,7 @@ export const readLevel = (flag: string): Level | undefined => readFlagState(flag
 
 /** What the lead is told when some of the team's sessions show no amount. A number only: nothing read is repeated. */
 export const uncountedText = (sessions: number): string =>
-  `The team's dollar limit does not count all it spends: rein sees no amount from ${sessions} of its sessions, so the team can spend more than the limit before it stops. Run \`rein team status\` to see which, and tell the user.`;
+  `The team's dollar limit does not count all it spends: rein sees no new amount from ${sessions} of its sessions, so the team can spend more than the limit before it stops. Run \`rein team status\` to see which, and tell the user.`;
 
 /** The level, the time it began (milliseconds; 0 when the flag has none) and the sessions that show no amount. */
 export function readFlagState(flag: string): { level: Level; since: number; uncounted?: string[] } | undefined {
@@ -97,9 +102,24 @@ function firstTime(flag: string, member: string, what: Level | `uncounted-${stri
 
 const context = (additionalContext: string): object => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext } });
 
+/**
+ * The session whose own batch this is: none for a subagent's. Nothing else of the input is used: what it holds is the
+ * model's and the tools' text.
+ */
+export function batchSession(input: string): string | undefined {
+  try {
+    const parsed = JSON.parse(input) as { agent_id?: unknown; session_id?: unknown } | null;
+    const id = parsed?.session_id;
+    return typeof parsed?.agent_id !== 'string' && typeof id === 'string' && SESSION.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** What the hook prints for the flag at `args`, or undefined to say nothing. */
-export function guard(args: GuardArgs): object | undefined {
+export function guard(args: GuardArgs, session?: string, now = Date.now()): object | undefined {
   if (!isAbsolute(args.flag) || !MEMBER.test(args.member)) return undefined;
+  if (session !== undefined) noteBatch(dirname(args.flag), args.member, session, now);
   const state = readFlagState(args.flag);
   const level = state?.level;
   if (level === 'stopped') return { decision: 'block', reason: guardText('stopped', args.checkpoint) };
@@ -119,8 +139,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
 }
 
 function main(): void {
-  // The batch's input is not read: what it holds is the model's and the tools' text, not ours.
-  const out = guard(parseArgs(process.argv.slice(2)));
+  const out = guard(parseArgs(process.argv.slice(2)), batchSession(readStdin()));
   if (out) process.stdout.write(`${JSON.stringify(out)}\n`);
 }
 

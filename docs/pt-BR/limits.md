@@ -123,9 +123,12 @@ rein team quota --limit usd=       # tira o limite
   painel da líder e a líder são avisados uma vez. A equipe não para por isso, então ela pode gastar mais que o limite:
   veja por que aquela sessão não tem linha de status (hooks ou linha de status desligados, ou uma sessão aberta desde
   antes do limite).
-  Isto vale para uma sessão que nunca mostrou um valor. A que mostrou algum e depois parou não é percebida: a soma pode
-  então ficar menor que a real, sem o `+`. O limite é um freio contra surpresas, não um muro contra um membro que escreva
-  números falsos.
+  Um valor que para de chegar também é percebido, e o nome sai quando ele volta: uma sessão do Claude Code que roda
+  ferramentas duas vezes sem um valor novo da linha de status, ou um membro no opencode cujo custo não é lido por três
+  minutos. Depois de `/clear` o nome fica, pois o que a sessão antiga não mostrou se perdeu. Não são percebidos: um turno
+  sem chamada de ferramenta depois que a linha de status morreu, uma sessão que também tenha os ganchos desligados, uma que
+  nunca mostrou valor ao lado de outra anterior que mostrou, e um membro cujo próprio processo travou. O limite é um freio
+  contra surpresas, não um muro contra um membro que escreva números falsos.
 - **Uma alta rápida.** Uma soma que sobe depressa é contada dois minutos à frente, então a parada pode vir um pouco antes
   do valor, e pode não sobrar tempo para pedir às sessões que salvem. O que está nas worktrees delas continua lá.
 - **Uma equipe rodando.** O primeiro valor em dólares é medido depois que as sessões reiniciam, mesmo junto de um limite

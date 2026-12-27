@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { meter, meterArgs } from '../src/hooks/quota-meter.js';
 import { addClaudeReading, addProgramReading, MAX_SPEND_BYTES, MAX_USD, parseSpend, sumSpend, usdOf, type Spend } from '../src/shared/quota.js';
 import { updateSpend } from '../src/spend-file.js';
+import { noteBatch, secondBatchAt, unreadSince } from '../src/quota-marks.js';
 import { spendKeeper } from '../src/team/opencode/spend.js';
 import { readSpend, readSpendFiles, sumOf } from '../src/team/quota-files.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
@@ -112,8 +113,9 @@ describe('one round over what the sessions of an opencode member cost', () => {
       asked.push(id);
       return id === 'ses_a' ? Promise.resolve([session(id, 2)]) : new Promise<unknown[]>(() => {});
     });
-    // And it says that not all was read.
+    // And it says that not all was read, and marks it for the watchers.
     expect(kept).toBe(false);
+    expect(unreadSince(quota, 'developer-01')).toBeGreaterThanOrEqual(began);
     // Not one limit for each of the three that hang.
     expect(Date.now() - began).toBeLessThan(250);
     expect(asked).toEqual(['ses_a', 'ses_b']);
@@ -126,7 +128,12 @@ describe('one round over what the sessions of an opencode member cost', () => {
       return id === 'ses_b' ? new Promise<unknown[]>(() => {}) : Promise.resolve([session(id, 2)]);
     });
     expect(asked).toEqual(['ses_c', 'ses_d', 'ses_a', 'ses_b']);
+
     expect(readSpend(quota).usd).toBe(6);
+
+    // A whole round takes the mark away.
+    await keeper.keep((id) => Promise.resolve([session(id, 2)]));
+    expect(unreadSince(quota, 'developer-01')).toBeUndefined();
   });
 });
 
@@ -258,5 +265,25 @@ describe('the spend files', () => {
       await run(['unpriced'], line(0), line(1), line(1));
       expect(readSpend(quota).left).toEqual([{ member: 'developer-01', why: 'unpriced' }]);
     });
+  });
+});
+
+describe('the time the meter saved a cost', () => {
+  const batches = (quota: string): number | undefined => {
+    noteBatch(quota, 'developer-01', 's1', 100);
+    noteBatch(quota, 'developer-01', 's1', 200);
+    return secondBatchAt(quota, 'developer-01', 's1');
+  };
+  const reading = JSON.stringify({ session_id: 's1', cost: { total_cost_usd: 2 } });
+
+  it('is kept only when the spend file was written', async () => {
+    for (const writable of [true, false]) {
+      const quota = join(realpathSync(tmpDir('rein-amount-')), 'quota');
+      mkdirSync(quota);
+      // A file where the folder goes.
+      if (!writable) writeFileSync(join(quota, 'spend'), '');
+      await meter([quota, 'developer-01', '', '-', '-', 'usd'], reading);
+      expect(batches(quota) !== undefined).toBe(writable);
+    }
   });
 });
