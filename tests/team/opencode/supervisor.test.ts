@@ -365,6 +365,27 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(s.told).toHaveLength(1);
   });
 
+  it('counts in the cost of a member what its helpers spent, and theirs', async () => {
+    const s = setup();
+    s.start();
+    await s.ready();
+    const used = { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } };
+    const spent = (id: string, cost: number, parentID?: string) => sessionNow({ id, cost, tokens: used, ...(parentID ? { parentID } : {}) });
+    await s.server({
+      state: {
+        sessions: {
+          ses_r1: spent('ses_r1', 4.2),
+          ses_h1: spent('ses_h1', 0.75, 'ses_r1'),
+          ses_h2: spent('ses_h2', 0.3, 'ses_h1'),
+          // Another member's, on the same database.
+          ses_other: spent('ses_other', 9),
+          ses_other_helper: spent('ses_other_helper', 9, 'ses_other'),
+        },
+      },
+    });
+    await vi.waitFor(() => expect(s.state()?.costUsd).toBeCloseTo(5.25), WAIT);
+  });
+
   const kept = (s: ReturnType<typeof setup>, change: Record<string, unknown> = {}) =>
     JSON.stringify(sessionNow({ agent: 'rein', location: { directory: s.fake.dir }, ...change }));
 

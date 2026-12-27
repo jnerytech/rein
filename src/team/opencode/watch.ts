@@ -26,7 +26,21 @@ type Fields = Record<string, unknown>;
 
 const fields = (value: unknown): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : {});
 const list = (value: unknown): Fields[] => (Array.isArray(value) ? value.map(fields) : []);
+/** The tokens a session gave back. */
+const output = (tokens: Fields): number => (number(tokens.output) ?? 0) + (number(tokens.reasoning) ?? 0);
 const number = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined);
+
+/**
+ * What a member spent, its helpers included: opencode counts each in a session of its own. Undefined when not known:
+ * zero with tokens used is a subscription, a local model or a missing price.
+ */
+function spent(session: Fields, helpers: readonly Fields[]): number | undefined {
+  if (number(session.cost) === undefined) return undefined;
+  const all = [session, ...helpers];
+  const cost = all.reduce((sum, each) => sum + (number(each.cost) ?? 0), 0);
+  const used = all.some((each) => output(fields(each.tokens)) + (number(fields(each.tokens).input) ?? 0) > 0);
+  return cost > 0 || !used ? cost : undefined;
+}
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 
 /** Why a turn ended in an error, from the error opencode records. */
@@ -83,6 +97,7 @@ export class SessionWatch {
   private heard?: { running: boolean; outcome?: string };
   private asked = false;
   private session: Fields = {};
+  private helperSessions: Fields[] = [];
   /** Undefined before the server answers for the first time. */
   private reachable?: boolean;
   private current: { state: AgentStateName; waitingFor?: WaitingReason; since: number };
@@ -184,6 +199,11 @@ export class SessionWatch {
     if (!answers.running && this.refusalAt <= since) this.answered();
   }
 
+  /** The sessions of the member's helpers, as the server last listed them. */
+  helpers(sessions: readonly unknown[]): void {
+    this.helperSessions = sessions.map(fields);
+  }
+
   /** The session as it is found at the start: a turn that already ended is not told. */
   first(messages: readonly unknown[], answers: SessionAnswers): void {
     this.answers(answers);
@@ -235,10 +255,8 @@ export class SessionWatch {
     const model = fields(this.session.model);
     const [provider, id, variant] = [text(model.providerID), text(model.id), text(model.variant)];
     const tokens = fields(this.session.tokens);
-    const out = (number(tokens.output) ?? 0) + (number(tokens.reasoning) ?? 0);
-    const cost = number(this.session.cost);
-    // Zero with tokens used is a subscription, a local model or a missing price: all unknown.
-    const priced = cost !== undefined && (cost > 0 || out + (number(tokens.input) ?? 0) === 0);
+    const out = output(tokens);
+    const cost = spent(this.session, this.helperSessions);
     const created = number(fields(this.session.time).created);
     return {
       state: this.current.state,
@@ -251,7 +269,7 @@ export class SessionWatch {
       ...(this.context !== undefined ? { contextTokens: this.context } : {}),
       ...(this.limit !== undefined ? { contextLimit: this.limit } : {}),
       ...(this.session.tokens !== undefined ? { outTokens: out } : {}),
-      ...(priced ? { costUsd: cost } : {}),
+      ...(cost !== undefined ? { costUsd: cost } : {}),
       turns: this.turns,
       tools: this.tools,
       ...(this.lastTool ? { lastTool: this.lastTool.name, lastToolAt: this.lastTool.at } : {}),
