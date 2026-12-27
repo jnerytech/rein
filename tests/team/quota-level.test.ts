@@ -221,7 +221,7 @@ describe('cleanState', () => {
 
 describe('a ceiling in dollars', () => {
   const options = recordedQuota({ usd: 20 });
-  const at = (spent: number, previous?: ReturnType<typeof quotaLevel>, now = NOW, quota = options) => quotaLevel(quota, [], now, previous, {}, spent);
+  const at = (spent: number, previous?: ReturnType<typeof quotaLevel>, now = NOW, quota = options) => quotaLevel(quota, [], now, previous, {}, { spent });
 
   it('warns, saves and stops at the margins of the ceiling: 18, 19 and 19.60 of 20', () => {
     expect([17.9, 18, 18.9, 19, 19.5, 19.6, 30].map((spent) => at(spent).level)).toEqual(['ok', 'warn', 'warn', 'checkpoint', 'checkpoint', 'stopped', 'stopped']);
@@ -244,14 +244,22 @@ describe('a ceiling in dollars', () => {
 
   it('stands beside the windows, and the team takes the highest level', () => {
     const both = recordedQuota({ limits: { '5h': 80 }, usd: 20 });
-    expect(quotaLevel(both, [reading(10)], NOW, undefined, {}, 19).level).toBe('checkpoint');
-    expect(quotaLevel(both, [reading(79)], NOW, undefined, {}, 0).level).toBe('stopped');
-    expect(quotaLevel(normalizeQuota({ limits: { '5h': 80 } }), [], NOW, undefined, {}, 19).windows).not.toHaveProperty('usd');
+    expect(quotaLevel(both, [reading(10)], NOW, undefined, {}, { spent: 19 }).level).toBe('checkpoint');
+    expect(quotaLevel(both, [reading(79)], NOW, undefined, {}, { spent: 0 }).level).toBe('stopped');
+    expect(quotaLevel(normalizeQuota({ limits: { '5h': 80 } }), [], NOW, undefined, {}, { spent: 19 }).windows).not.toHaveProperty('usd');
   });
 
   it('counts a climbing sum ahead', () => {
     // 5% of the ceiling in two minutes.
-    expect(quotaLevel(options, [], NOW, undefined, { usd: 5 / 120_000 }, 18).level).toBe('checkpoint');
+    expect(quotaLevel(options, [], NOW, undefined, { usd: 5 / 120_000 }, { spent: 18 }).level).toBe('checkpoint');
+  });
+
+  it('says that some of the team is not counted for as long as the look does', () => {
+    const some = quotaLevel(options, [], NOW, undefined, {}, { spent: 18, partial: true });
+    expect(some.windows.usd?.partial).toBe(true);
+    expect(cleanState(some)).toEqual(some);
+    expect(quotaLevel(options, [], NOW, some, {}, { spent: 18 }).windows.usd).not.toHaveProperty('partial');
+    expect(cleanState({ level: 'ok', windows: { usd: { ...some.windows.usd, partial: 'yes' } } })?.windows.usd).not.toHaveProperty('partial');
   });
 
   it('is read back from a record only in its shape', () => {

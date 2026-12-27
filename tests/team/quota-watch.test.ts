@@ -14,7 +14,7 @@ import { flagFile, quotaDir } from '../../src/team/quota-files.js';
 import { writeState } from '../../src/team/opencode/member-state.js';
 import { agentStatePath } from '../../src/shared/agent-state.js';
 import { stateDir } from '../../src/team/registry.js';
-import { addProgramReading } from '../../src/shared/quota.js';
+import { addClaudeReading, addProgramReading } from '../../src/shared/quota.js';
 import { updateSpend } from '../../src/spend-file.js';
 import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers, startQuotaWatch } from '../../src/team/quota-watch.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
@@ -683,6 +683,21 @@ describe('the tick of a team with a ceiling in dollars', () => {
     expect(t.state().windows).toEqual({ usd: expect.objectContaining({ level: 'stopped', ceiling: 20, spent: 19.6, since: NOW.getTime() }) });
     expect(t.state().silent).toBeUndefined();
     expect(t.flag()).toEqual({ level: 'stopped', since: NOW.getTime() });
+  });
+
+  it('writes that the sum is not complete for a session with no price or a file that cannot be read, not for one on an account', () => {
+    const t = capped();
+    const usd = () => (t.tick(), t.state().windows.usd);
+    updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addClaudeReading(sessions, 'on-account', 3, { window: true, priced: true }));
+    t.spend(1);
+    expect(usd()).not.toHaveProperty('partial');
+    updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addProgramReading(sessions, 'local-model', 0, true));
+    expect(usd()).toMatchObject({ spent: 1, partial: true });
+    rmSync(join(quotaDir(RUN, t.env), 'spend', 'developer-01.json'));
+    t.spend(1);
+    expect(usd()).not.toHaveProperty('partial');
+    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'developer-02.json'), 'x');
+    expect(usd()).toMatchObject({ partial: true });
   });
 
   it('waits for a member on another program before the team counts as saved, only when the ceiling holds it', () => {

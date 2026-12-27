@@ -13,6 +13,8 @@ const RAN = /^session\.(execution|step|usage)\./;
 const COSTS = /^session\.(step\.ended|usage\.updated|execution\.(succeeded|failed|interrupted))$/;
 /** An id goes into an address. */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** For one round over all the sessions: a server that hangs holds neither the next look nor the end of the member for long. */
+const ROUND_MS = 10_000;
 
 export interface SpendKeeper {
   /** Notes the session of an event of the server. True when what it cost may have changed. */
@@ -21,7 +23,7 @@ export interface SpendKeeper {
   keep(read: (session: string) => Promise<unknown[]>): Promise<boolean>;
 }
 
-export function spendKeeper(quota: string, member: string, session: string): SpendKeeper {
+export function spendKeeper(quota: string, member: string, session: string, roundMs = ROUND_MS): SpendKeeper {
   const ran = new Set([session]);
   return {
     heard(input) {
@@ -33,11 +35,20 @@ export function spendKeeper(quota: string, member: string, session: string): Spe
     },
     async keep(read) {
       const found = new Map<string, { usd: number; used: boolean }>();
+      let over = false;
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<unknown[]>((resolve) => {
+        timer = setTimeout(() => {
+          over = true;
+          resolve([]);
+        }, roundMs);
+      });
       for (const id of ran) {
+        if (over) break;
         // A helper of one already read was read with it.
         if (found.has(id)) continue;
         try {
-          for (const one of await read(id)) {
+          for (const one of await Promise.race([read(id), late])) {
             const cost = costOf(one);
             if (cost && ID.test(cost.id)) found.set(cost.id, cost);
           }
@@ -45,6 +56,7 @@ export function spendKeeper(quota: string, member: string, session: string): Spe
           // Gone, or the server does not answer: what the file has of it stays.
         }
       }
+      clearTimeout(timer);
       if (found.size === 0) return true;
       return updateSpend(quota, member, (spend) => {
         for (const [id, { usd, used }] of found) addProgramReading(spend, id, usd, used);

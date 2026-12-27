@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { plain, replaceFile, safeRead, writeNewFile, type Unreadable } from '../fs-util.js';
 import { quotaDir } from '../run-paths.js';
-import { isHeld, parseReading, sumSpend, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
+import { isHeld, parseReading, sumSpend, type Sum, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
 import { readSpendFile, spendDir } from '../spend-file.js';
 
 export { quotaDir } from '../run-paths.js';
@@ -68,6 +68,13 @@ export function readSpendFiles(dir: string): { files: { member: string; spend: S
     else files.push({ member: plain(name.slice(0, -'.json'.length)), spend: read });
   }
   return { files, problems };
+}
+
+/** What the team's sessions cost, and whether some of it is not counted. A session on an account is not paid for, so it is not missed. */
+export function sumOf({ files, problems }: ReturnType<typeof readSpendFiles>): Sum {
+  const { usd, left } = sumSpend(files);
+  const partial = problems.length > 0 || files.some((one) => one.spend.full) || left.some((one) => one.why === 'unpriced');
+  return { spent: usd, ...(partial ? { partial } : {}) };
 }
 
 /** What the team has cost, from the spend files. */

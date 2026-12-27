@@ -97,6 +97,8 @@ export interface SpendState extends WindowState {
   ceiling: number;
   /** What the sessions that count cost at the last look. */
   spent?: number;
+  /** Some of what the team spends is not in the sum: a session with no known price, or a file that is full or cannot be read. */
+  partial?: true;
   /** When this window got to its level, in milliseconds: the team's `since` can be of another window. */
   since?: number;
 }
@@ -517,14 +519,22 @@ function windowState(limit: number, margins: Margins, fresh: ReturnType<typeof f
   return { level: kept && rank(kept.level) > rank(level) ? kept.level : level, limit, margins, ...figures };
 }
 
+/** The dollars of the team's sessions that count, and whether that leaves some out. */
+export interface Sum {
+  spent: number;
+  partial?: true;
+}
+
+const NOTHING_SPENT: Sum = { spent: 0 };
+
 /** The ceiling in dollars as a window: the share of it that the team's sessions cost, `ahead` of it for a sum that climbs. */
-function spendState(ceiling: number, margins: Margins, spent: number, was: SpendState | undefined, ahead: number, now: number): SpendState {
+function spendState(ceiling: number, margins: Margins, { spent, partial }: Sum, was: SpendState | undefined, ahead: number, now: number): SpendState {
   const pct = Math.min(100, (spent / ceiling) * 100);
   // As a window of the account: a held level stays while what it was reached under stays, whatever the files say now.
   const kept = was !== undefined && isHeld(was.level) && was.ceiling === ceiling && was.margins.join() === margins.join() ? was : undefined;
   const seen = levelFor(Math.min(100, pct + ahead), 100, margins);
   const level = kept && rank(kept.level) > rank(seen) ? kept.level : seen;
-  return { level, limit: 100, margins, pct, spent, ceiling, since: was?.level === level ? (was.since ?? now) : now };
+  return { level, limit: 100, margins, pct, spent, ceiling, since: was?.level === level ? (was.since ?? now) : now, ...(partial ? { partial } : {}) };
 }
 
 /**
@@ -541,8 +551,8 @@ export function quotaLevel(
   previous?: QuotaState,
   /** Percentage points per millisecond each window climbed over the last readings: a climbing window is counted `CLIMB_AHEAD_MS` ahead. */
   climb: Partial<Record<QuotaWindow | 'usd', number>> = {},
-  /** The dollars of the team's sessions that count; read only with a ceiling. */
-  spent = 0,
+  /** What the team's sessions cost; read only with a ceiling. */
+  sum: Sum = NOTHING_SPENT,
 ): QuotaState {
   const windows: QuotaState['windows'] = {};
   let level: QuotaLevel = 'ok';
@@ -556,7 +566,7 @@ export function quotaLevel(
   }
   if (options.usd !== undefined) {
     const ahead = Math.max(0, climb.usd ?? 0) * CLIMB_AHEAD_MS;
-    windows.usd = spendState(options.usd, options.margins ?? DEFAULT_MARGINS, spent, previous?.windows.usd, ahead, now);
+    windows.usd = spendState(options.usd, options.margins ?? DEFAULT_MARGINS, sum, previous?.windows.usd, ahead, now);
     level = higher(level, windows.usd.level);
   }
   return { level, windows };
@@ -580,7 +590,13 @@ function cleanWindow(w: unknown): WindowState | undefined {
 function cleanSpend(w: unknown): SpendState | undefined {
   const window = cleanWindow(w);
   if (window === undefined || !isObject(w) || !finite(w.ceiling) || w.ceiling <= 0) return undefined;
-  return { ...window, ceiling: w.ceiling, ...(finite(w.spent) && w.spent >= 0 ? { spent: w.spent } : {}), ...(finite(w.since) ? { since: w.since } : {}) };
+  return {
+    ...window,
+    ceiling: w.ceiling,
+    ...(finite(w.spent) && w.spent >= 0 ? { spent: w.spent } : {}),
+    ...(finite(w.since) ? { since: w.since } : {}),
+    ...(w.partial === true ? { partial: true as const } : {}),
+  };
 }
 
 /** The `windows` of a record; undefined when one of them has not the right shape. */
@@ -665,11 +681,14 @@ export interface SessionSpend {
   mark?: SpendMark;
 }
 
-/** The sessions of one member, by id. */
-export type Spend = Map<string, SessionSpend>;
+/** The sessions of one member, by id. `full`: its file has no room for a new one, so later sessions are not counted. */
+export type Spend = Map<string, SessionSpend> & { full?: true };
 
-/** A spend file larger than this is not read: room for some hundreds of sessions. */
-export const MAX_SPEND_BYTES = 64 * 1024;
+/** Where a spend file says that it is full: no session has such an id. */
+const FULL = '!full';
+
+/** A spend file larger than this is not read: room for some ten thousand sessions. */
+export const MAX_SPEND_BYTES = 1024 * 1024;
 
 /** The sessions a spend file holds that can be read; undefined when it is not one. */
 export function parseSpend(text: string): Spend | undefined {
@@ -681,13 +700,22 @@ export function parseSpend(text: string): Spend | undefined {
   }
   if (!isObject(data)) return undefined;
   const spend: Spend = new Map();
+  if (data[FULL] === true) spend.full = true;
   for (const [session, one] of Object.entries(data)) {
-    if (!SESSION.test(session) || !isObject(one) || !finite(one.usd) || one.usd < 0 || !finite(one.first) || one.first < 0) continue;
+    if (!SESSION.test(session) || !isObject(one) || !amount(one.usd) || !amount(one.first)) continue;
     const mark = SPEND_MARKS.find((known) => known === one.mark);
-    spend.set(session, { usd: one.usd, first: one.first, ...(mark ? { mark } : {}) });
+    spend.set(session, { usd: capped(one.usd), first: capped(one.first), ...(mark ? { mark } : {}) });
   }
   return spend;
 }
+
+/** What a spend file holds. */
+export const spendText = (spend: Spend): string => JSON.stringify({ ...Object.fromEntries(spend), ...(spend.full ? { [FULL]: true } : {}) });
+
+// Infinity is what JSON makes of a number too large to hold: it is an amount, and more than the most.
+const amount = (value: unknown): value is number => typeof value === 'number' && value >= 0;
+/** No amount counts for more than the largest ceiling, so that a sum stays a number. */
+const capped = (usd: number): number => Math.min(usd, MAX_USD);
 
 /**
  * Adds a reading of a Claude session. Claude Code gives a dollar amount on an account too, which nobody pays; the sign is
@@ -701,7 +729,7 @@ export function addClaudeReading(spend: Spend, session: string, usd: number, { w
   if (window || was?.mark === 'subscription') mark = 'subscription';
   else if (!priced) mark = 'unpriced';
   else if (was && (was.mark === undefined || was.usd > was.first)) mark = undefined;
-  spend.set(session, { usd: Math.max(was?.usd ?? 0, usd), first: was?.first ?? usd, ...(mark ? { mark } : {}) });
+  spend.set(session, { usd: capped(Math.max(was?.usd ?? 0, usd)), first: capped(was?.first ?? usd), ...(mark ? { mark } : {}) });
 }
 
 /**
@@ -710,8 +738,8 @@ export function addClaudeReading(spend: Spend, session: string, usd: number, { w
  */
 export function addProgramReading(spend: Spend, session: string, usd: number, used: boolean): void {
   const was = spend.get(session);
-  const most = Math.max(was?.usd ?? 0, usd);
-  spend.set(session, { usd: most, first: was?.first ?? usd, ...(most === 0 && used ? { mark: 'unpriced' as const } : {}) });
+  const most = capped(Math.max(was?.usd ?? 0, usd));
+  spend.set(session, { usd: most, first: capped(was?.first ?? usd), ...(most === 0 && used ? { mark: 'unpriced' as const } : {}) });
 }
 
 export interface Spent {

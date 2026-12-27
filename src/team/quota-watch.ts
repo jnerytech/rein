@@ -10,14 +10,14 @@ import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { normalizeLang } from '../lang.js';
-import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isSpendStopped, spendSessions, sumSpend, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isSpendStopped, spendSessions, type Sum, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import { isSessionAlive } from '../claude-store.js';
 import { TICK_MS } from '../launch.js';
 import type { TeamPorts } from './ports.js';
 import { quotaOf } from './quota.js';
-import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, readSpendFiles, writeFlag } from './quota-files.js';
+import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, readSpendFiles, sumOf, writeFlag } from './quota-files.js';
 import { readAgentState } from './opencode/member-state.js';
 import { isAgentStateCurrent } from '../shared/agent-state.js';
 import { activeMembers, type RunMember, type TeamRun } from './registry.js';
@@ -139,7 +139,7 @@ function worst(state: QuotaState): { window: (typeof QUOTA_WINDOWS)[number]; pct
 
 /** The comparison that decides whether the record is written: what the numbers do not change every minute. */
 const shape = (state: QuotaState | undefined): string =>
-  JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]), ceiling: state.windows.usd?.ceiling });
+  JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]), ceiling: state.windows.usd?.ceiling, partial: state.windows.usd?.partial });
 
 /** What one process remembers between its ticks: the numbers that changed in the last minutes and the last wake it acted on. */
 export interface WatchMemory {
@@ -223,10 +223,10 @@ function spendClimb(memory: WatchMemory, sessions: ReturnType<typeof spendSessio
 }
 
 /** What the team's sessions cost, and how fast that climbs; nothing is read without a ceiling. */
-function spendNow(runId: string, ceiling: number | undefined, memory: WatchMemory, now: number, env: NodeJS.ProcessEnv): { spent: number; climb?: number } {
-  if (ceiling === undefined) return { spent: 0 };
-  const { files } = readSpendFiles(quotaDir(runId, env));
-  return { spent: sumSpend(files).usd, climb: spendClimb(memory, spendSessions(files), ceiling, now) };
+function spendNow(runId: string, ceiling: number | undefined, memory: WatchMemory, now: number, env: NodeJS.ProcessEnv): { sum: Sum; climb?: number } {
+  if (ceiling === undefined) return { sum: { spent: 0 } };
+  const read = readSpendFiles(quotaDir(runId, env));
+  return { sum: sumOf(read), climb: spendClimb(memory, spendSessions(read.files), ceiling, now) };
 }
 
 /** What a tick tells the user, made under the lock. */
@@ -244,8 +244,8 @@ interface Look {
   now: number;
   meters: readonly QuotaReading[];
   climb: Partial<Record<QuotaWindow | 'usd', number>>;
-  /** The dollars of the sessions that count. */
-  spent: number;
+  /** What the team's sessions cost. */
+  sum: Sum;
   /** There is a reading from the last ten minutes, or no window to read. */
   fresh: boolean;
   /** When the team started, or was last resumed. */
@@ -287,7 +287,7 @@ function lookAt(run: TeamRun, runId: string, who: string, ports: TeamPorts, memo
   const pane = who === 'lead' ? paneOf(ports.env) : undefined;
   // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
   const mayResume = who === 'lead' || !leadWatches(runId, ports.env, now);
-  return { who, now, meters, climb, spent: spend.spent, fresh, started, pane, mayResume, live, sessionsOf: (member) => sessionsOf(runId, member, now, ports) };
+  return { who, now, meters, climb, sum: spend.sum, fresh, started, pane, mayResume, live, sessionsOf: (member) => sessionsOf(runId, member, now, ports) };
 }
 
 /**
@@ -407,18 +407,18 @@ function nextState(current: TeamRun, look: Look, env: NodeJS.ProcessEnv): { stat
   const was = cleanState(current.quotaState);
   const quota = quotaOf(current);
   if (!quota) return undefined;
-  const { now, meters, climb, spent } = look;
+  const { now, meters, climb, sum } = look;
   const stopped = Boolean(current.stoppedAt);
   const reset = was && isHeld(was.level) ? latestReset(was) : undefined;
   // Every window that holds the team has passed its reset.
   const due = was && reset !== undefined && reset <= now ? atReset(was, quota, stopped, look) : undefined;
   if (due === 'resume') {
-    const state = resumedState(was!, quotaLevel(quota, meters, now, undefined, climb, spent), look);
+    const state = resumedState(was!, quotaLevel(quota, meters, now, undefined, climb, sum), look);
     return { state, notices: [{ kind: 'resumed', state }] };
   }
   // What still holds: nothing of a stretch that ended, so a level reached again is timed from now.
   const held = due === 'free' ? undefined : was;
-  const level = quotaLevel(quota, meters, now, held, climb, spent);
+  const level = quotaLevel(quota, meters, now, held, climb, sum);
   const notWoken = notWokenNow(was).map(([name, entry]): [string, NotWoken] => [name, { ...entry }]);
   const stretch = stretchOf(current, { was, held }, level, look, env);
   const state = heldState(level, was, { ...stretch, notWoken, blocked: typeof due === 'object' ? due.blocked : undefined, pane: look.pane });

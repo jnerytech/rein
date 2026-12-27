@@ -30,6 +30,7 @@ import {
   QUOTA_WINDOWS,
   quotaLevel,
   recordedQuota,
+  type Sum,
   QuotaError,
   thresholds,
   type QuotaChange,
@@ -38,7 +39,7 @@ import {
 } from '../shared/quota.js';
 import { denyRules, scriptHook, shWord } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
-import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpend, writeFlag } from './quota-files.js';
+import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpendFiles, sumOf, writeFlag } from './quota-files.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
@@ -186,8 +187,8 @@ export function quotaNotes(run: TeamRun): string[] {
   ];
 }
 
-/** The dollars the team's sessions cost, for a quota with a ceiling; nothing is read without one. */
-const spentNow = (run: string, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): number => (quota.usd === undefined ? 0 : readSpend(quotaDir(run, ports.env)).usd);
+/** What the team's sessions cost, for a quota with a ceiling; nothing is read without one. */
+const spentNow = (run: string, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): Sum => (quota.usd === undefined ? { spent: 0 } : sumOf(readSpendFiles(quotaDir(run, ports.env))));
 
 /**
  * The state `--continue` leaves: from the stop level, every window must be below its checkpoint line (the new limits

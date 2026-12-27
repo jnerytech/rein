@@ -2,9 +2,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { meter, meterArgs } from '../src/hooks/quota-meter.js';
-import { addClaudeReading, addProgramReading, MAX_SPEND_BYTES, parseSpend, sumSpend, usdOf, type Spend } from '../src/shared/quota.js';
+import { addClaudeReading, addProgramReading, MAX_SPEND_BYTES, MAX_USD, parseSpend, sumSpend, usdOf, type Spend } from '../src/shared/quota.js';
 import { updateSpend } from '../src/spend-file.js';
-import { readSpend } from '../src/team/quota-files.js';
+import { spendKeeper } from '../src/team/opencode/spend.js';
+import { readSpend, readSpendFiles, sumOf } from '../src/team/quota-files.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -98,6 +99,27 @@ describe('the sum of a team', () => {
   });
 });
 
+describe('one round over what the sessions of an opencode member cost', () => {
+  const session = (id: string, cost: number) => ({ id, cost, tokens: { input: 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } } });
+
+  it('has one time limit for all the sessions, and keeps what answered in time', async () => {
+    const quota = join(realpathSync(tmpDir('rein-round-')), 'quota');
+    const keeper = spendKeeper(quota, 'developer-01', 'ses_a', 100);
+    for (const id of ['ses_b', 'ses_c', 'ses_d']) keeper.heard({ type: 'session.step.ended', data: { sessionID: id } });
+    const asked: string[] = [];
+    const began = Date.now();
+    const kept = await keeper.keep((id) => {
+      asked.push(id);
+      return id === 'ses_a' ? Promise.resolve([session(id, 2)]) : new Promise<unknown[]>(() => {});
+    });
+    expect(kept).toBe(true);
+    // Not one limit for each of the three that hang.
+    expect(Date.now() - began).toBeLessThan(250);
+    expect(asked).toEqual(['ses_a', 'ses_b']);
+    expect(readSpend(quota).usd).toBe(2);
+  });
+});
+
 describe('the spend files', () => {
   let quota: string;
   beforeEach(() => {
@@ -119,6 +141,45 @@ describe('the spend files', () => {
     rmSync(file('developer-01'));
     keep('developer-01', 's1', 1);
     expect(readSpend(quota).usd).toBe(1);
+  });
+
+  it('take no new session near their limit, say so for good, and go on counting the ones they have', () => {
+    // As many sessions as fit under what is kept free: ids as long as Claude Code's.
+    const id = (n: number) => `s${String(n).padStart(35, '0')}`;
+    const one = { usd: 1, first: 1 };
+    const each = Buffer.byteLength(JSON.stringify({ [id(0)]: one })) - 1;
+    const n = Math.floor((MAX_SPEND_BYTES - 4096 - 1) / each);
+    const spend: Spend = new Map(Array.from({ length: n }, (_, i) => [id(i), one]));
+    mkdirSync(join(quota, 'spend'), { recursive: true });
+    writeFileSync(file('developer-01'), JSON.stringify(Object.fromEntries(spend)));
+    expect(readSpend(quota).usd).toBe(n);
+    // New sessions until one no longer fits.
+    let added = 0;
+    while (!parseSpend(readFileSync(file('developer-01'), 'utf8'))!.full) {
+      expect(keep('developer-01', `more${added++}`, 1)).toBe(true);
+      expect(added).toBeLessThan(10);
+    }
+    const counted = n + added - 1;
+    expect(readSpend(quota)).toEqual({ usd: counted, left: [], problems: [] });
+    expect(sumOf(readSpendFiles(quota))).toEqual({ spent: counted, partial: true });
+    // A known one still grows, and the mark stays; another new one is refused and writes nothing.
+    expect(keep('developer-01', id(0), 3)).toBe(true);
+    const after = readFileSync(file('developer-01'), 'utf8');
+    expect(readSpend(quota).usd).toBe(counted + 2);
+    expect(keep('developer-01', 'last', 5)).toBe(true);
+    expect(readFileSync(file('developer-01'), 'utf8')).toBe(after);
+    expect(parseSpend(after)!.full).toBe(true);
+  });
+
+  it('count no amount above the largest ceiling, however it was written', () => {
+    const spend = parseSpend('{"a":{"usd":1e999,"first":200000},"b":{"usd":1e308,"first":0}}')!;
+    expect([...spend.values()]).toEqual([
+      { usd: MAX_USD, first: MAX_USD },
+      { usd: MAX_USD, first: 0 },
+    ]);
+    addProgramReading(spend, 'c', Number.POSITIVE_INFINITY, true);
+    addClaudeReading(spend, 'd', 1e300, { window: false, priced: true });
+    expect([spend.get('c')!.usd, spend.get('d')!.usd]).toEqual([MAX_USD, MAX_USD]);
   });
 
   it('are left as they are when they cannot be opened for a moment', () => {
