@@ -87,12 +87,12 @@ export const STALE_SETTLE_MS = 60_000;
 export const UNREAD_SETTLE_MS = 3 * 60_000;
 
 /**
- * Whether an amount that was counted for `member` has stopped coming (ADR 0013): a session of it, which only that
+ * Whether an amount that was counted (or a first one, of which nothing is counted yet) for `member` has stopped coming (ADR 0013): a session of it, which only that
  * session brings back, or the whole cost of a member on opencode. `dir` is the quota folder. A time ahead of the
  * clock is as old as any, so a wrong clock cannot hide it.
  */
 export function amountStopped(files: ReturnType<typeof readSpendFiles>['files'], dir: string, member: string, now: number): boolean {
-  const counted = files.filter((one) => one.member === member).flatMap((one) => [...one.spend].flatMap(([session, { mark, usd }]) => (mark === undefined && usd > 0 ? [session] : [])));
+  const counted = files.filter((one) => one.member === member).flatMap((one) => [...one.spend].flatMap(([session, { mark, usd }]) => (mark === 'unknown' || (mark === undefined && usd > 0) ? [session] : [])));
   if (!counted.length) return false;
   const older = (at: number | undefined, ms: number): boolean => at !== undefined && (now - at >= ms || at - now > STALE_SETTLE_MS);
   return older(unreadSince(dir, member), UNREAD_SETTLE_MS) || counted.some((session) => older(secondBatchAt(dir, member, session), STALE_SETTLE_MS));

@@ -137,6 +137,36 @@ describe('one round over what the sessions of an opencode member cost', () => {
   });
 });
 
+describe('a round that fails', () => {
+  const quota = () => join(realpathSync(tmpDir('rein-owed-')), 'quota');
+  const ok = () => Promise.resolve([{ id: 'ses_a', cost: 1 }]);
+  const gone = () => Promise.reject(new Error('fetch failed'));
+  const ran = { type: 'session.step.ended', data: { sessionID: 'ses_a' } };
+
+  it('is marked only when a cost was still to be read', async () => {
+    const dir = quota();
+    const keeper = spendKeeper(dir, 'developer-01', 'ses_a', 100);
+    await keeper.keep(ok);
+    // As when the pane closes on an idle member: the server is gone, and nothing is missed.
+    await keeper.keep(gone);
+    expect(unreadSince(dir, 'developer-01')).toBeUndefined();
+    keeper.heard(ran);
+    await keeper.keep(gone);
+    expect(unreadSince(dir, 'developer-01')).toBeDefined();
+  });
+
+  it('is marked when the cost came while the last whole round was reading', async () => {
+    const dir = quota();
+    const keeper = spendKeeper(dir, 'developer-01', 'ses_a', 100);
+    await keeper.keep(() => {
+      keeper.heard(ran);
+      return ok();
+    });
+    await keeper.keep(gone);
+    expect(unreadSince(dir, 'developer-01')).toBeDefined();
+  });
+});
+
 describe('the spend files', () => {
   let quota: string;
   beforeEach(() => {

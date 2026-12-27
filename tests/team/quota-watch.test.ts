@@ -894,6 +894,16 @@ describe('the tick of a team with a ceiling in dollars', () => {
       expect(t.state().windows.usd?.partial).toBeUndefined();
     });
 
+    it('is named for a later session whose first amount was its last', () => {
+      const t = paid();
+      updateSpend(t.dir, 'developer-01', (sessions) => addClaudeReading(sessions, 's2', 0.5, { window: false, priced: true }));
+      noteAmount(t.dir, 'developer-01', 's2', t.clock());
+      t.batch('s2');
+      t.batch('s2');
+      t.later(60_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+    });
+
     it('stays named when its member is removed', () => {
       const t = paid();
       t.batch();
