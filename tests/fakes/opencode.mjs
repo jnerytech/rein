@@ -17,6 +17,7 @@ const ROUTES = [
   ['get', '/api/provider'],
   ['get', '/api/integration'],
   ['post', '/api/session'],
+  ['get', '/api/session'],
   ['get', '/api/session/active'],
   ['get', '/api/session/{sessionID}'],
   ['patch', '/api/session/{sessionID}'],
@@ -40,6 +41,10 @@ function serve() {
   const streams = new Set();
   // A session the server already has, as after a restart.
   if (env.FAKE_SESSION) state.sessions[JSON.parse(env.FAKE_SESSION).id] = JSON.parse(env.FAKE_SESSION);
+  // Sessions beside the member's, as a database that others wrote holds them.
+  for (const one of JSON.parse(env.FAKE_OTHERS ?? '[]')) state.sessions[one.id] = one;
+  // Prompts it had accepted and not read, by session.
+  if (env.FAKE_INBOX) state.inbox = JSON.parse(env.FAKE_INBOX);
   const emit = (event) => {
     for (const stream of streams) stream.write(`data: ${JSON.stringify(event)}\n\n`);
   };
@@ -85,11 +90,21 @@ function serve() {
         state.sessions[json.id] ??= { ...json, cost: 0, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, time: { created: now, updated: now } };
         return send(200, { data: state.sessions[json.id] });
       }
+      if (id === undefined) {
+        log(`list ${JSON.stringify({ query: url.search })}`);
+        return send(200, { data: Object.values(state.sessions), cursor: {} });
+      }
       if (id === 'active') return send(200, { data: state.active });
       if (!state.sessions[id]) return send(404, { _tag: 'SessionNotFoundError' });
       // A change to a session, as the member or rein makes it: kept, and logged.
       if (req.method === 'PATCH' || ['agent', 'model', 'move'].includes(sub)) {
         log(`change ${JSON.stringify({ session: id, what: sub ?? 'patch', ...json })}`);
+        // As the real one: a move wakes a prompt that waits, which then counts as a turn.
+        if (sub === 'move' && state.inbox[id]?.length) {
+          state.messages[id] = [...(state.messages[id] ?? []), ...state.inbox[id].splice(0)];
+          state.active[id] = { type: 'running' };
+          Object.assign(state.sessions[id].time, { busy: Date.now() });
+        }
         Object.assign(state.sessions[id], sub === 'move' ? { location: json } : json);
         res.writeHead(204);
         return res.end();

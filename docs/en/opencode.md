@@ -150,7 +150,15 @@ What it does not protect:
 - `rein team status` shows its state, model, context and cost, and the notices that could not be sent to the
   lead.
 - `rein team stop` stops it, and `rein team remove <name>` takes it out of the team.
-- `rein team resume` leaves it down: remove it and add a new one.
+- When it does not start, the lead is told why in a word: no login, something not allowed, or another error.
+  Its screen, `rein team attach <name>`, says the rest.
+- `rein team resume` brings it back with its conversation and its work. It checks again what this system can hide
+  and where the provider sends, and asks you when that changed. A member that fails a check stays down, with the
+  reason, and the others start. Nothing of it is deleted.
+- A turn that the stop cut is not run again: the member comes back idle, and the lead is told.
+- `rein team refresh <name>` starts it again with the current prompt and its conversation, after the same checks. One
+  that could not start again is left running.
+- `rein team add <name>` of a removed one brings it back with its conversation, after the same checks.
 
 ## Limits
 
@@ -158,7 +166,8 @@ What it does not protect:
 - The [quota limit](limits.md#the-quota-limit) measures your Claude account. At its stop level members on
   opencode go on, and their messages to Claude sessions wait. There is no limit in money: the hub shows the
   cost.
-- A member on opencode is not brought back after it stops.
+- After a quota limit, the automatic resume brings a member on opencode back only when nothing has to be asked.
+  Else it stays down: the lead is told why, `rein team status` shows it, and `rein team resume` asks.
 - **Your next `rein opencode login` opens the database a member wrote to.** Rows that a hostile member could leave
   there were tried on Linux with the isolation, and nothing ran. Without the isolation this was not tried, and
   nothing holds a member back there. To start clean, remove the members on that provider and run

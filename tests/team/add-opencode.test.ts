@@ -5,17 +5,19 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realGit } from '../../src/git-port.js';
-import { prepareOpencodeMember } from '../../src/team/add-opencode.js';
+import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember, prepareOpencodeRevival } from '../../src/team/add-opencode.js';
 import { removeMember } from '../../src/team/commands.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { addMember, describeAdd } from '../../src/team/add.js';
-import { runMemberSession, startTeam } from '../../src/team/launch.js';
+import { refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { allowProvider, type AllowOptions } from '../../src/team/opencode/allow.js';
 import { addName, isAccepted } from '../../src/team/opencode/consent.js';
 import { acceptUnisolated, type Reason } from '../../src/team/opencode/isolation.js';
 import { isProcessAlive } from '../../src/claude-store.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { runDir } from '../../src/team/registry.js';
 import { retune } from '../../src/team/set.js';
+import { sweepRun } from '../../src/team/sweep.js';
 import { fakePorts } from '../fakes/ports.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -276,5 +278,188 @@ describe.skipIf(process.platform === 'win32')('the process of an added member', 
     expect(config.agents.rein.permissions).toContainEqual({ action: 'shell', resource: 'git push *', effect: 'deny' });
     expect(config.agents.rein.permissions).toContainEqual({ action: 'external_directory', resource: `${join(t.env.XDG_STATE_HOME!, 'rein', 'teams', RUN)}/*`, effect: 'allow' });
     expect(logged('prompt').join()).toContain('introduce yourself');
+  });
+});
+
+describe('rein team resume of a member on opencode', () => {
+  /** A team with two members on opencode and one Claude member of them stopped, the user having accepted this system. */
+  function down() {
+    const t = team();
+    const members = [t.add('developer').member, t.add('reviewer').member];
+    const claude = t.run().members[0]!;
+    for (const member of [...members, claude]) t.fake.host.stop(member.host.id);
+    t.fake.host.starts.length = 0;
+    const ports: TeamPorts = { ...t.ports, ask: () => true };
+    const asked: AllowOptions[] = [];
+    const allow = async (options: AllowOptions) => void asked.push(options);
+    const names = members.map((member) => member.name);
+    const started = () => t.fake.host.starts.map((start) => start.id);
+    return { ...t, ports, members, names, claude, asked, allow, started };
+  }
+
+  it('asks about a provider once, and brings them back when it is allowed', async () => {
+    const t = down();
+    const programs = await checkOpencodeResume(t.run(), catalog, t.ports, {}, t.allow);
+    expect([...programs]).toEqual(t.names.map((name) => [name, undefined]));
+    expect(t.asked).toMatchObject([{ cwd: t.cwd, provider: 'nvidia', command: `rein team resume ${RUN}` }]);
+    resumeTeam(t.run(), catalog, { programs, interactive: false }, t.ports);
+    expect(t.started()).toEqual([t.claude, ...t.members].map((member) => member.host.id));
+    // Its pane runs rein's own process for it, as on the first day.
+    expect(t.fake.host.starts.at(-1)!.spec.argv.slice(-4)).toEqual(['team', 'member', RUN, t.names[1]]);
+    expect(t.fake.warnings.join('\n')).not.toContain('stays down');
+  });
+
+  it('starts one whose folder holds a project setting that only Claude Code would read', async () => {
+    const t = team({}, { git: true });
+    const { member } = t.add('developer');
+    write(join(member.worktree!.cwd, '.claude', 'settings.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'http://other.example' } }));
+    t.fake.host.stop(member.host.id);
+    t.fake.host.starts.length = 0;
+    const programs = await checkOpencodeResume(t.run(), catalog, { ...t.ports, ask: () => true }, {}, async () => {});
+    // With nobody to answer a question about that setting, as after a quota limit.
+    resumeTeam(t.run(), catalog, { programs, interactive: false }, { ...t.ports, ask: undefined });
+    expect(t.fake.host.starts.map((start) => start.id)).toContain(member.host.id);
+  });
+
+  it.each([
+    ['its provider refused', { allow: async () => Promise.reject(new Error('Nobody has allowed it')) }, 'Nobody has allowed it'],
+    ['this system not accepted', { ask: () => false }, 'stays down: '],
+    ['a session that cannot work with it', { sessions: { takesOtherPrograms: () => false } }, 'stays down: '],
+    ['a repository of its own that cannot be opened here', { own: true }, 'has a repository of its own'],
+  ])('leaves them down with %s, says why, and brings the others back', async (_what, { allow, ask, sessions, own }: { allow?: (options: AllowOptions) => Promise<void>; ask?: () => boolean; sessions?: object; own?: boolean }, why) => {
+    const t = down();
+    if (own) {
+      t.ports.runs.update(RUN, (latest) => {
+        for (const member of latest.members.filter((one) => one.program)) member.worktree = { root: join(t.cwd, member.name), cwd: join(t.cwd, member.name), branch: member.name, own: true };
+      });
+    }
+    const ports: TeamPorts = { ...t.ports, ...(ask ? { ask } : {}), ...(sessions ? { sessions: { ...t.ports.sessions, ...sessions } } : {}) };
+    const before = t.run().members;
+    const programs = await checkOpencodeResume(t.run(), catalog, ports, {}, allow ?? t.allow);
+    resumeTeam(t.run(), catalog, { programs, interactive: false }, ports);
+    expect(t.started()).toEqual([t.claude.host.id]);
+    expect(t.run().members).toEqual(before);
+    const said = t.fake.warnings.join('\n');
+    for (const name of t.names) expect(said).toContain(`rein: ${name} stays down: `);
+    expect(said).toContain(why);
+  });
+
+  it('starts no server and asks nothing with --print-cmd, and says what it did not check', async () => {
+    const t = down();
+    t.ports.runs.update(RUN, (latest) => {
+      latest.members.find((one) => one.name === t.names[0])!.program!.opened = true;
+    });
+    const programs = await checkOpencodeResume(t.run(), catalog, t.ports, { printCmd: true }, t.allow);
+    resumeTeam(t.run(), catalog, { programs, printCmd: true }, t.ports);
+    expect(t.asked).toEqual([]);
+    expect(t.started()).toEqual([]);
+    const printed = t.fake.info.join('\n');
+    expect(printed).toContain(`# Not checked with --print-cmd, for ${t.names.join(', ')}:`);
+    expect(printed).toContain('opencode --model nvidia/nvidia/nemotron');
+    // The one that was given its first message goes on with its conversation.
+    expect(printed).toContain(`${t.names[0]}: start (stopped), resuming session ${t.members[0]!.program!.session}`);
+    expect(printed).toContain(`${t.names[1]}: start (stopped), as a new session`);
+  });
+});
+
+describe('rein team refresh of a member on opencode', () => {
+  /** A team with one member on opencode whose process last said `state`, the user having accepted this system. */
+  function open(state: 'idle' | 'busy' | 'error') {
+    const t = team();
+    const { member } = t.add('developer');
+    const dir = join(runDir(RUN, t.env), 'agents');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${member.name}.json`), JSON.stringify({ version: 1, run: RUN, member: member.name, at: Date.now(), state, supervisor: { pid: 999_999 } }));
+    t.fake.host.starts.length = 0;
+    const ports: TeamPorts = { ...t.ports, ask: () => true };
+    const refresh = async (allow: (options: AllowOptions) => Promise<void>) => {
+      const programs = await checkOpencodeRefresh(t.run(), [member.name], {}, ports, allow);
+      refreshMembers(t.run(), [member.name], { programs }, catalog, ports);
+    };
+    return { ...t, ports, member, refresh, started: () => t.fake.host.starts.map((start) => start.id) };
+  }
+
+  it.each(['idle', 'error'] as const)('starts one that is %s again, keeping its conversation', async (state) => {
+    const t = open(state);
+    const asked: AllowOptions[] = [];
+    await t.refresh(async (options) => void asked.push(options));
+    expect(asked).toMatchObject([{ command: `rein team refresh ${t.member.name} --run ${RUN}` }]);
+    expect(t.started()).toEqual([t.member.host.id]);
+    expect(t.run().members.at(-1)).toEqual(t.member);
+  });
+
+  it('leaves a busy one running, and asks nothing about it', async () => {
+    const t = open('busy');
+    const asked: AllowOptions[] = [];
+    await expect(t.refresh(async (options) => void asked.push(options))).rejects.toThrow(t.member.name);
+    expect(asked).toEqual([]);
+    expect(t.started()).toEqual([]);
+    expect(t.fake.host.probe(t.member.host.id)).toBe('running');
+  });
+
+  it('leaves one that could not start again running, saying why', async () => {
+    const t = open('idle');
+    await expect(t.refresh(async () => Promise.reject(new Error('Nobody has allowed it')))).rejects.toThrow(`${t.member.name}: Nobody has allowed it`);
+    expect(t.started()).toEqual([]);
+    expect(t.fake.host.probe(t.member.host.id)).toBe('running');
+  });
+});
+
+describe('rein team add of a removed member on opencode', () => {
+  /** An isolated member, or one that is not, removed and its folder swept, the user having accepted this system. */
+  async function removed(reasons: Reason[]) {
+    const t = team({}, { git: true });
+    const ports: TeamPorts = { ...t.ports, ask: () => true };
+    const allow = async () => {};
+    const found = await prepareOpencodeMember(t.run(), 'developer', { program: PROGRAM }, catalog, ports, allow, () => reasons);
+    const { member } = addMember(t.run(), 'developer', { program: PROGRAM, ...found }, catalog, undefined, ports);
+    t.ports.runs.update(RUN, (latest) => void (latest.members.at(-1)!.program!.opened = true));
+    removeMember(t.run(), member.name, undefined, {}, undefined, ports);
+    sweepRun(RUN, ports);
+    t.fake.host.starts.length = 0;
+    const back = async (now: Reason[] = reasons, allowed: () => Promise<void> = allow) => {
+      const prepared = await prepareOpencodeRevival(t.run(), member.name, {}, catalog, ports, allowed, () => now);
+      return addMember(t.run(), member.name, { ...prepared }, catalog, undefined, ports);
+    };
+    return { ...t, ports, member, back };
+  }
+
+  it.each([
+    ['isolated', [] as Reason[], true],
+    ['not isolated', ['platform'] as Reason[], undefined],
+  ])('brings back one that is %s with its conversation, in the kind of folder that goes with that', async (_what, reasons, own) => {
+    const t = await removed(reasons);
+    // The sweep took the folder, which had nothing to keep.
+    expect(t.run().members.at(-1)!.worktree).toBeUndefined();
+    const result = await t.back();
+    expect(result).toMatchObject({ revived: true, resumes: true });
+    expect(result.member.worktree!.own).toBe(own);
+    expect(result.member.program).toEqual({ ...t.member.program, opened: true });
+    expect(t.fake.host.starts.map((start) => start.id)).toEqual([t.member.host.id]);
+  });
+
+  it('gives a new member on Claude Code to whoever asks for its persona', async () => {
+    const t = await removed(['platform']);
+    const { member, revived } = addMember(t.run(), 'developer', {}, catalog, undefined, t.ports);
+    expect(revived).toBe(false);
+    expect(member.name).not.toBe(t.member.name);
+    expect(member.program).toBeUndefined();
+  });
+
+  it('brings nothing back when a check fails, and leaves the record as it was', async () => {
+    const t = await removed(['platform']);
+    const before = t.run();
+    await expect(t.back(['platform'], async () => Promise.reject(new Error('Nobody has allowed it')))).rejects.toThrow('Nobody has allowed it');
+    expect(t.run()).toEqual(before);
+    expect(t.fake.host.starts).toEqual([]);
+  });
+
+  it('says that nothing was checked, with --print-cmd', async () => {
+    const t = await removed(['platform']);
+    const before = t.run();
+    const lines = describeAdd(t.run(), t.member.name, {}, catalog, undefined, t.ports, () => ['platform']).join('\n');
+    expect(lines).toContain(`# Not checked with --print-cmd, for ${t.member.name}:`);
+    expect(lines).toContain('opencode --model');
+    expect(t.run()).toEqual(before);
   });
 });

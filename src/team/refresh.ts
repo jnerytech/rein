@@ -9,7 +9,9 @@ import { findMember, namesLead } from './commands.js';
 import { checkConnection } from './connection-check.js';
 import { viewOfMember } from './lead-place.js';
 import { closeMemberSession, isMemberThere } from './member-session.js';
+import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
+import type { ResumeOptions } from './resume.js';
 import { activeMembers, memberCwd, programRefusal, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
@@ -27,6 +29,8 @@ export interface RefreshOptions {
   all?: boolean;
   /** Restart members that are not idle too. */
   force?: boolean;
+  /** What the command's checks found for the members on another program: see `ResumeOptions.programs`. */
+  programs?: NonNullable<ResumeOptions['programs']>;
 }
 
 /**
@@ -56,10 +60,10 @@ function namedMembers(run: TeamRun, names: string[]): RunMember[] {
   return [...new Map(members.map((m) => [m.name, m])).values()];
 }
 
-/** False when the member's Claude Code is still listed as running after the wait. */
-function waitUntilClosed(session: string, ports: TeamPorts): boolean {
+/** False when the member is still open after the wait: its Claude Code listed, or a process of its program running. */
+function waitUntilClosed(run: TeamRun, member: RunMember, ports: TeamPorts): boolean {
   let waited = 0;
-  while (ports.claude.liveState(session) !== undefined) {
+  while (openState(run, member, ports) !== undefined) {
     if (waited >= CLOSE_TIMEOUT_MS) return false;
     ports.sleep(CLOSE_POLL_MS);
     waited += CLOSE_POLL_MS;
@@ -89,13 +93,14 @@ function startFailure(err: unknown, texts: MenuTexts): string {
  * Only an idle or exited member is restarted, unless `force`: any other live status, and a session still starting, may
  * be in the middle of work.
  */
-function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome {
+function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts, programs: ResumeOptions['programs']): RestartOutcome {
   const run = ports.runs.read(runId);
   const member = run.members.find((m) => m.name === name)!;
   const elsewhere: RestartOutcome = { kind: 'restarted', done: teamTexts(run).refresh.elsewhere(name) };
-  const not = cannotRestart(run, member, catalog, ports) ?? closeForRestart(run, member, force, elsewhere, ports);
+  const not = cannotRestart(run, member, catalog, ports, programs) ?? closeForRestart(run, member, force, elsewhere, ports);
   if (not) return not;
-  const resumes = sessionResumeId(run, member, ports) !== undefined;
+  // One on another program keeps its own conversation, from the first message it was given.
+  const resumes = member.program === undefined ? sessionResumeId(run, member, ports) !== undefined : member.program.opened === true;
   const again = ports.runs.update(runId, (latest) => makeAgain(latest, name, ports)).result;
   if (typeof again !== 'boolean') return again;
   const unchecked = again ? checkMadeAgain(runId, name, ports) : undefined;
@@ -104,17 +109,21 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
 }
 
 /** Why the member is not to be stopped, since it could not start again. */
-function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog, ports: TeamPorts): RestartOutcome | undefined {
+function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog, ports: TeamPorts, programs: ResumeOptions['programs']): RestartOutcome | undefined {
   const { name } = member;
   if (member.removedAt) return { kind: 'gone', refused: words(run).removedBringBack(member.name, run.run) };
   // Checked before the stop: the member's process could not start again.
-  if (member.program !== undefined) return { kind: 'failed', refused: programRefusal(name)(teamTexts(run)) };
+  if (member.program !== undefined) {
+    if (!programs?.has(name)) return { kind: 'failed', refused: programRefusal(name)(teamTexts(run)) };
+    const why = programs.get(name);
+    if (why !== undefined) return { kind: 'failed', refused: `${name}: ${why}` };
+  }
   if (!catalog.has(member.persona)) return { kind: 'failed', refused: words(run).personaGone(name, member.persona) };
   // Before the stop too: a member that cannot start again must not be stopped. Its disk may have gone since the first member.
   try {
     requirePlaces(run, [member], ports);
     requireOwnFolder(run, member, ports);
-    checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
+    requireConnection(run, member, ports);
   } catch (err) {
     if (err instanceof WorktreeError) return { kind: 'failed', refused: err.message };
     if (err instanceof LocalizedError) return { kind: 'failed', refused: `${name}: ${saidIn(err, teamTexts(run))}` };
@@ -123,13 +132,18 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
   return undefined;
 }
 
+/** The yes a Claude member's folder needs for the connection it sends through; another program sends through its own. */
+function requireConnection(run: TeamRun, member: RunMember, ports: TeamPorts): void {
+  if (member.program === undefined) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
+}
+
 /** Stops the member's session and waits for its Claude Code to close; the outcome when it is not to be started again here. */
 function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
   const { name } = member;
   const host = memberHost(member, ports);
   const { id } = member.host;
   const probe = host.probe(id);
-  const live = ports.claude.liveState(member.session);
+  const live = openState(run, member, ports);
   // A second process on the same conversation would follow a restart.
   if (probe !== 'running' && live !== undefined) {
     return { kind: 'failed', refused: words(run).openOutside(name, host.kind, id) };
@@ -139,7 +153,7 @@ function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewh
   if (noFolder) return noFolder;
   const stopped = stopForRestart(run, member, probe, live, force, elsewhere, ports);
   if (stopped) return stopped;
-  if (!waitUntilClosed(member.session, ports)) {
+  if (!waitUntilClosed(run, member, ports)) {
     return { kind: 'failed', refused: words(run).notClosedYet(name) };
   }
   return undefined;
@@ -185,7 +199,8 @@ function whyBusy(run: TeamRun, member: RunMember, live: string | undefined, forc
   const { name } = member;
   if (isOwnSession(member, ports)) return { kind: 'busy', refused: words(run).cannotRefreshSelf(name) };
   if (live === 'stuck' && !force) return { kind: 'busy', refused: words(run).stuck(name) };
-  if (live !== 'idle' && !force) return { kind: 'busy', refused: words(run).busyMember(name) };
+  // `error` is of a member on another program: its last turn failed, and it works on nothing.
+  if (live !== 'idle' && live !== 'error' && !force) return { kind: 'busy', refused: words(run).busyMember(name) };
   return undefined;
 }
 
@@ -193,7 +208,7 @@ function whyBusy(run: TeamRun, member: RunMember, live: string | undefined, forc
 function checkMadeAgain(runId: string, name: string, ports: TeamPorts): RestartOutcome | undefined {
   const current = ports.runs.read(runId);
   try {
-    checkConnection(ports, memberCwd(current, current.members.find((m) => m.name === name)!), current.options.lang, current.options.network);
+    requireConnection(current, current.members.find((m) => m.name === name)!, ports);
   } catch (err) {
     if (err instanceof LocalizedError) return { kind: 'failed', refused: words(current).fixThenResume(saidIn(err, teamTexts(current))) };
     throw err;
@@ -237,7 +252,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
     return { kind: 'failed', refused, startFailed: true };
   }
   // The member's process records the same when it starts; written here too so `status` is right at once.
-  ports.sessions.record(run.run, member.session, !resumes || canRefreshPrompt(ports));
+  if (member.program === undefined) ports.sessions.record(run.run, member.session, !resumes || canRefreshPrompt(ports));
   const texts = teamTexts(run);
   return { kind: 'restarted', done: texts.refresh.done(name, resumes ? texts.refresh.sameConversation : texts.addMember.asNew) };
 }
@@ -254,6 +269,7 @@ export function restartMembers(
   catalog: PersonaCatalog,
   report: (name: string, outcome: RestartOutcome) => void,
   ports: TeamPorts,
+  programs?: ResumeOptions['programs'],
 ): string[] {
   // Before any member is stopped (ADR 0012, section 10).
   const run = ports.runs.read(runId);
@@ -265,7 +281,7 @@ export function restartMembers(
   // The profiles of these members are read again; an address that changed is asked about, and recorded before any member restarts (ADR 0018, item 8).
   recordHosts(run, checkTeamProfiles(run, profileNames(run, members), ports), ports);
   for (const [i, { name }] of members.entries()) {
-    const outcome = refreshMember(runId, name, force, catalog, ports);
+    const outcome = refreshMember(runId, name, force, catalog, ports, programs);
     report(name, outcome);
     if ('startFailed' in outcome) return members.slice(i + 1).map((m) => m.name);
   }
@@ -298,7 +314,7 @@ export function refreshMembers(
   }
   const refused: string[] = [];
   const report = (_name: string, outcome: RestartOutcome) => ('done' in outcome ? ports.out.info(outcome.done) : refused.push(outcome.refused));
-  const rest = restartMembers(run.run, members, opts.force === true, catalog, report, ports);
+  const rest = restartMembers(run.run, members, opts.force === true, catalog, report, ports, opts.programs);
   if (rest.length) refused.push(words(latest).notTried(rest.join(', ')));
   if (refused.length) throw new RefusedError(refused.join('\n'));
 }

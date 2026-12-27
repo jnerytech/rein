@@ -64,7 +64,7 @@ export interface RunMember {
   /** The `.env` profile it runs with (ADR 0018): fixed when it joins the team, never changed after. Absent: none. */
   gateway?: string;
   /** The program it runs on in place of Claude Code, and its session there (ADR 0021). Absent: Claude Code. */
-  program?: { name: 'opencode'; session: string };
+  program?: { name: 'opencode'; session: string; opened?: boolean; heldBack?: string };
   /**
    * Of a removed member, the ids of the messages that were waiting when it was removed and still go in (ADR 0021): the
    * oldest 60. Nothing else it wrote is delivered.

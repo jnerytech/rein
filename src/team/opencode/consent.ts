@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
-import { RefusedError } from '../../errors.js';
+import { RefusedError, StartRefused } from '../../errors.js';
 import { insideSession } from '../../connection.js';
 import { plain, writeJsonAtomic } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
@@ -288,12 +288,23 @@ export function settingsAddresses(env: NodeJS.ProcessEnv, provider: string, t: O
 }
 
 /**
+ * The refusal when no address of the provider can be told. opencode does not list a provider it knows while there is no
+ * login and no key for it (tried), so that is said as the login that is missing.
+ */
+export async function noAddressRefusal(api: Pick<Api, 'call'>, cwd: string, provider: string, t: OpencodeTexts): Promise<RefusedError> {
+  const of = async (route: string): Promise<{ connections?: unknown } | undefined> => (await listed<{ id?: unknown; connections?: unknown }>(api, route, cwd, (one) => one.id === provider))[0];
+  const known = (await of('/api/provider')) ? undefined : await of('/api/integration');
+  const noLogin = Array.isArray(known?.connections) && known.connections.length === 0;
+  return noLogin ? new StartRefused(t.noLogin(plain(provider)), 'no-login') : new RefusedError(t.noAddress(plain(provider)));
+}
+
+/**
  * Throws unless every address the provider has now is one the user allowed: asked before anything is sent to it. The
  * addresses are the ones the server has for `cwd`; what was allowed is the project's, which `cwd` need not name.
  */
 export async function requireConsent(api: Pick<Api, 'call'>, cwd: string, provider: string, env: NodeJS.ProcessEnv, t: OpencodeTexts, project = cwd): Promise<void> {
   const hosts = await providerHosts(api, cwd, provider, settingsAddresses(env, provider, t));
-  if (hosts === undefined) throw new RefusedError(t.noAddress(plain(provider)));
+  if (hosts === undefined) throw await noAddressRefusal(api, cwd, provider, t);
   const other = hosts.filter((host) => !isAccepted(project, provider, host, env));
-  if (other.length > 0) throw new RefusedError(t.notAllowed(plain(provider), plain(other.join(', '))));
+  if (other.length > 0) throw new StartRefused(t.notAllowed(plain(provider), plain(other.join(', '))), 'not-allowed');
 }

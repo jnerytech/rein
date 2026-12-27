@@ -14,7 +14,7 @@ import { tmpDir } from '../fakes/tmp.js';
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
 const NOW = new Date('2026-12-23T12:00:00Z');
-const REFUSED = 'developer-01 runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.';
+const REFUSED = 'developer-01 runs on another program than Claude Code and is not started from here: `rein team refresh developer-01` restarts it.';
 
 /** A started team whose `developer-01` the record says runs on opencode. Its members are idle. */
 function team() {
@@ -74,7 +74,7 @@ describe('a member that runs on another program', () => {
     resumeTeam(run(), catalog, { interactive: false }, ports);
     expect(fake.host.starts.map((s) => s.id)).toEqual([devops]);
     expect(run().members[0]).toEqual(before);
-    expect(fake.warnings).toContain('rein: developer-01 stays down: a member on opencode is not brought back yet. Remove it (`rein team remove developer-01`) and add a new one.');
+    expect(fake.warnings).toContain('rein: developer-01 stays down: it was not checked for this resume. Run `rein team resume` again.');
     expect(fake.info.join('\n')).not.toContain('messages of');
     expect(fake.warnings.join('\n')).not.toContain('The hub is off');
   });

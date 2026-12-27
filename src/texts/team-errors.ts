@@ -6,7 +6,7 @@ export const teamErrorsEn = {
     // Records, runs and what starts them.
     invalidRunId: (id: string): string => `Invalid team run id "${id}".`,
     olderRun: (run: string, version: number): string => olderRunMessage(run, version),
-    programMember: (name: string): string => `${name} runs on another program than Claude Code, which this rein does not start again yet: a new member has to be added in its place.`,
+    programMember: (name: string): string => `${name} runs on another program than Claude Code and is not started from here: \`rein team refresh ${name}\` restarts it.`,
     notRunRecord: (path: string): string => `${path} is not a regular file of a team run's size, so rein does not read it.`,
     otherRun: (path: string, named: string): string => `The record ${path} names another run ("${named}"), so rein does not use it.`,
     stopped: (run: string): string => `Team ${run} is stopped: bring it back with rein team resume ${run} first.`,
@@ -137,6 +137,7 @@ export const teamErrorsEn = {
     startingElsewhere: (member: string): string => `${member} is not started: another process is starting it.`,
     unusableMember: 'The record names a member rein cannot use.',
     noOpencodeSession: (name: string): string => `${name} has no usable opencode session in the record.`,
+    tooManySessions: 'the database of its provider has too many sessions for rein to check their permissions: run `rein opencode logout <provider>`.',
     noModel: (name: string): string => `${name} has no model. An opencode member needs one, as provider/model.`,
     leftRunning: (name: string, kept: string, path: string): string => `${name} is not started: ${kept}. If that process is not rein's, delete ${path}.`,
     systemTooLong: (name: string, size: number, most: number): string =>
@@ -153,7 +154,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     // Records, runs and what starts them.
     invalidRunId: (id) => `Id de run de equipe inválido: "${id}".`,
     olderRun: (run, version) => `a run ${run} é de um rein mais antigo (registro na versão ${version}): feche à mão a sessão tmux que ela tiver deixado (tmux ls) e depois rein team prune ${run}`,
-    programMember: (name) => `${name} roda em outro programa que não o Claude Code, e este rein ainda não o abre de novo: é preciso adicionar um membro novo no lugar.`,
+    programMember: (name) => `${name} roda em outro programa que não o Claude Code e não é iniciado por aqui: o \`rein team refresh ${name}\` o reinicia.`,
     notRunRecord: (path) => `${path} não é um arquivo comum do tamanho de uma run de equipe, então o rein não o lê.`,
     otherRun: (path, named) => `O registro ${path} é de outra run ("${named}"), então o rein não o usa.`,
     stopped: (run) => `A equipe ${run} está parada: traga-a de volta antes, com rein team resume ${run}.`,
@@ -284,6 +285,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     startingElsewhere: (member) => `${member} não foi aberto: outro processo está abrindo esse membro.`,
     unusableMember: 'O registro nomeia um membro que o rein não pode usar.',
     noOpencodeSession: (name) => `${name} não tem no registro uma sessão do opencode que sirva.`,
+    tooManySessions: 'o banco do provedor dele tem sessões demais para o rein conferir as permissões: rode `rein opencode logout <provider>`.',
     noModel: (name) => `${name} não tem modelo. Um membro no opencode precisa de um, como provider/model.`,
     leftRunning: (name, kept, path) => `${name} não foi aberto: ${kept}. Se esse processo não for do rein, apague ${path}.`,
     systemTooLong: (name, size, most) =>

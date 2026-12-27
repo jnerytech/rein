@@ -6,11 +6,18 @@ import { textsFor } from '../menu-texts.js';
 import { loadPersonas, projectPersonaDir } from '../personas.js';
 import { privatePersonasOf } from '../project.js';
 import { checkTeamAccount } from './account.js';
+import { unaskedRefusal } from './add-opencode.js';
 import type { TeamPorts } from './ports.js';
-import { checkPersonas, planResume, planResumeSteps } from './resume.js';
+import { checkPersonas, conversationOf, planResume, planResumeSteps } from './resume.js';
 import { runPlan } from './plan.js';
-import { sessionResumeId } from './session-args.js';
 import { requireNoQuestions } from './start-checks.js';
+
+/** Keeps in the record why each was not brought back, for `rein team status`. Its next start takes it off. */
+function keepReasons(runId: string, refusals: ReadonlyMap<string, string>, ports: TeamPorts): void {
+  ports.runs.update(runId, (latest) => {
+    for (const member of latest.members) if (member.program && refusals.has(member.name)) member.program.heldBack = refusals.get(member.name);
+  });
+}
 
 /**
  * Brings back the members whose session is closed (the hard brake, a reboot of one session), with the steps of
@@ -23,10 +30,15 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   if (run.stoppedAt) return [];
   const t = textsFor(run.options.lang).quota.notice;
   const whole = planResume(run, undefined, ports);
-  // A member on another program is not started yet (ADR 0021): it is left out of the plan, and the lead is told that.
-  const other = whole.members.filter((p) => p.action !== 'keep' && p.member.program !== undefined);
-  const decision = { ...whole, members: whole.members.filter((p) => !other.includes(p)) };
-  const note = other.length > 0 ? t.reviveOtherProgram(other.map((p) => p.member.name).join(', ')) : undefined;
+  // One on another program that a check with no question refuses stays down (ADR 0021, step 2a). Nobody typed a command
+  // that could show why, so the lead is told, and `rein team status` keeps it.
+  const refusals = new Map(whole.members.flatMap(({ member, action }) => {
+    const why = action === 'keep' || member.program === undefined ? undefined : unaskedRefusal(run, member, ports);
+    return why === undefined ? [] : [[member.name, why] as const];
+  }));
+  const decision = { ...whole, members: whole.members.filter((p) => !refusals.has(p.member.name)) };
+  if (refusals.size > 0) keepReasons(runId, refusals, ports);
+  const note = refusals.size > 0 ? t.reviveOtherProgram([...refusals].map(([name, why]) => `${name}: ${why}`).join(' ')) : undefined;
   // One message: tmux shows one at a time, and a second would cover the first.
   const say = (...messages: (string | undefined)[]): void => {
     const lines = [...messages, note].filter((line) => line !== undefined);
@@ -45,7 +57,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
     checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });
     ports.host.check?.();
     requireNoQuestions(run, down.map((p) => p.member), ports);
-    const ids = new Map(down.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
+    const ids = new Map(down.map((p) => [p.member.name, conversationOf(run, p.member, ports)]));
     // Nor at each start: `ports` here are the lead's, whose terminal Claude Code holds.
     const result = runPlan(planResumeSteps(run, decision, catalog, ports.now().toISOString(), ids, ports, { automatic: true }), { ...ports, ask: undefined });
     // Stopped meanwhile: what the user did last is not answered with a report of a resume.

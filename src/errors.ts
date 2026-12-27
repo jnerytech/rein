@@ -39,3 +39,13 @@ export class MenuCancelled extends Error {
 
 /** A cancel at a question whose input ended (Ctrl+D): unlike clack's cancel, nothing has been said of it yet. */
 export class InputClosed extends MenuCancelled {}
+
+/** A refusal to start a member on another program, of a kind the lead is told by its code (ADR 0021, step 2a). */
+export class StartRefused extends RefusedError {
+  readonly reason: 'no-login' | 'not-allowed';
+
+  constructor(message: string, reason: StartRefused['reason']) {
+    super(message);
+    this.reason = reason;
+  }
+}

@@ -68,7 +68,7 @@ describe.skipIf(process.platform === 'win32')('the proxy of a member', () => {
     return { port: await listen(server), seen };
   };
 
-  const proxy = (options: { opened?: Opened[]; env?: NodeJS.ProcessEnv; names?: Record<string, string[]>; own?: string[] } = {}) => {
+  const proxy = (options: { opened?: Opened[]; env?: NodeJS.ProcessEnv; names?: Record<string, string[]>; own?: string[]; shut?: () => string | undefined } = {}) => {
     const path = join(dir, `s${closers.length}`);
     const looked: string[] = [];
     closers.push(
@@ -77,6 +77,7 @@ describe.skipIf(process.platform === 'win32')('the proxy of a member', () => {
         env: options.env ?? {},
         refusal: (target, address, canOpen) => `refused ${target} ${address} ${canOpen ? 'can' : 'never'}`,
         say: () => undefined,
+        shut: options.shut,
         addresses: {
           of: async (name) => {
             looked.push(name);
@@ -174,6 +175,19 @@ describe.skipIf(process.platform === 'win32')('the proxy of a member', () => {
     // The address is not the name the user opened.
     expect((await tunnel(path, `127.0.0.1:${local.port}`)).status).toBe(403);
     expect(other.connections()).toBe(0);
+  });
+
+  it('lets nothing out until it is opened, and the same requests pass after', async () => {
+    const local = await service();
+    let why: string | undefined = 'not yet';
+    const { path } = proxy({ opened: [{ host: '127.0.0.1', port: local.port }], shut: () => why });
+    const through = await tunnel(path, `127.0.0.1:${local.port}`);
+    expect([through.status, through.body]).toEqual([403, 'not yet\n']);
+    expect((await get(path, `http://127.0.0.1:${local.port}/x`)).status).toBe(403);
+    expect(local.connections()).toBe(0);
+    why = undefined;
+    expect((await tunnel(path, `127.0.0.1:${local.port}`)).status).toBe(200);
+    expect((await get(path, `http://127.0.0.1:${local.port}/x`)).body).toBe('here');
   });
 
   it('opens no link-local address, whatever the user opened', async () => {

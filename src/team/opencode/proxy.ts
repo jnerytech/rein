@@ -19,6 +19,8 @@ export interface ProxyOptions {
   /** What the member is told of an address it does not reach; `canOpen` where the user can open it. */
   refusal(target: string, address: string, canOpen: boolean): string;
   say(line: string): void;
+  /** What every request is told while the way out is still shut; undefined once it is open. */
+  shut?(): string | undefined;
   /** Every address of a name, and those of this machine's interfaces. */
   addresses?: { of(name: string): Promise<string[]>; own(): string[] };
 }
@@ -72,7 +74,7 @@ function proxyLogin(through: URL): Record<string, string> {
 type Route = { refused: string } | { addresses: string[]; through?: URL };
 
 /** Serves the proxy on the socket file `path`, until the function it returns is called. */
-export function serveProxy(path: string, { opened, env, refusal, say, addresses = system }: ProxyOptions): () => void {
+export function serveProxy(path: string, { opened, env, refusal, say, shut, addresses = system }: ProxyOptions): () => void {
   const open = new Set<Socket>();
   const keep = (socket: Socket): Socket => {
     open.add(socket);
@@ -83,6 +85,8 @@ export function serveProxy(path: string, { opened, env, refusal, say, addresses 
 
   /** Where a request for `host:port` may go. */
   const route = async (host: string, port: number, scheme: 'http' | 'https'): Promise<Route> => {
+    const closed = shut?.();
+    if (closed !== undefined) return { refused: closed };
     const name = canonicalHost(host);
     const target = `${bracketed(name ?? host)}:${port}`;
     if (name === undefined || !Number.isInteger(port) || port < 1 || port > 65535) return { refused: refusal(plain(target), plain(host), false) };

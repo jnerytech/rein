@@ -61,7 +61,7 @@ describe('the mark of a session that can work with a member on another program',
     vi.stubEnv('REIN_HUB', 'off');
     const t = team();
     expect(t.marked(t.lead.session)).toBe(false);
-    expect(t.check).toThrow(`opened by an older rein, or without the hub, and cannot lead a member on opencode. Close the lead, run \`rein team resume ${t.run}\``);
+    expect(t.check).toThrow(`opened by an older rein, or without the hub, and cannot lead a member on opencode. Close the lead and run \`rein team resume ${t.run}\``);
     vi.unstubAllEnvs();
   });
 

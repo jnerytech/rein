@@ -4,14 +4,14 @@
  * A member can write both files: a name outside its pattern is shown as such, and a figure that fails its check is left out.
  */
 import { join } from 'node:path';
-import { safeRead } from '../fs-util.js';
+import { plain, safeRead } from '../fs-util.js';
 import { BRANCH_NAME, EFFORT_NAME, MAX_HUB_STATUS_BYTES, MEMBER_NAME, MODEL_NAME, parseHubStatus, RUN_NAME, type HubStatus, type HubStatusSession } from '../shared/hub-status.js';
 import { effectiveTuning } from '../shared/member-state.js';
 import type { WaitingReason } from '../shared/agent-state.js';
 import { programName } from '../shared/program-row.js';
 import { cleanState, type QuotaLevel } from '../shared/quota.js';
 import { programMemberRow } from '../team/member-row.js';
-import { isLeadInTmux, isRunActive, memberState, type LiveStates, shownState } from '../team/run-state.js';
+import { isDown, isLeadInTmux, isRunActive, memberState, type LiveStates, shownState } from '../team/run-state.js';
 import type { TeamPorts } from '../team/ports.js';
 import { quotaOf } from '../team/quota.js';
 import { activeMembers, olderRunMessage, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
@@ -44,6 +44,8 @@ export interface SessionView {
   since?: string;
   /** Why a `waiting` member waits, and when its provider is tried again. */
   waitingFor?: WaitingReason;
+  /** Of a member on another program that is down: why the automatic resume did not bring it back. */
+  heldBack?: string;
   retryAt?: string;
   model?: string;
   effort?: string;
@@ -197,6 +199,8 @@ function programView(run: TeamRun, member: RunMember, ports: TeamPorts): Session
     state: row.state,
     ...(since ? { since } : {}),
     ...(row.waitingFor ? { waitingFor: row.waitingFor } : {}),
+    // Why the automatic resume left it down.
+    ...(member.program?.heldBack !== undefined && isDown(row.state) ? { heldBack: plain(member.program.heldBack) } : {}),
     ...(retry ? { retryAt: retry } : {}),
     ...(row.model ? { model: row.model } : {}),
     ...(row.effort ? { effort: row.effort } : {}),

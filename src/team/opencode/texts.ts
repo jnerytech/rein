@@ -4,14 +4,16 @@
  */
 
 const en = {
-  leadWithoutMark: (run: string) => `The lead of ${run} was opened by an older rein, or without the hub, and cannot lead a member on opencode. Close the lead, run \`rein team resume ${run}\`, and add the member again.`,
-  membersWithoutMark: (names: string) => `These members were started before rein could work with opencode: ${names}. Run \`rein team refresh --all\`, and add the member again.`,
-  leftDown: (name: string) => `${name} stays down: a member on opencode is not brought back yet. Remove it (\`rein team remove ${name}\`) and add a new one.`,
+  leadWithoutMark: (run: string) => `The lead of ${run} was opened by an older rein, or without the hub, and cannot lead a member on opencode. Close the lead and run \`rein team resume ${run}\`; after that, run this command again if it was another one.`,
+  membersWithoutMark: (names: string) => `These members were started before rein could work with opencode: ${names}. Run \`rein team refresh --all\`, and then run this command again.`,
+  leftDown: (name: string) => `${name} stays down: it was not checked for this resume. Run \`rein team resume\` again.`,
+  staysDown: (name: string, why: string) => `${name} stays down: ${why}`,
+  notChecked: (names: string) => `Not checked with --print-cmd, for ${names}: opencode itself, what this system can hide, and the provider's addresses and login.`,
   messagesWait: 'The hub is off: what a member on opencode writes waits until the lead runs with it.',
   failedNotices: (count: number, folder: string) => `notices that could not be sent to the lead: ${count}, in ${folder} (files ending in .failed; delete them once read)`,
   devopsWarning: 'This member can build and run checks, but cannot merge into main. Keep a Claude member, or yourself, for that.',
   added: (lead: string, name: string) => `write to it with \`rein team tell ${name}\`, not SendMessage; it will introduce itself to ${lead}`,
-  claudeTooOld: 'This Claude Code cannot give an open session the current prompt, so a member on opencode cannot join this team. Update Claude Code, then add the member again.',
+  claudeTooOld: 'This Claude Code cannot give an open session the current prompt, so a member on opencode cannot be in this team. Update Claude Code, then run this command again.',
   settingsOther: (path: string) => `rein takes only providers from its opencode settings folder. Move ${path} away.`,
   settingsUnreadable: (path: string, why: string) => `${path} could not be read as opencode settings: ${why}`,
   settingsKey: (path: string, key: string) => `rein takes only providers from ${path}. Remove "${key}" from it.`,
@@ -19,9 +21,11 @@ const en = {
   remotesUnread: (why: string) => `rein cannot tell where git would push: ${why}`,
   pushOpen: (remote: string) =>
     `a push to the remote "${remote}" would not be blocked, because of its push address (pushurl) or a pushInsteadOf in your git settings. Remove it to have a member on opencode here.`,
+  notOpenYet: 'rein opens no connection for this member until its checks have passed.',
+  noLogin: (provider: string) => `the provider "${provider}" has no login here, and no key: run \`rein opencode login ${provider}\`.`,
   noAddress: (provider: string) => `opencode gives no address for the provider "${provider}": it is not logged in here (rein opencode login ${provider}), or rein cannot tell where it sends.`,
   settingsAddress: (provider: string) => `rein cannot tell where "${provider}" sends: a baseURL for it in rein's opencode settings folder is not a whole http or https address. A placeholder such as {env:NAME} is not read there: write the address itself.`,
-  notAllowed: (provider: string, host: string) => `Nobody has allowed ${provider} (${host}) in this project. Add a member on it from a terminal outside any session, and answer the question.`,
+  notAllowed: (provider: string, host: string) => `Nobody has allowed ${provider} (${host}) in this project. Run \`rein team resume\`, or \`rein team refresh\` for a member that is running, from a terminal outside any session, and answer the question.`,
   consent: (provider: string, host: string, link: string | undefined) => {
     const terms = link ? `Read them first: ${link}.` : 'Read its terms first.';
     return `The members on opencode will send to ${provider} (${host}): the code they read, this project's context, its private notes included, and the team's messages. ` +
@@ -30,7 +34,7 @@ const en = {
   },
   consentNeedsTerminal: (provider: string, host: string, command: string) =>
     `${provider} (${host}) is not allowed in this project, and only a person can allow it: run \`${command}\` in a terminal outside any session.`,
-  declined: (provider: string) => `${provider} was not allowed. No member was added.`,
+  declined: (provider: string) => `${provider} was not allowed.`,
   consentOpens: (address: string) => `${address} is on this machine or on your network: a yes also lets the members on it reach that address.`,
   openNeedsTerminal: 'Only a person can open an address to the members, from a terminal outside any session.',
   badAddress: (address: string) => `"${address}" is not one host and one port, written host:port.`,
@@ -108,14 +112,16 @@ const en = {
 export type OpencodeTexts = typeof en;
 
 const ptBR: OpencodeTexts = {
-  leadWithoutMark: (run) => `O lead de ${run} foi aberto por um rein mais antigo, ou sem o hub, e não consegue conduzir um membro no opencode. Feche o lead, rode \`rein team resume ${run}\` e adicione o membro de novo.`,
-  membersWithoutMark: (names) => `Estes membros foram iniciados antes de o rein saber trabalhar com o opencode: ${names}. Rode \`rein team refresh --all\` e adicione o membro de novo.`,
-  leftDown: (name) => `${name} continua parado: um membro no opencode ainda não é retomado. Remova-o (\`rein team remove ${name}\`) e adicione um novo.`,
+  leadWithoutMark: (run) => `O lead de ${run} foi aberto por um rein mais antigo, ou sem o hub, e não consegue conduzir um membro no opencode. Feche o lead e rode \`rein team resume ${run}\`; depois, rode este comando de novo se for outro.`,
+  membersWithoutMark: (names) => `Estes membros foram iniciados antes de o rein saber trabalhar com o opencode: ${names}. Rode \`rein team refresh --all\` e depois rode este comando de novo.`,
+  leftDown: (name) => `${name} continua parado: não foi conferido nesta retomada. Rode \`rein team resume\` de novo.`,
+  staysDown: (name, why) => `${name} continua parado: ${why}`,
+  notChecked: (names) => `Com --print-cmd não são conferidos, para ${names}: o próprio opencode, o que este sistema consegue esconder, e os endereços e o login do provedor.`,
   messagesWait: 'O hub está desligado: o que um membro no opencode escrever fica esperando até o lead rodar com ele.',
   failedNotices: (count, folder) => `avisos que não puderam ser enviados ao lead: ${count}, em ${folder} (arquivos terminados em .failed; apague depois de ler)`,
   devopsWarning: 'Este membro pode compilar e rodar as checagens, mas não pode fazer merge na main. Deixe um membro Claude, ou você, para isso.',
   added: (lead, name) => `escreva para ele com \`rein team tell ${name}\`, não com SendMessage; ele vai se apresentar a ${lead}`,
-  claudeTooOld: 'Este Claude Code não consegue dar o prompt atual a uma sessão aberta, então um membro no opencode não pode entrar nesta equipe. Atualize o Claude Code e adicione o membro de novo.',
+  claudeTooOld: 'Este Claude Code não consegue dar o prompt atual a uma sessão aberta, então um membro no opencode não pode estar nesta equipe. Atualize o Claude Code e rode este comando de novo.',
   settingsOther: (path) => `O rein só aceita provedores na pasta de configurações do opencode dele. Tire ${path} de lá.`,
   settingsUnreadable: (path, why) => `Não foi possível ler ${path} como configurações do opencode: ${why}`,
   settingsKey: (path, key) => `O rein só aceita provedores em ${path}. Remova "${key}" desse arquivo.`,
@@ -123,9 +129,11 @@ const ptBR: OpencodeTexts = {
   remotesUnread: (why) => `o rein não consegue saber para onde o git faria push: ${why}`,
   pushOpen: (remote) =>
     `um push para o remoto "${remote}" não seria bloqueado, por causa do endereço de push dele (pushurl) ou de um pushInsteadOf nas suas configurações do git. Remova para ter um membro no opencode aqui.`,
+  notOpenYet: 'o rein não abre conexão para este membro antes de as verificações passarem.',
+  noLogin: (provider) => `o provedor "${provider}" não tem login aqui, nem chave: rode \`rein opencode login ${provider}\`.`,
   noAddress: (provider) => `o opencode não informa o endereço do provedor "${provider}": não há login dele aqui (rein opencode login ${provider}), ou o rein não consegue saber para onde ele envia.`,
   settingsAddress: (provider) => `o rein não consegue saber para onde "${provider}" envia: um baseURL dele na pasta de configurações do opencode do rein não é um endereço http ou https completo. Um marcador como {env:NOME} não é lido ali: escreva o próprio endereço.`,
-  notAllowed: (provider, host) => `Ninguém autorizou ${provider} (${host}) neste projeto. Adicione um membro nele por um terminal fora de qualquer sessão e responda à pergunta.`,
+  notAllowed: (provider, host) => `Ninguém autorizou ${provider} (${host}) neste projeto. Rode \`rein team resume\`, ou \`rein team refresh\` para um membro que está rodando, em um terminal fora de qualquer sessão e responda à pergunta.`,
   consent: (provider, host, link) => {
     const terms = link ? `Leia os termos antes: ${link}.` : 'Leia os termos dele antes.';
     return `Os membros no opencode vão enviar para ${provider} (${host}): o código que lerem, o contexto deste projeto, notas privadas incluídas, e as mensagens da equipe. ` +
@@ -134,7 +142,7 @@ const ptBR: OpencodeTexts = {
   },
   consentNeedsTerminal: (provider, host, command) =>
     `${provider} (${host}) não está autorizado neste projeto, e só uma pessoa pode autorizar: rode \`${command}\` num terminal fora de qualquer sessão.`,
-  declined: (provider) => `${provider} não foi autorizado. Nenhum membro foi adicionado.`,
+  declined: (provider) => `${provider} não foi autorizado.`,
   consentOpens: (address) => `${address} é desta máquina ou da sua rede: um sim também deixa os membros que o usam alcançarem esse endereço.`,
   openNeedsTerminal: 'Só uma pessoa pode abrir um endereço aos membros, por um terminal fora de qualquer sessão.',
   badAddress: (address) => `"${address}" não é um host e uma porta, escritos como host:porta.`,

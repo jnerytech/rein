@@ -22,7 +22,7 @@ import { cleanState } from '../shared/quota.js';
 import { refuseHooksOff } from './hooks-check.js';
 import { meterSettings, nodeMissing, quotaOf } from './quota.js';
 import { teamReview } from './review.js';
-import { leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
+import { leadExec, leadOpen, describePlan, programShows, runPlan, type Plan, type Step } from './plan.js';
 import { isLeadThere, leadSessionId, viewOfMember } from './lead-place.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, warnIfStalePrompt } from './session-args.js';
 import { checkTeamProfiles, profileFilesOf, profileNames, sessionOf, withHosts } from './profiles.js';
@@ -88,6 +88,11 @@ export interface ResumeOptions {
   interactive?: boolean;
   /** `--tier` and `--worktrees`: what `rein team set` changes, made before the members start and written after the last question. */
   change?: TeamChange;
+  /**
+   * What the command's checks found for the members on another program that are down: each with why it stays down, or
+   * with undefined when it may start. One that is not here stays down (`checkOpencodeResume`).
+   */
+  programs?: ReadonlyMap<string, string | undefined>;
 }
 
 export interface PaneProbe {
@@ -182,7 +187,10 @@ export function planResumeSteps(
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
       spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
       note: `${member.name}: ${action} (${state}), ${how}`,
-      shows: () => ({ bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` }),
+      shows: () =>
+        member.program !== undefined
+          ? programShows(member)
+          : { bin, args: memberArgs(run, member, catalog, id, undefined, ports, { printCmd }), label: `${member.persona} persona + team preamble` },
     });
   }
   return { steps, endedByStop: run.run, goesOnWithout: true };
@@ -295,11 +303,21 @@ function withoutRefused(run: TeamRun, planned: ResumePlan, printCmd: boolean, po
   return { ...planned, members: planned.members.filter(({ member }) => !refusals.has(member.name)) };
 }
 
-/** The decision without the members on another program, which are not brought back yet (ADR 0021): each is said. */
-function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boolean, ports: TeamPorts): ResumePlan {
-  const leftDown = planned.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
+/**
+ * The decision without the members on another program that may not start (ADR 0021, step 2a): each is said, with why.
+ * `checked`: what the command's checks found.
+ */
+function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boolean, checked: ResumeOptions['programs'], ports: TeamPorts): ResumePlan {
+  const down = planned.members.filter((p) => p.member.program !== undefined && p.action !== 'keep');
+  const cleared = (name: string): boolean => checked?.has(name) === true && checked.get(name) === undefined;
+  const leftDown = down.filter((p) => !cleared(p.member.name));
   const t = opencodeTexts(run.options.lang);
-  const notes = leftDown.map((p) => t.leftDown(p.member.name));
+  const notes = leftDown.map(({ member: { name } }) => {
+    const why = checked?.get(name);
+    return why === undefined ? t.leftDown(name) : t.staysDown(name, why);
+  });
+  const starting = down.filter((p) => cleared(p.member.name)).map((p) => p.member.name);
+  if (printCmd && starting.length) notes.push(t.notChecked(starting.join(', ')));
   // Without the hub nobody delivers what such a member writes.
   if (planned.lead.action === 'open' && activeMembers(run).some((m) => m.program !== undefined) && hubPluginArgs().length === 0) notes.push(t.messagesWait);
   for (const note of notes) {
@@ -307,6 +325,12 @@ function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boole
     else ports.out.warn(`rein: ${note}`);
   }
   return { ...planned, members: planned.members.filter((p) => !leftDown.includes(p)) };
+}
+
+/** The conversation a member goes on with. One on opencode keeps its own, from the first message it was given. */
+export function conversationOf(run: TeamRun, member: RunMember, ports: TeamPorts): string | undefined {
+  if (member.program === undefined) return sessionResumeId(run, member, ports);
+  return member.program.opened ? member.program.session : undefined;
 }
 
 /** The second stage: who comes back, with which conversation, and the steps that do it. */
@@ -317,13 +341,14 @@ function prepareResume(asked: Asked, catalog: PersonaCatalog, opts: ResumeOption
   refuseTakenBoard(run, ports);
   // A record that names a wrong worktrees folder refuses here, before a member starts.
   if (run.options.worktrees) runWorktreesDir(run, ports.env);
-  const decision = withoutRefused(run, withoutOtherPrograms(run, planResume(run, undefined, ports), printCmd, ports), printCmd, ports);
+  const decision = withoutRefused(run, withoutOtherPrograms(run, planResume(run, undefined, ports), printCmd, opts.programs, ports), printCmd, ports);
   const revive = decision.members.filter((p) => p.action !== 'keep');
-  const resumeIds = new Map(revive.map((p) => [p.member.name, sessionResumeId(run, p.member, ports)]));
+  const resumeIds = new Map(revive.map((p) => [p.member.name, conversationOf(run, p.member, ports)]));
   const leadId = decision.lead.action === 'open' ? sessionResumeId(run, run.lead, ports) : undefined;
   const resumedAt = (opts.now ?? ports.now()).toISOString();
   const plan = planResumeSteps(run, decision, catalog, resumedAt, resumeIds, ports, { printCmd });
-  if (leadId !== undefined || [...resumeIds.values()].some((id) => id !== undefined)) warnIfStalePrompt(ports);
+  // Only a Claude session keeps the prompt it started with.
+  if (leadId !== undefined || revive.some((p) => p.member.program === undefined && resumeIds.get(p.member.name) !== undefined)) warnIfStalePrompt(ports);
   return { ...asked, run, decision, revive, resumeIds, leadId, resumedAt, plan, change: opts.change, retuned, tuningOf };
 }
 
@@ -368,11 +393,13 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
 function writeResume({ run, revive, decision, plan, moved, network, accepted, change, retuned, tuningOf }: Resume, catalog: PersonaCatalog, ports: TeamPorts): TeamRun {
   // Before the record changes or a session starts: the members to bring back, and those a new tier restarts (ADR 0005, section 9.4).
   requirePlaces(run, retuned?.members ?? [], ports);
-  requireCanStart(run, revive.map((p) => p.member), ports);
+  // Those on another program that are still here passed their checks.
+  requireCanStart(run, revive.map((p) => p.member), ports, ['program']);
   if (!revive.length) warnNoHost(run, ports);
   const writes = Object.keys(moved).length > 0 || network !== undefined || accepted !== undefined || retuned !== undefined || change?.worktrees !== undefined;
   if (!writes) return run;
-  for (const step of plan.steps) if (step.kind === 'start-session') checkConnection(ports, step.spec.cwd, step.lang, step.network);
+  // A member on another program does not send through Claude Code's connection.
+  for (const step of plan.steps) if (step.kind === 'start-session' && step.member.program === undefined) checkConnection(ports, step.spec.cwd, step.lang, step.network);
   if (decision.lead.action === 'open') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
   const written = ports.runs.update(run.run, (latest) => {
     if (Object.keys(moved).length) latest.options.gateways = { ...latest.options.gateways, ...moved };

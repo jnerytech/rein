@@ -269,6 +269,9 @@ async function check(opencode) {
       tmux('kill-session', '-t', '=one');
     }
     settings(fake);
+    // Nobody watches the pane of a member: the lead was told of each start that was refused.
+    report(forLead().length === 3 && forLead().every((mail) => mail.notice === 'not-started' && mail.reason === 'not-allowed'), 'and the lead is told each time that it did not start', JSON.stringify(forLead()));
+    for (const mail of waitingMail(RUN, 'lead', env)) rmSync(join(stateDir(env), RUN, 'mail', 'lead', `${mail}.json`));
 
     start('one', 'T:tool shell {"command":"echo from-the-tool $REIN_TEAM_RUN/$REIN_TEAM_MEMBER"}');
     let got = await until('one', (s) => s?.state === 'idle' && s.turns === 1 && s.tools === 1);
@@ -432,6 +435,10 @@ async function check(opencode) {
     });
     report(changed.agent === 'build' && changed.model.id === 'm2' && changed.location.directory.endsWith('elsewhere') && changed.permissions?.length === 1, 'the session can be changed from a shell', JSON.stringify(changed));
 
+    // The same from a subagent's session, which stays in the database.
+    const [child] = await children();
+    await api('PATCH', `/api/session/${child}`, { permissions: [{ action: '*', resource: '*', effect: 'allow' }] });
+
     tmux('send-keys', '-t', '=one:', 'C-c');
     await settled(() => servers().length === 0 && !stateOf('one') && said().includes('one: ended with 0'));
     report(servers().length === 0 && !stateOf('one') && said().includes('one: ended with 0'), 'closing the screen ends the server and removes the state', `${JSON.stringify(processes())}\n${said()}`);
@@ -443,6 +450,10 @@ async function check(opencode) {
     report(through(again).length === 0, 'a session reopened with permissions of its own has only the guards\'', `${through(again).join('; ')}\n${pane('one')}`);
     const after = await api('GET', '/api/session/ses_one');
     report(after.agent === 'rein' && after.model.id === 'm1' && after.location.directory === directory && !after.permissions?.length, 'it is back to the agent, model and folder of the record', JSON.stringify(after));
+    report(JSON.stringify(requests.at(-1).messages).includes('after the remote changed'), 'and its conversation goes on: the model is sent what was said before the stop');
+    report(!forLead().some((mail) => mail.notice === 'turn-cut' || mail.notice === 'conversation-lost'), 'of which the lead is told nothing, its turns having ended', JSON.stringify(forLead()));
+    const inChild = await asked(child, every);
+    report(inChild.length === every.length && through(inChild).length === 0, "a subagent's session that had every permission has only the guards' too", `${through(inChild).join('; ')} (${inChild.length} results)`);
     tmux('send-keys', '-t', '=one:', 'C-c');
     await settled(() => servers().length === 0 && !stateOf('one'));
 
