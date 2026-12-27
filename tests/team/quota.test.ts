@@ -420,6 +420,16 @@ describe('the limit in dollars', () => {
     expect(() => both.change('--limit usd=')).toThrow('taking the limit in dollars away');
   });
 
+  it('takes no margins before there is a ceiling, so none wait to move its steps', () => {
+    const t = capped({ limits: { '5h': 80 } }, { env: { CLAUDECODE: '1' } });
+    expect(() => t.change('--margins usd=3,2,0')).toThrow('There is no limit for usd');
+    expect(() => t.change('--margins 7d=3,2,0')).toThrow('There is no limit for 7d');
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 80 } });
+    const person = capped({ limits: { '5h': 80 } });
+    person.change('--limit usd=20 --margins usd=30,20,10');
+    expect(person.run().options.quota).toEqual({ limits: { '5h': 80 }, usd: 20, windowMargins: { usd: [30, 20, 10] } });
+  });
+
   it('is not set at or under what the team has spent', () => {
     const t = capped({ limits: {}, usd: 100 });
     t.spend(19.7);
