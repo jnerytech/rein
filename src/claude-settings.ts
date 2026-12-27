@@ -30,11 +30,11 @@ export function denyRules(tool: 'Read' | 'Edit', path: string, below = ''): stri
   return [...new Set([path, path.normalize('NFC'), path.normalize('NFD')])].map((spelled) => `${tool}(${absoluteRulePath(spelled)}${below})`);
 }
 
-/** A rule of a tool that takes paths, whose path starts with one `/`. */
+/**
+ * A rule of a tool that takes paths, whose path starts with one `/`. The tools are Claude Code's, as of 2.1.358: keep them in
+ * step with it, as the rule of a tool that is missing here goes on as written, and then counts from another folder.
+ */
 const RULE_FROM_FILE = /^(Read|Edit|Write|NotebookEdit|MultiEdit|NotebookRead|Glob|Grep|LS|Cd)\((\/(?!\/)[\s\S]*)\)$/;
-
-/** The path lists of `sandbox.filesystem`. */
-const SANDBOX_PATHS = ['allowWrite', 'denyWrite', 'denyRead', 'allowRead'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -42,8 +42,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  * The settings of a file in `folder`, saying the same wherever they are copied to (ADR 0012, section 10). Claude Code counts
  * two kinds of path from the folder of the file that holds them, and they are made absolute here: `/x` in a permission rule,
  * and a relative path of `sandbox`. Every other path means the same anywhere. Measured with Claude Code 2.1.358.
+ *
+ * An `allow` rule that the folder's name would widen is left out, and `leftOut` is told of it: Claude Code then asks.
  */
-export function anchorSettings(settings: Record<string, unknown>, folder: string): Record<string, unknown> {
+export function anchorSettings(settings: Record<string, unknown>, folder: string, leftOut: (rule: string) => void = () => {}): Record<string, unknown> {
   const anchored = { ...settings };
   if (isRecord(settings.permissions)) {
     const permissions = { ...settings.permissions };
@@ -51,7 +53,14 @@ export function anchorSettings(settings: Record<string, unknown>, folder: string
     const spelled = [...new Set([folder, folder.normalize('NFC'), folder.normalize('NFD')])];
     for (const [kind, folders] of [['deny', spelled], ['ask', spelled], ['allow', [folder]]] as const) {
       const rules = permissions[kind];
-      if (Array.isArray(rules)) permissions[kind] = rules.flatMap((rule: unknown) => anchoredRules(rule, folders));
+      if (!Array.isArray(rules)) continue;
+      // A name that is written as `?`, or that has one, stands for any one character or more: a folder beside this one could match.
+      const wide = kind === 'allow' && /[[\]*?\\]/.test(absoluteRulePath(folder));
+      permissions[kind] = rules.flatMap((rule: unknown) => {
+        if (!wide || typeof rule !== 'string' || !RULE_FROM_FILE.test(rule)) return anchoredRules(rule, folders);
+        leftOut(rule);
+        return [];
+      });
     }
     anchored.permissions = permissions;
   }
@@ -72,15 +81,17 @@ function anchoredRules(rule: unknown, folders: readonly string[]): unknown[] {
 
 function anchoredSandbox(sandbox: Record<string, unknown>, folder: string): Record<string, unknown> {
   const at = (path: unknown): unknown => (typeof path === 'string' && path !== '' && !path.startsWith('~') && !isAbsolute(path) ? resolve(folder, path) : path);
+  const inObject = (entry: unknown): unknown => (isRecord(entry) && 'path' in entry ? { ...entry, path: at(entry.path) } : entry);
   const anchored = { ...sandbox };
   if (isRecord(sandbox.filesystem)) {
     const filesystem = { ...sandbox.filesystem };
-    for (const list of SANDBOX_PATHS) if (Array.isArray(filesystem[list])) filesystem[list] = filesystem[list].map(at);
+    // Every list of `filesystem` holds paths, one that a later Claude Code adds included, so none is named here. An entry
+    // of `ask` may be an object with the `path`.
+    for (const [key, list] of Object.entries(filesystem)) if (Array.isArray(list)) filesystem[key] = list.map((entry: unknown) => inObject(at(entry)));
     anchored.filesystem = filesystem;
   }
   if (isRecord(sandbox.credentials) && Array.isArray(sandbox.credentials.files)) {
-    const files = sandbox.credentials.files.map((file: unknown) => (isRecord(file) && 'path' in file ? { ...file, path: at(file.path) } : file));
-    anchored.credentials = { ...sandbox.credentials, files };
+    anchored.credentials = { ...sandbox.credentials, files: sandbox.credentials.files.map(inObject) };
   }
   return anchored;
 }
