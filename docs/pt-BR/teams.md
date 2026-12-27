@@ -502,6 +502,9 @@ no preâmbulo de cada membro.
   4. A líder manda ao devops "integre `<tarefa>` em `<id>`, aprovado", com a sua aprovação para um push ou uma
      publicação quando for preciso. Isto é o aval: o devops não pergunta de novo.
   5. O devops faz o merge e relata o commit, as checagens que rodou e o que foi enviado. A tarefa termina aqui.
+- **Sem devops**, nada é juntado: a líder diz a você a branch, `rein/<run>/<member>`, e pode adicionar um membro
+  devops (`rein team add devops`). Para trazer o trabalho você, rode `git merge rein/<run>/<member>` no seu
+  checkout, na branch base.
 - **O id** é o hash do commit na branch do autor com worktrees, e uma impressão digital do diff com a
   lista dos arquivos mudados sem elas, para que todos conferam a mesma coisa.
 - **Escalonamento.** Uma contestação, ou uma terceira rodada numa tarefa, vai à líder. A líder cutuca um membro que
