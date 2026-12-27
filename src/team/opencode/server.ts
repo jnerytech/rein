@@ -33,6 +33,8 @@ export interface ServerOptions {
   wrap?: Wrap;
   /** The port and socket file of a server in a network of its own. */
   reach?: { port: number; socket: string };
+  /** Told the server's process as soon as there is one, before it answers. */
+  onSpawn?(child: ChildProcess): void;
 }
 
 /** The command that runs `bin args`, when that is not the command itself. */
@@ -135,6 +137,7 @@ async function bringUp(opts: ServerOptions, startMs: number): Promise<OpencodeSe
   const serve = ['serve', '--hostname', '127.0.0.1', '--port', String(opts.reach?.port ?? 0)];
   const command = opts.wrap?.(opts.bin, serve) ?? { file: opts.bin, args: serve };
   const child = spawn(command.file, command.args, { cwd: opts.cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  opts.onSpawn?.(child);
   let printed = '';
   let listening: (port: number) => void;
   const port = new Promise<number>((resolve) => (listening = resolve));

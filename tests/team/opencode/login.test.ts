@@ -1,4 +1,5 @@
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -89,9 +90,15 @@ describe.skipIf(WINDOWS)("the login of a project's opencode members", () => {
   });
 });
 
-describe.skipIf(WINDOWS || !canIsolate(isolationReasons()))('the server of a check, where the system isolates', () => {
-  /** An opencode in one file, so that the isolation shows it whole: as it starts it calls `url`, directly and by the proxy it is given. */
-  function calling(url: string) {
+describe.skipIf(WINDOWS)('the server of a check', () => {
+  const CAN = canIsolate(isolationReasons());
+  /** Well under the limit of a test: a server that never answers fails the start, which ends it, rather than outlive the test. */
+  const START_MS = 15_000;
+  /**
+   * An opencode in one file, so that the isolation shows it whole: as it starts it calls `url`, directly and by the proxy
+   * it is given. With `hangs`, its server then never answers.
+   */
+  function calling(url: string, hangs = false) {
     const home = tmpDir('rein-home-');
     const cwd = tmpDir('rein-project-');
     const fake = readFileSync(fileURLToPath(new URL('../../fakes/opencode.mjs', import.meta.url)), 'utf8');
@@ -105,17 +112,19 @@ if (process.argv[2] === 'serve') {
   const direct = await ask({ host: to.hostname, port: to.port, path: '/direct' });
   const proxied = by && (await ask({ host: by.hostname, port: by.port, path: to.href + 'proxied' }));
   note(process.env.XDG_DATA_HOME + '/called.json', JSON.stringify({ direct, proxied }));
+  if (${hangs}) await new Promise(() => setInterval(() => {}, 1000));
 }
 `;
     mkdirSync(join(home, 'bin'));
     fakeProgram(join(home, 'bin', 'opencode'), `#!${process.execPath}\n${call}${fake}`);
     const env: NodeJS.ProcessEnv = { PATH: `${join(home, 'bin')}:/usr/bin:/bin`, HOME: home, XDG_STATE_HOME: join(home, 'state'), XDG_CONFIG_HOME: join(home, 'config') };
-    const called = (): unknown => JSON.parse(readFileSync(join(projectStateDir(cwd, env), 'data', 'fake', 'called.json'), 'utf8'));
-    return { options: { cwd, env, provider: 'fake' }, called };
+    const note = join(projectStateDir(cwd, env), 'data', 'fake', 'called.json');
+    const called = (): unknown => JSON.parse(readFileSync(note, 'utf8'));
+    return { options: { cwd, env, provider: 'fake' }, called, spawned: () => existsSync(note) };
   }
   const networks = (): string[] => readdirSync('/tmp').filter((name) => name.startsWith('rein-net-'));
 
-  it('reaches nothing from it, answers all the same, and leaves no folder; the server of a login has its way out', async () => {
+  it.skipIf(!CAN)('reaches nothing from it, answers all the same, and leaves no folder; the server of a login has its way out', async () => {
     const asked: string[] = [];
     const outside = createServer((req, res) => (asked.push(req.url!), res.end()));
     await new Promise<void>((resolve) => outside.listen(0, '127.0.0.1', resolve));
@@ -123,7 +132,7 @@ if (process.argv[2] === 'serve') {
       const s = calling(`http://127.0.0.1:${(outside.address() as AddressInfo).port}/`);
       const before = networks();
 
-      const shut = await serverHere(s.options, { noWayOut: true }).start();
+      const shut = await serverHere(s.options, { noWayOut: true }).start(START_MS);
       const made = networks().filter((name) => !before.includes(name));
       expect(await shut.api.call('GET', '/api/provider')).toMatchObject({ data: [{ id: 'fake' }] });
       await shut.stop();
@@ -132,7 +141,7 @@ if (process.argv[2] === 'serve') {
       expect(made.length).toBeGreaterThan(0);
       expect(networks()).not.toEqual(expect.arrayContaining(made));
 
-      const open = await serverHere(s.options).start();
+      const open = await serverHere(s.options).start(START_MS);
       await open.stop();
       expect(s.called()).toEqual({ direct: '200' });
       expect(asked).toEqual(['/direct']);
@@ -141,23 +150,63 @@ if (process.argv[2] === 'serve') {
     }
   });
 
-  // Ctrl+C during the check of a provider's addresses: nothing of rein runs after the signal.
-  it('leaves no folder when a signal ends rein, which the signal still does', async () => {
-    const s = calling('http://127.0.0.1:9/');
-    const before = networks();
-    const shut = await serverHere(s.options, { noWayOut: true }).start();
-    onTestFinished(async () => void (await shut.stop()));
-    const made = networks().filter((name) => !before.includes(name));
-    const listening = process.listenerCount('SIGHUP');
-    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
+  /** Every process under `pid`, itself not. */
+  function under(pid: number): number[] {
+    const parents = readdirSync('/proc')
+      .filter((name) => /^\d+$/.test(name))
+      .flatMap((name): [number, number][] => {
+        try {
+          return [[Number(name), Number(/^\d+ \(.*\) \S+ (\d+)/s.exec(readFileSync(`/proc/${name}/stat`, 'utf8'))![1])]];
+        } catch {
+          return [];
+        }
+      });
+    const children = (of: number): number[] => parents.filter(([, parent]) => parent === of).flatMap(([child]) => [child, ...children(child)]);
+    return children(pid);
+  }
+  const commandOf = (pid: number): string => {
     try {
-      process.emit('SIGHUP', 'SIGHUP');
-      expect(kill).toHaveBeenCalledWith(process.pid, 'SIGHUP');
-    } finally {
-      kill.mockRestore();
+      return readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+    } catch {
+      return '';
     }
-    expect(made.length).toBeGreaterThan(0);
-    expect(networks()).not.toEqual(expect.arrayContaining(made));
-    expect(process.listenerCount('SIGHUP')).toBe(listening - 1);
+  };
+
+  // Ctrl+C reaches the whole group of the terminal; a request to end reaches rein alone.
+  const cases = (['isolated', 'not isolated'] as const).flatMap((system) =>
+    (['SIGINT', 'SIGTERM'] as const).flatMap((signal) => ([true, false] as const).map((starting) => ({ system, signal, starting, when: starting ? 'starting' : 'up' }))),
+  );
+  it.for(cases)('leaves no process and no folder on $signal while its server is $when, on a system $system', async ({ system, signal, starting }, { skip }) => {
+    skip(process.platform !== 'linux' || (system === 'isolated' && !CAN), 'this machine cannot isolate, or lists no processes in /proc');
+    const s = calling('http://127.0.0.1:9/', starting);
+    const login = new URL('../../../dist/team/opencode/login.js', import.meta.url).href;
+    const script = join(tmpDir('rein-check-'), 'check.mjs');
+    writeFileSync(
+      script,
+      `import { serverHere } from ${JSON.stringify(login)};
+const options = ${JSON.stringify(s.options)};
+${system === 'isolated' ? '' : "options.reasons = () => ['platform'];"}
+await serverHere(options, { noWayOut: true }).start(${START_MS});
+console.log('up');
+`,
+    );
+    const rein = spawn(process.execPath, [script], { env: s.options.env, detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    let printed = '';
+    rein.stdout.on('data', (chunk: Buffer) => (printed += chunk.toString('utf8')));
+    const ended = new Promise<NodeJS.Signals | null>((resolve) => rein.once('exit', (_, by) => resolve(by)));
+    let processes: number[] = [];
+    onTestFinished(() => {
+      for (const pid of [rein.pid!, ...processes]) if (isProcessAlive(pid)) process.kill(pid, 'SIGKILL');
+    });
+    await vi.waitFor(() => expect(starting ? s.spawned() : printed.includes('up')).toBe(true), { timeout: START_MS, interval: 50 });
+    processes = under(rein.pid!);
+    expect(processes.length).toBeGreaterThan(0);
+    const folders = [...new Set(processes.flatMap((pid) => commandOf(pid).match(/\/tmp\/rein-net-\w+/g) ?? []))];
+    expect(folders).toHaveLength(system === 'isolated' ? 1 : 0);
+
+    process.kill(signal === 'SIGINT' ? -rein.pid! : rein.pid!, signal);
+    expect(await ended).toBe(signal);
+    await vi.waitFor(() => expect(processes.filter(isProcessAlive)).toEqual([]), { timeout: 10_000, interval: 50 });
+    expect(folders.filter((folder) => existsSync(folder))).toEqual([]);
   });
 });
