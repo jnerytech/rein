@@ -213,8 +213,8 @@ describe('the status line of the quota meter', () => {
   });
 
   it('the meter reads `-` as no value', () => {
-    expect(meterArgs(['/q', 'lead', '5h=80', '-', '-'])).toEqual({ dir: '/q', member: 'lead', limits: { '5h': 80 } });
-    expect(meterArgs(['/q', 'lead', '5h=80', '', ''])).toEqual({ dir: '/q', member: 'lead', limits: { '5h': 80 } });
+    expect(meterArgs(['/q', 'lead', '5h=80', '-', '-'])).toEqual({ dir: '/q', member: 'lead', limits: { '5h': 80 }, lang: 'en' });
+    expect(meterArgs(['/q', 'lead', '5h=80', '', ''])).toEqual({ dir: '/q', member: 'lead', limits: { '5h': 80 }, lang: 'en' });
   });
 });
 
