@@ -329,7 +329,7 @@ export function runsHere(cwd: string, dir: string = stateDir()): TeamRun[] {
 
 /**
  * The run a subcommand without `--run` means: the only active run for this folder,
- * else an error listing the candidates.
+ * else an error listing the candidates, or naming the newest team here that `resume` would bring back.
  */
 export function resolveRun(
   id: string | undefined,
@@ -344,7 +344,9 @@ export function resolveRun(
   if (active.length === 1) return active[0]!;
   if (active.length === 0) {
     if (orLatest && here[0]) return here[0];
-    throw usage((t) => t.teamErrors.noRunningTeam);
+    // One of another version of rein cannot be resumed: it is not offered.
+    const [newest, ...rest] = here.filter((run) => !(run as ReadRun).older && !(run as ReadRun).newer);
+    throw usage((t) => (newest ? t.teamErrors.teamNotRunning(newest.run, rest.length) : t.teamErrors.noRunningTeam));
   }
   throw new AmbiguousRunError(active);
 }

@@ -127,6 +127,20 @@ describe('team registry', () => {
     expect((error as AmbiguousRunError).runs.map((r) => r.run)).toEqual(['imgx-team-03', 'imgx-team-02']);
   });
 
+  it('names the newest team of the folder that is not running, and how to see the others', () => {
+    const dir = tmpDir('rein-state-');
+    const none = () => false;
+    writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);
+    expect(() => resolveRun(undefined, '/repos/imgx', none, dir)).toThrow(
+      'No team is running in this folder. Team imgx-team-01 is stopped: bring it back with rein team resume imgx-team-01.',
+    );
+    // Not stopped and not up, as after a restart of the machine.
+    writeRun(run('imgx-team-02', '/repos/imgx', '2026-02-01T00:00:00Z'), dir);
+    expect(() => resolveRun(undefined, '/repos/imgx', none, dir)).toThrow(
+      'Of the 2 stopped teams here, imgx-team-02 is the newest: bring it back with rein team resume imgx-team-02. rein team list shows the others.',
+    );
+  });
+
   it('resolves the run to resume', () => {
     const dir = tmpDir('rein-state-');
     writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);

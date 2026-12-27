@@ -12,6 +12,11 @@ export const teamErrorsEn = {
     stopped: (run: string): string => `Team ${run} is stopped: bring it back with rein team resume ${run} first.`,
     busy: (run: string, pid: number | undefined, path: string): string => `Team ${run} is busy: another rein team command (pid ${pid ?? '?'}) holds ${path}. Try again in a moment.`,
     noRunningTeam: 'No running team for this folder. Start one with rein team.',
+    teamNotRunning: (run: string, others: number): string => {
+      const which = others ? `Of the ${others + 1} stopped teams here, ${run} is the newest` : `Team ${run} is stopped`;
+      const rest = others ? ' rein team list shows the others.' : '';
+      return `No team is running in this folder. ${which}: bring it back with rein team resume ${run}.${rest}`;
+    },
     severalTeams: (resumable: boolean, runs: string): string => {
       const are = resumable ? 'can be resumed' : 'are running';
       return `Several teams ${are} here; pass --run with one of: ${runs}.`;
@@ -162,6 +167,11 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     stopped: (run) => `A equipe ${run} está parada: traga-a de volta antes, com rein team resume ${run}.`,
     busy: (run, pid, path) => `A equipe ${run} está ocupada: outro comando rein team (pid ${pid ?? '?'}) está com ${path}. Tente de novo daqui a pouco.`,
     noRunningTeam: 'Nenhuma equipe rodando nesta pasta. Inicie uma com rein team.',
+    teamNotRunning: (run, others) => {
+      const which = others ? `Das ${others + 1} equipes paradas daqui, ${run} é a mais nova` : `A equipe ${run} está parada`;
+      const rest = others ? ' O rein team list mostra as outras.' : '';
+      return `Nenhuma equipe rodando nesta pasta. ${which}: traga-a de volta com rein team resume ${run}.${rest}`;
+    },
     severalTeams: (resumable, runs) => {
       const are = resumable ? 'podem ser retomadas' : 'estão rodando';
       return `Várias equipes ${are} aqui; passe --run com uma destas: ${runs}.`;
