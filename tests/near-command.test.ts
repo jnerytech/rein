@@ -122,13 +122,20 @@ describe('a word of `rein team` typed without `team`', () => {
     [['copy', 'src', 'to', 'dist']],
     [['tell', 'me', 'a', 'story']],
     [['menu', 'bar', 'is', 'broken']],
-    [['help', 'me']],
+    // Quoted, or after `--`, as with the name of any command.
+    [['help me']],
+    [['--', 'help', 'me']],
     [['add a login page']],
     [['--', 'status']],
     [['--developer', 'status']],
     [['-p', 'status']],
   ])('opens a session for a sentence: %j', (argv) => {
     expect(said(argv)).toBe('a session opened');
+  });
+
+  it('says how to send to Claude the words after `help` that name no command', () => {
+    expect(said(['help', 'me'])).toContain('rein -- help me');
+    expect(said(['help', 'me'], 'pt-BR')).toContain('Não há ajuda para "me"');
   });
 
   it('names how the menu opens', () => {
@@ -167,7 +174,31 @@ describe('help and version as words', () => {
     expect(parseArgs(['version'], PERSONAS, {})).toEqual({ action: 'version' });
   });
 
-  it.each([[['--', 'help']], [['help', 'me', 'fix', 'it']], [['help', 'constructor']], [['version', 'the', 'api']]])('stay a prompt with other words, and after --: %j', (argv) => {
+  it('show the help of a command of a command, a word of `rein team` with or without `team`', () => {
+    for (const argv of [['help', 'stop'], ['help', 'team', 'stop'], ['help', 'stop', '--help']]) {
+      expect(parseArgs(argv, PERSONAS, {})).toEqual({ action: 'team', argv: ['stop', '--help'] });
+    }
+    expect(parseArgs(['--pt', 'help', 'quota'], PERSONAS, {})).toEqual({ action: 'team', argv: ['quota', '--help'], lang: 'pt-BR' });
+    expect(parseArgs(['help', 'context', 'new'], PERSONAS, {})).toEqual({ action: 'help', topic: 'context' });
+    expect(parseArgs(['help', 'profile', 'add'], PERSONAS, {})).toEqual({ action: 'profile', argv: ['--help'] });
+    expect(parseArgs(['help', 'version'], PERSONAS, {})).toEqual({ action: 'help', topic: 'version' });
+    expect(parseArgs(['help', 'help'], PERSONAS, {})).toEqual({ action: 'help' });
+  });
+
+  it('show the help of every command and subcommand', () => {
+    for (const [command, subs] of Object.entries(COMMANDS)) {
+      for (const argv of [['help', command], ...subs.map((sub) => ['help', command, sub])]) expect(parseArgs(argv, PERSONAS, {}).action).not.toBe('launch');
+    }
+  });
+
+  it.each([[['help', 'me']], [['help', 'me', 'fix', 'it']], [['help', 'constructor']], [['help', 'stop', 'the', 'server']], [['help', 'team', 'me']], [['help', 'context', 'me']], [['help', 'lead-session']], [['help', '--print-cmd']]])(
+    'open nothing with words that name no command: %j',
+    (argv) => {
+      expect(() => parseArgs(argv, PERSONAS, {})).toThrow(`No help for "${argv.slice(1).join(' ')}".`);
+    },
+  );
+
+  it.each([[['--', 'help']], [['help me fix it']], [['version', 'the', 'api']]])('stay a prompt quoted, after --, and for `version` with more words: %j', (argv) => {
     expect(parseArgs(argv, PERSONAS, {}).action).toBe('launch');
   });
 });

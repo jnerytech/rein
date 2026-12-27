@@ -123,9 +123,9 @@ describe('parseArgs', () => {
     expect(parseArgs(['version', '--lang', 'pt-BR'], personas, env)).toEqual({ action: 'version' });
     expect(parseArgs(['help', 'all', '--pt'], personas, env)).toEqual({ action: 'help', topic: 'all' });
     expect(parseArgs(['help', 'mcp'], personas, env)).toEqual({ action: 'help', topic: 'mcp' });
-    expect(parseArgs(['help', 'all', 'of', 'us'], personas, env)).not.toMatchObject({ action: 'help' });
+    expect(() => parseArgs(['help', 'all', 'of', 'us'], personas, env)).toThrow('No help for "all of us"');
     expect(parseArgs(['help', 'team', '--pt'], personas, env)).toEqual({ action: 'team', argv: ['--help'], lang: 'pt-BR' });
-    expect(launch(['help', 'me', '--pt']).options).toMatchObject({ lang: 'pt-BR', passthrough: ['help', 'me'] });
+    expect(() => parseArgs(['help', 'me', '--pt'], personas, env)).toThrow('No help for "me"');
   });
 
   it('takes the language after a subcommand of the team, and leaves a start its own flags', () => {

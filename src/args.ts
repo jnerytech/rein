@@ -187,13 +187,30 @@ export function takeLanguage(argv: string[], given: string | undefined): { argv:
   return { argv: rest, ...(lang !== undefined ? { lang } : {}) };
 }
 
-/** `rein help`, `rein help all` and `rein help <command>`: the help of a command that has its own, else its part of the whole. Other words after `help` are a prompt. */
-function parseHelp(after: string[], lang: string | undefined): ParsedArgs | undefined {
-  // The language flags count after the word as before it.
-  const { argv: [command, ...more], ...withLang } = takeLanguage(after, lang);
-  if (command === undefined) return { action: 'help' };
-  if (more.length || (command !== HELP_ALL && !Object.hasOwn(COMMANDS, command))) return undefined;
-  return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help', topic: command };
+/**
+ * The help `words` name: everything (`all`), a command of rein, or one of its commands, where a word of `rein team` may
+ * come without `team` (`rein help stop`). A command with a help of its own gets that one, else its part of the whole.
+ */
+function namedHelp(words: readonly string[], lang: { lang?: string }): ParsedArgs | undefined {
+  const [first = '', ...after] = words;
+  if (!after.length && (first === HELP_ALL || first === 'version')) return { action: 'help', topic: first };
+  if (!after.length && first === 'help') return { action: 'help' };
+  const [command = '', sub, ...more] = !Object.hasOwn(COMMANDS, first) && COMMANDS.team!.includes(first) ? ['team', ...words] : words;
+  if (more.length || !Object.hasOwn(COMMANDS, command) || (sub !== undefined && !COMMANDS[command]!.includes(sub))) return undefined;
+  if (command === 'team') return { action: command, argv: sub === undefined ? ['--help'] : [sub, '--help'], ...lang };
+  return command === 'profile' ? { action: command, argv: ['--help'], ...lang } : { action: 'help', topic: command };
+}
+
+/** `rein help` and `rein help <words>`. Words that name no command stop here: a session is not opened with them. */
+function parseHelp(after: string[], lang: string | undefined): ParsedArgs {
+  // The language flags count after the word as before it, and `-h` beside a command asks for no more than `help` did.
+  const { argv, ...withLang } = takeLanguage(after, lang);
+  const words = argv.filter((word) => word !== '-h' && word !== '--help');
+  if (!words.length) return { action: 'help' };
+  const help = namedHelp(words, withLang);
+  if (help) return help;
+  const named = words.join(' ');
+  throw new LocalizedError(`No help for "${named}".`, (t) => t.mistyped.help(named, `help ${named}`));
 }
 
 /** `rein team …`: a subcommand takes the language flags after its word too; a start reads its own, with its other options. */
