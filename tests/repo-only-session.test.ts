@@ -116,7 +116,7 @@ describe('the settings of a --repo-only session', () => {
   });
 
   it('leave a session with nothing to hide as it is, which may go to the background', () => {
-    const { repo } = world({ permissions: { deny: ['Read(/x)'] } });
+    const { repo } = world({ enabledPlugins: { x: true } });
     const { value } = started(repo, ['--bg']);
     expect(value.startsWith('{')).toBe(true);
   });
@@ -124,6 +124,42 @@ describe('the settings of a --repo-only session', () => {
   it.each(['--bg', '--background', '--tmux'])('refuse %s when they hold a key', (flag) => {
     const { repo } = world(LOGIN);
     expect(() => started(repo, [flag])).toThrow(`${flag} cannot be used with --repo-only`);
+  });
+
+  // A rule saved by "don't ask again" is the whole command, key and all.
+  const curl = "Bash(curl -H 'Authorization: Bearer ghp_FAKEinArule' https://api.github.com/user)";
+  it.each<[string, object, Record<string, object>]>([
+    ['allow of the user', { permissions: { allow: [curl] } }, {}],
+    ['deny of the user', { permissions: { deny: [curl] } }, {}],
+    ['ask of the user', { permissions: { ask: [curl] } }, {}],
+    ['excluded command of the user', { sandbox: { excludedCommands: [curl] } }, {}],
+    ['allow of settings.local.json', {}, { '.claude/settings.local.json': { permissions: { allow: [curl] } } }],
+  ])('keep a key in the %s out of the command line', (_name, user, files) => {
+    const { repo } = world(user, files);
+    const { args, value } = started(repo);
+    expect(value.startsWith(SETTINGS_PRIVATE_PREFIX)).toBe(true);
+    expect(value).toContain('ghp_FAKEinArule');
+    expect(withSettingsFile(args, tmpDir('rein-settings-')).args.join(' ')).not.toContain('ghp_FAKEinArule');
+    const printed = formatCommand('claude', args);
+    expect(printed).not.toContain('ghp_FAKEinArule');
+    // A count: rein has rules of its own in these lists.
+    expect(printed).toMatch(/<\d+ hidden>/);
+    expect(() => started(repo, ['--bg'])).toThrow('--bg cannot be used with --repo-only');
+  });
+
+  it.each([
+    { env: { ANTHROPIC_BASE_URL: 'https://gateway.example.com/v1?key=ghp_FAKEinArule' } },
+    { allowedHttpHookUrls: ['https://hooks.example.com/ghp_FAKEinArule'] },
+  ])('neither pass %j on the command line nor print it', (settings) => {
+    const { repo } = world(settings);
+    const { args, value } = started(repo);
+    expect(value.startsWith(SETTINGS_PRIVATE_PREFIX)).toBe(true);
+    expect(formatCommand('claude', args)).not.toContain('ghp_FAKEinArule');
+  });
+
+  it('keep any setting of the user\'s off the command line, a harmless one too', () => {
+    const { repo } = world({ cleanupPeriodDays: 3 });
+    expect(started(repo).value.startsWith(SETTINGS_PRIVATE_PREFIX)).toBe(true);
   });
 
   it.each([

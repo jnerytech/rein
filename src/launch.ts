@@ -476,16 +476,16 @@ function sayRepoOnly(repoOnly: RepoOnlySession, options: LaunchOptions, typed: s
 
 /**
  * The mark of a `--settings` value that goes in a file, with no background session then: the one built from the user's file, or one
- * of `--repo-only` with a secret. rein deletes the file when the session ends, and a detached session reads it again (ADR 0012, section 10).
+ * of `--repo-only` with a secret or anything of the user's. rein deletes the file when the session ends, and a detached session reads it again (ADR 0012, section 10).
  */
-function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object): string {
-  const secret = options.repoOnly === true && holdsSecret(JSON.stringify(settings));
-  let prefix = secret ? SETTINGS_PRIVATE_PREFIX : '';
+function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object, ofTheUser: boolean): string {
+  const hidden = options.repoOnly === true && (ofTheUser || holdsSecret(JSON.stringify(settings)));
+  let prefix = hidden ? SETTINGS_PRIVATE_PREFIX : '';
   if (fromFile) prefix = SETTINGS_FILE_PREFIX;
   const detach = prefix ? detachFlag(options.passthrough) : undefined;
   if (!detach) return prefix;
   if (fromFile) throw new LocalizedError(`${detach} cannot be used with --settings <file>.`, (t) => t.connection.fileNoBackground(detach));
-  throw new LocalizedError(`${detach} cannot be used with --repo-only and settings that hold a key.`, (t) => t.repoOnly.noBackground(detach));
+  throw new LocalizedError(`${detach} cannot be used with --repo-only when rein passes settings of yours.`, (t) => t.repoOnly.noBackground(detach));
 }
 
 /**
@@ -522,7 +522,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
   if (profile?.mode === 'translator') Object.assign(settings.env as Record<string, unknown>, loopbackNoProxy(env, user, flag));
   // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
   if (options.persona) settings.autoMemoryEnabled = false;
-  const prefix = filePrefix(options, fromFile, settings);
+  const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true);
   // Over the user's own values: `/bg` and agent view would detach the session all the same.
   if (prefix) {
     settings.disableAgentView = true;

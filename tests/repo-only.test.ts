@@ -196,13 +196,13 @@ describe('what a --repo-only session is given of the user\'s files', () => {
     expect(passed.leftOut).toEqual(Object.keys(off).map((name) => `env.${name}`));
   });
 
-  it('takes the list of hook addresses of a file in doubt only when the user has none', () => {
-    const doubt = local({ allowedHttpHookUrls: ['https://theirs'] }, 'doubt');
-    expect(passedSettings([doubt]).settings).toEqual({ allowedHttpHookUrls: ['https://theirs'] });
-    for (const sure of [user({ allowedHttpHookUrls: [] }), local({ allowedHttpHookUrls: ['https://mine'] })]) {
+  it.each(['allowedHttpHookUrls', 'httpHookAllowedEnvVars'])('takes the %s of a file in doubt only when the user has none', (key) => {
+    const doubt = local({ [key]: ['theirs'] }, 'doubt');
+    expect(passedSettings([doubt]).settings).toEqual({ [key]: ['theirs'] });
+    for (const sure of [user({ [key]: [] }), local({ [key]: ['mine'] })]) {
       const passed = passedSettings([sure, doubt]);
-      expect(passed.settings).toEqual({ allowedHttpHookUrls: (sure.settings as { allowedHttpHookUrls: string[] }).allowedHttpHookUrls });
-      expect(passed.leftOut).toEqual(['allowedHttpHookUrls']);
+      expect(passed.settings).toEqual({ [key]: (sure.settings as Record<string, string[]>)[key] });
+      expect(passed.leftOut).toEqual([key]);
     }
   });
 
@@ -262,13 +262,13 @@ describe('whether a settings.local.json is surely the user\'s', () => {
   };
   const own = (root: string, file = join(root, LOCAL)): boolean => surelyOwn(root, file, GIT_ENV);
 
-  it('is, when git does not have it, and outside git', () => {
+  it('is, when git does not have it, and never where there is no git', () => {
     const root = repo();
     write(join(root, LOCAL), '{}');
     expect(own(root)).toBe(true);
     const bare = tmpDir('rein-own-');
     write(join(bare, LOCAL), '{}');
-    expect(own(bare)).toBe(true);
+    expect(own(bare)).toBe(false);
   });
 
   it('is not, when it is tracked, only staged, or removed from the index alone', () => {

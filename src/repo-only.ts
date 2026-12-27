@@ -56,11 +56,11 @@ const hasGitDir = (folder: string): boolean => upFrom(folder).some((each) => exi
 
 /**
  * Whether git, asked from `folder` (a submodule there answers for itself), has `path` below it, in any capitals, in the index
- * or in the last commit. True when git cannot tell. A bare repository that lies in the folder is not asked: its files could
+ * or in the last commit. True when git cannot tell, as where there is no `.git` at all. A bare repository that lies in the folder is not asked: its files could
  * come with the repository around it, and say that nothing there is tracked.
  */
 function inGit(folder: string, path: string, env: NodeJS.ProcessEnv): boolean {
-  if (!hasGitDir(folder)) return false;
+  if (!hasGitDir(folder)) return true;
   const ask = (...args: string[]) =>
     runGit(folder, ['-c', 'safe.bareRepository=explicit', ...args], { env: { ...env, GIT_LITERAL_PATHSPECS: '0' }, timeout: GIT_TIMEOUT_MS });
   const prefix = ask('rev-parse', '--show-prefix');
@@ -128,6 +128,8 @@ export interface Passed {
   stopping: string[];
   /** How many other hooks of the user's are left out. */
   otherHooks: number;
+  /** The files rein cannot tell are the user's, when something of them was left out. */
+  doubted: string[];
 }
 
 /** The variables of the settings' `env` that say where the model is and how to sign in there, beside the account and network variables. */
@@ -148,6 +150,9 @@ const RESTRICTS = new Map<string, (value: unknown) => boolean>([
   // A refusal of a repository's server stays one.
   ['disabledMcpjsonServers', Array.isArray],
 ]);
+
+/** The lists of what a hook at an address may use, which only hold something back. */
+const ALLOWLISTS: readonly string[] = ['allowedHttpHookUrls', 'httpHookAllowedEnvVars'];
 
 const restricts = (key: string, value: unknown): boolean => RESTRICTS.get(key)?.(value) ?? false;
 
@@ -211,7 +216,8 @@ function restrictingSandbox(sandbox: Json, above = ''): Json {
 /** What one file is read against: the repository's `settings.json` files, and whether a file that is surely the user's lists hook addresses. */
 interface Around {
   repository: readonly Json[];
-  hookUrlsListed: boolean;
+  /** The `ALLOWLISTS` that a file which is surely the user's gives. */
+  listed: ReadonlySet<string>;
   /** A local file names an account of its own, which does not pass: neither does its `model`, a name that may be known there alone. */
   localAccount: boolean;
 }
@@ -367,8 +373,8 @@ function passesKey(source: OwnFile, key: string, value: unknown, around: Around)
   if (source.from === 'user' && CONNECTION_KEYS.has(key)) return true;
   // The answer the user gave to Claude Code's warning about skipped checks: repeated, never given.
   if (key === 'skipDangerousModePermissionPrompt') return sure && value === true;
-  // No list allows every address: a file in doubt may give the first one, and adds to none.
-  if (key === 'allowedHttpHookUrls') return Array.isArray(value) && (sure || !around.hookUrlsListed);
+  // With no list, every address and every variable of a hook's own is allowed: a file in doubt may give the first one, and adds to none.
+  if (ALLOWLISTS.includes(key)) return Array.isArray(value) && (sure || !around.listed.has(key));
   return restricts(key, value);
 }
 
@@ -376,6 +382,7 @@ function passesKey(source: OwnFile, key: string, value: unknown, around: Around)
 function passedOf(source: OwnFile, around: Around, result: Passed): Json {
   const leave: Leave = (key) => {
     if (!result.leftOut.includes(key)) result.leftOut.push(key);
+    if (source.from === 'doubt' && !result.doubted.includes(source.file)) result.doubted.push(source.file);
   };
   const kept: Json = {};
   for (const [key, value] of Object.entries(source.settings)) {
@@ -397,10 +404,10 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
  */
 export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = []): Passed {
   const otherAccount = [...new Set(files.filter((file) => file.from !== 'user').flatMap(accountOf))];
-  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: [], otherHooks: 0 };
+  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: [], otherHooks: 0, doubted: [] };
   const around: Around = {
     repository,
-    hookUrlsListed: files.some((file) => file.from !== 'doubt' && Array.isArray(file.settings.allowedHttpHookUrls)),
+    listed: new Set(ALLOWLISTS.filter((key) => files.some((file) => file.from !== 'doubt' && Array.isArray(file.settings[key])))),
     localAccount: otherAccount.length > 0,
   };
   for (const source of files) {
@@ -484,9 +491,16 @@ function serverLines(t: MenuTexts, company: boolean, names: readonly string[]): 
   return names.length > 0 ? [t.repoOnly.servers(names.join(', '))] : [];
 }
 
+const holdsAny = (value: unknown): boolean => {
+  if (Array.isArray(value)) return value.length > 0;
+  return isRecord(value) ? Object.values(value).some(holdsAny) : true;
+};
+
 export interface RepoOnlySession {
   /** What rein's `--settings` holds under its own values: the user's settings that pass, and what keeps the rest out. */
   settings: Json;
+  /** Whether anything of the user's settings is among them: then they go on no command line, since a key can be anywhere in them. */
+  ofTheUser: boolean;
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
   lines: (t: MenuTexts, typed: readonly string[], flag?: Json) => string[];
 }
@@ -501,6 +515,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
     return [
       t.repoOnly.only,
       ...leftOutLines(passed, t),
+      ...(passed.doubted.length > 0 ? [t.repoOnly.doubted(passed.doubted.map(shownName).join(', '))] : []),
       ...serverLines(t, existsSync(companyMcp), servers),
       ...(passed.otherAccount.length > 0 ? [t.repoOnly.otherAccount(passed.otherAccount.map(shownName).join(', '))] : []),
       ...(passed.dropped.length > 0 ? [t.connection.allowLeftOut(passed.droppedFrom.join(', '), passed.dropped.map(shownName).join(', '))] : []),
@@ -508,5 +523,5 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
     ];
   };
-  return { settings: added(passed.settings, keepOut), lines };
+  return { settings: added(passed.settings, keepOut), ofTheUser: holdsAny(passed.settings), lines };
 }
