@@ -330,7 +330,7 @@ export const teamEn = {
     limitOff: 'model calls in one turn: no limit',
     changed: (run: string): string => `rein: the model-call limit of team ${run} changed. It counts from the next batch of model calls, in every session.`,
     refused: (what: string): string =>
-      `rein: ${what} would loosen the model-call limit. A Claude Code session, or a command with no terminal to answer in, cannot do that: run it yourself in a terminal outside Claude Code.`,
+      `${what} would loosen the model-call limit. A Claude Code session, or a command with no terminal to answer in, cannot do that: run it yourself in a terminal outside Claude Code.`,
     loosens: { off: 'turning the limit off', warn: 'a later warning', stop: 'a higher stop' },
     overLine: (member: string, at: string, paused: boolean): string =>
       paused
@@ -788,7 +788,7 @@ export const teamPt: typeof teamEn = {
     limitOff: 'chamadas ao modelo em um turno: sem limite',
     changed: (run: string): string => `rein: o limite de chamadas ao modelo da equipe ${run} mudou. Vale a partir do próximo lote de chamadas, em todas as sessões.`,
     refused: (what: string): string =>
-      `rein: ${what} afrouxaria o limite de chamadas ao modelo. Uma sessão do Claude Code, ou um comando sem terminal para responder, não pode fazer isso: rode você mesmo num terminal fora do Claude Code.`,
+      `${what} afrouxaria o limite de chamadas ao modelo. Uma sessão do Claude Code, ou um comando sem terminal para responder, não pode fazer isso: rode você mesmo num terminal fora do Claude Code.`,
     loosens: { off: 'desligar o limite', warn: 'um aviso mais tarde', stop: 'uma parada mais alta' },
     overLine: (member: string, at: string, paused: boolean): string =>
       paused
