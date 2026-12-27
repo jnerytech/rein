@@ -141,6 +141,27 @@ describe('team menu: the first screen', () => {
     expect(result).toMatchObject({ kind: 'resume', run: { run: run.run } });
   });
 
+  it('offers a stopped team after those that are down, and Enter alone does not start on it', async () => {
+    const stop = (id: string) => realPorts().runs.update(id, (r) => void (r.stoppedAt = new Date().toISOString()));
+    const stopped = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    stop(stopped.run);
+    answers = ['resume', stopped.run, 'resume'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ kind: 'resume', run: { run: stopped.run } });
+    expect(labels(asked[0]!)).toEqual(['Resume a team', 'Build a new team']);
+    expect(asked[0]!.initialValue).toBe('build');
+    expect(asked[1]!.options![0]!.hint).toMatch(/^stopped · /);
+
+    asked.length = 0;
+    const down = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    const newest = claimNewRun(teamFromPersonas(['developer']), 'team', cwd, {}, realPorts());
+    stop(newest.run);
+    answers = ['resume', ESC, CANCEL];
+    await expect(runTeamMenu(catalog, cwd)).rejects.toBeInstanceOf(MenuCancelled);
+    expect(asked[0]!.initialValue).toBe('resume');
+    expect(asked[1]!.options!.map((o) => o.value)).toEqual([down.run, newest.run, stopped.run]);
+    expect(asked[1]!.initialValue).toBe(down.run);
+  });
+
   it('offers --continue only for a team held by its quota limit, and goes on without leaving the menu', async () => {
     const run = claimNewRun({ ...teamFromPersonas(['developer']), quota: { limits: { '5h': 80 } } }, 'team', cwd, {}, realPorts());
     answers = ['resume', run.run, 'resume'];

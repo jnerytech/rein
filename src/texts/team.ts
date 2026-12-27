@@ -307,6 +307,7 @@ export const teamEn = {
     },
   },
   resume: {
+    stopped: 'stopped',
     leadDown: 'lead not running',
     profileOne: (name: string): string => `profile ${name}`,
     profileMany: (names: string, more: number): string => {
@@ -720,6 +721,7 @@ export const teamPt: typeof teamEn = {
     },
   },
   resume: {
+    stopped: 'parada',
     leadDown: 'líder parada',
     profileOne: (name) => `perfil ${name}`,
     profileMany: (names, more) => {

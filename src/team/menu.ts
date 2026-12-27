@@ -41,7 +41,7 @@ import {
   type TeamDef,
   type TeamSource,
 } from './definition.js';
-import { resumableHere, resumeHint, runLabels } from './commands.js';
+import { resumableHere, resumeHint, runLabels, stoppedHere } from './commands.js';
 import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
 import { suggestNamesWithClaude } from './names.js';
@@ -141,11 +141,11 @@ function languagesOf(catalog: PersonaCatalog, personas: string[]): string[] {
   return [...new Set(personas.flatMap((p) => [...catalog.get(p)!.variants.keys()]))];
 }
 
-/** The teams the menu can offer: those saved, and the runs of this folder that can be resumed. */
+/** The teams the menu can offer: those saved, and the runs of this folder that can be resumed, the ones stopped on purpose last. */
 interface Offered {
   saved: SavedTeam[];
   firstUsable: SavedTeam | undefined;
-  resumable: ReturnType<typeof resumableHere>;
+  resumable: TeamRun[];
 }
 
 /** The first question: resume a run, start a saved team or build one. `back` offers to leave the menu. */
@@ -165,7 +165,8 @@ async function askGroup(t: MenuTexts, { saved, firstUsable, resumable }: Offered
   const first = select<Group>({
     message: words.message,
     options: groups as Option<Group>[],
-    initialValue: resumable.length ? 'resume' : withoutRuns,
+    // A team stopped on purpose is offered, but Enter alone does not reopen it.
+    initialValue: resumable.some((run) => !run.stoppedAt) ? 'resume' : withoutRuns,
   });
   return back ? askStep(first, t) : ask(first, t);
 }
@@ -227,6 +228,7 @@ async function resumeFromMenu(t: MenuTexts, catalog: PersonaCatalog, resumable: 
       t.team.resume,
       resumable.map((r, i) => ({ value: r.run, label: names[i]!, hint: resumeHint(r, new Date(), realPorts(), t) })),
       resumable[0]!.run,
+      10,
     );
     if (id === BACK) return BACK;
     const result = await askResume(t, catalog, resumable.find((r) => r.run === id)!);
@@ -385,7 +387,7 @@ export async function runTeamMenu(
   const t = language.texts;
   // Teams that cannot start stay listed, disabled, with the reason.
   const saved = listTeams(cwd, undefined, new Set(catalog.keys()), t.problems);
-  const offered: Offered = { saved, firstUsable: saved.find((t) => !t.error), resumable: resumableHere(cwd) };
+  const offered: Offered = { saved, firstUsable: saved.find((t) => !t.error), resumable: [...resumableHere(cwd), ...stoppedHere(cwd)] };
 
   for (;;) {
     const group = await askGroup(t, offered, opts.back);
