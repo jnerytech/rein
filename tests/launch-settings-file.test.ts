@@ -5,10 +5,10 @@ import { launch, prepare, settingsFilesDir, TICK_MS } from '../src/launch.js';
 import { SETTINGS_FILE_PREFIX } from '../src/connection.js';
 import { parseArgs } from '../src/args.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
-import { absoluteRulePath } from '../src/claude-settings.js';
+import { absoluteRulePath, anchorSettings } from '../src/claude-settings.js';
 import { tmpDir } from './fakes/tmp.js';
 import { fakeProgram } from './fakes/program.js';
-import { POSIX_MODES, FILE_LINKS } from './fakes/machine.js';
+import { POSIX_MODES, FILE_LINKS, WILDCARD_NAMES } from './fakes/machine.js';
 
 // ADR 0012, section 10: a `--settings` the user gave as a file is joined with rein's fixed values into a
 // file of mode 600 that lives as long as the session. Every key is a fake one.
@@ -202,9 +202,11 @@ describe('the paths in a --settings file', () => {
   });
 
   it('writes the characters of the folder that a rule reads as a pattern as ?', () => {
-    const folder = join(folderOf(), 'a [b] *c (d) {e}');
+    const folder = join(folderOf(), WILDCARD_NAMES ? 'a [b] *c (d) {e}' : 'a [b] (d) {e}');
     const { permissions } = passed(fileIn(folder, { permissions: { deny: ['Read(/x/**)'] } }));
-    expect(permissions.deny).toContain(`Read(${absoluteRulePath(folder).replace('[b] *c', '?b? ?c')}/x/**)`);
+    expect(permissions.deny).toContain(`Read(${absoluteRulePath(folder).replace('[b]', '?b?').replace('*c', '?c')}/x/**)`);
+    // No folder is made, so this runs where the system refuses the name.
+    expect(anchorSettings({ permissions: { deny: ['Read(/x)'] } }, '/a/b*')).toMatchObject({ permissions: { deny: ['Read(//a/b?/x)'] } });
   });
 
   it('writes a deny rule for each spelling of an accented folder, and an allow rule as it is', () => {
