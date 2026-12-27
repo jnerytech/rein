@@ -71,8 +71,7 @@ Options for starting a team:
   --autocompact <w>      Auto-compact window for every session: tokens from 100k, auto or off
                          (default: $REIN_AUTOCOMPACT, else 400000; a team file can set one per session)
   --safe, --mode <m>     Leave yolo mode for every session (default: yolo). With --mode auto, a
-                         classifier refuses what looks unsafe, the rest runs; not every model has it.
-                         A member on opencode follows no mode: it runs without asking, within rein's limits
+                         classifier refuses what looks unsafe, the rest runs; not every model has it
   --save <name>          Save the team definition: in the project's .rein/teams in a git project, else in your
                          config folder (~/.config/rein/teams)
   --project              With --save: save it in the project's .rein/teams, wherever the project is
@@ -155,7 +154,8 @@ it for one line; REIN_HUB=off leaves it out).`,
                                          prices, not a hard cap
   rein team add <persona> --program opencode --model <provider/model> [--effort <variant>]
                                          Add a new member that runs on opencode, on that model. The first time for a
-                                         provider you are asked, in a terminal of your own (rein opencode login first)
+                                         provider you are asked, in a terminal of your own (rein opencode login first).
+                                         It follows no --mode: it runs without asking, within rein's limits
   rein team tell <member|lead> < <file>  Inside a session of a team: send the text of the file to a member that runs on
                                          another program, or from it. Prints delivered, queued, not delivered or unknown.
                                          Between Claude sessions, SendMessage is used
@@ -241,8 +241,7 @@ Opções para abrir uma equipe:
   --autocompact <w>      Janela de compactação de todas as sessões: tokens a partir de 100k, auto ou off
                          (padrão: $REIN_AUTOCOMPACT, senão 400000; o arquivo da equipe define por sessão)
   --safe, --mode <m>     Sai do modo yolo em todas as sessões (padrão: yolo). Com --mode auto, um
-                         classificador recusa o que parece arriscado, o resto roda; nem todo modelo tem.
-                         Um membro no opencode não segue modo: roda sem perguntar, nos limites do rein
+                         classificador recusa o que parece arriscado, o resto roda; nem todo modelo tem
   --save <name>          Salva a definição: no .rein/teams do projeto, num projeto git, senão na sua pasta de
                          configuração (~/.config/rein/teams)
   --project              Com --save: salva no .rein/teams do projeto, onde quer que ele esteja
@@ -324,7 +323,8 @@ troca por uma linha; REIN_HUB=off a deixa de fora).`,
                                          preço de tabela, não um teto rígido
   rein team add <persona> --program opencode --model <provider/model> [--effort <variant>]
                                          Acrescenta um membro novo em opencode, nesse modelo. Na primeira vez de um
-                                         provedor, pergunta num terminal seu (antes, rein opencode login)
+                                         provedor, pergunta num terminal seu (antes, rein opencode login).
+                                         Ele não segue o --mode: roda sem perguntar, nos limites do rein
   rein team tell <member|lead> < <file>  Numa sessão de uma equipe: manda o texto do arquivo a um membro que roda em
                                          outro programa, ou dele. Mostra entregue, na fila, não entregue ou incerto.
                                          Entre sessões do Claude usa-se o SendMessage
