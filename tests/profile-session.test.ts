@@ -633,7 +633,10 @@ describe('the flags', () => {
   });
 
   it('after -- they belong to claude, and without them nothing is added', () => {
-    expect(parseArgs(['--', '--profile', 'x'], names, {})).toMatchObject({ action: 'launch', options: { passthrough: ['--', '--profile', 'x'] } });
+    const after = parseArgs(['--', '--profile', 'x'], names, {});
+    // Words of a request, which rein joins into one.
+    expect(after).toMatchObject({ action: 'launch', options: { passthrough: ['--', '--profile x'] } });
+    expect(after).not.toHaveProperty('profile');
     expect(parseArgs(['--print-cmd'], names, {})).not.toHaveProperty('profile');
   });
 

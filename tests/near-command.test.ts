@@ -273,6 +273,7 @@ describe('a suggested command and the options typed with the mistyped one', () =
     [['help', 'me', '--mode', 'plan'], 'plan', ['--', 'help me']],
     [['help', 'me', '--mode=plan'], 'plan', ['--', 'help me']],
     [['help', 'me', '--safe'], 'default', ['--', 'help me']],
+    [['help', 'me', '--version', '--safe'], 'default', ['--', 'help me']],
     // claude's own flag stays an option, so it is claude that reads it.
     [['help', 'me', '--permission-mode', 'plan'], 'yolo', ['--permission-mode', 'plan', '--', 'help me']],
     [['status', '--permission-mode', 'plan'], 'yolo', ['--permission-mode', 'plan', '--', 'status']],
@@ -296,7 +297,10 @@ describe('a suggested command and the options typed with the mistyped one', () =
     expect(said(['--safe', 'resume'])).toContain('rein team resume?');
     expect(said(['--pt', 'tema', 'status'])).toContain('rein --pt team status?');
     expect(said(['--pt', 'status'])).toContain('rein --pt team status?');
-    expect(said(['--safe', 'tema'])).toContain('rein team --safe?');
+    // `rein team --safe` alone does not run: a start takes the mode with the team's name.
+    expect(said(['--safe', 'tema'])).toContain('rein team? A team is started by name, and the mode goes with it: rein team <name> --safe.');
+    expect(said(['--mode', 'plan', 'tema'])).toContain('rein team <name> --mode plan.');
+    expect(said(['tema'])).toContain('rein team? To send');
     expect(said(['contxt', 'new', '--permission-mode=plan'])).toContain('rein context new --mode plan?');
   });
 

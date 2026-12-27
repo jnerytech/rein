@@ -212,10 +212,9 @@ function parseHelp(after: string[], lang: string | undefined, profile: ProfileFl
   if (help) return help;
   const named = words.join(' ');
   // rein's options typed among the words are no part of the request: the line keeps them as options.
-  const read = readLaunchFlags(['help', ...words], personaNames);
-  const line = 'action' in read
-    ? requestLine(['help', ...words], { lang: withLang.lang, permission: 'yolo' }, profile)
-    : requestLine(read.passthrough, { ...read, lang: read.lang ?? withLang.lang }, profile);
+  // `--version` is left out of the reading: with `-h` and `--help`, gone already, it would answer for the other flags.
+  const read = readLaunchFlags(['help', ...words.filter((word) => word !== '--version')], personaNames) as LaunchFlags;
+  const line = requestLine(read.passthrough, { ...read, lang: read.lang ?? withLang.lang }, profile);
   throw new LocalizedError(`No help for "${named}".`, (t) => t.mistyped.help(named, line));
 }
 
@@ -502,7 +501,7 @@ function requestLine(words: readonly string[], flags: Typed['flags'], profile: P
 }
 
 /** The commands that take a permission flag of their own, after their words. */
-const OWN_PERMISSION: ReadonlySet<string> = new Set(['team', 'context new', 'persona new', 'persona copy']);
+const OWN_PERMISSION: ReadonlySet<string> = new Set(['context new', 'persona new', 'persona copy']);
 
 /** The commands that start sessions in the mode saved with a team, so they take no permission flag. */
 const TEAM_MODE: ReadonlySet<string> = new Set(['team add', 'team resume', 'team refresh']);
@@ -517,9 +516,16 @@ function commandLine(meant: string, { words, flags }: Typed): string {
 
 /** The refusal of `given`, which names `meant`, the command as `line` runs it, and `said`, which sends the words to claude. */
 function notCommand(given: string, meant: string, line: string, said: string, { words, flags }: Typed): LocalizedError {
-  // Where a mode was typed and the command takes none, the message says so: its line may ask for less than the person did.
-  const unsaid = TEAM_MODE.has(meant) && (flags.permission !== 'yolo' || splitPermissionMode(words).mode.length > 0);
-  return new LocalizedError(`"${given}" is not a command of rein.`, (t) => t.mistyped.command(given, line, said, unsaid ? ` ${t.mistyped.teamMode}` : ''));
+  // Where a mode was typed and the line cannot hold it, the message says so: the line may ask for less than the person did.
+  const saved = TEAM_MODE.has(meant) && (flags.permission !== 'yolo' || splitPermissionMode(words).mode.length > 0);
+  // A start takes the mode only with the team's name, which the line does not know.
+  const start = meant === 'team' ? permissionFlags(flags.permission).join(' ') : '';
+  return new LocalizedError(`"${given}" is not a command of rein.`, (t) => {
+    let note = '';
+    if (saved) note = ` ${t.mistyped.teamMode}`;
+    else if (start) note = ` ${t.mistyped.startMode(start)}`;
+    return t.mistyped.command(given, line, said, note);
+  });
 }
 
 /**

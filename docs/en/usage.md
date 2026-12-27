@@ -70,13 +70,14 @@ for a persona flag with a typo (`--developr`). A sentence that only begins with 
 is still the prompt. Such a word alone with a typo is refused too (`rein staus`), when four letters or more are there
 and a letter is missing in the middle, typed twice or swapped with its neighbour; a word like `lint` or `step` is not.
 
-A request needs no quotes: `rein fix the login page`. Claude Code takes one argument as the prompt, so rein joins
-the words into one. It does so for everything after `--`, and when only words are left once rein's own options are
-read, with nothing before them but `-p`/`--print`, `-c`/`--continue`, `--verbose` or `--dangerously-skip-permissions`.
-Otherwise the arguments go as you typed them, so quote the request: after any other option (`rein --model opus "why
-does it fail?"`), when an option follows the words, and when the first word is a command of Claude Code
-(`rein "update the docs"`; after `--` it needs no quotes). Your shell still reads the line first: quote a text that
-has a character it reads, such as `'`, `#`, `&`, `(`, `;`, `|`, `?`, `*` or `$`.
+A request needs no quotes: `rein fix the login page`. Claude Code takes one argument as the prompt, so rein joins the
+words into one. It does so for everything after `--`, and when only words are left once rein's own options are read,
+with nothing before them but `-p`/`--print`, `-c`/`--continue`, `--verbose` or `--dangerously-skip-permissions`.
+Otherwise the arguments go as you typed them, so quote the request: after any other option
+(`rein --model opus "why does it fail?"`), when an option follows the words, and when the first word is a command of
+Claude Code (`rein "update the docs"`; after `--` it needs no quotes, though a command word alone still runs:
+`rein -- doctor`). Your shell still reads the line first: quote a text that has a character it reads, such as `'`, `#`,
+`&`, `(`, `;`, `|`, `?`, `*` or `$`.
 
 ```sh
 rein --architect -c                       # continue the last session as the architect
