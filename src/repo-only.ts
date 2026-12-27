@@ -3,12 +3,13 @@
  * the repository's settings only (`--setting-sources project`), so rein passes what a session needs of the user's two settings
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, sep, win32 } from 'node:path';
 import { claudeConfigDir } from './claude-store.js';
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { isUnder } from './file-place.js';
+import { safeRead } from './fs-util.js';
 import { checkoutRoot, physical, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
@@ -337,13 +338,19 @@ function pluginsOf(files: readonly OwnFile[], sure: boolean, found: readonly str
   return [...on].filter(([, enabled]) => enabled).map(([name]) => name);
 }
 
+/** The most read of a plugin's manifest. */
+const MOST_OF_A_MANIFEST = 64 * 1024;
+
 /** The plugins Claude Code loads from the user's skills folder, with no entry in any settings, as `<name>@skills-dir` (tried with 2.1.358). */
 function skillsPlugins(claudeDir: string): string[] {
   const skills = join(claudeDir, 'skills');
   try {
     return readdirSync(skills).flatMap((folder) => {
       try {
-        const { name } = JSON.parse(readFileSync(join(skills, folder, '.claude-plugin', 'plugin.json'), 'utf8')) as { name?: unknown };
+        // The folder may be a link, as Claude Code follows it; a pipe in the file's place is not waited on.
+        const read = safeRead(realpathSync(join(skills, folder, '.claude-plugin', 'plugin.json')), MOST_OF_A_MANIFEST);
+        if (!('text' in read)) return [];
+        const { name } = JSON.parse(read.text) as { name?: unknown };
         return [`${typeof name === 'string' && name !== '' ? name : folder}@skills-dir`];
       } catch {
         // No plugin, or one Claude Code would not load either.
