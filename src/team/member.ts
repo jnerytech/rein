@@ -87,6 +87,13 @@ const quoted = (path: string): string => `'${path.replaceAll("'", ESCAPED_QUOTE)
 /** Where the researcher's reports are (ADR 0011, section 2): worked out each time, never recorded in the run. */
 export const researchFolder = (run: TeamRun, env: NodeJS.ProcessEnv = process.env): string => projectPaths(run.cwd, env, () => {}).research;
 
+/**
+ * Whether a member on Claude Code is refused at once what would wait for an approval, since nobody watches its terminal
+ * (ADR 0029). Only in `auto`, where it can test and commit with no approval; in the modes that ask for those it waits for
+ * the person. The lead always asks.
+ */
+export const refusesPrompts = (permission: string): boolean => permission === 'auto';
+
 /** Appended to a member's persona: who it is, who its teammates are and how the team works. */
 export function memberPreamble(run: TeamRun, member: RunMember, catalog: PersonaCatalog, board: string, specsTracked = false, notes?: string, research = researchFolder(run)): string {
   const others = teammateLines(run, catalog, member);
@@ -105,6 +112,7 @@ export function memberPreamble(run: TeamRun, member: RunMember, catalog: Persona
     SPECS: specsPath(run, board),
     RESEARCH: research,
     WORKSPACE: workspaceLine(run, member, catalog),
+    REFUSED: refusesPrompts(run.options.permission) ? `\n${teamText('team-preamble-refused')}` : '',
     TEAMMATES: others.length
       ? teamText(teammates, { LIST: others.join('\n') })
       : teamText('team-preamble-alone'),
@@ -224,6 +232,7 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       MEMBERS: [header, ...members].join('\n'),
     }),
     worktreesLine(run, shared),
+    ...(refusesPrompts(run.options.permission) ? [teamText('team-description-refused')] : []),
     ...(run.options.dynamic ? ['', dynamicPolicy(run)] : []),
     ...(notes ? ['', notesText(notes), teamText('team-notes-lead', { RUN: run.run })] : []),
     '',

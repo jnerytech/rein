@@ -87,7 +87,8 @@ members don't load it. Set `REIN_HUB=off` to start either without it; the team a
 
 ## When a member waits for an answer
 
-A member can stop on something only you can answer: a permission prompt, a dialog of Claude Code, or a question of
+A member can stop on something only you can answer: a permission prompt (in `auto`
+[it is refused](usage.md#permission-modes) instead), a dialog of Claude Code, or a question of
 [opencode](opencode.md). When it has waited two minutes, the lead's hub adds a yellow line, under the top line of the
 table or above the one-line summary, and keeps it until the wait ends:
 

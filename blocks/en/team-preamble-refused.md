@@ -1,0 +1,1 @@
+- This team runs in auto mode, and you cannot ask for approval: what needs it is refused at once. Do not look for another way to do a refused action. Tell the lead with SendMessage what was refused, why you need it and the exact command, and go on with the rest of the task.

@@ -341,7 +341,8 @@ their terminals and the question would block them: they ask the lead with `SendM
 asks you when the answer is yours to give. That gives several sessions free rein over the repository at once; use `--safe`
 or `--mode <mode>` to change it for all but [members on opencode](usage.md#permission-modes), and run teams only in repositories you trust. In a mode that
 asks, a session stops at each permission prompt until you answer it in that session's terminal. After two minutes the
-lead tells you: see [When a member waits for an answer](hub.md#when-a-member-waits-for-an-answer). `--mode auto` keeps a
+lead tells you: see [When a member waits for an answer](hub.md#when-a-member-waits-for-an-answer). In `auto` a
+member does not stop: it is refused, and tells the lead. `--mode auto` keeps a
 check and, in our two trials, never stopped to ask: see [Permission modes](usage.md#permission-modes).
 
 ## Starting a team: options and checks

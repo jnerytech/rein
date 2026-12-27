@@ -176,6 +176,8 @@ export const menuEn = {
     repoOnly: 'Context: this repository only (--repo-only). Your own skills, plugins, hooks, MCP servers and CLAUDE.md files are left out.',
     yolo: 'Every session runs in yolo mode: Claude edits files and runs commands without asking.',
     mode: (mode: string): string => `Every session runs in ${mode} mode.`,
+    /** After the mode, in the mode that refuses a member what would ask (ADR 0029). */
+    membersRefused: 'A member on Claude Code cannot ask you: what needs your approval is refused to it, and it tells the lead.',
     /** In place of `mode` in a team with a member on opencode, and said as such a member joins. */
     modeNotOpencode: (mode: string): string => `The Claude Code sessions run in ${mode} mode. A member on opencode does not follow it: it runs without asking, within the limits rein sets for it.`,
     dynamic: (max: number): string => `Dynamic: the lead recruits and removes members, up to ${max} active at once.`,
@@ -353,6 +355,7 @@ export const menuPt: typeof menuEn = {
     repoOnly: 'Contexto: só este repositório (--repo-only). Ficam de fora as suas skills, plugins, hooks, servidores MCP e arquivos CLAUDE.md.',
     yolo: 'Sessões em modo yolo: o Claude edita e roda comandos sem perguntar.',
     mode: (mode) => `Toda sessão roda no modo ${mode}.`,
+    membersRefused: 'Um membro no Claude Code não pergunta a você: o que precisa da sua aprovação é recusado, e ele avisa a líder.',
     modeNotOpencode: (mode) => `As sessões do Claude Code rodam no modo ${mode}. Um membro no opencode não segue esse modo: ele roda sem perguntar, dentro dos limites que o rein põe nele.`,
     dynamic: (max) => `Dinâmica: a líder recruta e remove membros, até ${max} ativos de uma vez.`,
     recruits: (personas, settings) => `Recrutas: ${personas} (${settings}).`,

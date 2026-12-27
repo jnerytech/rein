@@ -129,6 +129,19 @@ rein avisa quando um membro assim entra numa equipe que não está em yolo, e de
 | `default` | Perguntar antes de ferramentas que pedem aprovação (o mesmo que `--safe`) |
 | `plan` | Ler e planejar antes do trabalho, até você aprovar; um comando que ele rode nesse meio-tempo ainda pode mudar arquivos |
 
+**Um membro em `auto` não espera por você.** Ninguém olha o terminal dele, então o que esperaria ali a sua
+aprovação é recusado na hora. O membro é orientado a avisar a líder e seguir com o resto. O rein faz isso com a configuração
+`permissions.denyInsteadOfPrompting` do Claude Code, que pede a versão 2.1.319 ou mais nova; numa mais antiga ele espera.
+
+- Você não consegue aprovar essa ação na janela do membro. A líder diz a você o que foi recusado e só faz a ação
+  depois do seu sim. Ou inicie uma equipe em outro modo.
+- Para deixar os membros rodarem um comando, ponha uma regra para ele em `permissions.allow`, nas suas próprias
+  configurações do Claude Code.
+- Com `true` nessa configuração nos seus próprios arquivos, ela vale em todos os modos e também para a líder. `false` ali
+  não a desliga nos membros em `auto`: o Claude Code segue qualquer `true`.
+- Em `acceptEdits`, `default` e `plan` um membro espera, até você responder no terminal dele: veja
+  [Quando um membro espera uma resposta](hub.md#quando-um-membro-espera-uma-resposta).
+
 **`auto`, se você não quer desligar todas as checagens.** Uma equipe consegue fazer trabalho comum nele sem perguntas:
 
 ```bash
@@ -144,19 +157,19 @@ rein team --members developer,reviewer --mode auto
 Da [página do Claude Code sobre modos de permissão](https://code.claude.com/docs/en/permission-modes), não dos nossos testes:
 
 - **Quando ele recusa.** O Claude recebe o motivo e continua. Depois de 3 recusas seguidas, ou 20 no total, a sessão
-  passa a perguntar a você. Depois de 3 seguidas, a pergunta pode esperar só dois minutos, e aí vale como recusa. Depois
-  de 20 no total, um membro pode ficar parado até você responder no terminal dele.
+  passa a perguntar a você. Um membro não pode perguntar: ele é recusado, e depois de muitas recusas
+  seguidas o Claude Code pode encerrar o turno dele.
 - **O que ele não barra.** Ele confia na pasta do projeto e nos remotos do git definidos quando a sessão começou. Lê
   arquivos fora da pasta sem perguntar, e ferramentas de um conector podem rodar mesmo configuradas para pedir aprovação.
 - **Quais modelos têm.** A página cita o Claude Opus 4.6 ou mais novo, o Sonnet 4.6 ou mais novo, o Haiku 5.5 e
   os modelos Fable. Uma organização pode desligar o modo. Onde uma sessão não pode usá-lo, o Claude Code a abre no modo
-  normal, que pergunta, e um membro pararia na primeira pergunta.
+  normal, em que um membro é recusado no que precisa de aprovação.
 - **Não é uma garantia.** A própria página diz isso: revise você mesmo o que for sensível.
 
 **Atrás de um gateway, o `auto` pode não funcionar.** Quem faz a checagem de segurança é o servidor da Anthropic, dentro
 dos próprios pedidos da sessão, então o gateway precisa deixar a checagem passar. Testamos o Claude Code 2.1.358 com um
 endereço que não deixa: o primeiro comando que precisava da checagem abriu "Auto mode can't check actions in this
-session", e a sessão ficou esperando uma pessoa. Um membro ficaria parado ali.
+session", e a sessão ficou esperando uma pessoa. A líder esperaria ali; um membro é recusado.
 
 - Com um gateway, na sua pasta do Claude Code ou num [perfil](profiles.md), o rein avisa antes de iniciar. Ele
   não tem como saber se o seu deixa a checagem passar. Para descobrir, abra uma sessão com

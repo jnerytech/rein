@@ -616,13 +616,18 @@ describe('team menu: advanced options', () => {
     const def = built(await runTeamMenu(catalog, cwd));
     expect(def.permission).toBe('auto');
     const review = () => unfold(notes.filter((n) => n.includes('Every session runs')).at(-1));
-    expect(review()).toContain('Every session runs in auto mode.');
+    expect(review()).toContain('Every session runs in auto mode. A member on Claude Code cannot ask you: what needs your approval is refused to it, and it tells the lead.');
     const list = asked.find((q) => q.message === 'Permissions')!;
     expect(list.options!.map((o) => o.value)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
     expect(list.options!.find((o) => o.value === 'auto')!.hint).toBe('a classifier refuses what looks unsafe, the rest runs');
+    answers = [...upTo, 'open', 'permission', 'acceptEdits', 'done', 'dynamic', 'user', 'launch'];
+    await runTeamMenu(catalog, cwd);
+    expect(review()).toContain('Every session runs in acceptEdits mode.');
+    expect(review()).not.toContain('cannot ask you');
     answers = [...upTo, 'open', 'permission', ESC, 'done', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).permission).toBeUndefined();
     expect(review()).toContain('yolo mode');
+    expect(review()).not.toContain('cannot ask you');
   });
 
   it('say in the review that a gateway may not let the check of auto mode through, and nothing of it in yolo', async () => {

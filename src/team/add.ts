@@ -224,7 +224,7 @@ function addProfile(run: TeamRun, target: string, opts: AddOptions, personas: Re
   // A gateway profile is Claude Code's.
   if (opts.program) return {};
   const gateway = addMemberProfile(run, resolved.persona, opts.name, opts.profile, teamProfileChoice(run.cwd, run.team, ports.env));
-  if (!printCmd) checkAutoAdd(run, gateway, ports);
+  checkAutoAdd(run, gateway, printCmd, ports);
   const hosts = checkTeamProfiles(run, gateway === undefined ? [] : [gateway], ports, printCmd);
   return { gateway, hosts };
 }

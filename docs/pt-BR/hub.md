@@ -87,7 +87,8 @@ os membros não o carregam. Defina `REIN_HUB=off` para iniciar uma ou outra sem 
 
 ## Quando um membro espera uma resposta
 
-Um membro pode parar em algo que só você responde: um pedido de permissão, um diálogo do Claude Code ou uma pergunta do
+Um membro pode parar em algo que só você responde: um pedido de permissão (em `auto`
+[ele é recusado](usage.md#modos-de-permissão)), um diálogo do Claude Code ou uma pergunta do
 [opencode](opencode.md). Depois de dois minutos esperando, o hub da líder acrescenta uma linha amarela, abaixo da linha
 de cima da tabela ou acima do resumo de uma linha, e a mantém até a espera acabar:
 

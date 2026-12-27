@@ -49,6 +49,7 @@ import { resumableHere, resumeHint, runLabels, stoppedHere } from './commands.js
 import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
 import { startNotice } from './auto-check.js';
+import { refusesPrompts } from './member.js';
 import { suggestNamesWithClaude } from './names.js';
 import { realPorts } from './ports.js';
 import { clackScreen, sessionProfiles, teamPickChoice, teamPickFlags, teamPickOf, teamPickState, teamProfileSteps, type TeamPick } from '../profile-menu.js';
@@ -561,7 +562,8 @@ async function askSave(t: MenuTexts, file: string, starting: boolean): Promise<S
 /** How the sessions ask for permission. A member on another program has rein's own rules, whatever the mode (ADR 0021). */
 function modeLine({ summary: words }: MenuTexts, { permission = 'yolo', members }: TeamDef): string {
   if (permission === 'yolo') return words.yolo;
-  return members.some((m) => m.program !== undefined) ? words.modeNotOpencode(permission) : words.mode(permission);
+  const mode = members.some((m) => m.program !== undefined) ? words.modeNotOpencode(permission) : words.mode(permission);
+  return refusesPrompts(permission) ? `${mode} ${words.membersRefused}` : mode;
 }
 
 /** What the review says of auto mode when the sessions do not go straight to Anthropic; a settings file it cannot read stops the start itself. */

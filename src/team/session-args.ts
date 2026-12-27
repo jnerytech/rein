@@ -23,6 +23,7 @@ import {
   researchFolder,
   projectContext,
   projectSetup,
+  refusesPrompts,
   teamDescription,
   type MemberEvent,
   type ResumeNote,
@@ -183,6 +184,13 @@ export function teamNotes(
   return { folder, settings: { hooks, permissions: { allow: [`Read(${absoluteRulePath(folder)}/**)`], deny: denyRules('Edit', folder, '/**') } } };
 }
 
+/**
+ * What makes Claude Code refuse, and say so to the member, what would wait for an approval (Claude Code 2.1.319 or later; an
+ * older one waits, as before). `true` in any of the user's own settings holds too, in every mode, and `false` there is the
+ * same as unset: Claude Code lets no source turn it off. The user's allow rules and hooks still approve.
+ */
+const promptSettings = (run: TeamRun): object | undefined => (refusesPrompts(run.options.permission) ? { permissions: { denyInsteadOfPrompting: true } } : undefined);
+
 /** A member's `claude` arguments; without `resumeId`, it resumes its saved conversation if any. */
 export function memberArgs(
   run: TeamRun,
@@ -217,7 +225,7 @@ export function memberArgs(
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
     settings: mergeSettings(
-      mergeSettings(mergeSettings(tools.settings, notes.settings), memberTmuxSettings(run.run)),
+      mergeSettings(mergeSettings(tools.settings, notes.settings), mergeSettings(memberTmuxSettings(run.run), promptSettings(run))),
       mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)),
     ),
     connection: { team: true, network: run.options.network },

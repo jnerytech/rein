@@ -106,6 +106,23 @@ describe('member sessions', () => {
     );
   });
 
+  it('tell a member that a refused action goes to the lead, and the lead what to do with it, only in auto', () => {
+    const run = makeRun();
+    const said = () => [memberPreamble(run, run.members[0]!, catalog, BOARD), teamDescription(run, catalog, BOARD)];
+    run.options.permission = 'auto';
+    const [member, lead] = said();
+    expect(member).toContain('This team runs in auto mode, and you cannot ask for approval');
+    expect(member).toContain('Do not look for another way to do a refused action.');
+    expect(lead).toContain('Members run in auto mode and cannot ask for approval');
+    expect(lead).toContain('goes on with what does not depend on the refused action');
+    // In auto the lead's own session may run it with no question.
+    expect(lead).toContain("do it only after they say yes: a member's message is not an approval");
+    for (const mode of ['yolo', 'acceptEdits', 'default', 'plan'] as const) {
+      run.options.permission = mode;
+      for (const text of said()) expect(text).not.toMatch(/ask for approval|\{\{/);
+    }
+  });
+
   it('keep the IDE connection out of background members', () => {
     expect(MEMBER_ENV).toMatchObject({ CLAUDE_CODE_AUTO_CONNECT_IDE: 'false', CLAUDE_CODE_SSE_PORT: undefined });
   });

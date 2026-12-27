@@ -124,6 +124,18 @@ such a member joins a team that is not in yolo, and again at every `rein team re
 | `default` | Ask before tools that need approval (same as `--safe`) |
 | `plan` | Read and plan before the work, until you approve; a command it runs meanwhile can still change files |
 
+**A member in `auto` does not wait for you.** Nobody watches its terminal, so what would wait there for your
+approval is refused at once. The member is told to report it to the lead and go on with the rest. rein does this with Claude
+Code's setting `permissions.denyInsteadOfPrompting`, which needs Claude Code 2.1.319 or later; with an older one it waits.
+
+- You cannot approve such an action in the member's window. The lead tells you what was refused, and does it
+  only after you say yes. Or start a team in another mode.
+- To let members run a command, add a rule for it to `permissions.allow` in your own Claude Code settings.
+- With `true` for that setting in your own settings, it holds in every mode and for the lead too. `false` there does not
+  turn it off for members in `auto`: Claude Code follows any `true`.
+- In `acceptEdits`, `default` and `plan` a member does wait, until you answer in its terminal: see
+  [When a member waits for an answer](hub.md#when-a-member-waits-for-an-answer).
+
 **`auto`, if you do not want every check off.** A team can do ordinary work in it without questions:
 
 ```bash
@@ -139,19 +151,19 @@ rein team --members developer,reviewer --mode auto
 From [Claude Code's page on permission modes](https://code.claude.com/docs/en/permission-modes), not from our trials:
 
 - **When it refuses.** Claude gets the reason and goes on. After 3 refusals in a row, or 20 in all, the session asks
-  you instead. After 3 in a row the question may wait only two minutes, and then counts as a refusal. After 20 in all,
-  a member can stand still until you answer in its terminal.
+  you instead. A member cannot ask: it is refused, and after many refusals in a row Claude
+  Code may end its turn.
 - **What it does not stop.** It trusts the project's folder and the git remotes set when the session started. It reads
   files outside the folder without a question, and tools of a connector can run even when set to ask for approval.
 - **Which models have it.** The page names Claude Opus 4.6 or later, Sonnet 4.6 or later, Haiku 5.5 and the Fable
   models. An organization can turn it off. Where a session cannot have it, Claude Code starts it in its normal mode,
-  which asks, so a member would stop at its first question.
+  where a member is refused what needs approval.
 - **It is not a guarantee.** The page says so itself: review sensitive work yourself.
 
 **`auto` behind a gateway may not work.** Anthropic's server makes the safety check, inside the session's own requests, so
 the gateway has to let it through. We tried Claude Code 2.1.358 with an address that does not: the first command that
-needed the check opened "Auto mode can't check actions in this session", and the session waited for a person. A member
-would stand still there.
+needed the check opened "Auto mode can't check actions in this session", and the session waited for a person. The lead
+would wait there; a member is refused.
 
 - With a gateway, in your Claude Code folder or in a [profile](profiles.md), rein warns before it starts. It
   cannot tell whether yours lets the check through. To find out, open one session with

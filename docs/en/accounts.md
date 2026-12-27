@@ -102,7 +102,7 @@ line in the `CLAUDE.md` of the other folder:
 @~/.claude/CLAUDE.md
 ```
 
-For the rules, make `rules` in the other folder a link to `~/.claude/rules`. We tried the line, not the link.
+For the rules, make `rules` in the other folder a link to `~/.claude/rules`. We tried both.
 
 **Before you change the account of a folder** (its address, its key or a `/login`), close the sessions that use it,
 those of teams too. If the key changes before the address, an open session sends the new key to the old address, and a

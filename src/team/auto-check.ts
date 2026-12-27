@@ -35,19 +35,24 @@ export function startNotice(def: TeamDef, { team, cwd, profile: flags = {} }: { 
   return noticeOf(routesOf(profiles, read, teamFolder(env).dir), true, read.profiles.length > 0);
 }
 
+/** Says the notice, or refuses; with `printCmd`, a comment line, and nothing stops. */
+function tell(notice: AutoNotice | undefined, lang: string, printCmd: boolean, ports: TeamPorts): void {
+  if (!notice) return;
+  const texts = textsFor(lang);
+  const text = notice.text(texts);
+  if (printCmd) ports.out.info(comment(notice.refused ? texts.connection.willStop(text) : text));
+  else if (notice.refused) throw refused(notice.text);
+  else ports.out.warn(`rein: ${text}`);
+}
+
 /** Says it before the first question of a start, or refuses the start. */
 export function checkAutoStart(def: TeamDef, place: Parameters<typeof startNotice>[1], ports: TeamPorts): void {
-  const notice = startNotice(def, place, ports.env);
-  if (!notice) return;
-  if (notice.refused) throw refused(notice.text);
-  ports.out.warn(`rein: ${notice.text(textsFor(def.lang ?? DEFAULT_LANG))}`);
+  tell(startNotice(def, place, ports.env), def.lang ?? DEFAULT_LANG, false, ports);
 }
 
 /** The same for `--print-cmd`: a comment line, and nothing stops. */
 export function describeAutoStart(def: TeamDef, place: Parameters<typeof startNotice>[1], ports: TeamPorts): void {
-  const texts = textsFor(def.lang ?? DEFAULT_LANG);
-  const notice = startNotice(def, place, ports.env);
-  if (notice) ports.out.info(comment(notice.refused ? texts.connection.willStop(notice.text(texts)) : notice.text(texts)));
+  tell(startNotice(def, place, ports.env), def.lang ?? DEFAULT_LANG, true, ports);
 }
 
 /** What to say of sessions of a run: by the profile names given, or of its lead and members. */
@@ -58,11 +63,9 @@ function runNotice(run: TeamRun, sessions: readonly Pick<RunMember, 'gateway'>[]
 }
 
 /** A new member with a profile of its own: refused where auto cannot work, else said. One on the team's profile was told of at the start. */
-export function checkAutoAdd(run: TeamRun, gateway: string | undefined, ports: TeamPorts): void {
+export function checkAutoAdd(run: TeamRun, gateway: string | undefined, printCmd: boolean, ports: TeamPorts): void {
   if (gateway === run.options.gateway) return;
-  const notice = runNotice(run, [{ gateway }], ports);
-  if (notice?.refused) throw refused(notice.text);
-  if (notice) ports.out.warn(`rein: ${notice.text(textsFor(run.options.lang))}`);
+  tell(runNotice(run, [{ gateway }], ports), run.options.lang, printCmd, ports);
 }
 
 /**

@@ -344,6 +344,7 @@ pergunta a você quando a resposta é sua. Isso dá a várias sessões liberdade
 ou `--mode <mode>` para mudar isso em todas, menos nos [membros no opencode](usage.md#modos-de-permissão), e rode equipes só em repositórios em que você confia. Em um
 modo que pergunta, a sessão para em cada pedido de permissão até você responder no terminal dela. Depois de dois
 minutos a líder avisa: veja [Quando um membro espera uma resposta](hub.md#quando-um-membro-espera-uma-resposta).
+Em `auto` um membro não para: ele é recusado e avisa a líder.
 `--mode auto` mantém uma checagem e, nos nossos dois testes, não parou para perguntar: veja
 [Modos de permissão](usage.md#modos-de-permissão).
 

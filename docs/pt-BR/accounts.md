@@ -103,7 +103,7 @@ duas, ponha esta linha no `CLAUDE.md` da outra pasta:
 @~/.claude/CLAUDE.md
 ```
 
-Para as regras, faça de `rules`, na outra pasta, um link para `~/.claude/rules`. Testamos a linha, não o link.
+Para as regras, faça de `rules`, na outra pasta, um link para `~/.claude/rules`. Testamos os dois.
 
 **Antes de trocar a conta de uma pasta** (o endereço, a chave ou um `/login`), feche as sessões que a usam, as das
 equipes também. Se a chave muda antes do endereço, uma sessão aberta manda a chave nova ao endereço antigo, e um

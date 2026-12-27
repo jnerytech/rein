@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { saveTeamProfileChoice } from '../../src/project-answers.js';
+import { describeAdd } from '../../src/team/add.js';
 import { checkAutoStart } from '../../src/team/auto-check.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { addMember, resumeTeam, startTeam } from '../../src/team/launch.js';
@@ -113,6 +114,16 @@ describe('a team in auto mode that runs', () => {
     const asked = w.questions.length;
     expect(() => addMember(w.run(), 'architect', { profile: 'nim' }, catalog, NOW, w.ports)).toThrow(t.autoOpenai('nim'));
     expect(w.questions).toHaveLength(asked);
+    expect(w.run().members).toHaveLength(2);
+  });
+
+  it('says in --print-cmd of an add what the add would say or refuse', () => {
+    const w = started('ant');
+    describeAdd(w.run(), 'architect', { profile: 'corp' }, catalog, NOW, w.ports);
+    describeAdd(w.run(), 'architect', { profile: 'nim' }, catalog, NOW, w.ports);
+    const said = w.ports.info.join('\n');
+    expect(said).toContain('# corp.example.com may not let the safety check');
+    expect(said).toContain(`# ${t.willStop(t.autoOpenai('nim'))}`);
     expect(w.run().members).toHaveLength(2);
   });
 

@@ -140,6 +140,42 @@ describe('the tools of the team in a session', () => {
 });
 
 // ADR 0023, section 1b: every session of a team loads the index, reads the notes unasked and, a member, edits none.
+describe('what would wait for an approval', () => {
+  /** The permissions of the lead and of a member of a team in `mode`, as Claude Code gets them. */
+  const permissionsIn = (mode: TeamRun['options']['permission'], event?: Parameters<typeof memberArgs>[4]) => {
+    const base = realpathSync(tmpDir('rein-refused-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const { runs, sessions } = realPorts(env);
+    const ports: TeamPorts = { ...fakePorts(new Date('2026-12-27T12:00:00Z'), env), runs, sessions };
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en', permission: mode }, 'team', catalog, { cwd }, ports);
+    const run = runs.read('shop-team-01');
+    const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { permissions: Record<string, unknown> };
+    const of = (argv: string[]) => settings(argv).permissions;
+    /** Every setting of the same member, were its team in `other`. */
+    const memberIn = (other: typeof mode) => settings(memberArgs({ ...run, options: { ...run.options, permission: other } }, run.members[0]!, catalog, 'abc-123', event, ports));
+    return { memberIn, lead: of(leadArgs(run, catalog, undefined, undefined, ports)), member: of(memberArgs(run, run.members[0]!, catalog, 'abc-123', event, ports)) };
+  };
+
+  it('is refused to a member in auto mode, also when it comes back, and still asked by the lead', () => {
+    const { lead, member, memberIn } = permissionsIn('auto', { removedAt: '2026-12-27T11:00:00Z' });
+    expect(member.denyInsteadOfPrompting).toBe(true);
+    // Beside every other setting of a member, not in place of one.
+    const { permissions, ...others } = memberIn('acceptEdits');
+    expect(permissions.deny).not.toHaveLength(0);
+    expect(memberIn('auto')).toEqual({ ...others, permissions: { ...permissions, denyInsteadOfPrompting: true } });
+    expect(lead).not.toHaveProperty('denyInsteadOfPrompting');
+  });
+
+  it.each(['yolo', 'acceptEdits', 'default', 'plan'] as const)('waits for the person in %s mode, as before', (mode) => {
+    const { lead, member } = permissionsIn(mode);
+    expect(member).not.toHaveProperty('denyInsteadOfPrompting');
+    expect(lead).not.toHaveProperty('denyInsteadOfPrompting');
+  });
+});
+
 describe("the team's notes in a session", () => {
   const sessions = (prepare: (cwd: string) => void = () => {}, more: Partial<TeamPorts> = {}) => {
     const base = realpathSync(tmpDir('rein-team-notes-args-'));
