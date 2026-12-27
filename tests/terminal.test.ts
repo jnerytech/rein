@@ -63,7 +63,7 @@ describe('fitText', () => {
 
   it('breaks a text at spaces, and never between a command and its flag', () => {
     expect(fitText('  Open a session with rein --3d-artist now', 34)).toEqual(['  Open a session with', '    rein --3d-artist now']);
-    expect(fitText('  Run rein project store --no-gitignore now', 36)).toEqual(['  Run rein project', '    store --no-gitignore now'])
+    expect(fitText('  Run rein project store --no-gitignore now', 36)).toEqual(['  Run', '   rein project store --no-gitignore', '    now'])
   });
 
   it.each([60, 80, 100])('fits the help in %i columns, with each description in its own column', (width) => {
@@ -80,6 +80,61 @@ describe('fitText', () => {
     ]);
   });
 
+});
+
+describe('a command in a text', () => {
+  it('goes on a line of its own when it does not fit beside the text, without the period of the sentence', () => {
+    expect(fitText('rein: Team x is stopped: bring it back with rein team resume shop-rapid-newt-01. rein team list shows the others.', 70)).toEqual([
+      'rein: Team x is stopped: bring it back with',
+      '      rein team resume shop-rapid-newt-01',
+      '      rein team list shows the others.',
+    ]);
+  });
+
+  it('stays beside the text when it fits there', () => {
+    expect(fitText('rein: bring it back with rein team resume x. Nothing else changed here, not a file.', 60)).toEqual([
+      'rein: bring it back with rein team resume x. Nothing else',
+      '      changed here, not a file.',
+    ]);
+  });
+
+  it.each([
+    ['with its flags and their values', 'rein team attach developer-01 --run shop-team-01'],
+    ['with a placeholder', 'rein team resume <run>'],
+    ['with a setting', 'rein team quota --limit usd=20 --continue'],
+    ['with a name that ends the sentence', 'rein profile use work.'],
+    ['of rein with a flag alone', 'rein --developer --last'],
+    ['of git', 'git merge rein/shop-team-01/developer-01'],
+    ['of git with a folder', 'git worktree list'],
+    ['of npm', 'npm install -g @jnerytech/rein@latest'],
+    ['of another program, installed by sudo', 'sudo apt install tmux'],
+    ['of claude', 'claude auth status'],
+    ['of git with a dot file', 'git rm -r --cached .rein'],
+    ['of kill', 'kill -CONT 1234'],
+  ])('is never broken: %s', (_, command) => {
+    // In a sentence that leaves it no room on the first line.
+    const lines = fitText(`To go on with what was left, the next thing for you to run is ${command} and no other`, 60);
+    expect(lines.join('\n')).toContain(command.replace(/\.$/, ''));
+  });
+
+  it('drops the quotes around it once it has the line to itself', () => {
+    expect(fitText('If it is not yours, close it with "tmux kill-session -t =rein-shop-team-01-developer-01".', 60)).toEqual([
+      'If it is not yours, close it with',
+      '  tmux kill-session -t =rein-shop-team-01-developer-01',
+    ]);
+  });
+
+  it('stays whole on one line when it is wider than the terminal, under less indent first', () => {
+    const command = 'rein team attach developer-01 --run shop-team-01';
+    expect(fitText(`      open it: ${command}`, 50)).toEqual(['      open it:', `  ${command}`]);
+    expect(fitText(`      open it: ${command}`, 30)).toEqual(['      open it:', command]);
+  });
+
+  it('is not taken from prose that names rein or git', () => {
+    expect(wrapWords('rein does not know what git cannot read', 12)).toEqual(['rein does', 'not know', 'what git', 'cannot read']);
+    // A mention of two words stays together, and takes no line of its own.
+    expect(wrapWords('every rein team command there', 16)).toEqual(['every rein team', 'command there']);
+  });
 });
 
 /** The paths are the system's own, which is what rein gives these functions: `join` writes them. */
