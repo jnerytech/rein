@@ -9,7 +9,7 @@ import { safeRead, writeJsonAtomic } from '../fs-util.js';
 import { git, runGit } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { keyLine, notesProblem, oneLine, summary } from '../notes.js';
-import { lookupProject, notesFolder } from '../project.js';
+import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { factHash, readAccepted, recordAccepted, reviewDir } from './accepted.js';
 import { thisMachine } from './checks.js';
 import { FACTS, filesOfFacts, writeFactIndex, type FactFile } from './facts.js';
@@ -114,6 +114,7 @@ function isDue(answer: Said | undefined, now: Date): boolean {
 
 /** Asks about the facts of the project of `cwd` that wait. True when the user cancelled, and what asked should stop. */
 export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts): Promise<boolean> {
+  if (!mayHaveNotes(cwd, env, FACTS)) return false;
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return false;
   const { root, key } = lookupProject(cwd, env);
