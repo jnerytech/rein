@@ -180,7 +180,7 @@ A saída diz o que aconteceu:
 ```text
 Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its conversation (removed 2 h ago).
   session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-lead-01 it is back)
-  open it: tmux attach -t rein-imgx-review-01-reviewer-01
+  open it: rein team attach reviewer-01
 ```
 
 Numa equipe em português, as três linhas saem assim: `reviewer-01 (reviewer) voltou à equipe imgx-review-01,

@@ -167,11 +167,12 @@ function dynamicPolicy(run: TeamRun): string {
   });
 }
 
-/** How to open a member's session; a host this rein does not have is named, not opened. */
-export function attachLine(member: RunMember, host?: SessionHost, lang: string = DEFAULT_LANG): string {
+/** How to open a member's session: `command`; a host this rein does not have is named, not opened. */
+export function attachLine(member: RunMember, command: string, host?: SessionHost, lang: string = DEFAULT_LANG): string {
   const { kind, id } = member.host;
   try {
-    return hostForMember(member, host).attachHint(id);
+    hostForMember(member, host);
+    return command;
   } catch (err) {
     if (err instanceof UsageError) return `(${id}: ${hostMissing(kind)})`;
     throw err;
@@ -190,7 +191,7 @@ function worktreesLine(run: TeamRun, shared: boolean): string {
 
 /**
  * The lead's `{{TEAM}}`: the run and, for each member, its session name and how to open it
- * (`attachHint` of its host; `host` is the ports' host, used for members recorded in its kind).
+ * (`host` is the ports' host, used for members recorded in its kind).
  */
 export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: string, resume?: ResumeNote, host?: SessionHost, notes?: string, research = researchFolder(run)): string {
   const lang = run.options.lang;
@@ -203,7 +204,8 @@ export function teamDescription(run: TeamRun, catalog: PersonaCatalog, board: st
       PERSONA: m.persona,
       DESCRIPTION: description ? `: ${description}` : '',
       SESSION: m.session,
-      ATTACH: attachLine(m, host, lang),
+      // With `--run`: the person may type it anywhere.
+      ATTACH: attachLine(m, `rein team attach ${m.name} --run ${run.run}`, host, lang),
       MARK: programMark(m),
     });
     return m.worktree ? `${line}\n  ${teamText('team-description-member-worktree', { BRANCH: m.worktree.branch })}` : line;

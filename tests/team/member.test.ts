@@ -192,7 +192,7 @@ describe('lead prompt', () => {
     const team = teamDescription(run, catalog, BOARD);
     expect(team).toContain('You coordinate the rein team "imgx-team-01"');
     expect(team).toContain('session: imgx-team-01-reviewer');
-    expect(team).toContain('tmux attach -t rein-imgx-team-01-debugger');
+    expect(team).toContain('rein team attach debugger --run imgx-team-01');
   });
 
   it('is rendered with the team and the rein manual', () => {

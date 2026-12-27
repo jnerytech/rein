@@ -22,7 +22,6 @@ export function attachCommands(run: TeamRun, ports: TeamPorts, states?: LiveStat
 
 /** How to open `member`: undefined when it has no session to open. A host this rein does not have is named instead. */
 export function openMember(member: RunMember, command: (name: string) => string, ports: TeamPorts, lang?: string): string | undefined {
-  const host = availableHost(member, ports);
-  if (!host) return attachLine(member, ports.host, lang);
-  return host.probe(member.host.id) === 'absent' ? undefined : command(member.name);
+  if (availableHost(member, ports)?.probe(member.host.id) === 'absent') return undefined;
+  return attachLine(member, command(member.name), ports.host, lang);
 }

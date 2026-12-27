@@ -40,7 +40,8 @@ import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';
-import { attachLine, type MemberEvent } from './member.js';
+import type { MemberEvent } from './member.js';
+import { attachCommands, openMember } from './open-command.js';
 import { realPorts } from './ports.js';
 import { requireNoQuestionsYet } from './start-checks.js';
 import { prepareProgramStart } from './start-opencode.js';
@@ -364,7 +365,8 @@ async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise
   const added = addMember(run, args.target, { ...opts, ...prepared }, catalog);
   sayAdded(run, added);
   sayLeftOutServers(run, added.member, realPorts());
-  printOut(textsFor(run.options.lang).addMember.openIt(attachLine(added.member, realPorts().host)));
+  const opened = openMember(added.member, attachCommands(run, realPorts()), realPorts(), run.options.lang);
+  if (opened !== undefined) printOut(textsFor(run.options.lang).addMember.openIt(opened));
 }
 
 async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {

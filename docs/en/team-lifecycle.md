@@ -180,7 +180,7 @@ The output says what happened:
 ```text
 Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its conversation (removed 2 h ago).
   session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-lead-01 it is back)
-  open it: tmux attach -t rein-imgx-review-01-reviewer-01
+  open it: rein team attach reviewer-01
 ```
 
 The member's first new message is a one-time notice: it was brought back (with the removal time in
