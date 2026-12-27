@@ -42,6 +42,7 @@ import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';
 import { attachLine, type MemberEvent } from './member.js';
 import { realPorts } from './ports.js';
+import { requireNoQuestionsYet } from './start-checks.js';
 import { showStatus } from './status-command.js';
 import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
@@ -126,9 +127,9 @@ function nameOfNewTeam({ name, save, lang }: StartArgs): string {
 /** The subcommands rein gives itself, which nobody types. */
 const OF_REIN = new Set(['member', 'lead-session']);
 
-/** The team a start asks for: a saved one, else one made of the personas named. */
-function namedTeam(args: StartArgs): { def: TeamDef; name: string; projectFile?: string } {
-  if (!args.team) return { def: teamFromPersonas(args.members ?? []), name: nameOfNewTeam(args) };
+/** The team a start asks for: a saved one, else one made of the personas named, which has no name yet. */
+function namedTeam(args: StartArgs): { def: TeamDef; name?: string; projectFile?: string } {
+  if (!args.team) return { def: teamFromPersonas(args.members ?? []) };
   const saved = findTeam(args.team);
   if (!saved) {
     const word = args.team;
@@ -142,11 +143,13 @@ function namedTeam(args: StartArgs): { def: TeamDef; name: string; projectFile?:
 async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   // Before a name is drawn and said. A saved team is looked for first: its name may be a typing mistake.
   if (!args.printCmd && !args.team) requireClaude();
-  let { def, name, projectFile } = namedTeam(args);
-  if (args.team && args.name) name = args.name;
-  def = withOverrides(def, args);
+  const asked = namedTeam(args);
+  const { projectFile } = asked;
+  const def = withOverrides(asked.def, args);
   // A team that would not start stops here, before anything is saved or installed; startTeam prints the warnings.
   validateTeam(def, new Set(catalog.keys()), textsFor(def.lang ?? DEFAULT_LANG).problems);
+  if (!args.printCmd) requireNoQuestionsYet(def, process.cwd());
+  let name = asked.name === undefined ? nameOfNewTeam(args) : (args.name ?? asked.name);
   if (args.save) {
     const where = sourceAsked(args);
     const path = saveTeam(args.save, def, where);
@@ -244,6 +247,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     }
     resumeTeam(result.run, catalog, result.tier ? { change: { tier: result.tier } } : {});
   } else if (result.kind === 'start' && result.confirmed) {
+    requireNoQuestionsYet(result.def, process.cwd());
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
     const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang)));
     if (ended) return endLike(ended);

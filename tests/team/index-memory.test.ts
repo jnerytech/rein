@@ -12,6 +12,7 @@ import { tmpDir } from '../fakes/tmp.js';
 /** Whether the files were there as each team's sessions were about to open. */
 const seen: boolean[] = [];
 let root = '';
+let home = '';
 const installed = () => existsSync(join(root, '.claude', 'settings.local.json'));
 
 vi.mock('../../src/team/start.js', async (original) => ({ ...(await original<typeof import('../../src/team/start.js')>()), startTeam: () => void seen.push(installed()) }));
@@ -29,7 +30,9 @@ beforeEach(() => {
   sh(root, 'init', '-q', '-b', 'main');
   sh(root, 'add', '.');
   sh(root, 'commit', '-q', '-m', 'start');
-  stubHome(join(base, 'home'));
+  home = join(base, 'home');
+  stubHome(home);
+  write(join(home, '.claude', 'settings.json'), '{"skipDangerousModePermissionPrompt":true}');
   vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
   vi.stubEnv('XDG_STATE_HOME', join(base, 'state'));
   vi.stubEnv('CI', '');
@@ -54,6 +57,20 @@ describe("a team's", () => {
   it('start that names a persona rein does not have installs nothing', async () => {
     await expect(runTeam(['--members', 'nobody', '--name', 'forge'], catalog, 'en')).rejects.toThrow('nobody');
     expect(installed()).toBe(false);
+  });
+
+  // The menu's start and the command's are told what Claude Code would ask before anything is made, said or asked.
+  it.each([
+    ['whose warning about skipped checks nobody accepted', '.claude/settings.json', '{}', /nobody has accepted/],
+    ['in a folder that is not trusted', '.claude.json', '{"projects":{}}', /has not trusted/],
+  ])('start %s saves, names and installs nothing', async (_, file, text, says) => {
+    write(join(home, file), text);
+    await expect(runTeam(['--members', 'tester', '--save', 'forge', '--project'], catalog, 'en')).rejects.toThrow(says);
+    await expect(runTeam(['--members', 'tester'], catalog, 'en')).rejects.toThrow(says);
+    await expect(carryOutChoice({ kind: 'start', confirmed: true, def: teamFromPersonas(['tester']), name: 'forge' } as never, catalog, 'en')).rejects.toThrow(says);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(sh(root, 'status', '--porcelain', '--ignored')).toBe('');
+    expect(seen).toEqual([]);
   });
 
   it('start from the menu', async () => {

@@ -5,7 +5,10 @@ import { memberCwd, refuseProgram, type RunMember, type TeamRun } from './regist
 import { requirePlaces } from './workspace.js';
 import { usage } from '../say.js';
 import { textsFor } from '../menu-texts.js';
+import type { BypassWarning } from '../claude-settings.js';
+import type { RunProfile } from '../shared/run-record.js';
 import { teamFolder } from './account.js';
+import type { TeamDef } from './definition.js';
 
 /**
  * Background members can not answer Claude Code's trust prompt, so their folder must not raise it:
@@ -24,12 +27,30 @@ export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): voi
  */
 function requireBypassAccepted(run: TeamRun, members: readonly RunMember[], ports: TeamPorts, warn: boolean): void {
   if (run.options.permission !== 'yolo') return;
-  const { dir } = run.options.profile ?? teamFolder(ports.env);
   const folders = members.filter((member) => member.program === undefined).map((member) => memberCwd(run, member));
   if (folders.length === 0) return;
-  const found = ports.bypassWarnings(dir, run.cwd, folders);
-  if (found.has('asks')) throw usage((t) => t.teamErrors.bypassNotAccepted(run.cwd, dir));
+  const found = bypassOf(run.options.profile ?? teamFolder(ports.env), run.cwd, folders, ports);
   if (warn && found.has('unknown')) ports.out.warn(`rein: ${textsFor(run.options.lang).teamErrors.bypassUnknown(run.cwd)}`);
+}
+
+/** What the sessions in `folders` meet; throws when it is the warning. */
+function bypassOf({ dir }: RunProfile, cwd: string, folders: readonly string[], ports: TeamPorts): Set<BypassWarning> {
+  const found = ports.bypassWarnings(dir, cwd, folders);
+  if (found.has('asks')) throw usage((t) => t.teamErrors.bypassNotAccepted(cwd, dir));
+  return found;
+}
+
+/**
+ * What Claude Code would ask the members of a new team, looked at before rein saves, installs or asks anything for it: a
+ * start that is refused leaves nothing behind. `requireCanStart` looks again when the team starts, and that is the check
+ * that counts; what rein cannot tell is said there.
+ */
+export function requireNoQuestionsYet(def: TeamDef, cwd: string, ports: TeamPorts = realPorts()): void {
+  // First: with no Claude Code, what to run in it is no help.
+  ports.requireClaude();
+  if (def.members.length === 0) return;
+  requireTrusted(cwd, ports);
+  if ((def.permission ?? 'yolo') === 'yolo') bypassOf(teamFolder(ports.env), cwd, [cwd], ports);
 }
 
 /** A check a command makes by itself or has no use for. */
