@@ -358,8 +358,8 @@ members are being brought back.
   4. the call comes from that member's own process, not from another's. This is the code's own statement,
      not a barrier: an agent can forge it. It is an extra layer, and checks 1 to 3 are the ones that count.
 
-  If a check fails, the rein does not send and tells the user. The text is fixed ("The quota window was
-  reset. If you wrote a checkpoint, read it. Then continue."). Typing is the fallback: before delivery 2,
+  If a check fails, the rein does not send and tells the user. The text is fixed ("The team may work again.
+  If you wrote a checkpoint, read it. Then continue."). Typing is the fallback: before delivery 2,
   the lab looks for a way to hand a prompt to an idle session that does not type. The lead is not woken by
   the rein (it is in the user's terminal, and the rein does not type there): a member's message wakes it,
   and the notice tells the user.

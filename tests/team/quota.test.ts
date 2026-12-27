@@ -449,6 +449,15 @@ describe('the limit in dollars', () => {
     expect(t.run().options.quota).toEqual({ limits: { '5h': 80 } });
   });
 
+  it('hears why it is refused from a session that cannot write the record', () => {
+    const t = capped({ limits: { '5h': 80 } });
+    const readOnly = () => {
+      throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' });
+    };
+    const ports = { ...t.ports, ask: undefined, runs: { ...t.ports.runs, update: readOnly } };
+    expect(() => setQuota(t.run(), { off: true }, ports)).toThrow('would loosen the quota limit');
+  });
+
   it('is not set at or under what the team has spent', () => {
     const t = capped({ limits: {}, usd: 100 });
     t.spend(19.7);

@@ -140,6 +140,7 @@ export const teamErrorsEn = {
     noOpencodeSession: (name: string): string => `${name} has no usable opencode session in the record.`,
     tooManySessions: 'the database of its provider has too many sessions for rein to check their permissions: run `rein opencode logout <provider>`.',
     noModel: (name: string): string => `${name} has no model. An opencode member needs one, as provider/model.`,
+    readOnly: (run: string): string => `rein's record of team ${run} is read-only here, so nothing was changed. A member on opencode can only read it: run this in a terminal outside the team.`,
     leftRunning: (name: string, kept: string, path: string): string => `${name} is not started: ${kept}. If that process is not rein's, delete ${path}.`,
     systemTooLong: (name: string, size: number, most: number): string =>
       `${name} is not started: its system text is too long for opencode (${size} of ${most} bytes). Shorten the persona or the project's instructions.`,
@@ -289,6 +290,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     noOpencodeSession: (name) => `${name} não tem no registro uma sessão do opencode que sirva.`,
     tooManySessions: 'o banco do provedor dele tem sessões demais para o rein conferir as permissões: rode `rein opencode logout <provider>`.',
     noModel: (name) => `${name} não tem modelo. Um membro no opencode precisa de um, como provedor/modelo.`,
+    readOnly: (run) => `o registro do rein da equipe ${run} é só de leitura aqui, então nada mudou. Um membro no opencode só consegue lê-lo: rode isto num terminal fora da equipe.`,
     leftRunning: (name, kept, path) => `${name} não foi aberto: ${kept}. Se esse processo não for do rein, apague ${path}.`,
     systemTooLong: (name, size, most) =>
       `${name} não foi aberto: o texto de sistema dele é longo demais para o opencode (${size} de ${most} bytes). Encurte a persona ou as instruções do projeto.`,

@@ -19,6 +19,7 @@ import {
   tmuxNameFor,
   writeRun,
   type TeamRun,
+  updateRun,
 } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -208,5 +209,16 @@ describe('a record that is not a plain file', () => {
     symlinkSync(join(dir, 'elsewhere'), join(dir, 'a-team-01.json'));
     expect(listRuns(dir)).toEqual([]);
     expect(() => readRun('a-team-01', dir)).toThrow(/not a regular file/);
+  });
+});
+
+describe('a record that is read-only here, as a member on opencode sees it', () => {
+  it('is refused in words, not with the error of the lock', () => {
+    const dir = tmpDir('rein-state-');
+    writeRun(run('t1', '/p', '2026-01-01T00:00:00.000Z'), dir);
+    const erofs = () => {
+      throw Object.assign(new Error('EROFS: read-only file system'), { code: 'EROFS' });
+    };
+    expect(() => updateRun('t1', erofs, { dir })).toThrow('is read-only here, so nothing was changed');
   });
 });

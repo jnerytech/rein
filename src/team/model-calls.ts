@@ -78,6 +78,22 @@ export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.Pro
   };
 }
 
+/** The limit the record should hold after `text`; throws, with nothing written, when the change is not to be made. */
+function changedModelCalls(current: TeamRun, text: string, confined: boolean): NonNullable<TeamRun['options']['modelCalls']> {
+  const before = modelCallsOf(current);
+  let next;
+  try {
+    next = parseModelCalls(text, before);
+  } catch (err) {
+    if (err instanceof ModelCallsError) throw usage((t) => err.said(t.problems.modelCalls));
+    throw err;
+  }
+  const kind = modelCallsLoosening(before, limitsOf(next));
+  const t = textsFor(current.options.lang).modelCalls;
+  if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
+  return next;
+}
+
 /**
  * Writes `options.modelCalls` of a running team, under the run's lock. A change that loosens the limit (a higher number, or off) is refused inside
  * a Claude Code session and with no terminal to answer in; one that keeps or tightens it works anywhere.
@@ -85,17 +101,10 @@ export function modelCallsSettings(run: TeamRun, member: string, env: NodeJS.Pro
 export function setModelCalls(run: TeamRun, text: string, ports: TeamPorts): TeamRun {
   const t = textsFor(run.options.lang).modelCalls;
   const confined = insideSession(ports.env) || ports.ask === undefined;
+  // Said before the lock too: a session that cannot write the record must hear why, not that it cannot write.
+  if (confined) changedModelCalls(run, text, confined);
   const { run: latest } = ports.runs.update(run.run, (current) => {
-    const before = modelCallsOf(current);
-    let next;
-    try {
-      next = parseModelCalls(text, before);
-    } catch (err) {
-      if (err instanceof ModelCallsError) throw usage((t) => err.said(t.problems.modelCalls));
-      throw err;
-    }
-    const kind = modelCallsLoosening(before, limitsOf(next));
-    if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
+    const next = changedModelCalls(current, text, confined);
     current.options.modelCalls = next;
     writeLimits(run.run, ports.env, limitsOf(next));
   });

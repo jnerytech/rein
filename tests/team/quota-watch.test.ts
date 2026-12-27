@@ -545,7 +545,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     quotaTick(RUN, member.name, t.ports, undefined, undefined, memory);
     expect(t.fake.host.sent).toHaveLength(1);
     expect(t.fake.host.sent[0]).toMatchObject({ id: member.host.id, sent: true });
-    expect(t.fake.host.sent[0]!.text).toMatch(/quota window was reset/);
+    expect(t.fake.host.sent[0]!.text).toMatch(/The team may work again/);
   });
 
   it.each([

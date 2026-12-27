@@ -295,6 +295,8 @@ export function setQuota(run: TeamRun, change: QuotaChange, ports: TeamPorts): T
   let measured = false;
   let continued = false;
   let comes: string | undefined;
+  // Said before the lock too: a session that cannot write the record must hear why, not that it cannot write.
+  if (confined) changedQuota(run, change, confined);
   const { run: latest } = ports.runs.update(run.run, (current) => {
     const before = current.options.quota;
     const next = changedQuota(current, change, confined);

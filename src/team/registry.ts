@@ -222,18 +222,24 @@ export function withRunLock<T>(id: string, fn: () => T, opts: LockOptions = {}):
  */
 export function updateRun<T>(id: string, change: (run: TeamRun) => T, opts: LockOptions = {}): { run: TeamRun; result: T } {
   const dir = opts.dir ?? stateDir();
-  return withRunLock(
-    id,
-    () => {
-      const run = readRun(id, dir);
-      if (run.newer) throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
-      refuseOlder(run);
-      const result = change(run);
-      writeRun(run, dir);
-      return { run, result };
-    },
-    { ...opts, dir },
-  );
+  try {
+    return withRunLock(
+      id,
+      () => {
+        const run = readRun(id, dir);
+        if (run.newer) throw new UsageError(new NewerRunError(run.run, run.schemaVersion).message);
+        refuseOlder(run);
+        const result = change(run);
+        writeRun(run, dir);
+        return { run, result };
+      },
+      { ...opts, dir },
+    );
+  } catch (err) {
+    // A member on opencode sees the records read-only (ADR 0022): a refusal, not the error of the lock's file.
+    if ((err as NodeJS.ErrnoException).code === 'EROFS') throw refused((t) => t.teamErrors.readOnly(id));
+    throw err;
+  }
 }
 
 /**
