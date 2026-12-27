@@ -44,7 +44,7 @@ import {
 } from '../shared/quota.js';
 import { denyRules, scriptHook, shWord } from '../claude-settings.js';
 import type { TeamPorts } from './ports.js';
-import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpendFiles, sumOf, writeFlag } from './quota-files.js';
+import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, readSpendFiles, showsAmount, sumOf, uncountedOf, writeFlag } from './quota-files.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
@@ -204,7 +204,24 @@ export function quotaNotes(run: TeamRun): string[] {
 }
 
 /** What the team's sessions cost, for a quota with a ceiling; nothing is read without one. */
-const spentNow = (run: string, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): Sum => (quota.usd === undefined ? { spent: 0 } : sumOf(readSpendFiles(quotaDir(run, ports.env))));
+const spentNow = (run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'env'>): Sum => {
+  if (quota.usd === undefined) return { spent: 0 };
+  const read = readSpendFiles(quotaDir(run.run, ports.env));
+  return sumOf(read, stillSilent(run, read.files));
+};
+
+/** Those the last look saw with no amount that have shown none since. */
+const stillSilent = (run: TeamRun, files: ReturnType<typeof readSpendFiles>['files']): string[] => {
+  const active = new Set(['lead', ...activeMembers(run).map((member) => member.name)]);
+  return (cleanState(run.quotaState)?.noAmount ?? []).filter((name) => active.has(name) && !showsAmount(files, name));
+};
+
+/** ` · count incomplete: a, b` while the sum does not have all of what the team spends; empty when it does. */
+function incomplete(run: TeamRun, ports: Pick<TeamPorts, 'env'>): string {
+  const read = readSpendFiles(quotaDir(run.run, ports.env));
+  const names = uncountedOf(run, read, stillSilent(run, read.files)).map((one) => one.member);
+  return names.length ? textsFor(run.options.lang).quota.countIncomplete(names.join(', ')) : '';
+}
 
 /**
  * The state `--continue` leaves: from the stop level, every window must be below its checkpoint line (the new limits
@@ -217,7 +234,7 @@ function continuedState(current: TeamRun, quota: QuotaOptions, ports: TeamPorts)
   if (!held || (held.level !== 'checkpoint' && held.level !== 'checkpointed' && held.level !== 'stopped')) throw new UsageError(t.continueNothing(current.run));
   const now = ports.now().getTime();
   if (held.level !== 'stopped') return { ...held, level: 'checkpointed', wakeAt: now };
-  const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now, undefined, {}, spentNow(current.run, quota, ports));
+  const fresh = quotaLevel(quota, readMeters(quotaDir(current.run, ports.env)).readings, now, undefined, {}, spentNow(current, quota, ports));
   // Money first: it has no reset to wait for.
   const money = fresh.windows.usd;
   if (money?.pct !== undefined && money.pct >= thresholds(money.limit, money.margins)[1]) {
@@ -236,7 +253,7 @@ function continuedState(current: TeamRun, quota: QuotaOptions, ports: TeamPorts)
 /** Refuses a new ceiling in dollars that what the team has spent is already at: it would stop the team at once. */
 function refuseSpent(current: TeamRun, change: QuotaChange, next: QuotaOptions | undefined, ports: Pick<TeamPorts, 'env'>): void {
   if (change.limits?.usd === undefined || next?.usd === undefined || next.usd === usdOf(current.options.quota)) return;
-  const { spent } = spentNow(current.run, next, ports);
+  const { spent } = spentNow(current, next, ports);
   const margins = marginsFor(next, 'usd');
   if (levelFor(Math.min(100, (spent / next.usd) * 100), 100, margins) !== 'stopped') return;
   const ceiling = next.usd;
@@ -253,7 +270,7 @@ function whatComes(current: TeamRun, change: QuotaChange, next: QuotaOptions | u
   if (!moves || change.continue || current.stoppedAt || !held || !isHeld(held.level)) return undefined;
   const t = textsFor(current.options.lang).quota;
   if (!next) return t.goOn;
-  const after = quotaLevel(next, readMeters(quotaDir(current.run, ports.env)).readings, ports.now().getTime(), held, {}, spentNow(current.run, next, ports));
+  const after = quotaLevel(next, readMeters(quotaDir(current.run, ports.env)).readings, ports.now().getTime(), held, {}, spentNow(current, next, ports));
   if (!isHeld(after.level)) return t.goOn;
   const money = after.windows.usd;
   return change.limits?.usd !== undefined && money && isHeld(money.level) ? t.usdStillHeld(dollars(money.spent ?? 0), dollars(money.ceiling)) : undefined;
@@ -348,7 +365,7 @@ function removeQuota(current: TeamRun, ports: TeamPorts): void {
 /** What the readings and the record say together: the record's level when it is higher (it knows `checkpointed`). */
 function shownState(run: TeamRun, quota: QuotaOptions, ports: Pick<TeamPorts, 'env' | 'now'>): QuotaState {
   const recorded = cleanState(run.quotaState);
-  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime(), recorded, {}, spentNow(run.run, quota, ports));
+  const state = quotaLevel(quota, readMeters(quotaDir(run.run, ports.env)).readings, ports.now().getTime(), recorded, {}, spentNow(run, quota, ports));
   return recorded && levelRank(recorded.level) > levelRank(state.level) ? { ...state, level: recorded.level } : state;
 }
 
@@ -386,7 +403,9 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   const why = stillHeld(run, quota, ports.now().getTime());
   const asleep = notWokenNow(recorded).map(([name, entry]) => ` · ${t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang))).trim()}`);
   const held = why ? ` · ${why}` : '';
-  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${held}${asleep.join('')}`;
+  const missing = money ? incomplete(run, ports) : '';
+  const gap = missing ? ` · ${missing}` : '';
+  return `quota: ${cells.join(' · ')} (${t.levels[state.level]})${gap}${held}${asleep.join('')}`;
 }
 
 /** Each window's limit, share, level and steps. */
@@ -403,6 +422,25 @@ function showWindows(run: TeamRun, state: QuotaState, out: TeamPorts['out']): vo
   }
 }
 
+/** Who is not all in the sum, one line each and why. */
+function showLeftOut(run: TeamRun, ports: TeamPorts): void {
+  const t = textsFor(run.options.lang).quota;
+  const { out } = ports;
+  const { files, problems } = readSpendFiles(quotaDir(run.run, ports.env));
+  const missing = incomplete(run, ports);
+  if (missing) out.info(`  ${missing}`);
+  // One with no amount after a turn is said so, whatever its file holds.
+  const silent = new Set(stillSilent(run, files));
+  for (const name of silent) out.info(t.notCounted(name, t.notCountedWhy.silent));
+  for (const { member, why } of sumSpend(files).left) if (why !== 'unknown' || !silent.has(member)) out.info(t.notCounted(member, t.notCountedWhy[why]));
+  for (const { member, spend } of files) if (spend.full) out.info(t.notCounted(member, t.notCountedWhy.full));
+  for (const { file, why } of problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
+  const kept = new Set([...files.map((one) => `${one.member}.json`), ...problems.map((one) => one.file)]);
+  for (const name of ['lead', ...activeMembers(run).map((member) => member.name)]) {
+    if (!kept.has(`${name}.json`) && !silent.has(name)) out.info(t.notCounted(name, t.notCountedWhy.none));
+  }
+}
+
 /** The ceiling in dollars, the sum, the level and its steps, and whose sessions are not in the sum, and why. */
 function showSpend(run: TeamRun, state: QuotaState, ports: TeamPorts): void {
   const money = state.windows.usd;
@@ -412,14 +450,7 @@ function showSpend(run: TeamRun, state: QuotaState, ports: TeamPorts): void {
   out.info(t.usdLine(dollars(money.ceiling), `${dollars(money.spent ?? 0)}${money.partial ? '+' : ''}`, t.levels[money.level]));
   const [warn, checkpoint, stop] = usdSteps(money.ceiling, money.margins).map(dollars) as [string, string, string];
   out.info(t.usdStepsLine(warn, checkpoint, stop));
-  const { files, problems } = readSpendFiles(quotaDir(run.run, ports.env));
-  for (const { member, why } of sumSpend(files).left) out.info(t.notCounted(member, t.notCountedWhy[why]));
-  for (const { member, spend } of files) if (spend.full) out.info(t.notCounted(member, t.notCountedWhy.full));
-  for (const { file, why } of problems) out.warn(t.ignored(file, t.unreadable[why === 'invalid' ? 'invalid' : why]));
-  const kept = new Set([...files.map((one) => `${one.member}.json`), ...problems.map((one) => one.file)]);
-  for (const name of ['lead', ...activeMembers(run).map((member) => member.name)]) {
-    if (!kept.has(`${name}.json`)) out.info(t.notCounted(name, t.notCountedWhy.none));
-  }
+  showLeftOut(run, ports);
 }
 
 /** What the lead and each member wrote when the checkpoint level came: shown here, never given to a model. */

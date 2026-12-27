@@ -23,6 +23,9 @@ export function quotaDir(run: string, env: NodeJS.ProcessEnv = process.env): str
   return join(runDir(run, env), 'quota');
 }
 
+/** `<run>/turns`: the model calls of each session's turn, and their limit (ADR 0014). Not in `quota`, whose `*.json` are meter files. */
+export const turnsDir = (run: string, env: NodeJS.ProcessEnv = process.env): string => join(runDir(run, env), 'turns');
+
 /** The run's task board, kept by its pm, read by its lead (ADR 0004). */
 export function boardPath(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.ProcessEnv = process.env): string {
   return run.options.board ?? join(runWorkDir(run, env), 'board.md');

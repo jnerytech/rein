@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { guard, guardText, parseArgs, readLevel } from '../../src/hooks/quota-guard.js';
+import { guard, guardText, parseArgs, readLevel, uncountedText } from '../../src/hooks/quota-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES } from '../fakes/machine.js';
 
@@ -62,6 +62,22 @@ describe('quota guard', () => {
     expect(guard(args())).toBeUndefined();
     at('checkpoint', 300);
     expect(guard(args())).toBeUndefined();
+  });
+
+  it('tells the lead once how many sessions show no amount, again when more do, and no member', () => {
+    const some = (uncounted: unknown) => writeFileSync(flag, JSON.stringify({ level: 'ok', since: 1, uncounted }));
+    some(1);
+    expect(guard(args('developer-01'))).toBeUndefined();
+    expect(guard(args('lead'))).toEqual({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: uncountedText(1) } });
+    expect(guard(args('lead'))).toBeUndefined();
+    some(2);
+    expect(guard(args('lead'))).toBeDefined();
+    for (const odd of [0, -1, 1.5, '3', 10_000, ['a']]) {
+      some(odd);
+      expect(guard(args('lead'))).toBeUndefined();
+    }
+    writeFileSync(flag, JSON.stringify({ level: 'stopped', since: 1, uncounted: 3 }));
+    expect(guard(args('lead'))).toEqual({ decision: 'block', reason: guardText('stopped', '') });
   });
 
   it('does not write through a seen folder that is a link or a file', () => {

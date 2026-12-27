@@ -117,6 +117,11 @@ rein team quota --limit usd=       # tira o limite
   um arquivo de gasto cheio ou ilegível. `rein team quota` diz quem ficou de fora e por quê, e um `+` depois da soma diz
   que falta parte da equipe (`$4.10+/$20`). Por um gateway, com desconto ou preços da empresa, o valor pode ficar longe
   da fatura.
+- **Uma sessão que não mostra valor.** Quando uma já teve um turno e o rein continua sem ver valor dela, um minuto e
+  meio depois o `rein team status` e o `rein team quota` dizem `contagem incompleta` com o nome, a soma leva o `+`, e o
+  painel da líder e a líder são avisados uma vez. A equipe não para por isso, então ela pode gastar mais que o limite:
+  veja por que aquela sessão não tem linha de status (hooks ou linha de status desligados, ou uma sessão aberta desde
+  antes do limite).
 - **Uma equipe rodando.** O primeiro valor em dólares é medido depois que as sessões reiniciam, mesmo junto de um limite
   por janela: `rein team refresh --all`, e `rein team resume` para a líder.
 - **Onde você vê.** `rein team status` mostra `quota: 5h 44/80 · $4.10/$20 (aviso)`. Com um limite só em dólares, a linha

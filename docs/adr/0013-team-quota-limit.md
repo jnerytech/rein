@@ -740,7 +740,10 @@ What differs from the text above, or completes it:
 - **The `+`** and the one notice by name are for a model with no known price and for a file that is full or cannot be read, not for `subscription` or `unknown`.
 - **A change of the amount** reaches the meter, the deny rules and the opencode supervisors of a running team that had none only when the sessions restart.
 - **The hub** draws `$4.10/$20` after the windows, and no reset time for a stop on dollars.
-- **Not built:** the notice for a busy session that should count and has shown no amount for ten minutes. A team with `usd` alone is told of no missing reading.
+- **A session with no amount** (in place of "a busy session ... for ten minutes"). One that has had a turn, seen at work at a look or by the call counter
+  of its hook, and has shown no amount 90 seconds after, is named: the sum gets the `+`, `rein team status` and `rein team quota` say
+  "count incomplete" with the names, the lead's pane says it once per session, and the lead's hook tells the lead how many there are. It does
+  not stop the team, and the name goes once an amount comes. Not seen: a turn with no tool call that begins and ends between two looks.
 
 ## Note (2026-12-27): the start says how to set a limit
 

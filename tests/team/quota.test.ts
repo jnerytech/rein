@@ -466,7 +466,7 @@ describe('the limit in dollars', () => {
     updateSpend(quotaDir(RUN, t.env), 'lead', (sessions) => addProgramReading(sessions, 'local', 0, true));
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
-    expect(t.fake.info).toContain('  quota: 5h 44/80 · $4.10+/$20 (within the limit)');
+    expect(t.fake.info).toContain('  quota: 5h 44/80 · $4.10+/$20 (within the limit) · count incomplete: lead');
   });
 
   it('shows the steps in dollars and who is not in the sum, and asks for no reading of a window', () => {

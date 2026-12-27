@@ -115,6 +115,10 @@ rein team quota --limit usd=       # take it away
   a spend file that is full or cannot be read. `rein team quota` says who is left out and why, and `+` after a sum says
   that some of the team is missing (`$4.10+/$20`). Through a gateway, with a discount or a company's prices, the figure can
   be far from the bill.
+- **A session that shows no amount.** When one has had a turn and rein still sees no amount from it, a minute and a half
+  later `rein team status` and `rein team quota` say `count incomplete` with its name, the sum has the `+`, and the lead's
+  pane and the lead are told once. The team is not stopped for it, so it can spend more than the limit: look at why that
+  session has no status line (hooks or status line turned off, or a session open since before the limit).
 - **A running team.** A first amount in dollars is measured after the sessions restart, even beside a window limit:
   `rein team refresh --all`, and `rein team resume` for the lead.
 - **Where you see it.** `rein team status` shows `quota: 5h 44/80 · $4.10/$20 (warning)`. With a limit in dollars alone,

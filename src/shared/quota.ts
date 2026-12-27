@@ -135,6 +135,8 @@ export interface QuotaState {
   blocked?: ResumeBlock;
   /** The members whose spending the user was told is not all in the sum: each is told once. */
   toldPartial?: string[];
+  /** The sessions that have had a turn and show no amount, as the last look saw them: the count is incomplete. */
+  noAmount?: string[];
 }
 
 /** Why a wake line was not typed into a member's session, as a short word. */
@@ -659,8 +661,15 @@ function cleanWindows(input: Record<string, unknown>): QuotaState['windows'] | u
 
 const MEMBER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-/** A list of member names in a record, which a member can write; undefined when it is not a list. */
-const namesOf = (input: unknown): string[] | undefined => (Array.isArray(input) ? input.filter((n): n is string => typeof n === 'string' && MEMBER_NAME.test(n)).slice(0, 64) : undefined);
+/** The lists of session names in a record, which a member can write: the names of each that is a list. */
+function nameLists(input: Record<string, unknown>): Pick<QuotaState, 'idleAtStart' | 'toldPartial' | 'noAmount'> {
+  const out: Pick<QuotaState, 'idleAtStart' | 'toldPartial' | 'noAmount'> = {};
+  for (const key of ['idleAtStart', 'toldPartial', 'noAmount'] as const) {
+    const list = input[key];
+    if (Array.isArray(list)) out[key] = list.filter((n): n is string => typeof n === 'string' && MEMBER_NAME.test(n)).slice(0, 64);
+  }
+  return out;
+}
 
 /** What a record says beside its level and windows: each mark only when it has the right shape. */
 function cleanMarks(input: Record<string, unknown>): Omit<QuotaState, 'level' | 'windows'> {
@@ -671,8 +680,7 @@ function cleanMarks(input: Record<string, unknown>): Omit<QuotaState, 'level' | 
     ...(input.silent === true ? { silent: true } : {}),
     ...(pane ? { pane } : {}),
     ...(finite(input.wakeAt) ? { wakeAt: input.wakeAt } : {}),
-    ...(Array.isArray(input.idleAtStart) ? { idleAtStart: namesOf(input.idleAtStart)! } : {}),
-    ...(Array.isArray(input.toldPartial) ? { toldPartial: namesOf(input.toldPartial)! } : {}),
+    ...nameLists(input),
     ...(input.tampered === true ? { tampered: true } : {}),
     ...(finite(input.resumes) && input.resumes >= 0 ? { resumes: Math.floor(input.resumes) } : {}),
     ...(finite(input.lastResumeAt) ? { lastResumeAt: input.lastResumeAt } : {}),

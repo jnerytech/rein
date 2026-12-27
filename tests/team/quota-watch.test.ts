@@ -1,3 +1,5 @@
+import { writeCounter } from '../../src/hooks/model-calls-guard.js';
+import { turnsDir } from '../../src/team/model-calls.js';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
@@ -825,14 +827,101 @@ describe('the tick of a team with a ceiling in dollars', () => {
     const shown: string[] = [];
     const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text));
     updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addProgramReading(sessions, 'local', 0, true));
-    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'developer-02.json'), 'x');
+    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'lead.json'), 'x');
     tick();
     tick();
     expect(shown).toEqual([
       'rein quota: not all of what developer-01 spends is in the sum: its model has no known price.',
-      'rein quota: not all of what developer-02 spends is in the sum: its spend file cannot be read.',
+      'rein quota: not all of what lead spends is in the sum: its spend file cannot be read.',
     ]);
-    expect(t.state().toldPartial).toEqual(['developer-01', 'developer-02']);
+    expect(t.state().toldPartial).toEqual(['developer-01', 'lead']);
+  });
+
+  describe('a session that shows no amount', () => {
+    function watched() {
+      const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+      let now = NOW.getTime();
+      vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(now));
+      const shown: string[] = [];
+      const memory = { samples: [] };
+      const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text), () => {}, memory);
+      const later = (ms: number) => {
+        now += ms;
+        tick();
+      };
+      const member = t.run().members[0]!;
+      return { ...t, shown, later, member };
+    }
+    const told = 'rein quota: not all of what developer-01 spends is in the sum: no amount was seen from its session.';
+
+    it('is named soon after its first turn: the sum gets a +, the pane says so once and the flag counts it', () => {
+      const t = watched();
+      t.later(0);
+      expect(t.state().noAmount).toBeUndefined();
+      t.fake.claude.live.set(t.member.session, 'busy');
+      t.later(15_000);
+      t.fake.claude.live.set(t.member.session, 'idle');
+      t.later(60_000);
+      expect(t.state().noAmount).toBeUndefined();
+      t.later(45_000);
+      t.later(15_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      expect(t.state().windows.usd).toMatchObject({ spent: 0, partial: true, level: 'ok' });
+      expect(t.shown).toEqual([told]);
+      expect(t.flag()).toMatchObject({ uncounted: 1, level: 'ok' });
+      t.fake.info.length = 0;
+      printStatus(t.run(), t.ports);
+      expect(t.fake.info).toContain('  quota: $0+/$20 (within the limit) · count incomplete: developer-01');
+      t.fake.info.length = 0;
+      showQuota(t.run(), t.ports);
+      expect(t.fake.info).toContain('  count incomplete: developer-01');
+      expect(t.fake.info).toContain('  not in the sum: developer-01: no amount was seen from its session');
+      expect(t.fake.info.filter((line) => line.includes('not in the sum: developer-01'))).toHaveLength(1);
+    });
+
+    it('is seen by the calls its hook counted, when its turn fell between two looks', () => {
+      const t = watched();
+      writeCounter(turnsDir(RUN, t.env), 'developer-01', { turn: 'a', calls: 1, streak: 0 } as never);
+      t.later(0);
+      t.later(90_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+    });
+
+    it('is named no more once an amount of it comes, and is never one that had no turn', () => {
+      const t = watched();
+      t.later(0);
+      t.later(10 * 60_000);
+      expect(t.state().noAmount).toBeUndefined();
+      t.fake.claude.live.set(t.member.session, 'busy');
+      t.later(15_000);
+      t.later(90_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      t.spend(2);
+      t.later(15_000);
+      expect(t.state().noAmount).toBeUndefined();
+      expect(t.state().windows.usd).toMatchObject({ spent: 2 });
+      expect(t.state().windows.usd).not.toHaveProperty('partial');
+      expect(t.flag()).not.toHaveProperty('uncounted');
+    });
+
+    it('does not stop the team', () => {
+      const t = watched();
+      t.fake.claude.live.set(t.member.session, 'busy');
+      t.later(0);
+      t.later(60 * 60_000);
+      expect(t.state().level).toBe('ok');
+    });
+  });
+
+  it('says nothing more of a spend file that is of no member of the team', () => {
+    const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+    const shown: string[] = [];
+    const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text));
+    t.spend(1);
+    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'developer-01 (copy).json'), 'x');
+    tick();
+    tick();
+    expect(shown).toEqual([]);
   });
 
   it('is never resumed by itself, also beside a window that reset', () => {

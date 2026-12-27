@@ -45,8 +45,12 @@ export function guardText(level: 'checkpoint' | 'stopped', checkpoint: string): 
 /** The level the flag says, or undefined when the file is missing, not a regular file, too big or not a flag. */
 export const readLevel = (flag: string): Level | undefined => readFlagState(flag)?.level;
 
-/** The level and the time it began (milliseconds; 0 when the flag has none). */
-export function readFlagState(flag: string): { level: Level; since: number } | undefined {
+/** What the lead is told when some of the team's sessions show no amount. A number only: nothing read is repeated. */
+export const uncountedText = (sessions: number): string =>
+  `The team's dollar limit does not count all it spends: rein sees no amount from ${sessions} of its sessions, so the team can spend more than the limit before it stops. Run \`rein team status\` to see which, and tell the user.`;
+
+/** The level, the time it began (milliseconds; 0 when the flag has none) and how many sessions show no amount. */
+export function readFlagState(flag: string): { level: Level; since: number; uncounted?: number } | undefined {
   let fd: number;
   try {
     // Never through a link and never blocking on a named pipe.
@@ -59,11 +63,13 @@ export function readFlagState(flag: string): { level: Level; since: number } | u
     if (!stat.isFile() || stat.size > FLAG_MAX_BYTES) return undefined;
     const buffer = Buffer.alloc(stat.size);
     const n = readSync(fd, buffer, 0, buffer.length, 0);
-    const parsed = JSON.parse(buffer.subarray(0, n).toString('utf8')) as { level?: unknown; since?: unknown } | null;
+    const parsed = JSON.parse(buffer.subarray(0, n).toString('utf8')) as { level?: unknown; since?: unknown; uncounted?: unknown } | null;
     const level = parsed?.level;
     if (typeof level !== 'string' || !(LEVELS as readonly string[]).includes(level)) return undefined;
     const since = parsed?.since;
-    return { level: level as Level, since: typeof since === 'number' && Number.isSafeInteger(since) && since >= 0 ? since : 0 };
+    const count = parsed?.uncounted;
+    const uncounted = typeof count === 'number' && Number.isSafeInteger(count) && count > 0 && count <= 999 ? { uncounted: count } : {};
+    return { level: level as Level, since: typeof since === 'number' && Number.isSafeInteger(since) && since >= 0 ? since : 0, ...uncounted };
   } catch {
     return undefined;
   } finally {
@@ -76,18 +82,20 @@ export function readFlagState(flag: string): { level: Level; since: number } | u
  * (the level went down and came back) is told again. Any failure counts as heard: a text is never repeated every batch.
  * A `seen` that is a link or a file is not written through.
  */
-function firstTime(flag: string, member: string, level: Level, since: number): boolean {
+function firstTime(flag: string, member: string, what: Level | 'uncounted', since: number): boolean {
   try {
     const seen = join(dirname(flag), 'seen');
     const stat = lstatSync(seen, { throwIfNoEntry: false });
     if (stat === undefined) mkdirSync(seen, { mode: 0o700 });
     else if (!stat.isDirectory()) return false;
-    writeNewFile(join(seen, `${member}-${level}-${since}`), '1', 0o600);
+    writeNewFile(join(seen, `${member}-${what}-${since}`), '1', 0o600);
     return true;
   } catch {
     return false;
   }
 }
+
+const context = (additionalContext: string): object => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext } });
 
 /** What the hook prints for the flag at `args`, or undefined to say nothing. */
 export function guard(args: GuardArgs): object | undefined {
@@ -95,9 +103,9 @@ export function guard(args: GuardArgs): object | undefined {
   const state = readFlagState(args.flag);
   const level = state?.level;
   if (level === 'stopped') return { decision: 'block', reason: guardText('stopped', args.checkpoint) };
-  if (state && level === 'checkpoint' && firstTime(args.flag, args.member, level, state.since)) {
-    return { hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: guardText('checkpoint', args.checkpoint) } };
-  }
+  if (state && level === 'checkpoint' && firstTime(args.flag, args.member, level, state.since)) return context(guardText('checkpoint', args.checkpoint));
+  // Once for each count the lead has not heard, so a session that goes silent later is told too.
+  if (state?.uncounted && args.member === 'lead' && firstTime(args.flag, args.member, 'uncounted', state.uncounted)) return context(uncountedText(state.uncounted));
   return undefined;
 }
 
