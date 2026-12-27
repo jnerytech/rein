@@ -169,6 +169,12 @@ function resumed(t: MenuTexts, run: TeamRun, { tier, context }: { tier: Tier | u
   return { kind: 'resume', run, ...(tier !== undefined ? { tier } : {}), ...(context ? { context: true as const } : {}) };
 }
 
+/** The question's heading on the screen of a run to resume, which says when it reads its repository alone. */
+function resumeHeading(t: MenuTexts, run: TeamRun, tier: string): string {
+  const heading = t.team.resumeWith(run.run, tier);
+  return run.options.repoOnly ? `${heading} (--repo-only)` : heading;
+}
+
 /**
  * What to do with the run picked, until it is resumed. Nothing is written here: the tier goes to the resume, which
  * writes it after its questions. The quota's `--continue` is the one exception.
@@ -180,7 +186,7 @@ async function askResume(t: MenuTexts, catalog: PersonaCatalog, run: TeamRun): P
   for (;;) {
     const next = await choose<ResumeChoice>(
       t,
-      `${words.resumeWith(run.run, tier)}${run.options.repoOnly ? ' (--repo-only)' : ''}`,
+      resumeHeading(t, run, tier),
       [
         { value: 'resume', label: words.resumeChoice },
         { value: 'context', label: words.resumeContextChoice },
