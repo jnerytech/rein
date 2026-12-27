@@ -682,6 +682,15 @@ describe('personaList', () => {
     ]);
   });
 
+  it('says which names are the ones rein ships, and reads no folder that is not there', () => {
+    const shipped = tmpDir('rein-list-');
+    const own = tmpDir('rein-list-');
+    write(shipped, 'en', 'developer', '---\ndescription: D\n---\np');
+    write(own, 'en', 'modeler', '---\nname: modeler\ndescription: M\n---\np');
+    expect([...loadPersonas(shipped, own).builtins!]).toEqual(['developer']);
+    expect([...loadPersonas(join(shipped, 'absent'), '/nonexistent').builtins!]).toEqual([]);
+  });
+
   it("lists a software team's personas first, then the rest by name", () => {
     const root = tmpDir('rein-list-');
     for (const name of ['3d-artist', 'devops', 'pm', 'developer', 'architect', 'debugger', 'tester', 'reviewer']) write(root, 'en', name, '---\ndescription: D\n---\np');

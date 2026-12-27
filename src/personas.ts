@@ -62,6 +62,8 @@ export type PersonaCatalog = Map<string, Persona> & {
   refused?: string[];
   /** How many of them the system would not let rein read: persona files, and folders of them. */
   unreadable?: number;
+  /** The names rein ships: what a user's or a project's persona is not. */
+  builtins?: ReadonlySet<string>;
 };
 
 /** Persona names become CLI flags, so keep them flag-friendly. */
@@ -395,7 +397,7 @@ export function loadPersonas(
   if (projectDir) addVariants(catalog, refused, unreadable, projectDir, 'project', builtinNames);
   // A file or folder name is chosen by whoever wrote the layer, a repository included: no control character reaches the terminal.
   const printable = refused.map((line) => line.replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, (char) => String.raw`\x${char.codePointAt(0)!.toString(16).padStart(2, '0')}`));
-  return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable, unreadable: unreadable.length });
+  return Object.assign(new Map([...catalog.entries()].sort(([a], [b]) => a.localeCompare(b))), { refused: printable, unreadable: unreadable.length, builtins: builtinNames });
 }
 
 /**
