@@ -30,7 +30,7 @@ export interface RefreshOptions {
   /** Restart members that are not idle too. */
   force?: boolean;
   /** What the command's checks found for the members on another program: see `ResumeOptions.programs`. */
-  programs?: ResumeOptions['programs'];
+  programs?: NonNullable<ResumeOptions['programs']>;
 }
 
 /**

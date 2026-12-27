@@ -301,7 +301,7 @@ export function describeAdd(
     requireOpencodeMember(latest, target, ports);
     opts = { ...opts, ownRepository: ownRepositoryFor(latest, target, reasons()) };
   }
-  const returning = latest.members.find((m) => m.name === target && m.removedAt && m.program !== undefined);
+  const returning = latest.members.some((m) => m.name === target && m.removedAt && m.program !== undefined);
   // Its checks start a server and ask, so they are not made here: said, and shown as this system would start it.
   if (returning && !opts.program) opts = { ...opts, ownRepository: canIsolate(reasons()) };
   const unchecked = returning && !opts.program ? [`# ${textsFor(latest.options.lang).notChecked(target)}`] : [];

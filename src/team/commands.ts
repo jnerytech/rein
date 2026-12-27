@@ -232,12 +232,17 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
     const state = m.removedAt ? textsFor(run.options.lang).teamStatus.removed(timeAgo(new Date(m.removedAt), ports.now(), textsFor(run.options.lang).ago)) : inTeam();
     const attach = m.removedAt ? '' : `  ${attachLine(m, ports.host)}`;
     // The context a member on another program started with is not tracked.
-    const heldBack = !m.removedAt && other && isDown(other.state) ? m.program?.heldBack : undefined;
-    const note = heldBack === undefined ? outOfDate(m.session, !m.removedAt && !other && !isDown(state)) : textsFor(run.options.lang).teamStatus.heldBack(plain(heldBack));
+    const note = heldBackNote(run, m, other) ?? outOfDate(m.session, !m.removedAt && !other && !isDown(state));
     ports.out.info(`${cells(m.name, m)}  ${state.padEnd(stateWidth)}${attach}${note}`.trimEnd());
   }
   for (const line of stuckLines(run, ports, states, others)) ports.out.info(line);
   if (run.stoppedAt || isResumable(run, ports, states)) ports.out.info(textsFor(run.options.lang).teamStatus.resume(run.run));
+}
+
+/** Why the automatic resume left a member on another program down, for as long as it is down. */
+function heldBackNote(run: TeamRun, member: RunMember, row: ProgramRow | undefined): string | undefined {
+  const why = !member.removedAt && row && isDown(row.state) ? member.program?.heldBack : undefined;
+  return why === undefined ? undefined : textsFor(run.options.lang).teamStatus.heldBack(plain(why));
 }
 
 /** How to let each stuck session go on: a session host runs no shell to type `fg` in, so it takes a signal. */
