@@ -225,12 +225,13 @@ To change it:
 When the persona has saved sessions in this folder, the menu asks about them right after the persona:
 the latest is selected (`Continue imgx-architect-02`, with when it was last used), then the others,
 **New session** and **More options...** (the steps below). Picking a saved session skips the settings
-steps and goes to the command, with the permissions of last time, the menu's language and the persona's model
+steps and goes to the summary, with the permissions of last time, the menu's language and the persona's model
 and effort. With no saved sessions, nothing changes.
 
 The session step offers a new session, the persona's five most recent saved sessions in this folder
 (e.g. `Resume imgx-architect-02`, with when it was last used), continue latest or Claude's own picker.
-rein then shows the resulting `claude` command and asks before launching.
+rein then sums the session up (persona, model, permissions and where it works, or the file it writes) and asks before
+launching. **Show the command** prints the `claude` command it runs.
 
 ### Esc and Ctrl+C
 

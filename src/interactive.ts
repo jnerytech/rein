@@ -11,7 +11,9 @@ import type { ReviewAccount } from './memory/background.js';
 import { installAtStart, startMemory } from './memory/start.js';
 import { notedNames } from './solo-notes.js';
 import { writeFileAtomic } from './fs-util.js';
-import { reinConfigDir } from './locations.js';
+import { home, reinConfigDir } from './locations.js';
+import { tildePath } from './file-place.js';
+import { clean } from './shared/clean-text.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
 import { LANG_LABELS, menuLanguage, type MenuLanguage } from './menu-language.js';
 import { ask, askStep, BACK, MenuCancelled, walk, wordKeyHints, type Step } from './prompts.js';
@@ -353,6 +355,20 @@ function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, t: MenuText
   );
 }
 
+/** What the session is, in a few lines: who, with which model, what it may do and where it writes. The command is a choice of the last question. */
+function showSummary(options: LaunchOptions, { catalog, cwd, writes }: { catalog: PersonaCatalog; cwd: string; writes: string[] }, t: MenuTexts): void {
+  const words = t.session;
+  const { persona, lang, permission, model, effort } = withPersonaTuning(catalog, options).options;
+  const rows = [
+    [words.persona, persona ? `${persona} (${lang})` : words.noneHint],
+    [words.model, [model ?? words.claudeModel, ...(effort ? [`${words.effort.toLowerCase()} ${effort}`] : [])].join(', ')],
+    [words.permissions, `${permission}: ${words.permissionHints[permission]}`],
+    ...(writes.length ? writes : [cwd]).map((path) => [writes.length ? words.writes : words.worksIn, clean(tildePath(path, home()))]),
+  ];
+  const width = Math.max(...rows.map(([label]) => label!.length));
+  note(rows.map(([label, value]) => `${label!.padEnd(width)}  ${value}`).join('\n'), words.summary);
+}
+
 /** Shows the command that would run. */
 function showCommand(options: LaunchOptions, { catalog, claudeBin, lang }: { catalog: PersonaCatalog; claudeBin: string; lang: string }, t: MenuTexts): void {
   const { persona } = options;
@@ -363,25 +379,25 @@ function showCommand(options: LaunchOptions, { catalog, claudeBin, lang }: { cat
   note(formatCommand(claudeBin, args, promptLabel, 'rein settings', terminalShell()), t.session.command);
 }
 
-/** The last question: a yes or no, or with `offerLanguage` also a change of the language given on the way in. */
-async function askLaunch(offerLanguage: boolean, t: MenuTexts): Promise<'launch' | 'language' | 'cancel' | typeof BACK> {
-  if (!offerLanguage) {
-    const answer = await askStep(confirm({ message: t.session.launch, initialValue: true, active: t.yes, inactive: t.no }), t);
-    if (answer === BACK) return BACK;
-    return answer ? 'launch' : 'cancel';
+/** The last question: start or not, or with `offerLanguage` change the language given on the way in. `show` prints the command, and the question comes again. */
+async function askLaunch(offerLanguage: boolean, show: () => void, t: MenuTexts): Promise<'launch' | 'language' | 'cancel' | typeof BACK> {
+  for (;;) {
+    const picked = await askStep(
+      select<'launch' | 'language' | 'command' | 'cancel'>({
+        message: t.session.launch,
+        options: [
+          { value: 'launch', label: t.session.launchChoice },
+          ...(offerLanguage ? [{ value: 'language' as const, label: t.session.changeLanguage }] : []),
+          { value: 'command', label: t.session.showCommand },
+          { value: 'cancel', label: t.session.cancel, hint: t.session.cancelHint },
+        ],
+        initialValue: 'launch',
+      }),
+      t,
+    );
+    if (picked !== 'command') return picked;
+    show();
   }
-  return askStep(
-    select<'launch' | 'language' | 'cancel'>({
-      message: t.session.launch,
-      options: [
-        { value: 'launch', label: t.session.launchChoice },
-        { value: 'language', label: t.session.changeLanguage },
-        { value: 'cancel', label: t.session.cancel, hint: t.session.cancelHint },
-      ],
-      initialValue: 'launch',
-    }),
-    t,
-  );
 }
 
 /** What the profile chosen means to the launch: nothing when it is the files' own, `--no-env` for none, else the name. */
@@ -629,6 +645,14 @@ export async function runInteractive(
     return answered(typed, (chosen) => (typedName = chosen.trim() || undefined));
   };
 
+  /** What a guided session writes: the context files, or the new persona's file (its folder, until it has a name). */
+  const guidedFiles = (): string[] => {
+    if (guided?.target) return guided.target.map((target) => target.path);
+    if (!guided?.persona) return [];
+    const { dir, name } = guided.persona;
+    return [name ? join(dir, DEFAULT_LANG, `${name}.md`) : join(dir, DEFAULT_LANG)];
+  };
+
   const launchStep: Step = async () => {
     for (;;) {
       const session = sessionOf();
@@ -644,11 +668,11 @@ export async function runInteractive(
         name: persona && session === 'new' ? typedName : undefined,
         passthrough: guided ? [...creatorModeFlags(guidedPermission), ...CONTEXT_NEW_FLAGS, guided.prompt(guidedPermission)] : [],
       };
-      // Here, so the command shown below is the one that runs.
+      // Here, so the command the user can ask to see is the one that runs.
       options = withPromptRefresh(chosen, claudeBin);
 
-      showCommand(options, { catalog, claudeBin, lang }, t);
-      const decision = await askLaunch(Boolean(givenLang()), t);
+      showSummary(options, { catalog, cwd, writes: guidedFiles() }, t);
+      const decision = await askLaunch(Boolean(givenLang()), () => showCommand(options, { catalog, claudeBin, lang }, t), t);
       if (decision === BACK) return 'back';
       if (decision !== 'language') {
         confirmed = decision === 'launch';

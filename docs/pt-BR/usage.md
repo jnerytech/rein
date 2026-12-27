@@ -228,12 +228,13 @@ Para mudar isso:
 Quando a persona tem sessões salvas nesta pasta, o menu pergunta por elas logo depois da persona:
 a última já vem selecionada (`Continuar imgx-architect-02`, com a data do último uso), depois as outras,
 **Sessão nova** e **Mais opções...** (as etapas abaixo). Escolher uma sessão salva pula as etapas de
-configuração e vai ao comando, com as permissões da última vez, o idioma do menu e o modelo e o esforço da
+configuração e vai ao resumo, com as permissões da última vez, o idioma do menu e o modelo e o esforço da
 persona. Sem sessões salvas, nada muda.
 
 A etapa da sessão oferece uma sessão nova, as cinco sessões salvas mais recentes da persona nesta pasta
 (por exemplo `Retomar imgx-architect-02`, com a data do último uso), continuar a última ou o seletor do próprio Claude.
-Em seguida o rein mostra o comando `claude` resultante e pergunta antes de iniciar.
+Em seguida o rein resume a sessão (persona, modelo, permissões e onde ela trabalha, ou o arquivo que escreve) e pergunta
+antes de iniciar. **Mostrar o comando** mostra o comando `claude` que ele roda.
 
 ### Esc e Ctrl+C
 

@@ -198,7 +198,7 @@ describe('runInteractive start step', () => {
 
   it('Persona lists the personas and None, with no team option', async () => {
     // Start, Persona, Permissions, Model, Effort, Session, Launch?
-    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', false];
+    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', 'cancel'];
     const result = await runInteractive(catalog, 'claude', cwd);
     expect(result.startTeam).toBeUndefined();
     const personaStep = asked.find((a) => a.message === 'Persona')!;
@@ -235,10 +235,46 @@ describe('main menu into the team menu', () => {
 describe('the command the menu shows', () => {
   it('is written for the terminal: a PowerShell line on native Windows', async () => {
     // Start, Persona, Language, Permissions, Model, Effort, Session, Name, Launch?
-    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', 'command', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     const powershell = process.platform === 'win32' && !process.env.MSYSTEM;
     expect(notes.at(-1)).toContain(powershell ? "'<rein settings>'" : ' <rein settings>');
+  });
+});
+
+describe('the summary before Launch?', () => {
+  const rows = () => notes.at(-1)!.split('\n').map((line) => line.split(/ {2,}/));
+
+  it('says who, the model, what it may do and where it works, and shows the command only when asked', async () => {
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', 'cancel'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(rows()).toEqual([
+      ['Persona', 'architect (en)'],
+      ['Model', 'opus, effort medium'],
+      ['Permissions', 'yolo: skip all permission checks'],
+      ['Works in', cwd],
+    ]);
+    expect(notes.join('\n')).not.toContain('--');
+
+    const before = notes.length;
+    asked.length = 0;
+    answers = ['persona', NONE, 'plan', NONE, NONE, 'new', 'command', 'launch'];
+    expect((await runInteractive(catalog, 'claude', cwd)).confirmed).toBe(true);
+    // The summary once, then the command, and the same question again.
+    expect(notes.slice(before)).toHaveLength(2);
+    expect(notes.at(-2)).toMatch(/^Persona +plain Claude Code, no persona\nModel +Claude Code's default$/m);
+    expect(notes.at(-1)).toContain('--permission-mode plan');
+    expect(asked.map((a) => a.message).slice(-2)).toEqual(['Launch?', 'Launch?']);
+  });
+
+  it('names the file a guided session writes', async () => {
+    answers = ['newPersona', 'user', 'data-analyst', 'default', 'cancel'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(rows().at(-1)![0]).toBe('Writes');
+    expect(rows().at(-1)![1]).toMatch(/personas.en.data-analyst\.md$/);
+    answers = ['context', 'developer', 'default', 'cancel'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(rows().at(-1)![1]).toMatch(/developer\.md$/);
   });
 });
 
@@ -246,7 +282,7 @@ describe('resuming from the menu', () => {
   it.each(['continue', 'resume'])('"%s" asks for this launch\'s system prompt, and shows it in the command', async (session) => {
     const claude = fakeProgram(join(cwd, 'claude'), `#!${process.execPath}\nconsole.log('  --system-prompt-snapshot <on|off>');\n`);
     // Start, Persona, Language, Permissions, Model, Effort, Session, Launch?
-    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, session, false];
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, session, 'command', 'cancel'];
     const { options } = await runInteractive(catalog, claude, cwd);
     expect(options.refreshPrompt).toBe(true);
     expect(notes.at(-1)).toContain('--system-prompt-snapshot off');
@@ -258,7 +294,7 @@ describe('persona model and effort in the menus', () => {
 
   it('names the persona default and shows it in the command; a choice replaces it', async () => {
     // Start, Persona, Language, Permissions, Model, Effort, Session, Session name, Launch?
-    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', 'command', 'cancel'];
     let result = await runInteractive(catalog, 'claude', cwd);
     expect(labels('Model')[0]).toBe('default (persona: opus)');
     expect(labels('Effort')[0]).toBe('default (persona: medium)');
@@ -266,7 +302,7 @@ describe('persona model and effort in the menus', () => {
     expect(notes.at(-1)).toContain('--model opus --effort medium');
 
     asked.length = 0;
-    answers = ['persona', 'architect', 'en', 'yolo', 'haiku', NONE, 'new', '', false];
+    answers = ['persona', 'architect', 'en', 'yolo', 'haiku', NONE, 'new', '', 'command', 'cancel'];
     result = await runInteractive(catalog, 'claude', cwd);
     expect(result.options.model).toBe('haiku');
     expect(notes.at(-1)).toContain('--model haiku --effort medium');
@@ -274,7 +310,7 @@ describe('persona model and effort in the menus', () => {
   });
 
   it('offers plain "default" without a persona', async () => {
-    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', false];
+    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', 'command', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(labels('Model')[0]).toBe('default');
     expect(notes.at(-1)).not.toContain('--model');
@@ -316,15 +352,15 @@ describe('the persona menu in pt-BR', () => {
 
   it('speaks pt-BR, keeps technical values, and does not ask the language it was given', async () => {
     // Começar, Persona, Permissões, Modelo, Effort, Sessão, Nome da sessão, Iniciar?
-    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
+    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'command', 'cancel'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
-    expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?']);
+    expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?', 'Iniciar?']);
     expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
     expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
     expect(step('Sessão').options![0]!.label).toBe('Sessão nova');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Cancelar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mostrar o comando', 'Cancelar']);
     expect(options.lang).toBe('pt-BR');
     expect(confirmed).toBe(false);
     expect(notes.at(-1)).toContain('<persona architect, pt-BR>');
@@ -336,7 +372,7 @@ describe('the persona menu in pt-BR', () => {
     expect(messages().slice(-3)).toEqual(['Iniciar?', 'Idioma', 'Iniciar?']);
     expect(confirmed).toBe(true);
     expect(options.lang).toBe('en');
-    expect(notes.at(-1)).toContain('<persona architect, en>');
+    expect(notes.at(-1)).toMatch(/^Persona +architect \(en\)$/m);
     expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8'))).not.toHaveProperty('lang');
   });
 
@@ -344,7 +380,7 @@ describe('the persona menu in pt-BR', () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'launch'];
     await runInteractive(catalog, 'claude', cwd, { language: pt() });
     asked.length = 0;
-    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(messages().slice(0, 2)).toEqual(['Start', 'Persona']);
   });
@@ -370,7 +406,7 @@ describe('Esc and Ctrl+C in the persona menu', () => {
     ['Effort', 'high'],
     ['Session', 'new'],
     ['Session name', 'mine'],
-    ['Launch?', false],
+    ['Launch?', 'cancel'],
   ];
   const upTo = (k: number) => walk.slice(0, k).map(([, answer]) => answer);
 
@@ -411,7 +447,7 @@ describe('Esc and Ctrl+C in the persona menu', () => {
   });
 
   it('goes back to Start and on again, keeping the answers', async () => {
-    answers = [...upTo(2), ESC, ESC, 'persona', 'architect', 'en', 'plan', 'sonnet', 'high', 'new', 'mine', true];
+    answers = [...upTo(2), ESC, ESC, 'persona', 'architect', 'en', 'plan', 'sonnet', 'high', 'new', 'mine', 'launch'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd);
     expect(messages().slice(2, 6)).toEqual(['Language', 'Persona', 'Start', 'Persona']);
     expect(asked[5]!.initialValue).toBe('architect');
@@ -830,10 +866,10 @@ describe('continuing a saved session from the menu', () => {
 
   it('asks right after the persona, the latest first and selected', async () => {
     twoSessions();
-    answers = ['persona', 'architect', 'id:new', true];
+    answers = ['persona', 'architect', 'id:new', 'command', 'launch'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd);
     const step = asked[2]!;
-    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Launch?']);
+    expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Launch?', 'Launch?']);
     expect(step.options!.map((o) => o.label)).toEqual([
       `Continue ${base()}-02`,
       `Resume ${base()}-01`,
@@ -851,7 +887,7 @@ describe('continuing a saved session from the menu', () => {
     twoSessions();
     mkdirSync(dirname(lastChoicesPath()), { recursive: true });
     writeFileSync(lastChoicesPath(), JSON.stringify({ permission: 'plan', lang: 'pt-BR', model: 'haiku' }));
-    answers = ['persona', 'architect', 'id:old', true];
+    answers = ['persona', 'architect', 'id:old', 'launch'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'plan', lang: 'en' });
     expect(options.model).toBeUndefined();
@@ -859,7 +895,7 @@ describe('continuing a saved session from the menu', () => {
 
   it('New session goes on through the steps and names the session', async () => {
     twoSessions();
-    answers = ['persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, '', false];
+    answers = ['persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, '', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Language', 'Permissions', 'Model', 'Effort', 'Session name', 'Launch?']);
     expect(options.session).toBe('new');
@@ -867,7 +903,7 @@ describe('continuing a saved session from the menu', () => {
 
   it('Esc from New session\'s steps goes back to the question; More options... then asks Session', async () => {
     twoSessions();
-    answers = ['persona', 'architect', 'new', ESC, 'more', 'en', 'yolo', NONE, NONE, 'continue', false];
+    answers = ['persona', 'architect', 'new', ESC, 'more', 'en', 'yolo', NONE, NONE, 'continue', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual([
       'Start', 'Persona', 'Saved sessions here', 'Language', 'Saved sessions here',
@@ -878,7 +914,7 @@ describe('continuing a saved session from the menu', () => {
 
   it('More options... runs today\'s steps, Session included', async () => {
     twoSessions();
-    answers = ['persona', 'architect', 'more', 'en', 'yolo', NONE, NONE, 'id:old', false];
+    answers = ['persona', 'architect', 'more', 'en', 'yolo', NONE, NONE, 'id:old', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Language', 'Permissions', 'Model', 'Effort', 'Session', 'Launch?']);
     expect(options).toMatchObject({ session: 'resume', resumeId: 'old' });
@@ -886,7 +922,7 @@ describe('continuing a saved session from the menu', () => {
 
   it('Esc on Launch? goes back to the question, and Esc there to the persona', async () => {
     twoSessions();
-    answers = ['persona', 'architect', 'id:new', ESC, ESC, 'architect', 'id:old', false];
+    answers = ['persona', 'architect', 'id:new', ESC, ESC, 'architect', 'id:old', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Persona', 'Saved sessions here', 'Launch?', 'Saved sessions here', 'Persona', 'Saved sessions here', 'Launch?']);
     expect(options.resumeId).toBe('old');
@@ -894,14 +930,14 @@ describe('continuing a saved session from the menu', () => {
 
   it('changes nothing when the persona has no saved session', async () => {
     saveSessions('architect', [['x', `${basename(cwd)}-reviewer-01`, '2026-01-01']]);
-    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(messages()).not.toContain('Saved sessions here');
     expect(messages()).toContain('Permissions');
   });
 
   it('is not asked without a persona', async () => {
-    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', false];
+    answers = ['persona', NONE, 'yolo', NONE, NONE, 'new', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     expect(messages()).not.toContain('Saved sessions here');
   });
@@ -909,7 +945,7 @@ describe('continuing a saved session from the menu', () => {
   it('works for a persona with a hyphen in its name', async () => {
     const hyphen = 'persona-creator';
     saveSessions(hyphen, [['h', `${basename(cwd)}-${hyphen}-01`, '2026-01-01']]);
-    answers = ['persona', hyphen, 'id:h', false];
+    answers = ['persona', hyphen, 'id:h', 'cancel'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(options).toMatchObject({ persona: hyphen, session: 'resume', resumeId: 'h' });
   });
@@ -919,7 +955,7 @@ describe('project instructions from the menu', () => {
   const messages = () => asked.map((a) => a.message);
 
   it('asks whose, then the command, and leaves the creator session with the file chosen', async () => {
-    answers = ['context', 'developer', 'default', true];
+    answers = ['context', 'developer', 'default', 'launch'];
     const { options, confirmed, contextNew } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Permissions', 'Launch?']);
     // The safe mode is where the choice starts, so Enter keeps it.
@@ -936,7 +972,7 @@ describe('project instructions from the menu', () => {
   });
 
   it('offers the reading copy in a session that is not in English, as rein context new does', async () => {
-    answers = ['context', 'developer', 'default', true];
+    answers = ['context', 'developer', 'default', 'launch'];
     const { options, contextCopies } = await runInteractive(catalog, 'claude', cwd, { language: menuLanguage('pt-BR') });
     expect(contextCopies).toEqual([expect.stringMatching(/[\\/]copies[\\/]pt-BR[\\/]context[\\/]developer\.md$/)]);
     expect(options.passthrough[4]).toContain('Save a copy in Brazilian Portuguese to read?');
@@ -944,14 +980,14 @@ describe('project instructions from the menu', () => {
   });
 
   it('offers no reading copy in an English session', async () => {
-    answers = ['context', 'developer', 'default', true];
+    answers = ['context', 'developer', 'default', 'launch'];
     const { options, contextCopies } = await runInteractive(catalog, 'claude', cwd);
     expect(contextCopies).toBeUndefined();
     expect(options.passthrough[4]).not.toContain('Save a copy');
   });
 
   it('runs the guided session in the mode chosen, auto included, and not in the one last chosen for common sessions', async () => {
-    answers = ['context', 'developer', 'auto', true];
+    answers = ['context', 'developer', 'auto', 'launch'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     expect(options.permission).toBe('auto');
     expect(options.passthrough.slice(0, 2)).toEqual(['--permission-mode', 'auto']);
@@ -961,32 +997,32 @@ describe('project instructions from the menu', () => {
 
   it('offers the maintainer only in the default mode, where the guard lists its file', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
-    answers = ['context', 'developer', 'default', true];
+    answers = ['context', 'developer', 'default', 'launch'];
     const { options: safe } = await runInteractive(catalog, 'claude', cwd);
-    answers = ['context', 'developer', 'auto', true];
+    answers = ['context', 'developer', 'auto', 'launch'];
     const { options: auto } = await runInteractive(catalog, 'claude', cwd);
     expect(safe.passthrough.at(-1)).toContain('Maintainer suggestion');
     expect(auto.passthrough.at(-1)).not.toContain('Maintainer suggestion');
   });
 
   it('starts the mode at default again when the persona is chosen again', async () => {
-    answers = ['context', 'developer', 'auto', ESC, ESC, 'reviewer', 'default', true];
+    answers = ['context', 'developer', 'auto', ESC, ESC, 'reviewer', 'default', 'launch'];
     await runInteractive(catalog, 'claude', cwd);
     const modes = asked.filter((a) => a.message === 'Permissions') as unknown as { initialValue: string }[];
     expect(modes.map((m) => m.initialValue)).toEqual(['default', 'auto', 'default']);
   });
 
   it('does not make the creator the persona remembered for the next menu', async () => {
-    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', true];
+    answers = ['persona', 'architect', 'en', 'yolo', NONE, NONE, 'new', '', 'launch'];
     await runInteractive(catalog, 'claude', cwd);
-    answers = ['context', 'all', 'default', true];
+    answers = ['context', 'all', 'default', 'launch'];
     await runInteractive(catalog, 'claude', cwd);
     const saved = JSON.parse(readFileSync(lastChoicesPath(), 'utf8'));
     expect(saved).toMatchObject({ start: 'context', persona: 'architect' });
   });
 
   it('Esc on the persona list goes back to Start, and on Launch? back to the mode', async () => {
-    answers = ['context', ESC, 'context', 'reviewer', 'default', ESC, 'default', false];
+    answers = ['context', ESC, 'context', 'reviewer', 'default', ESC, 'default', 'cancel'];
     const { confirmed, contextNew } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Start', 'Whose project instructions?', 'Permissions', 'Launch?', 'Permissions', 'Launch?']);
     expect(confirmed).toBe(false);
@@ -995,7 +1031,7 @@ describe('project instructions from the menu', () => {
 
   it("offers rein's personas and all, not one of the user's own, which reads no such file", async () => {
     const withOwn = new Map([...catalog, ['chef', catalog.get('developer')!]]);
-    answers = ['context', ESC, 'persona', 'developer', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['context', ESC, 'persona', 'developer', 'en', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     await runInteractive(withOwn, 'claude', cwd);
     const names = (message: string) => asked.find((a) => a.message === message)!.options!.map((o) => o.value);
     expect(names('Whose project instructions?')).toEqual(expect.arrayContaining(['all', 'developer']));
@@ -1010,7 +1046,7 @@ describe('project instructions from the menu', () => {
     const target = contextTarget(cwd, 'developer', 'project');
     prepare(cwd, target);
     writeFileSync(target.path, 'Run npm test.\nUse kebab-case.\n');
-    answers = ['context', ESC, 'persona', 'developer', 'en', 'yolo', NONE, NONE, 'new', '', false];
+    answers = ['context', ESC, 'persona', 'developer', 'en', 'yolo', NONE, NONE, 'new', '', 'cancel'];
     await runInteractive(catalog, 'claude', cwd);
     const own = asked.find((a) => a.message === 'Whose project instructions?')!;
     expect(own.options!.find((o) => o.value === 'developer')).toMatchObject({ hint: 'has 2 lines of project instructions' });
@@ -1023,7 +1059,7 @@ describe('a new persona from the menu', () => {
   const messages = () => asked.map((a) => a.message);
 
   it('asks where, then the name, and leaves the creator session with the folder chosen', async () => {
-    answers = ['newPersona', 'user', 'data-analyst', 'default', true];
+    answers = ['newPersona', 'user', 'data-analyst', 'default', 'launch'];
     const { options, confirmed, personaNew } = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Where does the new persona live?', 'Name of the persona (empty: choose it with Claude)', 'Permissions', 'Launch?']);
     expect(confirmed).toBe(true);
@@ -1037,7 +1073,7 @@ describe('a new persona from the menu', () => {
   });
 
   it('checks the name as it is typed, and an empty one leaves the choice to Claude', async () => {
-    answers = ['newPersona', 'project', '', 'default', true];
+    answers = ['newPersona', 'project', '', 'default', 'launch'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
     const name = asked.find((a) => a.message.startsWith('Name of the persona')) as unknown as { validate: (v: string) => string | undefined };
     expect(name.validate('Bad Name')).toContain('is not a persona name');
@@ -1060,7 +1096,7 @@ describe('the guided sessions of the menu ask which profile they use', () => {
 
   it('asks it in Project instructions before Launch, starting on the profile the files give', async () => {
     withProfile();
-    answers = ['context', 'developer', 'default', 'env', true];
+    answers = ['context', 'developer', 'default', 'env', 'launch'];
     const result = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Whose project instructions?', 'Permissions', PROFILE_QUESTION, 'Launch?']);
     const question = asked[3]!;
@@ -1072,7 +1108,7 @@ describe('the guided sessions of the menu ask which profile they use', () => {
 
   it('asks it in New persona, and "No profile" runs the session on the own account', async () => {
     withProfile();
-    answers = ['newPersona', 'project', 'my-agent', 'default', NO_PROFILE, true];
+    answers = ['newPersona', 'project', 'my-agent', 'default', NO_PROFILE, 'launch'];
     const result = await runInteractive(catalog, 'claude', cwd);
     expect(messages()).toEqual(['Start', 'Where does the new persona live?', 'Name of the persona (empty: choose it with Claude)', 'Permissions', PROFILE_QUESTION, 'Launch?']);
     expect(result.confirmed).toBe(true);
@@ -1080,12 +1116,12 @@ describe('the guided sessions of the menu ask which profile they use', () => {
   });
 
   it('is not asked when there is no profile, or when --profile named one', async () => {
-    answers = ['context', 'developer', 'default', true];
+    answers = ['context', 'developer', 'default', 'launch'];
     await runInteractive(catalog, 'claude', cwd);
     expect(messages()).not.toContain(PROFILE_QUESTION);
     withProfile();
     asked.length = 0;
-    answers = ['context', 'developer', 'default', true];
+    answers = ['context', 'developer', 'default', 'launch'];
     await runInteractive(catalog, 'claude', cwd, { profile: { noEnv: true } });
     expect(messages()).not.toContain(PROFILE_QUESTION);
   });
@@ -1093,7 +1129,7 @@ describe('the guided sessions of the menu ask which profile they use', () => {
   it('a profile that is not the files\' own goes to the session by its name', async () => {
     withProfile();
     appendFileSync(join(process.env.XDG_CONFIG_HOME!, 'rein', 'profiles.env'), 'REIN_ACME_GATEWAY_URL=https://acme.example.com/v1\nREIN_ACME_GATEWAY_KEY=sk-FAKE-acme-0123456789\n');
-    answers = ['context', 'developer', 'default', 'acme', true];
+    answers = ['context', 'developer', 'default', 'acme', 'launch'];
     const result = await runInteractive(catalog, 'claude', cwd);
     expect(asked[3]!.options!.map((o) => o.value)).toContain('acme');
     expect(result.profile).toEqual({ name: 'acme' });
