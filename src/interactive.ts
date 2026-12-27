@@ -38,7 +38,7 @@ import type { ContextTarget } from './context-command.js';
 import { copyPaths } from './prompt-copy.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
-import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
+import { resumableSessions, resumeMode, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { clackScreen, NO_PROFILE, profilesMenu, sessionProfiles, profileLabel } from './profile-menu.js';
 import { userProfileFile, type ProfileFlags } from './profile-session.js';
@@ -629,14 +629,24 @@ export async function runInteractive(
     return [name ? join(dir, DEFAULT_LANG, `${name}.md`) : join(dir, DEFAULT_LANG)];
   };
 
+  /** The mode of the session about to open; said where it is that of a saved session and rein does not know it. */
+  const launchMode = (): PermissionMode => {
+    // The guided session has its own mode choice, and its mode is named in its arguments.
+    if (guided) return guidedPermission;
+    // A saved session picked without the permission step keeps the mode it was opened with, and asks where none is known.
+    if (!quick) return permission;
+    const kept = resumeMode(cwd, resumeIdOf() ?? '');
+    if (kept === undefined) note(t.resumeMode.unknown);
+    return kept ?? 'default';
+  };
+
   const launchStep: Step = async () => {
     for (;;) {
       const session = sessionOf();
       const chosen: LaunchOptions = {
         persona: persona || undefined,
         lang,
-        // The guided session has its own mode choice, and its mode is named in its arguments.
-        permission: guided ? guidedPermission : permission,
+        permission: launchMode(),
         model: model || undefined,
         effort: effort || undefined,
         session,

@@ -4,6 +4,22 @@ import type { ProfileSession } from './profile-session.js';
 export const PERMISSION_MODES = ['yolo', 'default', 'acceptEdits', 'auto', 'plan'] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
+/** The modes from the one that asks most to the one that asks nothing. */
+const BY_STRICTNESS: readonly PermissionMode[] = ['plan', 'default', 'acceptEdits', 'auto', 'yolo'];
+
+/**
+ * The mode a resumed conversation takes, from the names claude recorded in it: the strictest of them, so that it is not
+ * looser than it was; undefined where there is none. A mode rein has no name for is one that asks.
+ */
+export function strictestMode(recorded: readonly string[]): PermissionMode | undefined {
+  const names = recorded.map((name): PermissionMode => {
+    if (name === 'bypassPermissions') return 'yolo';
+    return name !== 'yolo' && (PERMISSION_MODES as readonly string[]).includes(name) ? (name as PermissionMode) : 'default';
+  });
+  const modes = new Set(names);
+  return BY_STRICTNESS.find((mode) => modes.has(mode));
+}
+
 /** Start a fresh session, continue the latest one, or pick one to resume. */
 export const SESSION_MODES = ['new', 'continue', 'resume'] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];
@@ -89,6 +105,70 @@ const CLAUDE_UNLISTED = [
   '--watch-artifact', '--watch-artifact-no-autoreact', '--workload',
 ];
 
+/** What the line of a launch asks claude to go on with, read as claude reads it. */
+export interface ClaudeResume {
+  flags: { kind: 'continue' | 'resume' | 'from-pr'; value?: string }[];
+  /** `-p` is there: claude then continues any conversation, one that `claude -p` started too. */
+  print: boolean;
+  /** The line without what asks to continue, to give claude the conversation's id in its place. */
+  withoutContinue: string[];
+}
+
+/** The short flags that take no value: claude reads them, and one that takes a value, written as one word. */
+const JOINABLE: ReadonlySet<string> = new Set(['c', 'h', 'p', 'v']);
+
+/** Reads a word of short flags into `found`, `next` being the word that may be its value; gives what stays without `c`. */
+function readShort(word: string, next: string | undefined, found: ClaudeResume): string {
+  let kept = '-';
+  for (let at = 1; at < word.length; at++) {
+    const letter = word[at]!;
+    if (!JOINABLE.has(letter)) {
+      // The rest of the word is this flag's value.
+      if (letter === 'r') found.flags.push({ kind: 'resume', value: word.slice(at + 1) || next });
+      return kept + word.slice(at);
+    }
+    if (letter === 'c') found.flags.push({ kind: 'continue' });
+    else kept += letter;
+    found.print ||= letter === 'p';
+  }
+  return kept === '-' ? '' : kept;
+}
+
+/** Reads one word of the line into `found`; gives what stays of it once what asks to continue is taken out. */
+function readWord(word: string, next: string | undefined, found: ClaudeResume): string {
+  if (/^-[^-]/.test(word)) return readShort(word, next, found);
+  const [flag, joined] = word.split('=', 2);
+  if (flag === '--continue') {
+    found.flags.push({ kind: 'continue' });
+    return '';
+  }
+  if (flag === '--resume') found.flags.push({ kind: 'resume', value: joined ?? next });
+  if (flag === '--from-pr') found.flags.push({ kind: 'from-pr' });
+  found.print ||= flag === '--print';
+  return word;
+}
+
+/** The only reader of claude's ways to resume: long and short flags, the short ones joined, the values of others passed over. */
+export function claudeResume(args: readonly string[]): ClaudeResume {
+  const found: ClaudeResume = { flags: [], print: false, withoutContinue: [] };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === '--') {
+      found.withoutContinue.push(...args.slice(at));
+      break;
+    }
+    if (CLAUDE_TAKES_ONE.has(word)) {
+      found.withoutContinue.push(...args.slice(at, at + 2));
+      at++;
+      continue;
+    }
+    const next = args[at + 1];
+    const kept = readWord(word, next?.startsWith('-') ? undefined : next, found);
+    if (kept !== '') found.withoutContinue.push(kept);
+  }
+  return found;
+}
+
 /** The long name of each of them, without its dashes. */
 export const CLAUDE_FLAG_NAMES: readonly string[] = [
   ...CLAUDE_FLAGS_WITHOUT_VALUE, ...CLAUDE_OTHER_SWITCHES, ...CLAUDE_TAKES_ONE, ...CLAUDE_TAKES_MANY,
@@ -107,6 +187,8 @@ export interface LaunchOptions {
   session: SessionMode;
   /** With `session: 'resume'`, the session to resume; without it claude shows its picker. */
   resumeId?: string;
+  /** The id a new conversation gets, where rein has to know it: one with `--repo-only`, so that a resume keeps it. */
+  sessionId?: string;
   /** Session name chosen by the user; when undefined rein derives one. */
   name?: string;
   /** Arguments forwarded to `claude` untouched. */

@@ -879,9 +879,24 @@ describe('continuing a saved session from the menu', () => {
     ]);
     expect(step.initialValue).toBe('id:new');
     expect(confirmed).toBe(true);
-    expect(options).toMatchObject({ persona: 'architect', session: 'resume', resumeId: 'new', permission: 'yolo' });
+    // Neither saved session records a mode, so the resumed one asks before acting, and says why.
+    expect(options).toMatchObject({ persona: 'architect', session: 'resume', resumeId: 'new', permission: 'default' });
+    expect(notes.map(unfold).join(' ')).toContain('does not know which mode');
     expect(options.model).toBeUndefined();
     expect(unfold(notes.at(-1))).toContain('--resume new');
+  });
+
+  it('resumes a saved session in the mode it was opened with, and leaves the mode remembered for new ones', async () => {
+    saveSessions('architect', [['old', `${base()}-01`, '2026-01-01']]);
+    const file = join(process.env.CLAUDE_CONFIG_DIR!, 'projects', encodeProjectDir(cwd), 'old.jsonl');
+    appendFileSync(file, `\n${JSON.stringify({ type: 'permission-mode', permissionMode: 'default' })}\n`);
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    writeFileSync(lastChoicesPath(), JSON.stringify({ persona: 'architect', permission: 'yolo' }));
+    answers = ['persona', 'architect', 'id:old', 'command', 'launch'];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(options.permission).toBe('default');
+    expect(unfold(notes.at(-1))).toContain('--permission-mode default');
+    expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8'))).toMatchObject({ permission: 'yolo' });
   });
 
   it('sums up which session opens, with the model it was saved with unless one is set', async () => {
@@ -903,13 +918,13 @@ describe('continuing a saved session from the menu', () => {
     expect(await summaryOf('persona', 'architect', 'new', 'en', 'yolo', NONE, NONE, 'mine')).toMatchObject({ Session: 'New session: mine' });
   });
 
-  it('takes the permissions of last time, not a language (a stale one in last.json is ignored)', async () => {
+  it('takes neither the permissions of last time nor a language (a stale one in last.json is ignored)', async () => {
     twoSessions();
     mkdirSync(dirname(lastChoicesPath()), { recursive: true });
     writeFileSync(lastChoicesPath(), JSON.stringify({ permission: 'plan', lang: 'pt-BR', model: 'haiku' }));
     answers = ['persona', 'architect', 'id:old', 'launch'];
     const { options } = await runInteractive(catalog, 'claude', cwd);
-    expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'plan', lang: 'en' });
+    expect(options).toMatchObject({ session: 'resume', resumeId: 'old', permission: 'default', lang: 'en' });
     expect(options.model).toBeUndefined();
   });
 

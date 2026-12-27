@@ -22,8 +22,12 @@ rein team <name> --repo-only                           # a saved team
   the start. `rein team status` shows `context: this repository only (--repo-only)`.
 - **In the team menu:** for a new team, choose **Advanced options**, **Open**, then **Only this repository**. A saved
   team's screen has the same item. Turning it on there counts as typing the option.
-- **A single session** has no menu item: type `--repo-only`, and type it again when you resume the session. What came into the conversation from outside in an
-  earlier session is still in it.
+- **A single session** has no menu item: type `--repo-only`. A resume keeps it: rein records, outside the repository, which
+  sessions were opened with it, and `--last`, `--continue`, `--resume <id>` and the menu turn it on again and say so. A
+  session that `/clear` or a fork started from one of them keeps it too. To work without it, start a new session.
+- **Where rein cannot know**, type `--repo-only` again: when you pick the session in Claude's own list, when rein says it
+  could not record or read it, and for a session opened before rein kept this record. Either way, what came into the
+  conversation from outside in an earlier session is still in it.
 
 ### From a saved team
 

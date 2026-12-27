@@ -13,6 +13,9 @@ import {
   sessionBase,
   suggestSessionName,
   timeAgo,
+  resumedByClaude,
+  lineage,
+  resumeMode,
 } from '../src/session-name.js';
 import { fsClaudeStore, type SessionAlive } from '../src/claude-store.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -237,5 +240,84 @@ describe('localDate', () => {
 
   it('leaves what is no time as it is written', () => {
     expect(localDate('yesterday', 'en')).toBe('yesterday');
+  });
+});
+
+describe('the mode of a conversation that came from another', () => {
+  it('is not looser than the one the session it came from was opened in', () => {
+    const claudeDir = tmpDir('rein-lineage-');
+    const project = join(claudeDir, 'projects', encodeProjectDir('/home/dev/repos/imgx'));
+    mkdirSync(project, { recursive: true });
+    const [first, cleared, again] = ['1', '2', '3'].map((n) => `${n.repeat(8)}-1111-4222-8333-944455556666`);
+    const save = (id: string, permissionMode: string, from?: string) =>
+      writeFileSync(join(project, `${id}.jsonl`), [{ type: 'permission-mode', permissionMode }, ...(from ? [{ type: 'assistant', session_id: from }] : [])].map((entry) => JSON.stringify(entry)).join('\n'));
+    save(first!, 'default');
+    save(cleared!, 'bypassPermissions', first);
+    save(again!, 'acceptEdits', cleared);
+    expect(lineage('/home/dev/repos/imgx', again!, claudeDir)).toEqual([again, cleared, first]);
+    expect(resumeMode('/home/dev/repos/imgx', again!, claudeDir)).toBe('default');
+  });
+
+  it('takes it by the name where `/clear` was followed by nothing, which leaves no other tie', () => {
+    const claudeDir = tmpDir('rein-lineage-');
+    const project = join(claudeDir, 'projects', encodeProjectDir('/home/dev/repos/imgx'));
+    mkdirSync(project, { recursive: true });
+    const [opened, cleared, other] = ['4', '5', '6'].map((n) => `${n.repeat(8)}-1111-4222-8333-944455556666`);
+    const save = (id: string, name: string, ...entries: object[]) =>
+      writeFileSync(join(project, `${id}.jsonl`), [{ type: 'custom-title', customTitle: name }, ...entries].map((entry) => JSON.stringify(entry)).join('\n'));
+    save(opened!, 'imgx-developer-01', { type: 'permission-mode', permissionMode: 'plan' });
+    save(cleared!, 'imgx-developer-01', { type: 'user', message: '/clear' });
+    save(other!, 'imgx-developer-02', { type: 'permission-mode', permissionMode: 'bypassPermissions' });
+    expect(lineage('/home/dev/repos/imgx', cleared!, claudeDir)).toEqual([cleared, opened]);
+    expect(resumeMode('/home/dev/repos/imgx', cleared!, claudeDir)).toBe('plan');
+    expect(lineage('/home/dev/repos/imgx', other!, claudeDir)).toEqual([other]);
+  });
+});
+
+describe('what claude flags resume', () => {
+  const id = '0b6a1f9e-1111-4222-8333-944455556666';
+  const none = tmpDir('rein-no-claude-');
+
+  it.each([
+    [['--resume', id], { id }],
+    [['-r', id], { id }],
+    [[`--resume=${id}`], { id }],
+    // Short flags as claude also takes them: joined, and with the value in the same word.
+    [[`-r${id}`], { id }],
+    [['-pr', id], { id }],
+    [[`-pr${id}`], { id }],
+    [['-hvr', id], { id }],
+    [['--resume'], {}],
+    [['--resume', 'login'], {}],
+    [['--resume', '../../x'], {}],
+    [['--from-pr', '12'], {}],
+    // Which one claude opens is not known: nothing saved here, or two ways asked at once.
+    [['--continue'], {}],
+    [['-cp'], {}],
+    [['-r', id, '-c'], {}],
+    [['--resume', id, `-r${id}`], {}],
+    [['fix', 'it'], undefined],
+    [['--', '--resume', id], undefined],
+    [['--model', 'opus'], undefined],
+    // The value of another flag, and a flag that takes the rest of its word.
+    [['--append-system-prompt', '-r'], undefined],
+    [['-n', '-c'], undefined],
+    [['-dr'], undefined],
+  ])('%j', (args, resumed) => {
+    expect(resumedByClaude(args, '/home/dev/repos/imgx', none)).toEqual(resumed);
+  });
+
+  it.each([
+    [['--continue', 'fix it'], ['fix it'], false],
+    [['-c', '--model', 'opus'], ['--model', 'opus'], false],
+    [['-pc', 'fix it'], ['-p', 'fix it'], true],
+    [['-cp'], ['-p'], true],
+    [['-cnmine', '--', '-c'], ['-nmine', '--', '-c'], false],
+  ])('gives claude the id in place of %j', (args, rest, print) => {
+    const claudeDir = tmpDir('rein-continue-');
+    const project = join(claudeDir, 'projects', encodeProjectDir('/home/dev/repos/imgx'));
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, `${id}.jsonl`), JSON.stringify({ type: 'user', entrypoint: print ? 'sdk-cli' : 'cli' }));
+    expect(resumedByClaude(args, '/home/dev/repos/imgx', claudeDir)).toEqual({ id, rest });
   });
 });

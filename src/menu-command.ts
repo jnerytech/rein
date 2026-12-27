@@ -3,22 +3,43 @@
  * the first question, so an update of rein while somebody answers mixes no two versions.
  */
 import type { ActionOf } from './args.js';
+import { terminalAsk } from './ask-sync.js';
+import { claudeConfigDir, continuedConversation } from './claude-store.js';
 import { requireClaude } from './claude-bin.js';
 import { prepareContextFile, refuseContextWrite } from './context-command.js';
+import { dropTypedInput } from './context-review.js';
 import { finishPendingReview, openGuided } from './context-session.js';
 import { creatorGuard, runOpened } from './creator-command.js';
 import { helpText } from './help.js';
 import { runInteractive, type InteractiveResult } from './interactive.js';
 import { menuLanguage } from './menu-language.js';
 import type { MenuTexts } from './menu-texts.js';
+import type { LaunchOptions } from './options.js';
 import { preparePersonaDir } from './persona-new.js';
 import { complementNames, type PersonaCatalog } from './personas.js';
 import { openSessionProject } from './session-project.js';
-import { checkSoloProject, sayNewer, soloProfile } from './solo-command.js';
+import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
+import { checkSoloProject, keepRepoOnly, noteRepoOnly, resumeById, sayNewer, soloProfile } from './solo-command.js';
 import { soloSession } from './solo-notes.js';
 import { carryOutChoice } from './team/index.js';
 import { runTeamMenu } from './team/menu.js';
 import { printErr, printOut } from './terminal.js';
+
+/**
+ * A saved session opened from the menu keeps `--repo-only` (ADR 0028): turns it on where the session had it. Gives the
+ * conversation it goes on with, and the personas such a session has.
+ */
+function keptRepoOnly(options: LaunchOptions, catalog: PersonaCatalog, listed: string, texts: MenuTexts): { resumed?: { id?: string; dir: string }; personas: PersonaCatalog } {
+  if (options.session === 'new') return { personas: catalog };
+  if (options.session === 'continue') {
+    // The one claude would continue, in the folder the profile gave it, asked for by its id from here on.
+    const id = continuedConversation(claudeConfigDir(), process.cwd(), false);
+    if (id !== undefined) resumeById(options, id, options.passthrough);
+    listed = claudeConfigDir();
+  }
+  const resumed = { id: options.resumeId, dir: listed };
+  return { resumed, personas: keepRepoOnly(options, resumed, texts) ? repositoryPersonas(catalog, options.persona, options.lang) : catalog };
+}
 
 /** Opens the session the menu of `rein` chose. */
 async function openChosen(result: InteractiveResult, parsed: ActionOf<'interactive'>, catalog: PersonaCatalog, bin: string, texts: MenuTexts): Promise<void> {
@@ -30,15 +51,21 @@ async function openChosen(result: InteractiveResult, parsed: ActionOf<'interacti
   if (contextNew) await finishPendingReview(complementNames(), texts);
   for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
   if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
+  // The folder the menu listed the saved sessions from.
+  const listed = claudeConfigDir();
   const profile = await soloProfile(parsed.profile ?? result.profile, result.options.passthrough, result.options.permission, texts);
   const options = { ...result.options, profile };
-  checkSoloProject(options.passthrough, texts);
+  const { resumed, personas } = keptRepoOnly(options, catalog, listed, texts);
+  const { repoOnly } = options;
+  checkSoloProject(options.passthrough, texts, false, repoOnly);
   const target = { context: contextNew, copies: contextCopies, persona: personaNew };
-  if (options.persona) await openSessionProject(process.cwd(), catalog, options.lang, { passthrough: options.passthrough, account: { profile: options.profile?.name }, guided: Boolean(contextNew ?? personaNew) });
-  const guard = creatorGuard(target, catalog, bin, texts, options.permission);
+  if (options.persona) await openSessionProject(process.cwd(), personas, options.lang, { passthrough: options.passthrough, account: { profile: options.profile?.name }, guided: Boolean(contextNew ?? personaNew), repoOnly });
+  if (repoOnly) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: options.lang, drop: dropTypedInput });
+  noteRepoOnly(options, resumed, texts);
+  const guard = creatorGuard(target, personas, bin, texts, options.permission);
   const unguarded = guard ? undefined : soloSession(options.persona, options.lang);
-  await openGuided({ bin, catalog, options, guard, unguarded, refreshPrompt: false, userFlags: options.passthrough }, (args, hooks) =>
-    runOpened(bin, args, hooks, target, catalog, texts, options.permission),
+  await openGuided({ bin, catalog: personas, options, guard, unguarded, refreshPrompt: false, userFlags: options.passthrough }, (args, hooks) =>
+    runOpened(bin, args, hooks, target, personas, texts, options.permission),
   );
 }
 

@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
-import { claudeConfigDir, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
+import { claudeConfigDir, continuedConversation, CONVERSATION_ID, originSessions, recordedModes, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
 import { normalizeLang } from './lang.js';
+import { claudeResume, strictestMode, type PermissionMode } from './options.js';
 
 // Reading Claude Code's files lives in claude-store.ts; these re-exports keep the old entry points.
 export {
@@ -84,6 +85,52 @@ export function latestOrNewSession(
     .filter((s) => pattern.test(s.name) && !openIds.has(s.id))
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   return { latest, nextName: nextSessionName(base, [...names, ...taken]) };
+}
+
+/** The other saved conversations with the name of `id`. */
+function sameName(claudeDir: string, cwd: string, id: string): string[] {
+  const { saved } = scanSessions(claudeDir, cwd, '');
+  const name = saved.find((one) => one.id === id)?.name;
+  return saved.filter((one) => one.name === name && one.id !== id).map((one) => one.id);
+}
+
+/**
+ * The saved conversation `id` and every session it came from, through any number of `/clear`s and forks. One where nothing
+ * was said yet records neither a mode nor where it came from: only the name it kept ties it to the one it replaced.
+ */
+export function lineage(cwd: string, id: string, claudeDir: string = claudeConfigDir()): string[] {
+  const ids = new Set([id]);
+  for (const one of ids) {
+    const origins = originSessions(claudeDir, one);
+    const silent = origins.length === 0 && recordedModes(claudeDir, one).length === 0;
+    for (const origin of silent ? sameName(claudeDir, cwd, one) : origins) ids.add(origin);
+  }
+  return [...ids];
+}
+
+/** The mode the saved conversation `id` of `cwd` resumes in; undefined where rein does not know it. */
+export function resumeMode(cwd: string, id: string, claudeDir: string = claudeConfigDir()): PermissionMode | undefined {
+  return strictestMode(lineage(cwd, id, claudeDir).flatMap((one) => recordedModes(claudeDir, one)));
+}
+
+/** What claude's own flags resume. */
+export interface NamedResume {
+  /** The conversation claude opens; none where rein cannot tell which one it will be. */
+  id?: string;
+  /** With `--continue`, the line to give claude beside `--resume <id>`, so that it opens the one that was judged. */
+  rest?: string[];
+}
+
+/** The saved conversation that claude's own flags in `args` resume. Undefined where nothing is resumed. */
+export function resumedByClaude(args: readonly string[], cwd: string, claudeDir: string = claudeConfigDir()): NamedResume | undefined {
+  const { flags, print, withoutContinue } = claudeResume(args);
+  const [first, second] = flags;
+  if (!first) return undefined;
+  // With two of them, which one claude goes by is not known.
+  if (second || first.kind === 'from-pr') return {};
+  if (first.kind === 'resume') return CONVERSATION_ID.test(first.value ?? '') ? { id: first.value } : {};
+  const id = continuedConversation(claudeDir, cwd, print);
+  return id === undefined ? {} : { id, rest: withoutContinue };
 }
 
 /** The words `timeAgo` is written with; the menu has them in its other languages. */
