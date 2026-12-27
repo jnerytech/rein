@@ -5,9 +5,8 @@
 import { lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { MENU_TEXTS } from './menu-texts.js';
-import { KEYS } from './key-shapes.js';
 import { reinPathProblem } from './rein-path.js';
-import { removeFile, safeRead, writeFileAtomic } from './fs-util.js';
+import { KEYS, removeFile, safeRead, writeFileAtomic } from './fs-util.js';
 import { repositoryRoot } from './locations.js';
 import { FACT_TYPES, MAX_PATH, MAX_PATHS, repositoryPath, toCheck, type Fact } from './memory/checks.js';
 import { clean } from './shared/clean-text.js';

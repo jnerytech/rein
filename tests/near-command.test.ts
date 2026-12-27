@@ -344,6 +344,25 @@ describe('a mistyped line that may hold a key', () => {
     [['menu', '--plugin-url', 'https://u:madeup@h/p'], 'madeup', 'rein'],
     [['help', 'me', known], known, ''],
     [['help', 'me', '--append-system-prompt', 'madeup'], 'madeup', ''],
+    // What follows the profile's name of `profile key` is a key, whatever its form.
+    [['profil', 'key', 'work', 'zz9'], 'zz9', 'rein profile key?'],
+    [['profil', 'key', 'work', 'only/letters'], 'only/letters', 'rein profile key?'],
+    [['help', 'profile', 'key', 'work', 'zz9'], 'zz9', ''],
+    [['help', 'open', `https://host/hooks/${unknown}`], unknown, ''],
+    [['help', 'me', 'DB_PASS=madeup'], 'madeup', ''],
+    [['help', 'me', 'pwd=madeup'], 'madeup', ''],
+    [['help', 'me', 'AUTH=madeup'], 'madeup', ''],
+    [['help', 'me', 'api_key: madeup'], 'madeup', ''],
+    [['tell', 'developer-01', 'api_key:', 'madeup'], 'madeup', 'rein team tell?'],
+    // The name of a profile is written back with the line.
+    [['--profile', known, 'stauts'], known, 'rein team status?'],
+    [['--profile', known, 'help', 'me'], known, ''],
+    [[`--profile=${known}`, 'menu'], known, 'rein'],
+    // And so is the language.
+    [['--lang', known, 'profil', 'add'], known, 'rein profile add?'],
+    [['--lang', known, 'staus'], known, 'rein team status?'],
+    [['--lang', known, 'add'], known, 'rein team add?'],
+    [['--lang', known, 'help', 'me'], known, ''],
   ])('is not written again: %j', (argv, key, command) => {
     for (const lang of ['en', 'pt-BR'] as const) {
       const message = said(argv, lang);
@@ -359,5 +378,12 @@ describe('a mistyped line that may hold a key', () => {
     expect(said(['profil', 'key', 'work'], 'en')).toContain("as the prompt: rein -- 'profil key work'");
     expect(said(['tell', 'developer-01', 'run the tests of claude-sonnet-4-5-20250929'], 'en')).toContain('as the prompt: rein -- ');
     expect(said(['help', 'me'], 'en')).toContain('rein -- \'help me\'');
+    // A long file name is no token.
+    expect(said(['help', 'fix', 'docs/adr/0028-only-the-repository-gives-context.md'], 'en')).toContain('rein -- ');
+  });
+
+  it.each(['--profile', '--lang'])('is not written again with the value of %s, in the warning of an unquoted request', (flag) => {
+    const argv = [flag, known, '--model', 'opus', 'fix', 'it'];
+    expect((parseArgs(argv, new Set(['developer']), {}) as { cut: object }).cut).toEqual({});
   });
 });

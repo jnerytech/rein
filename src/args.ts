@@ -1,10 +1,9 @@
 import { LocalizedError, UsageError } from './errors.js';
-import { KEYS } from './key-shapes.js';
 import { nearCommand, readsAsArguments, slippedWord } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { CLAUDE_FLAGS_WITHOUT_VALUE, CLAUDE_OTHER_SWITCHES, CLAUDE_TAKES_MANY, CLAUDE_TAKES_ONE, DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 import { usage } from './say.js';
-import { plain, shellQuote } from './fs-util.js';
+import { KEYS, plain, shellQuote } from './fs-util.js';
 
 export { FolderError, LocalizedError, RefusedError, UsageError } from './errors.js';
 
@@ -216,7 +215,7 @@ function parseHelp(after: string[], lang: string | undefined, profile: ProfileFl
   // `--version` is left out of the reading: with `-h` and `--help`, gone already, it would answer for the other flags.
   const read = readLaunchFlags(['help', ...words.filter((word) => word !== '--version')], personaNames) as LaunchFlags;
   const line = requestLine(read.passthrough, { ...read, lang: read.lang ?? withLang.lang }, profile);
-  if (mayHoldKey(after)) throw new LocalizedError('No help for those words.', (t) => t.mistyped.helpNoLine);
+  if (typedKey(after, profile, lang) || pastProfileName(words)) throw new LocalizedError('No help for those words.', (t) => t.mistyped.helpNoLine);
   throw new LocalizedError(`No help for "${named}".`, (t) => t.mistyped.help(named, line));
 }
 
@@ -390,7 +389,7 @@ function parseCommand(
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
 
   const joined = joinedPrompt(passthrough);
-  const cut = cutShort(joined);
+  const cut = cutShort(joined, profile, flags.lang);
   return {
     action: 'launch',
     printCmd,
@@ -471,11 +470,12 @@ function plainWords(args: readonly string[]): number[] | undefined {
 /** The options of claude whose value is free text or an address, and either may hold a key. */
 const KEY_VALUES: ReadonlySet<string> = new Set(['--append-system-prompt', '--plugin-url', '--system-prompt']);
 
-/** A value given to a name that says it is one: `API_KEY=…`, `--token=…`. */
-const NAMED_SECRET = /(?:key|token|secret|password)[\w-]*=./i;
+/** A value given to a name that says it is a secret: `API_KEY=…`, `--token=…`, `pwd=…`, `api_key: …`. */
+const NAMED_SECRET = /(?:key|token|secret|pass|pwd|auth)[\w-]*(?:=.|:(?:\s*\S|$))/i;
 
-/** A long run of letters and digits with no sentence or path in it, which is what a key of a form rein does not know looks like. */
-const longToken = (part: string): boolean => part.length >= 32 && /^[\w.+-]+$/.test(part) && /[a-z]/i.test(part) && /\d/.test(part);
+/** A long run of letters and digits that is no file name, which is what a key of a form rein does not know looks like. */
+const longToken = (part: string): boolean =>
+  part.length >= 32 && /^[\w.+-]+$/.test(part) && /[a-z]/i.test(part) && /\d/.test(part) && !/\.[a-z]{1,5}$/i.test(part);
 
 /**
  * Whether a message that repeats `args` could write a key to the error output: by such an option, inline JSON, an address
@@ -489,8 +489,16 @@ const mayHoldKey = (args: readonly string[]): boolean =>
       (arg.includes('://') && (arg.includes('@') || arg.includes('?'))) ||
       KEYS.some((key) => key.test(arg)) ||
       NAMED_SECRET.test(arg) ||
-      arg.split(/[\s=:,'"]+/).some(longToken),
+      arg.split(/[\s=:,'"/\\;~()<>|&?#@]+/).some(longToken),
   );
+
+/** Whether what is typed after `rein` may hold a key, with the values of `--profile` and `--lang`, which a line writes back. */
+const typedKey = (args: readonly string[], { name }: ProfileFlags, lang: string | undefined): boolean =>
+  mayHoldKey([...args, name ?? '', lang ?? '']);
+
+/** Whether `words` go on past the profile's name of `profile key`, where what follows is a key whatever it looks like. */
+const pastProfileName = ([command = '', sub, , value]: readonly string[]): boolean =>
+  sub === 'key' && value !== undefined && (command === 'profile' || nearCommand(command, ['profile']) !== undefined);
 
 /**
  * The word claude takes of a request that is left in several arguments, and the arguments with those quoted as one. Neither
@@ -505,7 +513,7 @@ export interface CutShort {
  * What claude would read only the start of. Nothing is said where rein cannot tell the words of a request from the values of
  * an option: a quiet miss is better than a wrong warning.
  */
-function cutShort(args: readonly string[]): CutShort | undefined {
+function cutShort(args: readonly string[], profile: ProfileFlags, lang: string | undefined): CutShort | undefined {
   if (args.includes('--')) return undefined;
   const words = plainWords(args) ?? [];
   const [start] = words;
@@ -514,7 +522,7 @@ function cutShort(args: readonly string[]): CutShort | undefined {
   const first = args[start]!;
   if (!args.some((arg) => arg === '-p' || arg === '--print') && CLAUDE_COMMANDS.has(first)) return undefined;
   // A printed command hides the value of `--settings`.
-  if (mayHoldKey(args) || args.some((arg) => splitOption(arg)[0] === '--settings')) return {};
+  if (typedKey(args, profile, lang) || args.some((arg) => splitOption(arg)[0] === '--settings')) return {};
   const end = start + words.length;
   return { first: plain(first), args: [...args.slice(0, start), args.slice(start, end).join(' '), ...args.slice(end)] };
 }
@@ -534,6 +542,9 @@ function languageFlags(lang: string | undefined): string[] {
   if (lang === undefined) return [];
   return lang === 'pt-BR' ? ['--pt'] : ['--lang', lang];
 }
+
+/** The language flags of a line that is shown though the line typed may hold a key: none where the language itself may. */
+const shownLanguageFlags = (lang: string | undefined): string[] => (mayHoldKey([lang ?? '']) ? [] : languageFlags(lang));
 
 function permissionFlags(permission: LaunchOptions['permission']): string[] {
   if (permission === 'yolo') return [];
@@ -592,11 +603,12 @@ function commandLine(meant: string, { words, flags }: Typed): string {
   // claude's `--permission-mode` typed among the words is said in rein's own form, which these commands read.
   const claudes = splitPermissionMode(words).mode.join('=').split('=').at(-1);
   const permission = claudes ? ['--mode', shellQuote(claudes)] : permissionFlags(flags.permission);
-  return [...languageFlags(flags.lang).map(shellQuote), meant, ...(OWN_PERMISSION.has(meant) ? permission : [])].join(' ');
+  return [...shownLanguageFlags(flags.lang).map(shellQuote), meant, ...(OWN_PERMISSION.has(meant) ? permission : [])].join(' ');
 }
 
 /** The line that sends the words to claude; undefined where the line typed may hold a key, and no word of it is written again. */
-const sayable = ({ words, argv, flags, profile }: Typed): string | undefined => (mayHoldKey(argv) ? undefined : requestLine(words, flags, profile));
+const sayable = ({ words, argv, flags, profile }: Typed): string | undefined =>
+  typedKey(argv, profile, flags.lang) || pastProfileName(words) ? undefined : requestLine(words, flags, profile);
 
 /** The refusal of `given`, which names `meant`, the command as `line` runs it, and `said`, which sends the words to claude. */
 function notCommand(given: string, meant: string, line: string, said: string | undefined, { words, flags }: Typed): LocalizedError {
@@ -626,7 +638,7 @@ function refuseSlip(typed: Typed, personaNames: ReadonlySet<string>, builtins: R
     const meant = flag.startsWith('--') ? nearCommand(flag.slice(2), long) : undefined;
     if (meant === undefined) continue;
     const line = pasted([...profileFlags(typed.profile), ...typed.argv.map((arg) => (arg === flag ? `--${meant}` : arg))]);
-    const unshown = mayHoldKey(typed.argv);
+    const unshown = typedKey(typed.argv, typed.profile, typed.flags.lang);
     throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => (unshown ? t.mistyped.flagNoLine(flag, `--${meant}`) : t.mistyped.flag(flag, line)));
   }
   if (word === undefined || word === 'help' || !readsAsArguments(after, personaNames)) return;
@@ -636,7 +648,7 @@ function refuseSlip(typed: Typed, personaNames: ReadonlySet<string>, builtins: R
   if (word === 'menu') throw menu();
   const subcommands = COMMANDS.team!.filter((name) => name !== 'help');
   const teamWords = said === undefined ? [word] : words;
-  if (subcommands.includes(word)) throw notCommand(word, `team ${word}`, pasted([...languageFlags(typed.flags.lang), 'team', ...teamWords]), said, typed);
+  if (subcommands.includes(word)) throw notCommand(word, `team ${word}`, pasted([...shownLanguageFlags(typed.flags.lang), 'team', ...teamWords]), said, typed);
   // A word of its own, not a slip of a command: `rein nots` is near `note`, which the caller tells.
   const meant = after.length || nearCommand(word, Object.keys(COMMANDS)) !== undefined ? undefined : slippedWord(word, [...subcommands, 'menu']);
   if (meant === 'menu') throw menu();
