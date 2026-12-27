@@ -19,6 +19,7 @@ import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
 import { refused as refusal, saidIn } from '../say.js';
 import { type MenuTexts, textsFor } from '../menu-texts.js';
+import { catalogFor } from './repo-only.js';
 
 /** How long a stopped member's Claude Code may take to leave the live sessions. */
 const CLOSE_TIMEOUT_MS = 4000;
@@ -137,7 +138,7 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
 
 /** The yes a Claude member's folder needs for the connection it sends through; another program sends through its own. */
 function requireConnection(run: TeamRun, member: RunMember, ports: TeamPorts): void {
-  if (member.program === undefined) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
+  if (member.program === undefined) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network, run.options.repoOnly);
 }
 
 interface RestartHow {
@@ -316,6 +317,7 @@ export function refreshMembers(
   ports: TeamPorts = realPorts(),
 ): void {
   refuseOlder(run);
+  catalog = catalogFor(run, catalog);
   const supported = ports.claudeSupports(SNAPSHOT_FLAG);
   if (supported === false) throw refusal((t) => t.teamErrors.tooOldToRefresh);
   if (supported === undefined) throw refusal((t) => t.teamErrors.doesNotRun(claudeBin(ports.env)));

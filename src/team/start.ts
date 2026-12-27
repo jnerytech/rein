@@ -92,6 +92,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     member: m,
     lang: run.options.lang,
     network: run.options.network,
+    repoOnly: run.options.repoOnly,
     hostId: m.host.id,
     spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
     // Some other process took a session with this name since createRun checked.

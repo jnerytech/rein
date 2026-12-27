@@ -24,6 +24,7 @@ import { quotaWatcher } from './quota-watch.js';
 import { refuseOlder, stateDir, type TeamRun } from './registry.js';
 import { emptyForwarded, forwardedEnv, leadArgs, RUN_ENV, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hasTrueColour } from './tmux.js';
+import { catalogFor } from './repo-only.js';
 
 /** What the command that starts the lead's session tells its process. */
 export interface LeadStart {
@@ -93,6 +94,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     const run = first.runs.read(runId);
     refuseOlder(run);
     lang = run.options.lang;
+    const personas = catalogFor(run, catalog);
     const { folder, env } = sessionEnv(run, first.env, run.lead);
     ports = given ? { ...given, env } : realPorts(env);
     checkProjectUnasked(run, run.cwd, ports);
@@ -105,7 +107,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
     ports.sessions.record(run.run, run.lead.session, hubPluginArgs().length > 0 && takesNewPrompt(sessionResumeId(run, run.lead, ports), ports));
     // As for a member: with a translator, it starts and the arguments are built just before `claude`, in this process.
     const translated = profile?.translator !== undefined;
-    const build = (live?: ProfileSession): string[] => leadArgs(run, catalog, undefined, start.note, ports, { files, session: live });
+    const build = (live?: ProfileSession): string[] => leadArgs(run, personas, undefined, start.note, ports, { files, session: live });
     ports.exec(claudeBin(ports.env), translated ? [] : build(), {
       env: {
         ...folderHooks(first.env, folder),

@@ -11,6 +11,7 @@ import type { TeamPorts } from './ports.js';
 import { checkPersonas, conversationOf, planResume, planResumeSteps } from './resume.js';
 import { runPlan } from './plan.js';
 import { requireNoQuestions } from './start-checks.js';
+import { catalogFor } from './repo-only.js';
 
 /** Keeps in the record why each was not brought back, for `rein team status`. Its next start takes it off. */
 function keepReasons(runId: string, refusals: ReadonlyMap<string, string>, ports: TeamPorts): void {
@@ -51,7 +52,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   }
   const names = down.map((p) => p.member.name).join(', ');
   try {
-    const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
+    const catalog = catalogFor(run, loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd())));
     checkPersonas(run, catalog);
     // No terminal to answer in: a question that would be asked fails here instead.
     checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });

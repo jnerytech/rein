@@ -114,7 +114,7 @@ export function fsSessionRecords(dir: string, env: NodeJS.ProcessEnv): TeamPorts
         const { cwd, lead, members, options } = readRun(run, dir);
         const found = [lead, ...members].find((s) => s.session === session);
         const autocompact = found?.autocompact ?? options.autocompact ?? autocompactWindow(env) ?? 'off';
-        const context = found === undefined ? undefined : sessionContext(cwd, found.persona, env);
+        const context = found === undefined ? undefined : sessionContext(cwd, found.persona, env, options.repoOnly);
         writeSessionRecord(run, session, { autocompact, context, ...(otherPrograms ? { otherPrograms: true as const } : {}) }, dir);
       } catch {
         // The hub falls back to the run record's fields.

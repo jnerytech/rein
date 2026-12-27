@@ -557,7 +557,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
     settings.disableAgentView = true;
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }
-  if (repoOnly) sayRepoOnly(repoOnly, options, extras.typed ?? options.passthrough, flag, leftOfRein);
+  if (repoOnly && !team) sayRepoOnly(repoOnly, options, extras.typed ?? options.passthrough, flag, leftOfRein);
   return { value: prefix + JSON.stringify(settings), passthrough: taken.passthrough };
 }
 

@@ -304,6 +304,7 @@ export function memberLaunchOptions(run: TeamRun, member: RunMember, resumeId?: 
     name: member.session,
     passthrough: first,
     remoteControl: false,
+    repoOnly: run.options.repoOnly,
   };
 }
 
@@ -322,6 +323,7 @@ export function leadLaunchOptions(run: TeamRun, resumeId?: string): LaunchOption
     ...sessionChoice(resumeId),
     name: run.lead.session,
     passthrough: [],
+    repoOnly: run.options.repoOnly,
   };
 }
 

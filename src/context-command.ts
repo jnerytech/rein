@@ -391,13 +391,13 @@ export function pendingSetup(cwd: string, personas: ReadonlySet<string>, env: No
 /**
  * The folder of the user's context for this project, when sessions here already take some context
  * (from any layer); undefined while they take none, or while the project looks moved (a file written
- * under the new key would be left behind).
+ * under the new key would be left behind). With `repoOnly`, only the repository's files count (ADR 0028).
  */
-export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env, repoOnly = false): string | undefined {
   const { key, moved } = lookupProject(cwd, env);
   if (moved) return undefined;
   const dirs = contextDirs(checkoutRoot(cwd), key, env);
-  if (!dirs.some(([, dir]) => isUsed(dir, personas))) return undefined;
+  if (!dirs.some(([layer, dir]) => (!repoOnly || layer === 'repo') && isUsed(dir, personas))) return undefined;
   return `${dirs.find(([layer]) => layer === 'project')![1]}${sep}`;
 }
 

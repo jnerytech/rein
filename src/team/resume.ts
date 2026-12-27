@@ -33,6 +33,7 @@ import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 import { refused, usage } from '../say.js';
 import { comment } from '../terminal.js';
+import { catalogFor } from './repo-only.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -185,6 +186,7 @@ export function planResumeSteps(
       member,
       lang: run.options.lang,
       network: run.options.network,
+      repoOnly: run.options.repoOnly,
       hostId,
       // The member process makes the same resume-or-new choice itself (sessionResumeId).
       spec: { cwd: memberCwd(run, member), argv: memberCommand(run, member, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
@@ -269,7 +271,7 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   const moved = checkTeamProfiles(run, profileNames(run), ports, printCmd);
   run = withHosts(run, moved);
   if (!printCmd) {
-    refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir);
+    refuseHooksOff(quotaOf(run) !== undefined, run.cwd, run.options.lang, ports.env, run.options.profile?.dir, undefined, run.options.repoOnly);
     // The meter's status line too: on Windows it cannot name a path with a quote (team/quota.ts).
     meterSettings(run, 'lead', ports);
     const unmeasured = nodeMissing(run, ports);
@@ -409,10 +411,10 @@ function askProject({ run, source, plan }: Resume, interactive: boolean, ports: 
     // Until a worktree is made again, the files found from its place are the main folder's, which the member may never read.
     // A question about them costs little; with no terminal it would be a refusal, and the member's start looks anyway.
     if (!interactive && !ports.folderExists(step.spec.cwd)) continue;
-    checkConnection(ports, step.spec.cwd, step.lang, step.network);
+    checkConnection(ports, step.spec.cwd, step.lang, step.network, step.repoOnly);
   }
   // With no terminal the lead is not opened, and neither is one that is open elsewhere.
-  if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, run.options.lang, run.options.network);
+  if (interactive && leadWay(run, source, interactive, ports).way !== 'elsewhere') checkConnection(ports, run.cwd, run.options.lang, run.options.network, run.options.repoOnly);
 }
 
 /** Whether this terminal can hold the lead. */
@@ -556,6 +558,7 @@ function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: P
  */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
+  catalog = catalogFor(run, catalog);
   checkPersonas(run, catalog);
   const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
   if (opts.printCmd) {

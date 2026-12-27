@@ -14,9 +14,9 @@ import { textsFor } from '../menu-texts.js';
  * Stops the start or the resume of a team with a quota limit when a setting turns its hooks off. A team
  * without a limit is not looked at. `claudeDir` is the team's Claude folder (its profile's, else the user's).
  */
-export function refuseHooksOff(hasLimit: boolean, cwd: string, lang: string, env: NodeJS.ProcessEnv, claudeDir: string = claudeConfigDir(env), managed?: string): void {
+export function refuseHooksOff(hasLimit: boolean, cwd: string, lang: string, env: NodeJS.ProcessEnv, claudeDir: string = claudeConfigDir(env), managed?: string, repoOnly?: boolean): void {
   if (!hasLimit) return;
-  const found = hooksBlock(claudeDir, cwd, managed ?? managedSettingsFile());
+  const found = hooksBlock(claudeDir, cwd, managed ?? managedSettingsFile(), repoOnly);
   if (!found) return;
   const t = textsFor(lang).quota;
   throw new UsageError(found.kind === 'disableAllHooks' ? t.hooksOff(found.file) : t.managedHooksOnly(found.file));

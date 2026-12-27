@@ -26,6 +26,7 @@ import { emptyForwarded, memberArgs, RUN_ENV, sessionResumeId, takesNewPrompt } 
 import { startFolder } from './tmux.js';
 import { requireOwnFolder, requirePlaces } from './workspace.js';
 import { usage } from '../say.js';
+import { catalogFor } from './repo-only.js';
 
 // The lead's watcher brings closed members back with this.
 reviveWith(reviveMembers);
@@ -59,7 +60,7 @@ async function runProgramMember(run: TeamRun, member: RunMember, catalog: Person
   // Without a model the supervisor refuses, before the guards' provider is ever used.
   const provider = String(member.model ?? '').split('/')[0]!;
   // Its own folder is no checkout of the project: the project's personas are read from the project's folder.
-  const personas = member.worktree?.own ? loadPersonas(undefined, undefined, projectPersonaDir(run.cwd), privatePersonasOf(run.cwd)) : catalog;
+  const personas = member.worktree?.own ? catalogFor(run, loadPersonas(undefined, undefined, projectPersonaDir(run.cwd), privatePersonasOf(run.cwd))) : catalog;
   const prompt = programMemberPrompt(run, member, personas, env);
   // What a person runs to be asked again, when less can be hidden than when it was accepted.
   const command = `rein team add ${member.persona} --program opencode --model ${member.model} --run ${run.run}`;
@@ -105,6 +106,7 @@ export function runMemberSession(
   const member = run.members.find((m) => m.name === memberName);
   if (!member) throw usage((t) => t.teamErrors.noMember(runId, memberName));
   if (member.removedAt) throw usage((t) => t.teamErrors.memberRemoved(memberName, runId));
+  catalog = catalogFor(run, catalog);
   // A member on another program is kept by rein's own process, and never starts `claude` (ADR 0021, section 1).
   if (member.program !== undefined) return runProgramMember(run, member, catalog, given ?? first);
   const { folder, env } = sessionEnv(run, first.env, member);
