@@ -7,6 +7,10 @@ import { MAX_RESUMES_LIMIT, MAX_WAIT_HOURS_LIMIT, QUOTA_PROBLEMS, QUOTA_WINDOWS 
 const WINDOWS_PT = QUOTA_WINDOWS.join(' e ');
 
 export const launchEn = {
+  /** `--repo-only` (ADR 0028). */
+  repoOnly: {
+    unreadableRule: (file: string, rule: string): string => `--repo-only cannot be used: rein cannot tell for sure what ${rule} of ${file} stands for. Correct it, or start without --repo-only.`,
+  },
   newerVersion: (latest: string, installed: string): string => `rein ${latest} is out (you have ${installed}). To update: npm install -g @jnerytech/rein@latest`,
   /** `rein mcp config` (ADR 0020, section 2): everything it says besides what is pasted. */
   mcpConfig: {
@@ -149,6 +153,9 @@ export const launchEn = {
 };
 
 export const launchPt: typeof launchEn = {
+  repoOnly: {
+    unreadableRule: (file, rule) => `--repo-only não pode ser usado: o rein não tem como saber ao certo o que ${rule} de ${file} quer dizer. Corrija, ou inicie sem --repo-only.`,
+  },
   newerVersion: (latest: string, installed: string): string => `O rein ${latest} saiu (você tem o ${installed}). Para atualizar: npm install -g @jnerytech/rein@latest`,
   mcpConfig: {
     windows: 'o rein mcp config ainda não funciona no Windows nativo. Rode dentro do WSL, com o rein instalado lá.',
