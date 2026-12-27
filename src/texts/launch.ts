@@ -95,7 +95,8 @@ export const launchEn = {
   },
   /** A word that is almost a command. */
   mistyped: {
-    command: (word: string, command: string, prompt: string): string => `"${word}" is not a command of rein. Did you mean: rein ${command}? To send what you typed to Claude as the prompt: rein ${prompt}`,
+    command: (word: string, command: string, prompt: string, note = ''): string => `"${word}" is not a command of rein. Did you mean: rein ${command}?${note} To send what you typed to Claude as the prompt: rein ${prompt}`,
+    teamMode: 'A team starts its members in the mode saved with it, not in the one you typed.',
     team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
     menu: (typed: string, prompt: string): string => `"${typed}" is not a command of rein. The menu opens with: rein. To send what you typed to Claude as the prompt: rein ${prompt}`,
     flag: (given: string, meant: string): string => `"${given}" is not an option of rein. Did you mean: rein ${meant}?`,
@@ -296,7 +297,8 @@ export const launchPt: typeof launchEn = {
     pasteCode: 'Rode esta linha no seu shell: ela adiciona o rein ao Claude Code, em todas as pastas.',
   },
   mistyped: {
-    command: (word, command, prompt) => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}? Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
+    command: (word, command, prompt, note = '') => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}?${note} Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
+    teamMode: 'Uma equipe inicia os membros no modo salvo com ela, não no que você digitou.',
     team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,
     menu: (typed, prompt) => `"${typed}" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
     flag: (given, meant) => `"${given}" não é uma opção do rein. Você quis dizer: rein ${meant}?`,

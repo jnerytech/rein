@@ -111,8 +111,8 @@ Options:
   --version          Show rein's version; so does rein version
 
 Any other argument is passed to claude (e.g. -c, --model opus, "a prompt").
-A request needs no quotes (rein fix the login page), except after an option of claude's that
-takes a value, and when its first word is a command of claude's (update).
+A request needs no quotes (rein fix the login page). Quote it beside an option of claude's (other
+than -p, -c or --verbose before it), and when its first word is a command of claude's (update).
 A persona can set a default --model and --effort (see --list); passing either replaces it.
 New persona sessions are named <folder>-<persona>-<NN> unless you pass --name, -c or --resume.
 A session only keeps its number once you send it a message; empty ones are not saved.
@@ -264,8 +264,8 @@ Opções:
   --version          Mostra a versão do rein; rein version também
 
 Qualquer outro argumento vai para o claude (p. ex. -c, --model opus, "um pedido").
-Um pedido dispensa aspas (rein fix the login page), menos depois de uma opção do claude que leva
-valor, e quando a primeira palavra é um comando do claude (update).
+Um pedido dispensa aspas (rein fix the login page). Ponha aspas junto de uma opção do claude (fora
+-p, -c e --verbose antes dele) e quando a primeira palavra é um comando do claude (update).
 Uma persona pode definir um --model e um --effort padrão (veja --list); passar um deles o substitui.
 Sessões novas de persona se chamam <pasta>-<persona>-<NN>, a menos que você passe --name, -c ou --resume.
 Uma sessão só guarda o número depois que você manda uma mensagem; as vazias não são salvas.

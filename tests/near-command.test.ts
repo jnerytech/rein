@@ -265,10 +265,28 @@ describe('a suggested command and the options typed with the mistyped one', () =
     expect(request(argv)).toBe(line);
   });
 
-  it('asks for permission when the suggested line is pasted, as the person did', () => {
-    // No word of this line is quoted, so splitting it at spaces reads it as a shell does.
-    const [, ...argv] = request(['--safe', 'tema']).split(' ');
-    expect(parseArgs(argv, PERSONAS, {})).toMatchObject({ options: { permission: 'default', passthrough: ['--', 'tema'] } });
+  /** The arguments of a suggested line as a shell reads it, for a line with no apostrophe. */
+  const pasted = (line: string): string[] => [...line.matchAll(/'([^']*)'|(\S+)/g)].map(([, quoted, bare]) => quoted ?? bare!).slice(1);
+
+  it.each([
+    [['--safe', 'tema'], 'default', ['--', 'tema']],
+    [['help', 'me', '--mode', 'plan'], 'plan', ['--', 'help me']],
+    [['help', 'me', '--mode=plan'], 'plan', ['--', 'help me']],
+    [['help', 'me', '--safe'], 'default', ['--', 'help me']],
+    // claude's own flag stays an option, so it is claude that reads it.
+    [['help', 'me', '--permission-mode', 'plan'], 'yolo', ['--permission-mode', 'plan', '--', 'help me']],
+    [['status', '--permission-mode', 'plan'], 'yolo', ['--permission-mode', 'plan', '--', 'status']],
+    [['status', '--permission-mode=plan'], 'yolo', ['--permission-mode=plan', '--', 'status']],
+    // After `--` it is text of the request.
+    [['help', 'me', '--', '--permission-mode', 'plan'], 'yolo', ['--', 'help me -- --permission-mode plan']],
+  ])('asks for permission when pasted as the person did: %j', (argv, permission, passthrough) => {
+    expect(parseArgs(pasted(request(argv)), PERSONAS, {})).toMatchObject({ options: { permission, passthrough } });
+  });
+
+  it('keeps the other options of rein typed after `help`', () => {
+    expect(request(['help', 'me', '--repo-only'])).toBe("rein --repo-only -- 'help me'");
+    expect(request(['help', 'me', '--print-cmd'])).toBe("rein --print-cmd -- 'help me'");
+    expect(request(['help', 'me', '--architect'])).toBe("rein --architect -- 'help me'");
   });
 
   it('keeps the language on a command, and the permission only where the command takes it', () => {
@@ -278,6 +296,16 @@ describe('a suggested command and the options typed with the mistyped one', () =
     expect(said(['--safe', 'resume'])).toContain('rein team resume?');
     expect(said(['--pt', 'tema', 'status'])).toContain('rein --pt team status?');
     expect(said(['--pt', 'status'])).toContain('rein --pt team status?');
+    expect(said(['--safe', 'tema'])).toContain('rein team --safe?');
+    expect(said(['contxt', 'new', '--permission-mode=plan'])).toContain('rein context new --mode plan?');
+  });
+
+  it.each([[['--safe', 'resume']], [['--mode', 'plan', 'tema', 'resume']], [['add', 'architect', '--permission-mode', 'plan']], [['--safe', 'refrseh']]])('says that a team keeps its own mode: %j', (argv) => {
+    expect(said(argv)).toContain('? A team starts its members in the mode saved with it, not in the one you typed. To send');
+  });
+
+  it.each([[['resume']], [['--safe', 'status']], [['--mode', 'yolo', 'resume']]])('says nothing of it otherwise: %j', (argv) => {
+    expect(said(argv)).not.toContain('saved with it');
   });
 });
 

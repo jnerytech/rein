@@ -76,7 +76,7 @@ read, with nothing before them but `-p`/`--print`, `-c`/`--continue`, `--verbose
 Otherwise the arguments go as you typed them, so quote the request: after any other option (`rein --model opus "why
 does it fail?"`), when an option follows the words, and when the first word is a command of Claude Code
 (`rein "update the docs"`; after `--` it needs no quotes). Your shell still reads the line first: quote a text that
-has `'`, `?`, `*` or `$` in it.
+has a character it reads, such as `'`, `#`, `&`, `(`, `;`, `|`, `?`, `*` or `$`.
 
 ```sh
 rein --architect -c                       # continue the last session as the architect
