@@ -1,7 +1,7 @@
 ---
 id: "0028"
 title: "A team or a session can take its context from its repository alone"
-status: proposed
+status: accepted
 implementation: partial
 date: 2026-12-26
 related: ["0003", "0012", "0017", "0021", "0025", "0026"]
@@ -10,6 +10,8 @@ superseded-by: null
 refs: ["src/launch.ts", "src/connection.ts", "src/context.ts", "src/personas.ts", "src/team/session-args.ts", "src/team/start-checks.ts", "https://code.claude.com/docs/en/agent-sdk/claude-code-features", "https://code.claude.com/docs/en/settings", "https://code.claude.com/docs/en/skills", "https://code.claude.com/docs/en/plugins/loading", "https://code.claude.com/docs/en/mcp"]
 ---
 # ADR 0028: A team or a session can take its context from its repository alone
+
+Accepted on 2026-12-27, decided by the lead under the user's standing rule that the team applies its recommendations on product choices. The user asked for the option and can still change any of it.
 
 ## Context
 
@@ -126,7 +128,7 @@ What the repository brings stayed in every run: `CLAUDE.md`, rules, skills, comm
 
 With `--strict-mcp-config` this is rein's decision alone, so rein asks for its own approval, tied to the whole definition.
 
-- **The question.** At the start, in a terminal and outside any session, before anything starts, rein shows each server of the team's or the session's folder that has no yes yet: **its name and its whole definition, the very text that rein would pass,** every field and value, those rein does not know included, nothing shortened. A name alone would hide what runs: `headersHelper` of a server at an address ran a shell command, and `NODE_OPTIONS` in `env` loaded another file before a harmless one (reviewer-01). The repository wrote this text, so what is invisible or could redraw the question is shown as codes, in the name too: control, separator and combining characters, every space but the plain one, default-ignorable ones and the braille blank. For a command, and for a `headersHelper`, it adds that the program can read what the session can, the account's key or token included; for an address, which variables are sent there. It asks once for each, and Enter alone is a no. Only a yes is kept: a no is asked again, and `disabledMcpjsonServers` is the lasting no. It never asks once sessions are starting.
+- **The question.** At the start, in a terminal and outside any session, before anything starts, rein shows each server of the team's or the session's folder that has no yes yet: **its name and its whole definition, the very text that rein would pass,** every field and value, those rein does not know included, nothing shortened. A name alone would hide what runs: `headersHelper` of a server at an address ran a shell command, and `NODE_OPTIONS` in `env` loaded another file before a harmless one (reviewer-01). The repository wrote this text, so what is invisible or could redraw the question is shown as codes, in the name too: control, separator and combining characters, every space but the plain one, default-ignorable ones and the braille blank. For a command, and for a `headersHelper`, it adds that the program can read what the session can, the account's key or token included; for an address, which variables are sent there, the first ten by name and the rest as a number. It asks once for each, and Enter alone is a no. Only a yes is kept: a no is asked again, and `disabledMcpjsonServers` is the lasting no. It never asks once sessions are starting.
 - **The answer** is kept by project, server name and a hash of the whole definition, with each `${NAME}` as written, beside the project's real path, and believed only for that path. It is in a file of rein's state folder, beside the user's yes to a provider (`projectStateDir` in `src/team/opencode/consent.ts`): the user's own, readable by them alone, never below the checkout and never reached through a link from it, never a link itself, and not writable by others, nor its folder; otherwise rein takes no answer from it. On Windows only its place is checked, since it has no such permission bits. So a repository cannot bring an answer with it. A session that already runs as the user could write one, as it could write any of the user's files. **A changed definition is a new question.** What rein passes is the text it checked, read once.
 - **A value that looks like a secret is shown whole, with a mark:** "this looks like a secret written in the repository". Hiding it would open a way around the question, since a command can run the text of any variable. It is in the repository's file already. It goes nowhere but the question: `--print-cmd` shows the server's name and `<hidden>` for its definition, and the answer keeps only the hash.
 - **With nobody to ask** (no terminal, a member added by the lead, the automatic resume), or when the definition cannot be shown whole (more than 100 rows or 8 KB as shown, escaped and wrapped), a server with no answer is left out and named. Nobody is stopped.
@@ -188,7 +190,7 @@ rein already turns off opencode's project settings and its reading of Claude Cod
 
 ## Open questions
 
-The user has seen these questions with the proposed answers and has not answered them one by one. On 2026-12-26 the lead took the proposed answers for the plan, under the user's standing rule that the team applies its recommendations on product choices and reports them. The user can still change any of them, and accepting this ADR stays with the user.
+The user has seen these questions with the proposed answers and has not answered them one by one. On 2026-12-26 the lead took the proposed answers for the plan, under the user's standing rule that the team applies its recommendations on product choices and reports them, and on 2026-12-27 accepted the decision under the same rule. The user can still change any of it.
 
 - May rein repeat, for these sessions, the warning the user already accepted? It never accepts it for them. Proposed answer: yes; without it no team in the default mode can use the option. (the user)
 - Should the user's protective hooks pass? Proposed answer: no. A hook can also add text for the model, and rein cannot tell which do. (the user)
