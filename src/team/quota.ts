@@ -15,7 +15,7 @@ import { normalizeLang } from '../lang.js';
 import { reinStateDir } from '../locations.js';
 import { textsFor } from '../menu-texts.js';
 import { pathFolders } from '../program-path.js';
-import { sessionCostKnown } from '../shared/run-record.js';
+import { sessionAccount, sessionCostKnown } from '../shared/run-record.js';
 import {
   applyQuotaChange,
   cleanState,
@@ -44,7 +44,6 @@ import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
 import { refused, usage } from '../say.js';
-import { sessionAccount } from '../shared/run-record.js';
 
 /** How often a session's status line runs while the session is idle, in seconds. */
 const REFRESH_SECONDS = 30;
