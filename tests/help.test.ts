@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMMANDS } from '../src/args.js';
 import { helpText } from '../src/help.js';
 import { MENU_TEXTS, textsFor } from '../src/menu-texts.js';
+import { teamHelpText } from '../src/team/help.js';
 import { expectSameHelp, signatures } from './fakes/help.js';
 
 const en = MENU_TEXTS.en;
@@ -16,6 +17,12 @@ describe('rein --help', () => {
       expect(lines.filter((line) => [...line].length > 80)).toEqual([]);
       expect(helpText(texts)).toContain('rein help all');
       expect(helpText(texts)).toContain('rein help <command>');
+    }
+  });
+
+  it('shows --repo-only in the short help, the whole one and the one of rein team', () => {
+    for (const texts of [en, pt]) {
+      for (const text of [helpText(texts), helpText(texts, 'all'), teamHelpText(true, texts)]) expect(text).toContain('--repo-only');
     }
   });
 

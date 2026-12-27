@@ -239,7 +239,7 @@ describe('what the start of a --repo-only session says', () => {
       expect.stringContaining('Only this repository (--repo-only)'),
       'rein: left out of your settings: outputStyle, 1 environment variable, 1 other hook',
       'rein: these hooks of yours no longer protect you here: PreToolUse (Bash)',
-      'rein: MCP servers of the repository, all left out for now: deeper, tools, odd?[2J',
+      'rein: MCP servers of the repository left out, with no yes from you for this definition: deeper, tools, odd\\u001b[2J. rein asks when you start or resume at a terminal.',
       'rein: kept, as you typed them: --add-dir',
     ]);
     expect(said).not.toContain(KEY);

@@ -33,8 +33,8 @@ describe('the help', () => {
   it('keeps the other AI programs and the gateway profiles in the part "Advanced" at its end', () => {
     const [basic, advanced, ...more] = helpText(undefined, 'all').split('\nAdvanced:\n');
     expect(more).toEqual([]);
-    expect(basic).not.toMatch(/gateway|mcp|opencode|profile|--no-env/i);
-    expect(helpText()).not.toMatch(/gateway|mcp|opencode|profile|--no-env/i);
+    expect(basic).not.toMatch(/gateway|rein mcp|opencode|profile|--no-env/i);
+    expect(helpText()).not.toMatch(/gateway|rein mcp|opencode|profile|--no-env/i);
     for (const part of ['rein mcp [--only', 'rein mcp config', 'rein profile <list|', '--profile <name>', '--no-env']) expect(advanced).toContain(part);
   });
 

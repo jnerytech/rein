@@ -143,6 +143,18 @@ export function shouldNameSession(options: LaunchOptions): boolean {
  */
 export const PROMPT_FILE_PREFIX = 'rein-prompt:';
 
+/** The mark of a `--mcp-config` with the repository's servers in it (ADR 0028, section 4): a file of mode 600 as claude starts. */
+export const MCP_PRIVATE_PREFIX = 'rein-mcp-private:';
+/** The names of rein's own server in a session, which no server of the repository may share, as a tool's name writes it. */
+export const RESERVED_SERVER = /^rein-team(?:-|$)/;
+
+/** What a command line shows of a marked `--mcp-config`: rein's server, and of the repository's the name alone. */
+function shownMcpConfig(value: string): string {
+  const { mcpServers } = JSON.parse(value.slice(MCP_PRIVATE_PREFIX.length)) as { mcpServers: Record<string, unknown> };
+  const shown = Object.entries(mcpServers).map(([name, definition]): [string, unknown] => [name.replaceAll(/[\p{C}\p{Zl}\p{Zp}]/gu, '?'), RESERVED_SERVER.test(name) ? definition : '<hidden>']);
+  return JSON.stringify({ mcpServers: Object.fromEntries(shown) });
+}
+
 /**
  * rein's system prompt, as claude takes it. A forwarded `--append-system-prompt` takes the place of rein's, as a repeated flag does in
  * claude. Beside a forwarded `--append-system-prompt-file`, claude reads both texts only when rein's is the inline flag. With `--bg`
@@ -328,6 +340,7 @@ export function formatCommand(bin: string, args: string[], promptLabel?: string,
   const shownArg = (arg: string, i: number) => {
     const flag = args[i - 1];
     if (arg.startsWith(PROMPT_FILE_PREFIX) || (promptLabel && inline && flag === '--append-system-prompt')) return placeholder(promptLabel ?? 'system prompt');
+    if (arg.startsWith(MCP_PRIVATE_PREFIX)) return literal(shownMcpConfig(arg));
     if (flag !== '--settings') return literal(arg);
     return settingsLabel ? placeholder(settingsLabel) : literal(shownSettings(arg));
   };

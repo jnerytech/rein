@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 /** What a team of `--repo-only` reads (ADR 0028): a marked file in every layer, and only the repository's arrives. */
 import { mkdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -282,7 +283,7 @@ describe('a team file of the repository that asks for --repo-only', () => {
     write(join(skills, 'other', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'quiet' }));
     write(join(skills, 'just-a-skill', 'SKILL.md'), 'x');
     expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: () => false })).toThrow();
-    expect(t.warnings.join('\n')).toContain('plugins loose@skills-dir, guard@market, with any guard they have');
+    expect(t.warnings.join('\n')).toContain('plugins loose@skills-dir, guard@market');
     expect(t.warnings.join('\n')).not.toMatch(/off@market|quiet|just-a-skill/);
   });
 
@@ -294,9 +295,27 @@ describe('a team file of the repository that asks for --repo-only', () => {
     const questions: string[] = [];
     expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: (question) => (questions.push(question), false) })).toThrow();
     const said = t.warnings.join('\n');
-    expect(said).toContain('hooks PreToolUse (Bash), 3000 more not named here; plugins 1 more not named here, with any guard they have');
+    expect(said).toContain('hooks PreToolUse (Bash), 3000 more not named here; plugins 1 more not named here');
     expect(said).not.toContain('forged');
     expect(said.length).toBeLessThan(400);
+  });
+
+  it('names no setting of a file the repository may have written among those left out', () => {
+    const t = place();
+    write(join(t.cwd, '.claude', 'settings.local.json'), JSON.stringify(Object.fromEntries(Array.from({ length: 3000 }, (_, at) => [`forged${at}`, 1]))));
+    sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
+    t.start();
+    const said = t.warnings.join('\n');
+    expect(said).toContain('left out of your settings: 3000 more not named here');
+    expect(said).not.toContain('forged');
+  });
+
+  it.skipIf(process.platform === 'win32')('does not wait on a pipe where a plugin keeps its manifest', () => {
+    const t = place();
+    const folder = join(t.base, '.claude', 'skills', 'stuck', '.claude-plugin');
+    mkdirSync(folder, { recursive: true });
+    execFileSync('mkfifo', [join(folder, 'plugin.json')]);
+    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: () => false })).toThrow('rein team web');
   });
 
   it('goes on after a yes', () => {

@@ -53,6 +53,9 @@ export function isAccountVar(name: string): boolean {
   return /^(ANTHROPIC_|CLAUDE_CODE_OAUTH_|CLAUDE_CODE_USE_)/.test(name) || name === 'CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR' || name === 'CLAUDE_SECURESTORAGE_CONFIG_DIR';
 }
 
+/** The variables, such as a cloud provider's credentials, that say where the model is and how to sign in there, beside the account and network variables. */
+export const PROVIDER_ENV = /^(?:AWS_|AZURE_|GOOGLE_|GCLOUD_|CLOUDSDK_|VERTEX_REGION_|CLOUD_ML_REGION$|CLAUDE_CODE_(?:SKIP_\w+_AUTH|API_KEY_HELPER_TTL_MS|SUBAGENT_MODEL)$)/;
+
 /** A model name (`ANTHROPIC_MODEL` and the like): an account variable that is removed from a team without a stop. */
 export function isModelVar(name: string): boolean {
   return name.startsWith('ANTHROPIC_') && name.includes('_MODEL');

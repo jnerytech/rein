@@ -601,6 +601,16 @@ describe('team menu: advanced options', () => {
     expect(built(result).lead).toBeUndefined();
   });
 
+  it('take the team\'s context from the repository alone when turned on, and say so in the review', async () => {
+    answers = [...upTo, 'open', 'repoOnly', true, 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBe(true);
+    const review = () => unfold(notes.filter((n) => n.includes('Every session runs')).at(-1));
+    expect(review()).toContain('this repository only (--repo-only)');
+    answers = [...upTo, 'open', 'repoOnly', ESC, 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBeUndefined();
+    expect(review()).not.toContain('--repo-only');
+  });
+
   it('turn git worktrees off for the team, and leave them on unless asked', async () => {
     answers = [...upTo, 'open', 'worktrees', false, 'done', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBe(false);
@@ -683,7 +693,7 @@ describe('team menu: in pt-BR', () => {
     expect(messages()).not.toContain('Idioma');
     expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
-    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'Só este repositório', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');
@@ -719,7 +729,7 @@ describe('team menu: in pt-BR', () => {
     const result = await run();
     expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Só este repositório', 'Cancelar']);
     expect(notes[0]).toContain('Idioma: Português (Brasil).');
   });
 
@@ -740,7 +750,7 @@ describe('team menu: in pt-BR', () => {
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd, { language: language() })).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(notes.at(-1)).toContain('Idioma: Português (Brasil).');
-    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Cancelar']);
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma', 'Mudar o tier de custo', 'Worktrees do git', 'Só este repositório', 'Cancelar']);
   });
 
   it("keeps a saved team's own language, and remembers none", async () => {
@@ -953,6 +963,40 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
     answers = ['saved', 'mine', 'tier', 'low', 'cancel', ESC, 'cancel', 'discard'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: false });
     expect(labels(question()!)).toEqual(['Save only, do not start', 'Discard the changes']);
+    expect(written()).toEqual(team);
+  });
+
+  const projectFile = () => join(projectTeams(), 'mine.json');
+  const inProject = () => JSON.parse(readFileSync(projectFile(), 'utf8'));
+
+  it('turns --repo-only on as the user\'s own choice, says so before Launch, and saves it', async () => {
+    saveTeamFile(projectTeams(), 'mine', team);
+    answers = ['saved', 'mine', 'repoOnly', true, 'launch', 'saveStart'];
+    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { repoOnly: true }, repoOnlyChosen: true });
+    expect(inProject()).toEqual({ ...team, repoOnly: true });
+    expect(unfold(notes.join('\n'))).toContain('Context: this repository only (--repo-only). Your own skills, plugins, hooks,');
+    const again = asked.filter((a) => a.message === 'Launch?').at(-1)!;
+    expect(again.options!.find((o) => o.value === 'repoOnly')!.hint).toBe('on (--repo-only)');
+  });
+
+  it('leaves the question to the start for a team file that asks for it, and takes it out when turned off', async () => {
+    saveTeamFile(projectTeams(), 'mine', { ...team, repoOnly: true });
+    answers = ['saved', 'mine', 'repoOnly', false, 'repoOnly', true, 'launch'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(result).toMatchObject({ confirmed: true, def: { repoOnly: true } });
+    expect(result).not.toHaveProperty('repoOnlyChosen');
+    expect(unfold(notes[0]!)).toContain('this repository only (--repo-only)');
+    expect(question()).toBeUndefined();
+
+    answers = ['saved', 'mine', 'repoOnly', false, 'launch', 'saveStart'];
+    expect(await runTeamMenu(catalog, cwd)).not.toHaveProperty('def.repoOnly');
+    expect(inProject()).toEqual(team);
+  });
+
+  it('saves worktrees turned back on over a file that has them off', async () => {
+    saveTeamFile(userTeams(), 'mine', { ...team, worktrees: false });
+    answers = ['saved', 'mine', 'worktrees', true, 'launch', 'saveStart'];
+    await runTeamMenu(catalog, cwd);
     expect(written()).toEqual(team);
   });
 

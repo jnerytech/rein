@@ -217,6 +217,7 @@ export function memberArgs(
     manual: reinManual(memberCwd(run, member)),
     personaTuning: false,
     cwd: memberCwd(run, member),
+    teamFolder: run.cwd,
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
     settings: mergeSettings(

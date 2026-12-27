@@ -66,6 +66,8 @@ export type MenuResult =
       confirmed: boolean;
       /** The saved team's file, when it is a project team. */
       projectFile?: string;
+      /** The user turned `--repo-only` on in the menu: the team's file is not what asks for it (ADR 0028). */
+      repoOnlyChosen?: boolean;
       /** The profiles the menu chose (`--profile`, `--no-env`, `--profiles`), when it chose any (ADR 0018, item 11). */
       profile?: ProfileFlags;
     }
@@ -167,6 +169,12 @@ function resumed(t: MenuTexts, run: TeamRun, { tier, context }: { tier: Tier | u
   return { kind: 'resume', run, ...(tier !== undefined ? { tier } : {}), ...(context ? { context: true as const } : {}) };
 }
 
+/** The question's heading on the screen of a run to resume, which says when it reads its repository alone. */
+function resumeHeading(t: MenuTexts, run: TeamRun, tier: string): string {
+  const heading = t.team.resumeWith(run.run, tier);
+  return run.options.repoOnly ? `${heading} (--repo-only)` : heading;
+}
+
 /**
  * What to do with the run picked, until it is resumed. Nothing is written here: the tier goes to the resume, which
  * writes it after its questions. The quota's `--continue` is the one exception.
@@ -178,7 +186,7 @@ async function askResume(t: MenuTexts, catalog: PersonaCatalog, run: TeamRun): P
   for (;;) {
     const next = await choose<ResumeChoice>(
       t,
-      words.resumeWith(run.run, tier),
+      resumeHeading(t, run, tier),
       [
         { value: 'resume', label: words.resumeChoice },
         { value: 'context', label: words.resumeContextChoice },
@@ -242,7 +250,7 @@ interface SavedScreen {
   hasProfiles: boolean;
 }
 
-type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'profiles' | 'cancel';
+type SavedChoice = 'launch' | 'language' | 'tier' | 'worktrees' | 'repoOnly' | 'profiles' | 'cancel';
 
 function openSaved(t: MenuTexts, catalog: PersonaCatalog, cwd: string, team: SavedScreen['team'], language: MenuLanguage): SavedScreen {
   const def: TeamDef = { ...team.def, members: numberMembers(team.def.members) };
@@ -259,13 +267,18 @@ function openSaved(t: MenuTexts, catalog: PersonaCatalog, cwd: string, team: Sav
   return { t, catalog, cwd, team, def, langs, shownLang: def.lang, pick, profileSteps, hasProfiles };
 }
 
-/** What this screen changed, to be written back to the team's file. */
-function savedEdits({ team, def, shownLang }: SavedScreen): Partial<TeamDef> | undefined {
+/** The team's file with what this screen changed, or undefined when nothing did. */
+function editedTeam({ team, def, shownLang }: SavedScreen): TeamDef | undefined {
   const lang = def.lang !== shownLang ? def.lang : undefined;
   const tier = (def.tier ?? DEFAULT_TIER) !== (team.def.tier ?? DEFAULT_TIER) ? def.tier : undefined;
   const worktrees = (def.worktrees !== false) !== (team.def.worktrees !== false) ? def.worktrees !== false : undefined;
-  if (lang === undefined && tier === undefined && worktrees === undefined) return undefined;
-  return { ...changedTeam(team.def, { tier, worktrees }), ...(lang !== undefined ? { lang } : {}) };
+  const repoOnly = Boolean(def.repoOnly) !== Boolean(team.def.repoOnly) ? Boolean(def.repoOnly) : undefined;
+  if (lang === undefined && tier === undefined && worktrees === undefined && repoOnly === undefined) return undefined;
+  const edited = changedTeam(team.def, { tier, worktrees });
+  if (lang !== undefined) edited.lang = lang;
+  if (repoOnly === true) edited.repoOnly = true;
+  if (repoOnly === false) delete edited.repoOnly;
+  return edited;
 }
 
 /** Shows the team and asks what to do with it. */
@@ -284,6 +297,7 @@ function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }
       ...(langs.length > 1 ? [{ value: 'language' as const, label: words.changeLanguage }] : []),
       { value: 'tier', label: words.changeTier },
       { value: 'worktrees', label: words.worktrees, hint: def.worktrees === false ? words.worktreesOff : undefined },
+      { value: 'repoOnly', label: words.repoOnly, hint: def.repoOnly ? words.repoOnlyOn : undefined },
       ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles }] : []),
       { value: 'cancel', label: words.cancel, hint: words.cancelHint },
     ],
@@ -308,6 +322,10 @@ async function changeSaved({ t, catalog, def, langs, pick, profileSteps }: Saved
     if (tier !== BACK) def.tier = tier;
   } else if (what === 'worktrees') {
     await changeSavedWorktrees(t, def);
+  } else if (what === 'repoOnly') {
+    const on = await askRepoOnly(t, def.repoOnly === true);
+    if (on === true) def.repoOnly = true;
+    if (on === false) delete def.repoOnly;
   } else {
     // Going back out of the steps leaves the pick as it was.
     const before = structuredClone(pick);
@@ -324,7 +342,7 @@ async function reviewSaved(screen: SavedScreen): Promise<{ decision: 'launch' | 
       await changeSaved(screen, decision);
       continue;
     }
-    if (!savedEdits(screen)) return { decision, after: 'none' };
+    if (!editedTeam(screen)) return { decision, after: 'none' };
     const answer = await askSave(screen.t, tildePath(screen.team.path, home()), decision === 'launch');
     // Back from the question: the team again, changes and all.
     if (answer !== BACK) return { decision, after: answer };
@@ -335,13 +353,23 @@ async function reviewSaved(screen: SavedScreen): Promise<{ decision: 'launch' | 
 function finishSaved(screen: SavedScreen, { decision, after }: { decision: 'launch' | 'cancel'; after: SaveChoice }): MenuResult {
   const { t, cwd, team, def, pick } = screen;
   const { name } = team;
-  if (after === 'saveStart' || after === 'saveOnly') note(savedNote(t, saveTeam(name, { ...team.def, ...savedEdits(screen) }, team.source, cwd), team.source === 'project'), t.team.savedTitle);
+  if (after === 'saveStart' || after === 'saveOnly') note(savedNote(t, saveTeam(name, editedTeam(screen)!, team.source, cwd), team.source === 'project'), t.team.savedTitle);
   const confirmed = decision === 'launch' && after !== 'saveOnly';
   outro(confirmed ? t.team.starting : t.team.notLaunched);
   const profile = teamPickFlags(pick);
   // The choices are written at the last step, in the private record of the project, never in the team's file.
   if (confirmed && profile) saveTeamProfileChoice(cwd, name, teamPickChoice(pick), process.env);
-  return { kind: 'start', def, name, confirmed, ...(profile ? { profile } : {}), ...(team.source === 'project' ? { projectFile: team.path } : {}) };
+  // Turned on here, it is the user's own word, so the start does not ask again what the team's file would (ADR 0028).
+  const chosen = def.repoOnly === true && team.def.repoOnly !== true;
+  return {
+    kind: 'start',
+    def,
+    name,
+    confirmed,
+    ...(profile ? { profile } : {}),
+    ...(team.source === 'project' ? { projectFile: team.path } : {}),
+    ...(chosen ? { repoOnlyChosen: true } : {}),
+  };
 }
 
 async function savedFromMenu(t: MenuTexts, catalog: PersonaCatalog, cwd: string, { saved, firstUsable }: Offered, language: MenuLanguage): Promise<MenuResult | typeof BACK> {
@@ -466,6 +494,18 @@ async function askTier(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog, curr
   );
 }
 
+async function askRepoOnly(t: MenuTexts, current: boolean): Promise<boolean | typeof BACK> {
+  return choose<boolean>(
+    t,
+    t.team.repoOnlyFor,
+    [
+      { value: false, label: t.team.repoOnlyNo },
+      { value: true, label: t.team.repoOnlyYes },
+    ],
+    current,
+  );
+}
+
 async function askWorktrees(t: MenuTexts, current: boolean): Promise<boolean | typeof BACK> {
   return choose<boolean>(
     t,
@@ -533,6 +573,7 @@ function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: strin
     ...def.members.filter((m) => m.program !== undefined).map((m) => words.onOpencode(m.name, [m.model, m.effort].filter(Boolean).join(' · '))),
     words.sessions(sessionNameFor(runPreview, words.namePlaceholder)),
     words.hosts,
+    ...(def.repoOnly ? [words.repoOnly] : []),
     ...(def.dynamic ? [dynamicSummary(t, def, window(def.dynamic.autocompact))] : []),
     (def.permission ?? 'yolo') === 'yolo' ? words.yolo : words.mode(def.permission!),
     ...warnings,
@@ -571,6 +612,8 @@ interface Draft {
   tier: Tier;
   /** Whether members that write code get a git worktree each (ADR 0005, section 8). */
   worktrees: boolean;
+  /** Whether the team takes its context from its repository alone (ADR 0028). */
+  repoOnly: boolean;
   /** The quota limit, when the user set one in the advanced options (ADR 0013). */
   quota?: QuotaOptions;
   /** Model, effort and window by who: 'everyone', 'lead', a member name or 'recruits'. */
@@ -591,6 +634,7 @@ function draftDef(d: Draft): TeamDef {
   def.lang = d.lang;
   def.tier = d.tier;
   if (!d.worktrees) def.worktrees = false;
+  if (d.repoOnly) def.repoOnly = true;
   if (d.quota) def.quota = d.quota;
   if (d.dynamic) def.dynamic = { max: d.max, ...(d.recruits === 'some' ? { allow: [...d.allow] } : {}) };
   const set = (who: string): SessionChoice =>
@@ -658,6 +702,7 @@ async function buildTeam(
     lang: language.lang,
     tier: DEFAULT_TIER,
     worktrees: true,
+    repoOnly: false,
     chosen: {},
     save: defaultTeamSource(cwd),
   };
@@ -885,6 +930,7 @@ async function buildTeam(
         [
           { value: 'done', label: words.done },
           { value: 'worktrees', label: words.worktrees, hint: d.worktrees ? undefined : words.worktreesOff },
+          { value: 'repoOnly', label: words.repoOnly, hint: d.repoOnly ? words.repoOnlyOn : undefined },
           { value: 'quota', label: words.quotaEntry, hint: d.quota ? quotaText(d.quota) : undefined },
           ...entries.map(({ key, label }) => ({
             value: key,
@@ -928,6 +974,11 @@ async function buildTeam(
   /** One line of that list: the worktrees, the quota limit, or the program, model, effort and window of who it names. */
   const editSetting = async (picked: string, entries: { key: string; who: string; persona: Tuning }[]): Promise<void> => {
     if (picked === 'worktrees') return editWorktrees();
+    if (picked === 'repoOnly') {
+      const on = await askRepoOnly(t, d.repoOnly);
+      if (on !== BACK) d.repoOnly = on;
+      return;
+    }
     if (picked === 'quota') {
       const quota = await askQuota(t, d.quota);
       if (quota !== BACK) d.quota = quota;
