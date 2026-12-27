@@ -112,7 +112,10 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
   it('refuses, before any process, a system text too long for one variable', async () => {
     const s = setup();
     // Quotes and new lines take two bytes each as JSON.
-    await expect(opencodeProgram(s.ports).run({ ...s.launch, prompt: { ...PROMPT, system: '"\n'.repeat(40_000) } })).rejects.toThrow('its system text is too long for opencode');
+    const release = vi.fn();
+    const guards: MemberGuards = { ...s.guards, release };
+    await expect(opencodeProgram(s.ports).run({ ...s.launch, guards, prompt: { ...PROMPT, system: '"\n'.repeat(40_000) } })).rejects.toThrow('its system text is too long for opencode');
+    expect(release).toHaveBeenCalledOnce();
     expect(s.logged('start')).toEqual([]);
     expect(process.listenerCount('SIGHUP')).toBe(0);
   });

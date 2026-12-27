@@ -22,7 +22,7 @@ import { findOpencode, onWindowsDrive } from './binary.js';
 import { acceptedNames, openedFor, projectStateDir, requireConsent } from './consent.js';
 import { canIsolate, isAcceptedWith, isolationReasons, type Reason } from './isolation.js';
 import { isolate, type Isolation } from './member-view.js';
-import { memberNetwork } from './network.js';
+import { memberNetwork, type MemberNetwork } from './network.js';
 import { serveProxy } from './proxy.js';
 import { quoted } from './jail.js';
 import { channelFolder, serveChannel } from './channel.js';
@@ -412,6 +412,8 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
   let brought: string | undefined;
   /** Set once the guards' `ready` has passed: until then the member's way out refuses every address (ADR 0021, step 2a). */
   let checked = false;
+  /** The folders of the member's socket files, which are in `/tmp`. */
+  let sockets: MemberNetwork | undefined;
   const sync = ({ out, closed }: { out: boolean; closed?: boolean }): string | undefined => {
     try {
       const spec = ownSpecOf(run, member, options.env)!;
@@ -449,6 +451,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
     const channel = folder === undefined ? undefined : { folder, serve: () => serve(folder) };
     const opened = openedFor(project, options.provider, options.env);
     const made = memberNetwork(opened);
+    sockets = made;
     const refusal = (target: string, address: string, canOpen: boolean): string => (canOpen ? t.refusedLocal(target, address) : t.refusedForGood(target, address));
     const network = {
       ...made,
@@ -468,6 +471,7 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
     }
   };
   return {
+    release: () => sockets?.remove(),
     prepare(): GuardedSettings {
       checkSettingsFolder(settingsDir(options.env), t);
       env = memberEnvironment(guarded);

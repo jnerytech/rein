@@ -25,6 +25,7 @@ import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPort
 import { confined, startServer, type OpencodeServer } from './server.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
 import { refused, usage } from '../../say.js';
+import { printErr } from '../../terminal.js';
 
 /** The agent a member's session runs as. opencode has others of its own, which its subagents and a person can use. */
 export const AGENT_ID = 'rein';
@@ -284,7 +285,7 @@ function notifier({ run, member, env }: MemberLaunch, ports: SupervisorPorts): (
 
 /** `notifier`, for where nothing else follows: a notice that cannot be written is said in the pane, and ends nothing. */
 function leadTeller(launch: MemberLaunch, ports: SupervisorPorts): (notice: LeadNotice) => void {
-  const say = ports.say ?? ((line: string) => console.error(line));
+  const say = ports.say ?? printErr;
   const notify = notifier(launch, ports);
   return (notice) => {
     try {
@@ -503,7 +504,7 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
   if (!guards || !prompt) throw refused((t) => t.teamErrors.noPartYet(member.name, Boolean(guards)));
   const settings = memberSettings(member);
   const processes = ports.processes ?? systemProcesses();
-  const say = ports.say ?? ((line: string) => console.error(line));
+  const say = ports.say ?? printErr;
   const notify = notifier(launch, ports);
   const beatMs = ports.beatMs ?? AGENT_STATE_BEAT_MS;
 
@@ -614,6 +615,9 @@ export function opencodeProgram(ports: SupervisorPorts = {}): MemberProgram {
         // Nobody watches the member's pane: the lead is told that it did not start, by a code.
         notStarted(start, leadTeller(launch, ports), err instanceof StartRefused ? err.reason : 'other');
         throw err;
+      } finally {
+        // Also of a member refused after its view was built, which never ran in it.
+        launch.guards?.release?.();
       }
     },
     async endLeftover(run, member, env) {
