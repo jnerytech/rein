@@ -286,8 +286,9 @@ function unreadableSandbox(sandbox: unknown): { what: unknown } | undefined {
 function refuseUnreadable(source: OwnFile): void {
   const found = unreadablePermissions(source.settings.permissions) ?? unreadableSandbox(source.settings.sandbox);
   if (!found) return;
-  const shown = JSON.stringify(found.what);
-  throw new LocalizedError(`--repo-only cannot be used: rein cannot tell for sure what ${shown} of ${source.file} stands for.`, (t) => t.repoOnly.unreadableRule(source.file, shown));
+  const shown = shownName(JSON.stringify(found.what));
+  const file = shownName(source.file);
+  throw new LocalizedError(`--repo-only cannot be used: rein cannot tell for sure what ${shown} of ${file} stands for.`, (t) => t.repoOnly.unreadableRule(file, shown));
 }
 
 /** `more` added to `all`: lists are joined, objects are merged, and of anything else the value of `more` stands. */
@@ -430,7 +431,7 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
   // In the home folder the "repository's" `.claude/` is the user's own, which Claude Code would read as the project's.
   const own = [cwd, checkout].map((folder) => join(folder, '.claude')).find((folder) => physical(folder) === physical(claudeDir));
   if (own !== undefined) {
-    throw new LocalizedError(`--repo-only cannot be used here: ${own} is your own Claude Code folder.`, (t) => t.repoOnly.ownFolder(own));
+    throw new LocalizedError(`--repo-only cannot be used here: ${shownName(own)} is your own Claude Code folder.`, (t) => t.repoOnly.ownFolder(shownName(own)));
   }
   const project = projectFiles(cwd);
   const files: OwnFile[] = [];
@@ -448,7 +449,7 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
   return { checkout, files, repository };
 }
 
-/** A name the repository wrote, as a terminal can show it. */
+/** A name or a path the repository may have written, as a terminal can show it: a line break in it would look like a line of rein's. */
 const shownName = (name: string): string => name.replaceAll(/\p{C}/gu, '?');
 
 /** The names in the `.mcp.json` of `cwd` and of the folders above it up to `checkout`: none of those servers starts. */
@@ -518,7 +519,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...(passed.doubted.length > 0 ? [t.repoOnly.doubted(passed.doubted.map(shownName).join(', '))] : []),
       ...serverLines(t, existsSync(companyMcp), servers),
       ...(passed.otherAccount.length > 0 ? [t.repoOnly.otherAccount(passed.otherAccount.map(shownName).join(', '))] : []),
-      ...(passed.dropped.length > 0 ? [t.connection.allowLeftOut(passed.droppedFrom.join(', '), passed.dropped.map(shownName).join(', '))] : []),
+      ...(passed.dropped.length > 0 ? [t.connection.allowLeftOut(passed.droppedFrom.map(shownName).join(', '), passed.dropped.map(shownName).join(', '))] : []),
       ...(typed.length > 0 ? [t.repoOnly.typed(typed.join(', '))] : []),
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
     ];
