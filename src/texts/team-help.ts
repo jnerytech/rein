@@ -39,7 +39,8 @@ Usage:
                                          a session cannot raise the limit
   rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual]
                   [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]
-                                         Show the quota limit of a running team, or change it; a session
+                                         Show the quota limit of a running team, or change it, in percent
+                                         of a window or in dollars (--limit usd=20); a session
                                          cannot loosen it (a higher limit, --off, smaller margins, --continue),
                                          nor change a limit or margin while the team is held
   rein team calls [<run>] [--max-model-calls <warn=100,stop=200|off>]
@@ -206,7 +207,8 @@ Uso:
                                          rodando; uma sessão não sobe o limite
   rein team quota [<run>] [--limit <5h=70,7d=50>] [--margins <10,5,2>]... [--resume auto|manual]
                   [--max-resumes <n>] [--max-wait-hours <n>] [--off] [--continue]
-                                         Mostra o limite de cota de uma equipe rodando, ou o muda; uma sessão
+                                         Mostra o limite de cota de uma equipe rodando, ou o muda, em % de
+                                         uma janela ou em dólares (--limit usd=20); uma sessão
                                          não o afrouxa (limite maior, --off, margens menores, --continue),
                                          nem muda limite ou margem com a equipe retida
   rein team calls [<run>] [--max-model-calls <warn=100,stop=200|off>]

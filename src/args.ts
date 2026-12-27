@@ -3,6 +3,7 @@ import { nearCommand, readsAsArguments, slippedWord } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 import { usage } from './say.js';
+import { shellQuote } from './fs-util.js';
 
 export { FolderError, LocalizedError, RefusedError, UsageError } from './errors.js';
 
@@ -187,13 +188,30 @@ export function takeLanguage(argv: string[], given: string | undefined): { argv:
   return { argv: rest, ...(lang !== undefined ? { lang } : {}) };
 }
 
-/** `rein help`, `rein help all` and `rein help <command>`: the help of a command that has its own, else its part of the whole. Other words after `help` are a prompt. */
-function parseHelp(after: string[], lang: string | undefined): ParsedArgs | undefined {
-  // The language flags count after the word as before it.
-  const { argv: [command, ...more], ...withLang } = takeLanguage(after, lang);
-  if (command === undefined) return { action: 'help' };
-  if (more.length || (command !== HELP_ALL && !Object.hasOwn(COMMANDS, command))) return undefined;
-  return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help', topic: command };
+/**
+ * The help `words` name: everything (`all`), a command of rein, or one of its commands, where a word of `rein team` may
+ * come without `team` (`rein help stop`). A command with a help of its own gets that one, else its part of the whole.
+ */
+function namedHelp(words: readonly string[], lang: { lang?: string }): ParsedArgs | undefined {
+  const [first = '', ...after] = words;
+  if (!after.length && (first === HELP_ALL || first === 'version')) return { action: 'help', topic: first };
+  if (!after.length && first === 'help') return { action: 'help' };
+  const [command = '', sub, ...more] = !Object.hasOwn(COMMANDS, first) && COMMANDS.team!.includes(first) ? ['team', ...words] : words;
+  if (more.length || !Object.hasOwn(COMMANDS, command) || (sub !== undefined && !COMMANDS[command]!.includes(sub))) return undefined;
+  if (command === 'team') return { action: command, argv: sub === undefined ? ['--help'] : [sub, '--help'], ...lang };
+  return command === 'profile' ? { action: command, argv: ['--help'], ...lang } : { action: 'help', topic: command };
+}
+
+/** `rein help` and `rein help <words>`. Words that name no command stop here: a session is not opened with them. */
+function parseHelp(after: string[], lang: string | undefined): ParsedArgs {
+  // The language flags count after the word as before it, and `-h` beside a command asks for no more than `help` did.
+  const { argv, ...withLang } = takeLanguage(after, lang);
+  const words = argv.filter((word) => word !== '-h' && word !== '--help');
+  if (!words.length) return { action: 'help' };
+  const help = namedHelp(words, withLang);
+  if (help) return help;
+  const named = words.join(' ');
+  throw new LocalizedError(`No help for "${named}".`, (t) => t.mistyped.help(named, asPrompt(['help', ...words])));
 }
 
 /** `rein team …`: a subcommand takes the language flags after its word too; a start reads its own, with its other options. */
@@ -389,6 +407,12 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
+ * `words` as a message gives them to send as the prompt, after `rein --`: Claude takes one argument as the prompt and drops
+ * the rest, so several words go quoted as one.
+ */
+const asPrompt = (words: readonly string[]): string => shellQuote(words.join(' '));
+
+/**
  * Stops at a persona flag with a slip (`--developr`), at a word of `rein team` typed without `team`, and at such a word
  * alone with a slip of its own (`staus`).
  */
@@ -402,10 +426,11 @@ function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>,
     if (meant !== undefined) throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => t.mistyped.flag(flag, `--${meant}`));
   }
   if (word === undefined || word === 'help' || !readsAsArguments(after, personaNames)) return;
-  const said = words.join(' ');
+  const typed = words.join(' ');
+  const said = asPrompt(words);
   if (word === 'menu') throw new LocalizedError('"menu" is not a command of rein.', (t) => t.mistyped.menu(word, said));
   const subcommands = COMMANDS.team!.filter((command) => command !== 'help');
-  if (subcommands.includes(word)) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${said}`, said));
+  if (subcommands.includes(word)) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${typed}`, said));
   // A word of its own, not a slip of a command: `rein nots` is near `note`, which the caller tells.
   const meant = after.length || nearCommand(word, Object.keys(COMMANDS)) !== undefined ? undefined : slippedWord(word, [...subcommands, 'menu']);
   if (meant === 'menu') throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.menu(word, said));
@@ -419,10 +444,15 @@ function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>,
 function refuseMistyped(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
   refuseSlip(words, personaNames, builtins);
   const [word, next] = words;
+  // `help` is no key of `COMMANDS`: after a flag it is refused where the word after it names a command, as `team stop` is.
+  if (word === 'help' && (next === undefined || namedHelp([next], {}))) {
+    const typed = next === undefined ? word : `${word} ${next}`;
+    throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, typed, asPrompt(words)));
+  }
   const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;
   const [meant, typed] = next === undefined ? [command, word!] : [`${command} ${next}`, `${word} ${next}`];
-  throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, meant, words.join(' ')));
+  throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, meant, asPrompt(words)));
 }
 
 export function unknownPersona(name: string, personaNames: ReadonlySet<string>): UsageError {

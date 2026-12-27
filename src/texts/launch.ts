@@ -99,6 +99,7 @@ export const launchEn = {
     team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
     menu: (typed: string, prompt: string): string => `"${typed}" is not a command of rein. The menu opens with: rein. To send what you typed to Claude as the prompt: rein -- ${prompt}`,
     flag: (given: string, meant: string): string => `"${given}" is not an option of rein. Did you mean: rein ${meant}?`,
+    help: (words: string, prompt: string): string => `No help for "${words}": it names no command of rein. To send what you typed to Claude as the prompt: rein -- ${prompt}`,
   },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
@@ -119,7 +120,7 @@ export const launchEn = {
     dynamic: (max: number): string => `Dynamic: the lead recruits and removes members, up to ${max} active at once.`,
     statusAndStop: (run: string): string => `Status: rein team status · Stop: rein team stop ${run}`,
     worktreesFolder: (folder: string): string => `Worktrees in ${folder}`,
-    envNotCopied: (list: string): string => `Members' worktrees will not have the .env that git ignores here. For rein to copy it, write the line .env in ${list}`,
+    envNotCopied: (list: string): string => `Members' worktrees will not have the .env that git ignores here. For rein to copy it into new worktrees, where their folder can keep it private, write the line .env in ${list}`,
     startingLead: 'Starting the lead…',
     noTmux: 'tmux was not found, so the lead cannot recruit members: rein teams run members in tmux (e.g. sudo apt install tmux). On Windows, teams run in WSL.',
     teamTitle: (run: string): string => `Team ${run}`,
@@ -299,6 +300,7 @@ export const launchPt: typeof launchEn = {
     team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,
     menu: (typed, prompt) => `"${typed}" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
     flag: (given, meant) => `"${given}" não é uma opção do rein. Você quis dizer: rein ${meant}?`,
+    help: (words, prompt) => `Não há ajuda para "${words}": não é o nome de um comando do rein. Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
   },
   claudeBin: {
     notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code (npm install -g @anthropic-ai/claude-code, ou veja https://docs.claude.com/en/docs/claude-code/setup), rode "claude" uma vez para entrar na sua conta e tente de novo. Se ele já está instalado, defina REIN_CLAUDE_BIN com o caminho completo dele.`,
@@ -316,7 +318,7 @@ export const launchPt: typeof launchEn = {
     dynamic: (max) => `Dinâmica: a líder recruta e remove membros, até ${max} ativos de uma vez.`,
     statusAndStop: (run) => `Situação: rein team status · Parar: rein team stop ${run}`,
     worktreesFolder: (folder) => `Worktrees em ${folder}`,
-    envNotCopied: (list) => `As worktrees dos membros não terão o .env que o git ignora aqui. Para o rein copiá-lo, escreva a linha .env em ${list}`,
+    envNotCopied: (list) => `As worktrees dos membros não terão o .env que o git ignora aqui. Para o rein copiá-lo para as worktrees novas, quando a pasta delas o mantém privado, escreva a linha .env em ${list}`,
     startingLead: 'Iniciando a líder…',
     noTmux: 'O tmux não foi encontrado, então a líder não consegue recrutar membros: as equipes do rein rodam os membros no tmux (ex.: sudo apt install tmux). No Windows, as equipes rodam no WSL.',
     teamTitle: (run) => `Equipe ${run}`,

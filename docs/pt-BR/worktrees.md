@@ -28,7 +28,7 @@ e um build numa sessão nunca pegue as mudanças de outra.
   [contexto do projeto](project-context.md#contexto-do-projeto), e o rein não roda nenhum comando de instalação. Uma cópia fica enquanto a
   worktree dela existe, então um `.env` listado ali é uma segunda cópia de um segredo. Quando o git ignora um `.env`
   na pasta da equipe ou na raiz do repositório e não há `.worktreeinclude`, o início da equipe diz numa linha que os
-  membros não o terão, e cita o arquivo a escrever. Algumas pastas
+  membros não o terão, e cita o arquivo a escrever; o rein o copia para as worktrees criadas dali em diante. Algumas pastas
   [não recebem cópias](#arquivos-ignorados-e-pastas-que-não-os-protegem).
 - **Mudanças não commitadas** no seu checkout quando a equipe começa não vão para as worktrees. O rein avisa:
   `rein: as mudanças não commitadas em <pasta> não estão nas worktrees dos membros`.
