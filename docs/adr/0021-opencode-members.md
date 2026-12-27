@@ -123,7 +123,8 @@ The tmux session runs `rein team member <run> <member>`, as for every member. Fo
    it is `opencode serve`, of this user, on the recorded port. Otherwise it ends nothing and says so.
    **A stuck supervisor** keeps its server after its session is closed. Once rein has closed it (`stop`, `remove`, the hard
    brake of ADR 0013), a supervisor that goes on with its server running is ended with it: the server first, then what ran
-   under it, then the supervisor, each checked by pid, start time and user. One whose server has ended is left, as it may
+   under it, then the supervisor, each checked by pid, start time and user, and the supervisor by being node with rein's
+   `team member <run> <member>`. One whose server has ended is left, as it may
    be bringing the member's commits over. With no isolation a command that became a daemon is under no process of the
    member, and stays.
 

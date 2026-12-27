@@ -113,7 +113,9 @@ describe('ending the process that keeps a member', () => {
 
   it.each([
     ['another member\'s', { args }, 'developer-01', 'does not keep this member'],
-    ['another program', { args: ['/usr/bin/tmux', 'member', 'shop-01', 'reviewer-01'] }, 'reviewer-01', 'does not keep this member'],
+    ['a tmux server that started with its command', { args: ['tmux', '-S', '/s', 'new-session', '-d', '--', ...args] }, 'reviewer-01', 'does not keep this member'],
+    ['a shell that holds those words', { args: ['/bin/sh', '/n/rein/dist/cli.js', 'team', 'member', 'shop-01', 'reviewer-01'] }, 'reviewer-01', 'does not keep this member'],
+    ['node running another script', { args: ['node', '/x/run.js', 'team', 'member', 'shop-01', 'reviewer-01'] }, 'reviewer-01', 'does not keep this member'],
     ['one that started at another time', { args, startOf: () => '999' }, 'reviewer-01', 'did not start when'],
     ['another user\'s', { args, owner: 0 }, 'reviewer-01', 'another user'],
   ])('leaves %s alone', async (_what, change, member, why) => {

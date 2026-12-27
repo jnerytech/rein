@@ -996,7 +996,10 @@ describe.skipIf(process.platform !== 'linux')('a member that is stuck, its sessi
   async function stuck({ args = ['team', 'member', 'shop-01', 'reviewer-01'], served = true } = {}) {
     const s = setup();
     const server = spawn(s.fake.bin, ['serve', '--hostname', '127.0.0.1', '--port', '0'], { env: { ...s.fake.env, OPENCODE_PASSWORD: 'x' }, stdio: ['ignore', 'pipe', 'ignore'] });
-    const keeper = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); process.on('SIGHUP', () => {}); setInterval(() => {}, 1000); console.log('up')", ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
+    // Named as rein's script, which is what tells the process that keeps a member.
+    const script = join(s.fake.dir, 'cli.js');
+    writeFileSync(script, "process.on('SIGTERM', () => {}); process.on('SIGHUP', () => {}); setInterval(() => {}, 1000); console.log('up')");
+    const keeper = spawn(process.execPath, [script, ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
     children.push(server, keeper);
     const [listening] = await Promise.all([up(server), up(keeper)]);
     const processes = systemProcesses();

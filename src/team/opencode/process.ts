@@ -188,8 +188,14 @@ function notTheServer(server: NonNullable<AgentState['server']>, info: ProcessIn
   return undefined;
 }
 
-/** Whether the arguments are `rein team member <run> <member>`, the process that keeps one. */
-const keeps = (args: readonly string[], run: string, member: string): boolean => args.some((one, i) => one === 'team' && args[i + 1] === 'member' && args[i + 2] === run && args[i + 3] === member);
+const NODE = /^node(js)?(\.exe)?$/;
+
+/**
+ * Whether the arguments are node running `rein team member <run> <member>`, the process that keeps one (`session-args.ts`).
+ * A command that only holds those words is not it: a tmux server keeps the command of the session that started it.
+ */
+const keeps = (args: readonly string[], run: string, member: string): boolean =>
+  NODE.test(basename(args[0] ?? '')) && args.some((one, i) => one.endsWith('cli.js') && args[i + 1] === 'team' && args[i + 2] === 'member' && args[i + 3] === run && args[i + 4] === member);
 
 /** How long a process is given to end after being asked, before it is killed. */
 const END_MS = 5_000;
