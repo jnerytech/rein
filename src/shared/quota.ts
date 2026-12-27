@@ -38,6 +38,8 @@ export interface QuotaOptions {
   resume?: 'auto' | 'manual';
   maxResumes?: number;
   maxWaitHours?: number;
+  /** A ceiling in dollars. No command and no saved team sets it yet (ADR 0013, note of 2026-12-26, step 4). */
+  usd?: number;
 }
 
 /** What a usage window had at a moment: the share spent and when it resets. */
@@ -66,6 +68,9 @@ const LEVELS: readonly QuotaLevel[] = ['ok', 'resuming', 'warn', 'checkpoint', '
 /** Whether the run's quota limit has stopped the team: nothing then starts a turn in a Claude session. Read as a stranger's. */
 export const isStopped = (options: { quota?: unknown }, state: unknown): boolean => options.quota !== undefined && cleanState(state)?.level === 'stopped';
 
+/** Whether the ceiling in dollars has stopped the team: nothing then starts a turn in a session of any program. Read as a stranger's. */
+export const isSpendStopped = (options: { quota?: unknown }, state: unknown): boolean => usdOf(options.quota) !== undefined && cleanState(state)?.windows.usd?.level === 'stopped';
+
 /** From these levels up a level is held: it does not go down by itself, not at a reset and not by a reading. */
 export const isHeld = (level: QuotaLevel): boolean => level === 'checkpoint' || level === 'checkpointed' || level === 'stopped';
 
@@ -84,10 +89,26 @@ export interface WindowState {
   resetsAt?: number;
 }
 
+/**
+ * The window of the ceiling in dollars (ADR 0013, note of 2026-12-26): its limit is the ceiling itself, 100, and it has no
+ * reset, so only the user frees it.
+ */
+export interface SpendState extends WindowState {
+  ceiling: number;
+  /** What the sessions that count cost at the last look. */
+  spent?: number;
+  /** Some of what the team spends is not in the sum: a session with no known price, or a file that is full or cannot be read. */
+  partial?: true;
+  /** When this window got to its level, in milliseconds: the team's `since` can be of another window. */
+  since?: number;
+}
+
+export type QuotaWindows = Partial<Record<QuotaWindow, WindowState>> & { usd?: SpendState };
+
 export interface QuotaState {
   /** The highest level of the windows. */
   level: QuotaLevel;
-  windows: Partial<Record<QuotaWindow, WindowState>>;
+  windows: QuotaWindows;
   /** When the level got where it is, in milliseconds. */
   since?: number;
   /** The highest level the user was told about since the team was last `ok`: each level is told once. */
@@ -129,8 +150,8 @@ export const notWokenNow = (state: QuotaState | undefined): [string, NotWoken][]
   Object.entries(state?.notWoken ?? {}).filter(([, entry]) => entry.wakeAt === state?.wakeAt);
 
 /** What keeps the automatic resume from freeing a held team at a reset (ADR 0013, decision 6). */
-export type ResumeBlock = 'manual' | 'resumes' | 'recent' | 'wait';
-const BLOCKS: ReadonlySet<string> = new Set(['manual', 'resumes', 'recent', 'wait']);
+export type ResumeBlock = 'spent' | 'manual' | 'resumes' | 'recent' | 'wait';
+const BLOCKS: ReadonlySet<string> = new Set(['spent', 'manual', 'resumes', 'recent', 'wait']);
 
 /** The least time between two automatic resumes. */
 export const RESUME_GAP_MS = 30 * 60_000;
@@ -331,6 +352,22 @@ export function normalizeQuota(input: unknown): QuotaOptions {
   return out;
 }
 
+/**
+ * The quota of a run's record as rein acts on it: what `normalizeQuota` takes, and the ceiling in dollars, which may be
+ * the only limit. No command and no saved team sets the ceiling yet, so `normalizeQuota` refuses it (ADR 0013, note of
+ * 2026-12-26, step 4).
+ */
+export function recordedQuota(input: unknown): QuotaOptions {
+  const usd = usdOf(input);
+  if (usd === undefined) return normalizeQuota(input);
+  const record = input as Record<string, unknown>;
+  // Window limits that are there and wrong leave the whole quota unread, as without a ceiling.
+  if (record.limits !== undefined && !(isObject(record.limits) && Object.keys(record.limits).length === 0)) return { ...normalizeQuota(input), usd };
+  const out: QuotaOptions = { limits: {}, usd };
+  if (record.margins !== undefined) out.margins = marginsTriple(record.margins);
+  return Object.assign(out, resumeOptions(record));
+}
+
 /** What `rein team quota` changes. A limit of `null` takes the window's limit away. */
 export interface QuotaChange {
   limits?: Partial<Record<QuotaWindow, number | null>>;
@@ -356,8 +393,8 @@ export function applyQuotaChange(options: QuotaOptions | undefined, change: Quot
   if (change.margins) next.margins = change.margins;
   if (change.windowMargins) next.windowMargins = { ...options?.windowMargins, ...change.windowMargins };
   for (const field of ['resume', 'maxResumes', 'maxWaitHours'] as const) if (change[field] !== undefined) next[field] = change[field];
-  if (!Object.keys(next.limits as object).length) return undefined;
-  return normalizeQuota(next);
+  if (!Object.keys(next.limits as object).length && usdOf(next) === undefined) return undefined;
+  return recordedQuota(next);
 }
 
 /**
@@ -482,6 +519,24 @@ function windowState(limit: number, margins: Margins, fresh: ReturnType<typeof f
   return { level: kept && rank(kept.level) > rank(level) ? kept.level : level, limit, margins, ...figures };
 }
 
+/** The dollars of the team's sessions that count, and whether that leaves some out. */
+export interface Sum {
+  spent: number;
+  partial?: true;
+}
+
+const NOTHING_SPENT: Sum = { spent: 0 };
+
+/** The ceiling in dollars as a window: the share of it that the team's sessions cost, `ahead` of it for a sum that climbs. */
+function spendState(ceiling: number, margins: Margins, { spent, partial }: Sum, was: SpendState | undefined, ahead: number, now: number): SpendState {
+  const pct = Math.min(100, (spent / ceiling) * 100);
+  // As a window of the account: a held level stays while what it was reached under stays, whatever the files say now.
+  const kept = was !== undefined && isHeld(was.level) && was.ceiling === ceiling && was.margins.join() === margins.join() ? was : undefined;
+  const seen = levelFor(Math.min(100, pct + ahead), 100, margins);
+  const level = kept && rank(kept.level) > rank(seen) ? kept.level : seen;
+  return { level, limit: 100, margins, pct, spent, ceiling, since: was?.level === level ? (was.since ?? now) : now, ...(partial ? { partial } : {}) };
+}
+
 /**
  * The team's quota: for each window with a limit, the highest share among the readings of the last
  * `MAX_READING_AGE_MS` whose reset is still ahead (the highest is the safe one: a file rewritten to show
@@ -495,7 +550,9 @@ export function quotaLevel(
   now: number,
   previous?: QuotaState,
   /** Percentage points per millisecond each window climbed over the last readings: a climbing window is counted `CLIMB_AHEAD_MS` ahead. */
-  climb: Partial<Record<QuotaWindow, number>> = {},
+  climb: Partial<Record<QuotaWindow | 'usd', number>> = {},
+  /** What the team's sessions cost; read only with a ceiling. */
+  sum: Sum = NOTHING_SPENT,
 ): QuotaState {
   const windows: QuotaState['windows'] = {};
   let level: QuotaLevel = 'ok';
@@ -507,25 +564,54 @@ export function quotaLevel(
     windows[window] = state;
     level = higher(level, state.level);
   }
+  if (options.usd !== undefined) {
+    const ahead = Math.max(0, climb.usd ?? 0) * CLIMB_AHEAD_MS;
+    windows.usd = spendState(options.usd, options.margins ?? DEFAULT_MARGINS, sum, previous?.windows.usd, ahead, now);
+    level = higher(level, windows.usd.level);
+  }
   return { level, windows };
 }
 
 const isLevel = (value: unknown): value is QuotaLevel => typeof value === 'string' && (LEVELS as readonly string[]).includes(value);
 
+/** One window of a record; undefined when it has not the right shape. */
+function cleanWindow(w: unknown): WindowState | undefined {
+  if (!isObject(w) || !isLevel(w.level) || !finite(w.limit) || !Array.isArray(w.margins) || w.margins.length !== 3 || !w.margins.every(finite)) return undefined;
+  return {
+    level: w.level,
+    limit: w.limit,
+    margins: w.margins as unknown as Margins,
+    ...(finite(w.pct) && w.pct >= 0 && w.pct <= 100 ? { pct: w.pct } : {}),
+    ...(finite(w.resetsAt) ? { resetsAt: w.resetsAt } : {}),
+  };
+}
+
+/** The window of the ceiling of a record; undefined when it has not the right shape. */
+function cleanSpend(w: unknown): SpendState | undefined {
+  const window = cleanWindow(w);
+  if (window === undefined || !isObject(w) || !finite(w.ceiling) || w.ceiling <= 0) return undefined;
+  return {
+    ...window,
+    ceiling: w.ceiling,
+    ...(finite(w.spent) && w.spent >= 0 ? { spent: w.spent } : {}),
+    ...(finite(w.since) ? { since: w.since } : {}),
+    ...(w.partial === true ? { partial: true as const } : {}),
+  };
+}
+
 /** The `windows` of a record; undefined when one of them has not the right shape. */
 function cleanWindows(input: Record<string, unknown>): QuotaState['windows'] | undefined {
   const windows: QuotaState['windows'] = {};
   for (const window of QUOTA_WINDOWS) {
-    const w = input[window];
-    if (w === undefined) continue;
-    if (!isObject(w) || !isLevel(w.level) || !finite(w.limit) || !Array.isArray(w.margins) || w.margins.length !== 3 || !w.margins.every(finite)) return undefined;
-    windows[window] = {
-      level: w.level,
-      limit: w.limit,
-      margins: w.margins as unknown as Margins,
-      ...(finite(w.pct) && w.pct >= 0 && w.pct <= 100 ? { pct: w.pct } : {}),
-      ...(finite(w.resetsAt) ? { resetsAt: w.resetsAt } : {}),
-    };
+    if (input[window] === undefined) continue;
+    const clean = cleanWindow(input[window]);
+    if (clean === undefined) return undefined;
+    windows[window] = clean;
+  }
+  if (input.usd !== undefined) {
+    const clean = cleanSpend(input.usd);
+    if (clean === undefined) return undefined;
+    windows.usd = clean;
   }
   return windows;
 }
@@ -570,4 +656,143 @@ function notWokenOf(input: unknown): { notWoken: Record<string, NotWoken> } | Re
     out[name] = { reason: entry.reason as NotWokenReason, at: entry.at, wakeAt: entry.wakeAt, ...(entry.told === true ? { told: true as const } : {}) };
   }
   return Object.keys(out).length > 0 ? { notWoken: out } : {};
+}
+
+/** The most dollars a ceiling can be. */
+export const MAX_USD = 100_000;
+
+/**
+ * The dollar ceiling of a quota as a record holds it; undefined when it has none. With one, what each session costs is
+ * kept. `normalizeQuota` leaves it out, so no command line and no saved team brings one in.
+ */
+export const usdOf = (quota: unknown): number | undefined => (isObject(quota) && finite(quota.usd) && quota.usd > 0 && quota.usd <= MAX_USD ? quota.usd : undefined);
+
+/** Why the amount of a session does not count: it runs on an account, its price is not known, or which it is is not yet known. */
+export const SPEND_MARKS = ['subscription', 'unpriced', 'unknown'] as const;
+
+export type SpendMark = (typeof SPEND_MARKS)[number];
+
+export interface SessionSpend {
+  /** The most the session was seen to cost; it never goes down. */
+  usd: number;
+  /** What it was first seen with. */
+  first: number;
+  /** Absent: it counts. */
+  mark?: SpendMark;
+}
+
+/** The sessions of one member, by id. `full`: its file has no room for a new one, so later sessions are not counted. */
+export type Spend = Map<string, SessionSpend> & { full?: true };
+
+/** Where a spend file says that it is full: no session has such an id. */
+const FULL = '!full';
+
+/** A spend file larger than this is not read: room for some ten thousand sessions. */
+export const MAX_SPEND_BYTES = 1024 * 1024;
+
+/** The sessions a spend file holds that can be read; undefined when it is not one. */
+export function parseSpend(text: string): Spend | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!isObject(data)) return undefined;
+  const spend: Spend = new Map();
+  if (data[FULL] === true) spend.full = true;
+  for (const [session, one] of Object.entries(data)) {
+    if (!SESSION.test(session) || !isObject(one) || !amount(one.usd) || !amount(one.first)) continue;
+    const mark = SPEND_MARKS.find((known) => known === one.mark);
+    spend.set(session, { usd: capped(one.usd), first: capped(one.first), ...(mark ? { mark } : {}) });
+  }
+  return spend;
+}
+
+/** What a spend file holds. */
+export const spendText = (spend: Spend): string => JSON.stringify({ ...Object.fromEntries(spend), ...(spend.full ? { [FULL]: true } : {}) });
+
+// Infinity is what JSON makes of a number too large to hold: it is an amount, and more than the most.
+const amount = (value: unknown): value is number => typeof value === 'number' && value >= 0;
+/** No amount counts for more than the largest ceiling, so that a sum stays a number. */
+const capped = (usd: number): number => Math.min(usd, MAX_USD);
+
+/**
+ * Adds a reading of a Claude session. Claude Code gives a dollar amount on an account too, which nobody pays; the sign is
+ * a usage window, which comes only with an answer, after the amount of a resumed session is already shown. So a session
+ * starts `unknown` and counts, whole, once its amount rose at an earlier reading and this one still shows no window. A
+ * window seen at any time takes it out for good. `priced` is false where the price of its model is not known.
+ */
+export function addClaudeReading(spend: Spend, session: string, usd: number, { window, priced }: { window: boolean; priced: boolean }): void {
+  const was = spend.get(session);
+  let mark: SpendMark | undefined = 'unknown';
+  if (window || was?.mark === 'subscription') mark = 'subscription';
+  else if (!priced) mark = 'unpriced';
+  else if (was && (was.mark === undefined || was.usd > was.first)) mark = undefined;
+  spend.set(session, { usd: capped(Math.max(was?.usd ?? 0, usd)), first: capped(was?.first ?? usd), ...(mark ? { mark } : {}) });
+}
+
+/**
+ * Adds a reading of a session of another program, which says what it cost. `used` is whether it has tokens: with tokens
+ * and no cost its price is not known (an account, a local model or a missing price all look so).
+ */
+export function addProgramReading(spend: Spend, session: string, usd: number, used: boolean): void {
+  const was = spend.get(session);
+  const most = capped(Math.max(was?.usd ?? 0, usd));
+  spend.set(session, { usd: most, first: capped(was?.first ?? usd), ...(most === 0 && used ? { mark: 'unpriced' as const } : {}) });
+}
+
+export interface Spent {
+  /** The dollars of the sessions that count. */
+  usd: number;
+  /** The members with a session that does not count, and why: once for each pair. */
+  left: { member: string; why: SpendMark }[];
+}
+
+interface SeenSession {
+  usd: number;
+  marks: Set<SpendMark | undefined>;
+  members: Set<string>;
+}
+
+/** One session id of several files as one: at its highest, with every mark and member seen for it. */
+function bySession(files: readonly { member: string; spend: Spend }[]): Map<string, SeenSession> {
+  const sessions = new Map<string, SeenSession>();
+  for (const { member, spend } of files) {
+    for (const [session, one] of spend) {
+      const seen = sessions.get(session) ?? { usd: 0, marks: new Set(), members: new Set() };
+      seen.usd = Math.max(seen.usd, one.usd);
+      seen.marks.add(one.mark);
+      seen.members.add(member);
+      sessions.set(session, seen);
+    }
+  }
+  return sessions;
+}
+
+/** Why a session with these marks does not count; undefined when it does. */
+function whyNot(marks: ReadonlySet<SpendMark | undefined>): SpendMark | undefined {
+  if (marks.has('subscription')) return 'subscription';
+  if (marks.has(undefined)) return undefined;
+  return marks.has('unpriced') ? 'unpriced' : 'unknown';
+}
+
+/** Each session of the files once, at its highest, and whether it counts. */
+export function spendSessions(files: readonly { member: string; spend: Spend }[]): Map<string, { usd: number; counts: boolean }> {
+  return new Map([...bySession(files)].map(([session, { usd, marks }]) => [session, { usd, counts: whyNot(marks) === undefined }]));
+}
+
+/**
+ * The team's sum over every member's sessions. One session id in two files counts once, at its highest; a window seen for
+ * it in either takes it out, and else one file that counts it is enough.
+ */
+export function sumSpend(files: readonly { member: string; spend: Spend }[]): Spent {
+  let usd = 0;
+  const left = new Map<string, Spent['left'][number]>();
+  for (const { usd: most, marks, members } of bySession(files).values()) {
+    const why = whyNot(marks);
+    if (why === undefined) usd += most;
+    else for (const member of members) left.set(`${member} ${why}`, { member, why });
+  }
+  return { usd, left: [...left.values()] };
 }

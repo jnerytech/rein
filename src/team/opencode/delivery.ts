@@ -22,11 +22,13 @@ export interface DeliveryOptions {
   /** Where rein says why a message is held. */
   say: (line: string) => void;
   everyMs: number;
+  /** Whether nothing may be given now, because the team is stopped. */
+  holds: () => boolean;
 }
 
 /** Delivers what waits, again every `everyMs`, until `stop`. */
 export function startDelivery(options: DeliveryOptions): { stop: () => Promise<void> } {
-  const { api, session, member, env, watch, guards, notify, say } = options;
+  const { api, session, member, env, watch, guards, notify, say, holds } = options;
   /** When each sender wrote, for the limit by the hour: kept for as long as this process lives. */
   const sent = new Map<string, number[]>();
   let stopped = false;
@@ -57,7 +59,8 @@ export function startDelivery(options: DeliveryOptions): { stop: () => Promise<v
   };
 
   const pass = async (): Promise<void> => {
-    while (!stopped && watch.takesMessages() && waitingMail(options.run, member, env).length > 0) {
+    // Asked before a message is taken: a taken file is never offered again.
+    while (!stopped && !holds() && watch.takesMessages() && waitingMail(options.run, member, env).length > 0) {
       const why = guards.check();
       if (why !== undefined) {
         held(why);

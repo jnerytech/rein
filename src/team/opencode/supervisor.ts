@@ -11,18 +11,23 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { plain } from '../../fs-util.js';
 import { StartRefused } from '../../errors.js';
 import { gitCeiling, reinStateDir } from '../../locations.js';
+import { quotaDir } from '../../run-paths.js';
+import { cleanState, usdOf } from '../../shared/quota.js';
+import { textsFor } from '../../menu-texts.js';
 import { AGENT_STATE_BEAT_MS, AGENT_STATE_VERSION, programModelFault, type AgentProcess, type AgentState } from '../../shared/agent-state.js';
 import { MEMBER_NAME } from '../../shared/hub-status.js';
 import { MEMBER_NAME_ENV, writeNotice } from '../mail.js';
 import type { GuardedSettings, MemberGuards, MemberLaunch, MemberProgram } from '../program.js';
-import { stateDir, updateRun, type RunMember } from '../registry.js';
+import { readRun, stateDir, updateRun, type RunMember } from '../registry.js';
 import { RUN_ENV } from '../session-args.js';
 import { ApiError, type Api } from './api.js';
 import { checkVersion, findOpencode } from './binary.js';
 import { startDelivery } from './delivery.js';
+import { startHold, type Hold, type HoldOptions } from './hold.js';
 import { lockMember, readAgentState, removeState, statePathOf, writeState } from './member-state.js';
 import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
 import { confined, startServer, type OpencodeServer } from './server.js';
+import { spendKeeper, type SpendKeeper } from './spend.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
 import { refused, usage } from '../../say.js';
 import { printErr } from '../../terminal.js';
@@ -111,9 +116,11 @@ const array = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 async function ask(api: Api, session: string): Promise<SessionAnswers> {
   const of = `/api/session/${session}`;
   const [found, active, permissions, forms] = await Promise.all([of, '/api/session/active', `${of}/permission`, `${of}/form`].map((path) => api.call('GET', path)));
+  const sessions = (data(active) as object | undefined) ?? {};
   return {
     session: data(found),
-    running: Object.hasOwn((data(active) as object | undefined) ?? {}, session),
+    running: Object.hasOwn(sessions, session),
+    sessions: Object.keys(sessions).length,
     asked: array(data(permissions)).length + array(data(forms)).length > 0,
   };
 }
@@ -245,6 +252,16 @@ async function greet(api: Api, { run, member, env, prompt }: MemberLaunch, sessi
   if (!member.program?.opened || member.program.heldBack !== undefined) rememberOpened(run.run, member.name, env, say);
 }
 
+/** `say`, for a line that is said only the first time. */
+function once(say: (line: string) => void): (line: string) => void {
+  const said = new Set<string>();
+  return (line) => {
+    if (said.has(line)) return;
+    said.add(line);
+    say(line);
+  };
+}
+
 /** What a killed process left: commits not brought out, and git's locks. Nothing of the member runs yet (`claim`). */
 function syncLeftovers(guards: MemberGuards, say: (line: string) => void): void {
   const unsynced = guards.sync?.({ out: true, closed: true });
@@ -276,6 +293,64 @@ function rememberOpened(run: string, member: string, env: NodeJS.ProcessEnv, say
 interface Start {
   /** Set until the member runs, except while another process may have it. */
   tellLead: boolean;
+}
+
+/**
+ * The window in dollars, as the record says now. While the record cannot be read, or has a ceiling and no window of it that
+ * can be, what was last read stands: a damaged record lets nobody go.
+ */
+function ceilingOf({ run, env }: MemberLaunch): HoldOptions['ceiling'] {
+  let last: ReturnType<HoldOptions['ceiling']> = {};
+  return () => {
+    try {
+      const record = readRun(run.run, stateDir(env));
+      const state = cleanState(record.quotaState);
+      const window = state?.windows.usd;
+      if (usdOf(record.options.quota) === undefined) last = {};
+      else if (window !== undefined) last = { level: window.level, since: window.since, wakeAt: state!.wakeAt };
+    } catch {
+      // The record is being written, or is not one any more.
+    }
+    return last;
+  };
+}
+
+/** What the record kept of an earlier process: a member can write it, so only times are taken. */
+function marksOf({ program }: RunMember): HoldOptions['marks'] {
+  const time = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+  return { ...(time(program?.asked) ? { asked: program.asked } : {}), ...(time(program?.cut) ? { cut: program.cut } : {}) };
+}
+
+function keepMarks({ run, member, env }: MemberLaunch, marks: HoldOptions['marks']): void {
+  updateRun(
+    run.run,
+    (record) => {
+      const program = record.members.find((one) => one.name === member.name && !one.removedAt)?.program;
+      if (!program) return;
+      delete program.asked;
+      delete program.cut;
+      Object.assign(program, marks);
+    },
+    { dir: stateDir(env) },
+  );
+}
+
+/** Keeps in the record that the member was not told to go on, so the lead's process says that it sleeps. */
+function keepNotWoken({ run, member, env }: MemberLaunch, say: (line: string) => void): void {
+  try {
+    updateRun(
+      run.run,
+      (record) => {
+        const state = cleanState(record.quotaState);
+        if (!state) return;
+        const now = Date.now();
+        record.quotaState = { ...state, notWoken: { ...state.notWoken, [member.name]: { reason: 'failed', at: now, wakeAt: state.wakeAt ?? now } } };
+      },
+      { dir: stateDir(env) },
+    );
+  } catch (err) {
+    say(`rein: the record of ${member.name} could not be written: ${(err as Error).message}`);
+  }
 }
 
 /** Writes the lead a notice about this member. */
@@ -317,7 +392,7 @@ function follow(
   session: string,
   watch: SessionWatch,
   write: () => void,
-  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>> & { sync: NonNullable<MemberGuards['sync']> },
+  ports: Required<Pick<SupervisorPorts, 'notify' | 'say' | 'beatMs'>> & { sync: NonNullable<MemberGuards['sync']>; spend: SpendKeeper | undefined },
 ): { listening: Promise<void>; stop: () => Promise<void> } {
   let stopped = false;
   let gather: NodeJS.Timeout | undefined;
@@ -351,6 +426,15 @@ function follow(
   };
   let ended = end();
   let unsynced: string | undefined;
+  let unkept = false;
+  /** For a team with a ceiling in dollars. Said once when it cannot be written, as it is written over the screen. */
+  const keepSpend = async (): Promise<void> => {
+    if (!ports.spend) return;
+    const read = async (id: string): Promise<unknown[]> => [data(await server.api.call('GET', `/api/session/${id}`)), ...(await helpersOf(server.api, id))];
+    const kept = await ports.spend.keep(read).catch(() => false);
+    if (!kept && !unkept) ports.say("rein: not all of what the member's sessions cost could be read and written");
+    unkept = !kept;
+  };
   /** One at a time, so an older answer never lands after a newer one, and at most one more waiting: a server that hangs piles none up. */
   const refresh = (): Promise<void> => {
     if (waiting) return work;
@@ -374,6 +458,7 @@ function follow(
       } catch {
         // Their cost is only shown: what was known stays.
       }
+      await keepSpend();
       try {
         await watch.tell(ends, ports.notify);
         untold = '';
@@ -404,7 +489,8 @@ function follow(
     if (stopped) return;
     try {
       const opened = await server.api.events((event) => {
-        if (watch.event(event)) soon();
+        const costs = ports.spend?.heard(event) === true;
+        if (watch.event(event) || costs) soon();
         // An answer streams an event for each piece of text: the file is written only when it would differ.
         else if (JSON.stringify(watch.figures()) !== saved) save();
       });
@@ -439,6 +525,8 @@ function follow(
       clearTimeout(retry);
       stream?.close();
       await work;
+      // The last answer may have ended since the last look.
+      await keepSpend();
     },
   };
 }
@@ -537,8 +625,11 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
   let screenExit: Promise<End> | undefined;
   let following: ReturnType<typeof follow> | undefined;
   let delivery: ReturnType<typeof startDelivery> | undefined;
+  let hold: Hold | undefined;
   const { isolation } = guarded;
   let stopKeeping: (() => void) | undefined;
+  // Once for each reason: it is written over opencode's screen.
+  const stopWatching = launch.watch?.(once(say));
   const serverEnded = (): Promise<number> => stopAfterServer({ screen, screenExit, isolated: isolation !== undefined, output: () => server?.output(), name: settings.name, say });
   try {
     stopKeeping = isolation?.keep();
@@ -558,7 +649,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     await guards.ready(server.api);
     await takeSession(server.api, settings, cwd, watch, tell);
     write();
-    following = follow(server, settings.session, watch, write, { notify, say, beatMs, sync: (what) => guards.sync?.(what) });
+    const spend = usdOf(run.options.quota) === undefined ? undefined : spendKeeper(quotaDir(run.run, env), settings.name, settings.session);
+    following = follow(server, settings.session, watch, write, { notify, say, beatMs, spend, sync: (what) => guards.sync?.(what) });
     // Stopped while it was starting: the pane may be gone, so no screen is opened.
     if (stopping) return 0;
     // Not in the member's folder: the screen would run the plugins the project holds.
@@ -574,9 +666,26 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     });
     // Sent once the events are followed, so its turn is seen from the start.
     await following.listening;
-    await greet(server.api, launch, settings.session, tell, say);
+    const { api } = server;
+    const { programSave: save, programWake: wake } = textsFor(run.options.lang).quota;
+    const everyMs = ports.mailMs ?? MAIL_MS;
+    hold = startHold({
+      api,
+      session: settings.session,
+      member: settings.name,
+      ceiling: ceilingOf(launch),
+      marks: marksOf(member),
+      keep: (marks) => keepMarks(launch, marks),
+      guards,
+      greet: () => greet(api, launch, settings.session, tell, say),
+      words: { save, wake },
+      notWoken: () => keepNotWoken(launch, say),
+      say,
+      everyMs,
+    });
+    await hold.start();
     // After the first message, so nothing gets in before it.
-    delivery = startDelivery({ api: server.api, session: settings.session, run: run.run, member: settings.name, env, watch, guards, notify, say, everyMs: ports.mailMs ?? MAIL_MS });
+    delivery = startDelivery({ api, session: settings.session, run: run.run, member: settings.name, env, watch, guards, notify, say, everyMs, holds: hold.holds });
     start.tellLead = false;
 
     const end = await Promise.race([screenExit, server.exited.then((): End => ({ why: 'server' })), signal]);
@@ -589,6 +698,8 @@ async function keep(launch: MemberLaunch, ports: SupervisorPorts, start: Start):
     }
     throw err;
   } finally {
+    stopWatching?.();
+    await hold?.stop();
     await delivery?.stop();
     await following?.stop();
     if (screen && screenExit) await stopProcess(screen, screenExit, isolation !== undefined);

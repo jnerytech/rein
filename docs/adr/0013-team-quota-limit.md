@@ -636,7 +636,12 @@ Tried on 2026-12-26 with Claude Code 2.1.358 and opencode 2.6.7, fake models and
 1. **Each session keeps its highest amount,** in `<run>/quota/spend/<member>.json`: by session id, the dollars and one mark, `subscription`,
    `unpriced` or `unknown`. The meter writes it for a Claude session, the supervisor for an opencode one. The meter's own file holds one session, so without
    this a `/clear` would forget what was spent. The team's sum is over every file, removed members included. A spent dollar does not get
-   old: the ten-minute rule of the readings does not apply to it.
+   old: the ten-minute rule of the readings does not apply to it. No amount counts for more than the largest ceiling.
+   - **A file holds 1 MiB,** some ten thousand sessions. Near that it takes no new session and marks itself full, for good; the sum is then
+     shown as incomplete, and the lead is told once: the member's new sessions are not counted, so the team can spend more than the ceiling.
+     The team is not stopped for it. Older sessions are **not** folded into one total: rein cannot tell that a session is finished, and an id
+     that comes back (a resumed Claude session, or one id in two members' files) would count twice.
+   - Two status lines that write at once can lose the last amount until the next reading. That is accepted.
 2. **A Claude session on a claude.ai account counts nothing.** Claude Code gives it a dollar amount too, which nobody pays. The sign is in the
    reading: `five_hour` or `seven_day` was seen in that session; the docs give them to Pro, Max and Ultra only. Use bought beyond the plan is not
    seen. **The sign comes only with an answer,** and a resumed session shows its old amount before that. So a session starts as `unknown` and does not count. It
@@ -662,7 +667,8 @@ Tried on 2026-12-26 with Claude Code 2.1.358 and opencode 2.6.7, fake models and
 - **opencode members** have no such hook. Their supervisor runs the same tick as every other process of the team (decision 3), which it does not do today, so a team of
   only opencode members with its lead closed is watched too. At each beat it acts on the level of the `usd` window, not on the team's: at the stop of
   `5h` or `7d` they go on, as ADR 0021 says.
-  - `checkpoint`: one message of rein asks it to commit and stop. It counts as saved when it is idle; it writes no checkpoint file.
+  - `checkpoint`: one message of rein asks it to commit and stop. It asks a member with a session running, and one that starts a turn later in the
+    same stretch; an idle one counts as saved. It writes no checkpoint file.
   - `stopped`: no message is delivered (they wait in rein's folder), and the supervisor interrupts **every session its server runs, again at each
     beat until none runs**. Once is not enough (tried): interrupting the member leaves its helper running, and interrupting the helper
     wakes the member for one more call. In the trial two rounds ended all, with one extra call. A first message (`kickOff`) waits too, for a member added or brought back during the stop.

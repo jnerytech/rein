@@ -413,6 +413,24 @@ describe('the mail folder', () => {
     expect(tell('lead', 'c', t.inside('reviewer-01')).line).toBe('queued');
   });
 
+  it('says at once that a message to a member on opencode waits when the dollars stopped the team, and only then', () => {
+    const t = team();
+    const window = (level: 'ok' | 'stopped') => ({ level, limit: 100, margins: [10, 5, 2] as const, ceiling: 20 });
+    t.ports.runs.update(RUN, (latest) => {
+      latest.options.quota = { limits: {}, usd: 20 };
+      latest.quotaState = { level: 'stopped', windows: { usd: window('stopped') } };
+    });
+    const sleeps = t.fake.sleeps.length;
+    expect(tell('reviewer-01', 'a', t.inside('lead'))).toEqual({ line: "queued: the team's quota limit has stopped it, so this goes in when the team continues", isOnItsWay: true });
+    expect(t.fake.sleeps).toHaveLength(sleeps);
+    // A stop of a window of the Claude account holds it in no way, ceiling or not.
+    t.ports.runs.update(RUN, (latest) => {
+      latest.options.quota = { limits: { '5h': 80 }, usd: 20 };
+      latest.quotaState = { level: 'stopped', windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2] as const }, usd: window('ok') } };
+    });
+    expect(tell('reviewer-01', 'b', t.deliver('lead', 'reviewer-01', { status: 'delivered' })).line).toBe('delivered');
+  });
+
   it.each([
     [{ status: 'not-delivered', reason: 'no such session' }, { line: 'not delivered: no such session', isOnItsWay: false }],
     [{ status: 'delivered' }, { line: 'delivered', isOnItsWay: true }],

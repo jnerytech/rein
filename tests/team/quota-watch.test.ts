@@ -5,12 +5,18 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { printStatus } from '../../src/team/commands.js';
+import { TICK_MS } from '../../src/launch.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { quotaStatus, showQuota } from '../../src/team/quota.js';
+import { quotaStatus, setQuota, showQuota } from '../../src/team/quota.js';
 import { flagFile, quotaDir } from '../../src/team/quota-files.js';
-import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers } from '../../src/team/quota-watch.js';
+import { writeState } from '../../src/team/opencode/member-state.js';
+import { agentStatePath } from '../../src/shared/agent-state.js';
+import { stateDir } from '../../src/team/registry.js';
+import { addClaudeReading, addProgramReading } from '../../src/shared/quota.js';
+import { updateSpend } from '../../src/spend-file.js';
+import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers, startQuotaWatch } from '../../src/team/quota-watch.js';
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, WINDOWS } from '../fakes/machine.js';
@@ -640,5 +646,178 @@ describe('checkpoint, flag file, brake and wake', () => {
     // 65% plus 5 points a minute for two minutes is 75%: the checkpoint line (limit 80, margin 5) is 75.
     expect(t.run().quotaState?.level).toBe('checkpoint');
     expect(t.run().quotaState?.windows['5h']?.pct).toBe(65);
+  });
+});
+
+describe('the tick of a team with a ceiling in dollars', () => {
+  /** A team whose record has a ceiling of 20 dollars, which no command sets yet; `spend` is what one session cost. */
+  function capped(limits: Partial<Record<'5h', number>> = {}) {
+    const t = team(limited());
+    t.ports.runs.update(RUN, (run) => {
+      run.options.quota = { limits, usd: 20 };
+    });
+    const spend = (usd: number, session = 's1') => updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addProgramReading(sessions, session, usd, true));
+    const tick = (who = 'lead') => quotaTick(RUN, who, t.ports, () => {});
+    const state = () => t.run().quotaState!;
+    const flag = () => JSON.parse(readFileSync(flagFile(RUN, t.env), 'utf8')) as Record<string, unknown>;
+    /** A member on another program, with what its supervisor last wrote of it. */
+    const program = (name: string, sessionsRunning: number) => {
+      t.ports.runs.update(RUN, (run) => {
+        if (!run.members.some((m) => m.name === name)) run.members.push({ name, persona: 'reviewer', session: `s-${name}`, host: { kind: 'tmux', id: name }, addedAt: '', autocompact: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } });
+      });
+      const path = agentStatePath(stateDir(t.env), RUN, name);
+      mkdirSync(join(path, '..'), { recursive: true });
+      writeState(path, { version: 1, run: RUN, member: name, at: t.ports.now().getTime(), state: sessionsRunning ? 'busy' : 'idle', sessionsRunning, supervisor: { pid: process.pid } });
+    };
+    return { ...t, spend, tick, state, flag, program };
+  }
+
+  it('takes the team through the levels by the sum, with no window to read and none missed', () => {
+    const t = capped();
+    const seen = [17, 18, 19, 19.6].map((usd) => {
+      t.spend(usd);
+      t.tick();
+      return t.state().level;
+    });
+    expect(seen).toEqual(['ok', 'warn', 'checkpoint', 'stopped']);
+    expect(t.state().windows).toEqual({ usd: expect.objectContaining({ level: 'stopped', ceiling: 20, spent: 19.6, since: NOW.getTime() }) });
+    expect(t.state().silent).toBeUndefined();
+    expect(t.flag()).toEqual({ level: 'stopped', since: NOW.getTime() });
+  });
+
+  it('writes that the sum is not complete for a session with no price or a file that cannot be read, not for one on an account', () => {
+    const t = capped();
+    const usd = () => (t.tick(), t.state().windows.usd);
+    updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addClaudeReading(sessions, 'on-account', 3, { window: true, priced: true }));
+    t.spend(1);
+    expect(usd()).not.toHaveProperty('partial');
+    updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addProgramReading(sessions, 'local-model', 0, true));
+    expect(usd()).toMatchObject({ spent: 1, partial: true });
+    rmSync(join(quotaDir(RUN, t.env), 'spend', 'developer-01.json'));
+    t.spend(1);
+    expect(usd()).not.toHaveProperty('partial');
+    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'developer-02.json'), 'x');
+    expect(usd()).toMatchObject({ partial: true });
+  });
+
+  it('waits for a member on another program before the team counts as saved, only when the ceiling holds it', () => {
+    const t = capped();
+    // The Claude member had nothing to save: idle when the level began.
+    t.fake.claude.live.set(t.run().members[0]!.session, 'idle');
+    t.program('reviewer-01', 1);
+    t.spend(19);
+    t.tick();
+    expect(t.state().level).toBe('checkpoint');
+    t.program('reviewer-01', 0);
+    t.tick();
+    expect(t.state().level).toBe('checkpointed');
+  });
+
+  it('closes, two minutes after the dollars stopped it, a member on another program that still runs a session', () => {
+    const t = capped();
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    const stopped: string[] = [];
+    vi.spyOn(t.fake.host, 'stop').mockImplementation((id) => stopped.push(id) > 0);
+    const look = () => {
+      t.program('reviewer-01', 1);
+      t.program('reviewer-02', 0);
+      t.tick();
+    };
+    t.spend(19.7);
+    look();
+    clock += BRAKE_MS - 1000;
+    look();
+    expect(stopped).toEqual([]);
+    clock += 2000;
+    look();
+    expect(stopped).toEqual(['reviewer-01']);
+  });
+
+  it('closes no member on another program for a window of the Claude account', () => {
+    const t = capped({ '5h': 80 });
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    const stopped: string[] = [];
+    vi.spyOn(t.fake.host, 'stop').mockImplementation((id) => stopped.push(id) > 0);
+    for (const wait of [0, BRAKE_MS + 1000]) {
+      clock += wait;
+      t.pct(79, clock);
+      t.program('reviewer-01', 1);
+      t.tick();
+    }
+    expect(t.state().level).toBe('stopped');
+    expect(stopped).toEqual([]);
+  });
+
+  it('is never resumed by itself, also beside a window that reset', () => {
+    const t = capped({ '5h': 80 });
+    t.pct(79);
+    t.spend(19.7);
+    t.tick();
+    vi.spyOn(t.ports, 'now').mockReturnValue(new Date(RESET + 60_000));
+    t.tick();
+    expect(t.state()).toMatchObject({ level: 'stopped', blocked: 'spent' });
+  });
+
+  it('is freed by a person who raised the ceiling and continues, and keeps the ceiling', () => {
+    const t = capped();
+    t.spend(19.7);
+    t.tick();
+    const ports: TeamPorts = { ...t.ports, ask: (() => undefined) as unknown as TeamPorts['ask'] };
+    expect(() => setQuota(t.run(), { continue: true }, ports)).toThrow('usd is at 99%');
+    t.ports.runs.update(RUN, (run) => {
+      run.options.quota = { limits: {}, usd: 40 };
+    });
+    setQuota(t.run(), { continue: true }, ports);
+    expect(t.run().options.quota).toEqual({ limits: {}, usd: 40 });
+    expect(t.state()).toMatchObject({ level: 'ok', wakeAt: NOW.getTime() });
+  });
+
+  it('counts a sum that climbs ahead of itself', () => {
+    const t = capped();
+    let now = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(now));
+    const tick = quotaWatcher(RUN, 'lead', t.ports)!;
+    // What a session has when first seen is no climb.
+    t.spend(14);
+    tick();
+    expect(t.state().level).toBe('ok');
+    for (const usd of [15, 16, 17]) {
+      now += 40_000;
+      t.spend(usd);
+      tick();
+    }
+    // 17 of 20 is under the warning; at this rate it is past the stop in two minutes.
+    expect(t.state().level).toBe('stopped');
+  });
+});
+
+describe('the tick of a member on another program', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('runs as often as the others, warns through what it is given and stops when asked', () => {
+    const t = team(limited());
+    vi.useFakeTimers();
+    const said: string[] = [];
+    const stop = startQuotaWatch(RUN, 'developer-01', t.ports, (line) => void said.push(line));
+    t.pct(60);
+    vi.advanceTimersByTime(TICK_MS);
+    expect(t.run().quotaState?.level).toBe('ok');
+    stop();
+    t.pct(79);
+    vi.advanceTimersByTime(TICK_MS * 3);
+    expect(t.run().quotaState?.level).toBe('ok');
+    const again = startQuotaWatch(RUN, 'developer-01', { ...t.ports, runs: { ...t.ports.runs, update: () => { throw new Error('disk full'); } } }, (line) => void said.push(line));
+    vi.advanceTimersByTime(TICK_MS);
+    again();
+    expect(said).toEqual(['rein: quota watcher: disk full']);
+  });
+
+  it('is not started for a team with no limit', () => {
+    const t = team(teamFromPersonas(['developer']));
+    vi.useFakeTimers();
+    startQuotaWatch(RUN, 'developer-01', t.ports, () => {})();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -94,6 +94,8 @@ export interface MemberLaunch {
   prompt?: MemberPrompt;
   guards?: MemberGuards;
   env: NodeJS.ProcessEnv;
+  /** Starts the member's share of the team's quota watching (ADR 0013), and gives what stops it. `say` is where it warns. */
+  watch?: (say: (line: string) => void) => () => void;
 }
 
 export interface MemberProgram {

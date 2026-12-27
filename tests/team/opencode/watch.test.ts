@@ -10,7 +10,7 @@ const session = (change: Record<string, unknown> = {}) => ({
   time: { created: 5, updated: 5 },
   ...change,
 });
-const answers = (change: Partial<SessionAnswers> = {}): SessionAnswers => ({ session: session(), running: false, asked: false, ...change });
+const answers = (change: Partial<SessionAnswers> = {}): SessionAnswers => ({ session: session(), running: false, sessions: 0, asked: false, ...change });
 const event = (type: string, data: Record<string, unknown> = {}) => ({ type, created: 700, data: { sessionID: SESSION, ...data } });
 /** One end of a turn, as the session's messages hold it; a list of them is newest first. */
 const end = (id: string, outcome = 'succeeded', error?: unknown) => ({ id, type: 'idle', outcome, error });

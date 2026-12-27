@@ -2,18 +2,17 @@
  * The files of a team's quota meter (ADR 0013): `<run>/quota/<member>.json`, which each session's status
  * line writes and every rein process reads. A member can write there, so a file is read only as a regular
  * file of a few bytes: never through a link, never a named pipe (opening one for reading would block).
+ * The spend files of `quota/spend/` are read here the same way, and added up.
  */
 import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { plain, replaceFile, safeRead, writeNewFile, type Unreadable } from '../fs-util.js';
-import { parseReading, type QuotaReading, type QuotaState } from '../shared/quota.js';
-import { runDir } from './registry.js';
+import { quotaDir } from '../run-paths.js';
+import { isHeld, parseReading, sumSpend, type Sum, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
+import { readSpendFile, spendDir } from '../spend-file.js';
 
-/** `<run>/quota`, next to the run's record. */
-export function quotaDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
-  return join(runDir(run, env), 'quota');
-}
+export { quotaDir } from '../run-paths.js';
 
 export interface Meters {
   readings: QuotaReading[];
@@ -48,6 +47,42 @@ export function readMeters(dir: string): Meters {
   return out;
 }
 
+export type TeamSpend = Spent & Pick<Meters, 'problems'>;
+
+/**
+ * The spend files in `dir/spend`. Every file counts, a removed member's too. One that cannot be read is left out and
+ * listed in `problems`.
+ */
+export function readSpendFiles(dir: string): { files: { member: string; spend: Spend }[] } & Pick<Meters, 'problems'> {
+  const problems: Meters['problems'] = [];
+  const files: { member: string; spend: Spend }[] = [];
+  for (const folder of [dir, spendDir(dir)]) {
+    const stat = lstatSync(folder, { throwIfNoEntry: false });
+    if (stat === undefined) return { files, problems };
+    if (!stat.isDirectory()) return { files, problems: [{ file: plain(folder), why: 'not-a-file' }] };
+  }
+  for (const name of readdirSync(spendDir(dir)).toSorted(byCode)) {
+    if (!name.endsWith('.json')) continue;
+    const read = readSpendFile(join(spendDir(dir), name));
+    if (typeof read === 'string') problems.push({ file: plain(name), why: read });
+    else files.push({ member: plain(name.slice(0, -'.json'.length)), spend: read });
+  }
+  return { files, problems };
+}
+
+/** What the team's sessions cost, and whether some of it is not counted. A session on an account is not paid for, so it is not missed. */
+export function sumOf({ files, problems }: ReturnType<typeof readSpendFiles>): Sum {
+  const { usd, left } = sumSpend(files);
+  const partial = problems.length > 0 || files.some((one) => one.spend.full) || left.some((one) => one.why === 'unpriced');
+  return { spent: usd, ...(partial ? { partial } : {}) };
+}
+
+/** What the team has cost, from the spend files. */
+export function readSpend(dir: string): TeamSpend {
+  const { files, problems } = readSpendFiles(dir);
+  return { ...sumSpend(files), problems };
+}
+
 /** The flag the hooks read, in the quota folder (ADR 0013, decision 5). Not a meter file. */
 export const FLAG = 'state.json';
 
@@ -60,8 +95,10 @@ export const checkpointsDir = (run: string, env: NodeJS.ProcessEnv = process.env
  * member wrote: the hook reads the level from a closed list and `since` as a number.
  */
 export function flagText(state: QuotaState): string {
+  // The ceiling in dollars has no reset: while it holds, the flag names none of another window.
+  const spent = state.windows.usd !== undefined && isHeld(state.windows.usd.level);
   const until = Math.min(
-    ...Object.values(state.windows)
+    ...Object.values(spent ? {} : state.windows)
       .map((w) => w?.resetsAt)
       .filter((t): t is number => t !== undefined),
   );

@@ -19,7 +19,7 @@ export const REFUSALS_MS = 10 * 60_000;
 /** The fields of the state file that come from the session. */
 export type Figures = Pick<
   AgentState,
-  'state' | 'stateSince' | 'waitingFor' | 'retryAt' | 'model' | 'effort' | 'sessionStartedAt' | 'contextTokens' | 'contextLimit' | 'outTokens' | 'costUsd' | 'turns' | 'tools' | 'lastTool' | 'lastToolAt'
+  'state' | 'stateSince' | 'waitingFor' | 'retryAt' | 'model' | 'effort' | 'sessionStartedAt' | 'contextTokens' | 'contextLimit' | 'outTokens' | 'costUsd' | 'sessionsRunning' | 'turns' | 'tools' | 'lastTool' | 'lastToolAt'
 >;
 
 type Fields = Record<string, unknown>;
@@ -40,6 +40,13 @@ function spent(session: Fields, helpers: readonly Fields[]): number | undefined 
   const cost = all.reduce((sum, each) => sum + (number(each.cost) ?? 0), 0);
   const used = all.some((each) => output(fields(each.tokens)) + (number(fields(each.tokens).input) ?? 0) > 0);
   return cost > 0 || !used ? cost : undefined;
+}
+/** What one session says it cost, and whether it has tokens; undefined for what is not a session with a cost. */
+export function costOf(session: unknown): { id: string; usd: number; used: boolean } | undefined {
+  const { id, cost, tokens } = fields(session);
+  const usd = number(cost);
+  if (typeof id !== 'string' || usd === undefined) return undefined;
+  return { id, usd, used: output(fields(tokens)) + (number(fields(tokens).input) ?? 0) > 0 };
 }
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
 
@@ -78,6 +85,8 @@ export interface SessionAnswers {
   session: unknown;
   /** Whether `GET /api/session/active` names it. */
   running: boolean;
+  /** How many sessions it names, the member's helpers' among them. */
+  sessions: number;
   /** Whether a permission or a form waits for a person. */
   asked: boolean;
 }
@@ -93,6 +102,7 @@ export class SessionWatch {
   private heardAt = 0;
   private refusalAt = 0;
   private running = false;
+  private sessions = 0;
   /** What an event said after the last answer: shown at once, and dropped when the server answers. */
   private heard?: { running: boolean; outcome?: string };
   private asked = false;
@@ -195,6 +205,7 @@ export class SessionWatch {
     if (this.heardAt <= since) this.heard = undefined;
     this.session = fields(answers.session);
     this.running = answers.running;
+    this.sessions = answers.sessions;
     this.asked = answers.asked;
     if (!answers.running && this.refusalAt <= since) this.answered();
   }
@@ -270,6 +281,8 @@ export class SessionWatch {
       ...(this.limit !== undefined ? { contextLimit: this.limit } : {}),
       ...(this.session.tokens !== undefined ? { outTokens: out } : {}),
       ...(cost !== undefined ? { costUsd: cost } : {}),
+      // An event is newer than the last count: a session that just began to run is one.
+      sessionsRunning: Math.max(this.sessions, this.isRunning() ? 1 : 0),
       turns: this.turns,
       tools: this.tools,
       ...(this.lastTool ? { lastTool: this.lastTool.name, lastToolAt: this.lastTool.at } : {}),

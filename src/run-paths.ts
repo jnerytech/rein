@@ -18,6 +18,11 @@ export function runWorkDir(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.Pr
   return (run as Partial<ReadRun>).older ? runDir(run.run, env) : run.options.workDir;
 }
 
+/** `<run>/quota`, next to the run's record: the meter's files, the flag the hooks read and what the sessions cost (ADR 0013). */
+export function quotaDir(run: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(runDir(run, env), 'quota');
+}
+
 /** The run's task board, kept by its pm, read by its lead (ADR 0004). */
 export function boardPath(run: Pick<TeamRun, 'run' | 'options'>, env: NodeJS.ProcessEnv = process.env): string {
   return run.options.board ?? join(runWorkDir(run, env), 'board.md');

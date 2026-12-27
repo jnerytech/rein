@@ -73,6 +73,7 @@ const EN = {
   notResumed: (why: string): string => `not resumed: ${why}`,
   notResumedYet: 'not resumed yet',
   blocked: {
+    spent: 'the limit in dollars was reached',
     manual: 'manual resume',
     resumes: 'automatic resumes used up',
     recent: 'resumed less than 30 min ago',
@@ -155,6 +156,7 @@ const PT: Words = {
   notResumed: why => `não retomada: ${why}`,
   notResumedYet: 'ainda não retomada',
   blocked: {
+    spent: 'limite em dólares atingido',
     manual: 'retomada manual',
     resumes: 'retomadas automáticas esgotadas',
     recent: 'retomada há menos de 30 min',

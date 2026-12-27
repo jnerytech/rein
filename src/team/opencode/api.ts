@@ -29,6 +29,7 @@ export const ROUTES: readonly (readonly [Method, string])[] = [
   ['GET', '/api/session/{sessionID}/permission'],
   ['GET', '/api/session/{sessionID}/form'],
   ['POST', '/api/session/{sessionID}/prompt'],
+  ['POST', '/api/session/{sessionID}/interrupt'],
 ];
 
 const CALL_MS = 10_000;

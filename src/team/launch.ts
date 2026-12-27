@@ -18,7 +18,7 @@ import { loadPersonas, projectPersonaDir } from '../personas.js';
 import { privatePersonasOf } from '../project.js';
 import { opencodeGuards } from './opencode/guards.js';
 import { reviveMembers } from './quota-resume.js';
-import { quotaWatcher, reviveWith } from './quota-watch.js';
+import { quotaWatcher, reviveWith, startQuotaWatch } from './quota-watch.js';
 import { boardPath, memberCwd, refuseOlder, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { opencodeProgram } from './opencode/supervisor.js';
 import { resumeSuspended } from './pane-resume.js';
@@ -64,7 +64,7 @@ async function runProgramMember(run: TeamRun, member: RunMember, catalog: Person
   // What a person runs to be asked again, when less can be hidden than when it was accepted.
   const command = `rein team add ${member.persona} --program opencode --model ${member.model} --run ${run.run}`;
   const guards = opencodeGuards({ cwd, folders: [dirname(board), specsPath(run, board)], provider, env, lang: run.options.lang, member: { run, member }, command, tell: (from, to, text) => tellFor(from, to, text, ports) });
-  process.exitCode = await opencodeProgram().run({ run, member, cwd, env, prompt, guards });
+  process.exitCode = await opencodeProgram().run({ run, member, cwd, env, prompt, guards, watch: (say) => startQuotaWatch(run.run, member.name, ports, say) });
 }
 
 /**

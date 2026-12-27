@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { RefusedError, UsageError } from '../errors.js';
 import { clean } from '../shared/clean-text.js';
 import { MAIL_PER_HOUR, MAX_MAIL_TEXT, maySend, type MailResult, type MailSender, type Told } from '../shared/mail.js';
-import { isStopped } from '../shared/quota.js';
+import { isSpendStopped, isStopped } from '../shared/quota.js';
 import { findMember } from './commands.js';
 import { countSent, finishMail, mailState, markQueued, MEMBER_NAME_ENV, newMailId, sentLastHour, takeMail, tellDropped, writeMail } from './mail.js';
 import { askChannel, CHANNEL_ENV } from './opencode/channel.js';
@@ -125,7 +125,8 @@ function post(to: string, text: string, ports: TeamPorts, outside?: Outside): { 
   }
   writeMail(run.run, receiver.name, mail, ports.env);
   // Nobody takes it until the team continues: there is nothing to wait for.
-  if (receiver.member?.program === undefined && isStopped(run.options, run.quotaState)) return { told: held(run.run, sender.name, receiver.name, mail.id, ports) };
+  const stopped = receiver.member?.program === undefined ? isStopped(run.options, run.quotaState) : isSpendStopped(run.options, run.quotaState);
+  if (stopped) return { told: held(run.run, sender.name, receiver.name, mail.id, ports) };
   return { sent: { run: run.run, sender: sender.name, receiver: receiver.name, id: mail.id } };
 }
 
@@ -184,7 +185,7 @@ function takeBack(run: string, sender: string, receiver: string, id: string, por
   return { line: `not delivered: ${reason}`, isOnItsWay: false };
 }
 
-/** A message for a Claude session while the quota limit has the team stopped. */
+/** A message for a session the quota limit has stopped: a member on opencode is stopped only by the ceiling in dollars. */
 function held(run: string, sender: string, receiver: string, id: string, ports: TeamPorts): Told {
   const taken = takeBack(run, sender, receiver, id, ports);
   if (taken) return taken;
