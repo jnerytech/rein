@@ -159,12 +159,12 @@ export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?:
  * Turns rein's argv into an action. rein's own flags and `--<persona>` are consumed;
  * everything else is forwarded to `claude` in the original order.
  */
-export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ParsedArgs {
+export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env, builtins: ReadonlySet<string> = new Set()): ParsedArgs {
   const command = leadingLanguage(argv).rest[0];
   // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note`, `project` and `opencode` have no use for them.
-  if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode') return parseCommand(argv, personaNames, env);
+  if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode') return parseCommand(argv, personaNames, env, builtins);
   const { argv: rest, flags } = takeProfileFlags(argv);
-  const parsed = parseCommand(rest, personaNames, env);
+  const parsed = parseCommand(rest, personaNames, env, builtins);
   const asked = flags.name !== undefined || flags.noEnv === true;
   if (!asked || !['interactive', 'context', 'persona', 'launch'].includes(parsed.action)) return parsed;
   return { ...parsed, profile: flags } as ParsedArgs;
@@ -329,7 +329,8 @@ function readLaunchFlags(argv: string[], personaNames: ReadonlySet<string>): Lau
 function parseCommand(
   argv: string[],
   personaNames: ReadonlySet<string>,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
+  builtins: ReadonlySet<string>,
 ): ParsedArgs {
   if (argv.length === 0) return { action: 'interactive' };
   const subcommand = parseSubcommand(argv);
@@ -343,7 +344,7 @@ function parseCommand(
   const lang = flags.lang ?? (env.REIN_LANG || DEFAULT_LANG);
   if (flags.list) return { action: 'list', lang };
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
-  if (!persona) refuseMistyped(passthrough, personaNames);
+  if (!persona) refuseMistyped(passthrough, personaNames, builtins);
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
 
   return {
@@ -368,10 +369,11 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Stops at a persona flag with a slip (`--developr`), and at a word of `rein team` typed without `team`. */
-function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>): void {
+function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
   const [word, ...after] = words;
-  // Short names are too close to flags of claude.
-  const long = [...personaNames].filter((name) => name.length > 4);
+  // Built-in names only, checked against the flags of claude: a persona of the user's could be one letter from `--model`.
+  // Short names are too close to them as well.
+  const long = [...builtins].filter((name) => name.length > 4);
   for (const flag of words.slice(0, words.includes('--') ? words.indexOf('--') : words.length)) {
     const meant = flag.startsWith('--') ? nearCommand(flag.slice(2), long) : undefined;
     if (meant !== undefined) throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => t.mistyped.flag(flag, `--${meant}`));
@@ -386,8 +388,8 @@ function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>)
  * Stops at a word that is almost a command, alone or before a subcommand of it, which would open claude with it as the prompt.
  * Any other words after it are a prompt, and so is what comes after `--`.
  */
-function refuseMistyped(words: readonly string[], personaNames: ReadonlySet<string>): void {
-  refuseSlip(words, personaNames);
+function refuseMistyped(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
+  refuseSlip(words, personaNames, builtins);
   const [word, next] = words;
   const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;

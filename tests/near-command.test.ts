@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { COMMANDS, LocalizedError, parseArgs } from '../src/args.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { nearCommand } from '../src/near-command.js';
+import { builtinPersonaNames } from '../src/personas.js';
 import { RESERVED_TEAM_NAMES } from '../src/team/definition.js';
 import { runTeam } from '../src/team/index.js';
 
@@ -54,9 +55,9 @@ describe('a mistyped command before one of its subcommands', () => {
 
 describe('a word of `rein team` typed without `team`', () => {
   const personas = new Set(['architect', 'developer', 'pm']);
-  const said = (argv: string[], lang: 'en' | 'pt-BR' = 'en'): string => {
+  const said = (argv: string[], lang: 'en' | 'pt-BR' = 'en', builtins: ReadonlySet<string> = personas): string => {
     try {
-      parseArgs(argv, personas, {});
+      parseArgs(argv, new Set([...personas, ...builtins]), {}, builtins);
     } catch (err) {
       return (err as LocalizedError).localized(MENU_TEXTS[lang]);
     }
@@ -123,6 +124,20 @@ describe('a word of `rein team` typed without `team`', () => {
     expect(said(['--developr'])).toContain('rein --developer?');
     expect(said(['--architet', 'fix', 'it'], 'pt-BR')).toContain('rein --architect?');
     for (const argv of [['--debug'], ['--pn'], ['--', '--developr'], ['--developer', '--developr']]) expect(said(argv)).toBe('a session opened');
+  });
+
+  it("leaves a flag of claude alone, though a persona of the user's is a letter from it", () => {
+    const own = new Set(['modeler', 'agent', 'printer']);
+    const all = new Set([...personas, ...own]);
+    for (const argv of [['--model', 'opus', 'fix it'], ['--agents', '{}'], ['--print', 'hi']]) expect(parseArgs(argv, all, {}, personas).action).toBe('launch');
+    // Without the built-in names nothing is guessed.
+    expect(parseArgs(['--developr'], personas, {}).action).toBe('launch');
+  });
+
+  it('holds no built-in persona a letter or two from a flag of claude that is known here', () => {
+    const builtins = new Set(builtinPersonaNames());
+    const flags = ['--add-dir', '--agent', '--agents', '--allowed-tools', '--append-system-prompt', '--bare', '--betas', '--brief', '--chrome', '--continue', '--debug', '--effort', '--fallback-model', '--file', '--fork-session', '--from-pr', '--ide', '--mcp-config', '--model', '--name', '--output-format', '--print', '--resume', '--session-id', '--settings', '--system-prompt', '--tmux', '--tools', '--verbose', '--version', '--worktree'];
+    for (const flag of flags.filter((f) => f !== '--version')) expect(parseArgs([flag, 'x'], builtins, {}, builtins).action).toBe('launch');
   });
 });
 

@@ -337,7 +337,7 @@ export async function runCommand(entry: string): Promise<void> {
   const catalog = loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd()));
   // Before the arguments are read: to the parser a refused persona is an unknown one, and this says why.
   for (const warning of catalog.refused ?? []) printErr(`rein: ${warning}`);
-  const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()));
+  const parsed = parseArgs(process.argv.slice(2), new Set(catalog.keys()), process.env, new Set(builtinPersonaNames()));
   if (parsed.action !== 'launch' && parsed.action !== 'note') forgetGitPlaces();
 
   switch (parsed.action) {
