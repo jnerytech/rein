@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
 import { projectStateDir } from '../../../src/team/opencode/consent.js';
 import { settingsDir } from '../../../src/team/opencode/guards.js';
@@ -146,6 +146,7 @@ if (process.argv[2] === 'serve') {
     const s = calling('http://127.0.0.1:9/');
     const before = networks();
     const shut = await serverHere(s.options, { noWayOut: true }).start();
+    onTestFinished(async () => void (await shut.stop()));
     const made = networks().filter((name) => !before.includes(name));
     const listening = process.listenerCount('SIGHUP');
     const kill = vi.spyOn(process, 'kill').mockImplementation(() => true);
@@ -158,6 +159,5 @@ if (process.argv[2] === 'serve') {
     expect(made.length).toBeGreaterThan(0);
     expect(networks()).not.toEqual(expect.arrayContaining(made));
     expect(process.listenerCount('SIGHUP')).toBe(listening - 1);
-    await shut.stop();
   });
 });
