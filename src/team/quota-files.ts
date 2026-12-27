@@ -126,9 +126,9 @@ export function flagText(state: QuotaState): string {
       .map((w) => w?.resetsAt)
       .filter((t): t is number => t !== undefined),
   );
-  // A number only, of the sessions that show no amount: the lead's hook tells it (ADR 0013).
-  const uncounted = state.noAmount?.length;
-  return JSON.stringify({ level: state.level, since: state.since ?? 0, ...(Number.isFinite(until) ? { until } : {}), ...(uncounted ? { uncounted } : {}) });
+  // Who shows no amount: the lead's hook marks each by name and tells only how many (ADR 0013). Cut so the flag stays small.
+  const uncounted = state.noAmount?.slice(0, 32);
+  return JSON.stringify({ level: state.level, since: state.since ?? 0, ...(Number.isFinite(until) ? { until } : {}), ...(uncounted?.length ? { uncounted } : {}) });
 }
 
 export interface FlagWrite {

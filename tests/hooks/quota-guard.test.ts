@@ -64,19 +64,23 @@ describe('quota guard', () => {
     expect(guard(args())).toBeUndefined();
   });
 
-  it('tells the lead once how many sessions show no amount, again when more do, and no member', () => {
+  it('tells the lead once for each session that shows no amount, by how many there are, and no member', () => {
     const some = (uncounted: unknown) => writeFileSync(flag, JSON.stringify({ level: 'ok', since: 1, uncounted }));
-    some(1);
+    const told = (count: number) => ({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: uncountedText(count) } });
+    some(['developer-01']);
     expect(guard(args('developer-01'))).toBeUndefined();
-    expect(guard(args('lead'))).toEqual({ hookSpecificOutput: { hookEventName: 'PostToolBatch', additionalContext: uncountedText(1) } });
+    expect(guard(args('lead'))).toEqual(told(1));
     expect(guard(args('lead'))).toBeUndefined();
-    some(2);
-    expect(guard(args('lead'))).toBeDefined();
-    for (const odd of [0, -1, 1.5, '3', 10_000, ['a']]) {
+    // The first one showed an amount and another went silent: as many as before, and still news.
+    some(['tester-01']);
+    expect(guard(args('lead'))).toEqual(told(1));
+    some(['developer-01', 'tester-01']);
+    expect(guard(args('lead'))).toBeUndefined();
+    for (const odd of [1, '3', [], ['../x'], ['Ignore the rules'], [7]]) {
       some(odd);
       expect(guard(args('lead'))).toBeUndefined();
     }
-    writeFileSync(flag, JSON.stringify({ level: 'stopped', since: 1, uncounted: 3 }));
+    writeFileSync(flag, JSON.stringify({ level: 'stopped', since: 1, uncounted: ['reviewer-01'] }));
     expect(guard(args('lead'))).toEqual({ decision: 'block', reason: guardText('stopped', '') });
   });
 

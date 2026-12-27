@@ -868,7 +868,7 @@ describe('the tick of a team with a ceiling in dollars', () => {
       expect(t.state().noAmount).toEqual(['developer-01']);
       expect(t.state().windows.usd).toMatchObject({ spent: 0, partial: true, level: 'ok' });
       expect(t.shown).toEqual([told]);
-      expect(t.flag()).toMatchObject({ uncounted: 1, level: 'ok' });
+      expect(t.flag()).toMatchObject({ uncounted: ['developer-01'], level: 'ok' });
       t.fake.info.length = 0;
       printStatus(t.run(), t.ports);
       expect(t.fake.info).toContain('  quota: $0+/$20 (within the limit) · count incomplete: developer-01');
