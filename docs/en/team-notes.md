@@ -250,6 +250,10 @@ With rein installed, the script asks rein for the facts you accepted on this mac
 committed index of the facts as information. In a session that rein opened it prints nothing. It needs Node: a machine
 without it shows a hook error and goes on.
 
+The script finds rein installed with npm, asdf, mise, Volta or pnpm. When a `rein` is in your `PATH` and its package is
+not found, one line in the session says that the facts were not loaded. A project that got the script from rein 0.59.0 or
+older keeps that one until you run `rein memory install` there.
+
 **In a sub-folder** of the project, a `claude` opened without rein does not load the index: Claude Code does not read the
 settings of the project's root there. Open it at the root of the project.
 

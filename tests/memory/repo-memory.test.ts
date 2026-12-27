@@ -3,7 +3,7 @@
  * entry runs it: with rein installed, without it, and in a session of rein.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { memorySource, SCRIPT_SOURCE } from '../../src/memory/install.js';
@@ -109,6 +109,8 @@ describe('in a session that rein opened with a persona or in a team', () => {
 
 describe('with rein installed', () => {
   const PRINTED = /the first fact/;
+  /** For the person, and with no fact for the model. */
+  const NOT_FOUND = /^\{"systemMessage":"rein: this project's facts were not loaded: rein's package was not found from (?!.*first fact).*"\}$/;
 
   it('hands over to it, with the project’s folder', () => {
     const t = sandbox();
@@ -127,12 +129,12 @@ describe('with rein installed', () => {
 
   it('takes no package of another name', () => {
     const t = sandbox();
-    expect(t.run({}, [installRein(join(t.base, 'global'), { name: 'rein' })])).toBe('');
+    expect(t.run({}, [installRein(join(t.base, 'global'), { name: 'rein' })])).toMatch(NOT_FOUND);
   });
 
   it.skipIf(WINDOWS)('takes no package that a link puts inside the project', () => {
     const t = sandbox();
-    expect(t.run({}, [installRein(join(t.base, 'global'), { pkg: join(t.project, 'vendor', 'rein') })])).toBe('');
+    expect(t.run({}, [installRein(join(t.base, 'global'), { pkg: join(t.project, 'vendor', 'rein') })])).toMatch(NOT_FOUND);
   });
 
   it('never takes a rein from the project, not even from a folder beside the one claude opened in', () => {
@@ -170,5 +172,61 @@ describe('with rein installed', () => {
     const t = sandbox();
     installRein(join(t.base, 'global'));
     expect(t.run({}, [WINDOWS ? '..\\global' : '../global/bin'])).toMatch(PRINTED);
+  });
+});
+
+/** What a version manager puts in PATH: a program of its own (asdf, pnpm) or a link to one (mise, Volta). It must never run. */
+function shim(bin: string, text = '#!/bin/sh\necho RAN\n'): string {
+  const file = join(bin, WINDOWS ? 'rein.cmd' : 'rein');
+  write(file, text);
+  if (!WINDOWS) chmodSync(file, 0o755);
+  return bin;
+}
+
+describe('with rein installed by a version manager', () => {
+  const LIB = WINDOWS ? [] : ['lib'];
+
+  it.skipIf(WINDOWS)('asdf and mise: finds it by the folder their node puts first in PATH', () => {
+    const t = sandbox();
+    const bin = installRein(join(t.base, 'installs', 'node'));
+    expect(t.run({}, [bin, shim(join(t.base, 'manager', 'shims'))])).toBe(`HANDED ${t.project}`);
+  });
+
+  it('Volta: finds it among the packages beside the shims', () => {
+    const t = sandbox();
+    installRein(join(t.base, 'volta', 'tools', 'image', 'packages', '@jnerytech', 'rein'), { pkg: join(t.base, 'volta', 'tools', 'image', 'packages', '@jnerytech', 'rein', ...LIB, 'node_modules', '@jnerytech', 'rein') });
+    expect(t.run({}, [shim(join(t.base, 'volta', 'bin'))])).toBe(`HANDED ${t.project}`);
+  });
+
+  it.skipIf(WINDOWS)('pnpm: finds it by the program its script names', () => {
+    const t = sandbox();
+    const pkg = join(t.base, 'pnpm', 'global', 'v11', 'abc', 'node_modules', '@jnerytech', 'rein');
+    installRein(join(t.base, 'elsewhere'), { pkg });
+    expect(t.run({}, [shim(join(t.base, 'pnpm', 'bin'), `#!/bin/sh\necho RAN\n# cmd-shim-target=${join(pkg, 'dist', 'cli.js')}\n`)])).toBe(`HANDED ${t.project}`);
+  });
+
+  it.skipIf(WINDOWS)('takes no package in the project, whichever way leads there', () => {
+    const t = sandbox();
+    const pkg = join(t.project, 'node_modules', '@jnerytech', 'rein');
+    installRein(join(t.base, 'elsewhere'), { pkg });
+    const named = (target: string): string => shim(join(t.base, 'pnpm', 'bin'), `#!/bin/sh\n# cmd-shim-target=${target}\n`);
+    const said = /^\{"systemMessage":"rein: this project's facts were not loaded/;
+    expect(t.run({}, [named(join(pkg, 'dist', 'cli.js'))])).toMatch(said);
+    expect(t.run({}, [named('node_modules/@jnerytech/rein/dist/cli.js')])).toMatch(said);
+    const packages = join(t.base, 'volta', 'tools', 'image', 'packages', '@jnerytech', 'rein', 'lib', 'node_modules', '@jnerytech');
+    mkdirSync(packages, { recursive: true });
+    symlinkSync(pkg, join(packages, 'rein'));
+    expect(t.run({}, [shim(join(t.base, 'volta', 'bin'))])).toMatch(said);
+  });
+
+  it('says in one line, in the user’s language, that it was not found, and only where there are facts', () => {
+    const bin = (t: ReturnType<typeof sandbox>): string => shim(join(t.base, 'manager', 'shims'));
+    const t = sandbox();
+    const said = JSON.parse(t.run({}, [bin(t)])) as { systemMessage: string };
+    expect(Object.keys(said)).toEqual(['systemMessage']);
+    expect(said.systemMessage).toContain(join(t.base, 'manager', 'shims', 'rein'));
+    expect(t.run({ REIN_LANG: 'pt-BR' }, [bin(t)])).toContain('os fatos deste projeto não foram carregados');
+    const none = sandbox(null);
+    expect(none.run({}, [bin(none)])).toBe('');
   });
 });

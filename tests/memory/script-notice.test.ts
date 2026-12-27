@@ -30,7 +30,10 @@ function sandbox(text: string, folder = 'shop') {
   return { root, path, said, asked, start, change: (to: string) => write(path, to) };
 }
 
-afterEach(() => delete PAST[SCRIPT_SOURCE]);
+const SHIPPED = PAST[SCRIPT_SOURCE]!;
+afterEach(() => {
+  PAST[SCRIPT_SOURCE] = SHIPPED;
+});
 
 describe("the repository's script", () => {
   // Windows takes no such name.

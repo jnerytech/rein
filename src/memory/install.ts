@@ -27,7 +27,10 @@ export const SKILL_FILES: readonly (readonly [path: string, source: string])[] =
 /** The script's name in the project's private folder, where it stays while `.rein/` is hidden: a merge replaces a file git's exclude file names, with no word. */
 export const SCRIPT_NAME = 'rein-memory.mjs';
 /** The SHA-256 of every earlier version rein shipped of a file, so it still knows it as its own. Add one when a file changes. */
-export const PAST: Record<string, readonly string[]> = {};
+export const PAST: Record<string, readonly string[]> = {
+  // 0.57.0 to 0.59.0.
+  [SCRIPT_SOURCE]: ['7faedef37944dee1e8efa176f89b15569e11d467e2f6c998c9d6ed4b072799fe'],
+};
 /** In the project's private folder: the SHA-256 of each script the user went on with here. */
 export const ACCEPTED_SCRIPTS = 'memory-scripts.json';
 

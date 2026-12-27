@@ -258,6 +258,10 @@ Com o rein instalado, o script pede ao rein os fatos que você aceitou nesta má
 dos fatos que está no commit, como informação. Numa sessão que o rein abriu ele não imprime nada. Ele precisa do Node:
 numa máquina sem Node aparece um erro de hook e a sessão segue.
 
+O script encontra o rein instalado com npm, asdf, mise, Volta ou pnpm. Quando há um `rein` no seu `PATH` e o pacote dele
+não é encontrado, uma linha na sessão avisa que os fatos não foram carregados. Um projeto que recebeu o script do rein
+0.59.0 ou mais antigo continua com ele até você rodar `rein memory install` ali.
+
 **Numa subpasta** do projeto, um `claude` aberto sem o rein não carrega o índice: ali o Claude Code não lê as
 configurações da raiz do projeto. Abra-o na raiz do projeto.
 

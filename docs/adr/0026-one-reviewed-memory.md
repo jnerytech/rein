@@ -305,3 +305,21 @@ Security-01 and a reviewer verify every step. Steps 3 and 4 are one release.
 The entry names `node`, without a path: `rein` needs it in the `PATH` as well, and a full path would grow old with each new Node.
 
 **Not tried yet:** the entry with arguments and `${CLAUDE_PROJECT_DIR}` on native Windows (step 4 checks it), and the review with a profile (step 3 checks it).
+
+## Note (2026-12-27): rein installed by a version manager
+
+Section 4 says that the script prints nothing when it finds `rein` but not its package. With Volta and pnpm that was every start, with no word: what they put in the `PATH` is not a link to the package. Tried on Linux with the real programs in an empty home:
+
+| Installer | The `rein` in the `PATH` | How the script finds the package |
+|---|---|---|
+| npm | a link to `dist/cli.js` | follows the link, as before |
+| asdf 0.20.3 | a shell script, `asdf exec "rein"` | as before: asdf's `node` runs the script with its own `bin` first in the `PATH`, and npm's link is there |
+| mise 2026.12.19, shims | a link to `mise` | the same |
+| Volta 2.0.2 | a link to `volta-shim` | **new:** `../tools/image/packages/@jnerytech/rein`, from the folder of the shim |
+| pnpm 12.31.0 | a shell script | **new:** the path after `# cmd-shim-target=` in it |
+
+- **The shim is read, never run.** asdf, mise and Volta read the project's files to choose what they run, so running one would let a repository choose the program.
+- **The rules of section 4 hold for every place:** the shim's folder is absolute and outside the project, and so is the package, after its links; its `package.json` has rein's name. No variable such as `VOLTA_HOME` is read, as a project's settings can set it.
+- **When the package is not found, one line says so,** where the project has an index to load. It is a `systemMessage`, which Claude Code shows to the person and does not send to the model (seen with 2.1.358). It is in Portuguese when `REIN_LANG` is. The committed index is still not printed in rein's name. An older rein, whose package is found without the file to run, still prints nothing.
+- **Not covered, so they get the line or the index:** mise's own npm installer, whose program is in a `node_modules/.bin`, and an asdf or mise node of the project that has no rein. Volta on Windows is from its source, not tried; pnpm on Windows was not looked at.
+- A copy already in a project changes only with `rein memory install`, as before.
