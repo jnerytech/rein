@@ -29,7 +29,10 @@ export interface RefreshOptions {
   all?: boolean;
   /** Restart members that are not idle too. */
   force?: boolean;
-  /** What the command's checks found for the members on another program: see `ResumeOptions.programs`. */
+  /**
+   * What the command's checks found for the members on another program: see `ResumeOptions.programs`. One that is not here
+   * was not checked, as it was down or busy, and is not restarted.
+   */
   programs?: NonNullable<ResumeOptions['programs']>;
 }
 
@@ -97,7 +100,7 @@ function refreshMember(runId: string, name: string, force: boolean, catalog: Per
   const run = ports.runs.read(runId);
   const member = run.members.find((m) => m.name === name)!;
   const elsewhere: RestartOutcome = { kind: 'restarted', done: teamTexts(run).refresh.elsewhere(name) };
-  const not = cannotRestart(run, member, catalog, ports, programs) ?? closeForRestart(run, member, force, elsewhere, ports);
+  const not = cannotRestart(run, member, catalog, ports, programs) ?? closeForRestart(run, member, { force, checked: member.program === undefined || programs?.has(name) === true }, elsewhere, ports);
   if (not) return not;
   // One on another program keeps its own conversation, from the first message it was given.
   const resumes = member.program === undefined ? sessionResumeId(run, member, ports) !== undefined : member.program.opened === true;
@@ -114,7 +117,7 @@ function cannotRestart(run: TeamRun, member: RunMember, catalog: PersonaCatalog,
   if (member.removedAt) return { kind: 'gone', refused: words(run).removedBringBack(member.name, run.run) };
   // Checked before the stop: the member's process could not start again.
   if (member.program !== undefined) {
-    if (!programs?.has(name)) return { kind: 'failed', refused: programRefusal(name)(teamTexts(run)) };
+    if (!programs) return { kind: 'failed', refused: programRefusal(name)(teamTexts(run)) };
     const why = programs.get(name);
     if (why !== undefined) return { kind: 'failed', refused: `${name}: ${why}` };
   }
@@ -137,8 +140,15 @@ function requireConnection(run: TeamRun, member: RunMember, ports: TeamPorts): v
   if (member.program === undefined) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
 }
 
+interface RestartHow {
+  /** Restart it whatever it is doing. */
+  force: boolean;
+  /** The command's checks looked at what it needs to start again. */
+  checked: boolean;
+}
+
 /** Stops the member's session and waits for its Claude Code to close; the outcome when it is not to be started again here. */
-function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
+function closeForRestart(run: TeamRun, member: RunMember, how: RestartHow, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
   const { name } = member;
   const host = memberHost(member, ports);
   const { id } = member.host;
@@ -151,7 +161,7 @@ function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewh
   if (probe === 'absent') return { kind: 'down', done: teamTexts(run).refresh.down(name) };
   const noFolder = missingFolder(run, member, host);
   if (noFolder) return noFolder;
-  const stopped = stopForRestart(run, member, probe, live, force, elsewhere, ports);
+  const stopped = stopForRestart(run, member, { probe, live }, how, elsewhere, ports);
   if (stopped) return stopped;
   if (!waitUntilClosed(run, member, ports)) {
     return { kind: 'failed', refused: words(run).notClosedYet(name) };
@@ -165,20 +175,24 @@ function closeForRestart(run: TeamRun, member: RunMember, force: boolean, elsewh
  * cannot read - the unknown is never killed); a busy member without --force is kept; a session that stopIfExited
  * finds running again is left to wherever that is.
  */
-function stopForRestart(run: TeamRun, member: RunMember, probe: HostProbe, live: string | undefined, force: boolean, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
+function stopForRestart(run: TeamRun, member: RunMember, { probe, live }: { probe: HostProbe; live: string | undefined }, { force, checked }: RestartHow, elsewhere: RestartOutcome, ports: TeamPorts): RestartOutcome | undefined {
   const { name } = member;
   const host = memberHost(member, ports);
   const { id } = member.host;
+  // Free by now, but nobody asked what it needs to start again.
+  const unchecked: RestartOutcome | undefined = checked ? undefined : { kind: 'busy', refused: words(run).changedSinceCheck(name) };
   const lookAlike: RestartOutcome = { kind: 'failed', refused: words(run).notOwnSession(name, host.kind, id) };
   if (probe === 'exited' && host.stopIfExited) {
     // stopIfExited closes only while the session is still exited (a resume may have taken it): keep that race guard.
     if (!isMemberThere(run.run, name, id, host)) return lookAlike;
+    if (unchecked) return unchecked;
     return host.stopIfExited(id) ? undefined : elsewhere;
   }
   if (probe === 'running') {
     const busy = whyBusy(run, member, live, force, ports);
     if (busy) return busy;
   }
+  if (unchecked) return unchecked;
   return closeMemberSession(run.run, name, id, host) === 'other' ? lookAlike : undefined;
 }
 
