@@ -616,12 +616,15 @@ Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`
   pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode
   `claude` nessa raiz uma vez e aceite o pedido.
 - No modo yolo, o Claude Code pede uma vez que você aceite que ele pule as checagens de permissão, e os membros em
-  segundo plano não têm como responder. Enquanto ninguém aceitou, o rein não inicia nenhum membro e diz o que rodar:
-  `rein --developer` uma vez no projeto. Leia o aviso, aceite se concordar, saia e rode o comando de novo. Um aceite
-  vale para as sessões seguintes com a mesma pasta do Claude Code. Uma equipe nova em outro modo, como com `--safe`,
-  não precisa de nada disso. Quando o rein não consegue saber, como com algumas políticas de empresa, ele avisa e
-  segue. Se os membros então ficarem em `starting`, responda ao aviso no `rein --developer`, depois rode
-  `rein team stop` e `rein team resume <team>`.
+  segundo plano não têm como responder. Antes da primeira equipe, rode `rein --developer` uma vez no projeto, leia o
+  aviso, aceite se concordar e saia. Um aceite vale para as sessões seguintes com a mesma pasta do Claude Code. Uma
+  equipe nova em outro modo, como com `--safe`, não precisa de nada disso. Enquanto o rein consegue ver que ninguém
+  aceitou, ele não inicia nenhum membro e diz o que rodar. Nem sempre ele consegue ver: no Windows nativo, nunca,
+  nem onde uma política de empresa ou um arquivo de configurações que ele não consegue ler pode ter a resposta. Aí ele
+  avisa e inicia a equipe:
+  `o rein não consegue saber se o aviso do Claude Code sobre pular as checagens de permissão foi aceito.` Se os membros
+  ficarem em `starting`, aceite o aviso no `rein --developer`, depois rode `rein team stop` e
+  `rein team resume <team>`.
 - Encerrar a líder não para os membros (o trabalho deles pode estar pela metade); o rein mostra o
   comando `rein team stop`. Para reabrir a líder depois, use [`rein team resume`](team-lifecycle.md#retomar-uma-equipe).
   Deixar uma líder que roda no tmux não encerra nada: veja [Onde a líder roda](#onde-a-líder-roda).

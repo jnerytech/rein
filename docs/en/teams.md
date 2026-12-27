@@ -613,11 +613,13 @@ its leader: the lead always leads. Keep only lead: { model, effort, autocompact 
   trusted parent folder does not); outside git, the folder or a parent. If it isn't trusted, run
   `claude` at that root once and accept the prompt.
 - In yolo mode, Claude Code asks you once to accept that it skips permission checks, and members in the background
-  cannot answer. While nobody has accepted it, rein starts no member and says what to run: `rein --developer` once in
-  the project. Read the warning, accept it if you agree, exit, and run the command again. One acceptance covers the
-  later sessions with the same Claude Code folder. A new team in another mode, as with `--safe`, needs none of this.
-  Where rein cannot tell, as with some company policies, it warns and goes on. If members then stay at `starting`,
-  answer the warning in `rein --developer`, then run `rein team stop` and `rein team resume <team>`.
+  cannot answer. Before your first team, run `rein --developer` once in the project, read the warning, accept it if
+  you agree, and exit. One acceptance covers the later sessions with the same Claude Code folder. A new team in another
+  mode, as with `--safe`, needs none of this. While rein can see that nobody has accepted it, it starts no member and
+  says what to run. It cannot always see that: on native Windows it never can, nor where a company policy or a
+  settings file that it cannot read may hold the answer. It then warns and starts the team:
+  `rein cannot tell whether Claude Code's warning about skipped permission checks was accepted.` If members stay at
+  `starting`, accept the warning in `rein --developer`, then run `rein team stop` and `rein team resume <team>`.
 - Ending the lead does not stop the members (their work may be half done); rein prints the
   `rein team stop` command. To reopen the lead later, use [`rein team resume`](team-lifecycle.md#resuming-a-team).
   Leaving a lead that runs in tmux ends nothing: see [Where the lead runs](#where-the-lead-runs).
