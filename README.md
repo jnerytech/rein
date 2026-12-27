@@ -35,42 +35,42 @@ rein team --members architect,reviewer   # a lead here, two members in the backg
 
 Requires Node.js 26.15+ and the [`claude` CLI](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 or later
 on your `PATH`, signed in: rein passes `--autocompact`, which needs that version. With an older Claude Code, set
-`REIN_AUTOCOMPACT=off` (see [Usage](docs/en/usage.md#context-window-compaction-at-400k)).
-On native Windows, a guided session needs v2.1.295 or later (see
-[Edit and manage the files](docs/en/project-context.md#edit-and-manage-the-files)).
+`REIN_AUTOCOMPACT=off` (see [Usage](docs/en/usage.md#context-window-compaction-at-400k)). On native Windows, a guided
+session needs v2.1.295 or later (see [Edit and manage the files](docs/en/project-context.md#edit-and-manage-the-files)).
 
 ```sh
 npm install -g @jnerytech/rein
 rein --version
 ```
 
-The package is scoped, but the command is just `rein`.
-
 - **Update:** `npm install -g @jnerytech/rein@latest`. This always moves to the latest version, including
   across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip. rein says when there is a
   [newer version](docs/en/usage.md#new-versions).
-- **Remove:** `npm uninstall -g @jnerytech/rein`.
+- **Remove:** stop your teams, run `rein memory uninstall` in your projects, then `npm uninstall -g @jnerytech/rein`
+  ([Remove rein](docs/en/usage.md#remove-rein)).
 - **nvm:** global packages belong to the active Node version. Install again after switching versions.
 - **Native Windows:** rein looks its programs up on your `PATH` only, never in the folder you start it in. One step
   comes before rein: in `cmd.exe`, npm's launcher looks for `node` in the current folder first. In Windows
   PowerShell it does not. In a folder you do not trust, use PowerShell, or set
   `NoDefaultCurrentDirectoryInExePath=1` for your Windows account.
-- **Unreleased code:** use [a local clone](docs/en/development.md#from-a-local-clone).
 
 ## First steps
 
 1. Go to a project and run `rein`. The menu asks what to start: a persona session, a team or the project settings.
+   The first time, Claude Code may ask whether you trust the folder and, in yolo, to accept that mode: both questions
+   start on **No, exit**, so move to **Yes** before you press Enter.
 
    ![The start menu of rein, asking what to start](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/menu.en.svg)
 
-   In a git repository, the first session also adds rein's memory to the project: a hook in
-   `.claude/settings.local.json`, two skills in `.claude/skills/` and a `.rein/` folder, all hidden from git.
-   `rein memory uninstall` takes the hook and the skills out (see [Team
-   notes](docs/en/team-notes.md#the-memory-files-in-your-repository)).
+   In a git repository, the first session also adds rein's memory to the project: a hook in `.claude/settings.local.json`,
+   two skills in `.claude/skills/` and a `.rein/` folder, all hidden from git. `rein memory uninstall` takes the hook
+   and the skills out (see [Team notes](docs/en/team-notes.md#the-memory-files-in-your-repository)).
 2. Or skip the menu: `rein --developer` starts a developer session, and `rein --list` lists every persona.
 3. To work with several personas at once, install [tmux](https://github.com/tmux/tmux/wiki) and run
    `rein team --members developer,reviewer`. The terminal becomes the lead, and the members run in the
-   background. A closed terminal leaves the lead running: `rein team attach lead` comes back to it.
+   background. `Ctrl+B` then `D`, or closing the terminal, leaves the lead running: `rein team attach lead` comes
+   back to it. `/exit` ends only the lead; `rein team stop` ends the team. After a stop or a restart of the machine,
+   `rein team resume <name>` brings it back (`rein team list` has the names). More in [Teams](docs/en/teams.md#where-the-lead-runs).
 4. Anything else you type goes to `claude`: `rein --debugger --model opus "why does the build fail?"`.
 5. To keep your own setup out of a project, add `--repo-only` ([what it does and does not](docs/en/repo-only.md)).
 
@@ -87,7 +87,7 @@ the files git tracks: no `.env` and no installed dependencies. List the ignored 
 
 ![Diagram: the lead sends a task to the developer, the reviewer checks the commit, and devops merges it](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/how-a-team-works.en.svg)
 
-At any time, `rein team status` lists the sessions and how to open each one, and
+At any time, from another terminal, `rein team status` lists the sessions and how to open each one, and
 `rein team attach developer-01` puts you in a member's terminal.
 
 ![rein team status, with the lead, developer-01 and reviewer-01](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-status.en.svg)
