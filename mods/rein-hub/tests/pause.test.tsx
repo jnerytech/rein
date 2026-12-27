@@ -50,7 +50,7 @@ test('/pause answers one line, and the text goes in from a timer', async ($, on)
 
 test("/pause --share hands the other text, in the team's language", async ($, on) => {
   const w = world(on, { lang: 'pt-BR' })
-  await $.command.run(typed(' --share '))
+  expect((await $.command.run(typed(' --share '))).text).toBe('rein: pausando a equipe, com um handoff para compartilhar. A líder pergunta antes de qualquer push.')
   await w.clock.advance(100)
   expect(w.prompts).toEqual([pauseText('pt-BR', RUN, true, false)])
   expect(w.prompts[0]).toContain('O usuário digitou /pause')
@@ -118,6 +118,22 @@ for (const [name, engine] of [['dropped', { drop: true }], ['not submitted', { f
   })
 }
 
+test('in a team in Portuguese every answer of /pause is in Portuguese', async ($, on) => {
+  const w = world(on, { lang: 'pt-BR', drop: true })
+  expect((await $.command.run(typed('now'))).text).toBe('Uso: /pause [--share]. Nada foi feito.')
+  expect((await $.command.run(typed('', { kind: 'plugin', name: 'other' }))).text).toBe('rein: só uma pessoa pode digitar /pause. Nada foi feito.')
+  expect((await $.command.run(typed(''))).text).toBe('rein: pausando a equipe.')
+  await w.clock.advance(100)
+  expect(w.toasts).toEqual(['rein: a pausa não começou. Digite /pause de novo.'])
+})
+
+test('in a single session in Portuguese so are they', async ($, on) => {
+  world(on, { team: false, env: { REIN_SOLO_PERSONA: 'lead', REIN_SOLO_LANG: 'pt-BR' } })
+  expect((await $.command.run(typed('--share'))).text).toContain('--share é para uma equipe')
+  expect((await $.command.run(typed('now'))).text).toBe('Uso: /pause. Nada foi feito.')
+  expect((await $.command.run(typed(''))).text).toBe(`rein: fora de uma equipe, a líder não escreve nota. \`rein --lead --resume ${SESSION}\` abre esta conversa de novo.`)
+})
+
 test('both languages give the same steps and name the same commands', () => {
   for (const share of [false, true]) {
     const [en, pt] = ['en', 'pt-BR'].map(lang => pauseText(lang, RUN, share, true))
@@ -169,7 +185,7 @@ test("/pause reads the team's language from the folder rein gives, with no HOME"
 
 test('in a single session /pause hands it a short text, in its language (ADR 0024)', async ($, on) => {
   const w = world(on, { team: false, env: { REIN_SOLO_PERSONA: 'architect', REIN_SOLO_LANG: 'pt-BR' } })
-  expect(await $.command.run(typed(''))).toEqual(expect.objectContaining({ text: 'rein: pausing this session.' }))
+  expect(await $.command.run(typed(''))).toEqual(expect.objectContaining({ text: 'rein: pausando esta sessão.' }))
   await w.clock.advance(100)
   expect(w.prompts).toEqual([soloPauseText('pt-BR', 'architect', SESSION)])
   expect(w.prompts[0]).toContain('Não faça commit')
