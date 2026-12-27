@@ -145,7 +145,7 @@ describe('help and version as words', () => {
   it('show them, as the flags do, and the help of the command named', () => {
     expect(parseArgs(['help'], PERSONAS, {})).toEqual({ action: 'help' });
     expect(parseArgs(['--pt', 'help'], PERSONAS, {})).toEqual({ action: 'help' });
-    expect(parseArgs(['help', 'context'], PERSONAS, {})).toEqual({ action: 'help' });
+    expect(parseArgs(['help', 'context'], PERSONAS, {})).toEqual({ action: 'help', topic: 'context' });
     expect(parseArgs(['help', 'team'], PERSONAS, {})).toEqual({ action: 'team', argv: ['--help'] });
     expect(parseArgs(['--pt', 'help', 'profile'], PERSONAS, {})).toEqual({ action: 'profile', argv: ['--help'], lang: 'pt-BR' });
     expect(parseArgs(['version'], PERSONAS, {})).toEqual({ action: 'version' });

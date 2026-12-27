@@ -342,7 +342,7 @@ export async function runCommand(entry: string): Promise<void> {
 
   switch (parsed.action) {
     case 'help':
-      printOut(helpText(menuLanguage(languageFlag(process.argv.slice(2))).texts));
+      printOut(helpText(menuLanguage(languageFlag(process.argv.slice(2))).texts, parsed.topic));
       return;
     case 'version':
       console.log(version());

@@ -7,7 +7,8 @@ import { usage } from './say.js';
 export { FolderError, LocalizedError, RefusedError, UsageError } from './errors.js';
 
 export type ParsedArgs =
-  | { action: 'help' }
+  /** `topic`: a command, or `all`; without it, the basics. */
+  | { action: 'help'; topic?: string }
   | { action: 'version' }
   | { action: 'list'; lang: string }
   /** `lang` is what `--lang`/`--pt` asked for; REIN_LANG is the menu's to read. */
@@ -186,13 +187,13 @@ export function takeLanguage(argv: string[], given: string | undefined): { argv:
   return { argv: rest, ...(lang !== undefined ? { lang } : {}) };
 }
 
-/** `rein help`, and `rein help <command>`: the help of a command that has its own, else the general one. Other words after `help` are a prompt. */
+/** `rein help`, `rein help all` and `rein help <command>`: the help of a command that has its own, else its part of the whole. Other words after `help` are a prompt. */
 function parseHelp(after: string[], lang: string | undefined): ParsedArgs | undefined {
   // The language flags count after the word as before it.
   const { argv: [command, ...more], ...withLang } = takeLanguage(after, lang);
   if (command === undefined) return { action: 'help' };
-  if (more.length || !Object.hasOwn(COMMANDS, command)) return undefined;
-  return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help' };
+  if (more.length || (command !== HELP_ALL && !Object.hasOwn(COMMANDS, command))) return undefined;
+  return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help', topic: command };
 }
 
 /** `rein team …`: a subcommand takes the language flags after its word too; a start reads its own, with its other options. */
@@ -223,7 +224,7 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
       return parseTeam(after, lang);
     case 'note':
       // Its own words are the note's, and what it says is read by a session: no language.
-      return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: command, argv: after };
+      return after.includes('-h') || after.includes('--help') ? { action: 'help', topic: command } : { action: command, argv: after };
     case 'profile':
       // `-h` is the command's own: it prints the usage of `rein profile`.
       return parseWords(command, after, lang);
@@ -232,7 +233,7 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
     case 'context':
     case 'project':
     case 'opencode':
-      if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
+      if (argv.includes('-h') || argv.includes('--help')) return { action: 'help', topic: command };
       return parseWords(command, after, lang);
     default:
       return undefined;
@@ -354,6 +355,9 @@ function parseCommand(
     options: { persona, lang, permission, session: 'new', passthrough },
   };
 }
+
+/** What `rein help` takes for everything. */
+const HELP_ALL = 'all';
 
 /** The commands of rein with their subcommands, for a word that is almost one of them. */
 export const COMMANDS: Readonly<Record<string, readonly string[]>> = {

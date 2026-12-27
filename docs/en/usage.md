@@ -49,7 +49,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
 | `--print-cmd` | Print the `claude` command instead of running it; it may write [`.rein/.gitignore`](project-files.md#where-rein-keeps-project-files) |
-| `-h`, `--help` | Show the help (`rein team --help` for teams); `rein help [<command>]` too |
+| `-h`, `--help` | Show the basics in one screen, as `rein help` does. `rein help <command>` shows one command (`rein team --help` for teams), `rein help all` everything |
 | `--version` | Show rein's version; `rein version` too |
 
 rein exits with code 2 when it refuses, with a one-line message and no "see rein --help" line. That covers a

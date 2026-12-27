@@ -97,7 +97,7 @@ describe('parseArgs', () => {
 
   it('takes only a leading "context" as the subcommand', () => {
     expect(parseArgs(['context', 'link', 'shop-3fa9c1e2'], personas, env)).toEqual({ action: 'context', argv: ['link', 'shop-3fa9c1e2'] });
-    expect(parseArgs(['context', 'link', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['context', 'link', '--help'], personas, env)).toEqual({ action: 'help', topic: 'context' });
     expect(parseArgs(['--architect', 'context'], personas, env)).toMatchObject({ action: 'launch' });
   });
 
@@ -114,13 +114,16 @@ describe('parseArgs', () => {
       expect(parseArgs([action, '--lang', 'es', 'status', 'x'], personas, env)).toEqual({ action, argv: ['status', 'x'], lang: 'es' });
       expect(parseArgs(['--pt', action, 'status', '--lang=en'], personas, env)).toEqual({ action, argv: ['status'], lang: 'en' });
     }
-    expect(parseArgs(['project', 'store', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['project', 'store', '--help'], personas, env)).toEqual({ action: 'help', topic: 'project' });
     expect(parseArgs(['--architect', 'project'], personas, env)).toMatchObject({ action: 'launch' });
   });
 
   it('takes the language after help and version as before them', () => {
     expect(parseArgs(['help', '--pt'], personas, env)).toEqual({ action: 'help' });
     expect(parseArgs(['version', '--lang', 'pt-BR'], personas, env)).toEqual({ action: 'version' });
+    expect(parseArgs(['help', 'all', '--pt'], personas, env)).toEqual({ action: 'help', topic: 'all' });
+    expect(parseArgs(['help', 'mcp'], personas, env)).toEqual({ action: 'help', topic: 'mcp' });
+    expect(parseArgs(['help', 'all', 'of', 'us'], personas, env)).not.toMatchObject({ action: 'help' });
     expect(parseArgs(['help', 'team', '--pt'], personas, env)).toEqual({ action: 'team', argv: ['--help'], lang: 'pt-BR' });
     expect(launch(['help', 'me', '--pt']).options).toMatchObject({ lang: 'pt-BR', passthrough: ['help', 'me'] });
   });
@@ -161,9 +164,9 @@ describe('a language before a subcommand', () => {
     expect(parseArgs(['note'], personas, env)).toEqual({ action: 'note', argv: [] });
     expect(parseArgs(['--pt', 'note', 'how-to-build'], personas, env)).toEqual({ action: 'note', argv: ['how-to-build'] });
     expect(parseArgs(['note', '--profile', 'x'], personas, env)).toEqual({ action: 'note', argv: ['--profile', 'x'] });
-    expect(parseArgs(['note', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['note', '--help'], personas, env)).toEqual({ action: 'help', topic: 'note' });
     expect(parseArgs(['memory', 'status'], personas, env)).toEqual({ action: 'memory', argv: ['status'] });
-    expect(parseArgs(['memory', '--help'], personas, env)).toEqual({ action: 'help' });
+    expect(parseArgs(['memory', '--help'], personas, env)).toEqual({ action: 'help', topic: 'memory' });
   });
 
   it('runs context and project in the subcommand, not as a launch', () => {
