@@ -266,10 +266,11 @@ function hasPolicyKey(hive: string): boolean {
  * managed ones, and no `false` elsewhere takes it back; in the project's shared `settings.json` it does not count. With
  * `disableBypassPermissionsMode` in any of them there is no such mode, so no warning. `project` are the project's files.
  */
-export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], policies: Policies = policiesOf(claudeDir)): BypassWarning {
+export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], policies: Policies = policiesOf(claudeDir), userSettings = true): BypassWarning {
   const { managed } = policies;
   const admin = managed === undefined ? [] : [managed, ...dropIns(`${managed.replace(/\.json$/, '')}.d`)];
-  const own = [join(claudeDir, 'settings.json'), ...admin].map((path) => ({ path, local: true }));
+  // `userSettings` false: the session does not read the user's own file (ADR 0028).
+  const own = [...(userSettings ? [join(claudeDir, 'settings.json')] : []), ...admin].map((path) => ({ path, local: true }));
   let unread = managed === undefined || policies.unread.some((file) => existsSync(file));
   for (const { path, local } of [...own, ...project]) {
     const settings = settingsOf(path);

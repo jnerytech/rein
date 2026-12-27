@@ -11,7 +11,12 @@ export const launchEn = {
   repoOnly: {
     unreadableRule: (file: string, rule: string): string => `--repo-only cannot be used: rein cannot tell for sure what ${rule} of ${file} stands for. Correct it, or start without --repo-only.`,
     ownFolder: (folder: string): string => `--repo-only cannot be used here: ${folder} is your own Claude Code folder, so there is no repository to take the context from. Start it in a repository.`,
-    team: '--repo-only is not available for a team yet.',
+    team: 'For a team, write --repo-only after team: rein team --repo-only.',
+    teamHooks: (file: string, hooks: string): string => `${file} asks for --repo-only. With it, these hooks of yours no longer protect you: ${hooks}`,
+    teamQuestion: 'Start the team that way?',
+    teamNotStarted: (command: string): string => `Nothing was started. To start the team without those hooks, run: ${command}`,
+    teamNoTerminal: (file: string, hooks: string, command: string): string =>
+      `${file} asks for --repo-only, which switches off hooks of yours that can stop an action (${hooks}), and there is no terminal to ask in. To start the team that way, run: ${command}`,
     withSettingSources: '--repo-only and --setting-sources cannot be used together: --repo-only chooses what Claude Code reads.',
     withMenu: '--repo-only and --interactive cannot be used together: start with rein --repo-only, with a persona or with --plain.',
     noBackground: (flag: string): string => `${flag} cannot be used here: with --repo-only, what rein passes of your settings goes in a private file, which rein deletes when the session ends.`,
@@ -151,6 +156,7 @@ export const launchEn = {
     badPermission: (permission: string): string => `Invalid permission "${permission}".`,
     badTier: (tier: string): string => `Invalid tier "${tier}". Use low, medium or high.`,
     badWorktrees: 'The team\'s "worktrees" must be true or false.',
+    badRepoOnly: 'The team\'s "repoOnly" must be true or false.',
     badQuota: (what: string): string => `The team's "quota" is not usable: ${what}`,
     quota: QUOTA_PROBLEMS,
     modelCalls: MODEL_CALL_PROBLEMS,
@@ -184,7 +190,12 @@ export const launchPt: typeof launchEn = {
   repoOnly: {
     unreadableRule: (file, rule) => `--repo-only não pode ser usado: o rein não tem como saber ao certo o que ${rule} de ${file} quer dizer. Corrija, ou inicie sem --repo-only.`,
     ownFolder: (folder) => `--repo-only não pode ser usado aqui: ${folder} é a sua própria pasta do Claude Code, então não há repositório de onde tirar o contexto. Inicie num repositório.`,
-    team: '--repo-only ainda não está disponível para uma equipe.',
+    team: 'Para uma equipe, escreva --repo-only depois de team: rein team --repo-only.',
+    teamHooks: (file, hooks) => `${file} pede --repo-only. Com ele, estes hooks seus deixam de proteger você: ${hooks}`,
+    teamQuestion: 'Iniciar a equipe assim?',
+    teamNotStarted: (command) => `Nada foi iniciado. Para iniciar a equipe sem esses hooks, rode: ${command}`,
+    teamNoTerminal: (file, hooks, command) =>
+      `${file} pede --repo-only, que desliga hooks seus que podem impedir uma ação (${hooks}), e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`,
     withSettingSources: '--repo-only e --setting-sources não podem ser usados juntos: o --repo-only escolhe o que o Claude Code lê.',
     withMenu: '--repo-only e --interactive não podem ser usados juntos: inicie com rein --repo-only, com uma persona ou com --plain.',
     noBackground: (flag) => `${flag} não pode ser usado aqui: com --repo-only, o que o rein passa das suas configurações vai num arquivo privado, que o rein apaga quando a sessão termina.`,
@@ -316,6 +327,7 @@ export const launchPt: typeof launchEn = {
     badPermission: (permission) => `Permissão inválida "${permission}".`,
     badTier: (tier) => `Tier inválido "${tier}". Use low, medium ou high.`,
     badWorktrees: 'O campo "worktrees" da equipe deve ser true ou false.',
+    badRepoOnly: 'O campo "repoOnly" da equipe deve ser true ou false.',
     badQuota: (what: string): string => `O campo "quota" da equipe não serve: ${what}`,
     quota: {
       limitText: (window, text) => {

@@ -21,6 +21,7 @@ import { TmuxHost } from './tmux-host.js';
 import { printErr, printOut, terminalWidth } from '../terminal.js';
 import { noticeText, type Notice } from './closing-notice.js';
 import type { Machine } from '../place-rules.js';
+import { bypassUnderRepoOnly } from './repo-only.js';
 
 /** The team registry: one record per run (`registry.ts` on disk, a map in tests). */
 export interface RunStore {
@@ -73,7 +74,7 @@ export interface TeamPorts {
    * What sessions that skip the permission checks meet in each of `folders` when they open, with the Claude folder `claudeDir`
    * and the settings of the team's folder `cwd` (see `bypassWarning`).
    */
-  bypassWarnings(claudeDir: string, cwd: string, folders: readonly string[]): Set<BypassWarning>;
+  bypassWarnings(claudeDir: string, cwd: string, folders: readonly string[], repoOnly?: NodeJS.ProcessEnv): Set<BypassWarning>;
   /** Runs `git` for worktrees and the main checkout (ADR 0005). Tests that need none give a git that fails. */
   git: Git;
   /** The device number of the disk `path` is on; throws as `stat` does. Tells a disk that is not mounted from a deleted folder (ADR 0005, section 9.4). */
@@ -155,7 +156,9 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
       if (signedIn === undefined) throw new LocalizedError(`"${bin}" did not answer "auth status".`, (t) => t.connection.claudeNotRun(bin));
       return signedIn;
     },
-    bypassWarnings: (claudeDir, cwd, folders) => {
+    bypassWarnings: (claudeDir, cwd, folders, repoOnly) => {
+      // Sessions of `--repo-only` read the user's files through what rein passes, in that environment.
+      if (repoOnly) return new Set([...new Set(folders)].map((folder) => bypassUnderRepoOnly(claudeDir, cwd, folder, repoOnly)));
       const shared = projectFiles(cwd);
       // A worktree may hold a copy of its own.
       return new Set([...new Set(folders)].map((folder) => bypassWarning(claudeDir, [...shared, { path: join(folder, '.claude', 'settings.local.json'), local: true }])));

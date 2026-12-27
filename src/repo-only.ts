@@ -514,6 +514,8 @@ export interface RepoOnlySession {
   ofTheUser: boolean;
   /** Whether a `settings.local.json`, which the session does not read, runs rein's memory script. */
   memoryHook: boolean;
+  /** The user's hooks that could stop an action and no longer apply, as a terminal can show them. */
+  stopping: string[];
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
   lines: (t: MenuTexts, typed: readonly string[], flag?: Json) => string[];
 }
@@ -536,7 +538,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
     ];
   };
-  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, lines };
+  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: passed.stopping.map(shownName), lines };
 }
 
 /**

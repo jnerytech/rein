@@ -414,7 +414,7 @@ export function withoutUserPersonas(catalog: PersonaCatalog): PersonaCatalog {
     if (variants.size < persona.variants.size) userLeftOut++;
     if (variants.size > 0) kept.set(name, { name, variants });
   }
-  return Object.assign(kept, { refused: catalog.refused, unreadable: catalog.unreadable, builtins: catalog.builtins, userLeftOut });
+  return Object.assign(kept, { refused: catalog.refused, unreadable: catalog.unreadable, builtins: catalog.builtins, userLeftOut: (catalog.userLeftOut ?? 0) + userLeftOut });
 }
 
 /**

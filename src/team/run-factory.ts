@@ -196,7 +196,7 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     }),
     options: {
       lang,
-      permission: def.permission ?? 'yolo',
+      ...accessOf(def),
       model: def.model,
       effort: def.effort,
       ...(def.tier !== undefined ? { tier: def.tier } : {}),
@@ -221,6 +221,12 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
     stoppedAt: null,
   };
 }
+
+/** What the team's sessions may do without asking, and whether they read the repository alone (ADR 0028). */
+const accessOf = ({ permission, repoOnly }: TeamDef): Pick<TeamRun['options'], 'permission' | 'repoOnly'> => ({
+  permission: permission ?? 'yolo',
+  ...(repoOnly ? { repoOnly: true } : {}),
+});
 
 /** The record's field for a session's profile; nothing for a session with none. */
 const gatewayField = (name: string | undefined): { gateway?: string } => (name === undefined ? {} : { gateway: name });

@@ -33,7 +33,7 @@ import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 import { refused, usage } from '../say.js';
 import { comment } from '../terminal.js';
-import { catalogFor } from './repo-only.js';
+import { catalogFor, personasOf, sayRepoOnlyTeam } from './repo-only.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -558,9 +558,10 @@ function reopenLead({ run, resumed, fresh }: Brought, resume: Resume, catalog: P
  */
 export function resumeTeam(run: TeamRun, catalog: PersonaCatalog, opts: ResumeOptions = {}, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
-  catalog = catalogFor(run, catalog);
+  catalog = catalogFor(run, catalog, personasOf(run));
   checkPersonas(run, catalog);
   const resume = prepareResume(askResume(run, opts.printCmd === true, ports), catalog, opts, ports);
+  sayRepoOnlyTeam(run, catalog, ports);
   if (opts.printCmd) {
     describeResume(resume, catalog, opts, ports);
     return;

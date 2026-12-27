@@ -32,6 +32,7 @@ import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hubPluginArgs } from './hub.js';
+import { sayRepoOnlyTeam, teamCatalog } from './repo-only.js';
 
 export interface StartOptions {
   printCmd?: boolean;
@@ -173,6 +174,7 @@ function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: st
   if (account) out.info(comment(account));
   for (const line of profiles.lines) out.info(comment(line));
   if (others.length > 0) out.info(comment(opencodeTexts(lang).notChecked(others.join(', '))));
+  sayRepoOnlyTeam(run, catalog, ports);
   // Or the commands would leave the worktrees out with no word of why.
   warnNoWorktrees(run, def, catalog, ports);
   // As the command would do it from a terminal, which is where the printed lines are meant to be run.
@@ -188,6 +190,7 @@ function warnNewTeam(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, ports:
   if (unmeasured) ports.out.warn(unmeasured);
   warnNoWorktrees(run, def, catalog, ports);
   warnUncommitted(run, ports);
+  sayRepoOnlyTeam(run, catalog, ports);
   // The limits that count, before a session opens: a saved team's file may have set them.
   for (const line of quotaNotes(run)) ports.out.info(line);
   if (run.options.quota) rememberLimit(ports);
@@ -228,6 +231,8 @@ function startRun(make: (taken: string[]) => TeamRun, def: TeamDef, catalog: Per
 export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, opts: StartOptions = {}, ports: TeamPorts = realPorts()): void {
   const { out } = ports;
   const cwd = opts.cwd ?? process.cwd();
+  // With `--repo-only` a team has rein's and the repository's personas (ADR 0028, section 5).
+  catalog = teamCatalog(def, catalog);
   warnDefinition(def, catalog, opts.projectFile, ports);
   if (opts.printCmd) {
     printStart(def, team, catalog, cwd, opts, ports);

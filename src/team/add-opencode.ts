@@ -17,7 +17,7 @@ import type { ProgramChoice } from './program.js';
 import { activeMembers, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkPersonas, planResume } from './resume.js';
 import { refused, usage } from '../say.js';
-import { catalogFor } from './repo-only.js';
+import { catalogFor, personasOf } from './repo-only.js';
 
 /** What the person is asked before a member on `model` starts: the limits of this system, and the provider's addresses. */
 async function askFor(run: TeamRun, model: string, command: string, missing: readonly Reason[], ports: TeamPorts, allow: (options: AllowOptions) => Promise<void>): Promise<void> {
@@ -131,7 +131,7 @@ export async function checkOpencodeResume(
 ): Promise<Map<string, string | undefined>> {
   // A run that the resume refuses starts no server.
   refuseOlder(run);
-  catalog = catalogFor(run, catalog);
+  catalog = catalogFor(run, catalog, personasOf(run));
   checkPersonas(run, catalog);
   const down = planResume(run, undefined, ports).members.flatMap(({ member, action }) => (action !== 'keep' && member.program !== undefined ? [member] : []));
   return checkStarts(run, down, ports, { command: `rein team resume ${run.run}`, printCmd }, allow, reasons);

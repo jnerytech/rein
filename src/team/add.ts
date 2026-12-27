@@ -285,7 +285,7 @@ export function describeAdd(
   ports: TeamPorts = realPorts(),
   reasons: () => Reason[] = isolationReasons,
 ): string[] {
-  catalog = catalogFor(run, catalog);
+  catalog = catalogFor(run, catalog, [target]);
   const latest = structuredClone(ports.runs.read(run.run));
   // What the add refuses or settles without asking anything: the plan shown is the one it would follow.
   if (opts.program) {
@@ -358,7 +358,7 @@ export function addMember(
   ports: TeamPorts = realPorts(),
 ): AddResult {
   refuseOlder(run);
-  catalog = catalogFor(run, catalog);
+  catalog = catalogFor(run, catalog, [target]);
   const at = now ?? ports.now();
   // Before the record changes or a session starts (ADR 0012, section 10).
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
