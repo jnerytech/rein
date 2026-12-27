@@ -138,9 +138,9 @@ exports a gateway. Your own `apiKeyHelper` stays in use, also in a solo session 
   the files of sessions that were killed at the next start. An invalid file stops rein with a message that does not repeat its content.
   A permission rule that starts with a single `/`, and a relative path in `sandbox.filesystem` or
   `sandbox.credentials.files`, still count from the folder of your file, since rein writes them in full in the
-  copy. Where the name of that folder has `[`, `]`, `*`, `?` or
-  `\`, an `allow` rule of this kind could let in a folder beside yours too: rein leaves it out and names it, so
-  Claude Code does not take it as allowed.
+  copy. Where the full path of that folder has `[`, `]`, `*` or `?`, or, on macOS and Linux, `\`, an `allow`
+  rule of this kind could let in another folder too: rein leaves it out and names it, so Claude Code does not
+  take it as allowed.
   A session started with a file has no background mode, because a detached session would read the deleted copy: rein
   refuses `--bg`, `--background` and `--tmux`, and turns off agent view (`claude agents`, `/bg`, and a `claude --bg`
   that the agent runs). To work in the background, put the settings in the `settings.json` of your Claude Code folder,

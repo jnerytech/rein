@@ -141,9 +141,9 @@ terminal exporta um gateway. O seu próprio `apiKeyHelper` continua valendo, tam
   sessão termina, e os das sessões que foram mortas, no próximo início. Um arquivo inválido faz o rein parar com uma mensagem que não repete o conteúdo.
   Uma regra de permissão que começa com uma só `/`, e um caminho relativo em `sandbox.filesystem` ou em
   `sandbox.credentials.files`, continuam contando a partir da pasta do seu arquivo, porque o rein os escreve por
-  inteiro na cópia. Quando o nome dessa pasta tem `[`,
-  `]`, `*`, `?` ou `\`, uma regra `allow` desse tipo liberaria também uma pasta vizinha: o rein a deixa de fora e
-  diz qual, então o Claude Code não a trata como liberada.
+  inteiro na cópia. Quando o caminho inteiro dessa pasta
+  tem `[`, `]`, `*` ou `?`, ou, no macOS e no Linux, `\`, uma regra `allow` desse tipo liberaria também outra
+  pasta: o rein a deixa de fora e diz qual, então o Claude Code não a trata como liberada.
   Uma sessão iniciada com um arquivo não tem segundo plano, porque uma sessão destacada leria a cópia apagada: o rein
   recusa `--bg`, `--background` e `--tmux`, e desliga a visão de agentes (`claude agents`, `/bg` e um `claude --bg`
   que o agente rode). Para trabalhar em segundo plano, ponha as configurações no `settings.json` da pasta do Claude
