@@ -372,6 +372,7 @@ function parseStart(argv: string[], env: NodeJS.ProcessEnv, lang: string | undef
       valued(draft, value);
       i += used;
     } else if (switched) switched(start);
+    else if (token === '--repo-only') throw badUsage((t) => t.repoOnly.team);
     else if (token.startsWith('-')) throw badUsage((t) => t.commandErrors.unknownOption(token, t.commandErrors.seeTeamHelp));
     else if (!start.team) start.team = token;
     else throw badUsage((t) => t.commandErrors.unexpected(token));

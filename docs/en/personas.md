@@ -157,8 +157,9 @@ stderr each time it runs, when:
 - `name:` is missing, or is not the file name;
 - the name is not lowercase letters, digits and hyphens, starting with a letter or digit;
 - the name is a flag of rein (`help`, `interactive`, `lang`, `last`, `list`, `mode`, `no-env`, `persona`,
-  `plain`, `print-cmd`, `profile`, `pt`, `safe`, `version`) or one it passes to claude (`autocompact`, `continue`, `effort`,
-  `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `settings`);
+  `plain`, `print-cmd`, `profile`, `pt`, `repo-only`, `safe`, `version`) or one it passes to claude (`autocompact`, `continue`, `effort`,
+  `model`, `name`, `print`, `rc`, `remote-control`, `resume`, `setting-sources`,
+  `settings`);
 - there is no prompt after the frontmatter.
 
 A file refused this way replaces nothing: the persona of the same name and language in an earlier layer

@@ -248,6 +248,7 @@ interface LaunchFlags {
   last: boolean;
   list: boolean;
   interactive: boolean;
+  repoOnly: boolean;
   passthrough: string[];
 }
 
@@ -300,15 +301,29 @@ function takeLaunchSwitch(token: string, flags: LaunchFlags, personaNames: Reado
     case '--pt':
       flags.lang = 'pt-BR';
       break;
+    case '--repo-only':
+      flags.repoOnly = true;
+      break;
     default:
       if (token.startsWith('--') && personaNames.has(token.slice(2))) setPersona(flags, token.slice(2));
       else flags.passthrough.push(token);
   }
 }
 
+/** Stops at what `--repo-only` cannot be used with (ADR 0028). */
+function refuseRepoOnly({ repoOnly, interactive, persona, passthrough }: LaunchFlags): void {
+  if (!repoOnly) return;
+  if (interactive) throw usage((t) => t.repoOnly.withMenu);
+  // `rein --repo-only team` would open a session with "team" as its prompt.
+  if (!persona && passthrough[0] === 'team') throw usage((t) => t.repoOnly.team);
+  const end = passthrough.indexOf('--');
+  const claudes = end === -1 ? passthrough : passthrough.slice(0, end);
+  if (claudes.some((arg) => arg.split('=')[0] === '--setting-sources')) throw usage((t) => t.repoOnly.withSettingSources);
+}
+
 /** The flags of a launch, or the help or version the arguments ask for before `--`. */
 function readLaunchFlags(argv: string[], personaNames: ReadonlySet<string>): LaunchFlags | { action: 'help' | 'version' } {
-  const flags: LaunchFlags = { permission: 'yolo', printCmd: false, last: false, list: false, interactive: false, passthrough: [] };
+  const flags: LaunchFlags = { permission: 'yolo', printCmd: false, last: false, list: false, interactive: false, repoOnly: false, passthrough: [] };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i] ?? '';
 
@@ -339,9 +354,10 @@ function parseCommand(
 
   const flags = readLaunchFlags(argv, personaNames);
   if ('action' in flags) return flags;
-  const { persona, permission, printCmd, last, passthrough } = flags;
+  const { persona, permission, printCmd, last, passthrough, repoOnly } = flags;
   const lang = flags.lang ?? (env.REIN_LANG || DEFAULT_LANG);
   if (flags.list) return { action: 'list', lang };
+  refuseRepoOnly(flags);
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
   if (!persona) refuseMistyped(passthrough);
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
@@ -350,7 +366,7 @@ function parseCommand(
     action: 'launch',
     printCmd,
     last,
-    options: { persona, lang, permission, session: 'new', passthrough },
+    options: { persona, lang, permission, session: 'new', passthrough, ...(repoOnly ? { repoOnly } : {}) },
   };
 }
 

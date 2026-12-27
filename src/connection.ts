@@ -406,21 +406,52 @@ function ownHelper(command: string): boolean {
   return script !== undefined && ['./hooks/api-key.js', './hooks/env-key.js'].some((own) => script === fileURLToPath(new URL(own, import.meta.url)));
 }
 
+/** An address with a user or a password before its host, or with a query, where a key can be. */
+const URL_WITH_SECRET = /^[a-z][a-z0-9+.-]*:\/\/(?:[^/?#\s]*@|[^?#\s]*\?)/i;
+
 /** What a command line shows of one variable of a `--settings` value. */
 function shownEnvValue(name: string, text: unknown): unknown {
   if (SECRET_NAME.test(name) && text !== '') return '<hidden>';
+  if (typeof text === 'string' && URL_WITH_SECRET.test(text)) return '<hidden>';
   return PROXY_ENV.includes(name) ? hideProxyUser(text) : text;
 }
 
-/** What a command line shows of a `--settings` value: no credential, no password of a proxy, and no file's content. */
+/** As `SETTINGS_FILE_PREFIX`, for settings that rein built itself and a command line can show, with each secret hidden. */
+export const SETTINGS_PRIVATE_PREFIX = 'rein-settings-private:';
+
+/** The keys of the settings that are a command, which may have a key written in it. */
+const COMMAND_KEYS = ['awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh'];
+
+/** A `--settings` value with each list that may hold a key, inside a command or an address, as the number of its entries. */
+function listsCounted(value: string): string {
+  const data = JSON.parse(value) as Record<string, unknown>;
+  const count = (holder: unknown, name: string): void => {
+    const record = holder as Record<string, unknown> | undefined;
+    const list = record?.[name];
+    if (Array.isArray(list) && list.length > 0) record![name] = [`<${list.length} hidden>`];
+  };
+  for (const name of ['allow', 'deny', 'ask']) count(data.permissions, name);
+  count(data.sandbox, 'excludedCommands');
+  count(data, 'allowedHttpHookUrls');
+  return JSON.stringify(data);
+}
+
+/** Whether a `--settings` value has something that no argument of a program may hold. */
+export function holdsSecret(value: string): boolean {
+  return shownSettings(value) !== value;
+}
+
+/** What a command line shows of a `--settings` value: no credential, no password of a proxy, no file's content, and of a private one no rule or hook address. */
 export function shownSettings(value: string): string {
   if (value.startsWith(SETTINGS_FILE_PREFIX)) return "<your file + rein's fixed values>";
+  if (value.startsWith(SETTINGS_PRIVATE_PREFIX)) return shownSettings(listsCounted(value.slice(SETTINGS_PRIVATE_PREFIX.length)));
   try {
     const data: unknown = JSON.parse(value);
     if (!isObject(data)) return value;
     const env = isObject(data.env) ? Object.fromEntries(Object.entries(data.env).map(([name, text]) => [name, shownEnvValue(name, text)])) : data.env;
     const helper = typeof data.apiKeyHelper === 'string' && data.apiKeyHelper !== '' && !ownHelper(data.apiKeyHelper) ? '<hidden>' : data.apiKeyHelper;
-    return JSON.stringify({ ...data, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
+    const commands = Object.fromEntries(COMMAND_KEYS.filter((key) => typeof data[key] === 'string' && data[key] !== '').map((key) => [key, '<hidden>']));
+    return JSON.stringify({ ...data, ...commands, ...(env === undefined ? {} : { env }), ...(helper === undefined ? {} : { apiKeyHelper: helper }) });
   } catch {
     return '<hidden>';
   }

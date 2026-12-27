@@ -31,10 +31,12 @@ export function denyRules(tool: 'Read' | 'Edit', path: string, below = ''): stri
 }
 
 /**
- * A rule of a tool that takes paths, whose path starts with one `/`. The tools are Claude Code's, as of 2.1.358: keep them in
- * step with it, as the rule of a tool that is missing here goes on as written, and then counts from another folder.
+ * The tools of Claude Code whose permission rules take a path, as of 2.1.358: keep them in step with it, as the rule of a
+ * tool that is missing here goes on as written, and then `/x` counts from another folder.
  */
-const RULE_FROM_FILE = /^(Read|Edit|Write|NotebookEdit|MultiEdit|NotebookRead|Glob|Grep|LS|Cd)\((\/(?!\/)[\s\S]*)\)$/;
+export const PATH_TOOLS = ['Read', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit', 'NotebookRead', 'Glob', 'Grep', 'LS', 'Cd'];
+/** A rule of such a tool whose path starts with one `/`: it counts from the folder of the file that holds it. */
+const RULE_FROM_FILE = new RegExp(String.raw`^(${PATH_TOOLS.join('|')})\((\/(?!\/)[\s\S]*)\)$`);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -284,6 +286,16 @@ function dropIns(folder: string): string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * A company's file of MCP servers, at the path Claude Code's docs give for each system ("Managed MCP configuration").
+ * Where it is deployed, Claude Code exits at startup on `--mcp-config`.
+ */
+export function managedMcpFile(platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'darwin') return '/Library/Application Support/ClaudeCode/managed-mcp.json';
+  if (platform === 'win32') return String.raw`C:\Program Files\ClaudeCode\managed-mcp.json`;
+  return '/etc/claude-code/managed-mcp.json';
 }
 
 /** The tools whose `allow` rules can write a file. */

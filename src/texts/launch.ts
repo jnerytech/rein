@@ -7,6 +7,27 @@ import { MAX_RESUMES_LIMIT, MAX_WAIT_HOURS_LIMIT, QUOTA_PROBLEMS, QUOTA_WINDOWS 
 const WINDOWS_PT = QUOTA_WINDOWS.join(' e ');
 
 export const launchEn = {
+  /** `--repo-only` (ADR 0028). */
+  repoOnly: {
+    unreadableRule: (file: string, rule: string): string => `--repo-only cannot be used: rein cannot tell for sure what ${rule} of ${file} stands for. Correct it, or start without --repo-only.`,
+    ownFolder: (folder: string): string => `--repo-only cannot be used here: ${folder} is your own Claude Code folder, so there is no repository to take the context from. Start it in a repository.`,
+    team: '--repo-only is not available for a team yet.',
+    withSettingSources: '--repo-only and --setting-sources cannot be used together: --repo-only chooses what Claude Code reads.',
+    withMenu: '--repo-only and --interactive cannot be used together: start with rein --repo-only, with a persona or with --plain.',
+    noBackground: (flag: string): string => `${flag} cannot be used here: with --repo-only, what rein passes of your settings goes in a private file, which rein deletes when the session ends.`,
+    only: 'Only this repository (--repo-only): left out are your own skills, commands, agents, plugins, MCP servers and CLAUDE.md files, and the skills, plugins and connectors of your claude.ai account. This is not a security sandbox.',
+    leftOut: (what: string): string => `left out of your settings: ${what}`,
+    variables: (count: number): string => (count === 1 ? '1 environment variable' : `${count} environment variables`),
+    hooks: (count: number): string => (count === 1 ? '1 other hook' : `${count} other hooks`),
+    stopping: (hooks: string): string => `these hooks of yours no longer protect you here: ${hooks}`,
+    servers: (names: string): string => `MCP servers of the repository, all left out for now: ${names}`,
+    companyServers: "your company's file of MCP servers decides which servers start",
+    otherAccount: (names: string): string => `settings.local.json sets ${names}: not used. This session uses your own account.`,
+    doubted: (files: string): string => `rein cannot tell that ${files} is yours and did not come with this folder, so it takes only what restricts from it: no allow rule, and no answer to a warning.`,
+    typed: (flags: string): string => `kept, as you typed them: ${flags}`,
+    negation: 'a claudeMdExcludes of the repository or of your --settings has a pattern that starts with "!": together with the one of rein, no CLAUDE.md is read, those of the repository included.',
+    resumed: 'this conversation is resumed: what came into it from outside the repository in an earlier session is still in it.',
+  },
   newerVersion: (latest: string, installed: string): string => `rein ${latest} is out (you have ${installed}). To update: npm install -g @jnerytech/rein@latest`,
   /** `rein mcp config` (ADR 0020, section 2): everything it says besides what is pasted. */
   mcpConfig: {
@@ -149,6 +170,26 @@ export const launchEn = {
 };
 
 export const launchPt: typeof launchEn = {
+  repoOnly: {
+    unreadableRule: (file, rule) => `--repo-only não pode ser usado: o rein não tem como saber ao certo o que ${rule} de ${file} quer dizer. Corrija, ou inicie sem --repo-only.`,
+    ownFolder: (folder) => `--repo-only não pode ser usado aqui: ${folder} é a sua própria pasta do Claude Code, então não há repositório de onde tirar o contexto. Inicie num repositório.`,
+    team: '--repo-only ainda não está disponível para uma equipe.',
+    withSettingSources: '--repo-only e --setting-sources não podem ser usados juntos: o --repo-only escolhe o que o Claude Code lê.',
+    withMenu: '--repo-only e --interactive não podem ser usados juntos: inicie com rein --repo-only, com uma persona ou com --plain.',
+    noBackground: (flag) => `${flag} não pode ser usado aqui: com --repo-only, o que o rein passa das suas configurações vai num arquivo privado, que o rein apaga quando a sessão termina.`,
+    only: 'Só este repositório (--repo-only): ficam de fora as suas skills, comandos, agentes, plugins, servidores MCP e arquivos CLAUDE.md, e as skills, plugins e conectores da sua conta do claude.ai. Isto não é uma caixa de segurança (sandbox).',
+    leftOut: (what) => `deixado de fora das suas configurações: ${what}`,
+    variables: (count) => (count === 1 ? '1 variável de ambiente' : `${count} variáveis de ambiente`),
+    hooks: (count) => (count === 1 ? '1 outro hook' : `${count} outros hooks`),
+    stopping: (hooks) => `estes hooks seus deixam de proteger você aqui: ${hooks}`,
+    servers: (names) => `servidores MCP do repositório, todos de fora por enquanto: ${names}`,
+    companyServers: 'o arquivo de servidores MCP da sua empresa decide quais servidores iniciam',
+    otherAccount: (names) => `o settings.local.json define ${names}: não é usado. Esta sessão usa a sua própria conta.`,
+    doubted: (files) => `o rein não tem como saber se ${files} é seu e não veio junto com esta pasta, então só usa dele o que restringe: nenhuma regra allow e nenhuma resposta a um aviso.`,
+    typed: (flags) => `mantidas, como você digitou: ${flags}`,
+    negation: 'um claudeMdExcludes do repositório ou do seu --settings tem um padrão que começa com "!": junto com o do rein, nenhum CLAUDE.md é lido, nem os do repositório.',
+    resumed: 'esta conversa foi retomada: o que entrou nela de fora do repositório numa sessão anterior continua nela.',
+  },
   newerVersion: (latest: string, installed: string): string => `O rein ${latest} saiu (você tem o ${installed}). Para atualizar: npm install -g @jnerytech/rein@latest`,
   mcpConfig: {
     windows: 'o rein mcp config ainda não funciona no Windows nativo. Rode dentro do WSL, com o rein instalado lá.',
