@@ -4,6 +4,21 @@ import type { ProfileSession } from './profile-session.js';
 export const PERMISSION_MODES = ['yolo', 'default', 'acceptEdits', 'auto', 'plan'] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number];
 
+/** The modes from the one that asks most to the one that asks nothing. */
+const BY_STRICTNESS: readonly PermissionMode[] = ['plan', 'default', 'acceptEdits', 'auto', 'yolo'];
+
+/**
+ * The mode a resumed conversation takes, from the names claude recorded in it: the strictest of them, so that it is not
+ * looser than it was; undefined where there is none. A mode rein has no name for is one that asks.
+ */
+export function strictestMode(recorded: readonly string[]): PermissionMode | undefined {
+  const modes = recorded.map((name): PermissionMode => {
+    if (name === 'bypassPermissions') return 'yolo';
+    return name !== 'yolo' && (PERMISSION_MODES as readonly string[]).includes(name) ? (name as PermissionMode) : 'default';
+  });
+  return BY_STRICTNESS.find((mode) => modes.includes(mode));
+}
+
 /** Start a fresh session, continue the latest one, or pick one to resume. */
 export const SESSION_MODES = ['new', 'continue', 'resume'] as const;
 export type SessionMode = (typeof SESSION_MODES)[number];

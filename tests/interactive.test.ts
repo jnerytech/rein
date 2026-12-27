@@ -884,6 +884,19 @@ describe('continuing a saved session from the menu', () => {
     expect(unfold(notes.at(-1))).toContain('--resume new');
   });
 
+  it('resumes a saved session in the mode it was opened with, and leaves the mode remembered for new ones', async () => {
+    saveSessions('architect', [['old', `${base()}-01`, '2026-01-01']]);
+    const file = join(process.env.CLAUDE_CONFIG_DIR!, 'projects', encodeProjectDir(cwd), 'old.jsonl');
+    appendFileSync(file, `\n${JSON.stringify({ type: 'permission-mode', permissionMode: 'default' })}\n`);
+    mkdirSync(dirname(lastChoicesPath()), { recursive: true });
+    writeFileSync(lastChoicesPath(), JSON.stringify({ persona: 'architect', permission: 'yolo' }));
+    answers = ['persona', 'architect', 'id:old', 'command', 'launch'];
+    const { options } = await runInteractive(catalog, 'claude', cwd);
+    expect(options.permission).toBe('default');
+    expect(unfold(notes.at(-1))).toContain('--permission-mode default');
+    expect(JSON.parse(readFileSync(lastChoicesPath(), 'utf8'))).toMatchObject({ permission: 'yolo' });
+  });
+
   it('sums up which session opens, with the model it was saved with unless one is set', async () => {
     twoSessions();
     const summaryOf = async (...steps: unknown[]) => {

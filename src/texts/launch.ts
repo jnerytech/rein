@@ -109,6 +109,11 @@ export const launchEn = {
     flag: (given: string, meant: string): string => `"${given}" is not an option of rein. Did you mean: rein ${meant}?`,
     help: (words: string, prompt: string): string => `No help for "${words}": it names no command of rein. To send what you typed to Claude as the prompt: rein ${prompt}`,
   },
+  /** The mode of a resumed session, when the line says none. */
+  resumeMode: {
+    kept: (mode: PermissionMode): string => `Resuming in ${mode} mode, which Claude Code recorded for this session.`,
+    unknown: 'rein does not know which mode the session you resume was opened with, so it runs in yolo. With --safe it asks before acting.',
+  },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
     notFound: (name: string): string => `"${name}" not found. Install Claude Code (npm install -g @anthropic-ai/claude-code, or see https://docs.claude.com/en/docs/claude-code/setup), run "claude" once to sign in, and try again. If it is already installed, set REIN_CLAUDE_BIN to its full path.`,
@@ -317,6 +322,10 @@ export const launchPt: typeof launchEn = {
     menu: (typed, prompt) => `"${typed}" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
     flag: (given, meant) => `"${given}" não é uma opção do rein. Você quis dizer: rein ${meant}?`,
     help: (words, prompt) => `Não há ajuda para "${words}": não é o nome de um comando do rein. Para mandar o que você digitou ao Claude como pedido: rein ${prompt}`,
+  },
+  resumeMode: {
+    kept: (mode) => `Retomando no modo ${mode}, que o Claude Code registrou para esta sessão.`,
+    unknown: 'O rein não sabe em que modo a sessão retomada foi aberta, então ela roda em yolo. Com --safe ela pede permissão antes de agir.',
   },
   claudeBin: {
     notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code (npm install -g @anthropic-ai/claude-code, ou veja https://docs.claude.com/en/docs/claude-code/setup), rode "claude" uma vez para entrar na sua conta e tente de novo. Se ele já está instalado, defina REIN_CLAUDE_BIN com o caminho completo dele.`,

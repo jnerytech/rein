@@ -38,7 +38,7 @@ import type { ContextTarget } from './context-command.js';
 import { copyPaths } from './prompt-copy.js';
 import { personaNameProblem, personaNewPrompt, personaTarget, type PersonaPlace, type PersonaTarget } from './persona-new.js';
 import { CONTEXT_NEW_FLAGS, CONTEXT_NEW_PERMISSION, contextNewPrompt, creatorModeFlags, CREATOR, maintainerOffer } from './context-new.js';
-import { resumableSessions, suggestSessionName, timeAgo } from './session-name.js';
+import { resumableSessions, resumeMode, suggestSessionName, timeAgo } from './session-name.js';
 import { activeRuns } from './team/active-runs.js';
 import { clackScreen, NO_PROFILE, profilesMenu, sessionProfiles, profileLabel } from './profile-menu.js';
 import { userProfileFile, type ProfileFlags } from './profile-session.js';
@@ -636,7 +636,8 @@ export async function runInteractive(
         persona: persona || undefined,
         lang,
         // The guided session has its own mode choice, and its mode is named in its arguments.
-        permission: guided ? guidedPermission : permission,
+        // A saved session picked without the permission step keeps the mode it was opened with.
+        permission: guided ? guidedPermission : ((quick ? resumeMode(cwd, resumeIdOf() ?? '') : undefined) ?? permission),
         model: model || undefined,
         effort: effort || undefined,
         session,

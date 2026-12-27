@@ -18,7 +18,7 @@ import { profileLines, soloHooks, startProfileSession, withTranslator, type Prof
 import { savedProfile } from './project-answers.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
 import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
-import { latestOrNewSession, timeAgo } from './session-name.js';
+import { claudeConfigDir, latestOrNewSession, resumedByClaude, resumeMode, timeAgo } from './session-name.js';
 import { refused } from './say.js';
 import { openSessionProject } from './session-project.js';
 import { exportForHub, withSoloHub } from './solo-hub.js';
@@ -102,6 +102,23 @@ function resumeLast(options: LaunchOptions): void {
   options.resumeId = latest.id;
 }
 
+/**
+ * A resumed conversation is not looser than it was opened, unless the line says a mode: it takes the one claude recorded in
+ * it, and where rein knows none it says which one runs. `resumed` is the conversation the start goes on with, in the
+ * folder `dir`; gives the mode it took.
+ */
+function keepMode(parsed: ActionOf<'launch'>, resumed: { id?: string } | undefined, dir: string, texts: MenuTexts): PermissionMode | undefined {
+  const { options } = parsed;
+  if (!resumed || parsed.modeTyped || forwardsFlag(options.passthrough, '--permission-mode', '--dangerously-skip-permissions')) return undefined;
+  const mode = resumed.id === undefined ? undefined : resumeMode(process.cwd(), resumed.id, dir);
+  if (mode === undefined) printErrWhole(`rein: ${texts.resumeMode.unknown}`);
+  else {
+    options.permission = mode;
+    if (mode !== 'yolo') printErrWhole(`rein: ${texts.resumeMode.kept(mode)}`);
+  }
+  return mode;
+}
+
 /** Says that claude would read only the first word of the request, with the line that sends it whole where one can be shown. */
 function sayCutShort({ first, args }: NonNullable<ActionOf<'launch'>['cut']>, texts: MenuTexts): void {
   const line = args && formatCommand('rein', args, undefined, undefined, terminalShell());
@@ -112,11 +129,20 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   const { repoOnly, persona, lang } = parsed.options;
   // Before anything else, so that the refusal of a persona asks and records nothing (ADR 0028, section 5).
   const catalog = repoOnly ? repositoryPersonas(all, persona, lang) : all;
+  // Before a profile gives claude a folder of its own.
+  const lastDir = claudeConfigDir();
   if (parsed.last) resumeLast(parsed.options);
   const texts = menuLanguage(languageFlag(process.argv.slice(2))).texts;
+  // `--last` found its conversation already, so its mode is known before the first question.
+  const last = parsed.options.session === 'resume';
+  if (last) keepMode(parsed, { id: parsed.options.resumeId }, lastDir, texts);
   // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.
   const profile = await soloProfile(parsed.profile, parsed.options.passthrough, parsed.options.permission, texts, parsed.printCmd);
   parsed.options.profile = profile;
+  // One that claude's own flags name is in the folder of the profile, so auto mode found there is checked after it.
+  if (!last && keepMode(parsed, resumedByClaude(parsed.options.passthrough, process.cwd()), claudeConfigDir(), texts) === 'auto') {
+    await checkSoloAuto(parsed.profile ?? {}, parsed.options.passthrough, texts, parsed.printCmd);
+  }
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.

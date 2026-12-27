@@ -13,6 +13,9 @@ import {
   sessionBase,
   suggestSessionName,
   timeAgo,
+  resumedByClaude,
+  lineage,
+  resumeMode,
 } from '../src/session-name.js';
 import { fsClaudeStore, type SessionAlive } from '../src/claude-store.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -237,5 +240,43 @@ describe('localDate', () => {
 
   it('leaves what is no time as it is written', () => {
     expect(localDate('yesterday', 'en')).toBe('yesterday');
+  });
+});
+
+describe('the mode of a conversation that came from another', () => {
+  it('is not looser than the one the session it came from was opened in', () => {
+    const claudeDir = tmpDir('rein-lineage-');
+    const project = join(claudeDir, 'projects', encodeProjectDir('/home/dev/repos/imgx'));
+    mkdirSync(project, { recursive: true });
+    const [first, cleared, again] = ['1', '2', '3'].map((n) => `${n.repeat(8)}-1111-4222-8333-944455556666`);
+    const save = (id: string, permissionMode: string, from?: string) =>
+      writeFileSync(join(project, `${id}.jsonl`), [{ type: 'permission-mode', permissionMode }, ...(from ? [{ type: 'assistant', session_id: from }] : [])].map((entry) => JSON.stringify(entry)).join('\n'));
+    save(first!, 'default');
+    save(cleared!, 'bypassPermissions', first);
+    save(again!, 'acceptEdits', cleared);
+    expect(lineage('/home/dev/repos/imgx', again!, claudeDir)).toEqual([again, cleared, first]);
+    expect(resumeMode('/home/dev/repos/imgx', again!, claudeDir)).toBe('default');
+  });
+});
+
+describe('what claude flags resume', () => {
+  const id = '0b6a1f9e-1111-4222-8333-944455556666';
+  const none = tmpDir('rein-no-claude-');
+
+  it.each([
+    [['--resume', id], { id }],
+    [['-r', id], { id }],
+    [[`--resume=${id}`], { id }],
+    [['--resume'], {}],
+    [['--resume', 'login'], {}],
+    [['--resume', '../../x'], {}],
+    [['--from-pr', '12'], {}],
+    // Nothing saved here: claude has nothing to continue.
+    [['--continue'], undefined],
+    [['fix', 'it'], undefined],
+    [['--', '--resume', id], undefined],
+    [['--model', 'opus'], undefined],
+  ])('%j', (args, resumed) => {
+    expect(resumedByClaude(args, '/home/dev/repos/imgx', none)).toEqual(resumed);
   });
 });

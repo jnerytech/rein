@@ -1,6 +1,6 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, sep, win32 } from 'node:path';
-import { readRegular } from './fs-util.js';
+import { openPlain, readRegular } from './fs-util.js';
 import { home, realRoot, repositoryRoot, comparable } from './locations.js';
 import { customTitles, encodeProjectDir, isStoppedStat, parseProcStart } from './shared/claude-paths.js';
 
@@ -274,6 +274,102 @@ function readTranscripts(claudeDir: string, cwd: string, needle = '"custom-title
     transcripts.push({ id: file.slice(0, -'.jsonl'.length), titles: customTitlesOf(bytes), updatedAt });
   }
   return transcripts;
+}
+
+const PERMISSION_KEY = Buffer.from('"permissionMode":"');
+
+/** How much of a transcript is read at once: its start names the mode it began in, its end the one it was left in. */
+const PART = 256 * 1024;
+
+/** The permission mode a line of a transcript records: on a turn of the person's, or on the entry claude keeps of the mode. */
+function modeOfLine(line: string): string | undefined {
+  let entry: { type?: unknown; permissionMode?: unknown; isSidechain?: unknown };
+  try {
+    entry = (JSON.parse(line) as typeof entry | null) ?? {};
+  } catch {
+    return undefined;
+  }
+  const own = entry.type === 'permission-mode' || (entry.type === 'user' && entry.isSidechain !== true);
+  return own && typeof entry.permissionMode === 'string' ? entry.permissionMode : undefined;
+}
+
+/** The first `length` bytes of a file, or the last, and whether that is all of it; undefined where it cannot be read. */
+function readPart(path: string, from: 'start' | 'end', length: number): { bytes: Buffer; whole: boolean } | undefined {
+  try {
+    const fd = openPlain(path, 'read');
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile()) return undefined;
+      const bytes = Buffer.alloc(Math.min(length, stat.size));
+      const read = readSync(fd, bytes, 0, bytes.length, from === 'start' ? 0 : stat.size - bytes.length);
+      return { bytes: bytes.subarray(0, read), whole: bytes.length === stat.size };
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/** The mode recorded nearest the start of a transcript, or the end; more of it is read only until one is found. */
+function modeNear(path: string, from: 'start' | 'end'): string | undefined {
+  for (let length = PART; ; length *= 8) {
+    const part = readPart(path, from, length);
+    if (!part) return undefined;
+    const { bytes, whole } = part;
+    // A part that is not the whole file ends, or begins, in the middle of a line.
+    const at = from === 'start' ? bytes.indexOf(PERMISSION_KEY) : bytes.lastIndexOf(PERMISSION_KEY);
+    for (let found = at; found !== -1; ) {
+      const start = bytes.lastIndexOf(0x0a, found) + 1;
+      const newline = bytes.indexOf(0x0a, found);
+      const cut = !whole && (from === 'start' ? newline === -1 : start === 0);
+      const mode = cut ? undefined : modeOfLine(bytes.toString('utf8', start, newline === -1 ? bytes.length : newline));
+      if (mode !== undefined) return mode;
+      if (from === 'start') found = bytes.indexOf(PERMISSION_KEY, found + 1);
+      else found = found > 0 ? bytes.lastIndexOf(PERMISSION_KEY, found - 1) : -1;
+    }
+    if (whole) return undefined;
+  }
+}
+
+const transcriptFile = (claudeDir: string, cwd: string, id: string): string => join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)), `${id}.jsonl`);
+
+/**
+ * The first and the last permission mode recorded in the saved conversation `id` of `cwd`, as claude names them; none where
+ * it records none. A repository cannot write it: transcripts are in Claude Code's own folder.
+ */
+export function recordedModes(claudeDir: string, cwd: string, id: string): string[] {
+  const path = transcriptFile(claudeDir, cwd, id);
+  const first = modeNear(path, 'start');
+  const last = first === undefined ? undefined : modeNear(path, 'end');
+  return first === undefined || last === undefined ? [] : [first, last];
+}
+
+/**
+ * The sessions the saved conversation `id` came from: `/clear` and a fork start a transcript whose entries still name the
+ * session that was running. Only the start of the transcript is read.
+ */
+export function originSessions(claudeDir: string, cwd: string, id: string): string[] {
+  const path = transcriptFile(claudeDir, cwd, id);
+  for (const length of [PART, 8 * PART]) {
+    const part = readPart(path, 'start', length);
+    if (!part) return [];
+    const named = new Set([...part.bytes.toString('utf8').matchAll(/"session_id":"([0-9a-f-]{36})"/g)].map((match) => match[1]!));
+    if (named.size > 0 || part.whole) return [...named].filter((other) => other !== id);
+  }
+  return [];
+}
+
+/** The conversation `claude --continue` takes in `cwd`: the one whose transcript changed last. */
+export function newestConversation(claudeDir: string, cwd: string): string | undefined {
+  const projectDir = join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
+  let newest: { id: string; at: number } | undefined;
+  for (const file of safeList(projectDir)) {
+    if (!file.endsWith('.jsonl')) continue;
+    const at = statSync(join(projectDir, file), { throwIfNoEntry: false })?.mtimeMs;
+    if (at !== undefined && (!newest || at > newest.at)) newest = { id: file.slice(0, -'.jsonl'.length), at };
+  }
+  return newest?.id;
 }
 
 export interface SessionScan {

@@ -1,6 +1,7 @@
 import { basename } from 'node:path';
-import { claudeConfigDir, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
+import { claudeConfigDir, newestConversation, originSessions, recordedModes, scanSessions, type SavedSession, type SessionAlive } from './claude-store.js';
 import { normalizeLang } from './lang.js';
+import { strictestMode, type PermissionMode } from './options.js';
 
 // Reading Claude Code's files lives in claude-store.ts; these re-exports keep the old entry points.
 export {
@@ -84,6 +85,41 @@ export function latestOrNewSession(
     .filter((s) => pattern.test(s.name) && !openIds.has(s.id))
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   return { latest, nextName: nextSessionName(base, [...names, ...taken]) };
+}
+
+/** The saved conversation `id` and every session it came from, through any number of `/clear`s and forks. */
+export function lineage(cwd: string, id: string, claudeDir: string = claudeConfigDir()): string[] {
+  const ids = new Set([id]);
+  for (const one of ids) for (const origin of originSessions(claudeDir, cwd, one)) ids.add(origin);
+  return [...ids];
+}
+
+/** The mode the saved conversation `id` of `cwd` resumes in; undefined where rein does not know it. */
+export function resumeMode(cwd: string, id: string, claudeDir: string = claudeConfigDir()): PermissionMode | undefined {
+  return strictestMode(lineage(cwd, id, claudeDir).flatMap((one) => recordedModes(claudeDir, cwd, one)));
+}
+
+const CONVERSATION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+/**
+ * The saved conversation that claude's own flags in `args` resume, with its id where rein can tell which: the one named by
+ * its id, or the newest one for `--continue`. With no `id`, claude asks which. Undefined where nothing is resumed.
+ */
+export function resumedByClaude(args: readonly string[], cwd: string, claudeDir: string = claudeConfigDir()): { id?: string } | undefined {
+  const end = args.indexOf('--');
+  for (const [at, arg] of args.slice(0, end === -1 ? args.length : end).entries()) {
+    const [flag, joined] = arg.startsWith('--') ? arg.split('=', 2) : [arg];
+    if (flag === '--continue' || /^-p?cp?$/.test(arg)) {
+      const id = newestConversation(claudeDir, cwd);
+      return id === undefined ? undefined : { id };
+    }
+    if (flag === '--from-pr') return {};
+    if (flag === '--resume' || flag === '-r') {
+      const value = joined ?? args[at + 1] ?? '';
+      return CONVERSATION_ID.test(value) ? { id: value } : {};
+    }
+  }
+  return undefined;
 }
 
 /** The words `timeAgo` is written with; the menu has them in its other languages. */

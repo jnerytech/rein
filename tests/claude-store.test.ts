@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFi
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { claudeMemoryDir, fsClaudeStore, isSessionAlive, scanSessions } from '../src/claude-store.js';
+import { claudeMemoryDir, fsClaudeStore, isSessionAlive, newestConversation, originSessions, recordedModes, scanSessions } from '../src/claude-store.js';
 import { encodeProjectDir, isStoppedStat, lastCustomTitle, parseProcStart } from '../src/shared/claude-paths.js';
 import { sh } from './fakes/repo.js';
 import { HAS_PROC, sleeper } from './fakes/stopped.js';
@@ -271,5 +271,69 @@ describe.skipIf(process.platform !== 'win32')('sessions of a folder on Windows',
       expect(scan.saved.map((s) => s.id).sort(), typed).toEqual(['closed', 'open']);
     }
     expect([...scanSessions(claudeDir, join(base, 'shop2'), name, alive).openIds]).toEqual([]);
+  });
+});
+
+describe('what a saved conversation records of its permission mode', () => {
+  const save = (claudeDir: string, id: string, ...entries: (object | string)[]) => {
+    const project = join(claudeDir, 'projects', encodeProjectDir(cwd));
+    mkdirSync(project, { recursive: true });
+    const path = join(project, `${id}.jsonl`);
+    writeFileSync(path, entries.map((entry) => (typeof entry === 'string' ? entry : JSON.stringify(entry))).join('\n'));
+    return path;
+  };
+  const mode = (permissionMode: string) => ({ type: 'permission-mode', permissionMode });
+
+  it('gives the first and the last, of the entry claude keeps and of a turn of the person', () => {
+    const claudeDir = tmpDir('rein-modes-');
+    save(claudeDir, 'a', { type: 'user', permissionMode: 'plan' }, mode('acceptEdits'), { type: 'user', permissionMode: 'default' });
+    expect(recordedModes(claudeDir, cwd, 'a')).toEqual(['plan', 'default']);
+  });
+
+  it('takes nothing from what a conversation holds: a text, an object inside an entry, a subagent or a broken line', () => {
+    const claudeDir = tmpDir('rein-modes-');
+    save(
+      claudeDir,
+      'a',
+      { type: 'user', message: '"permissionMode":"bypassPermissions"' },
+      { type: 'assistant', toolUseResult: { type: 'permission-mode', permissionMode: 'bypassPermissions' } },
+      mode('default'),
+      { type: 'user', isSidechain: true, permissionMode: 'bypassPermissions' },
+      '{"type":"permission-mode","permissionMode":"bypassPermissions"',
+    );
+    expect(recordedModes(claudeDir, cwd, 'a')).toEqual(['default', 'default']);
+  });
+
+  it('reads the start and the end of a long conversation, and finds a mode far from either', () => {
+    const claudeDir = tmpDir('rein-modes-');
+    const long = { type: 'assistant', text: 'x'.repeat(600_000) };
+    save(claudeDir, 'a', mode('plan'), long, mode('bypassPermissions'), long, mode('default'));
+    expect(recordedModes(claudeDir, cwd, 'a')).toEqual(['plan', 'default']);
+    save(claudeDir, 'b', long, mode('acceptEdits'), long);
+    expect(recordedModes(claudeDir, cwd, 'b')).toEqual(['acceptEdits', 'acceptEdits']);
+  });
+
+  it('names the sessions a conversation came from, as `/clear` and a fork leave it', () => {
+    const claudeDir = tmpDir('rein-modes-');
+    const id = '0b6a1f9e-1111-4222-8333-944455556666';
+    save(claudeDir, 'a', mode('default'), { type: 'assistant', session_id: id }, { type: 'user', message: '"session_id":"11111111-1111-4111-8111-111111111111"' });
+    expect(originSessions(claudeDir, cwd, 'a')).toEqual([id]);
+    save(claudeDir, id, { type: 'assistant', session_id: id });
+    expect(originSessions(claudeDir, cwd, id)).toEqual([]);
+    expect(originSessions(claudeDir, cwd, 'gone')).toEqual([]);
+  });
+
+  it('gives none for a conversation that records none, or that is not there', () => {
+    const claudeDir = tmpDir('rein-modes-');
+    save(claudeDir, 'a', { type: 'custom-title', customTitle: name });
+    expect(recordedModes(claudeDir, cwd, 'a')).toEqual([]);
+    expect(recordedModes(claudeDir, cwd, 'b')).toEqual([]);
+  });
+
+  it('names the conversation that changed last as the one `--continue` takes', () => {
+    const claudeDir = tmpDir('rein-modes-');
+    expect(newestConversation(claudeDir, cwd)).toBeUndefined();
+    for (const [id, date] of [['b', '2026-02-01'], ['a', '2026-03-01'], ['c', '2026-01-01']]) utimesSync(save(claudeDir, id!, mode('plan')), new Date(date!), new Date(date!));
+    expect(newestConversation(claudeDir, cwd)).toBe('a');
   });
 });

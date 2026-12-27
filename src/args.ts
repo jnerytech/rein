@@ -26,7 +26,7 @@ export type ParsedArgs =
   | { action: 'project'; argv: string[]; lang?: string }
   /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
   | { action: 'opencode'; argv: string[]; lang?: string }
-  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; profile?: ProfileFlags; cut?: CutShort };
+  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; modeTyped?: true; profile?: ProfileFlags; cut?: CutShort };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
 export function takeValue(argv: string[], index: number, flag: string): { value: string; used: number } {
@@ -268,6 +268,8 @@ interface LaunchFlags {
   persona?: string;
   lang?: string;
   permission: LaunchOptions['permission'];
+  /** `--safe` or `--mode` was typed: a resumed conversation takes that mode and not the one it was opened with. */
+  modeTyped?: true;
   printCmd: boolean;
   last: boolean;
   list: boolean;
@@ -293,6 +295,7 @@ function takeLaunchValue(argv: string[], index: number, flags: LaunchFlags, pers
   else if (flag === '--mode') {
     if (!isPermissionMode(value)) throw usage((t) => t.commandErrors.badMode(PERMISSION_MODES.join(', ')));
     flags.permission = value;
+    flags.modeTyped = true;
   } else {
     if (!personaNames.has(value)) throw unknownPersona(value, personaNames);
     setPersona(flags, value);
@@ -315,6 +318,7 @@ function takeLaunchSwitch(token: string, flags: LaunchFlags, personaNames: Reado
       break;
     case '--safe':
       flags.permission = 'default';
+      flags.modeTyped = true;
       break;
     case '--print-cmd':
       flags.printCmd = true;
@@ -394,6 +398,7 @@ function parseCommand(
     action: 'launch',
     printCmd,
     last,
+    ...(flags.modeTyped ? { modeTyped: true } : {}),
     options: { persona, lang, permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
     // The arguments to give rein for the whole of the request to arrive.
     ...(cut ? { cut: cut.args ? { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } : cut } : {}),
