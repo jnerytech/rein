@@ -215,7 +215,7 @@ describe('what a --repo-only session is given of the user\'s files', () => {
 
   it('names the user\'s hooks that could stop an action', () => {
     const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: [] }, { hooks: [] }], PermissionRequest: [{ matcher: '', hooks: [] }], Stop: [{ hooks: [] }] };
-    expect(passedSettings([user({ hooks })]).stopping).toEqual(['PreToolUse (Bash)', 'PreToolUse', 'PermissionRequest']);
+    expect(passedSettings([user({ hooks })]).stopping.hooks).toEqual(['PreToolUse (Bash)', 'PreToolUse', 'PermissionRequest']);
   });
 
   it.each([

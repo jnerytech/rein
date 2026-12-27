@@ -184,6 +184,7 @@ function printRunLines(run: TeamRun, ports: TeamPorts): void {
   ports.out.info(t.head(run.run, run.cwd, run.stoppedAt && localDate(run.stoppedAt, run.options.lang)));
   const dynamic = run.options.dynamic ? t.dynamic(activeMembers(run).length, run.options.dynamic.max) : '';
   ports.out.info(`  tier ${run.options.tier ?? DEFAULT_TIER}${dynamic}`);
+  if (run.options.repoOnly) ports.out.info(t.repoOnly);
   const profileTexts = textsFor(run.options.lang).teamProfile;
   const teamProfile = profileLabel(run, run.options.gateway);
   if (teamProfile) ports.out.info(profileTexts.teamLine(teamProfile));

@@ -84,6 +84,7 @@ What the repository brings stayed in every run: `CLAUDE.md`, rules, skills, comm
 - `rein --repo-only`, `rein team --repo-only`, `repoOnly: true` in a saved team, and one item in the team menu's "Advanced options". Off by default.
 - It is for the whole team. It is kept in the run's record as `options.repoOnly`, so resume, refresh, add and the automatic resume follow it. A single session has no record: the option is typed again on resume.
 - **It is fixed at the start.** `rein team set` cannot change it, and a single session resumed with it gets a warning: an old conversation already holds what came from outside.
+- **A team file of the repository cannot take the user's protection away unasked.** With `repoOnly: true` in a file of `.rein/teams`, the user typed nothing, so at each start rein asks once, whatever it finds of theirs: a guard can be in a hook, in a plugin, in a plugin of the skills folder, which no setting lists, or in a place a later Claude Code adds, so no list rein reads decides whether to ask. The question names what rein knows of. Enter alone is a no, a no starts nothing, and with no terminal the start is refused with the command that has `--repo-only`. The option typed, or in a team of the user's own, asks nothing. The yes is not kept: it holds for the run it starts, whose resume, by hand or automatic, does not ask. A hook added after the start is named in the lines a resume prints.
 
 ### 2. What Claude Code gets
 
@@ -145,7 +146,7 @@ rein already turns off opencode's project settings and its reading of Claude Cod
 
 ### 7. What the user sees
 
-- At the start, a few lines: "Only this repository", then what was left out, by kind and number. MCP servers are named, and those left out for want of an answer apart. Of the user's hooks, those that can stop an action (`PreToolUse`, `PermissionRequest`) are named one by one, with "these no longer protect you here"; the others are a number. For claude.ai it says "skills, plugins and connectors of the account", with no number: rein cannot know what the account would add.
+- At the start, a few lines: "Only this repository", then what was left out, by kind and number. MCP servers are named, and those left out for want of an answer apart. Of the user's hooks, those that can stop an action (`PreToolUse`, `PermissionRequest`) are named one by one, with "these no longer protect you here", and so are their plugins that are on, those of the skills folder among them; the other hooks are a number. Only what surely comes from the user is named, at most ten of each kind and 60 characters of each, since a repository can write a `settings.local.json` rein has a doubt about; the rest is a number. For claude.ai it says "skills, plugins and connectors of the account", with no number: rein cannot know what the account would add.
 - `rein team status` has one line for it.
 - `--print-cmd` shows the real options and `--settings`, with each secret as `<hidden>`, and the same list on the error output.
 - The page of the docs starts with "not a security sandbox" and has the table of exceptions.

@@ -65,6 +65,8 @@ export interface TeamDef {
   permission?: PermissionMode;
   /** `false`: every member shares the folder, with no git worktrees (ADR 0005, section 8). Default: worktrees in a git repository. */
   worktrees?: boolean;
+  /** `true`: every session takes its context from the repository alone (ADR 0028). */
+  repoOnly?: boolean;
   /** A quota limit for the team (ADR 0013): the same object `options.quota` of the run holds. */
   quota?: QuotaOptions;
   /** The model-call limit of a turn (ADR 0014): the same object `options.modelCalls` of the run holds. */
@@ -247,6 +249,7 @@ function checkSettings(def: TeamDef, texts: MenuTexts['problems']): void {
   }
   if (def.tier !== undefined && !isTier(def.tier)) throw new UsageError(texts.badTier(def.tier));
   if (def.worktrees !== undefined && typeof def.worktrees !== 'boolean') throw new UsageError(texts.badWorktrees);
+  if (def.repoOnly !== undefined && typeof def.repoOnly !== 'boolean') throw usage((t) => t.problems.badRepoOnly);
   checkLimits(def, texts);
 }
 

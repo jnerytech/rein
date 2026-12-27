@@ -20,9 +20,9 @@ function digestNow(files: string[]): string {
   return contextDigest(taken);
 }
 
-/** The project context a session of `persona` in `cwd` takes if it starts now. */
-export function sessionContext(cwd: string, persona: string, env: NodeJS.ProcessEnv = process.env): SessionContext {
-  const files = contextPaths(checkoutRoot(cwd), lookupProject(cwd, env).key, persona, env).map(([, path]) => path);
+/** The project context a session of `persona` in `cwd` takes if it starts now; with `repoOnly`, the repository's files alone. */
+export function sessionContext(cwd: string, persona: string, env: NodeJS.ProcessEnv = process.env, repoOnly = false): SessionContext {
+  const files = contextPaths(checkoutRoot(cwd), lookupProject(cwd, env).key, persona, env, repoOnly).map(([, path]) => path);
   return { files, digest: digestNow(files) };
 }
 

@@ -75,13 +75,13 @@ describe('rein --repo-only, the command line', () => {
     [['--repo-only', '--setting-sources', 'user'], '--setting-sources cannot be used together'],
     [['--repo-only', '--setting-sources=project'], '--setting-sources cannot be used together'],
     [['--repo-only', '-i'], '--interactive cannot be used together'],
-    [['--repo-only', 'team'], 'not available for a team'],
+    [['--repo-only', 'team'], 'write --repo-only after team'],
   ])('refuses %j', (argv, message) => {
     expect(() => parseArgs(argv, new Set(catalog.keys()), {})).toThrow(message);
   });
 
-  it.each([[['--repo-only']], [['my-team', '--repo-only']], [['--members', 'developer', '--repo-only']]])('is refused by rein team %j', (argv) => {
-    expect(() => parseTeamArgs(argv, {})).toThrow('not available for a team');
+  it.each([[['--repo-only', 'my-team']], [['my-team', '--repo-only']], [['--members', 'developer', '--repo-only']]])('is taken by rein team %j', (argv) => {
+    expect(parseTeamArgs(argv, {})).toMatchObject({ kind: 'start', repoOnly: true });
   });
 
   it('has claude read the repository\'s settings only, and no server but the ones rein passes, unless a company decides them', () => {

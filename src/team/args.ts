@@ -45,6 +45,8 @@ export interface StartArgs {
   recruitAutocompact?: string;
   /** `--no-worktrees`: the members share the folder (ADR 0005, section 8). */
   noWorktrees?: boolean;
+  /** `--repo-only`: every session takes its context from the repository alone (ADR 0028). */
+  repoOnly?: boolean;
   /** `--profile <name>`, `--no-env` and `--profiles persona=a,member=b`: the `.env` profile of the team and of its members (ADR 0018, item 8). */
   profile?: ProfileFlags;
   /** `--quota`, with `--quota-margins` and `--quota-resume`: the team's quota limit (ADR 0013). */
@@ -355,6 +357,7 @@ const START_SWITCHES = new Map<string, (start: StartArgs) => void>([
   ['--user', (start) => (start.user = true)],
   ['--print-cmd', (start) => (start.printCmd = true)],
   ['--no-worktrees', (start) => (start.noWorktrees = true)],
+  ['--repo-only', (start) => (start.repoOnly = true)],
   ['--dynamic', (start) => (start.dynamic = true)],
 ]);
 
@@ -372,7 +375,6 @@ function parseStart(argv: string[], env: NodeJS.ProcessEnv, lang: string | undef
       valued(draft, value);
       i += used;
     } else if (switched) switched(start);
-    else if (token === '--repo-only') throw badUsage((t) => t.repoOnly.team);
     else if (token.startsWith('-')) throw badUsage((t) => t.commandErrors.unknownOption(token, t.commandErrors.seeTeamHelp));
     else if (!start.team) start.team = token;
     else throw badUsage((t) => t.commandErrors.unexpected(token));

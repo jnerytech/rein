@@ -67,7 +67,7 @@ export type Step =
    * (e.g. "team x was not started"): the plan then fails, undoing what it started and claimed.
    * Without it, `runPlan` reports the member in `existed` and goes on.
    */
-  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; lang: string; network?: Record<string, string>; ifExists?: Worded; note?: string; shows?: () => Shown }
+  | { kind: 'start-session'; member: RunMember; hostId: string; spec: HostSpec; lang: string; network?: Record<string, string>; repoOnly?: boolean; ifExists?: Worded; note?: string; shows?: () => Shown }
   /**
    * Makes the member's git worktree (ADR 0005), under the run's lock, before its session starts. `new`
    * fails when the branch or the folder exists and, when the plan fails later, takes the worktree away
@@ -94,6 +94,7 @@ export type Step =
       lang: string;
       /** The team's proxies and certificates (`options.network`), to compare the project's files with. */
       network?: Record<string, string>;
+      repoOnly?: boolean;
       bin: string;
       args: string[];
       /** The lead loads the hub and gets the current prompt, so it can lead a member on another program (ADR 0021, section 1). */
@@ -119,6 +120,7 @@ export type Step =
       cwd: string;
       lang: string;
       network?: Record<string, string>;
+      repoOnly?: boolean;
       note?: string;
       /** The `claude` command the session runs, for --print-cmd. */
       shows?: () => Shown;
@@ -203,6 +205,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     cwd: run.cwd,
     lang: run.options.lang,
     network: run.options.network,
+    repoOnly: run.options.repoOnly,
     bin,
     args,
     rebuild,
@@ -223,6 +226,7 @@ export function leadOpen(run: TeamRun, env: NodeJS.ProcessEnv, start: LeadStart 
     cwd: run.cwd,
     lang: run.options.lang,
     network: run.options.network,
+    repoOnly: run.options.repoOnly,
     shows,
     ...leadFolders(run, env),
   };
@@ -369,7 +373,7 @@ function startSession(step: StepOf<'start-session'>, plan: Plan, progress: Progr
 /** The check of the project's files, right before the member's session starts. */
 function checkMember(step: StepOf<'start-session'>, plan: Plan, progress: Progress, ports: TeamPorts): void {
   try {
-    checkConnection(ports, step.spec.cwd, step.lang, step.network);
+    checkConnection(ports, step.spec.cwd, step.lang, step.network, step.repoOnly);
   } catch (err) {
     if (plan.takeBack) takeBack(plan.takeBack, progress, ports);
     throw err;
@@ -469,7 +473,7 @@ export function runPlan(plan: Plan, ports: TeamPorts): PlanResult {
   const result: PlanResult = { started: [], existed: [], running: [], unentered: [] };
   const progress: Progress = { result, startedIds: [], skip: new Set(), made: [] };
   // Before anything starts: the lead's terminal may be asked, and a start that is stopped leaves nothing behind.
-  for (const step of plan.steps) if (step.kind === 'exec-lead' || step.kind === 'open-lead') checkConnection(ports, step.cwd, step.lang, step.network);
+  for (const step of plan.steps) if (step.kind === 'exec-lead' || step.kind === 'open-lead') checkConnection(ports, step.cwd, step.lang, step.network, step.repoOnly);
   for (const step of plan.steps) {
     if (stoppedBefore(step, plan, ports)) {
       result.stopped = true;
@@ -523,15 +527,15 @@ function hostStartLines(host: SessionHost, hostId: string, spec: HostSpec, shows
 function startLines(step: StepOf<'start-session'>, show: Show): string[] {
   const host = memberHost(step.member, show.ports);
   const what = step.note ?? `${step.member.name}: ${host.kind} session ${step.hostId}`;
-  const check = describeConnection(show.ports, step.spec.cwd, step.network);
+  const check = describeConnection(show.ports, step.spec.cwd, step.network, step.repoOnly);
   return [`# ${what}`, ...(check ? [`# ${check}`] : []), ...hostStartLines(host, step.hostId, step.spec, step.shows, show)];
 }
 
 /** The folders, the board and the connection check of a lead's step, wherever it runs. */
-function leadFolderLines(step: LeadFolders & { cwd: string; network?: Record<string, string> }, { ports }: Show): string[] {
+function leadFolderLines(step: LeadFolders & { cwd: string; network?: Record<string, string>; repoOnly?: boolean }, { ports }: Show): string[] {
   const lines = [...step.dirs, step.workDir, step.specsDir, step.boardDir].flatMap((dir) => (dir === undefined ? [] : [`# make ${dir}`]));
   if (step.board) lines.push(`# write ${step.board.file}, the task board, from ${step.board.template}`);
-  const check = describeConnection(ports, step.cwd, step.network);
+  const check = describeConnection(ports, step.cwd, step.network, step.repoOnly);
   if (check) lines.push(`# ${check}`);
   return lines;
 }

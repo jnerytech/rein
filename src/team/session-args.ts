@@ -33,6 +33,7 @@ import { modelCallsSettings } from './model-calls.js';
 import type { ProfileSession } from '../profile-session.js';
 import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profiles.js';
 import { boardPath, memberCwd, refuseProgram, specsPath, type RunMember, type TeamRun } from './registry.js';
+import { contextOutOfReach } from './repo-only.js';
 
 /**
  * Set in every session of a team (lead and members), so `rein team add/status/...` run from
@@ -245,8 +246,8 @@ export function leadArgs(
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();
-  const setup = pendingSetup(run.cwd, personas, ports.env);
-  const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env);
+  const setup = contextOutOfReach(run.options.repoOnly, run.cwd, ports.env) ? undefined : pendingSetup(run.cwd, personas, ports.env);
+  const inUse = setup ? undefined : contextInUse(run.cwd, personas, ports.env, run.options.repoOnly);
   const board = boardPath(run, ports.env);
   const team = [teamDescription(run, catalog, board, note, ports.host, notes.folder, researchFolder(run, ports.env))];
   if (setup) team.push(projectSetup());

@@ -157,8 +157,9 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
 }
 
 /** Whether the project's own settings set a status line, which `--settings` replaces while the limit is on. */
-export function projectHasStatusLine(cwd: string): boolean {
-  return ['settings.json', 'settings.local.json'].some((name) => {
+export function projectHasStatusLine(cwd: string, repoOnly = false): boolean {
+  // A session of `--repo-only` reads no `settings.local.json` (ADR 0028).
+  return (repoOnly ? ['settings.json'] : ['settings.json', 'settings.local.json']).some((name) => {
     const read = safeRead(join(cwd, '.claude', name), 256 * 1024);
     if (!('text' in read)) return false;
     try {
@@ -182,7 +183,7 @@ export function quotaNotes(run: TeamRun): string[] {
   const margins = QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined).map((w) => marginsFor(quota, w).join(','));
   return [
     t.limitLine(limitsText(quota), [...new Set(margins)].join(' / '), quota.resume ?? DEFAULT_RESUME),
-    ...(projectHasStatusLine(run.cwd) ? [t.projectStatusLine] : []),
+    ...(projectHasStatusLine(run.cwd, run.options.repoOnly) ? [t.projectStatusLine] : []),
   ];
 }
 

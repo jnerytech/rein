@@ -11,7 +11,18 @@ export const launchEn = {
   repoOnly: {
     unreadableRule: (file: string, rule: string): string => `--repo-only cannot be used: rein cannot tell for sure what ${rule} of ${file} stands for. Correct it, or start without --repo-only.`,
     ownFolder: (folder: string): string => `--repo-only cannot be used here: ${folder} is your own Claude Code folder, so there is no repository to take the context from. Start it in a repository.`,
-    team: '--repo-only is not available for a team yet.',
+    team: 'For a team, write --repo-only after team: rein team --repo-only.',
+    guardHooks: (names: string): string => `hooks ${names}`,
+    guardPlugins: (names: string): string => `plugins ${names}, with any guard they have`,
+    unnamed: (count: number): string => `${count} more not named here`,
+    teamAsks: (file: string): string => `${file} asks for --repo-only: your own hooks, plugins and skills are left out, with any guard they have.`,
+    teamFound: (what: string): string => `among them, what can stop an action: ${what}`,
+    teamQuestion: 'Start the team that way?',
+    teamNotStarted: (command: string): string => `Nothing was started. To start the team that way with no question, run: ${command}`,
+    teamNoTerminal: (file: string, what: string, command: string): string => {
+      const found = what === '' ? '' : ` (${what})`;
+      return `${file} asks for --repo-only, which leaves out your own hooks, plugins and skills with any guard they have${found}, and there is no terminal to ask in. To start the team that way, run: ${command}`;
+    },
     withSettingSources: '--repo-only and --setting-sources cannot be used together: --repo-only chooses what Claude Code reads.',
     withMenu: '--repo-only and --interactive cannot be used together: start with rein --repo-only, with a persona or with --plain.',
     noBackground: (flag: string): string => `${flag} cannot be used here: with --repo-only, what rein passes of your settings goes in a private file, which rein deletes when the session ends.`,
@@ -20,6 +31,7 @@ export const launchEn = {
     variables: (count: number): string => (count === 1 ? '1 environment variable' : `${count} environment variables`),
     hooks: (count: number): string => (count === 1 ? '1 other hook' : `${count} other hooks`),
     stopping: (hooks: string): string => `these hooks of yours no longer protect you here: ${hooks}`,
+    stoppingPlugins: (plugins: string): string => `these plugins of yours, with any guard they have, no longer protect you here: ${plugins}`,
     servers: (names: string): string => `MCP servers of the repository, all left out for now: ${names}`,
     companyServers: "your company's file of MCP servers decides which servers start",
     otherAccount: (names: string): string => `settings.local.json sets ${names}: not used. This session uses your own account.`,
@@ -151,6 +163,7 @@ export const launchEn = {
     badPermission: (permission: string): string => `Invalid permission "${permission}".`,
     badTier: (tier: string): string => `Invalid tier "${tier}". Use low, medium or high.`,
     badWorktrees: 'The team\'s "worktrees" must be true or false.',
+    badRepoOnly: 'The team\'s "repoOnly" must be true or false.',
     badQuota: (what: string): string => `The team's "quota" is not usable: ${what}`,
     quota: QUOTA_PROBLEMS,
     modelCalls: MODEL_CALL_PROBLEMS,
@@ -184,7 +197,18 @@ export const launchPt: typeof launchEn = {
   repoOnly: {
     unreadableRule: (file, rule) => `--repo-only não pode ser usado: o rein não tem como saber ao certo o que ${rule} de ${file} quer dizer. Corrija, ou inicie sem --repo-only.`,
     ownFolder: (folder) => `--repo-only não pode ser usado aqui: ${folder} é a sua própria pasta do Claude Code, então não há repositório de onde tirar o contexto. Inicie num repositório.`,
-    team: '--repo-only ainda não está disponível para uma equipe.',
+    team: 'Para uma equipe, escreva --repo-only depois de team: rein team --repo-only.',
+    guardHooks: (names) => `os hooks ${names}`,
+    guardPlugins: (names) => `os plugins ${names}, com as proteções que tiverem`,
+    unnamed: (count) => `${count} a mais sem nome aqui`,
+    teamAsks: (file) => `${file} pede --repo-only: os seus hooks, plugins e skills ficam de fora, com as proteções que tiverem.`,
+    teamFound: (what) => `entre eles, o que pode impedir uma ação: ${what}`,
+    teamQuestion: 'Iniciar a equipe assim?',
+    teamNotStarted: (command) => `Nada foi iniciado. Para iniciar a equipe assim sem a pergunta, rode: ${command}`,
+    teamNoTerminal: (file, what, command) => {
+      const found = what === '' ? '' : ` (${what})`;
+      return `${file} pede --repo-only, que deixa de fora os seus hooks, plugins e skills, com as proteções que tiverem${found}, e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`;
+    },
     withSettingSources: '--repo-only e --setting-sources não podem ser usados juntos: o --repo-only escolhe o que o Claude Code lê.',
     withMenu: '--repo-only e --interactive não podem ser usados juntos: inicie com rein --repo-only, com uma persona ou com --plain.',
     noBackground: (flag) => `${flag} não pode ser usado aqui: com --repo-only, o que o rein passa das suas configurações vai num arquivo privado, que o rein apaga quando a sessão termina.`,
@@ -193,6 +217,7 @@ export const launchPt: typeof launchEn = {
     variables: (count) => (count === 1 ? '1 variável de ambiente' : `${count} variáveis de ambiente`),
     hooks: (count) => (count === 1 ? '1 outro hook' : `${count} outros hooks`),
     stopping: (hooks) => `estes hooks seus deixam de proteger você aqui: ${hooks}`,
+    stoppingPlugins: (plugins) => `estes plugins seus, com as proteções que tiverem, deixam de proteger você aqui: ${plugins}`,
     servers: (names) => `servidores MCP do repositório, todos de fora por enquanto: ${names}`,
     companyServers: 'o arquivo de servidores MCP da sua empresa decide quais servidores iniciam',
     otherAccount: (names) => `o settings.local.json define ${names}: não é usado. Esta sessão usa a sua própria conta.`,
@@ -316,6 +341,7 @@ export const launchPt: typeof launchEn = {
     badPermission: (permission) => `Permissão inválida "${permission}".`,
     badTier: (tier) => `Tier inválido "${tier}". Use low, medium ou high.`,
     badWorktrees: 'O campo "worktrees" da equipe deve ser true ou false.',
+    badRepoOnly: 'O campo "repoOnly" da equipe deve ser true ou false.',
     badQuota: (what: string): string => `O campo "quota" da equipe não serve: ${what}`,
     quota: {
       limitText: (window, text) => {

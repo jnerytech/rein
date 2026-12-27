@@ -52,6 +52,18 @@ function setup(extra: Partial<TeamRun['options']> = {}) {
 }
 
 describe('the prompt of a member on opencode', () => {
+  // ADR 0028, section 6.
+  it('takes the repository\'s context files alone in a team of --repo-only', () => {
+    const t = setup({ repoOnly: true });
+    t.context('global', 'MARK-GLOBAL');
+    t.context('project', 'MARK-PRIVATE');
+    t.context('repo', 'MARK-REPO');
+    const { system } = t.prompt();
+    expect(system).toContain('MARK-REPO');
+    expect(system).not.toContain('MARK-PRIVATE');
+    expect(system).not.toContain('MARK-GLOBAL');
+  });
+
   const personas = [...catalog.keys()].filter((name) => !CLAUDE_ONLY.includes(name));
 
   it.each(personas)('names nothing of Claude Code: %s, with worktrees and alone or added later', (persona) => {

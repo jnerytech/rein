@@ -7,8 +7,9 @@ import { usage } from '../say.js';
 import { textsFor } from '../menu-texts.js';
 import type { BypassWarning } from '../claude-settings.js';
 import type { RunProfile } from '../shared/run-record.js';
-import { teamFolder } from './account.js';
+import { folderEnv, teamFolder } from './account.js';
 import type { TeamDef } from './definition.js';
+import { sessionsIn } from './repo-only.js';
 
 /**
  * Background members can not answer Claude Code's trust prompt, so their folder must not raise it:
@@ -27,15 +28,29 @@ export function requireTrusted(cwd: string, ports: TeamPorts = realPorts()): voi
  */
 function requireBypassAccepted(run: TeamRun, members: readonly RunMember[], ports: TeamPorts, warn: boolean): void {
   if (run.options.permission !== 'yolo') return;
-  const folders = members.filter((member) => member.program === undefined).map((member) => memberCwd(run, member));
+  const folders = claudeFolders(run, members, ports);
   if (folders.length === 0) return;
-  const found = bypassOf(run.options.profile ?? teamFolder(ports.env), run.cwd, folders, ports);
+  const found = bypassOf(run.options.profile ?? teamFolder(ports.env), run.cwd, folders, ports, run.options.repoOnly);
   if (warn && found.has('unknown')) ports.out.warn(`rein: ${textsFor(run.options.lang).teamErrors.bypassUnknown(run.cwd)}`);
 }
 
+/** Where the Claude Code members work: a worktree that is not made yet will be a checkout of the team's folder. */
+function claudeFolders(run: TeamRun, members: readonly RunMember[], ports: TeamPorts): string[] {
+  return members.filter((member) => member.program === undefined).map((member) => {
+    const folder = memberCwd(run, member);
+    return ports.folderExists(folder) ? folder : run.cwd;
+  });
+}
+
+/** With `--repo-only`, what a session of the run could not be given stops here: a home folder, a rule of the user's. */
+function requireRepoOnly(run: TeamRun, members: readonly RunMember[], ports: TeamPorts): void {
+  if (run.options.repoOnly) sessionsIn(ports, run.options.profile ?? teamFolder(ports.env), [run.cwd, ...claudeFolders(run, members, ports)]);
+}
+
 /** What the sessions in `folders` meet; throws when it is the warning. */
-function bypassOf({ dir }: RunProfile, cwd: string, folders: readonly string[], ports: TeamPorts): Set<BypassWarning> {
-  const found = ports.bypassWarnings(dir, cwd, folders);
+function bypassOf(profile: RunProfile, cwd: string, folders: readonly string[], ports: TeamPorts, repoOnly?: boolean): Set<BypassWarning> {
+  const { dir } = profile;
+  const found = ports.bypassWarnings(dir, cwd, folders, repoOnly ? folderEnv(ports.env, profile) : undefined);
   if (found.has('asks')) throw usage((t) => t.teamErrors.bypassNotAccepted(cwd, dir));
   return found;
 }
@@ -48,9 +63,11 @@ function bypassOf({ dir }: RunProfile, cwd: string, folders: readonly string[], 
 export function requireNoQuestionsYet(def: TeamDef, cwd: string, ports: TeamPorts = realPorts()): void {
   // First: with no Claude Code, what to run in it is no help.
   ports.requireClaude();
+  // For a lead alone too: with `--repo-only` it may be one that cannot start here.
+  if (def.repoOnly) sessionsIn(ports, teamFolder(ports.env), [cwd]);
   if (def.members.length === 0) return;
   requireTrusted(cwd, ports);
-  if ((def.permission ?? 'yolo') === 'yolo') bypassOf(teamFolder(ports.env), cwd, [cwd], ports);
+  if ((def.permission ?? 'yolo') === 'yolo') bypassOf(teamFolder(ports.env), cwd, [cwd], ports, def.repoOnly);
 }
 
 /** A check a command makes by itself or has no use for. */
@@ -64,6 +81,7 @@ export type StartCheck = 'program' | 'places' | 'host';
  * and the profiles stay with each command: they ask questions and differ by command.
  */
 export function requireCanStart(run: TeamRun, members: readonly RunMember[], ports: TeamPorts, skip: readonly StartCheck[] = []): void {
+  requireRepoOnly(run, members, ports);
   if (members.length === 0) return;
   if (!skip.includes('program')) for (const member of members) refuseProgram(member);
   if (!skip.includes('places')) requirePlaces(run, members, ports);
@@ -77,6 +95,7 @@ export function requireCanStart(run: TeamRun, members: readonly RunMember[], por
  * since the lead's session holds it. Members in a worktree need the trust as much as the others.
  */
 export function requireNoQuestions(run: TeamRun, members: readonly RunMember[], ports: TeamPorts = realPorts()): void {
+  requireRepoOnly(run, members, ports);
   if (members.length === 0) return;
   requireTrusted(run.cwd, ports);
   requireBypassAccepted(run, members, ports, false);

@@ -17,6 +17,7 @@ import type { ProgramChoice } from './program.js';
 import { activeMembers, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { checkPersonas, planResume } from './resume.js';
 import { refused, usage } from '../say.js';
+import { catalogFor, personasOf } from './repo-only.js';
 
 /** What the person is asked before a member on `model` starts: the limits of this system, and the provider's addresses. */
 async function askFor(run: TeamRun, model: string, command: string, missing: readonly Reason[], ports: TeamPorts, allow: (options: AllowOptions) => Promise<void>): Promise<void> {
@@ -36,6 +37,7 @@ export async function prepareOpencodeMember(
   allow: (options: AllowOptions) => Promise<void> = allowProvider,
   reasons: () => Reason[] = isolationReasons,
 ): Promise<{ ownRepository: boolean }> {
+  catalog = catalogFor(run, catalog);
   const latest = ports.runs.read(run.run);
   requireOpencodeMember(latest, target, ports);
   // An unknown persona, or a member's name, is refused before a server starts.
@@ -129,6 +131,7 @@ export async function checkOpencodeResume(
 ): Promise<Map<string, string | undefined>> {
   // A run that the resume refuses starts no server.
   refuseOlder(run);
+  catalog = catalogFor(run, catalog, personasOf(run));
   checkPersonas(run, catalog);
   const down = planResume(run, undefined, ports).members.flatMap(({ member, action }) => (action !== 'keep' && member.program !== undefined ? [member] : []));
   return checkStarts(run, down, ports, { command: `rein team resume ${run.run}`, printCmd }, allow, reasons);
@@ -147,6 +150,7 @@ export async function prepareOpencodeRevival(
   allow: (options: AllowOptions) => Promise<void> = allowProvider,
   reasons: () => Reason[] = isolationReasons,
 ): Promise<{ ownRepository: boolean } | undefined> {
+  catalog = catalogFor(run, catalog);
   const latest = ports.runs.read(run.run);
   const resolved = resolveAddTarget(latest, target, opts, new Set(catalog.keys()), undefined, ports.now());
   if (resolved.kind !== 'revive' || resolved.member.program === undefined) return undefined;

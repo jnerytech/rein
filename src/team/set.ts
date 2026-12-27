@@ -20,6 +20,7 @@ import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, 
 import { catalogTuning, type TuningOf } from './run-factory.js';
 import { choosePlace, mayReadFolder, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
 import { refused } from '../say.js';
+import { catalogFor, personasOf } from './repo-only.js';
 
 export interface TeamChange {
   tier?: Tier;
@@ -171,6 +172,7 @@ export function restartRetuned(
 /** `rein team set`, worded in the run's language. */
 export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatalog, ports: TeamPorts = realPorts()): void {
   refuseOlder(run);
+  catalog = catalogFor(run, catalog, personasOf(run));
   // Before the tier is written, and before a member is stopped (ADR 0012, section 10).
   if (change.tier !== undefined) checkRestarts(run, ports);
   const tuningOf = catalogTuning(catalog, ports);
@@ -208,7 +210,7 @@ function checkRestarts(run: TeamRun, ports: TeamPorts): void {
   checkTeamAccount(ports, { kind: 'other', cwd: run.cwd, lang: run.options.lang, run });
   // The files of each member's folder too: a stop there must leave the record as it was.
   // One whose worktree rein runs no git in is left out: the restart refuses it, and says why.
-  for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network);
+  for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network, run.options.repoOnly);
 }
 
 /** Says what the new tier did and restarts the members it reached; returns why others could not restart. */

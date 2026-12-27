@@ -205,6 +205,8 @@ export interface TeamRun {
     quota?: QuotaOptions;
     /** The model-call limit of a turn (ADR 0014); absent: the defaults. */
     modelCalls?: ModelCallsOptions;
+    /** Every session takes its context from the repository alone (ADR 0028). Absent: off. */
+    repoOnly?: true;
   };
   /** What the rein found and did about the quota (ADR 0013): kept apart from what the user chose in `options.quota`. */
   quotaState?: QuotaState;
@@ -249,7 +251,7 @@ const KNOWN = {
   run: ['schemaVersion', 'run', 'team', 'cwd', 'startedAt', 'lead', 'members', 'options', 'stoppedAt', 'resumedAt', 'quotaState', 'modelCallsOver'],
   lead: ['persona', 'session', 'model', 'effort', 'pinned', 'autocompact', 'gateway'],
   member: ['name', 'persona', 'session', 'host', 'model', 'effort', 'pinned', 'addedAt', 'removedAt', 'revivedAt', 'autocompact', 'gateway', 'program', 'lastMail', 'mailCountOwed', 'worktree', 'workedIn'],
-  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls'],
+  options: ['lang', 'permission', 'model', 'effort', 'tier', 'dynamic', 'autocompact', 'worktrees', 'workDir', 'board', 'specs', 'memory', 'boardHolder', 'profile', 'network', 'gateway', 'gateways', 'account', 'quota', 'modelCalls', 'repoOnly'],
   dynamic: ['max', 'allow', 'model', 'effort', 'autocompact'],
 } as const;
 

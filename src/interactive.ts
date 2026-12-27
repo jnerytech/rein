@@ -75,6 +75,8 @@ export interface OpenedSession {
   account?: ReviewAccount;
   /** A session that only writes context or personas. */
   guided?: boolean;
+  /** `--repo-only` (ADR 0028). */
+  repoOnly?: boolean;
 }
 
 /**
@@ -85,11 +87,11 @@ export interface OpenedSession {
  * installed it stops first, so nothing is asked or written for a session that cannot start.
  */
 export async function openSessionProject(cwd: string, catalog: PersonaCatalog, lang: string, session: OpenedSession = {}): Promise<void> {
-  const { env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer, passthrough = [], account, guided = false } = session;
+  const { env = process.env, tty = Boolean(process.stdin.isTTY && process.stdout.isTTY), answer, passthrough = [], account, guided = false, repoOnly } = session;
   requireClaude(env);
   const texts = textsFor(lang);
   const reply = answer ?? ((message: string) => ask(confirm({ message, active: texts.yes, inactive: texts.no }), texts));
-  await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined });
+  await openProject(cwd, { personas: complementNames(), env, texts, confirm: tty && !env[RUN_ENV] ? reply : undefined, repoOnly });
   if (await startMemory(cwd, env, texts.memory, passthrough, undefined, account)) throw new MenuCancelled();
   if (!guided) installAtStart(cwd, env, texts.memory, passthrough);
 }

@@ -209,11 +209,13 @@ export type HooksBlock = { kind: 'disableAllHooks' | 'allowManagedHooksOnly'; fi
  * The first setting that would keep the quota hooks from running: `disableAllHooks: true` in the Claude
  * folder's, the project's or the managed settings, or `allowManagedHooksOnly: true` in the managed file.
  * `claudeDir` is the folder the team's Claude Code uses; `managed` the managed file (none: not checked). Without `cwd` the
- * project's files are not read: a session started with `--setting-sources user` does not read them either.
+ * project's files are not read: a session started with `--setting-sources user` does not read them either. With `repoOnly`,
+ * only the repository's `settings.json` and the managed file are in effect (ADR 0028).
  */
-export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: string | undefined = managedSettingsFile()): HooksBlock | undefined {
-  const project = cwd === undefined ? [] : [join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')];
-  const files = [join(claudeDir, 'settings.json'), ...project, ...(managed ? [managed] : [])];
+export function hooksBlock(claudeDir: string, cwd: string | undefined, managed: string | undefined = managedSettingsFile(), repoOnly = false): HooksBlock | undefined {
+  const names = repoOnly ? ['settings.json'] : ['settings.json', 'settings.local.json'];
+  const project = cwd === undefined ? [] : names.map((name) => join(cwd, '.claude', name));
+  const files = [...(repoOnly ? [] : [join(claudeDir, 'settings.json')]), ...project, ...(managed ? [managed] : [])];
   for (const file of files) {
     if (settingsOf(file)?.disableAllHooks === true) return { kind: 'disableAllHooks', file };
   }
@@ -264,10 +266,11 @@ function hasPolicyKey(hive: string): boolean {
  * managed ones, and no `false` elsewhere takes it back; in the project's shared `settings.json` it does not count. With
  * `disableBypassPermissionsMode` in any of them there is no such mode, so no warning. `project` are the project's files.
  */
-export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], policies: Policies = policiesOf(claudeDir)): BypassWarning {
+export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], policies: Policies = policiesOf(claudeDir), userSettings = true): BypassWarning {
   const { managed } = policies;
   const admin = managed === undefined ? [] : [managed, ...dropIns(`${managed.replace(/\.json$/, '')}.d`)];
-  const own = [join(claudeDir, 'settings.json'), ...admin].map((path) => ({ path, local: true }));
+  // `userSettings` false: the session does not read the user's own file (ADR 0028).
+  const own = [...(userSettings ? [join(claudeDir, 'settings.json')] : []), ...admin].map((path) => ({ path, local: true }));
   let unread = managed === undefined || policies.unread.some((file) => existsSync(file));
   for (const { path, local } of [...own, ...project]) {
     const settings = settingsOf(path);

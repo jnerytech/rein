@@ -35,7 +35,7 @@ import {
   type PersonaCatalog,
 } from './personas.js';
 import { loopbackNoProxy } from './profile-session.js';
-import { ignoreReinDir, projectPaths } from './project.js';
+import { ignoreReinDir, lookupProject, projectPaths } from './project.js';
 import { refused, saidIn } from './say.js';
 import { printErr, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
@@ -324,10 +324,11 @@ interface ReinOwn {
   preferences: number;
 }
 
-/** The number of the user's context files and accepted preferences a session of `persona` would have had. */
-function reinOwn(checkout: string, key: string, persona: string, env: NodeJS.ProcessEnv): ReinOwn {
+/** The number of the user's context files and accepted preferences the sessions of `personas` would have had. */
+function reinOwn(checkout: string, key: string, personas: readonly string[], env: NodeJS.ProcessEnv): ReinOwn {
+  const files = personas.flatMap((persona) => loadContext(checkout, key, persona, env).files.filter((file) => file.layer !== 'repo').map((file) => file.path));
   return {
-    context: loadContext(checkout, key, persona, env).files.filter((file) => file.layer !== 'repo').length,
+    context: new Set(files).size,
     preferences: listPreferences(preferencesDir(key, env), 'accepted').length,
   };
 }
@@ -367,7 +368,7 @@ function withProjectContext(
         `nothing is cut, but consider trimming it (rein context status ${persona})`,
     );
   }
-  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(checkoutRoot(cwd), key, persona, env) } : {}) };
+  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(checkoutRoot(cwd), key, [persona], env) } : {}) };
 }
 
 export interface PrepareExtras {
@@ -492,8 +493,22 @@ function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | 
   return what.length > 0 ? [line(what.join(', '))] : [];
 }
 
+/** What the start of a team with `--repo-only` says of its folder `cwd`; its sessions say none of it (ADR 0028, section 7). */
+export function repoOnlyTeamLines(
+  session: RepoOnlySession,
+  cwd: string,
+  lang: string,
+  team: { personas: readonly string[]; userPersonas: number },
+  env: NodeJS.ProcessEnv,
+): string[] {
+  const texts = textsFor(lang);
+  const own = reinOwn(checkoutRoot(cwd), lookupProject(cwd, env).key, team.personas, env);
+  return [...session.lines(texts, []), ...reinOwnLines(texts, { ...own, personas: team.userPersonas })];
+}
+
 /** What the start of a `--repo-only` session says (ADR 0028, section 7). */
-function sayRepoOnly(repoOnly: RepoOnlySession, options: LaunchOptions, typed: string[], flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
+function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptions, typed: string[], flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
+  if (!repoOnly) return;
   const texts = textsFor(options.lang);
   const resumed = resumesConversation(options) ? [texts.repoOnly.resumed] : [];
   const lines = repoOnly.lines(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined);
@@ -557,7 +572,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
     settings.disableAgentView = true;
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }
-  if (repoOnly) sayRepoOnly(repoOnly, options, extras.typed ?? options.passthrough, flag, leftOfRein);
+  sayRepoOnly(team ? undefined : repoOnly, options, extras.typed ?? options.passthrough, flag, leftOfRein);
   return { value: prefix + JSON.stringify(settings), passthrough: taken.passthrough };
 }
 

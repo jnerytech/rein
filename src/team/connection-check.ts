@@ -12,9 +12,9 @@ import type { TeamPorts } from './ports.js';
 import type { TeamRun } from './registry.js';
 
 /** Stops, or asks once, before a session starts in `cwd`; `lang` is the team's. */
-export function checkConnection(ports: TeamPorts, cwd: string, lang: string, network?: Record<string, string>): void {
+export function checkConnection(ports: TeamPorts, cwd: string, lang: string, network?: Record<string, string>, repoOnly?: boolean): void {
   checkFolder(teamFolder(ports.env), undefined);
-  checkSessionProject({ cwd, env: ports.env, team: true, network, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
+  checkSessionProject({ cwd, env: ports.env, team: true, network, repoOnly, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
 }
 
 /**
@@ -28,6 +28,7 @@ export function checkProjectUnasked(run: TeamRun, cwd: string, ports: TeamPorts)
     env: ports.env,
     team: true,
     network: run.options.network,
+    repoOnly: run.options.repoOnly,
     texts: textsFor(run.options.lang),
     unasked: (file) =>
       new LocalizedError(`${file} sets its own gateway, credential, proxy or certificate, and a session of a team asks nothing: run "rein team resume ${run.run}" in your own terminal.`, (t) => t.connection.projectSession(file, run.run)),
@@ -36,6 +37,6 @@ export function checkProjectUnasked(run: TeamRun, cwd: string, ports: TeamPorts)
 }
 
 /** The line `--print-cmd` shows when the check would ask or stop for a session in `cwd`. */
-export function describeConnection(ports: TeamPorts, cwd: string, network?: Record<string, string>): string | undefined {
-  return describeSessionProject({ cwd, env: ports.env, team: true, network, texts: textsFor('en'), say: () => {} });
+export function describeConnection(ports: TeamPorts, cwd: string, network?: Record<string, string>, repoOnly?: boolean): string | undefined {
+  return describeSessionProject({ cwd, env: ports.env, team: true, network, repoOnly, texts: textsFor('en'), say: () => {} });
 }

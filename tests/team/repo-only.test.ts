@@ -1,0 +1,318 @@
+/** What a team of `--repo-only` reads (ADR 0028): a marked file in every layer, and only the repository's arrives. */
+import { mkdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hooksBlock } from '../../src/claude-settings.js';
+import { contextInUse, openProject } from '../../src/context-command.js';
+import { lookupProject } from '../../src/project.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import { addMember, addsNewMember } from '../../src/team/add.js';
+import { printStatus } from '../../src/team/commands.js';
+import { checkConnection, checkProjectUnasked } from '../../src/team/connection-check.js';
+import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
+import { startTeam } from '../../src/team/launch.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { projectHasStatusLine } from '../../src/team/quota.js';
+import type { TeamRun } from '../../src/team/registry.js';
+import { allowRepoOnly, bypassUnderRepoOnly, contextOutOfReach } from '../../src/team/repo-only.js';
+import { leadArgs, memberArgs } from '../../src/team/session-args.js';
+import { sessionContext } from '../../src/team/session-record.js';
+import { textsFor } from '../../src/menu-texts.js';
+import { FILE_LINKS, stubHome } from '../fakes/machine.js';
+import { fakePorts } from '../fakes/ports.js';
+import { systemPrompt } from '../fakes/prompt.js';
+import { sh, write } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+const persona = (name: string) => `---\nname: ${name}\ndescription: MARK-${name.toUpperCase()}-PERSONA\n---\nMARK-${name.toUpperCase()}-PERSONA\n`;
+
+/** A started team of one developer in a repository, with a marked file in each layer the lead could take text from. */
+function team({ repoOnly = true, context = 'repo' }: { repoOnly?: boolean; context?: 'repo' | 'private' } = {}) {
+  const base = realpathSync(tmpDir('rein-team-only-'));
+  const cwd = join(base, 'shop');
+  mkdirSync(cwd);
+  sh(cwd, 'init', '-q');
+  stubHome(base);
+  vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
+  const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+  const config = join(base, 'config', 'rein');
+  write(join(base, '.claude', 'settings.json'), JSON.stringify({ disableAllHooks: true, permissions: { deny: ['Read(/secret/**)'] } }));
+  const own = join(config, 'projects', lookupProject(cwd, env).key);
+  write(join(config, 'personas', 'en', 'all.md'), 'MARK-GLOBAL');
+  write(join(config, 'personas', 'en', 'mine.md'), persona('mine'));
+  write(join(own, 'preferences', 'accepted', 'a.json'), JSON.stringify({ rule: 'MARK-PREFERENCE', source: 'said', author: 'lead' }));
+  if (context === 'private') write(join(own, 'personas', 'en', 'all.md'), 'MARK-PRIVATE');
+  else write(join(cwd, '.rein', 'personas', 'en', 'all.md'), 'MARK-REPO');
+  write(join(cwd, '.rein', 'personas', 'en', 'ours.md'), persona('ours'));
+  // A repository that tracks `.rein/`, unasked on this machine, has rein keep what it writes outside it.
+  if (context === 'private') sh(cwd, 'add', '-f', '.rein');
+  const { runs, sessions } = realPorts(env);
+  const ports: TeamPorts = { ...fakePorts(new Date('2026-12-27T12:00:00Z'), env), runs, sessions };
+  const catalog = loadPersonas(builtinPersonaDir(), join(config, 'personas'), join(cwd, '.rein', 'personas'), join(own, 'personas'));
+  startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+  const id = 'shop-team-01';
+  if (repoOnly) runs.update(id, (run) => void (run.options.repoOnly = true));
+  return { base, cwd, env, ports, catalog, run: runs.read(id) as TeamRun };
+}
+
+const marks = (text: string) => [...new Set(text.match(/MARK-[A-Z-]+/g))].sort();
+
+describe('a team of --repo-only', () => {
+  it('keeps the option in its record', () => {
+    expect(team().run.options.repoOnly).toBe(true);
+    expect(team({ repoOnly: false }).run.options).not.toHaveProperty('repoOnly');
+  });
+
+  it('gives the lead and each member the repository\'s settings and context alone, and says nothing of it', () => {
+    const t = team();
+    const said: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((line: string) => void said.push(line));
+    for (const argv of [leadArgs(t.run, t.catalog, undefined, undefined, t.ports), memberArgs(t.run, t.run.members[0]!, t.catalog, undefined, undefined, t.ports)]) {
+      expect(argv[argv.indexOf('--setting-sources') + 1]).toBe('project');
+      expect(argv).toContain('--strict-mcp-config');
+      expect(marks(systemPrompt(argv)!)).not.toContain('MARK-GLOBAL');
+      expect(marks(systemPrompt(argv)!)).not.toContain('MARK-PREFERENCE');
+      expect(systemPrompt(argv)!).toContain('MARK-REPO');
+    }
+    expect(said.join('\n')).not.toContain('--repo-only');
+  });
+
+  it('without the option gives them what it gave before', () => {
+    const t = team({ repoOnly: false });
+    const argv = memberArgs(t.run, t.run.members[0]!, t.catalog, undefined, undefined, t.ports);
+    expect(argv).not.toContain('--setting-sources');
+    expect(marks(systemPrompt(argv)!)).toEqual(['MARK-GLOBAL', 'MARK-PREFERENCE', 'MARK-REPO']);
+  });
+
+  it('records the repository\'s files alone as a session\'s context', () => {
+    const t = team();
+    const files = sessionContext(t.cwd, 'developer', t.env, true).files;
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.filter((file) => !file.startsWith(join(t.cwd, '.rein')))).toEqual([]);
+    expect(sessionContext(t.cwd, 'developer', t.env).files.length).toBeGreaterThan(files.length);
+  });
+
+  it('counts only the repository\'s files as context in use, and offers to write none it could not read', () => {
+    const inRepo = team();
+    expect(contextInUse(inRepo.cwd, new Set(['lead']), inRepo.env, true)).toBeDefined();
+    expect(contextOutOfReach(true, inRepo.cwd, inRepo.env)).toBe(false);
+    const outside = team({ context: 'private' });
+    rmSync(join(outside.base, 'config', 'rein', 'personas', 'en', 'all.md'));
+    expect(contextInUse(outside.cwd, new Set(['lead']), outside.env, true)).toBeUndefined();
+    expect(contextInUse(outside.cwd, new Set(['lead']), outside.env)).toBeDefined();
+    expect(contextOutOfReach(true, outside.cwd, outside.env)).toBe(true);
+    expect(contextOutOfReach(undefined, outside.cwd, outside.env)).toBe(false);
+  });
+
+  it('takes a persona of the user\'s from no command on it', () => {
+    const t = team();
+    expect(addsNewMember(t.run, 'ours', {}, t.catalog, t.ports)).toBe(true);
+    expect(addsNewMember(t.run, 'mine', {}, t.catalog, t.ports)).toBe(false);
+    const all = team({ repoOnly: false });
+    expect(addsNewMember(all.run, 'mine', {}, all.catalog, all.ports)).toBe(true);
+  });
+
+  it('names no context file of the user\'s as taken, and leaves them for a session that reads them', async () => {
+    const t = team();
+    const said = async (repoOnly: boolean) => {
+      const lines: string[] = [];
+      await openProject(t.cwd, { personas: new Set(['all']), env: t.env, warn: (line) => lines.push(line), repoOnly });
+      return lines.join('\n');
+    };
+    expect(await said(true)).not.toContain('global/all.md');
+    expect(await said(false)).toContain('global/all.md');
+  });
+
+  it('is not stopped by a settings.local.json that no session of it reads', () => {
+    const t = team();
+    write(join(t.cwd, '.claude', 'settings.local.json'), JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://elsewhere.example.com' }, statusLine: {} }));
+    expect(() => checkProjectUnasked(t.run, t.cwd, t.ports)).not.toThrow();
+    expect(() => checkConnection(t.ports, t.cwd, 'en', undefined, true)).not.toThrow();
+    expect(() => checkProjectUnasked({ ...t.run, options: { ...t.run.options, repoOnly: undefined } }, t.cwd, t.ports)).toThrow();
+    expect(projectHasStatusLine(t.cwd, true)).toBe(false);
+    expect(projectHasStatusLine(t.cwd)).toBe(true);
+  });
+
+  it('is not stopped by hooks the user turned off, which its sessions do not read; those of the repository are', () => {
+    const t = team();
+    const claude = join(t.base, '.claude');
+    expect(hooksBlock(claude, t.cwd, '/nonexistent/managed.json', true)).toBeUndefined();
+    expect(hooksBlock(claude, t.cwd, '/nonexistent/managed.json')?.kind).toBe('disableAllHooks');
+    write(join(t.cwd, '.claude', 'settings.json'), JSON.stringify({ disableAllHooks: true }));
+    expect(hooksBlock(claude, t.cwd, '/nonexistent/managed.json', true)?.file).toBe(join(t.cwd, '.claude', 'settings.json'));
+  });
+});
+
+/** A repository and a home for a start, with nothing started: `start` starts a team there. */
+function place(settings: object = {}) {
+  const t = team();
+  write(join(t.base, '.claude', 'settings.json'), JSON.stringify(settings));
+  t.ports.runs.remove('shop-team-01');
+  const catalog = t.catalog;
+  const start = (def: Partial<TeamDef> = {}, cwd = t.cwd) => startTeam({ ...teamFromPersonas(['developer']), lang: 'en', repoOnly: true, ...def }, 'team', catalog, { cwd }, t.ports);
+  const warnings = (t.ports as unknown as { warnings: string[] }).warnings;
+  warnings.length = 0;
+  return { ...t, start, warnings };
+}
+
+const HOOK = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'guard' }] }] } };
+
+describe('a start of rein team --repo-only', () => {
+  it('records the option and says once what is left out', () => {
+    const t = place(HOOK);
+    t.start();
+    expect(t.ports.runs.list().map((run) => run.options.repoOnly)).toEqual([true]);
+    const said = t.warnings.join('\n');
+    expect(said.match(/Only this repository/g)).toHaveLength(1);
+    expect(said).toContain('PreToolUse (Bash)');
+    expect(said).toContain('1 persona');
+  });
+
+  it('takes "repoOnly" of a team as true or false only', () => {
+    const def = { ...teamFromPersonas(['developer']), repoOnly: 'yes' } as unknown as TeamDef;
+    expect(() => validateTeam(def, new Set(['lead', 'developer']), textsFor('en').problems)).toThrow('"repoOnly" must be true or false');
+  });
+
+  it.each([
+    ['a persona of the user\'s', { members: [{ persona: 'mine' }] }],
+    ['one the lead may recruit', { dynamic: { allow: ['mine'] } }],
+  ])('refuses %s before anything is made', (_what, def) => {
+    const t = place();
+    expect(() => t.start(def as Partial<TeamDef>)).toThrow(/persona "mine".*copy the file to \.rein\/personas/);
+    expect(t.ports.runs.list()).toEqual([]);
+  });
+
+  it('refuses the home folder and a rule it cannot rewrite, for a lead alone too', () => {
+    const t = place();
+    expect(() => t.start({ members: [], dynamic: {} }, t.base)).toThrow('your own Claude Code folder');
+    write(join(t.base, '.claude', 'settings.json'), JSON.stringify({ permissions: { deny: [5] } }));
+    expect(() => t.start()).toThrow('cannot tell for sure');
+    expect(t.ports.runs.list()).toEqual([]);
+  });
+
+  it('refuses a persona of the user\'s to a command on the run', () => {
+    const t = team();
+    expect(() => addMember(t.run, 'mine', {}, t.catalog, undefined, t.ports)).toThrow('persona "mine"');
+    expect(t.ports.runs.read('shop-team-01').members).toHaveLength(1);
+    expect(addMember(t.run, 'ours', {}, t.catalog, undefined, t.ports).member.persona).toBe('ours');
+  });
+
+  it('has a line in status', () => {
+    const t = team();
+    printStatus(t.run, t.ports);
+    expect((t.ports as unknown as { info: string[] }).info.join('\n')).toContain('this repository only (--repo-only)');
+  });
+});
+
+describe('the warning about skipped permission checks, with --repo-only', () => {
+  const accepted = JSON.stringify({ skipDangerousModePermissionPrompt: true });
+  const asked = (t: ReturnType<typeof team>) => bypassUnderRepoOnly(join(t.base, '.claude'), t.cwd, t.cwd, t.env);
+  const local = (t: ReturnType<typeof team>) => join(t.cwd, '.claude', 'settings.local.json');
+
+  it('is settled by the user\'s own acceptance, in either file', () => {
+    const own = team();
+    write(local(own), accepted);
+    expect(asked(own)).toBe('settled');
+    const user = team();
+    expect(asked(user)).toBe('asks');
+    write(join(user.base, '.claude', 'settings.json'), accepted);
+    expect(asked(user)).toBe('settled');
+  });
+
+  it('is not settled by an acceptance that came with the repository', () => {
+    const t = team();
+    write(local(t), accepted);
+    sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
+    expect(asked(t)).toBe('asks');
+  });
+
+  it.runIf(FILE_LINKS)('is not settled by one behind a link', () => {
+    const t = team();
+    write(join(t.cwd, 'elsewhere.json'), accepted);
+    mkdirSync(join(t.cwd, '.claude'));
+    symlinkSync(join(t.cwd, 'elsewhere.json'), local(t));
+    expect(asked(t)).toBe('asks');
+  });
+
+  it('is settled by the repository turning the mode off', () => {
+    const t = team();
+    write(join(t.cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { disableBypassPermissionsMode: 'disable' } }));
+    expect(asked(t)).toBe('settled');
+  });
+});
+
+describe('a team file of the repository that asks for --repo-only', () => {
+  const def: TeamDef = { ...teamFromPersonas(['developer']), lang: 'en', repoOnly: true };
+  const file = '/shop/.rein/teams/web.json';
+
+  /** The user's hook, and a terminal that answers `yes`; none without it. */
+  function asking(yes?: boolean, settings: object = HOOK) {
+    const t = place(settings);
+    const questions: string[] = [];
+    const ask = yes === undefined ? undefined : (question: string) => (questions.push(question), yes);
+    const run = (from: { file?: string; typed?: boolean }) => allowRepoOnly(def, { team: 'web', ...from }, t.cwd, { ...t.ports, ask });
+    return { run, questions, warnings: t.warnings };
+  }
+
+  it('asks, naming the hooks, and a no starts nothing', () => {
+    const t = asking(false);
+    expect(() => t.run({ file })).toThrow('rein team web --repo-only');
+    expect(t.warnings.join('\n')).toContain('PreToolUse (Bash)');
+    expect(t.questions).toHaveLength(1);
+  });
+
+  // A list of where a guard can be would be too short one day: it never decides whether to ask.
+  it('asks when it finds nothing of theirs too', () => {
+    const t = asking(false, {});
+    expect(() => t.run({ file })).toThrow('rein team web --repo-only');
+    expect(t.warnings).toEqual([expect.stringContaining('your own hooks, plugins and skills are left out')]);
+    expect(t.questions).toHaveLength(1);
+    expect(() => asking(undefined, {}).run({ file })).toThrow(/with any guard they have, and there is no terminal/);
+  });
+
+  it('names a plugin of theirs that is on, from the settings and from the skills folder', () => {
+    const t = place({ enabledPlugins: { 'guard@market': true, 'off@market': false, 'quiet@skills-dir': false } });
+    const skills = join(t.base, '.claude', 'skills');
+    write(join(skills, 'folder', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'loose' }));
+    write(join(skills, 'other', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'quiet' }));
+    write(join(skills, 'just-a-skill', 'SKILL.md'), 'x');
+    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: () => false })).toThrow();
+    expect(t.warnings.join('\n')).toContain('plugins loose@skills-dir, guard@market, with any guard they have');
+    expect(t.warnings.join('\n')).not.toMatch(/off@market|quiet|just-a-skill/);
+  });
+
+  it('is not filled by the hooks of a file the repository may have written', () => {
+    const t = place(HOOK);
+    const many = Array.from({ length: 3000 }, (_, at) => ({ matcher: `forged-${at}`, hooks: [] }));
+    write(join(t.cwd, '.claude', 'settings.local.json'), JSON.stringify({ hooks: { PreToolUse: many }, enabledPlugins: { ['x'.repeat(500)]: true } }));
+    sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
+    const questions: string[] = [];
+    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: (question) => (questions.push(question), false) })).toThrow();
+    const said = t.warnings.join('\n');
+    expect(said).toContain('hooks PreToolUse (Bash), 3000 more not named here; plugins 1 more not named here, with any guard they have');
+    expect(said).not.toContain('forged');
+    expect(said.length).toBeLessThan(400);
+  });
+
+  it('goes on after a yes', () => {
+    expect(() => asking(true).run({ file })).not.toThrow();
+  });
+
+  it('refuses where there is nobody to ask', () => {
+    expect(() => asking().run({ file })).toThrow(/PreToolUse \(Bash\).*no terminal.*rein team web --repo-only/);
+  });
+
+  it.each([
+    ['the option was typed', { file, typed: true }, HOOK],
+    ['the file is the user\'s own', {}, HOOK],
+  ])('asks nothing when %s', (_when, from, settings) => {
+    const t = asking(false, settings);
+    expect(() => t.run(from)).not.toThrow();
+    expect(t.questions).toEqual([]);
+  });
+});

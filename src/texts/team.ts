@@ -201,6 +201,7 @@ export const teamEn = {
       return `Team ${run} in ${cwd}${stopped}`;
     },
     dynamic: (active: number, max: number): string => ` · dynamic · ${active}/${max} active members`,
+    repoOnly: '  context: this repository only (--repo-only)',
     worktrees: (count: number, base: string): string => `  worktrees: ${count} (base ${base})`,
     newShare: ' · new members share the folder',
     unavailable: (names: string): string => ` · not available: ${names}`,
@@ -632,6 +633,7 @@ export const teamPt: typeof teamEn = {
       return `Equipe ${run} em ${cwd}${stopped}`;
     },
     dynamic: (active, max) => ` · dinâmica · ${active}/${max} membros ativos`,
+    repoOnly: '  contexto: só este repositório (--repo-only)',
     worktrees: (count, base) => `  worktrees: ${count} (base ${base})`,
     newShare: ' · membros novos usam a pasta comum',
     unavailable: (names) => ` · não disponíveis: ${names}`,
