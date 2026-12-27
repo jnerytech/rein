@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { release, userInfo } from 'node:os';
-import { join, posix, win32 } from 'node:path';
+import { isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
 import { ACCEPTED_SCRIPTS, SCRIPT_NAME } from './memory/install.js';
@@ -28,6 +28,61 @@ export function absoluteRulePath(path: string): string {
  */
 export function denyRules(tool: 'Read' | 'Edit', path: string, below = ''): string[] {
   return [...new Set([path, path.normalize('NFC'), path.normalize('NFD')])].map((spelled) => `${tool}(${absoluteRulePath(spelled)}${below})`);
+}
+
+/** A rule of a tool that takes paths, whose path starts with one `/`. */
+const RULE_FROM_FILE = /^(Read|Edit|Write|NotebookEdit|MultiEdit|NotebookRead|Glob|Grep|LS|Cd)\((\/(?!\/)[\s\S]*)\)$/;
+
+/** The path lists of `sandbox.filesystem`. */
+const SANDBOX_PATHS = ['allowWrite', 'denyWrite', 'denyRead', 'allowRead'];
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The settings of a file in `folder`, saying the same wherever they are copied to (ADR 0012, section 10). Claude Code counts
+ * two kinds of path from the folder of the file that holds them, and they are made absolute here: `/x` in a permission rule,
+ * and a relative path of `sandbox`. Every other path means the same anywhere. Measured with Claude Code 2.1.358.
+ */
+export function anchorSettings(settings: Record<string, unknown>, folder: string): Record<string, unknown> {
+  const anchored = { ...settings };
+  if (isRecord(settings.permissions)) {
+    const permissions = { ...settings.permissions };
+    // A rule that keeps out is written for each spelling of the folder (`denyRules`); one that lets in, for the folder as it is.
+    const spelled = [...new Set([folder, folder.normalize('NFC'), folder.normalize('NFD')])];
+    for (const [kind, folders] of [['deny', spelled], ['ask', spelled], ['allow', [folder]]] as const) {
+      const rules = permissions[kind];
+      if (Array.isArray(rules)) permissions[kind] = rules.flatMap((rule: unknown) => anchoredRules(rule, folders));
+    }
+    anchored.permissions = permissions;
+  }
+  if (isRecord(settings.sandbox)) anchored.sandbox = anchoredSandbox(settings.sandbox, folder);
+  return anchored;
+}
+
+function anchoredRules(rule: unknown, folders: readonly string[]): unknown[] {
+  const found = typeof rule === 'string' ? RULE_FROM_FILE.exec(rule) : null;
+  if (!found) return [rule];
+  return folders.map((folder) => {
+    // `[`, `]`, `*` and `\` of the folder's name would be read as a pattern; `?` stands for any one character. The
+    // slash that is left of a root folder goes, as the rule's path brings its own.
+    const at = absoluteRulePath(folder).replaceAll(/[[\]*\\]/g, '?').replace(/\/$/, '');
+    return `${found[1]}(${at}${found[2]})`;
+  });
+}
+
+function anchoredSandbox(sandbox: Record<string, unknown>, folder: string): Record<string, unknown> {
+  const at = (path: unknown): unknown => (typeof path === 'string' && path !== '' && !path.startsWith('~') && !isAbsolute(path) ? resolve(folder, path) : path);
+  const anchored = { ...sandbox };
+  if (isRecord(sandbox.filesystem)) {
+    const filesystem = { ...sandbox.filesystem };
+    for (const list of SANDBOX_PATHS) if (Array.isArray(filesystem[list])) filesystem[list] = filesystem[list].map(at);
+    anchored.filesystem = filesystem;
+  }
+  if (isRecord(sandbox.credentials) && Array.isArray(sandbox.credentials.files)) {
+    const files = sandbox.credentials.files.map((file: unknown) => (isRecord(file) && 'path' in file ? { ...file, path: at(file.path) } : file));
+    anchored.credentials = { ...sandbox.credentials, files };
+  }
+  return anchored;
 }
 
 /**

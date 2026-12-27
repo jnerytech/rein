@@ -752,6 +752,13 @@ these steps.
     when the session ends, since the file may hold a key. Its name has rein's process id, and each start
     deletes the files of processes that are gone. `--print-cmd` writes no file: it shows
     `--settings <your file + rein's fixed values>`.
+  - The copy says what the file said. Claude Code counts two kinds of path from the folder of the file that
+    holds them: `/x` in a permission rule of a tool that takes paths, and a relative path of `sandbox`
+    (`filesystem`, `credentials.files`). rein makes them absolute, from the folder of the file a link leads to
+    (`anchorSettings` in `src/claude-settings.ts`). `[`, `]`, `*` and `\` in that folder's name are written as `?`
+    in a rule. Measured with Claude Code 2.1.358: the other paths of a rule, `additionalDirectories`, a hook's
+    `if` and a plugin marketplace count from the working folder or are absolute, and stay as they are. So does
+    `--settings` given as text. `sandbox.network.allowUnixSockets`, a macOS setting, was not tried.
   - A session with a file has no background mode. A detached session (`--bg`, `--tmux`, `/bg`) keeps the path and
     reads the file again after rein has deleted it (measured with Claude Code 2.1.355). rein refuses `--bg`,
     `--background` and `--tmux`, and sets `disableAgentView: true` over the user's value and
