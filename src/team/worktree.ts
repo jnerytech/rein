@@ -338,6 +338,8 @@ export interface WorktreeState {
   ancestor: boolean;
   /** Commits of the branch that are not in the base, even when their content is (squash, rebase). */
   ahead: number;
+  /** The branch adds content to the base, whatever the folder holds beside it. */
+  adds: boolean;
   /** `git status --porcelain` lines: what is uncommitted. */
   changes: string[];
   /** The submodules that are checked out. rein does not look into them, so the worktree is kept. */
@@ -379,7 +381,7 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
   let kind: WorktreeKind = merged ? 'merged' : 'commits';
   if (!onBranch) kind = 'elsewhere';
   if (changes.length || submodules.length || other?.length) kind = 'changes';
-  return { kind, tip, base: baseTip, ancestor, ahead, changes, submodules, folderMissing, ...(other?.length ? { other } : {}), ...(ignored?.length ? { ignored } : {}) };
+  return { kind, tip, base: baseTip, ancestor, ahead, adds: !merged, changes, submodules, folderMissing, ...(other?.length ? { other } : {}), ...(ignored?.length ? { ignored } : {}) };
 }
 
 /** What a git worktree holds; nothing when its folder is gone. */

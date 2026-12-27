@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { insideSession } from '../connection.js';
 import { plain } from '../fs-util.js';
+import { shellQuote } from '../command.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { openState } from './member-row.js';
 import type { TeamPorts } from './ports.js';
@@ -60,6 +61,8 @@ export interface SweepEntry {
   outcome: SweepOutcome;
   /** Work that only the worktree has: "3 commits not in main, 2 changed files". */
   work?: string;
+  /** The base that lacks commits of the member's branch, when the worktree is on that branch: `git merge` takes them. */
+  take?: string;
   /** Why it was kept or could not be changed. */
   note?: string;
   /** The member is leaving, so a kept worktree is work that would have been lost. */
@@ -93,6 +96,7 @@ interface Decision {
   unconfirmed?: string;
   submodule?: true;
   stuck?: number;
+  take?: string;
 }
 
 /** The words of the run's language. */
@@ -121,6 +125,11 @@ function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState, t: Men
     parts.push(t.head(head?.ok ? head.out.trim() : undefined, spec.branch));
   }
   return parts.length ? parts.join(', ') : undefined;
+}
+
+/** `take` when the branch, and not some other commit the folder is on, has content the base lacks. */
+function takeable(spec: WorktreeSpec, found: WorktreeState): { take?: string } {
+  return found.adds && found.ahead && found.kind !== 'elsewhere' ? { take: spec.base } : {};
 }
 
 /**
@@ -168,7 +177,7 @@ function readWorktree(git: Git, spec: WorktreeSpec, base: Decision, t: MenuTexts
     return { ...base, note: err instanceof Error ? err.message : String(err) };
   }
   const work = describeWork(git, spec, found, t);
-  return { ...base, checked: found, work, ...(found.submodules.length ? { submodule: true as const } : {}) };
+  return { ...base, checked: found, work, ...takeable(spec, found), ...(found.submodules.length ? { submodule: true as const } : {}) };
 }
 
 /** Removing or discarding takes the folder away, so only a member whose session is closed. */
@@ -234,6 +243,7 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     ...(d.unconfirmed !== undefined ? { unconfirmed: d.unconfirmed } : {}),
     ...(d.submodule ? { submodule: d.submodule } : {}),
     ...(d.stuck !== undefined ? { stuck: d.stuck } : {}),
+    ...(d.take !== undefined ? { take: d.take } : {}),
   };
 }
 
@@ -275,13 +285,13 @@ function applyRemove(d: Decision, latest: TeamRun, git: Git): SweepEntry {
   // `remove` reads the worktree again, so a commit or a file that came after the checks keeps it.
   const done = remove(git, d.spec);
   if (done.removed && done.kept) {
-    return entry({ ...d, work: t.lateCommit }, 'kept', t.branchKeeps);
+    return entry({ ...d, work: t.lateCommit, take: d.spec.base }, 'kept', t.branchKeeps);
   }
   if (done.removed) {
     forget(latest, d.member.name);
     return entry(d, 'removed', done.warning);
   }
-  if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state, t) }, 'kept', t.changedMeanwhile);
+  if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state, t), ...takeable(d.spec, done.state) }, 'kept', t.changedMeanwhile);
   return entry({ ...d, submodule: done.submodule }, 'kept', done.error);
 }
 
@@ -342,7 +352,9 @@ function describeKept(e: SweepEntry, where: string, t: MenuTexts['sweep']): stri
   const hint = e.leaving ? t.submoduleLeaving : t.submoduleStays;
   const how = e.submodule ? `; ${hint(e.member)}` : '';
   const detail = `${what}${why}`;
-  return `${t.keptWork(e.member, e.leaving, detail, where)}${how}`;
+  // Only its commits: what is not committed stays in the folder, and nothing says the merge is clean.
+  const take = e.leaving && e.take !== undefined ? `; ${t.takeWork(e.take, shellQuote(e.branch))}` : '';
+  return `${t.keptWork(e.member, e.leaving, detail, where)}${take}${how}`;
 }
 
 /** One line per worktree, for the lead to read. */
