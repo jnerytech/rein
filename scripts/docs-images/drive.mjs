@@ -61,6 +61,8 @@ function makeProject() {
 async function terminal() {
   tmux('new-session', '-d', '-s', 'user', '-x', String(SIZE.columns), '-y', String(SIZE.rows), '-c', PROJECT, 'env -u TMUX -u TMUX_PANE bash --norc --noprofile');
   tmux('set-option', '-g', 'status', 'off');
+  // Without it Claude Code now and then warns about it under the prompt, and a picture keeps the warning.
+  tmux('set-option', '-g', 'focus-events', 'on');
   await sleep(500);
   await type(String.raw`PS1='\[\e[1;32m\]ana@demo\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]$ '; clear`);
   await seen(/ana@demo.*\$/, { settle: 500 });

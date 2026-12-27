@@ -100,6 +100,8 @@ function render(work, lang) {
   const read = (name) => readFileSync(join(work, 'out', `${name}.ansi`), 'utf8');
   const write = (name, svg) => writeFileSync(join(OUT, `${name}.${lang}.svg`), svg);
   const shot = (name, file, title) => write(name, terminalSvg(read(file), title));
+  // A long team name wraps a line, and the top of the README's first picture scrolls out.
+  if (!read('team-4-line').includes('Claude Code')) throw new Error('docs-images: the team name drawn is too long for the first picture; run again');
   shot('menu', 'menu', titles.menu);
   shot('team-working', 'team-4-working', titles.working);
   shot('team-delegated', 'team-4-line', titles.delegated);
@@ -109,7 +111,7 @@ function render(work, lang) {
   const frames = [
     [read('team-1-command'), titles.command, 2.5],
     // What the command printed before it opened the lead: the screen left behind, cut there.
-    [read('start-output').split(/(?<=Starting the lead[^\n]*\n)/)[0], titles.started, 3.5],
+    [read('start-output').split(/(?<=(?:Starting the lead|Iniciando a líder)[^\n]*\n)/)[0], titles.started, 3.5],
     [read('team-3-request'), titles.request, 2.5],
     [read('team-4-working'), titles.working, 4],
     [read('team-5-done'), titles.done, 6],
