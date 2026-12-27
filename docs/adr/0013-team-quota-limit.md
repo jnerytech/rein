@@ -689,7 +689,13 @@ Each fits one commit. The option comes last, so no version has a limit that does
    know only Claude's stop; `team/quota-watch.ts` (the tick in the supervisor, the brake, the wake) and `shared/agent-state.ts` (how many sessions run). Verify with the real opencode and the fake model: a helper that runs, two rounds, no request after; a message sent
    during the stop arrives after `--continue`; an interrupted member with no message goes on, and one that saved at the checkpoint; a closed lead; a member added during the stop makes no request; a stop of `5h` closes no opencode member. security-01 reads this one.
 4. **The option and what the user sees.** `team/quota-flags.ts`, `args.ts`, `menu.ts`, `definition.ts`, `quota.ts`, `quota-watch.ts`, `quota-verdict.ts`, the texts in both
-   languages, `mcp/view.ts`, the hub's `quota.ts`, and `docs/en` and `docs/pt-BR`. Verify: the levels at 18, 19 and 19.60; a loosening refused in a session; a team without the option has the
+   languages, `mcp/view.ts`, the hub's `quota.ts`, and `docs/en` and `docs/pt-BR`.
+   - **`normalizeQuota` has to carry `usd` first.** Until this step it drops the field on purpose, and only `quotaOf` keeps what a record holds. A new team
+     (`run-factory.ts`), a saved one (`definition.ts`), the menu and `applyQuotaChange`, which `rein team quota` uses, all go through it: without that, a change of
+     `5h` on a running team would take its ceiling away unseen. It takes `usd` with no window limit too, checks its range and its margins, and `quotaOf`
+     then needs no copy of its own.
+
+   Verify: `rein team quota <run> --limit 5h=70` keeps the ceiling, and so does a save and a start of a team that has one, with `usd` alone; the levels at 18, 19 and 19.60; a loosening refused in a session; a team without the option has the
    same settings and files as before.
 
 The gateway's own limit (`spend`, section 8) stays accepted and unbuilt until somebody with such a gateway asks: nobody here can try it.
