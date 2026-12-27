@@ -8,7 +8,7 @@ import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, keepGitPlaces } from './locations.js';
 import { badLine, refused } from './say.js';
-import { exportEffort, withSoloHub } from './solo-hub.js';
+import { exportForHub, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
 import { menuLanguage } from './menu-language.js';
@@ -321,7 +321,7 @@ async function launchCommand(parsed: ActionOf<'launch'>, catalog: PersonaCatalog
   if (parsed.printCmd) printCommand(bin, args);
   else {
     if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);
-    exportEffort(args);
+    exportForHub(args, parsed.options.lang);
     launch(bin, args, soloHooks(profile, undefined, parsed.options.passthrough));
   }
 }

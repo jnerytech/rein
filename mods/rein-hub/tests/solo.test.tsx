@@ -1,9 +1,12 @@
 import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { SOLO, soloBand, soloLines } from '../hooks/solo-view'
+import { soloBand, soloLines } from '../hooks/solo-view'
 import type { Segment } from '../hooks/table'
 import type { SoloSnapshot } from '../types'
+import { wordsFor } from '../hooks/words'
+
+const W = wordsFor('en')
 
 const NOW = Date.parse('2026-12-10T19:00:00.000Z')
 const joined = (segs: readonly Segment[]): string => segs.map(s => s.text).join('')
@@ -62,7 +65,7 @@ test('the details have a line per thing, the limits with when they renew, and pa
 test('context turns yellow then red as it nears the compact point, and warns when little is left', () => {
   const colorOf = (tokens: number) => soloBand({ ...SNAP, contextTokens: tokens }, NOW).find(s => s.text.includes('k/230k'))?.color
   expect([colorOf(80_000), colorOf(150_000), colorOf(210_000)]).toEqual(['success', 'warning', 'error'])
-  const near = soloBand({ ...SNAP, contextTokens: 215_000 }, NOW).find(s => s.text.endsWith(SOLO.left))
+  const near = soloBand({ ...SNAP, contextTokens: 215_000 }, NOW).find(s => s.text.endsWith(W.left))
   expect(near?.color).toBe('warning')
 })
 
@@ -134,14 +137,14 @@ test('a session with no team starts on the one line; /hub puts the details in it
   const { opens } = solo(on, { HOME: '/home/u' })
   await start($)
   expect(await above($)).toContain(LINE)
-  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.opened }))
+  expect(await hub($)).toEqual(expect.objectContaining({ text: W.opened }))
   const open = await above($)
   expect(open).toContain('rein · opus-5-5')
   expect(open).toContain('ctx 83k/230k 36% · 147k left')
-  expect(open.at(-1)).toBe('updated 0s ago · /hub')
+  expect(open.at(-1)).toBe('updated 0s · /hub')
   // The line is not said twice.
   expect(open).not.toContain(LINE)
-  expect(await hub($)).toEqual(expect.objectContaining({ text: SOLO.closed }))
+  expect(await hub($)).toEqual(expect.objectContaining({ text: W.closed }))
   expect(await above($)).toContain(LINE)
   // Never the engine's pane, which it would draw in a box.
   expect(opens).toEqual([])
@@ -242,4 +245,12 @@ test('REIN_COST=unknown shows a dash in the place of the cost', async ($, on) =>
 
 test('any other REIN_COST, or none, shows the cost as before', async ($, on) => {
   expect(await costLine($, on, { REIN_COST: 'other' })).toBe('$1.23 est. · 14 turns')
+})
+
+test('a session rein started in Portuguese has its line, its details and its answers in Portuguese', async ($, on) => {
+  solo(on, { HOME: '/home/u', REIN_HUB_LANG: 'pt-BR' })
+  await start($)
+  expect(await above($)).toContain('rein · opus-5-5 │ ctx 83k/230k 36% · 147k livre │ $1.23 est. · 14 turnos │ 5h 44% (2h00m) │ /hub')
+  expect(await hub($)).toEqual(expect.objectContaining({ text: 'hub do rein: aberto.' }))
+  expect((await above($)).at(-1)).toBe('atualizado há 0s · /hub')
 })

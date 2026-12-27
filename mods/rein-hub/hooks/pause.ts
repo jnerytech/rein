@@ -7,7 +7,7 @@ import type { EngineInterface, On } from 'claude-code'
 
 import { migrateRun } from '../shared/run-record.js'
 import { resolvePaths } from './data'
-import { W } from './format'
+import { wordsFor } from './words'
 
 const SUBMIT_AFTER_MS = 100
 
@@ -124,7 +124,7 @@ async function submit($: EngineInterface, text: string): Promise<void> {
 /** `/pause` in a session with no team: only one that rein started with a persona has anything to be told. */
 async function pauseSolo($: EngineInterface, typedByAPerson: boolean, option: string): Promise<{ text: string }> {
   const persona = (await $.env.get('REIN_SOLO_PERSONA')) || undefined
-  if (!persona) return { text: W.noTeam }
+  if (!persona) return { text: wordsFor(await $.env.get('REIN_HUB_LANG')).noTeam }
   if (!typedByAPerson) return { text: NOT_TYPED }
   if (option === '--share') return { text: 'rein: --share is for a team. Nothing was done: ask in words for a branch to go on elsewhere.' }
   if (option !== '') return { text: 'Usage: /pause. Nothing was done.' }

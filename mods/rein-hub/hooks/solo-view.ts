@@ -5,21 +5,10 @@ import type { SoloSnapshot } from '../types'
 import { bar, COMPACT_WARN, fmtDuration, fmtK, fmtUsd, isOwnLogin, shortModel, tone } from './format'
 import type { Segment } from './table'
 import { limitParts } from './table'
+import { wordsFor } from './words'
 
-/** What the solo hub and its command say; the hub is in English whatever the session's language. */
-export const SOLO = {
-  title: 'rein',
-  command: 'hub',
-  opened: 'rein hub: opened.',
-  closed: 'rein hub: closed.',
-  est: 'est.',
-  left: 'left',
-  compactOff: 'compact off',
-  turns: 'turns',
-  turn: 'turn',
-  updated: 'updated',
-  noLimits: 'limits: not reported by this account',
-} as const
+/** The command that opens the details. */
+export const COMMAND = 'hub'
 
 const sep = (): Segment => ({ text: ' · ', dim: true })
 
@@ -40,9 +29,9 @@ export function contextParts(s: SoloSnapshot): Segment[] {
   ]
   if (s.compact === 'on' && s.compactAt !== undefined) {
     const left = Math.max(0, s.compactAt - s.contextTokens)
-    out.push(sep(), { text: `${fmtK(left)} ${SOLO.left}`, color: left / s.compactAt < COMPACT_WARN ? 'warning' : undefined })
+    out.push(sep(), { text: `${fmtK(left)} ${wordsFor(s.lang).left}`, color: left / s.compactAt < COMPACT_WARN ? 'warning' : undefined })
   } else if (s.compact === 'off') {
-    out.push(sep(), { text: SOLO.compactOff, dim: true })
+    out.push(sep(), { text: wordsFor(s.lang).compactOff, dim: true })
   }
   return out
 }
@@ -60,11 +49,11 @@ export function accountParts(s: SoloSnapshot): Segment[] {
 /** "$1.23 est."; a dash for a session on a gateway whose cost is not measured (ADR 0019, section 9). */
 export function costParts(s: SoloSnapshot): Segment[] {
   if (s.costUnknown) return [{ text: '—' }]
-  return s.costUsd === undefined ? [] : [{ text: `${fmtUsd(s.costUsd)} ${SOLO.est}` }]
+  return s.costUsd === undefined ? [] : [{ text: `${fmtUsd(s.costUsd)} ${wordsFor(s.lang).est}` }]
 }
 
 export function turnsText(s: SoloSnapshot): string {
-  return `${s.turns} ${s.turns === 1 ? SOLO.turn : SOLO.turns}`
+  return `${s.turns} ${wordsFor(s.lang).turns(s.turns)}`
 }
 
 /** The details: one session, a line per thing, the limits with when they renew. */
@@ -111,7 +100,7 @@ export function soloBand(s: SoloSnapshot, now: number, columns = Infinity, stale
     { id: 'cost', rank: 5, segs: cost },
     { id: 'turns', rank: 2, segs: [{ text: turnsText(s) }] },
     { id: 'limits', rank: 6, segs: limitParts(s.rateLimits, now, true) },
-    { id: 'hint', rank: 3, segs: [{ text: `/${SOLO.command}`, dim: true }] },
+    { id: 'hint', rank: 3, segs: [{ text: `/${COMMAND}`, dim: true }] },
   ]
   let shown = pieces.filter(p => p.segs.length > 0)
   const mark: Segment[] = staleFor === undefined ? [] : [sep(), { text: fmtDuration(staleFor), dim: true }]

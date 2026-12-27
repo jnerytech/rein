@@ -117,6 +117,8 @@ export type HubWaits = Record<string, { since: number; isTold: boolean }>
 export type HubSnapshot = {
   run: string
   team: string
+  /** The team's language, which the hub writes in; absent when the run could not be read. */
+  lang?: string
   /** The team's default profile, as a row's `profile`; absent without one. */
   profile?: string
   /** Members allowed at once (`dynamic.max`), absent in a fixed team. */
@@ -143,6 +145,8 @@ export type HubSnapshot = {
 
 /** What the solo hub draws: one session's own figures, from the engine. */
 export type SoloSnapshot = {
+  /** The session's language, when rein told it. */
+  lang?: string
   /** As the table names it: "opus-5-6". */
   model: string
   /** The effort the session started with, when rein knows it. */

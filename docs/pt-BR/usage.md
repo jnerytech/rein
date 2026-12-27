@@ -269,8 +269,7 @@ Fora dos menus, o que o terminal diz depois que uma equipe começa ou é retomad
 a pergunta sobre um projeto que mudou de lugar está no da sessão. A pergunta **Qual equipe?** e o erro de um
 `REIN_AUTOCOMPACT` inválido escolhem o idioma como o menu. A maioria dos erros e dos relatórios, o
 `rein --help` e o `rein team --help` também saem nesse idioma, e uma equipe em execução responde no dela.
-Ficam em inglês: o `rein mcp`, as linhas `Usage:`, as mensagens do próprio git, o painel acima da líder ([o
-hub](hub.md)), as palavras de estado do `rein team status`, o relatório do `rein team copy`, e alguns erros e
+Ficam em inglês: o `rein mcp`, as linhas `Usage:`, as mensagens do próprio git, as palavras de estado do `rein team status`, o relatório do `rein team copy`, e alguns erros e
 motivos, como os do `rein team tell` fora de uma equipe.
 
 As suas últimas escolhas, inclusive Persona ou Equipe na etapa Começar, são guardadas em `~/.config/rein/last.json`

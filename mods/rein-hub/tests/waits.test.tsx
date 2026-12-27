@@ -2,6 +2,7 @@ import { expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { followWaits, isAsking, waitLines } from '../hooks/waits'
+import { wordsFor } from '../hooks/words'
 import type { HubRow } from '../types'
 import { clockThatSkips } from './later'
 import { slashed } from './slashed'
@@ -126,12 +127,12 @@ test('only a member that waits for a person counts', () => {
 })
 
 test('two members are named, and the others counted', () => {
-  const lines = waitLines(['a', 'b', 'c', 'd'].map(name => ({ name, since: NOW - 3 * MINUTE })), NOW, 80).map(l => l.map(s => s.text).join(''))
+  const lines = waitLines(['a', 'b', 'c', 'd'].map(name => ({ name, since: NOW - 3 * MINUTE })), NOW, 80, wordsFor('en')).map(l => l.map(s => s.text).join(''))
   expect(lines).toEqual(['a waits for an answer, 3m · rein team attach a', 'b waits for an answer, 3m · rein team attach b · +2 more'])
 })
 
 test('where the command does not fit beside the name it has a line of its own, whole', () => {
-  const shown = (columns: number) => waitLines([{ name: 'developer-01', since: NOW - 3 * MINUTE }], NOW, columns).map(l => l.map(s => s.text).join(''))
+  const shown = (columns: number) => waitLines([{ name: 'developer-01', since: NOW - 3 * MINUTE }], NOW, columns, wordsFor('en')).map(l => l.map(s => s.text).join(''))
   expect(shown(69)).toEqual(['developer-01 waits for an answer, 3m · rein team attach developer-01'])
   expect(shown(45)).toEqual(['developer-01 waits for an answer, 3m', '  rein team attach developer-01'])
 })
@@ -258,4 +259,9 @@ test('the hub started again in the session does not tell again', async ($, on) =
   await start($)
   await w.pass(3 * MINUTE)
   expect(w.told).toHaveLength(1)
+})
+
+test('in Portuguese the line says who waits and how to open it', () => {
+  const lines = waitLines(['a', 'b', 'c'].map(name => ({ name, since: NOW - 3 * MINUTE })), NOW, 80, wordsFor('pt-BR')).map(l => l.map(s => s.text).join(''))
+  expect(lines).toEqual(['a espera uma resposta há 3m · rein team attach a', 'b espera uma resposta há 3m · rein team attach b · +1 outro'])
 })

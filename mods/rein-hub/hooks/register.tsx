@@ -4,7 +4,7 @@ import type { EngineInterface, Register, RenderViewport, Timer } from 'claude-co
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
-import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, isOwnLogin, liveCount, modelWindow, removedCount, totalCostText, W } from './format'
+import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, isOwnLogin, liveCount, modelWindow, removedCount, totalCostText } from './format'
 import { fitBand, limitParts, modelLines, modelTable, orderRows, table, topLines } from './table'
 import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
@@ -15,6 +15,7 @@ import type { Mailroom } from './mail'
 import { writeStatus } from './status'
 import { registerPause } from './pause'
 import { readWaits, tellWaits, waitLines } from './waits'
+import { wordsFor } from './words'
 
 const REFRESH_MS = 5000
 /** Relative times ("idle 52s") move this often: a redraw from stored timestamps, no reading. */
@@ -247,13 +248,14 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'team' }, async $ => {
-    if (!(await teamRun($))) return { text: W.noTeam }
+    const w = wordsFor((await read($, snapshot))?.lang ?? (await $.env.get('REIN_HUB_LANG')))
+    if (!(await teamRun($))) return { text: w.noTeam }
     // The other of what the terminal shows: before the first /team that is what its size gave, and
     // another screen on the session (Remote Control) may show the one line beside it.
     const isUp = ctx.tableUp.get('terminal') ?? (await read($, isTableOpen)) ?? isTableOnScreen(ctx)
     ctx.tableUp.set('terminal', !isUp)
     await update($, isTableOpen, () => !isUp)
-    return { text: isUp ? 'rein hub: closed.' : 'rein hub: opened.' }
+    return { text: isUp ? w.closed : w.opened }
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -267,7 +269,7 @@ export const register: Register = on => {
 
     if (!isOpen) {
       const now = await $.clock.now()
-      const waiting = waitLines(s.waits, now, e.props.bodyColumns)
+      const waiting = waitLines(s.waits, now, e.props.bodyColumns, wordsFor(s.lang))
       if (waiting.length === 0) return teamLine(Text, s, now)
       return (
         <Box flexDirection="column">
@@ -300,7 +302,7 @@ function openTable(
   now: number,
   { columns, maxRows, viewport }: { columns: number; maxRows: number; viewport?: RenderViewport },
 ) {
-  const w = W
+  const w = wordsFor(s.lang)
   const max = s.max !== undefined ? `/${s.max}` : ''
   // A removed member has no line; its cost stays in the total, which the header says by counting it.
   const removed = removedCount(s.rows)
@@ -314,19 +316,19 @@ function openTable(
         ...(s.stoppedAt ? [{ text: ` · ${w.stopped}`, color: 'warning' }] : []),
       ],
       [
-        { text: `${activeCount(s.rows)}${max} ${w.active}` },
-        ...(removed > 0 ? [{ text: ` · ${removed} ${w.removed}`, dim: true }] : []),
+        { text: `${activeCount(s.rows)}${max} ${w.active(activeCount(s.rows))}` },
+        ...(removed > 0 ? [{ text: ` · ${removed} ${w.removed(removed)}`, dim: true }] : []),
         { text: ` · ${liveCount(s.rows)} ${w.up} · `, dim: true },
         { text: `${w.total} ${totalCostText(s.rows)}`, bold: true },
         { text: ` ${w.est}`, dim: true },
       ],
       limitParts(s.rateLimits, now, true),
-      quotaLine(s.quota, now),
-      callsLine(s.callsOver),
+      quotaLine(s.quota, now, w),
+      callsLine(s.callsOver, w),
     ],
     columns,
   )
-  const waiting = waitLines(s.waits, now, columns)
+  const waiting = waitLines(s.waits, now, columns, w)
   // Short of room the table drops its blank lines, then the rule, the totals and members, and says
   // what it left out: never a silent cut.
   const totals = modelLines(s.models)
@@ -335,7 +337,7 @@ function openTable(
   const rule: Segment[] = [{ text: '─'.repeat(t.width), dim: true }]
   const lines = fitted.hasRule ? [...t.lines.slice(0, 1), rule, ...t.lines.slice(1)] : t.lines
   const perModel = fitted.hasModels ? modelTable(s.models, columns, w) : undefined
-  const more = fitted.hidden > 0 ? `+${fitted.hidden} ${w.more} · ` : ''
+  const more = fitted.hidden > 0 ? `${w.more(fitted.hidden)} · ` : ''
   // Never a silent cut: the totals that did not fit say so, as the members do.
   const noTotals = totals > 0 && !fitted.hasModels ? `${w.totalsHidden} · ` : ''
   const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
@@ -359,7 +361,7 @@ function openTable(
           {more && <Text color="warning">{more}</Text>}
           {noTotals && <Text color="warning">{noTotals}</Text>}
           {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
-          <Text dimColor>{`${w.updated} ${fmtDuration(Math.max(0, now - s.at))} · /team`}</Text>
+          <Text dimColor>{`${w.updated(fmtDuration(Math.max(0, now - s.at)))} · /team`}</Text>
         </Text>
       </Box>
     </Box>
@@ -368,7 +370,7 @@ function openTable(
 
 /** The team in one line: what shows while the table is closed. */
 function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s: HubSnapshot, now: number) {
-  const w = W
+  const w = wordsFor(s.lang)
   const busy = s.rows.filter(r => r.state === 'busy').length
   const exited = s.rows.filter(r => !r.isLead && r.state === 'exited').length
   const stuck = s.rows.filter(r => !r.isLead && r.state === 'stuck').length
@@ -378,10 +380,10 @@ function teamLine(Text: ReturnType<EngineInterface['ui']['resolve']>['Text'], s:
     <Text wrap="truncate-end">
       <Text bold color="claude">{`${w.team} ${s.team}`}</Text>
       <Text dimColor> │ </Text>
-      <Text>{`${activeCount(s.rows)}${max} ${w.active}`}</Text>
-      <Text dimColor>{` · ${busy} ${w.busy}`}</Text>
-      {stuck > 0 && <Text color="error">{` · ${stuck} ${w.stuck}`}</Text>}
-      {exited > 0 && <Text color="error">{` · ${exited} ${w.exited}`}</Text>}
+      <Text>{`${activeCount(s.rows)}${max} ${w.active(activeCount(s.rows))}`}</Text>
+      <Text dimColor>{` · ${busy} ${w.busy(busy)}`}</Text>
+      {stuck > 0 && <Text color="error">{` · ${stuck} ${w.stuck(stuck)}`}</Text>}
+      {exited > 0 && <Text color="error">{` · ${exited} ${w.exited(exited)}`}</Text>}
       <Text dimColor> │ </Text>
       <Text>{`${totalCostText(s.rows)} ${w.est}`}</Text>
       {limits.length > 0 && <Text dimColor> │ </Text>}

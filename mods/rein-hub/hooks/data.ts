@@ -410,6 +410,7 @@ export async function takeSnapshot(
     run: run.run,
     autocompact: parseAutocompact(run.options.autocompact),
     team: run.team,
+    lang: run.options.lang,
     ...(sessionAccount(run, run.options.gateway) ? { profile: sessionAccount(run, run.options.gateway) } : {}),
     max: run.options.dynamic?.max,
     stoppedAt: run.stoppedAt ?? undefined,

@@ -5,6 +5,7 @@ import { cleanOver } from '../shared/model-calls.js'
 import type { TeamRun } from '../shared/run-record.js'
 import type { HubCallsOver } from '../types'
 import type { Segment } from './table'
+import type { Words } from './words'
 
 /** The sessions the record says passed the stop, by name; empty when none did. */
 export function callsOverOf(run: TeamRun): HubCallsOver[] {
@@ -12,12 +13,12 @@ export function callsOverOf(run: TeamRun): HubCallsOver[] {
 }
 
 /** "model calls: dev-01 over the stop · dev-02 paused"; empty when no session passed the stop. */
-export function callsLine(over: HubCallsOver[] | undefined): Segment[] {
+export function callsLine(over: HubCallsOver[] | undefined, w: Words): Segment[] {
   if (!over || over.length === 0) return []
-  const out: Segment[] = [{ text: 'model calls ', dim: true }]
+  const out: Segment[] = [{ text: `${w.calls} `, dim: true }]
   over.forEach((o, i) => {
     if (i > 0) out.push({ text: ' · ', dim: true })
-    out.push({ text: o.name }, { text: o.paused ? ' paused' : ' over the stop', color: o.paused ? 'error' : 'warning' })
+    out.push({ text: o.name }, { text: ` ${o.paused ? w.callsPaused : w.callsOver}`, color: o.paused ? 'error' : 'warning' })
   })
   return out
 }

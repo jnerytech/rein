@@ -229,3 +229,11 @@ puts into a session, the text of `/pause` and the notices about mail, is in the 
 ## Note (2026-12-26)
 
 The menu also offers the reading copy when it creates context, as `rein context new` does (section 3). The user's choice.
+
+## Note (2026-12-27)
+
+This replaces the note of 2026-12-23. The hub's labels follow the language too: a team's, from the run's record, and a
+single session's, from `REIN_HUB_LANG`, which rein sets as it starts one. Both sets of words are in
+`mods/rein-hub/hooks/words.ts`; a language with no words there shows English. The state words of `rein team status` and
+of `rein mcp` stay in English, since scripts and models read them. The Portuguese words are chosen so that the table
+keeps, at 80 columns, the columns it has in English.
