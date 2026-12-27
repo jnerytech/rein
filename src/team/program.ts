@@ -108,7 +108,8 @@ export interface MemberProgram {
    * Ends a server that an earlier process of this member left behind, when the process can be shown to be that server.
    * Says what it found: nothing, ended it, or a process it did not end and why, with `running` when that may still be the
    * member's: then no other is started beside it. With `closed`, the member's session is gone: a process that still keeps
-   * it and its server is stuck, and both are ended.
+   * it and its server is stuck, and both are ended. With `open`, its session runs: a process that keeps it is not on
+   * its way out, so it is not given time to leave.
    */
-  endLeftover(run: TeamRun, member: RunMember, env: NodeJS.ProcessEnv, options?: { closed?: boolean }): Promise<{ ended: boolean; kept?: string; running?: boolean }>;
+  endLeftover(run: TeamRun, member: RunMember, env: NodeJS.ProcessEnv, options?: { closed?: boolean; open?: boolean }): Promise<{ ended: boolean; kept?: string; running?: boolean }>;
 }

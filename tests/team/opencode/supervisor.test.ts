@@ -622,11 +622,16 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     mkdirSync(dirname(s.path), { recursive: true });
     writeFileSync(s.path, JSON.stringify(file));
     // No time passes while it is waited for.
-    const ports = { ...s.ports, processes: { ...systemProcesses(), wait: async () => {} } };
+    let waits = 0;
+    const ports = { ...s.ports, processes: { ...systemProcesses(), wait: async () => void waits++ } };
     await expect(opencodeProgram(ports).run(s.launch)).rejects.toThrow(`reviewer-01 is not started: process ${keeper.pid} already keeps it. If that process is not rein's, delete`);
     expect(await opencodeProgram(ports).endLeftover(s.run, s.member, s.env)).toEqual({ ended: false, kept: `process ${keeper.pid} already keeps it`, running: true });
     expect(s.fake.lines()).toEqual([]);
     expect(existsSync(s.path)).toBe(true);
+    // With its session running it is not on its way out, so it is not given time to leave: a stop of a healthy team.
+    waits = 0;
+    expect(await opencodeProgram(ports).endLeftover(s.run, s.member, s.env, { open: true })).toMatchObject({ running: true });
+    expect(waits).toBe(0);
   });
 
   it('does not write its state through a link in the place of the folder', async () => {

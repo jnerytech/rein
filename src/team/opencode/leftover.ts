@@ -10,11 +10,11 @@ import { endKeeper, endProcesses, endServer, isSameProcess, processesUnder, syst
 const LEAVING_MS = 10_000;
 const LOOK_MS = 100;
 
-/** Whether the supervisor a state file names still runs, after giving one that is ending the time to end. */
-async function stillKeeps(supervisor: AgentProcess, ports: ProcessPorts): Promise<boolean> {
+/** Whether the supervisor a state file names still runs, after giving one that is ending the time (`patience`) to end. */
+async function stillKeeps(supervisor: AgentProcess, ports: ProcessPorts, patience = LEAVING_MS): Promise<boolean> {
   for (let waited = 0; ; waited += LOOK_MS) {
     if (supervisor.pid === process.pid || ports.inspect(supervisor.pid) === 'gone' || !isSameProcess(supervisor, ports)) return false;
-    if (waited >= LEAVING_MS) return true;
+    if (waited >= patience) return true;
     await ports.wait(LOOK_MS);
   }
 }
@@ -37,12 +37,13 @@ async function endStuck({ server, supervisor }: AgentState, run: string, member:
 }
 
 /** `MemberProgram.endLeftover` of a member on opencode, by the state file it keeps. */
-export async function endLeftover(run: string, member: string, env: NodeJS.ProcessEnv, { closed = false, processes = systemProcesses() }: { closed?: boolean; processes?: ProcessPorts } = {}): Promise<Ended> {
+export async function endLeftover(run: string, member: string, env: NodeJS.ProcessEnv, { closed = false, open = false, processes = systemProcesses() }: { closed?: boolean; open?: boolean; processes?: ProcessPorts } = {}): Promise<Ended> {
   const state = readAgentState(run, member, env);
   if (!state) return { ended: false };
   let done: Ended;
   // A server whose supervisor still runs is not left behind, unless the supervisor is stuck: its session is closed.
-  if (await stillKeeps(state.supervisor, processes)) {
+  // One whose session runs is not on its way out: waiting for it would only hold up a stop of a healthy team.
+  if (await stillKeeps(state.supervisor, processes, open ? 0 : LEAVING_MS)) {
     const stuck = closed ? await endStuck(state, run, member, processes) : undefined;
     if (!stuck) return { ended: false, kept: `process ${state.supervisor.pid} already keeps it`, running: true };
     done = stuck;

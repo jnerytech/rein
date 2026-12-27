@@ -85,12 +85,15 @@ describe('a member whose session is gone', () => {
   it('is told to the program as closed, and what is kept of it is said', async () => {
     const fake = fakePorts();
     const closed: (boolean | undefined)[] = [];
-    const told = { endLeftover: async (_run: TeamRun, _member: RunMember, _env: NodeJS.ProcessEnv, options?: { closed?: boolean }): Promise<Left> => (closed.push(options?.closed), kept) };
+    const open: (boolean | undefined)[] = [];
+    const told = { endLeftover: async (_run: TeamRun, _member: RunMember, _env: NodeJS.ProcessEnv, options?: { closed?: boolean; open?: boolean }): Promise<Left> => (closed.push(options?.closed), open.push(options?.open), kept) };
     fake.host.start('t-rev', { cwd: '/', argv: ['x'], env: {} });
     await endLeftoverServers(run, run.members, fake, { program: told });
     fake.host.stop('t-rev');
     await endLeftoverServers(run, run.members, fake, { program: told });
     expect(closed).toEqual([false, true]);
+    // While its session runs, the process that keeps it is not waited for.
+    expect(open).toEqual([true, false]);
     // A session that is still there keeps its member: only the second look is said.
     expect(fake.warnings).toEqual(['rein: reviewer-01: process 7 already keeps it']);
   });
