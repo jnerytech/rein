@@ -607,7 +607,7 @@ not chained, since the meter runs it with `sh`.
 
 Proposed, not built. It completes section 8 for a team that also has members on opencode (ADR 0021), which cost money
 and which the first design did not count. The `usd` ceiling, its margins in % and "only the user lifts it" stay as accepted.
-It is off by default and advanced (ADR 0025): a team without it gets no file, no setting and no line.
+It is off by default and advanced (ADR 0025): a team without it gets no file and no setting, and at most the one line at the start ("The option" below).
 
 **What it promises.** rein warns, then stops the team, near an amount **as rein can count it**. It is an estimate, not a bill,
 and not a wall: the calls already running end and are paid. A hard cap is the provider's own spend limit, and the docs say so first.
@@ -664,15 +664,24 @@ Tried on 2026-12-26 with Claude Code 2.1.358 and opencode 2.6.7, fake models and
   - The brake: the lead's process closes the member when its server still runs any session two minutes after `usd` itself reached the stop (`windows.usd.since`). The supervisor writes how many run in the member's
     state file, whose `running` is of the member's own session only. It comes back by ADR 0021, step 2a.
   - After `--continue` (`wakeAt`) its supervisor sends it one line when it was asked to save or its turn was cut: the limit was raised, look at where you stopped, go on. When that fails it writes `notWoken`, as for the others.
-- **Money has no reset,** so nothing resumes by itself: `--usd 40 --continue`, by a person outside a session. `--usd` alone below the sum is
+- **Money has no reset,** so nothing resumes by itself: `--limit usd=40 --continue`, by a person outside a session. `--limit usd=` with a number below the sum is
   refused with the sum. The held reason `spent` is new beside `manual`, `resumes`, `recent` and `wait`.
 - **No reading:** today's rule looks at the two windows only (`fresh` in `lookAt`), and would tell a team with only `usd` that nothing is read. With `usd` the notice comes for a busy session that should count and has shown no amount for ten minutes.
 
 ### The option
 
-`options.quota.usd`, a number of dollars from 1 to 100,000 with at most two decimals, alone or with `limits`. `--quota-usd 20` at the start,
-`rein team quota <run> --usd 40`, `--margins usd=30,20,10`, and the same field in a saved team. In the menu it is inside the quota entry, not a new
-step. Raising it, taking it away or wider steps is a loosening, refused inside a session (decision 7). In `quotaState` it is `windows.usd`: limit
+`options.quota.usd`, a number of dollars from 1 to 100,000 with at most two decimals, alone or with `limits`. It is written as a window's limit is: `--quota usd=20` or
+`--quota 5h=80,usd=20` at the start, `rein team quota <run> --limit usd=40`, `--limit usd=` to take it away, `--margins usd=30,20,10`, and the same field in a
+saved team. A bare `--quota 80` still means the two windows only. In the menu it is the same quota field, not a new step.
+
+**This replaces `--quota-usd` (section 9) and `--usd` (sections 7 and 8),** which were accepted and never built: one form is less to learn, and two options fewer.
+Decided on 2026-12-27 by the lead of the team, on the architect's recommendation, under the user's standing rule that the lead applies the
+team's recommendation on product choices and reports it. The user can still object: step 4 has not started.
+
+**The start names it for an Anthropic API key only** (same day, same rule). A new team on such a key, with no limit, gets one line in the start summary with
+`rein team quota --limit usd=20`, until a limit was set once. With a gateway or a cloud provider the list prices may mean little, so nothing is said.
+
+Raising it, taking it away or smaller margins is a loosening, refused inside a session (decision 7). In `quotaState` it is `windows.usd`: limit
 100, `pct`, `spent`, `ceiling`, and no `resetsAt`; a held level is kept while the ceiling is the same.
 
 ### Steps
