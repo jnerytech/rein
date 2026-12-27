@@ -142,6 +142,11 @@ export function printErr(text: string): void {
   else for (const line of fitText(said, width)) console.error(line);
 }
 
+/** `printWhole` for stderr. */
+export function printErrWhole(text: string): void {
+  console.error(visible(text));
+}
+
 /** A line of a printed command that a shell skips: on one line, since a line break would end the comment and run what follows. */
 export const comment = (text: string): string => `# ${plain(text)}`;
 

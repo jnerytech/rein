@@ -44,7 +44,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
     const run = loaded(['team', 'status']);
     expect(run.stderr).toContain('rein: ');
     // The files it needs today, as for `note`.
-    expect(run.files.length).toBeLessThanOrEqual(176);
+    expect(run.files.length).toBeLessThanOrEqual(177);
     for (const not of ['dist/cli-commands.js', 'dist/interactive.js', 'dist/team/menu.js', 'dist/team/index.js', 'dist/profile-command.js', 'dist/team/start.js', 'dist/team/resume.js']) {
       expect(run.files).not.toContain(not);
     }
@@ -63,7 +63,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
   it('rein note loads what writes a note, and no menu, command line or other command', () => {
     const run = loaded(['note'], { REIN_SOLO_PERSONA: 'developer' }, '');
     // The files it needs today; a new one is a reason to look, and then to raise this.
-    expect(run.files.length).toBeLessThanOrEqual(169);
+    expect(run.files.length).toBeLessThanOrEqual(170);
     for (const not of ['dist/cli-commands.js', 'dist/interactive.js', 'dist/team/commands.js', 'dist/team/menu.js', 'dist/team/index.js', 'dist/profile-command.js', 'dist/team/start.js', 'dist/team/resume.js']) {
       expect(run.files).not.toContain(not);
     }

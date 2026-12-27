@@ -50,7 +50,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'ask-sync', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
     'gateway-call', 'launch', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
-    'project-worktrees', 'prompt-copy', 'repo-only', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
+    'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'session-name', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
   base: ['args', 'by-code', 'clack', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'member-folder', 'menu-language', 'menu-texts', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'run-paths', 'say', 'spend-file', 'terminal', 'text-lines', 'version'],
 };

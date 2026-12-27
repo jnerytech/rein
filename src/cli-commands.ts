@@ -8,7 +8,7 @@ import { helpText } from './help.js';
 import { claudeBin, endLike, launch, prepare, type LaunchHooks } from './launch.js';
 import { forgetGitPlaces, keepGitPlaces } from './locations.js';
 import { badLine, refused } from './say.js';
-import { repositoryPersonas } from './repo-only.js';
+import { askRepositoryServers, repositoryPersonas } from './repo-only.js';
 import { exportForHub, withSoloHub } from './solo-hub.js';
 import { notedNames, soloSession } from './solo-notes.js';
 import { openSessionProject, runInteractive, type InteractiveResult } from './interactive.js';
@@ -21,7 +21,7 @@ import { runProfile } from './profile-command.js';
 import { clackPrompter } from './profile-prompts.js';
 import type { LaunchOptions } from './options.js';
 import { builtinPersonaNames, complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
-import { reviewPending, terminalReviewIo } from './context-review.js';
+import { dropTypedInput, reviewPending, terminalReviewIo } from './context-review.js';
 import { finishPendingReview, openGuided, runPersonaCopy, runPersonaReviewed, runReviewed } from './context-session.js';
 import { parsePersonaCopy } from './persona-copy.js';
 import { markLabel, personaCopyMarks } from './prompt-copy.js';
@@ -321,6 +321,7 @@ async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bi
   if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.
   if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly });
+  if (repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: parsed.options.lang, drop: dropTypedInput });
   const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
   const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), extras);
   if (parsed.printCmd) printCommand(bin, args);

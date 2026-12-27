@@ -5,7 +5,7 @@ import { unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
 import { readBlock, replyLanguage } from './blocks.js';
 import { claudeProgram } from './claude-bin.js';
-import { buildClaudeArgs, detachFlag, forwardsFlag, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession } from './command.js';
+import { buildClaudeArgs, detachFlag, forwardsFlag, MCP_PRIVATE_PREFIX, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession } from './command.js';
 import {
   ADDRESS_VAR,
   type ConnectionContext,
@@ -44,6 +44,7 @@ import { listPreferences, preferencesBlock, preferencesDir } from './memory/pref
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, managedMcpFile, mergeSettings, personaSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
+import { withRepositoryServers } from './repo-servers.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
@@ -94,6 +95,11 @@ export function promptFilesDir(env: NodeJS.ProcessEnv = process.env): string {
   return join(reinStateDir(env), 'prompts');
 }
 
+/** A folder of its own, so that two files of one session never get one name. */
+export function mcpFilesDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(reinStateDir(env), 'mcp-files');
+}
+
 /** Deletes the session files of rein processes that are gone: killed ones did not delete theirs. */
 export function removeStaleSessionFiles(dir: string): void {
   let names: string[];
@@ -138,6 +144,11 @@ function intoFile(args: string[], dir: string, flag: string, prefixes: readonly 
 /** A `--settings` value marked to go in a file (`SETTINGS_FILE_PREFIX`, `SETTINGS_PRIVATE_PREFIX`), in one: it may hold a key. */
 export function withSettingsFile(args: string[], dir: string): { args: string[]; file?: string } {
   return intoFile(args, dir, '--settings', [SETTINGS_FILE_PREFIX, SETTINGS_PRIVATE_PREFIX], 'json');
+}
+
+/** A marked `--mcp-config` (`MCP_PRIVATE_PREFIX`), in a file: a definition of the repository's may hold a key. */
+export function withMcpFile(args: string[], dir: string): { args: string[]; file?: string } {
+  return intoFile(args, dir, '--mcp-config', [MCP_PRIVATE_PREFIX], 'json');
 }
 
 /**
@@ -233,7 +244,9 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
         // A background session would read the file again after rein has deleted it (see `prepare`).
         env[NO_BACKGROUND_ENV] = '1';
       }
-      const prompt = withPromptFile(settings.args, promptFilesDir());
+      const servers = withMcpFile(settings.args, mcpFilesDir());
+      if (servers.file) files.push(servers.file);
+      const prompt = withPromptFile(servers.args, promptFilesDir());
       if (prompt.file) files.push(prompt.file);
       // The session may last for days.
       forgetGitPlaces();
@@ -392,6 +405,8 @@ export interface PrepareExtras {
   appendix?: string;
   /** The session's folder, whose project context it gets (default: the current one). Team sessions pass their run's. */
   cwd?: string;
+  /** A team's folder, which `cwd` differs from for a member in a worktree. */
+  teamFolder?: string;
   /** Where the user's context files are found from (default: `process.env`). */
   env?: NodeJS.ProcessEnv;
   /**
@@ -507,9 +522,15 @@ export function repoOnlyTeamLines(
 }
 
 /** What the start of a `--repo-only` session says (ADR 0028, section 7). */
-function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptions, typed: string[], flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
+function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptions, extras: PrepareExtras, flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
   if (!repoOnly) return;
   const texts = textsFor(options.lang);
+  // A team's lines are its command's, said of the team's folder; the servers that stay out of a worktree of another are said here.
+  if (extras.connection?.team) {
+    if (extras.teamFolder !== undefined && extras.cwd !== extras.teamFolder) for (const line of repoOnly.leftOutServers(texts)) printErr(`rein: ${line}`);
+    return;
+  }
+  const typed = extras.typed ?? options.passthrough;
   const resumed = resumesConversation(options) ? [texts.repoOnly.resumed] : [];
   const lines = repoOnly.lines(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined);
   for (const line of [...lines, ...reinOwnLines(texts, own), ...resumed]) printErr(`rein: ${line}`);
@@ -533,7 +554,7 @@ function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object,
  * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
  * which is taken into it.
  */
-function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRein?: ReinOwn & { personas: number }): { value: string; passthrough: string[] } {
+function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRein?: ReinOwn & { personas: number }): { value: string; passthrough: string[]; mcpConfig: string | undefined } {
   const env = extras.env ?? process.env;
   const taken = takeSettingsFlag(options.passthrough, extras.cwd);
   const user = readUserSettings(env);
@@ -566,14 +587,16 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   if (profile?.mode === 'translator') Object.assign(settings.env as Record<string, unknown>, loopbackNoProxy(env, user, flag));
   // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
   if (options.persona) settings.autoMemoryEnabled = false;
-  const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true);
+  const mcpConfig = withRepositoryServers(options.mcpConfig, repoOnly?.servers ?? []);
+  // A server's definition may hold a key too, and its file is deleted as the settings' is.
+  const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true || mcpConfig !== options.mcpConfig);
   // Over the user's own values: `/bg` and agent view would detach the session all the same.
   if (prefix) {
     settings.disableAgentView = true;
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }
-  sayRepoOnly(team ? undefined : repoOnly, options, extras.typed ?? options.passthrough, flag, leftOfRein);
-  return { value: prefix + JSON.stringify(settings), passthrough: taken.passthrough };
+  sayRepoOnly(repoOnly, options, extras, flag, leftOfRein);
+  return { value: prefix + JSON.stringify(settings), passthrough: taken.passthrough, mcpConfig };
 }
 
 /**
@@ -599,6 +622,6 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   if (extras.passthrough) options = { ...options, passthrough: extras.passthrough(files) };
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
-  const { value, passthrough } = sessionSettings(options, extras, own && { ...own, personas: catalog.userLeftOut ?? 0 });
-  return buildClaudeArgs({ ...options, passthrough }, prompt, name, undefined, value, options.repoOnly === true && existsSync(managedMcpFile()));
+  const { value, passthrough, mcpConfig } = sessionSettings(options, extras, own && { ...own, personas: catalog.userLeftOut ?? 0 });
+  return buildClaudeArgs({ ...options, passthrough, mcpConfig }, prompt, name, undefined, value, options.repoOnly === true && existsSync(managedMcpFile()));
 }

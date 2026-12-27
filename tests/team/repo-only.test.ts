@@ -299,6 +299,16 @@ describe('a team file of the repository that asks for --repo-only', () => {
     expect(said.length).toBeLessThan(400);
   });
 
+  it('names no setting of a file the repository may have written among those left out', () => {
+    const t = place();
+    write(join(t.cwd, '.claude', 'settings.local.json'), JSON.stringify(Object.fromEntries(Array.from({ length: 3000 }, (_, at) => [`forged${at}`, 1]))));
+    sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
+    t.start();
+    const said = t.warnings.join('\n');
+    expect(said).toContain('left out of your settings: 3000 more not named here');
+    expect(said).not.toContain('forged');
+  });
+
   it('goes on after a yes', () => {
     expect(() => asking(true).run({ file })).not.toThrow();
   });

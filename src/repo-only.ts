@@ -7,13 +7,15 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep, win32 } from 'node:path';
 import { claudeConfigDir } from './claude-store.js';
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
-import { HARMLESS_SWITCHES, isAccountVar, isModelVar, NETWORK_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
+import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { isUnder } from './file-place.js';
 import { checkoutRoot, physical, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
-import type { MenuTexts } from './menu-texts.js';
+import { DEFAULT_LANG } from './options.js';
+import { textsFor, type MenuTexts } from './menu-texts.js';
 import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from './personas.js';
-import { projectFiles } from './project-connection.js';
+import { projectFiles, type Ask } from './project-connection.js';
+import { askServers, judgeServers, keptAnswers, readRepositoryServers, type AskAbout, type JudgedServer, type ServerRules, type ServerState } from './repo-servers.js';
 import { refused } from './say.js';
 
 type Json = Record<string, unknown>;
@@ -129,6 +131,8 @@ export interface Passed {
   settings: Json;
   /** The keys of the user's files that do not pass, such as `hooks`, `env.NAME` or `permissions.additionalDirectories`. Never a value. */
   leftOut: string[];
+  /** Those of `leftOut` that only a file rein cannot tell about has: a repository may have written them, so none is named. */
+  unsureLeftOut: Set<string>;
   /**
    * The variables of an account, and `apiKeyHelper`, that a `settings.local.json` sets: none passes, so the session uses the
    * user's own account, which the start must say.
@@ -144,9 +148,6 @@ export interface Passed {
   /** The files rein cannot tell are the user's, when something of them was left out. */
   doubted: string[];
 }
-
-/** The variables of the settings' `env` that say where the model is and how to sign in there, beside the account and network variables. */
-const PROVIDER_ENV = /^(?:AWS_|AZURE_|GOOGLE_|GCLOUD_|CLOUDSDK_|VERTEX_REGION_|CLOUD_ML_REGION$|CLAUDE_CODE_(?:SKIP_\w+_AUTH|API_KEY_HELPER_TTL_MS|SUBAGENT_MODEL)$)/;
 
 const passesEnv = (name: string): boolean => isAccountVar(name) || NETWORK_ENV.includes(name) || name.toUpperCase() === 'NO_PROXY' || PROVIDER_ENV.test(name);
 
@@ -449,8 +450,12 @@ function passesKey(source: OwnFile, key: string, value: unknown, around: Around)
 /** What of one file passes, by the closed list; its paths are still as written. */
 function passedOf(source: OwnFile, around: Around, result: Passed): Json {
   const leave: Leave = (key) => {
-    if (!result.leftOut.includes(key)) result.leftOut.push(key);
-    if (source.from === 'doubt' && !result.doubted.includes(source.file)) result.doubted.push(source.file);
+    const doubt = source.from === 'doubt';
+    if (!result.leftOut.includes(key)) {
+      result.leftOut.push(key);
+      if (doubt) result.unsureLeftOut.add(key);
+    } else if (!doubt) result.unsureLeftOut.delete(key);
+    if (doubt && !result.doubted.includes(source.file)) result.doubted.push(source.file);
   };
   const kept: Json = {};
   for (const [key, value] of Object.entries(source.settings)) {
@@ -472,7 +477,7 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
  */
 export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = [], found: readonly string[] = []): Passed {
   const otherAccount = [...new Set(files.filter((file) => file.from !== 'user').flatMap(accountOf))];
-  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: protectionsOf(files, found), otherHooks: 0, doubted: [] };
+  const result: Passed = { settings: {}, leftOut: [], unsureLeftOut: new Set(), otherAccount, dropped: [], droppedFrom: [], stopping: protectionsOf(files, found), otherHooks: 0, doubted: [] };
   const around: Around = {
     repository,
     listed: new Set(ALLOWLISTS.filter((key) => files.some((file) => file.from !== 'doubt' && Array.isArray(file.settings[key])))),
@@ -524,29 +529,14 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
 /** A name or a path the repository may have written, as a terminal can show it: a line break in it would look like a line of rein's. */
 const shownName = (name: string): string => name.replaceAll(/\p{C}/gu, '?');
 
-/** The names in the `.mcp.json` of `cwd` and of the folders above it up to `checkout`: none of those servers starts. */
-function repositoryServers(cwd: string, checkout: string): string[] {
-  const names = upFrom(cwd)
-    .filter((folder) => isUnder(checkout, folder))
-    .flatMap((folder) => {
-      try {
-        const text = readFileSync(join(folder, '.mcp.json'), 'utf8').replace(/^\uFEFF/, '');
-        const { mcpServers } = JSON.parse(text) as { mcpServers?: unknown };
-        return isRecord(mcpServers) ? Object.keys(mcpServers) : [];
-      } catch {
-        // None there, or one that Claude Code would not take either.
-        return [];
-      }
-    });
-  return [...new Set(names)].map(shownName);
-}
-
 /** The lines that say which of the user's settings were left out: variables and hooks by number, other keys by name. */
-function leftOutLines({ leftOut, stopping, otherHooks: others }: Passed, t: MenuTexts): string[] {
+function leftOutLines({ leftOut, unsureLeftOut, stopping, otherHooks: others }: Passed, t: MenuTexts): string[] {
   const { hooks, plugins } = namedProtections(t, stopping);
+  const settingsKeys = leftOut.filter((key) => !key.startsWith('env.') && key !== 'hooks');
+  const named = namedSome(t, settingsKeys.filter((key) => !unsureLeftOut.has(key)), settingsKeys.filter((key) => unsureLeftOut.has(key)).length);
   const variables = leftOut.filter((key) => key.startsWith('env.')).length;
   const keys = [
-    ...leftOut.filter((key) => !key.startsWith('env.') && key !== 'hooks').map(shownName),
+    ...(named === undefined ? [] : [named]),
     ...(variables > 0 ? [t.repoOnly.variables(variables)] : []),
     ...(others > 0 ? [t.repoOnly.hooks(others)] : []),
   ];
@@ -560,10 +550,32 @@ function leftOutLines({ leftOut, stopping, otherHooks: others }: Passed, t: Menu
 /** Whether a `claudeMdExcludes` has a pattern that starts with `!`: beside rein's own, everything is left out, the checkout's too. */
 const hasNegation = (settings: Json): boolean => Array.isArray(settings.claudeMdExcludes) && settings.claudeMdExcludes.some((pattern) => typeof pattern === 'string' && pattern.startsWith('!'));
 
+/** The order in which the start names the servers of the repository: those that run first. */
+const SERVER_STATES: readonly ServerState[] = ['pass', 'unanswered', 'refused', 'account', 'tooLong', 'reserved'];
+
 /** What the start says of the MCP servers: a company's file of them decides alone, since rein then passes no option about them. */
-function serverLines(t: MenuTexts, company: boolean, names: readonly string[]): string[] {
+function serverLines(t: MenuTexts, company: boolean, servers: readonly JudgedServer[]): string[] {
   if (company) return [t.repoOnly.companyServers];
-  return names.length > 0 ? [t.repoOnly.servers(names.join(', '))] : [];
+  return SERVER_STATES.flatMap((state) => {
+    const names = servers.filter((server) => server.state === state).map((server) => shownName(server.name));
+    return names.length > 0 ? [t.repoOnly.servers[state](names.join(', '))] : [];
+  });
+}
+
+/** What the settings files say of the repository's servers: the names refused, and whether a proxy or a certificate holds a secret. */
+function serverRules(files: readonly OwnFile[], repository: readonly Json[], env: NodeJS.ProcessEnv): Pick<ServerRules, 'refused' | 'secretNetwork'> {
+  const settings = [...files.map((file) => file.settings), ...repository];
+  const refused = settings.flatMap((one) => (Array.isArray(one.disabledMcpjsonServers) ? (one.disabledMcpjsonServers as unknown[]) : []));
+  const variables = [env, ...settings.map((one) => (isRecord(one.env) ? one.env : {}))].flatMap((one) => Object.entries(one));
+  const secret = variables.filter(([name, value]) => typeof value === 'string' && NETWORK_ENV.includes(name) && hasSecret(name, value));
+  return { refused: new Set(refused.filter((name) => typeof name === 'string')), secretNetwork: new Set(secret.map(([name]) => name.toUpperCase())) };
+}
+
+/** The repository's servers for a session in `cwd`, each with whether it starts; none where a company's file decides. */
+function judgedServers(cwd: string, env: NodeJS.ProcessEnv, read: ReturnType<typeof sessionFiles>, company: boolean): JudgedServer[] {
+  if (company) return [];
+  const rules = { ...serverRules(read.files, read.repository, env), answers: keptAnswers(cwd, env), width: process.stdout.columns || 80 };
+  return judgeServers(readRepositoryServers(cwd, read.checkout), rules);
 }
 
 /** Whether `value` holds a string that is not empty, at any depth: the only thing a key can be written in. */
@@ -582,29 +594,47 @@ export interface RepoOnlySession {
   memoryHook: boolean;
   /** The user's hooks and plugins that could stop an action and no longer apply, as a line names them. */
   stopping: (t: MenuTexts) => { hooks?: string; plugins?: string };
+  /** The repository's MCP servers, as `.mcp.json` was read this once: those in state `pass` are the ones to pass. */
+  servers: JudgedServer[];
+  /** The lines of the servers that do not start, for a member whose folder is not its team's. */
+  leftOutServers: (t: MenuTexts) => string[];
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
   lines: (t: MenuTexts, typed: readonly string[], flag?: Json) => string[];
 }
 
 /** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
 export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): RepoOnlySession {
-  const { checkout, files, repository, memoryHook } = sessionFiles(cwd, env);
+  const read = sessionFiles(cwd, env);
+  const { checkout, files, repository, memoryHook } = read;
   const passed = passedSettings(files, repository, skillsPlugins(claudeConfigDir(env)));
+  const company = existsSync(companyMcp);
+  const servers = judgedServers(cwd, env, read, company);
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
+  const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
   const lines = (t: MenuTexts, typed: readonly string[], flag: Json = {}): string[] => {
-    const servers = repositoryServers(cwd, checkout);
     return [
       t.repoOnly.only,
       ...leftOutLines(passed, t),
       ...(passed.doubted.length > 0 ? [t.repoOnly.doubted(passed.doubted.map(shownName).join(', '))] : []),
-      ...serverLines(t, existsSync(companyMcp), servers),
+      ...serverLines(t, company, servers),
       ...(passed.otherAccount.length > 0 ? [t.repoOnly.otherAccount(passed.otherAccount.map(shownName).join(', '))] : []),
       ...(passed.dropped.length > 0 ? [t.connection.allowLeftOut(passed.droppedFrom.map(shownName).join(', '), passed.dropped.map(shownName).join(', '))] : []),
       ...(typed.length > 0 ? [t.repoOnly.typed(typed.join(', '))] : []),
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
     ];
   };
-  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: (t) => namedProtections(t, passed.stopping), lines };
+  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: (t) => namedProtections(t, passed.stopping), servers, leftOutServers, lines };
+}
+
+/**
+ * Asks about the servers of the `.mcp.json` of `cwd` that the user has not answered for (ADR 0028, section 4). Only a command
+ * of the user's at a terminal asks, before anything starts; inside a session, and with nobody to answer, nothing is asked.
+ */
+export async function askRepositoryServers(cwd: string, who: Pick<AskAbout, 'env' | 'drop'> & { ask: Ask | undefined; lang: string | undefined }, companyMcp: string = managedMcpFile()): Promise<void> {
+  const { env, ask, lang, drop } = who;
+  if (!ask || insideSession(env)) return;
+  const { servers } = repoOnlySession(cwd, env, companyMcp);
+  await askServers(cwd, servers, { env, ask, drop, texts: textsFor(lang ?? DEFAULT_LANG), width: process.stdout.columns || 80 });
 }
 
 /**
