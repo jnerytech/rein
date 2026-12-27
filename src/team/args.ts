@@ -58,7 +58,8 @@ export interface StartArgs {
 export type TeamArgs =
   /** `lang` is what `--lang`/`--pt` asked for. */
   | { kind: 'menu'; lang?: string }
-  | { kind: 'help' }
+  /** `command`: the subcommand whose help was asked for; the whole help without it. */
+  | { kind: 'help'; command?: string }
   | { kind: 'list' }
   | StartArgs
   /** `target` is a persona, or the exact name of a member to bring back; `fresh` is `--new`. */
@@ -450,64 +451,67 @@ function parseAdd(rest: string[]): TeamArgs {
   return { kind: 'add', target: positionals[0], name, run, autocompact, ...(profile !== undefined ? { profile } : {}), ...(program ? { program } : {}), fresh: on.has('--new'), printCmd: on.has('--print-cmd') };
 }
 
+function parseList(rest: string[]): TeamArgs {
+  readSimple(rest, 0, 'rein team list');
+  return { kind: 'list' };
+}
+
+function parseAttach(rest: string[]): TeamArgs {
+  const usage = 'rein team attach <member> [--run <run>]';
+  const { positionals, run } = readSimple(rest, 1, usage);
+  if (!positionals[0]) throw badUsage((t) => t.commandErrors.whichMember(usage));
+  return { kind: 'attach', member: positionals[0], run };
+}
+
+function parseSweep(rest: string[]): TeamArgs {
+  const { positionals, run } = readSimple(rest, Infinity, 'rein team sweep [<member>...] [--run <run>]');
+  return { kind: 'sweep', members: positionals, run };
+}
+
+function parseStop(rest: string[]): TeamArgs {
+  const { positionals, run } = readSimple(rest, 1, 'rein team stop [<run>]');
+  return { kind: 'stop', run: run ?? positionals[0] };
+}
+
+function parseSet(rest: string[]): TeamArgs {
+  const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees] [--max <n>]';
+  const { run, on, values } = readSimple(rest, 0, usage, ['--worktrees', '--no-worktrees'], ['--tier', '--max']);
+  return { kind: 'set', run, ...readChange(on, values, usage) };
+}
+
+/** The subcommands of `rein team`, each with what reads the arguments after its word. */
+const SUBCOMMANDS: Readonly<Record<string, (rest: string[]) => TeamArgs>> = {
+  'lead-session': parseLeadSession,
+  list: parseList,
+  add: parseAdd,
+  attach: parseAttach,
+  remove: parseRemove,
+  sweep: parseSweep,
+  status: parseStatus,
+  stop: parseStop,
+  resume: parseResume,
+  refresh: parseRefresh,
+  edit: parseEdit,
+  quota: parseQuota,
+  calls: parseCalls,
+  set: parseSet,
+  prune: parsePrune,
+  tell: parseTell,
+  copy: parseCopy,
+  member: parseMember,
+};
+
+export const TEAM_SUBCOMMANDS: readonly string[] = Object.keys(SUBCOMMANDS);
+
 /** Parses the arguments after `rein team`. */
 export function parseTeamArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, lang?: string): TeamArgs {
   const [first, ...rest] = argv;
   if (first === undefined) return { kind: 'menu', ...(lang !== undefined ? { lang } : {}) };
+  const subcommand = Object.hasOwn(SUBCOMMANDS, first) ? SUBCOMMANDS[first] : undefined;
+  // Before anything reads what stands beside it: a command asked for help is never run.
+  if (first === 'help' || argv.includes('--help') || argv.includes('-h')) return { kind: 'help', ...(subcommand ? { command: first } : {}) };
   const menuLang = languageOnly(argv);
   if (menuLang) return { kind: 'menu', lang: menuLang };
-  if (first === '-h' || first === '--help' || first === 'help') return { kind: 'help' };
 
-  switch (first) {
-    case 'lead-session':
-      return parseLeadSession(rest);
-    case 'list':
-      readSimple(rest, 0, 'rein team list');
-      return { kind: 'list' };
-    case 'add':
-      return parseAdd(rest);
-    case 'attach': {
-      const usage = 'rein team attach <member> [--run <run>]';
-      const { positionals, run } = readSimple(rest, 1, usage);
-      if (!positionals[0]) throw badUsage((t) => t.commandErrors.whichMember(usage));
-      return { kind: 'attach', member: positionals[0], run };
-    }
-    case 'remove':
-      return parseRemove(rest);
-    case 'sweep': {
-      const { positionals, run } = readSimple(rest, Infinity, 'rein team sweep [<member>...] [--run <run>]');
-      return { kind: 'sweep', members: positionals, run };
-    }
-    case 'status':
-      return parseStatus(rest);
-    case 'stop': {
-      const { positionals, run } = readSimple(rest, 1, `rein team ${first} [<run>]`);
-      return { kind: first, run: run ?? positionals[0] };
-    }
-    case 'resume':
-      return parseResume(rest);
-    case 'refresh':
-      return parseRefresh(rest);
-    case 'edit':
-      return parseEdit(rest);
-    case 'quota':
-      return parseQuota(rest);
-    case 'calls':
-      return parseCalls(rest);
-    case 'set': {
-      const usage = 'rein team set [--run <run>] [--tier <t>] [--worktrees | --no-worktrees] [--max <n>]';
-      const { run, on, values } = readSimple(rest, 0, usage, ['--worktrees', '--no-worktrees'], ['--tier', '--max']);
-      return { kind: 'set', run, ...readChange(on, values, usage) };
-    }
-    case 'prune':
-      return parsePrune(rest);
-    case 'tell':
-      return parseTell(rest);
-    case 'copy':
-      return parseCopy(rest);
-    case 'member':
-      return parseMember(rest);
-  }
-
-  return parseStart(argv, env, lang);
+  return subcommand ? subcommand(rest) : parseStart(argv, env, lang);
 }

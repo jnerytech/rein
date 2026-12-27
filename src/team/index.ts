@@ -33,7 +33,7 @@ import { endLeftoverServers } from './leftovers.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, findMember, refuseOlder, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
-import { teamHelpText } from './help.js';
+import { teamCommandHelp, teamHelpText } from './help.js';
 import { addsNewMember, describeAdd, type AddResult } from './add.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
@@ -397,7 +397,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
   switch (args.kind) {
     case 'help':
       // `rein team --help --pt` names the language after the word.
-      printOut(teamHelpText(true, menuLanguage(languageFlag(argv) ?? lang).texts));
+      printOut(teamCommandHelp(args.command, menuLanguage(languageFlag(argv) ?? lang).texts));
       return;
     case 'menu':
       await showMenu(args, catalog);

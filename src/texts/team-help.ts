@@ -1,6 +1,8 @@
 /** The text of `rein team --help` (ADR 0009), which the lead's manual shares without the part "Advanced". Commands, flags and values keep their names in every language. */
 export const teamHelpEn = {
   teamHelp: {
+    /** The last line of the help of one command. */
+    rest: 'Every command and option: rein team --help',
     basic: `rein team - a lead and background members, each a Claude Code session with a persona
 
 Usage:
@@ -167,6 +169,7 @@ it for one line; REIN_HUB=off leaves it out).`,
 
 export const teamHelpPt: typeof teamHelpEn = {
   teamHelp: {
+    rest: 'Todos os comandos e opções: rein team --help',
     basic: `rein team - uma líder e membros em segundo plano, cada um uma sessão do Claude Code com uma persona
 
 Uso:
