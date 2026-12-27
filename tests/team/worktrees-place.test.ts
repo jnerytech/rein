@@ -538,7 +538,7 @@ describe.skipIf(WINDOWS)('a .env that members will miss', () => {
     const f = withEnv();
     write(join(f.repo, '.env'), 'TOKEN=fake-value\n');
     start(f);
-    expect(told(f)).toEqual([`   Members' worktrees will not have the .env that git ignores here. For rein to copy it, write the line .env in ${list(f)}`]);
+    expect(told(f)).toEqual([`   Members' worktrees will not have the .env that git ignores here. For rein to copy it into new worktrees, where their folder can keep it private, write the line .env in ${list(f)}`]);
     expect([...f.ports.info, ...f.warnings].join('\n')).not.toContain('fake-value');
     expect(existsSync(list(f))).toBe(false);
     expect(existsSync(join(worktreeOf(f), '.env'))).toBe(false);
@@ -554,6 +554,10 @@ describe.skipIf(WINDOWS)('a .env that members will miss', () => {
     ['.worktreeinclude is there', (f: Fixture) => {
       write(join(f.repo, '.env'), 'A=1\n');
       write(list(f), 'other\n');
+    }],
+    ['.worktreeinclude is a link that leads nowhere', (f: Fixture) => {
+      write(join(f.repo, '.env'), 'A=1\n');
+      symlinkSync(join(f.base, 'nowhere'), list(f));
     }],
     ['it is a folder, as of a Python environment', (f: Fixture) => write(join(f.repo, '.env', 'pyvenv.cfg'), 'x')],
   ])('is not said when %s', (_when, arrange) => {

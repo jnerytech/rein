@@ -29,7 +29,7 @@ and a build in one session never picks up another's changes.
   [project context](project-context.md#project-context) says, and rein runs no install command. A copy stays while its worktree
   exists, so a `.env` listed there is a second copy of a secret. When git ignores a `.env` in the team's folder or at
   the repository's root and there is no `.worktreeinclude`, the start of a team says in one line that the members will
-  not have it, and names the file to write. Some folders
+  not have it, and names the file to write; rein copies it into the worktrees made from then on. Some folders
   [get no copies](#ignored-files-and-folders-that-cannot-protect-them).
 - **Uncommitted changes** in your checkout when the team starts are not in the worktrees. rein warns:
   `rein: uncommitted changes in <folder> are not in members' worktrees`.

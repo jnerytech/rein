@@ -666,13 +666,14 @@ export function missingWorktrees(run: TeamRun, members: readonly RunMember[]): R
 
 /**
  * The `.worktreeinclude` to write for members to get the `.env` their worktrees will miss: git ignores one in the team's
- * folder or at the repository's root, and there is no such file. A link or a folder of that name is left alone, since rein
- * copies neither. The `.env` is never read, and rein copies nothing by itself.
+ * folder or at the repository's root, and nothing is there by that name. A `.env` that is a link or a folder is left alone,
+ * since rein copies neither. The `.env` is never read, and rein copies nothing by itself.
  */
 export function envIncludeToWrite(cwd: string, git: Git): string | undefined {
   const repo = contextRoot(cwd);
   const list = join(repo, '.worktreeinclude');
-  if (existsSync(list)) return undefined;
+  // A link that leads nowhere counts too: whoever wrote into it would write where the repository pointed it.
+  if (lstatSync(list, { throwIfNoEntry: false })) return undefined;
   const ignoredEnv = (folder: string): boolean => Boolean(lstatSync(join(folder, '.env'), { throwIfNoEntry: false })?.isFile()) && git(folder, ['check-ignore', '--quiet', '--', '.env']).ok;
   return [...new Set([cwd, repo])].some(ignoredEnv) ? list : undefined;
 }
