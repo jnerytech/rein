@@ -683,7 +683,7 @@ have to know who wrote it.
 - **A no, a missing login or no opencode stops the whole start,** and nothing was made. The message names the member and the two ways on: do what is missing, or save the team under another name without that member. A team that
   silently started smaller would not be the one the person asked for.
 - **What the file asks for is said before the questions,** also when everything was accepted before: `reviewer-02 runs on opencode, model nvidia/<model>`, a line for each, beside today's notice that the repository defines the team. The line says
-  whether its provider was **accepted before in this project** or will be asked now.
+  the program and the model. Once the address is known, a provider **accepted before in this project** gets a line that says so, and any other is asked about.
 
 **What the file may say:** in a member, `program: "opencode"`, `model` (required, `provider/model`) and `effort`, under the rules of `--model` and `--effort`. Nothing else about the provider: no address, login, variable, opened address, folder or
 yes. Such a field stops the start with its name; it is not skipped. So do another `program`, one in `lead` or `dynamic`, a persona that may not run there, and `worktrees: false`. Today's rein skips `program` and would start that member on Claude: step 1
@@ -711,7 +711,7 @@ member shows only where the project already uses opencode (ADR 0025) or the team
 
 1. `team/definition.ts` reads and checks the three fields, and `rein team list` shows them. The start refuses such a team by name until step 2. Verify: each wrong field, alone.
 2. The start: the checks before anything is made (`team/start.ts`, `team/index.ts`), the record (`run-factory.ts`), the member's step in the plan. `--print-cmd` starts no server and says what it did not check. Verify: a no, a missing login and
-   a session each leave no record, branch, folder or yes behind; two members on one provider make one question; a changed address asks again; the real opencode with the fake model, once.
+   a session each leave no record, branch, folder or yes behind, but a yes to one company stays when another gets a no: it is about the company, not the team; two members on one provider make one question; a changed address asks again; the real opencode with the fake model, once.
 3. The menu and `--save`, and the guides in both languages.
 
 **Open questions**

@@ -10,7 +10,7 @@ import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { ProfileSession } from '../profile-session.js';
-import { numberMembers, projectTeamNotice, refuseProgramMembers, validateTeam, type TeamDef } from './definition.js';
+import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { stopExitedLead, viewOfMember } from './lead-place.js';
@@ -24,8 +24,10 @@ import { meterSettings, nodeMissing, quotaNotes } from './quota.js';
 import { boardNote, BoardTakenError } from './project-board.js';
 import { activeMembers, memberCwd, type TeamRun } from './registry.js';
 import { requireCanStart } from './start-checks.js';
-import { ClaimTakenError, leadExec, leadOpen, describePlan, runPlan, type Plan, type Step } from './plan.js';
+import { ClaimTakenError, leadExec, leadOpen, describePlan, programShows, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
+import { programMembers, settleProgramStart, type ProgramStart } from './start-opencode.js';
+import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hubPluginArgs } from './hub.js';
@@ -37,6 +39,8 @@ export interface StartOptions {
   projectFile?: string;
   /** `--profile`, `--no-env` and `--profiles` (ADR 0018, item 8). */
   profile?: ProfileFlags;
+  /** What the checks of its members on opencode settled (`prepareProgramStart`): without it, a team that has one does not start. */
+  programs?: ProgramStart;
   /** Whether this command's input and output are a terminal; asked of them when not given. */
   interactive?: boolean;
 }
@@ -91,7 +95,7 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
     spec: { cwd: memberCwd(run, m), argv: memberCommand(run, m, ports.env), env: forwardedEnv(ports.env), view: viewOfMember(run.options.lang) },
     // Some other process took a session with this name since createRun checked.
     ifExists: (t) => t.teamErrors.notStarted(run.run),
-    shows: () => ({ bin, args: memberArgs(run, m, catalog, undefined, undefined, ports, { printCmd }), label: `${m.persona} persona + team preamble` }),
+    shows: () => (m.program !== undefined ? programShows(m) : { bin, args: memberArgs(run, m, catalog, undefined, undefined, ports, { printCmd }), label: `${m.persona} persona + team preamble` }),
   }));
   return {
     steps: [
@@ -144,22 +148,27 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
 function warnDefinition(def: TeamDef, catalog: PersonaCatalog, projectFile: string | undefined, ports: TeamPorts): void {
   const texts = textsFor(def.lang ?? DEFAULT_LANG);
   for (const warning of validateTeam(def, new Set(catalog.keys()), texts.problems)) ports.out.warn(`rein: ${warning}`);
-  refuseProgramMembers(def, texts.problems);
   if (!projectFile) return;
   ports.out.warn(`rein: ${projectTeamNotice(projectFile, def)}`);
   // A team file is committed: a profile name never goes there, so one that is there is not used.
   if ('profile' in def) ports.out.warn(`rein: ${texts.profileSession.teamFileProfile(projectFile)}`);
 }
 
+/** The members a profile can be for: a gateway profile is Claude Code's. */
+const claudeMembers = (def: TeamDef) => numberMembers(def.members).filter((member) => member.program === undefined);
+
 /** `--print-cmd`: what the start would do, with nothing asked, written or started. */
 function printStart(def: TeamDef, team: string, catalog: PersonaCatalog, cwd: string, opts: StartOptions, ports: TeamPorts): void {
   const { out } = ports;
   const lang = def.lang ?? DEFAULT_LANG;
-  const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, textsFor(lang), true);
-  const run = createRun(def, team, cwd, { tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
+  const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(lang), true);
+  const others = programMembers(def).map((member) => member.name);
+  const programs = others.length > 0 ? settleProgramStart(def, cwd, ports) : undefined;
+  const run = createRun(def, team, cwd, { programs, tuningOf: catalogTuning(catalog, ports), workspaceOf: catalogWorkspace(catalog), profiles }, ports);
   const account = describeTeamAccount(ports, { kind: 'new', cwd, lang });
   if (account) out.info(`# ${account}`);
   for (const line of profiles.lines) out.info(`# ${line}`);
+  if (others.length > 0) out.info(`# ${opencodeTexts(lang).notChecked(others.join(', '))}`);
   // Or the commands would leave the worktrees out with no word of why.
   warnNoWorktrees(run, def, catalog, ports);
   // As the command would do it from a terminal, which is where the printed lines are meant to be run.
@@ -184,13 +193,13 @@ function warnNewTeam(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, ports:
  * Makes the run and starts it. When another command claimed the chosen id meanwhile, plans again with the next one, and
  * when one took the project board, with a board of its own.
  */
-function startRun(make: (taken: string[]) => TeamRun, def: TeamDef, catalog: PersonaCatalog, inTmux: boolean, ports: TeamPorts): void {
+function startRun(make: (taken: string[]) => TeamRun, def: TeamDef, catalog: PersonaCatalog, { inTmux, programs }: { inTmux: boolean; programs?: ProgramStart }, ports: TeamPorts): void {
   const taken: string[] = [];
   let warned = false;
   for (;;) {
     const run = make(taken);
     // A dynamic team may start with the lead alone; `rein team add` checks then. A new team's worktrees are made later.
-    requireCanStart(run, run.members, ports, ['places']);
+    requireCanStart(run, run.members, ports, programs ? ['places', 'program'] : ['places']);
     if (!warned) warnNewTeam(run, def, catalog, ports);
     warned = true;
     // Before the lead takes this terminal.
@@ -225,7 +234,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
   const { account } = checkTeamAccount(ports, { kind: 'new', cwd, lang });
 
   // The profiles are read and checked once, with the first-use question, before any record or session is made (ADR 0018, item 8).
-  const profiles = startProfiles(team, numberMembers(def.members), cwd, opts.profile ?? {}, ports, textsFor(lang));
+  const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(lang));
   for (const line of profiles.lines) out.warn(`rein: ${line}`);
 
   // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
@@ -234,8 +243,8 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   const tuningOf = catalogTuning(catalog, ports);
   const workspaceOf = catalogWorkspace(catalog);
-  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { tuningOf, workspaceOf, taken, profiles, account: accountLabel(account), mark: account.mark }, ports);
-  startRun(make, def, catalog, inTmux, ports);
+  const make = (taken: string[]): TeamRun => createRun(def, team, cwd, { programs: opts.programs, tuningOf, workspaceOf, taken, profiles, account: accountLabel(account), mark: account.mark }, ports);
+  startRun(make, def, catalog, { inTmux, programs: opts.programs }, ports);
 }
 
 /** How the lead's step is made: `inTmux` puts it in tmux, `first` for a run that never had a lead. */

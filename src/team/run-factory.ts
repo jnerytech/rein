@@ -10,7 +10,8 @@ import { assertReinPath, keepsOut, REIN_DIR } from '../storage.js';
 import { nextSessionName } from '../session-name.js';
 import { teamFolder, terminalNetwork } from './account.js';
 import { copiedRuns } from './copy.js';
-import { LEAD_NAME, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type TeamDef } from './definition.js';
+import { LEAD_NAME, DEFAULT_DYNAMIC_MAX, isValidName, memberNameFor, numberMembers, type MemberDef, type TeamDef } from './definition.js';
+import { onOpencode } from './program.js';
 import { realPorts, type RunStore, type TeamPorts } from './ports.js';
 import { boardHolder, boardUser } from './project-board.js';
 import { ALL_WORKTREES, choosePlace, hasLeftovers, memberWorktree, runWorktreesDir, worktreeBase, type WorkspaceOf } from './workspace.js';
@@ -96,6 +97,8 @@ export interface CreateRunOptions {
   tuningOf?: TuningOf;
   /** Which personas work in a worktree of their own (default: all). Without git, or with `def.worktrees` false, none do. */
   workspaceOf?: WorkspaceOf;
+  /** What was settled for its members on another program (ADR 0021, step 2c). */
+  programs?: { ownRepository: boolean };
   /** The `.env` profiles the team and its members start with (ADR 0018, item 8); absent: none. */
   profiles?: TeamProfiles;
   /** What the sessions with no profile run in, as `accountLabel` tells it: written to the record for the hub. */
@@ -140,7 +143,7 @@ function freeRunId(id: string, cwd: string, members: readonly string[], repo: st
  * and their auto-compact window: their own, else the team's, else REIN_AUTOCOMPACT or the default.
  */
 export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateRunOptions = {}, ports: TeamPorts = realPorts()): TeamRun {
-  const { taken = [], tuningOf = NO_TUNING, workspaceOf = ALL_WORKTREES, profiles = NO_PROFILES } = opts;
+  const { taken = [], tuningOf = NO_TUNING, workspaceOf = ALL_WORKTREES, profiles = NO_PROFILES, programs } = opts;
   const now = opts.now ?? ports.now();
   const lang = def.lang ?? DEFAULT_LANG;
   const teamTuning = { model: def.model, effort: def.effort };
@@ -156,7 +159,10 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
   const paths = projectPaths(cwd, ports.env);
   const workDir = workDirOf(paths, id, ports.env);
   const addedAt = now.toISOString();
-  const inWorktree = members.filter((m) => workspaceOf(m.persona, lang) === 'worktree').map((m) => m.name);
+  // A repository of its own takes the place of a worktree, whatever the persona works in.
+  const ownRepository = programs?.ownRepository === true;
+  const hasPlace = (m: MemberDef): boolean => (m.program !== undefined && ownRepository) || workspaceOf(m.persona, lang) === 'worktree';
+  const inWorktree = members.filter(hasPlace).map((m) => m.name);
   const place = 'base' in base ? choosePlace(id, lang, ports, { cwd, repo: base.repo, members: inWorktree, claude: folder.dir }) : undefined;
   // The project's board when the project shares one and no team holds it; the claim checks again, under the lock.
   const shared = paths.boardMode === 'project' && boardUser(paths.projectBoard, id, { ...ports, runs: runsFor(opts.dir, ports) }) === undefined;
@@ -173,17 +179,21 @@ export function createRun(def: TeamDef, team: string, cwd: string, opts: CreateR
       autocompact: resolveWindow(ports.env, def.lead?.autocompact, def.autocompact),
       ...gatewayField(profiles.team),
     },
-    members: members.map((m) => ({
-      name: m.name,
-      persona: m.persona,
-      ...tuned(m),
-      autocompact: resolveWindow(ports.env, m.autocompact, def.autocompact),
-      ...gatewayField(profiles.of(m.persona, m.name)),
-      session: sessionNameFor(id, m.name),
-      host: { kind: ports.host.kind, id: tmuxNameFor(id, m.name) },
-      ...('base' in base && place && workspaceOf(m.persona, lang) === 'worktree' ? { worktree: memberWorktree(place.dir, id, m.name, cwd, base.repo) } : {}),
-      addedAt,
-    })),
+    members: members.map((m) => {
+      const member: RunMember = {
+        name: m.name,
+        persona: m.persona,
+        ...tuned(m),
+        autocompact: resolveWindow(ports.env, m.autocompact, def.autocompact),
+        ...gatewayField(profiles.of(m.persona, m.name)),
+        session: sessionNameFor(id, m.name),
+        host: { kind: ports.host.kind, id: tmuxNameFor(id, m.name) },
+        ...('base' in base && place && hasPlace(m) ? { worktree: memberWorktree(place.dir, id, m.name, cwd, base.repo) } : {}),
+        addedAt,
+      };
+      if (m.program !== undefined) onOpencode(member, { model: m.model!, effort: m.effort }, ownRepository);
+      return member;
+    }),
     options: {
       lang,
       permission: def.permission ?? 'yolo',

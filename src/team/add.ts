@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { RefusedError } from '../errors.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -11,7 +10,7 @@ import { canIsolate, isolationReasons, type Reason } from './opencode/isolation.
 import { textsFor } from './opencode/texts.js';
 import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
-import type { ProgramChoice } from './program.js';
+import { onOpencode, type ProgramChoice } from './program.js';
 import { teamProfileChoice } from '../project-answers.js';
 import { activeMembers, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
@@ -133,19 +132,6 @@ function worktreeOnReturn(run: TeamRun, member: RunMember, ownRepository: boolea
 /** A member on another program comes back only for a command that made its checks, which also say what folder it gets. */
 function requireChecked(member: RunMember, { ownRepository }: AddOptions): void {
   if (ownRepository === undefined) refuseProgram(member);
-}
-
-/** Makes a new member one on opencode: its own model and session there, and nothing that is Claude Code's (ADR 0021, section 6). */
-function onOpencode(member: RunMember, choice: ProgramChoice, ownRepository: boolean): void {
-  member.program = { name: 'opencode', session: `ses_${randomBytes(12).toString('hex')}` };
-  member.model = choice.model;
-  if (choice.effort === undefined) delete member.effort;
-  else member.effort = choice.effort as RunMember['effort'];
-  delete member.pinned;
-  member.autocompact = 'off';
-  delete member.gateway;
-  // Isolated, it is not given a worktree of the project: its folder has a repository of its own.
-  if (ownRepository && member.worktree) member.worktree.own = true;
 }
 
 /** What `recordAdd` reads besides the record; each has the default a test needs. */

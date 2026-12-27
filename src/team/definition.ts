@@ -240,14 +240,6 @@ export function listedMember({ name, program, model }: MemberDef): string {
   return `${name} (${runsOn.join(', ')})`;
 }
 
-/** Stops a team with a member on another program: the checks of its start are ADR 0021, step 2c, and until then the message says how to add it. */
-export function refuseProgramMembers(def: TeamDef, texts: MenuTexts['problems']): void {
-  const asks = def.members.find((member) => member.program !== undefined);
-  if (!asks) return;
-  const { name, persona, model } = asks;
-  throw errorOf(UsageError, () => texts.programInFile(name, persona, isShownProgramModel(model) ? model : '<provider/model>'));
-}
-
 /** The team's own settings, each in the form rein takes. */
 function checkSettings(def: TeamDef, texts: MenuTexts['problems']): void {
   if (def.permission !== undefined && !isPermissionMode(def.permission)) {

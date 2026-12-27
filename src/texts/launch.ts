@@ -119,8 +119,6 @@ export const launchEn = {
     programModel: (member: string): string => `Member "${member}" runs on opencode, so it needs a "model" written as provider/model.`,
     programEffort: (member: string): string => `The "effort" of member "${member}" must be a variant of its model, in lowercase letters, such as "low" or "high".`,
     programWorktrees: (member: string): string => `Member "${member}" runs on opencode and needs git worktrees: remove "worktrees": false from the team file, or start without --no-worktrees.`,
-    programInFile: (member: string, persona: string, model: string): string =>
-      `Member "${member}" runs on opencode, and rein does not start such a member from a team file yet. Take it out of the file, start the team, then add it: rein team add ${persona} --program opencode --model ${model}`,
     badPermission: (permission: string): string => `Invalid permission "${permission}".`,
     badTier: (tier: string): string => `Invalid tier "${tier}". Use low, medium or high.`,
     badWorktrees: 'The team\'s "worktrees" must be true or false.',
@@ -258,8 +256,6 @@ export const launchPt: typeof launchEn = {
     programModel: (member) => `O membro "${member}" roda no opencode, então precisa de um "model" escrito como provedor/modelo.`,
     programEffort: (member) => `O "effort" do membro "${member}" precisa ser uma variante do modelo dele, em letras minúsculas, como "low" ou "high".`,
     programWorktrees: (member) => `O membro "${member}" roda no opencode e precisa de worktrees do git: tire "worktrees": false do arquivo da equipe, ou inicie sem --no-worktrees.`,
-    programInFile: (member, persona, model) =>
-      `O membro "${member}" roda no opencode, e o rein ainda não inicia um membro assim a partir de um arquivo de equipe. Tire-o do arquivo, inicie a equipe e depois adicione-o: rein team add ${persona} --program opencode --model ${model}`,
     badPermission: (permission) => `Permissão inválida "${permission}".`,
     badTier: (tier) => `Tier inválido "${tier}". Use low, medium ou high.`,
     badWorktrees: 'O campo "worktrees" da equipe deve ser true ou false.',

@@ -33,7 +33,7 @@ import {
 } from './commands.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, refuseOlder, type TeamRun } from './registry.js';
-import { defaultTeamSource, findTeam, refuseProgramMembers, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
+import { defaultTeamSource, findTeam, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamHelpText } from './help.js';
 import { addsNewMember, describeAdd, type AddResult } from './add.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
@@ -43,6 +43,7 @@ import { runLeadSession } from './lead-session.js';
 import { attachLine, type MemberEvent } from './member.js';
 import { realPorts } from './ports.js';
 import { requireNoQuestionsYet } from './start-checks.js';
+import { prepareProgramStart } from './start-opencode.js';
 import { showStatus } from './status-command.js';
 import { prune } from './prune.js';
 import { sweepRun } from './sweep.js';
@@ -147,10 +148,10 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   const { projectFile } = asked;
   const def = withOverrides(asked.def, args);
   // A team that would not start stops here, before anything is saved or installed; startTeam prints the warnings.
-  const { problems } = textsFor(def.lang ?? DEFAULT_LANG);
-  validateTeam(def, new Set(catalog.keys()), problems);
-  refuseProgramMembers(def, problems);
+  validateTeam(def, new Set(catalog.keys()), textsFor(def.lang ?? DEFAULT_LANG).problems);
   if (!args.printCmd) requireNoQuestionsYet(def, process.cwd());
+  // Before the team is saved, or anything of it is made: a no leaves nothing behind.
+  const programs = args.printCmd ? undefined : await prepareProgramStart(def, { team: args.team ?? '', cwd: process.cwd(), projectFile }, realPorts());
   let name = asked.name === undefined ? nameOfNewTeam(args) : (args.name ?? asked.name);
   if (args.save) {
     const where = sourceAsked(args);
@@ -165,7 +166,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     const ended = await offerSetup(teamPersonas(def), offerDeps(catalog, def.lang ?? DEFAULT_LANG, startingProfile(name, args.profile, def.lang ?? DEFAULT_LANG)));
     if (ended) return endLike(ended);
   }
-  startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile });
+  startTeam(def, name, catalog, { printCmd: args.printCmd, projectFile, profile: args.profile, programs });
 }
 
 /** `rein team stop`. */
@@ -250,12 +251,12 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     const programs = await checkOpencodeResume(result.run, catalog, realPorts());
     resumeTeam(result.run, catalog, { programs, ...(result.tier ? { change: { tier: result.tier } } : {}) });
   } else if (result.kind === 'start' && result.confirmed) {
-    refuseProgramMembers(result.def, textsFor(result.def.lang ?? lang).problems);
     requireNoQuestionsYet(result.def, process.cwd());
+    const programs = await prepareProgramStart(result.def, { team: result.name, cwd: process.cwd(), projectFile: result.projectFile }, realPorts());
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang);
     const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang)));
     if (ended) return endLike(ended);
-    startTeam(result.def, result.name, catalog, { projectFile: result.projectFile, profile: result.profile });
+    startTeam(result.def, result.name, catalog, { projectFile: result.projectFile, profile: result.profile, programs });
   }
 }
 

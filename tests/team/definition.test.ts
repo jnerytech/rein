@@ -11,7 +11,6 @@ import {
   memberNameFor,
   numberMembers,
   projectTeamNotice,
-  refuseProgramMembers,
   suggestTeamNames,
   saveTeam,
   teamFromPersonas,
@@ -135,15 +134,6 @@ describe('team definitions', () => {
       expect(said(member({ program: '\u009b\u202e' }))).toContain('the program "??", which');
       for (const program of ['', null, 1, ['opencode'], 'OpenCode']) expect(said(member({ program }))).toContain('which rein does not know');
       for (const part of [{ program: 'opencode' }, { lead: { program: 'opencode' } }, { dynamic: { program: 'opencode' } }]) expect(said({ ...member({}), ...part })).toContain('outside a member');
-    });
-
-    it('does not start it yet, and says how to add the member', () => {
-      const start = (model: string, texts = MENU_TEXTS.en.problems) => said(member({ program: 'opencode', model }), texts, refuseProgramMembers);
-      expect(start(MODEL)).toBe(
-        'Member "reviewer-01" runs on opencode, and rein does not start such a member from a team file yet. Take it out of the file, start the team, then add it: rein team add reviewer --program opencode --model nvidia/some-model',
-      );
-      expect(start(MODEL, MENU_TEXTS['pt-BR'].problems)).toContain('rein team add reviewer --program opencode --model nvidia/some-model');
-      expect(said(member({}), MENU_TEXTS.en.problems, refuseProgramMembers)).toBe('accepted');
     });
 
     it('shows the program and the model in a list, but not a model that holds an account number', () => {
