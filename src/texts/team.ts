@@ -488,7 +488,7 @@ export const teamPt: typeof teamEn = {
   teamStuck: (name: string, pid: number): string =>
     `  ${name} está travado: o processo está parado e não faz nada. kill -CONT ${pid} deixa ele continuar.`,
   leadTmux: {
-    status: ' #{session_name} · #{prefix} d sai e deixa rodando ',
+    status: ' #{session_name} · #{prefix} d sai sem parar ',
     stillUp: (run) => `A líder continua rodando no tmux: encerre com "rein team stop ${run}" no seu terminal.`,
     stopped: 'Líder encerrada.',
     goesOn: 'A líder continua no tmux.',

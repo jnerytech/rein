@@ -120,8 +120,8 @@ refused unless --force, which interrupts its work. --all takes every active memb
 restarted: its new context applies at its next rein team resume.
 set --tier gives every session the model and effort of the new tier, keeping the ones set by hand,
 and restarts the idle members whose values changed. A busy member takes them at its next restart
-(rein team refresh, or refresh --all --force to restart them now), the lead at the next rein team
-resume, and recruits from then on. set --no-worktrees and --worktrees change where members new to the
+(rein team refresh, or refresh --all --force to restart them now), the lead at the next
+rein team resume, and recruits from then on. set --no-worktrees and --worktrees change where members new to the
 team work: the current ones stay where they are, and a removed one comes back to where it worked.
 set --max changes a dynamic team's limit from the next rein team add, restarting nobody; a number
 under the active members removes nobody, and add refuses until there is room. Raising it (set or
@@ -290,8 +290,8 @@ um ocupado é recusado sem --force, que interrompe o trabalho dele. --all pega t
 líder não é reiniciada: o contexto novo vale no próximo rein team resume.
 set --tier dá a toda sessão o modelo e o effort do tier novo, mantendo os definidos à mão,
 e reinicia os membros ociosos cujos valores mudaram. Um membro ocupado os pega no próximo reinício
-(rein team refresh, ou refresh --all --force para reiniciá-los agora), a líder no próximo rein team
-resume, e os recrutas daí em diante. set --no-worktrees e --worktrees mudam onde trabalham os membros
+(rein team refresh, ou refresh --all --force para reiniciá-los agora), a líder no próximo
+rein team resume, e os recrutas daí em diante. set --no-worktrees e --worktrees mudam onde trabalham os membros
 novos: os atuais ficam onde estão, e um removido volta para onde trabalhava.
 set --max muda o limite de uma equipe dinâmica a partir do próximo rein team add, sem reiniciar ninguém;
 um número abaixo dos membros ativos não remove ninguém, e add recusa até haver espaço. Subi-lo (set ou

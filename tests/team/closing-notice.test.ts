@@ -49,6 +49,15 @@ describe('the notice after the lead closes', () => {
     for (const line of text.slice(1).filter((l) => !l.includes('rein team'))) expect([...line].length).toBeLessThanOrEqual(Math.max(width, 'background.'.length + 6));
   });
 
+  it('puts a command that does not fit beside its label on the line under it', () => {
+    const text = lines(60);
+    expect(text).toContain('      Come back');
+    expect(text).toContain(`        rein team resume ${RUN}`);
+    // With less indent where the screen is narrower still.
+    expect(lines(48)).toContain(`  rein team resume ${RUN}`);
+    expect(Math.max(...text.map((line) => [...line].length))).toBeLessThanOrEqual(60);
+  });
+
   it('frames from the first width that holds the longest line', () => {
     const longest = Math.max(...commands.map((command) => 'Come back  '.length + command.length));
     for (let width = longest; width < longest + 12; width++) {

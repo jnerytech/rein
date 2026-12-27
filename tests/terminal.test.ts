@@ -73,6 +73,14 @@ describe('fitText', () => {
     expect(lines.filter((l) => l.startsWith('  rein context new [<all|persona>...]'))).toHaveLength(1);
   });
 
+  it('puts a description under its command where two columns do not fit', () => {
+    expect(fitText('  rein team                   Start a team, or bring one back that was stopped before', 60)).toEqual([
+      '  rein team',
+      '      Start a team, or bring one back that was stopped',
+      '      before',
+    ]);
+  });
+
   it('wraps a two-column description in its own column', () => {
     expect(fitText('  --list             List available personas, with their model and effort', 50)).toEqual([
       '  --list             List available personas, with',
@@ -110,11 +118,24 @@ describe('a command in a text', () => {
     ['of another program, installed by sudo', 'sudo apt install tmux'],
     ['of claude', 'claude auth status'],
     ['of git with a dot file', 'git rm -r --cached .rein'],
+    ['of git listing refs', 'git for-each-ref refs/rein/paused/shop-team-01'],
     ['of kill', 'kill -CONT 1234'],
   ])('is never broken: %s', (_, command) => {
     // In a sentence that leaves it no room on the first line.
     const lines = fitText(`To go on with what was left, the next thing for you to run is ${command} and no other`, 60);
     expect(lines.join('\n')).toContain(command.replace(/\.$/, ''));
+  });
+
+  it.each([
+    ['rein: rein project store repo moves them into .rein/.', 'rein project store repo'],
+    ['rein: rein project store external reads them there.', 'rein project store external'],
+    ['rein: o rein project store repo os move para .rein/.', 'rein project store repo'],
+  ])('takes the word that says which way, in the middle of a sentence: %s', (text, command) => {
+    expect(fitText(`With what is kept today, ${text}`, 45).map((line) => line.trim())).toContain(command);
+  });
+
+  it('takes no word that only ends the sentence for a name', () => {
+    expect(fitText('not tried: developer-01 (fix tmux and run rein team refresh again)', 40)).toEqual(['not tried: developer-01 (fix tmux and', '  run rein team refresh again)']);
   });
 
   it('drops the quotes around it once it has the line to itself', () => {

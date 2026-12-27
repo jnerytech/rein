@@ -109,9 +109,12 @@ function fitBlock(block: readonly string[], width: number): string[] {
   const lead = ' '.repeat(indentOf(head));
   // A name and its description in two columns, the description on the same line: it wraps in its own column.
   const columns = /^( *\S.*?\S {2,})(\S.*)$/.exec(head);
-  if (columns && [...columns[1]!].length <= 32 && [...columns[1]!].length < width / 2) {
-    const column = ' '.repeat([...columns[1]!].length);
-    return wrapWords([columns[2]!, ...rest.map((line) => line.trim())].join(' '), width, column, columns[1]!);
+  if (columns) {
+    const described = [columns[2]!, ...rest.map((line) => line.trim())].join(' ');
+    if (length(columns[1]!) <= 32 && length(columns[1]!) < width / 2) return wrapWords(described, width, ' '.repeat(length(columns[1]!)), columns[1]!);
+    // Too wide for two columns: the description of a command or a flag goes under it.
+    const named = columns[1]!.trim();
+    if (/^(rein\b|-)/.test(named)) return [...wrapWords(named, width, `${lead}    `, lead), ...wrapWords(described, width, `${lead}    `, `${lead}    `)];
   }
   // A command with its description on the lines under it: the description takes a column of its own.
   if (rest.length && indentOf(rest[0]!) >= 8) {

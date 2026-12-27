@@ -31,13 +31,20 @@ export function noticeText(notice: Notice, width: number | undefined, env: NodeJ
   const isPlain = width === undefined || Boolean(env.NO_COLOR) || env.TERM === 'dumb';
   const column = Math.max(...commands.map(([label]) => length(label))) + 2;
   const labelled = commands.map(([label, command]) => ({ label: label.padEnd(column), command }));
-  const rows = labelled.map(({ label, command }) => label + (isPlain ? command : styleText('cyan', command, { validateStream: false })));
+  const shown = (command: string): string => (isPlain ? command : styleText('cyan', command, { validateStream: false }));
+  const rows = labelled.map(({ label, command }) => label + shown(command));
   // `box` takes an even number of columns.
   const room = width === undefined ? 0 : width - (width % 2) - AROUND;
   const widest = Math.max(length(title) + 2, ...labelled.map(({ label, command }) => length(label + command)));
   if (isPlain || widest > room) {
     const sentence = width === undefined ? [line] : wrapWords(line, width - PLAIN_INDENT.length);
-    return [`\nrein: ${title}`, ...[...sentence, ...rows].map((row) => PLAIN_INDENT + row)].join('\n');
+    // A command that does not fit beside its label goes under it, with less indent where that is what it takes.
+    const listed = labelled.flatMap(({ label, command }, i) => {
+      if (width === undefined || PLAIN_INDENT.length + length(label + command) <= width) return [PLAIN_INDENT + rows[i]!];
+      const indent = Math.max(0, Math.min(PLAIN_INDENT.length + 2, width - length(command)));
+      return [PLAIN_INDENT + label.trimEnd(), ' '.repeat(indent) + shown(command)];
+    });
+    return [`\nrein: ${title}`, ...sentence.map((row) => PLAIN_INDENT + row), ...listed].join('\n');
   }
   let drawn = '';
   const output = {
