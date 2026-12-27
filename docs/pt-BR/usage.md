@@ -15,6 +15,7 @@
 - [Modo interativo](#modo-interativo)
 - [Nomes de sessão](#nomes-de-sessão)
 - [Ambiente](#ambiente)
+- [Remover o rein](#remover-o-rein)
 - [Avançado](#avançado)
 
 Primeiro os comandos, depois as opções que eles compartilham.
@@ -423,6 +424,30 @@ rein procura nas pastas do seu `PATH` que são caminhos completos, em ordem, e i
 pasta, ou o que o npm põe em `node_modules\@anthropic-ai\claude-code\bin\`, ao lado do `claude.cmd`. Uma pasta escrita
 como `.` ou `bin` não é consultada. `REIN_CLAUDE_BIN` aceita um nome, procurado do mesmo jeito, ou o caminho completo de um
 `claude.exe` (ou do `claude.cmd` de uma instalação pelo npm).
+
+## Remover o rein
+
+Tire o rein dos seus projetos antes de desinstalar o pacote, porque os comandos abaixo são do próprio rein.
+
+1. `rein team list` mostra as equipes em execução, de todas as pastas. Encerre cada uma com `rein team stop <name>`.
+   Quando a branch de um membro tem commits sem merge, o `stop` a nomeia e mostra o `git merge` que os traz.
+2. Em cada projeto em que você usou o rein, rode `rein memory uninstall`. Ele tira o hook, as duas skills e o script
+   das [notas de equipe](team-notes.md#os-arquivos-da-memória-no-seu-repositório).
+3. Se você adicionou um membro no [opencode](opencode.md), rode `rein opencode logout <provider>` naquele projeto.
+   Ele apaga a chave salva e as conversas desses membros.
+4. Se você adicionou o rein a [outro programa de IA](mcp.md), tire-o de lá: `claude mcp remove --scope user rein`,
+   ou a entrada `rein` na configuração do Claude Desktop.
+5. Rode `npm uninstall -g @jnerytech/rein`.
+
+Isto fica. O rein não apaga, então olhe dentro antes de apagar algo à mão:
+
+| O que fica | O que guarda |
+| --- | --- |
+| `.rein/` num projeto | Notas de equipe, specs, boards, relatórios de pesquisa, o contexto e as personas que você escreveu para ele, e as worktrees de membros com trabalho sem merge ([arquivos do projeto](project-files.md)) |
+| Branches `rein/<run>/<member>` e `refs/rein/` no git | Commits de membros que não estão na sua branch, e cópias de segurança do trabalho deles |
+| `~/.config/rein/` (`$XDG_CONFIG_HOME`) | Suas personas, contexto, preferências e equipes salvas, e os arquivos dos projetos que [os guardam fora do repositório](project-files.md#escolhendo-o-modo) |
+| `~/.local/state/rein/` (`$XDG_STATE_HOME`) | Os registros das suas equipes, e chaves do opencode sem logout |
+| A pasta do Claude Code, `~/.claude` | As conversas, como as de qualquer sessão do Claude Code |
 
 ## Avançado
 

@@ -15,6 +15,7 @@
 - [Interactive mode](#interactive-mode)
 - [Session names](#session-names)
 - [Environment](#environment)
+- [Remove rein](#remove-rein)
 - [Advanced](#advanced)
 
 The commands, then the options they share.
@@ -416,6 +417,30 @@ looks in the folders of your `PATH` that are full paths, in order, and starts `c
 folder, else the one npm puts under `node_modules\@anthropic-ai\claude-code\bin\` next to `claude.cmd`. A folder
 written as `.` or `bin` is not looked in. `REIN_CLAUDE_BIN` takes a name to look up the same way, or the full path of a
 `claude.exe` (or of the `claude.cmd` of an npm installation).
+
+## Remove rein
+
+Take rein out of your projects before you uninstall the package, since the commands below are rein's own.
+
+1. `rein team list` shows the teams that are running, in every folder. End each with `rein team stop <name>`. When a
+   member's branch has commits you have not merged, `stop` names it and prints the `git merge` that takes them.
+2. In each project where you used rein, run `rein memory uninstall`. It takes out the hook, the two skills and the
+   script of [the team notes](team-notes.md#the-memory-files-in-your-repository).
+3. If you added a member on [opencode](opencode.md), run `rein opencode logout <provider>` in that project. It deletes
+   the saved key and the conversations of those members.
+4. If you added rein to [another AI program](mcp.md), take it out there: `claude mcp remove --scope user rein`, or the
+   `rein` entry in Claude Desktop's configuration.
+5. Run `npm uninstall -g @jnerytech/rein`.
+
+These stay. rein does not delete them, so look inside before you delete one by hand:
+
+| What stays | What it holds |
+| --- | --- |
+| `.rein/` in a project | Team notes, specs, boards, research reports, the context and personas you wrote for it, and the worktrees of members with unmerged work ([project files](project-files.md)) |
+| `rein/<run>/<member>` branches and `refs/rein/` in git | Members' commits that are not in your branch, and safe copies of their work |
+| `~/.config/rein/` (`$XDG_CONFIG_HOME`) | Your personas, context, preferences and saved teams, and the files of projects that [keep them outside the repository](project-files.md#choosing-the-mode) |
+| `~/.local/state/rein/` (`$XDG_STATE_HOME`) | The records of your teams, and opencode keys you did not log out |
+| Claude Code's folder, `~/.claude` | The conversations, as for any Claude Code session |
 
 ## Advanced
 
