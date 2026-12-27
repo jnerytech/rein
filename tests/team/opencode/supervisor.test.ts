@@ -795,7 +795,8 @@ describe.skipIf(WINDOWS)('an opencode member while the ceiling in dollars holds 
     t.at('stopped', 2_000);
     await vi.waitFor(() => expect(t.interrupted()).toEqual(expect.arrayContaining(['ses_r1', 'ses_h1'])), WAIT);
     await vi.waitFor(() => expect(t.program().cut).toBe(2_000), WAIT);
-    expect(t.said.filter((line) => line.includes('could not be held'))).toHaveLength(1);
+    // The mark is kept inside the loop, and the line is said only once the loop has thrown.
+    await vi.waitFor(() => expect(t.said.filter((line) => line.includes('could not be held'))).toHaveLength(1), WAIT);
   });
 
   it('does not ask again after its process started again, and tells it to go on', async () => {
@@ -918,6 +919,7 @@ describe.skipIf(WINDOWS)('messages to an opencode member', () => {
     await s.ready();
     const id = newMailId(Date.now());
     writeMail(s.run.run, s.member.name, { id, at: Date.now(), from: { member: 'lead' }, text: 'x' }, s.env);
+    await vi.waitFor(() => expect(s.said).toHaveLength(1), WAIT);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(waitingMail(s.run.run, s.member.name, s.env)).toEqual([id]);
     expect(s.said).toEqual(['rein: messages for reviewer-01 are held: your opencode settings changed']);
