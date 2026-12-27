@@ -119,7 +119,7 @@ export const launchEn = {
     membersStarted: (run: string, count: number, mode: string): string =>
       `Team ${run}: ${count} member${count === 1 ? '' : 's'} started in the background (${mode}):`,
     noMembersYet: (run: string, mode: string): string => `Team ${run}: no members yet (${mode}).`,
-    mode: (permission: PermissionMode): string => (permission === 'yolo' ? 'yolo' : `${permission} mode`),
+    mode: (permission: PermissionMode): string => (permission === 'yolo' ? 'yolo' : `Claude Code in ${permission} mode`),
     session: 'session',
     openMember: 'Open a member in another terminal with its attach command (detach: Ctrl+B then D).',
     dynamic: (max: number): string => `Dynamic: the lead recruits and removes members, up to ${max} active at once.`,
@@ -322,7 +322,7 @@ export const launchPt: typeof launchEn = {
     membersStarted: (run, count, mode) =>
       `Equipe ${run}: ${count} ${count === 1 ? 'membro iniciado' : 'membros iniciados'} em segundo plano (${mode}):`,
     noMembersYet: (run, mode) => `Equipe ${run}: ainda sem membros (${mode}).`,
-    mode: (permission) => (permission === 'yolo' ? 'yolo' : `modo ${permission}`),
+    mode: (permission) => (permission === 'yolo' ? 'yolo' : `Claude Code no modo ${permission}`),
     session: 'sessão',
     openMember: 'Abra um membro em outro terminal com o comando de attach dele (para sair: Ctrl+B e depois D).',
     dynamic: (max) => `Dinâmica: a líder recruta e remove membros, até ${max} ativos de uma vez.`,

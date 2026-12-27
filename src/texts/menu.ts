@@ -215,7 +215,7 @@ export const menuPt: typeof menuEn = {
       yolo: 'pula todas as checagens de permissão',
       default: 'pergunta antes de ferramentas que pedem aprovação',
       acceptEdits: 'aceita edições de arquivo e pergunta o resto',
-      auto: 'um classificador recusa o que parece arriscado, o resto roda',
+      auto: 'classificador recusa o que parece arriscado, o resto roda',
       plan: 'lê e planeja, sem mudar nada até você aprovar',
     },
     model: 'Modelo',

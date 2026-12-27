@@ -136,7 +136,8 @@ rein team --members developer,reviewer --mode auto
 - **O que vimos.** Duas equipes pequenas numa conta Claude Max, com o Claude Code 2.1.358, Opus e Sonnet, e
   `--repo-only`. Elas escreveram código e testes, instalaram um pacote do npm, apagaram uma pasta, juntaram as mudanças
   e fizeram push para um repositório na mesma máquina. Nada pediu permissão e nada foi recusado.
-- **O que não vimos.** Uma recusa e o que a equipe faz depois dela, trabalho grande, membros no opencode, macOS e Windows.
+- **O que não vimos.** Uma recusa e o que a equipe faz depois dela, trabalho grande, membros no opencode, macOS e
+  Windows, e trabalho sem `--repo-only`, em que as suas regras de permissão também valem.
 
 Da [página do Claude Code sobre modos de permissão](https://code.claude.com/docs/en/permission-modes), não dos nossos testes:
 

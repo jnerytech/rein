@@ -131,7 +131,8 @@ rein team --members developer,reviewer --mode auto
 - **What we saw.** Two small teams on a Claude Max account, with Claude Code 2.1.358, Opus and Sonnet, and
   `--repo-only`. They wrote code and tests, installed an npm package, deleted a folder, merged, and pushed to a
   repository on the same machine. Nothing asked for permission and nothing was refused.
-- **What we did not see.** A refusal and what a team does after one, large work, members on opencode, macOS and Windows.
+- **What we did not see.** A refusal and what a team does after one, large work, members on opencode, macOS and
+  Windows, and work without `--repo-only`, where your own permission rules apply too.
 
 From [Claude Code's page on permission modes](https://code.claude.com/docs/en/permission-modes), not from our trials:
 

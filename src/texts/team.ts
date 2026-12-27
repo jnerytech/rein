@@ -169,7 +169,7 @@ export const teamEn = {
     uncommitted: (cwd: string): string => `uncommitted changes in ${cwd} are not in members' worktrees`,
     projectTeam: (path: string, permission: string): string => {
       const mode = permission === 'yolo' ? 'yolo mode, with every permission check skipped' : `${permission} mode`;
-      return `using project team ${path}; the repository defines it, and its sessions run in ${mode}.`;
+      return `using project team ${path}; the repository defines it, and its Claude Code sessions run in ${mode}.`;
     },
   },
   /** The lines of `rein team list`. */
@@ -638,7 +638,7 @@ export const teamPt: typeof teamEn = {
     uncommitted: (cwd) => `as mudanças não commitadas em ${cwd} não estão nas worktrees dos membros`,
     projectTeam: (path, permission) => {
       const mode = permission === 'yolo' ? 'modo yolo, sem nenhuma checagem de permissão' : `modo ${permission}`;
-      return `usando a equipe de projeto ${path}; quem a define é o repositório, e as sessões dela rodam em ${mode}.`;
+      return `usando a equipe de projeto ${path}; quem a define é o repositório, e as sessões do Claude Code dela rodam em ${mode}.`;
     },
   },
   teamList: {
