@@ -409,13 +409,16 @@ async function check(opencode) {
 
     open('again', '--member');
     await waitFor(() => stateOf()?.server && left().length > 0);
+    const again = stateOf()?.supervisor.pid;
     tmux(panes, 'kill-session', '-t', '=again');
     report(await waitFor(() => left().length === 0, 20_000), 'killing the tmux session ends everything inside too', JSON.stringify(left()));
+    // Its supervisor ends after what it keeps: the state it wrote is not to be taken for the next member's.
+    await waitFor(() => !commandLines().some(({ pid }) => pid === again), 20_000);
 
     // With the supervisor killed, which ends nothing itself, nothing stays either; and while a server is there, it is
     // one rein can tell is its own to end, though it listens in a network of its own.
     open('killed', '--member');
-    await waitFor(() => stateOf()?.state === 'idle' && stateOf().server);
+    await waitFor(() => stateOf()?.state === 'idle' && stateOf().server && stateOf().supervisor.pid !== again);
     const stays = stateOf();
     const { systemProcesses } = await import('../dist/team/opencode/process.js');
     report(systemProcesses().listens(stays.server.pid, stays.server.port), 'rein sees from outside that the server listens', JSON.stringify(stays.server));
