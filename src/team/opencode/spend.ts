@@ -19,12 +19,14 @@ const ROUND_MS = 10_000;
 export interface SpendKeeper {
   /** Notes the session of an event of the server. True when what it cost may have changed. */
   heard(event: unknown): boolean;
-  /** Writes what the sessions cost now; false when it could not. `read` gives a session and its helpers, at every depth. */
+  /** Writes what the sessions cost now; false when not all of it could be read and written. `read` gives a session and its helpers, at every depth. */
   keep(read: (session: string) => Promise<unknown[]>): Promise<boolean>;
 }
 
 export function spendKeeper(quota: string, member: string, session: string, roundMs = ROUND_MS): SpendKeeper {
   const ran = new Set([session]);
+  // Where a round starts: past the session being read when the last one ran out of time, so what hangs holds up no other.
+  let from = 0;
   return {
     heard(input) {
       const event = (input ?? {}) as { type?: unknown; data?: { sessionID?: unknown } };
@@ -43,8 +45,8 @@ export function spendKeeper(quota: string, member: string, session: string, roun
           resolve([]);
         }, roundMs);
       });
-      for (const id of ran) {
-        if (over) break;
+      const ids = [...ran];
+      for (const id of [...ids.slice(from), ...ids.slice(0, from)]) {
         // A helper of one already read was read with it.
         if (found.has(id)) continue;
         try {
@@ -55,12 +57,17 @@ export function spendKeeper(quota: string, member: string, session: string, roun
         } catch {
           // Gone, or the server does not answer: what the file has of it stays.
         }
+        if (over) {
+          from = ids.indexOf(id) + 1;
+          break;
+        }
       }
       clearTimeout(timer);
-      if (found.size === 0) return true;
-      return updateSpend(quota, member, (spend) => {
+      if (found.size === 0) return !over;
+      const written = updateSpend(quota, member, (spend) => {
         for (const [id, { usd, used }] of found) addProgramReading(spend, id, usd, used);
       });
+      return written && !over;
     },
   };
 }

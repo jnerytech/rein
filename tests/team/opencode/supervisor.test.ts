@@ -444,7 +444,7 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
       await s.server({ state: { sessions: { ses_r1: spent('ses_r1', 4) } } });
       await vi.waitFor(() => expect(s.state()?.costUsd).toBe(4), WAIT);
       expect(await closeScreen()).toBe(0);
-      expect(s.said.filter((line) => line.includes('sessions cost'))).toEqual(["rein: what the member's sessions cost could not be written"]);
+      expect(s.said.filter((line) => line.includes('sessions cost'))).toEqual(["rein: not all of what the member's sessions cost could be read and written"]);
     });
 
     it('keeps nothing in a team without one', async () => {

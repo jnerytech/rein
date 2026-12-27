@@ -432,7 +432,7 @@ function follow(
     if (!ports.spend) return;
     const read = async (id: string): Promise<unknown[]> => [data(await server.api.call('GET', `/api/session/${id}`)), ...(await helpersOf(server.api, id))];
     const kept = await ports.spend.keep(read).catch(() => false);
-    if (!kept && !unkept) ports.say("rein: what the member's sessions cost could not be written");
+    if (!kept && !unkept) ports.say("rein: not all of what the member's sessions cost could be read and written");
     unkept = !kept;
   };
   /** One at a time, so an older answer never lands after a newer one, and at most one more waiting: a server that hangs piles none up. */

@@ -112,11 +112,21 @@ describe('one round over what the sessions of an opencode member cost', () => {
       asked.push(id);
       return id === 'ses_a' ? Promise.resolve([session(id, 2)]) : new Promise<unknown[]>(() => {});
     });
-    expect(kept).toBe(true);
+    // And it says that not all was read.
+    expect(kept).toBe(false);
     // Not one limit for each of the three that hang.
     expect(Date.now() - began).toBeLessThan(250);
     expect(asked).toEqual(['ses_a', 'ses_b']);
     expect(readSpend(quota).usd).toBe(2);
+
+    // The next round starts past the one that was being read, which holds up no other.
+    asked.length = 0;
+    await keeper.keep((id) => {
+      asked.push(id);
+      return id === 'ses_b' ? new Promise<unknown[]>(() => {}) : Promise.resolve([session(id, 2)]);
+    });
+    expect(asked).toEqual(['ses_c', 'ses_d', 'ses_a', 'ses_b']);
+    expect(readSpend(quota).usd).toBe(6);
   });
 });
 

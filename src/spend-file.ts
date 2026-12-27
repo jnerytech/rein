@@ -1,7 +1,7 @@
 /**
  * `<run>/quota/spend/<member>.json` (ADR 0013, note of 2026-12-26): what each session of a member has cost, by session id.
  * The meter writes it for a Claude session, the supervisor for one of another program. A member can write there, so it is
- * read as the meter's own files are: as a regular file of a few kilobytes, never through a link or from a named pipe.
+ * read as the meter's own files are: as a regular file, never through a link or from a named pipe, and up to a size.
  */
 import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
