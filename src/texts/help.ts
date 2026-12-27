@@ -1,31 +1,29 @@
 /** The texts of `rein --help`, `rein help <command>` and `rein help all`, which the lead's manual shares in part (ADR 0009). Commands, flags and values keep their names in every language. */
 export const helpEn = {
   help: {
-    /** `rein --help`: what a first day needs, in one screen. The rest is in `main`. */
+    /** `rein --help`: what a first day needs, whole in a terminal of 80 by 24. The rest is in `main`. */
     basic: `rein - launch Claude Code with a persona
 
 Usage:
-  rein                        Interactive menu: a persona session, a team, project instructions
+  rein                        Menu: a persona session, a team, or a new persona
   rein --<persona> [args...]  Start claude with that persona (yolo by default)
   rein --plain [args...]      Start claude with rein's defaults, no persona
-  rein team                   Menu to start a team, or bring one back (rein team --help)
-  rein context new            Have Claude write this project's instructions for the personas
-  rein persona new            Have Claude write a new persona
+  rein team                   Start a team, or bring one back
+  rein context new            Claude writes this project's instructions
+  rein persona new            Claude writes a new persona
 
 Options:
   --list             List the personas
-  --last             With a persona: resume this folder's latest saved session of it
+  --last             With a persona: resume its latest session in this folder
   --safe             Keep Claude's normal permission prompts
   --mode <mode>      yolo | default | acceptEdits | auto | plan
-  --pt               Claude answers in Portuguese, and so do rein's menus (--lang <tag>: another)
+  --pt               Portuguese, in Claude and in menus (--lang <tag>: other)
   --print-cmd        Print the claude command instead of running it
   --version          Show rein's version
 
-Any other argument is passed to claude unchanged (e.g. -c, --model opus, "a prompt").
-
-More:
-  rein help <command>         One command: team, context, persona, project, memory or note
-  rein help all               Every command, option and environment variable`,
+Other arguments go to claude unchanged (e.g. -c, --model opus, "a prompt").
+rein help <command>: one of team, context, persona, project, memory, note
+rein help all: every command, option and environment variable`,
     /** Around the part of one command. */
     usage: 'Usage:',
     rest: 'Every command and option: rein help all',
@@ -156,27 +154,25 @@ export const helpPt: typeof helpEn = {
     basic: `rein - abre o Claude Code com uma persona
 
 Uso:
-  rein                        Menu interativo: sessão de persona, equipe, instruções do projeto
+  rein                        Menu: sessão de persona, equipe ou persona nova
   rein --<persona> [args...]  Abre o claude com essa persona (yolo por padrão)
   rein --plain [args...]      Abre o claude com os padrões do rein, sem persona
-  rein team                   Menu para abrir uma equipe, ou retomar uma (rein team --help)
-  rein context new            O Claude escreve as instruções do projeto para as personas
+  rein team                   Abre uma equipe, ou traz uma de volta
+  rein context new            O Claude escreve as instruções do projeto
   rein persona new            O Claude escreve uma persona nova
 
 Opções:
   --list             Lista as personas
-  --last             Com uma persona: retoma a última sessão salva dela nesta pasta
+  --last             Com uma persona: retoma a última sessão dela nesta pasta
   --safe             Mantém os pedidos de permissão normais do Claude
   --mode <mode>      yolo | default | acceptEdits | auto | plan
-  --pt               O Claude responde em português, e os menus também (--lang <tag>: outro)
+  --pt               Português, no Claude e nos menus (--lang <tag>: outro)
   --print-cmd        Mostra o comando claude em vez de rodá-lo
   --version          Mostra a versão do rein
 
-Qualquer outro argumento vai para o claude sem mudança (p. ex. -c, --model opus, "um pedido").
-
-Mais:
-  rein help <command>         Um comando: team, context, persona, project, memory ou note
-  rein help all               Todos os comandos, opções e variáveis de ambiente`,
+Outros argumentos vão para o claude como estão (p. ex. -c, --model opus).
+rein help <command>: um entre team, context, persona, project, memory e note
+rein help all: todos os comandos, opções e variáveis de ambiente`,
     usage: 'Uso:',
     rest: 'Todos os comandos e opções: rein help all',
     context: `  rein context [status [<persona>]]

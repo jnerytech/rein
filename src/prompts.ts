@@ -2,7 +2,7 @@
  * The basic questions of the terminal, which every menu asks with: an answer or a cancel, Esc for one step back,
  * a wait that both keys leave, a walk over steps, and the key hints under a list.
  */
-import { isCancel, MULTISELECT_INSTRUCTIONS, outro, S_BAR, S_STEP_CANCEL, S_STEP_SUBMIT, SELECT_INSTRUCTIONS, unicodeOr } from '@clack/prompts';
+import { isCancel, MULTISELECT_INSTRUCTIONS, outro, S_BAR, S_STEP_CANCEL, S_STEP_SUBMIT, select, SELECT_INSTRUCTIONS, type Option, unicodeOr } from '@clack/prompts';
 import { emitKeypressEvents } from 'node:readline';
 import { styleText } from 'node:util';
 import { InputClosed, MenuCancelled } from './errors.js';
@@ -133,4 +133,31 @@ export function wordKeyHints({ keys }: MenuTexts, back = false): void {
   const esc = back ? [`${styleText('dim', 'Esc:')} ${keys.back}`] : [];
   SELECT_INSTRUCTIONS.splice(0, SELECT_INSTRUCTIONS.length, navigate, confirmKey, ...esc);
   MULTISELECT_INSTRUCTIONS.splice(0, MULTISELECT_INSTRUCTIONS.length, navigate, mark, confirmKey, ...esc);
+}
+
+/** One line of a `choose` list. */
+export interface Choice<T> {
+  value: T;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+}
+
+/** A select with a step before it: the answer, or `BACK` (Esc). */
+export async function choose<T>(
+  t: MenuTexts,
+  message: string,
+  options: Choice<T>[],
+  initialValue?: T,
+  maxItems?: number,
+): Promise<T | typeof BACK> {
+  return askStep(
+    select<T>({
+      message,
+      options: options as Option<T>[],
+      ...(initialValue !== undefined ? { initialValue } : {}),
+      ...(maxItems ? { maxItems } : {}),
+    }),
+    t,
+  );
 }

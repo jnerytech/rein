@@ -97,7 +97,7 @@ describe('what is asked before a team with members on opencode is made', () => {
   it('makes nothing after a no, and keeps the yes to another company', async () => {
     const p = project({ answer: (question) => !question.includes('groq') });
     const def = teamOf(onOpencode('reviewer-01', 'reviewer'), onOpencode('docs-01', 'tech-writer', { model: 'groq/fast' }));
-    await expect(p.prepare(def, { reasons: [] })).rejects.toThrow(/groq was not allowed\. docs-01 runs there, so the team was not started/);
+    await expect(p.prepare(def, { reasons: [] })).rejects.toThrow(/groq was not allowed\. docs-01 runs on opencode, so the team was not started/);
     p.untouched();
     expect(isAccepted(p.cwd, 'nvidia', 'api.nvidia.example', p.env)).toBe(true);
     expect(isAccepted(p.cwd, 'groq', 'api.groq.example', p.env)).toBe(false);

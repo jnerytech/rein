@@ -9,9 +9,11 @@ const pt = textsFor('pt-BR');
 const all = helpText(en, 'all');
 
 describe('rein --help', () => {
-  it('fits one screen, and says how to read the rest', () => {
+  it('fits a terminal of 80 by 24 with the prompt after it, and says how to read the rest', () => {
     for (const texts of [en, pt]) {
-      expect(helpText(texts).split('\n').length).toBeLessThanOrEqual(30);
+      const lines = helpText(texts).split('\n');
+      expect(lines.length).toBeLessThanOrEqual(22);
+      expect(lines.filter((line) => [...line].length > 80)).toEqual([]);
       expect(helpText(texts)).toContain('rein help all');
       expect(helpText(texts)).toContain('rein help <command>');
     }

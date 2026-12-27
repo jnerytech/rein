@@ -288,7 +288,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     unusableMember: 'O registro nomeia um membro que o rein não pode usar.',
     noOpencodeSession: (name) => `${name} não tem no registro uma sessão do opencode que sirva.`,
     tooManySessions: 'o banco do provedor dele tem sessões demais para o rein conferir as permissões: rode `rein opencode logout <provider>`.',
-    noModel: (name) => `${name} não tem modelo. Um membro no opencode precisa de um, como provider/model.`,
+    noModel: (name) => `${name} não tem modelo. Um membro no opencode precisa de um, como provedor/modelo.`,
     leftRunning: (name, kept, path) => `${name} não foi aberto: ${kept}. Se esse processo não for do rein, apague ${path}.`,
     systemTooLong: (name, size, most) =>
       `${name} não foi aberto: o texto de sistema dele é longo demais para o opencode (${size} de ${most} bytes). Encurte a persona ou as instruções do projeto.`,

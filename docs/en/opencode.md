@@ -8,6 +8,7 @@ Advanced: you do not need this page to use a team.
 
 - [Before you start](#before-you-start)
 - [Add a member](#add-a-member)
+- [Start a team with one](#start-a-team-with-one)
 - [What the provider receives](#what-the-provider-receives)
 - [What the member can and cannot do](#what-the-member-can-and-cannot-do)
 - [Its network](#its-network)
@@ -22,7 +23,7 @@ of the first, or to take work off your Claude quota.
 
 - **opencode 2.6.7 or a later version 2**, on the system rein runs on: `npm install -g @opencode/cli@2`. In
   WSL, install it inside WSL: the Windows one is refused.
-- **A team that is running,** its lead opened by this version of rein, with the [hub](hub.md) on. For a team
+- **To add a member: a team that is running,** its lead opened by this version of rein, with the [hub](hub.md) on. For a team
   opened earlier, close the lead, run `rein team resume <run>`, and then `rein team refresh --all`.
 - **A key of the provider.** **A trial key is not for private projects:** trial terms often let the company
   keep what you send and train on it.
@@ -55,6 +56,38 @@ It deletes the saved login and the conversations of this project's members on th
 included: `db/nvidia/` and `data/nvidia/` in `~/.local/state/rein/opencode/<key>/` (`<key>` is the project's
 folder name and a code). Remove the members on that provider first, or stop their team. Run it yourself, outside
 any session. The key itself still works: revoke it at the provider if someone else may have it.
+
+## Start a team with one
+
+A saved team can have members on opencode, so that you do not add them each time. After your first login or yes in
+the project, the [team menu](teams.md#the-team-menu) offers it: build a new team, open **Advanced options**, choose
+the member, then **opencode** as its program, and type the model and, if you like, a variant.
+
+In a [team file](teams.md#the-team-file), it is written like this:
+
+```json
+{
+  "members": [
+    { "name": "developer-01", "persona": "developer" },
+    { "name": "reviewer-01", "persona": "reviewer", "program": "opencode", "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b" }
+  ]
+}
+```
+
+- **What it can say:** `name`, `persona`, `program`, `model` (required) and `effort`. Any other field stops the start,
+  and rein names it. The team's own `model`, `effort`, `tier` and `autocompact` are for its Claude members.
+- **The file only asks: you say yes.** Before anything of the team is made, rein says which member the file puts on
+  opencode, with its model, and asks about each provider you have not accepted in this project. It is so for a file
+  that came with the repository and for one of your own.
+- **The model is not asked about.** On a provider you accepted before, somebody who can change the file can choose
+  another model, a dearer one too, or more members. The start shows each member's model: read those lines when the file
+  is not yours.
+- **A no, or a missing login, stops the whole start.** No session, branch or folder is made. A yes that you gave to
+  another provider before that no stays.
+- **The first yes needs a terminal of yours,** as with `rein team add`: inside a session the start is refused, with the
+  command to run.
+- The team needs [worktrees](worktrees.md). `rein team <name> --print-cmd` starts no opencode, and says what it did
+  not check.
 
 ## What the provider receives
 
@@ -124,9 +157,8 @@ rein opencode allow --remove 127.0.0.1:5432    # closes it
   list is kept in your own state folder, so a project that you download cannot open anything.
 - **A model on your computer or network** needs no `allow`: your yes to its provider opens that provider's
   address, to the members on that provider only.
-- **When it counts:** for members added after you run it. A running member keeps what it had, also after
-  `--remove`. An opencode member is not started again, so to change what one reaches, run
-  `rein team remove <name>` and add a new one.
+- **When it counts:** when a member starts. A running member keeps what it had, also after `--remove`: to change what
+  one reaches, run `rein team refresh <name>`.
 
 What it does not protect:
 
@@ -172,7 +204,3 @@ What it does not protect:
   there were tried on Linux with the isolation, and nothing ran. Without the isolation this was not tried, and
   nothing holds a member back there. To start clean, remove the members on that provider and run
   `rein opencode logout <provider>` first; it also deletes the saved login and their conversations.
-- A [team file](teams.md#the-team-file) can name a member on opencode, with `"program": "opencode"`, a `"model"` as
-  `provider/model` and, if you like, an `"effort"`. The team needs worktrees. The file only asks: you say yes to the
-  provider when you start the team, as with `rein team add`. A no, or a missing login, stops the whole start, and
-  nothing is made. The menu cannot make such a member yet: write it in the file.

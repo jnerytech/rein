@@ -152,7 +152,8 @@ is gone, so its teammates can no longer message it; the lead tells them when it 
 ## Bringing back a removed member
 
 `rein team add` brings a removed member back by default, resuming its own conversation, so it keeps
-what it learned. A member on [opencode](opencode.md) cannot be brought back: add a new one.
+what it learned. One on [opencode](opencode.md) comes back only by its name (`rein team add reviewer-01`), after the
+checks of its system and provider: a persona starts a new member on Claude Code.
 
 ```sh
 rein team add reviewer                 # the removed reviewer, when only one reviewer was removed
@@ -282,7 +283,7 @@ What comes back:
 | --- | --- |
 | Lead | One that still runs in tmux is opened in this terminal as it is. Else it starts again in the team's folder, resuming its own conversation, [in tmux or in this terminal](teams.md#where-the-lead-runs). Its team prompt is generated again from the current members (including ones added with `rein team add`), with a note saying when it was resumed (UTC) and which members were restarted, so it can check their work. `REIN_TEAM_RUN` is set again. |
 | Claude Code member that is down | Starts again in tmux, resuming its own conversation, with no first message: it waits for the lead. A member whose pane exited is restarted the same way. |
-| Member on [opencode](opencode.md) that is down | Stays down. Remove it with `rein team remove <member>` and add a new one. |
+| Member on [opencode](opencode.md) that is down | Starts again with its conversation, after its [checks](opencode.md#working-with-it). One that fails a check stays down, with the reason, and the others start. |
 | Member still up (or starting) | Left alone, so two processes never share one session. |
 | Session that never saved a conversation | Starts as a new session with the same name; a member introduces itself to the lead, as on start. |
 

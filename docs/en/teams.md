@@ -84,7 +84,8 @@ each session. **Advanced options** come next, closed by default (**Skip**). **Op
 until **Done**: model, effort and [compaction window](#compaction-window-per-session) for everyone, for the
 lead, for each member (e.g. opus for the lead, sonnet or haiku for members) and, in a dynamic team, for
 recruits; the [quota limit](limits.md#the-quota-limit); and **Git worktrees**, which says whether each member that writes code gets its own
-[worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier.
+[worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier. In a project that already uses
+[opencode](opencode.md#start-a-team-with-one), each member is also asked its program.
 A dynamic team asks its own questions before this, once the members are chosen: the most active members at
 once (2 to 12, default 8), whether the lead may recruit any persona or only the ones you pick, and which. Then it asks for the **team name**. A random two-word name, such as `calm-otter`, comes first and is preset, and
 **Draw another random name** gets another. The list also has names made of the
@@ -603,6 +604,8 @@ team's model and effort, else their persona's):
 A team file with a `coordinator` key, or with a `persona` in `lead`, is invalid: `A team cannot choose
 its leader: the lead always leads. Keep only lead: { model, effort, autocompact }.` (`rein team list` shows it as
 `invalid`).
+
+A member can run on opencode, with `"program": "opencode"`: see [Start a team with one](opencode.md#start-a-team-with-one).
 
 ## Requirements and limits
 

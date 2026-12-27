@@ -8,6 +8,7 @@ Avançado: você não precisa desta página para usar uma equipe.
 
 - [Antes de começar](#antes-de-começar)
 - [Adicionar um membro](#adicionar-um-membro)
+- [Iniciar uma equipe com um](#iniciar-uma-equipe-com-um)
 - [O que o provedor recebe](#o-que-o-provedor-recebe)
 - [O que o membro pode e não pode fazer](#o-que-o-membro-pode-e-não-pode-fazer)
 - [A rede dele](#a-rede-dele)
@@ -22,7 +23,7 @@ revisando o trabalho do primeiro, ou para tirar trabalho da sua cota do Claude.
 
 - **opencode 2.6.7 ou uma versão 2 mais nova**, no sistema em que o rein roda: `npm install -g @opencode/cli@2`.
   No WSL, instale dentro do WSL: o do Windows é recusado.
-- **Uma equipe em execução,** com a líder aberta por esta versão do rein e com o [hub](hub.md) ligado. Numa
+- **Para adicionar um membro: uma equipe em execução,** com a líder aberta por esta versão do rein e com o [hub](hub.md) ligado. Numa
   equipe aberta antes, feche a líder, rode `rein team resume <run>` e depois `rein team refresh --all`.
 - **Uma chave do provedor.** **Uma chave de teste não serve para projetos privados:** os termos de teste
   costumam deixar a empresa guardar o que você envia e treinar com isso.
@@ -34,7 +35,7 @@ rein opencode login nvidia    # uma vez por projeto e provedor: você digita a c
 rein team add reviewer --program opencode --model nvidia/nvidia/nemotron-3-ultra-550b-a55b
 ```
 
-- `--model` é obrigatório, no formato `provider/model`. `--effort <variant>` escolhe uma variante do modelo. O
+- `--model` é obrigatório, no formato `provedor/modelo`. `--effort <variant>` escolhe uma variante do modelo. O
   modelo da persona e o tier de custo são do Claude e não se aplicam.
 - Qualquer persona menos `lead` e `persona-creator`. É sempre um membro novo.
 - **Na primeira vez de um provedor num projeto, uma pessoa diz sim.** O rein mostra o provedor e o endereço
@@ -55,6 +56,38 @@ Apaga o login salvo e as conversas dos membros deste projeto nesse provedor, inc
 `db/nvidia/` e `data/nvidia/` em `~/.local/state/rein/opencode/<key>/` (`<key>` é o nome da pasta do projeto e
 um código). Antes, remova os membros desse provedor ou pare a equipe deles. Rode você mesmo, fora de qualquer
 sessão. A chave em si continua valendo: revogue no provedor se outra pessoa pode tê-la.
+
+## Iniciar uma equipe com um
+
+Uma equipe salva pode ter membros no opencode, para você não os adicionar a cada vez. Depois do seu primeiro login ou
+sim no projeto, o [menu da equipe](teams.md#o-menu-da-equipe) oferece isso: monte uma equipe nova, abra as **Opções
+avançadas**, escolha o membro, depois **opencode** como o programa dele, e digite o modelo e, se quiser, uma variante.
+
+Num [arquivo de equipe](teams.md#o-arquivo-da-equipe), ele é escrito assim:
+
+```json
+{
+  "members": [
+    { "name": "developer-01", "persona": "developer" },
+    { "name": "reviewer-01", "persona": "reviewer", "program": "opencode", "model": "nvidia/nvidia/nemotron-3-ultra-550b-a55b" }
+  ]
+}
+```
+
+- **O que ele pode dizer:** `name`, `persona`, `program`, `model` (obrigatório) e `effort`. Qualquer outro campo impede o
+  início, e o rein diz qual é. O `model`, o `effort`, o `tier` e o `autocompact` da equipe são dos membros Claude dela.
+- **O arquivo só pede: quem diz sim é você.** Antes de criar qualquer coisa da equipe, o rein diz qual membro o arquivo
+  põe no opencode, com o modelo, e pergunta sobre cada provedor que você ainda não autorizou neste projeto. É assim para
+  um arquivo que veio com o repositório e para um seu.
+- **O modelo não é perguntado.** Num provedor que você já autorizou, quem pode mudar o arquivo pode escolher outro
+  modelo, um mais caro também, ou mais membros. O início mostra o modelo de cada membro: leia essas linhas quando o
+  arquivo não é seu.
+- **Um não, ou a falta do login, para o início inteiro.** Nenhuma sessão, branch ou pasta é criada. Um sim que você deu
+  a outro provedor antes desse não continua valendo.
+- **O primeiro sim precisa de um terminal seu,** como no `rein team add`: dentro de uma sessão o início é recusado, com
+  o comando a rodar.
+- A equipe precisa de [worktrees](worktrees.md). O `rein team <name> --print-cmd` não inicia o opencode, e diz o que não
+  conferiu.
 
 ## O que o provedor recebe
 
@@ -126,9 +159,8 @@ rein opencode allow --remove 127.0.0.1:5432    # fecha
   A lista fica na sua pasta de estado, então um projeto que você baixa não consegue abrir nada.
 - **Um modelo no seu computador ou na sua rede** não precisa de `allow`: o seu sim ao provedor dele libera o
   endereço desse provedor, só para os membros que o usam.
-- **Quando vale:** para os membros adicionados depois que você roda o comando. Um membro em execução continua com
-  o que tinha, também depois do `--remove`. Um membro opencode não é iniciado de novo, então para mudar o que um
-  alcança, rode `rein team remove <name>` e adicione um novo.
+- **Quando vale:** quando um membro inicia. Um membro em execução continua com o que tinha, também depois do
+  `--remove`: para mudar o que um alcança, rode `rein team refresh <name>`.
 
 O que ele não protege:
 
@@ -176,7 +208,3 @@ O que ele não protege:
   poderia deixar lá foram testadas no Linux com o isolamento, e nada rodou. Sem o isolamento isso não foi testado, e
   lá nada segura um membro. Para começar limpo, antes remova os membros desse provedor e rode
   `rein opencode logout <provider>`; isso também apaga o login salvo e as conversas deles.
-- Um [arquivo de equipe](teams.md#o-arquivo-da-equipe) pode nomear um membro no opencode, com `"program": "opencode"`,
-  um `"model"` como `provedor/modelo` e, se quiser, um `"effort"`. A equipe precisa de worktrees. O arquivo só pede: você
-  diz sim ao provedor quando inicia a equipe, como no `rein team add`. Um não, ou a falta do login, para o início
-  inteiro, e nada é criado. O menu ainda não cria um membro assim: escreva-o no arquivo.
