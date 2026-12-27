@@ -1,6 +1,6 @@
 /** How many times the built rein starts git: each start is felt on Windows. */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { forgetGitPlaces, keepGitPlaces } from '../src/locations.js';
@@ -28,6 +28,8 @@ require('node:module').syncBuiltinESMExports();
 beforeAll(() => {
   mkdirSync(built, { recursive: true });
   copyFileSync(join(root, 'package.json'), join(built, 'package.json'));
+  // What a session with a persona reads beside `dist`.
+  for (const folder of ['personas', 'blocks', 'mods']) cpSync(join(root, folder), join(built, folder), { recursive: true });
   execFileSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', join(root, 'tsconfig.build.json'), '--outDir', join(built, 'dist')]);
   writeFileSync(counter, COUNTER);
 }, 120_000);
@@ -65,6 +67,23 @@ describe('the git processes of a command', () => {
   it('are at most 12 to show the command of a session, and ask where the repository is once', () => {
     const asked = world().asked(['developer', '--print-cmd']);
     expect(asked.length).toBeLessThanOrEqual(12);
+    expect(places(asked)).toEqual([...new Set(places(asked))]);
+  });
+
+  // The stand-in for claude is a shell script.
+  it.skipIf(process.platform === 'win32')('are at most 13 to open a session where rein already installed its memory and there is no note', () => {
+    const w = world();
+    const claude = join(w.base, 'claude');
+    writeFileSync(claude, '#!/bin/sh\n[ "$1" = --version ] && echo "2.1.358 (Claude Code)"\nexit 0\n');
+    chmodSync(claude, 0o755);
+    // Not CI: there a start installs nothing and asks for no review.
+    const start = (): string[] => w.asked(['--developer', '--safe'], '', { REIN_CLAUDE_BIN: claude, CI: '' });
+    start();
+    const projects = join(w.env.XDG_CONFIG_HOME!, 'rein', 'projects');
+    expect(readdirSync(projects).map((key) => existsSync(join(projects, key, 'memory-install.json')))).toEqual([true]);
+    rmSync(w.env.GIT_LOG!);
+    const asked = start();
+    expect(asked.length).toBeLessThanOrEqual(13);
     expect(places(asked)).toEqual([...new Set(places(asked))]);
   });
 

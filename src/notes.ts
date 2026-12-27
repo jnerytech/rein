@@ -197,7 +197,7 @@ export function writeIndex(folder: string): void {
 export type NotesReader = 'team' | 'solo';
 
 /** Whose state of the work a note tells; none of a subject, which is for all. */
-function stateOf(name: string): NotesReader | undefined {
+export function stateOf(name: string): NotesReader | undefined {
   if (!name.includes('_')) return undefined;
   return name.startsWith(`${SOLO}_`) ? 'solo' : 'team';
 }

@@ -431,6 +431,14 @@ describe('an older script of rein’s, at a later start', () => {
     expect(t.status()).toBe('');
   });
 
+  it('is left as it is once the project keeps its files outside the repository', () => {
+    const t = installed();
+    writeFileSync(t.script, OLD);
+    writeStorage(t.root, 'external');
+    expect(t.install()).toEqual({ skipped: 'external' });
+    expect(readFileSync(t.script, 'utf8')).toBe(OLD);
+  });
+
   it.each([
     ['one that somebody changed', `${OLD}// mine\n`],
     ['one whose line ends changed', OLD.replaceAll('\n', '\r\n')],

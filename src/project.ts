@@ -546,14 +546,35 @@ export function projectPaths(
   return { root, key, mode, context: contextFolder(join(root, REIN_DIR)), adr, specs, ...shared, runs };
 }
 
+/** The two folders the notes of a project can be in: in its `.rein/`, and in its private folder. */
+function notesPlaces(cwd: string, env: NodeJS.ProcessEnv): string[] {
+  const { root, key } = lookupProject(cwd, env);
+  return [join(root, REIN_DIR, 'memory'), join(projectKeyDir(key, env), 'memory')];
+}
+
+/**
+ * Whether `folder` (`''` for the notes' own) has a Markdown file that `counts`, by its name, wherever the project of `cwd`
+ * may keep its notes. It asks git nothing, so a start with nothing to do ends here; what it finds is only a reason to go on
+ * to `notesFolder` and `notesProblem`, which say whether rein may use the folder.
+ */
+export function mayHaveNotes(cwd: string, env: NodeJS.ProcessEnv, folder: string, counts: (name: string) => boolean = () => true): boolean {
+  return notesPlaces(cwd, env).some((place) => {
+    try {
+      return readdirSync(join(place, folder)).some((name) => name.endsWith('.md') && counts(name.slice(0, -3)));
+    } catch (err) {
+      // A folder that is not there has none; one that cannot be read is for the checks to tell.
+      return (err as NodeJS.ErrnoException).code !== 'ENOENT';
+    }
+  });
+}
+
 /**
  * The notes folder of a run: the one it started with while that holds notes, as for its specs, since a storage switch
  * moves them; else where the project keeps them now. The record can be written by a member, so only the two places a
  * project has are taken from it.
  */
 export function notesFolder(run: { cwd: string; options: { memory?: string } }, env: NodeJS.ProcessEnv = process.env): string {
-  const { root, key } = lookupProject(run.cwd, env);
-  const places = [join(root, REIN_DIR, 'memory'), join(projectKeyDir(key, env), 'memory')];
+  const places = notesPlaces(run.cwd, env);
   const kept = run.options.memory;
   return kept !== undefined && places.includes(kept) && listNotes(kept).length ? kept : projectPaths(run.cwd, env, () => {}).memory;
 }

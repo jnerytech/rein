@@ -551,23 +551,25 @@ test('a report whose sending to a member fails reaches the lead once', { timeout
   expect(left(w)).toEqual([])
 })
 
-test('a notice to the lead whose sending keeps failing is tried three times, then set aside, and the person told once', { timeoutMs: 30_000 }, async ($, on) => {
-  const toasts: string[] = []
-  on('ui.toast', (_, e) => {
-    toasts.push(e.text)
-    return { value: undefined }
+for (const [lang, said] of [['en', 'rein: a notice for the lead could not be sent and was given up: '], ['pt-BR', 'rein: um aviso para a líder não pôde ser enviado, e o rein desistiu dele: ']] as const) {
+  test(`a notice to the lead whose sending keeps failing is tried three times, then set aside, and the person told once (${lang})`, { timeoutMs: 30_000 }, async ($, on) => {
+    const toasts: string[] = []
+    on('ui.toast', (_, e) => {
+      toasts.push(e.text)
+      return { value: undefined }
+    })
+    const w = world(on, { [`lead/${id(1)}.json`]: notice(1, 'reviewer-01') }, run({}, lang), LEAD, { isSubmitFailing: true })
+    await $.session.start(start)
+    for (let round = 0; round < 5; round++) {
+      await w.clock.advance(3000)
+      w.skip(11 * 60_000)
+      await w.clock.advance(3000)
+    }
+    expect(w.prompts).toHaveLength(3)
+    expect(left(w)).toEqual([`lead/${id(1)}.failed`])
+    expect(toasts).toEqual([expect.stringMatching(new RegExp(String.raw`^${said}\S+/lead/${id(1)}\.failed$`))])
   })
-  const w = world(on, { [`lead/${id(1)}.json`]: notice(1, 'reviewer-01') }, run(), LEAD, { isSubmitFailing: true })
-  await $.session.start(start)
-  for (let round = 0; round < 5; round++) {
-    await w.clock.advance(3000)
-    w.skip(11 * 60_000)
-    await w.clock.advance(3000)
-  }
-  expect(w.prompts).toHaveLength(3)
-  expect(left(w)).toEqual([`lead/${id(1)}.failed`])
-  expect(toasts).toEqual([expect.stringContaining(`${id(1)}.failed`)])
-})
+}
 
 test('a send that fails counts in the hourly limit', { timeoutMs: 30_000 }, async ($, on) => {
   const mail = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`lead/${id(i)}.json`, forgedReport(i, 'devops-01', 'reviewer-01')]))

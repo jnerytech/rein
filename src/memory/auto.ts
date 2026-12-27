@@ -10,14 +10,14 @@ import { safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { reinConfigDir } from '../locations.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
-import { lookupProject, notesFolder } from '../project.js';
+import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { ignoreState } from '../storage.js';
 import type { ReviewFigures } from '../texts/memory.js';
 import { factHash, factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts, type FactFile } from './facts.js';
 import { planReview, writePlan, type Decision, type Plan, type PlanInput } from './apply.js';
 import { personalLine, thisMachine, toCheck } from './checks.js';
-import { listCandidates, moveSubjects, purgeDone } from './inbox.js';
+import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
 import { askReviewer, checksOf, reviewPrompt, type Reviewer } from './review.js';
 import { keepCopies } from './undo.js';
 
@@ -146,6 +146,8 @@ function notDue(state: State, everywhere: State, candidates: readonly FactFile[]
 
 /** Whether a review by itself would run now: asked before a process is started for one. */
 export function reviewDue(cwd: string, env: NodeJS.ProcessEnv, now: Date, overQuota?: boolean): boolean {
+  // With no candidate no review is due.
+  if (!mayHaveNotes(cwd, env, INBOX)) return false;
   const { key } = lookupProject(cwd, env);
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return false;

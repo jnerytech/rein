@@ -306,16 +306,17 @@ export function unknownScript(cwd: string, { env = process.env, source = memoryS
   };
 }
 
-/**
- * Puts today's script in place of an older one in the project's private folder, where git sees nothing. Only for a text
- * that is exactly one rein shipped: a line end that changed is somebody's change.
- */
+/** Whether the script in the project's private folder is exactly one rein shipped earlier: a line end that changed is somebody's change. */
+function isScriptPast(own: string): boolean {
+  if (inTheWay(own, SCRIPT_NAME)) return false;
+  const text = read(join(own, SCRIPT_NAME));
+  return text !== undefined && !text.includes('\r') && isPast(versionOf(text), SCRIPT_SOURCE);
+}
+
+/** Puts today's script in place of an older one in the project's private folder, where git sees nothing. */
 function updateScript(own: string, source: string): void {
   try {
-    if (inTheWay(own, SCRIPT_NAME)) return;
-    const file = join(own, SCRIPT_NAME);
-    const text = read(file);
-    if (text !== undefined && !text.includes('\r') && isPast(versionOf(text), SCRIPT_SOURCE)) replaceText(file, ownText(source, SCRIPT_SOURCE));
+    if (isScriptPast(own)) replaceText(join(own, SCRIPT_NAME), ownText(source, SCRIPT_SOURCE));
   } catch {
     // The older one still runs.
   }
@@ -331,6 +332,17 @@ export function olderScript(cwd: string, source = memorySource()): string | unde
 const holdsUserSettings = (root: string, env: NodeJS.ProcessEnv): boolean =>
   sameFolder(root, home()) || [claudeConfigDir(env), join(home(), '.claude')].some((folder) => sameFolder(join(root, '.claude'), folder));
 
+/** Why a start has nothing to write in the project whose private folder is `own`: what the records say, without a question to git. */
+function nothingToInstall(own: string, env: NodeJS.ProcessEnv): 'off' | 'installed-before' | undefined {
+  const record = readRecord(own);
+  if (record.off || readRecord(reinConfigDir(env)).off) return 'off';
+  try {
+    return record.installed && !isScriptPast(own) ? 'installed-before' : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Writes rein's memory files in the repository of `cwd`. By itself, at a start, once for a project on this machine: what
  * is gone afterwards stays gone, and only the script in the private folder is brought up to date. `asked` is `rein memory install`: it writes whatever the records say, and moves the files
@@ -340,6 +352,9 @@ export function installMemory(
   cwd: string,
   { env = process.env, source = memorySource(), asked = false }: Options & { asked?: boolean } = {},
 ): { skipped: MemorySkip } | { hidden: boolean; written: string[]; left: Left[] } {
+  // Nearly every start ends here. Whatever would write goes on to every check below.
+  const done = asked ? undefined : nothingToInstall(projectKeyDir(lookupProject(cwd, env).key, env), env);
+  if (done) return { skipped: done };
   const { root, key, mode, tracking } = projectStorage(cwd, env);
   if (!inWorkTree(root)) return { skipped: 'not-git' };
   if (holdsUserSettings(root, env)) return { skipped: 'user-folder' };

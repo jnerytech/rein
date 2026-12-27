@@ -12,6 +12,7 @@ import { isStopped } from '../shared/quota.js'
 import { programName } from '../shared/program-row.js'
 import { migrateRun, type RunMember, type TeamRun } from '../shared/run-record.js'
 import type { HubRow } from '../types'
+import { wordsFor } from './words'
 
 /** Kept by the session, so that a reload of the hub does not forget it was the lead. */
 const wasLead = atom({ plugin: 'rein-hub', key: 'isLead' } as const, false)
@@ -183,14 +184,14 @@ async function ended($: EngineInterface, root: string, run: TeamRun, receiver: s
  * A notice to the lead whose sending failed stays taken, so that `sweep` sends it again, and after a few failures it is
  * set aside as `.failed` and the person told once.
  */
-async function failed($: EngineInterface, dir: string, id: string, room: Mailroom): Promise<void> {
+async function failed($: EngineInterface, dir: string, id: string, room: Mailroom, lang: string): Promise<void> {
   const tries = (room.tries.get(`${dir}/${id}`) ?? 0) + 1
   room.tries.set(`${dir}/${id}`, tries)
   if (tries < NOTICE_TRIES) return
   await $.fs.rename(`${dir}/${id}.taken`, `${dir}/${id}.failed`)
   if (room.isToldOfFailure) return
   room.isToldOfFailure = true
-  $.ui.toast(`rein: a notice for the lead could not be sent and was given up: ${dir}/${id}.failed`)
+  $.ui.toast(wordsFor(lang).noticeGivenUp(`${dir}/${id}.failed`))
 }
 
 /** Takes `<id>.taken` out of the way: rein's notice waits again, anything else goes, and the mark of a queued message with it. */
@@ -285,7 +286,7 @@ async function deliverTaken($: EngineInterface, { root, run, room }: Round, rece
     // What may have gone in counts too.
     if (result === 'unclear' || result.status === 'delivered') out.count()
     await end(result)
-    if (result === 'unclear' && !member && mail && 'notice' in mail) await failed($, dir, id, room)
+    if (result === 'unclear' && !member && mail && 'notice' in mail) await failed($, dir, id, room, (await run()).options.lang)
   }
   return true
 }
