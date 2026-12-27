@@ -18,7 +18,7 @@ import { takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
-import { installMemory, unknownScript } from './install.js';
+import { installMemory, olderScript, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, listPreferences, preferencesDir } from './preferences.js';
 
@@ -183,6 +183,8 @@ export async function startMemory(
 export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo = terminalMemoryIo(texts)): Promise<boolean> {
   const dir = preferencesDir(lookupProject(cwd, env).key, env);
   const ask = asking(env, texts, io, []);
+  const older = olderScript(cwd);
+  if (older) ask.preferences.say(texts.script.older(plain(older)));
   let cancelled = false;
   if (listPreferences(dir, 'waiting').length) cancelled = await askPreferences(cwd, env, { ...ask.preferences, all: true });
   else ask.preferences.say(texts.none(listPreferences(dir, 'accepted').length, dir));

@@ -322,4 +322,11 @@ Section 4 says that the script prints nothing when it finds `rein` but not its p
 - **The rules of section 4 hold for every place:** the shim's folder is absolute and outside the project, and so is the package, after its links; its `package.json` has rein's name. The text of a shim that is a link into the project is not read either, the file that runs is outside the project too, and for a submodule the repository around it counts as the project. No variable such as `VOLTA_HOME` is read, as a project's settings can set it.
 - **When the package is not found, one line says so,** where the project has an index to load. It is a `systemMessage`, which Claude Code shows to the person and does not send to the model (seen with 2.1.358). It is in Portuguese when `REIN_LANG` is. The committed index is still not printed in rein's name. An older rein, whose package is found without the file to run, still prints nothing.
 - **Not covered, so they get the line or the index:** mise's own npm installer, whose program is in a `node_modules/.bin`, and an asdf or mise node of the project that has no rein. Volta on Windows is from its source, not tried; pnpm on Windows was not looked at.
-- A copy already in a project changes only with `rein memory install`, as before.
+
+## Note (2026-12-27): an older script is brought up to date
+
+rein installs once for a project, so a fix of the script reached no project that had it. Now, at the starts where rein would install:
+
+- **In rein's private folder,** a script that is exactly one rein published is replaced by today's, with no word. Any other text stays, one with other line ends included. A link is not followed, a script that is gone does not come back, and nothing is replaced where the user turned the installation by itself off.
+- **Where git sees the script,** rein never touches it, as that would leave a change in the user's repository. `rein memory` and `rein memory status` name an older one, and `rein memory install` writes today's.
+- **How rein knows its older versions:** `PAST` in `src/memory/install.ts`. A test reads each file from every release's tag and fails, with the missing hash, when one is not there. The release runs the tests on a checkout with all the tags, so it does not publish without it. The checks of a push have no tags and skip it.

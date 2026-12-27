@@ -26,7 +26,7 @@ export const SKILL_FILES: readonly (readonly [path: string, source: string])[] =
 ];
 /** The script's name in the project's private folder, where it stays while `.rein/` is hidden: a merge replaces a file git's exclude file names, with no word. */
 export const SCRIPT_NAME = 'rein-memory.mjs';
-/** The SHA-256 of every earlier version rein shipped of a file, so it still knows it as its own. Add one when a file changes. */
+/** The SHA-256 of every earlier version rein shipped of a file, so it still knows it as its own. A test compares it with every release's tag. */
 export const PAST: Record<string, readonly string[]> = {
   // 0.57.0 to 0.59.0.
   [SCRIPT_SOURCE]: ['7faedef37944dee1e8efa176f89b15569e11d467e2f6c998c9d6ed4b072799fe'],
@@ -306,13 +306,34 @@ export function unknownScript(cwd: string, { env = process.env, source = memoryS
   };
 }
 
+/**
+ * Puts today's script in place of an older one in the project's private folder, where git sees nothing. Only for a text
+ * that is exactly one rein shipped: a line end that changed is somebody's change.
+ */
+function updateScript(own: string, source: string): void {
+  try {
+    if (inTheWay(own, SCRIPT_NAME)) return;
+    const file = join(own, SCRIPT_NAME);
+    const text = read(file);
+    if (text !== undefined && !text.includes('\r') && isPast(versionOf(text), SCRIPT_SOURCE)) replaceText(file, ownText(source, SCRIPT_SOURCE));
+  } catch {
+    // The older one still runs.
+  }
+}
+
+/** The script git sees in the checkout of `cwd`, when it is an older version of rein's: only the user changes that one. */
+export function olderScript(cwd: string, source = memorySource()): string | undefined {
+  const root = checkoutRoot(cwd);
+  return fileState(root, SCRIPT_PATH, ownText(source, SCRIPT_SOURCE), SCRIPT_SOURCE) === 'old' ? join(root, SCRIPT_PATH) : undefined;
+}
+
 /** Whether `.claude/` under `root` is the user's own, for every project: a home folder under git, or Claude Code's folder. */
 const holdsUserSettings = (root: string, env: NodeJS.ProcessEnv): boolean =>
   sameFolder(root, home()) || [claudeConfigDir(env), join(home(), '.claude')].some((folder) => sameFolder(join(root, '.claude'), folder));
 
 /**
  * Writes rein's memory files in the repository of `cwd`. By itself, at a start, once for a project on this machine: what
- * is gone afterwards stays gone. `asked` is `rein memory install`: it writes whatever the records say, and moves the files
+ * is gone afterwards stays gone, and only the script in the private folder is brought up to date. `asked` is `rein memory install`: it writes whatever the records say, and moves the files
  * where the choice about `.rein/` now puts them.
  */
 export function installMemory(
@@ -327,7 +348,10 @@ export function installMemory(
   if (!asked) {
     const record = readRecord(own);
     if (record.off || readRecord(reinConfigDir(env)).off) return { skipped: 'off' };
-    if (record.installed) return { skipped: 'installed-before' };
+    if (record.installed) {
+      updateScript(own, source);
+      return { skipped: 'installed-before' };
+    }
     // A new clone: a colleague may have taken it out.
     if (!existsSync(join(root, SCRIPT_PATH)) && runGit(root, ['log', '-1', '--format=%H', '--no-renames', '--diff-filter=D', '--', SCRIPT_PATH], { timeout: 5000 }).out.trim()) return { skipped: 'removed-in-git' };
   }

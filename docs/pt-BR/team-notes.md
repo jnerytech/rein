@@ -259,8 +259,12 @@ dos fatos que está no commit, como informação. Numa sessão que o rein abriu 
 numa máquina sem Node aparece um erro de hook e a sessão segue.
 
 O script encontra o rein instalado com npm, asdf, mise, Volta ou pnpm. Quando há um `rein` no seu `PATH` e o pacote dele
-não é encontrado, uma linha na sessão avisa que os fatos não foram carregados. Um projeto que recebeu o script do rein
-0.59.0 ou mais antigo continua com ele até você rodar `rein memory install` ali.
+não é encontrado, uma linha na sessão avisa que os fatos não foram carregados.
+
+**Uma versão nova do script:** na pasta privada do rein, o início de uma sessão com persona ou de uma equipe troca um
+script mais antigo que o rein escreveu, e deixa como está um que alguém mudou. Depois de
+`rein memory uninstall --all-projects`, não troca nenhum. Um script que o git vê nunca é trocado sozinho: `rein memory` e
+`rein memory status` avisam quando ele é antigo, e `rein memory install` grava o novo para você fazer o commit.
 
 **Numa subpasta** do projeto, um `claude` aberto sem o rein não carrega o índice: ali o Claude Code não lê as
 configurações da raiz do projeto. Abra-o na raiz do projeto.

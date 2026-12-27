@@ -13,7 +13,7 @@ import { REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { countUndone, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
-import { installMemory, type Left, type MemorySkip, setMemoryEverywhere, uninstallMemory } from './install.js';
+import { installMemory, type Left, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
 import type { Reviewer } from './review.js';
@@ -168,7 +168,10 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
 /** What `rein memory <argv>`, run in `cwd`, prints. */
 export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date(), texts: MenuTexts = MENU_TEXTS.en): string {
   const [command, ...rest] = argv;
-  if (command === 'status' && !rest.length) return status({ cwd, env, now }, texts.memory.status);
+  if (command === 'status' && !rest.length) {
+    const older = olderScript(cwd);
+    return [status({ cwd, env, now }, texts.memory.status), ...(older ? [texts.memory.script.older(plain(older))] : [])].join('\n');
+  }
   if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return undo(rest[0], { cwd, env, now });
   if (command === 'install' || command === 'uninstall') return inRepository(command, rest, { cwd, env, now });
   throw badLine(USAGE);
