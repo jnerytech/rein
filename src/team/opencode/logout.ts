@@ -10,6 +10,7 @@ import { insideSession } from '../../connection.js';
 import { plain } from '../../fs-util.js';
 import { MENU_TEXTS } from '../../menu-texts.js';
 import type { Ask } from '../../project-connection.js';
+import { printOut } from '../../terminal.js';
 import { forgetLogin, projectStateDir } from './consent.js';
 import { PROVIDER_NAME } from './guards.js';
 import { textsFor as opencodeTexts } from './texts.js';
@@ -74,7 +75,7 @@ function providerFolders(root: string, provider: string, notAFolder: (path: stri
 
 export function logoutOpencode(options: LogoutOptions): void {
   const { cwd, provider, env, lang, ask } = options;
-  const out = options.out ?? ((line: string) => console.log(line));
+  const out = options.out ?? printOut;
   const t = lang === 'pt-BR' ? ptBR : en;
   const command = `rein opencode logout ${plain(provider)}`;
   if (insideSession(env)) throw new RefusedError(t.needsPerson(command));

@@ -2,6 +2,7 @@
 import { UsageError } from '../../errors.js';
 import { terminalAsk } from '../../ask-sync.js';
 import type { Ask } from '../../project-connection.js';
+import { printOut } from '../../terminal.js';
 import { closeAddress, openAddress, openedAddresses, writtenAddress } from './consent.js';
 import { loginOpencode, type LoginOptions } from './login.js';
 import { logoutOpencode, type LogoutOptions } from './logout.js';
@@ -45,7 +46,7 @@ export async function runOpencode(argv: readonly string[], lang: string | undefi
 }
 
 /** `rein opencode allow`: lists, opens or closes an address of this machine or of the user's network. */
-function allow(argv: readonly string[], lang: string | undefined, here: Here, { out = console.log, ask = here.terminal ? terminalAsk() : undefined }: CommandPorts): void {
+function allow(argv: readonly string[], lang: string | undefined, here: Here, { out = printOut, ask = here.terminal ? terminalAsk() : undefined }: CommandPorts): void {
   const remove = argv[0] === '--remove';
   const [address, ...more] = remove ? argv.slice(1) : argv;
   if (more.length > 0 || (remove && address === undefined) || address?.startsWith('-')) throw new UsageError(OPENCODE_USAGE);

@@ -35,6 +35,8 @@ const CASES = [
   '--',
   'x;y & z | <w>',
   'ação',
+  // Hidden characters, which are written by their numbers.
+  '\u001b]0;title\u0007 a\nb "c"',
 ];
 
 describe.runIf(windows)('a printed command in PowerShell', () => {

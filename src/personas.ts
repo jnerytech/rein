@@ -6,7 +6,7 @@ import { readBlock } from './blocks.js';
 import { byCode } from './by-code.js';
 import { projectReinDir, reinConfigDir } from './locations.js';
 import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_LEVELS, isEffort, TIERS, type Tier } from './options.js';
-import { readPlain } from './fs-util.js';
+import { plain, readPlain } from './fs-util.js';
 import { matchLang } from './lang.js';
 import { MAX_CONTEXT_FILE_BYTES } from './shared/context-digest.js';
 import { builtinTemplate } from './templates.js';
@@ -164,9 +164,11 @@ export function parsePersonaFile(text: string): ParsedPersona {
   const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!match) return { description: '', body: text.trim(), invalid: [] };
   const [, header = '', body = ''] = match;
+  // Every value is shown somewhere, in a list or in a warning, and the file may be the repository's.
   const field = (key: string): string | undefined => {
     const line = header.split(/\r?\n/).find((l) => new RegExp(String.raw`^${key}\s*:`).test(l));
-    return line?.replace(new RegExp(String.raw`^${key}\s*:\s*`), '').replaceAll(/^["']|["']$/g, '').trim();
+    const value = line?.replace(new RegExp(String.raw`^${key}\s*:\s*`), '').replaceAll(/^["']|["']$/g, '').trim();
+    return value === undefined ? undefined : plain(value);
   };
   const parsed: ParsedPersona = { description: field('description') ?? '', body: body.trim(), invalid: [] };
   const name = field('name');

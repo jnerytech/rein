@@ -9,6 +9,7 @@ import { RefusedError } from '../../errors.js';
 import { insideSession } from '../../connection.js';
 import { plain } from '../../fs-util.js';
 import { reinStateDir } from '../../locations.js';
+import { printErr } from '../../terminal.js';
 import { checkVersion, findOpencode } from './binary.js';
 import { listed, projectStateDir, recordLogin } from './consent.js';
 import { checkSettingsFolder, memberEnvironment, memberPolicies, PROVIDER_NAME, screenFolder, settingsDir } from './guards.js';
@@ -138,7 +139,7 @@ async function startEndedWithRein(how: NodeJS.Signals, start: (onSpawn: ServerOp
 
 export async function loginOpencode(options: LoginOptions): Promise<void> {
   const { cwd, provider, env: seen, lang } = options;
-  const say = options.say ?? ((line: string) => console.error(line));
+  const say = options.say ?? printErr;
   const t = textsFor(lang);
   if (!options.terminal || insideSession(seen)) throw new RefusedError(t.loginNeedsTerminal(`rein opencode login ${plain(provider)}`));
   const { bin, from, screen, isolation, start } = serverHere(options);
