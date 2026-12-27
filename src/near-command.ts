@@ -29,3 +29,22 @@ export function nearCommand(word: string, commands: Iterable<string>): string | 
   const near = [...commands].map((command) => ({ command, off: distance(word.toLowerCase(), command) })).filter(({ command, off }) => off <= (command.length <= 4 ? 1 : 2));
   return near.toSorted((a, b) => a.off - b.off)[0]?.command;
 }
+
+/**
+ * Whether `words`, after a word of `rein team`, are what a command takes rather than the rest of a sentence: options and
+ * their values, `lead`, personas and the names of runs, which end in their number. Anything may follow a member (`tell`).
+ */
+export function readsAsArguments(words: readonly string[], personas: ReadonlySet<string>): boolean {
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    if (word.startsWith('-')) {
+      if (!word.includes('=') && words[i + 1]?.startsWith('-') === false) i++;
+      continue;
+    }
+    const numbered = /^(.+)-\d{2,}$/.exec(word)?.[1];
+    if (numbered !== undefined && personas.has(numbered)) return true;
+    // A run is `<project>-<team>-NN`: two words or more before its number, so `utf-16` is not one.
+    if (word !== 'lead' && !personas.has(word) && !numbered?.includes('-')) return false;
+  }
+  return true;
+}

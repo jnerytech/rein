@@ -49,10 +49,10 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
 | `--print-cmd` | Mostra o comando `claude` em vez de rodá-lo; pode escrever o [`.rein/.gitignore`](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
-| `-h`, `--help` | Mostra a ajuda (`rein team --help` para equipes); `rein help [<command>]` também |
+| `-h`, `--help` | Mostra o básico em uma tela, como `rein help`. `rein help <command>` mostra um comando (`rein team --help` para equipes), `rein help all` tudo |
 | `--version` | Mostra a versão do rein; `rein version` também |
 
-O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha "see rein --help". Isso vale
+O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha do "rein help all". Isso vale
 para uma trava de equipe ocupada, uma worktree que não pode ser criada, um registro de projeto que não pode ser lido e um editor que falha.
 
 **Os comandos impressos.** Num terminal do Windows nativo, as linhas do `--print-cmd` são para o PowerShell (Windows
@@ -67,6 +67,9 @@ Todo o resto é repassado ao `claude` sem mudança, na mesma ordem. Há uma exce
 uma palavra que é quase um comando, sozinha ou antes do
 subcomando dele (`rein tem`, `rein tema status`), é recusada com o comando mais próximo. `rein -- tem` manda a palavra
 como pedido.
+O mesmo vale para uma palavra de `rein team` digitada sem `team` (`rein status`, `rein attach lead`), para
+`rein menu` e para uma flag de persona com erro de digitação (`--developr`). Uma frase que só começa com uma dessas
+palavras (`rein add a login page`) continua sendo o pedido.
 
 ```sh
 rein --architect -c                       # continua a última sessão como arquiteto
@@ -225,12 +228,13 @@ Para mudar isso:
 Quando a persona tem sessões salvas nesta pasta, o menu pergunta por elas logo depois da persona:
 a última já vem selecionada (`Continuar imgx-architect-02`, com a data do último uso), depois as outras,
 **Sessão nova** e **Mais opções...** (as etapas abaixo). Escolher uma sessão salva pula as etapas de
-configuração e vai ao comando, com as permissões da última vez, o idioma do menu e o modelo e o esforço da
+configuração e vai ao resumo, com as permissões da última vez, o idioma do menu e o modelo e o esforço da
 persona. Sem sessões salvas, nada muda.
 
 A etapa da sessão oferece uma sessão nova, as cinco sessões salvas mais recentes da persona nesta pasta
 (por exemplo `Retomar imgx-architect-02`, com a data do último uso), continuar a última ou o seletor do próprio Claude.
-Em seguida o rein mostra o comando `claude` resultante e pergunta antes de iniciar.
+Em seguida o rein resume a sessão (sessão, persona, modelo, permissões e onde ela trabalha, ou o arquivo que escreve) e pergunta
+antes de iniciar. **Mostrar o comando** mostra o comando `claude` que ele roda.
 
 ### Esc e Ctrl+C
 

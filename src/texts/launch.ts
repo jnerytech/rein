@@ -65,6 +65,8 @@ export const launchEn = {
   mistyped: {
     command: (word: string, command: string, prompt: string): string => `"${word}" is not a command of rein. Did you mean: rein ${command}? To send what you typed to Claude as the prompt: rein -- ${prompt}`,
     team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
+    menu: (prompt: string): string => `"menu" is not a command of rein. The menu opens with: rein. To send what you typed to Claude as the prompt: rein -- ${prompt}`,
+    flag: (given: string, meant: string): string => `"${given}" is not an option of rein. Did you mean: rein ${meant}?`,
   },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
   claudeBin: {
@@ -152,7 +154,7 @@ export const launchEn = {
     windowOfMember: (name: string): string => `for member "${name}"`,
     windowOfRecruits: 'for recruits',
     windowInEnv: 'in REIN_AUTOCOMPACT',
-    usageHint: 'Run "rein --help" for usage.',
+    usageHint: 'Run "rein help all" for usage.',
     badWindow: (typed: string, who: string): string => `Invalid auto-compact window "${typed}" ${who}. Use ${AUTOCOMPACT_FORMATS}.`,
     highLimit: (max: number): string =>
       `A dynamic limit of ${max} allows ${max + 1} Claude sessions at once. Idle members cost no tokens, but each one that works does, and each session uses memory (about 250 MB).`,
@@ -229,6 +231,8 @@ export const launchPt: typeof launchEn = {
   mistyped: {
     command: (word, command, prompt) => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}? Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
     team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,
+    menu: (prompt) => `"menu" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
+    flag: (given, meant) => `"${given}" não é uma opção do rein. Você quis dizer: rein ${meant}?`,
   },
   claudeBin: {
     notFound: (name: string): string => `"${name}" não encontrado. Instale o Claude Code (npm install -g @anthropic-ai/claude-code, ou veja https://docs.claude.com/en/docs/claude-code/setup), rode "claude" uma vez para entrar na sua conta e tente de novo. Se ele já está instalado, defina REIN_CLAUDE_BIN com o caminho completo dele.`,
@@ -344,7 +348,7 @@ export const launchPt: typeof launchEn = {
     windowOfMember: (name) => `para o membro "${name}"`,
     windowOfRecruits: 'para os recrutas',
     windowInEnv: 'em REIN_AUTOCOMPACT',
-    usageHint: 'Rode "rein --help" para ver o uso.',
+    usageHint: 'Rode "rein help all" para ver o uso.',
     badWindow: (typed, who) => `Janela de auto-compactação inválida "${typed}" ${who}. Use ${FORMATS_PT}.`,
     highLimit: (max) =>
       `Um limite dinâmico de ${max} permite ${max + 1} sessões do Claude ao mesmo tempo. Membros ociosos não gastam tokens, mas cada um que trabalha gasta, e cada sessão usa memória (uns 250 MB).`,

@@ -64,6 +64,11 @@ export function resumableHere(cwd: string = process.cwd()): TeamRun[] {
   return runsHere(cwd).filter((r) => !r.stoppedAt && isResumable(r));
 }
 
+/** This folder's teams that were stopped and can come back, newest first. A stop is meant, so only a person's choice reopens one: its name, or the menu. */
+export function stoppedHere(cwd: string = process.cwd()): TeamRun[] {
+  return runsHere(cwd).filter((r) => r.stoppedAt && isResumable(r));
+}
+
 /** A run id without its folder: `review-01` for `online-store-backend-review-01`. The id itself stays what commands take. */
 export function shortRunName(run: TeamRun): string {
   const prefix = `${runFolderName(run.cwd)}-`;
@@ -95,13 +100,14 @@ export function runLabels(runs: readonly TeamRun[], texts: MenuTexts = MENU_TEXT
   });
 }
 
-/** "lead not running · 2/3 members down · 3 h ago", for the menu and the run picker. */
+/** "lead not running · 2/3 members down · 3 h ago", or "stopped · 3 h ago", for the menu and the run picker. */
 export function resumeHint(
   run: TeamRun,
   now: Date = new Date(),
   ports: TeamPorts = realPorts(),
   texts: MenuTexts = MENU_TEXTS.en,
 ): string {
+  if (run.stoppedAt) return `${texts.resume.stopped} · ${timeAgo(new Date(run.stoppedAt), now, texts.ago)}`;
   const parts: string[] = [];
   if (!isLeadUp(run, ports)) parts.push(texts.resume.leadDown);
   const active = activeMembers(run);

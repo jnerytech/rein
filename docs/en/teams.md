@@ -67,7 +67,8 @@ its prompt.
 `rein team` (or **Team** at the first step of `rein`) first asks what to do. It lists
 only the choices that exist:
 
-- **Resume a team**: one of this folder's teams that can be [resumed](team-lifecycle.md#resuming-a-team). You then choose
+- **Resume a team**: one of this folder's teams that can be [resumed](team-lifecycle.md#resuming-a-team). The ones you
+  stopped come last, marked `stopped`. You then choose
   **Resume**, **Resume and update the context first** or **Change cost tier**. A team stopped by its quota limit also
   offers to go on.
 - **Start a saved team**: each one is labeled `· yours` (saved in `~/.config/rein/teams`) or `· project`

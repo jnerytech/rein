@@ -67,7 +67,8 @@ A partir daí a líder trabalha para você: aqui ela relata uma mudança que o r
 `rein team` (ou **Equipe** no primeiro passo do `rein`) começa perguntando o que fazer. Ele lista
 só as escolhas que existem:
 
-- **Retomar uma equipe**: uma das equipes desta pasta que pode ser [retomada](team-lifecycle.md#retomar-uma-equipe). Depois você escolhe
+- **Retomar uma equipe**: uma das equipes desta pasta que pode ser [retomada](team-lifecycle.md#retomar-uma-equipe). As que
+  você parou vêm por último, marcadas com `parada`. Depois você escolhe
   **Retomar**, **Retomar e atualizar o contexto antes** ou **Mudar o tier de custo**. Uma equipe parada pelo limite de
   cota também oferece seguir.
 - **Iniciar uma equipe salva**: cada uma tem o rótulo `· sua` (salva em `~/.config/rein/teams`) ou `· do projeto`

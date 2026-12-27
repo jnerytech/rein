@@ -3,7 +3,7 @@ import { RefusedError, UsageError } from '../../src/args.js';
 import { RunBusyError } from '../../src/team/registry.js';
 import { WorktreeError } from '../../src/team/workspace.js';
 
-/** The CLI adds the pointer to `rein --help` to a usage error, and leaves it off a RefusedError. */
+/** The CLI adds the pointer to `rein help all` to a usage error, and leaves it off a RefusedError. */
 describe('errors the user fixes without the help', () => {
   it.each([
     ['a busy team lock', new RunBusyError('Team x-team-01 is busy.')],

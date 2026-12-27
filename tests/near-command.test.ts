@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { COMMANDS, LocalizedError, parseArgs } from '../src/args.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { nearCommand } from '../src/near-command.js';
+import { builtinPersonaNames } from '../src/personas.js';
 import { RESERVED_TEAM_NAMES } from '../src/team/definition.js';
 import { runTeam } from '../src/team/index.js';
 
@@ -52,11 +53,99 @@ describe('a mistyped command before one of its subcommands', () => {
   });
 });
 
+describe('a word of `rein team` typed without `team`', () => {
+  const personas = new Set(['architect', 'developer', 'pm']);
+  const said = (argv: string[], lang: 'en' | 'pt-BR' = 'en', builtins: ReadonlySet<string> = personas): string => {
+    try {
+      parseArgs(argv, new Set([...personas, ...builtins]), {}, builtins);
+    } catch (err) {
+      return (err as LocalizedError).localized(MENU_TEXTS[lang]);
+    }
+    return 'a session opened';
+  };
+
+  it.each(COMMANDS.team!.filter((word) => word !== 'help'))('rein %s stops, and names it with `team`', (word) => {
+    for (const lang of ['en', 'pt-BR'] as const) {
+      expect(said([word], lang)).toContain(`rein team ${word}?`);
+      expect(said([word], lang)).toContain(`rein -- ${word}`);
+    }
+  });
+
+  it.each([
+    [['attach', 'lead']],
+    [['add', 'developer']],
+    [['add', 'developer', '--run', 'shop-team-01']],
+    [['add', 'developer', '--autocompact=400k']],
+    [['remove', 'developer-02']],
+    [['stop', 'shop-team-01']],
+    [['resume', 'shop-calm-otter-01']],
+    [['tell', 'developer-02', 'ship', 'it']],
+    [['status', '--json']],
+    [['set', '--tier', 'low']],
+    [['prune', '--older', '30d']],
+    [['refresh', 'developer', 'architect']],
+  ])('stops with what the command takes: %j', (argv) => {
+    expect(said(argv)).toContain(`rein team ${argv.join(' ')}?`);
+    expect(said(argv)).toContain(`rein -- ${argv.join(' ')}`);
+  });
+
+  it.each([
+    [['add', 'a', 'login', 'page']],
+    [['add', 'tests']],
+    [['add', 'utf-16', 'support']],
+    [['add', 'lead', 'time', 'chart']],
+    [['add', 'a login page']],
+    [['add', '--verbose', 'flag', 'to', 'the', 'CLI']],
+    [['stop', 'the', 'server']],
+    [['status', 'of', 'the', 'build']],
+    [['list', 'all', 'TODOs']],
+    [['resume', 'where', 'we', 'left', 'off']],
+    [['set', 'up', 'CI']],
+    [['edit', 'README.md']],
+    [['remove', 'dead', 'code']],
+    [['copy', 'src', 'to', 'dist']],
+    [['tell', 'me', 'a', 'story']],
+    [['menu', 'bar', 'is', 'broken']],
+    [['help', 'me']],
+    [['add a login page']],
+    [['--', 'status']],
+    [['--developer', 'status']],
+    [['-p', 'status']],
+  ])('opens a session for a sentence: %j', (argv) => {
+    expect(said(argv)).toBe('a session opened');
+  });
+
+  it('names how the menu opens', () => {
+    expect(said(['menu'])).toContain('opens with: rein.');
+    expect(said(['menu'], 'pt-BR')).toContain('rein -- menu');
+  });
+
+  it('names the persona flag a slip stands for', () => {
+    expect(said(['--developr'])).toContain('rein --developer?');
+    expect(said(['--architet', 'fix', 'it'], 'pt-BR')).toContain('rein --architect?');
+    for (const argv of [['--debug'], ['--pn'], ['--', '--developr'], ['--developer', '--developr']]) expect(said(argv)).toBe('a session opened');
+  });
+
+  it("leaves a flag of claude alone, though a persona of the user's is a letter from it", () => {
+    const own = new Set(['modeler', 'agent', 'printer']);
+    const all = new Set([...personas, ...own]);
+    for (const argv of [['--model', 'opus', 'fix it'], ['--agents', '{}'], ['--print', 'hi']]) expect(parseArgs(argv, all, {}, personas).action).toBe('launch');
+    // Without the built-in names nothing is guessed.
+    expect(parseArgs(['--developr'], personas, {}).action).toBe('launch');
+  });
+
+  it('holds no built-in persona a letter or two from a flag of claude that is known here', () => {
+    const builtins = new Set(builtinPersonaNames());
+    const flags = ['--add-dir', '--agent', '--agents', '--allowed-tools', '--append-system-prompt', '--bare', '--betas', '--brief', '--chrome', '--continue', '--debug', '--effort', '--fallback-model', '--file', '--fork-session', '--from-pr', '--ide', '--mcp-config', '--model', '--name', '--output-format', '--print', '--resume', '--session-id', '--settings', '--system-prompt', '--tmux', '--tools', '--verbose', '--version', '--worktree'];
+    for (const flag of flags.filter((f) => f !== '--version')) expect(parseArgs([flag, 'x'], builtins, {}, builtins).action).toBe('launch');
+  });
+});
+
 describe('help and version as words', () => {
   it('show them, as the flags do, and the help of the command named', () => {
     expect(parseArgs(['help'], PERSONAS, {})).toEqual({ action: 'help' });
     expect(parseArgs(['--pt', 'help'], PERSONAS, {})).toEqual({ action: 'help' });
-    expect(parseArgs(['help', 'context'], PERSONAS, {})).toEqual({ action: 'help' });
+    expect(parseArgs(['help', 'context'], PERSONAS, {})).toEqual({ action: 'help', topic: 'context' });
     expect(parseArgs(['help', 'team'], PERSONAS, {})).toEqual({ action: 'team', argv: ['--help'] });
     expect(parseArgs(['--pt', 'help', 'profile'], PERSONAS, {})).toEqual({ action: 'profile', argv: ['--help'], lang: 'pt-BR' });
     expect(parseArgs(['version'], PERSONAS, {})).toEqual({ action: 'version' });

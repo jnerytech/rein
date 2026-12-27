@@ -286,10 +286,32 @@ describe('sweep: a member that leaves', () => {
     expect(tip(t.repo, t.branch('developer-01'))).toBe(work);
     for (const name of ['developer-01', 'developer-02', 'tester-01']) expect(existsSync(t.wt(name))).toBe(true);
     expect(t.ports.warnings).toEqual([
-      `rein: developer-01: kept unmerged work (1 commit not in main) in ${t.wt('developer-01')} on ${t.branch('developer-01')}`,
+      `rein: developer-01: kept unmerged work (1 commit not in main) in ${t.wt('developer-01')} on ${t.branch('developer-01')}; to take its commits into main: git merge ${t.branch('developer-01')}`,
       `rein: developer-02: kept unmerged work (1 changed file) in ${t.wt('developer-02')} on ${t.branch('developer-02')}`,
       expect.stringMatching(/^rein: tester-01: kept unmerged work \(HEAD at [0-9a-f]+, not on /),
     ]);
+  });
+
+  it('names the git merge that takes the commits of kept work, and only where the branch adds some', () => {
+    const t = team(['developer-01', 'developer-02']);
+    commit(t.wt('developer-01'), 'done.txt', 'done');
+    writeFileSync(join(t.wt('developer-01'), 'draft.txt'), 'not committed');
+    // Squashed into main already: the branch has a commit, and nothing main lacks.
+    commit(t.wt('developer-02'), 'squashed.txt', 'squashed');
+    sh(t.repo, 'merge', '-q', '--squash', t.branch('developer-02'));
+    sh(t.repo, 'commit', '-q', '-m', 'squashed');
+    writeFileSync(join(t.wt('developer-02'), 'draft.txt'), 'not committed');
+    for (const m of t.run.members) m.removedAt = '2026-12-11T01:00:00Z';
+    t.run.options.lang = 'pt-BR';
+    t.ports.runs.put(t.run);
+    sweepRun(RUN, t.ports);
+    const [first, second] = t.ports.warnings;
+    const line = `; para levar os commits dele para main: git merge ${t.branch('developer-01')}`;
+    expect(first).toContain(line);
+    expect(second).not.toContain('git merge');
+    sh(t.repo, ...line.slice(line.indexOf('git merge') + 4).split(' '), '--no-edit');
+    expect(existsSync(join(t.repo, 'done.txt'))).toBe(true);
+    expect(existsSync(join(t.repo, 'draft.txt'))).toBe(false);
   });
 
   it('keeps the branch, and so the commit, when one landed after the checks', () => {

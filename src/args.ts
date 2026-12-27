@@ -1,5 +1,5 @@
 import { LocalizedError, UsageError } from './errors.js';
-import { nearCommand } from './near-command.js';
+import { nearCommand, readsAsArguments } from './near-command.js';
 import type { ProfileFlags } from './profile-session.js';
 import { DEFAULT_LANG, isPermissionMode, PERMISSION_MODES, type LaunchOptions } from './options.js';
 import { usage } from './say.js';
@@ -7,7 +7,8 @@ import { usage } from './say.js';
 export { FolderError, LocalizedError, RefusedError, UsageError } from './errors.js';
 
 export type ParsedArgs =
-  | { action: 'help' }
+  /** `topic`: a command, or `all`; without it, the basics. */
+  | { action: 'help'; topic?: string }
   | { action: 'version' }
   | { action: 'list'; lang: string }
   /** `lang` is what `--lang`/`--pt` asked for; REIN_LANG is the menu's to read. */
@@ -159,12 +160,12 @@ export function parseMcpArgs(argv: readonly string[]): { help: true } | { help?:
  * Turns rein's argv into an action. rein's own flags and `--<persona>` are consumed;
  * everything else is forwarded to `claude` in the original order.
  */
-export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ParsedArgs {
+export function parseArgs(argv: string[], personaNames: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env, builtins: ReadonlySet<string> = new Set()): ParsedArgs {
   const command = leadingLanguage(argv).rest[0];
   // `rein team` reads `--profile`, `--no-env` and `--profiles` itself; `note`, `project` and `opencode` have no use for them.
-  if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode') return parseCommand(argv, personaNames, env);
+  if (command === 'team' || command === 'note' || command === 'memory' || command === 'project' || command === 'profile' || command === 'opencode') return parseCommand(argv, personaNames, env, builtins);
   const { argv: rest, flags } = takeProfileFlags(argv);
-  const parsed = parseCommand(rest, personaNames, env);
+  const parsed = parseCommand(rest, personaNames, env, builtins);
   const asked = flags.name !== undefined || flags.noEnv === true;
   if (!asked || !['interactive', 'context', 'persona', 'launch'].includes(parsed.action)) return parsed;
   return { ...parsed, profile: flags } as ParsedArgs;
@@ -186,13 +187,13 @@ export function takeLanguage(argv: string[], given: string | undefined): { argv:
   return { argv: rest, ...(lang !== undefined ? { lang } : {}) };
 }
 
-/** `rein help`, and `rein help <command>`: the help of a command that has its own, else the general one. Other words after `help` are a prompt. */
+/** `rein help`, `rein help all` and `rein help <command>`: the help of a command that has its own, else its part of the whole. Other words after `help` are a prompt. */
 function parseHelp(after: string[], lang: string | undefined): ParsedArgs | undefined {
   // The language flags count after the word as before it.
   const { argv: [command, ...more], ...withLang } = takeLanguage(after, lang);
   if (command === undefined) return { action: 'help' };
-  if (more.length || !Object.hasOwn(COMMANDS, command)) return undefined;
-  return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help' };
+  if (more.length || (command !== HELP_ALL && !Object.hasOwn(COMMANDS, command))) return undefined;
+  return command === 'team' || command === 'profile' ? { action: command, argv: ['--help'], ...withLang } : { action: 'help', topic: command };
 }
 
 /** `rein team …`: a subcommand takes the language flags after its word too; a start reads its own, with its other options. */
@@ -223,7 +224,7 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
       return parseTeam(after, lang);
     case 'note':
       // Its own words are the note's, and what it says is read by a session: no language.
-      return after.includes('-h') || after.includes('--help') ? { action: 'help' } : { action: command, argv: after };
+      return after.includes('-h') || after.includes('--help') ? { action: 'help', topic: command } : { action: command, argv: after };
     case 'profile':
       // `-h` is the command's own: it prints the usage of `rein profile`.
       return parseWords(command, after, lang);
@@ -232,7 +233,7 @@ function parseSubcommand(argv: string[]): ParsedArgs | undefined {
     case 'context':
     case 'project':
     case 'opencode':
-      if (argv.includes('-h') || argv.includes('--help')) return { action: 'help' };
+      if (argv.includes('-h') || argv.includes('--help')) return { action: 'help', topic: command };
       return parseWords(command, after, lang);
     default:
       return undefined;
@@ -344,7 +345,8 @@ function readLaunchFlags(argv: string[], personaNames: ReadonlySet<string>): Lau
 function parseCommand(
   argv: string[],
   personaNames: ReadonlySet<string>,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
+  builtins: ReadonlySet<string>,
 ): ParsedArgs {
   if (argv.length === 0) return { action: 'interactive' };
   const subcommand = parseSubcommand(argv);
@@ -359,7 +361,7 @@ function parseCommand(
   if (flags.list) return { action: 'list', lang };
   refuseRepoOnly(flags);
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
-  if (!persona) refuseMistyped(passthrough);
+  if (!persona) refuseMistyped(passthrough, personaNames, builtins);
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
 
   return {
@@ -369,6 +371,9 @@ function parseCommand(
     options: { persona, lang, permission, session: 'new', passthrough, ...(repoOnly ? { repoOnly } : {}) },
   };
 }
+
+/** What `rein help` takes for everything. */
+const HELP_ALL = 'all';
 
 /** The commands of rein with their subcommands, for a word that is almost one of them. */
 export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
@@ -383,11 +388,28 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   mcp: ['config'],
 };
 
+/** Stops at a persona flag with a slip (`--developr`), and at a word of `rein team` typed without `team`. */
+function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
+  const [word, ...after] = words;
+  // Built-in names only, checked against the flags of claude: a persona of the user's could be one letter from `--model`.
+  // Short names are too close to them as well.
+  const long = [...builtins].filter((name) => name.length > 4);
+  for (const flag of words.slice(0, words.includes('--') ? words.indexOf('--') : words.length)) {
+    const meant = flag.startsWith('--') ? nearCommand(flag.slice(2), long) : undefined;
+    if (meant !== undefined) throw new LocalizedError(`"${flag}" is not an option of rein.`, (t) => t.mistyped.flag(flag, `--${meant}`));
+  }
+  if (word === undefined || word === 'help' || !readsAsArguments(after, personaNames)) return;
+  const said = words.join(' ');
+  if (word === 'menu') throw new LocalizedError('"menu" is not a command of rein.', (t) => t.mistyped.menu(said));
+  if (COMMANDS.team!.includes(word)) throw new LocalizedError(`"${word}" is not a command of rein.`, (t) => t.mistyped.command(word, `team ${said}`, said));
+}
+
 /**
  * Stops at a word that is almost a command, alone or before a subcommand of it, which would open claude with it as the prompt.
  * Any other words after it are a prompt, and so is what comes after `--`.
  */
-function refuseMistyped(words: readonly string[]): void {
+function refuseMistyped(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
+  refuseSlip(words, personaNames, builtins);
   const [word, next] = words;
   const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;

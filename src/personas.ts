@@ -198,6 +198,21 @@ export function parsePersonaFile(text: string): ParsedPersona {
 /** The persona that leads every team. */
 export const LEAD_PERSONA = 'lead';
 
+/** The persona that writes context and personas with a person (`context new`, `persona new`). */
+export const CREATOR = 'persona-creator';
+
+/** The personas of a software team, which the lists show first. */
+const LISTED_FIRST = ['developer', 'reviewer', 'tester', 'architect', 'pm', 'devops'];
+
+/** `personas` in the order they are listed: a software team's first, then the rest as they came. */
+export function inListedOrder<T>(personas: Iterable<T>, name: (persona: T) => string): T[] {
+  const rank = (persona: T): number => {
+    const at = LISTED_FIRST.indexOf(name(persona));
+    return at < 0 ? LISTED_FIRST.length : at;
+  };
+  return [...personas].toSorted((a, b) => rank(a) - rank(b));
+}
+
 /** The one name that is a complement of every persona (ADR 0017, section 3); no persona can have it. */
 export const ALL_COMPLEMENT = 'all';
 
@@ -480,7 +495,7 @@ export function personaList(
   width?: number,
   descriptions: Readonly<Record<string, string>> = {},
 ): string[] {
-  const rows = [...catalog.values()].map((persona) => {
+  const rows = inListedOrder(catalog.values(), (persona) => persona.name).map((persona) => {
     const { variant } = resolveVariant(persona, lang);
     const description = interfaceDescription(persona.name, variant, descriptions);
     const tunings = TIERS.map((tier) => personaTuning(persona, lang, tier));
