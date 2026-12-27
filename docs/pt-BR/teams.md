@@ -351,6 +351,8 @@ minutos a líder avisa: veja [Quando um membro espera uma resposta](hub.md#quand
 ([Onde os membros trabalham](worktrees.md#onde-os-membros-trabalham-git-worktrees)), `--save <name>` (num projeto git salva no `.rein/teams` do repositório, com os
 outros arquivos do projeto; nos demais casos, ou quando o projeto guarda os arquivos fora do repositório, em `~/.config/rein/teams`.
 `--project` e `--user` escolhem o lugar, e só funcionam com `--save`), e `--print-cmd` para ver os comandos sem iniciar nada.
+`--repo-only` deixa as suas instruções, skills e servidores MCP fora de toda sessão ([Usar só o que o repositório
+traz](repo-only.md)).
 `--dynamic` faz uma [equipe dinâmica](team-lifecycle.md#equipes-dinâmicas), com `--max`, `--allow` e
 `--recruit-model`/`--recruit-effort`/`--recruit-autocompact`. `--profile <name>`, `--profiles
 <persona|member>=<name>,...` e `--no-env` escolhem os [perfis de gateway](profiles.md#perfis-numa-equipe); `--quota`,
@@ -608,6 +610,9 @@ Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`
 `invalid`).
 
 Um membro pode rodar no opencode, com `"program": "opencode"`: veja [Iniciar uma equipe com um](opencode.md#iniciar-uma-equipe-com-um).
+
+Com `"repoOnly": true`, a equipe tira o contexto só do repositório. Quando o arquivo é do repositório, o rein pergunta a
+cada início: veja [A partir de uma equipe salva](repo-only.md#a-partir-de-uma-equipe-salva).
 
 ## Requisitos e limites
 

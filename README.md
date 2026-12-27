@@ -71,6 +71,7 @@ The package is scoped, but the command is just `rein`.
    `rein team --members developer,reviewer`. The terminal becomes the lead, and the members run in the
    background. A closed terminal leaves the lead running: `rein team attach lead` comes back to it.
 4. Anything else you type goes to `claude` unchanged: `rein --debugger --model opus "why does the build fail?"`.
+5. To keep your own setup out of a project, add `--repo-only` ([what it does and does not](docs/en/repo-only.md)).
 
 ## How a team works
 
@@ -122,6 +123,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | --- | --- |
 | [Usage](docs/en/usage.md) | Options, model and effort, cost tiers, Remote Control, compaction, the menu, session names, environment variables |
 | [Accounts and gateways](docs/en/accounts.md) | Which account each session uses, gateways, keys, proxies and certificates |
+| [Only the repository](docs/en/repo-only.md) | `--repo-only`: sessions and teams that take their context from the repository alone |
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |

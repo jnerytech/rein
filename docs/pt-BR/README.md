@@ -72,6 +72,7 @@ O pacote tem escopo, mas o comando é só `rein`.
    `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
    plano. Um terminal fechado deixa a líder rodando: `rein team attach lead` volta para ela.
 4. Qualquer outra coisa que você digitar vai para o `claude` sem mudança: `rein --debugger --model opus "why does the build fail?"`.
+5. Para deixar a sua configuração fora de um projeto, acrescente `--repo-only` ([o que faz e não faz](repo-only.md)).
 
 ## Como uma equipe funciona
 
@@ -123,6 +124,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | --- | --- |
 | [Uso](usage.md) | Opções, modelo e effort, tiers de custo, Remote Control, compactação, o menu, nomes de sessão, variáveis de ambiente |
 | [Contas e gateways](accounts.md) | Que conta cada sessão usa, gateways, chaves, proxies e certificados |
+| [Só o repositório](repo-only.md) | `--repo-only`: sessões e equipes que tiram o contexto só do repositório |
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |

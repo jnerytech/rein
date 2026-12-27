@@ -194,6 +194,8 @@ Na primeira vez que você abre uma sessão ou inicia uma equipe em que o `all.md
 conteúdo que o rein ainda não mostrou a você, ele avisa (`the repository adds project context …`) e registra isso no
 `project.json`, então trocar de worktree não repete o aviso. Ele não interrompe a sessão.
 
+Com [`--repo-only`](repo-only.md), uma sessão recebe só os arquivos de contexto do repositório, e nenhum seu.
+
 ## Preparação do projeto, numa equipe
 
 A líder de uma equipe nunca escreve contexto (ADR 0015). Contexto é o que toda sessão seguinte lê, então você o aprova

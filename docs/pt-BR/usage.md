@@ -44,6 +44,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--persona <name>` | O mesmo que `--<name>` |
 | `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
 | `--safe` | Mantém os pedidos de permissão normais do Claude (o mesmo que `--mode default`) |
+| `--repo-only` | Tira o contexto só do repositório: as suas instruções, skills, agentes, plugins e servidores MCP ficam de fora ([Usar só o que o repositório traz](repo-only.md)) |
 | `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` (`auto`: um classificador aprova o que parece seguro e pergunta o resto) |
 | `-i`, `--interactive` | Abre o menu, mesmo com outros argumentos |
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
