@@ -277,7 +277,8 @@ export const teamEn = {
     changed: (run: string): string => `Quota limit of team ${run} changed.`,
     off: (run: string): string => `Quota limit of team ${run} is off.`,
     refused: (what: string): string =>
-      `rein: ${what} would loosen the quota limit. A Claude Code session, or a command with no terminal to answer in, cannot do that: run it yourself in a terminal outside Claude Code.`,
+      `${what} would loosen the quota limit. A Claude Code session, or a command with no terminal to answer in, cannot do that: run it yourself in a terminal outside Claude Code.`,
+    refusedHeld: 'the team is held, and a different limit or margin can free it. A Claude Code session, or a command with no terminal to answer in, cannot change them now: run it yourself in a terminal outside Claude Code.',
     loosens: {
       off: 'turning the limit off',
       'limit-removed': "taking a window's limit away",
@@ -702,7 +703,8 @@ export const teamPt: typeof teamEn = {
     changed: (run: string): string => `O limite de cota da equipe ${run} mudou.`,
     off: (run: string): string => `O limite de cota da equipe ${run} está desligado.`,
     refused: (what: string): string =>
-      `rein: ${what} afrouxaria o limite de cota. Uma sessão do Claude Code, ou um comando sem terminal para responder, não pode fazer isso: rode você mesmo, num terminal fora do Claude Code.`,
+      `${what} afrouxaria o limite de cota. Uma sessão do Claude Code, ou um comando sem terminal para responder, não pode fazer isso: rode você mesmo, num terminal fora do Claude Code.`,
+    refusedHeld: 'a equipe está retida, e um limite ou uma margem diferente pode soltá-la. Uma sessão do Claude Code, ou um comando sem terminal para responder, não pode mudá-los agora: rode você mesmo, num terminal fora do Claude Code.',
     loosens: {
       off: 'desligar o limite',
       'limit-removed': 'tirar o limite de uma janela',

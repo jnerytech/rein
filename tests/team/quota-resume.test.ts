@@ -294,9 +294,12 @@ describe('--off and the user\'s own commands', () => {
     const t = stoppedBy('5h', 1);
     t.ports.runs.update(RUN, (r) => void (r.quotaState = { ...r.quotaState!, resumes: 2, blocked: 'resumes' }));
     const confined = { ...t.ports, ask: undefined };
-    for (const line of ['--limit 5h=70', '--limit 5h=70,7d=60', '--resume manual']) setQuota(t.run(), changeOf(line), confined);
+    for (const line of ['--max-resumes 1', '--max-wait-hours 1', '--resume manual']) setQuota(t.run(), changeOf(line), confined);
     expect(t.run().quotaState).toMatchObject({ resumes: 2, blocked: 'resumes' });
-    setQuota(t.run(), changeOf('--limit 5h=60'), { ...t.ports, env: { ...t.env, CLAUDECODE: '1' } });
+    // A limit is not changed there while the team is held.
+    const session = { ...t.ports, env: { ...t.env, CLAUDECODE: '1' } };
+    expect(() => setQuota(t.run(), changeOf('--limit 5h=60'), session)).toThrow('held');
+    setQuota(t.run(), changeOf('--resume manual'), session);
     expect(t.run().quotaState?.resumes).toBe(2);
   });
 

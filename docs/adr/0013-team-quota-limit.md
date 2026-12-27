@@ -386,6 +386,11 @@ limit, `--resume manual`) work anywhere. Members' `--settings` also deny `Bash(r
 layer. `env -u CLAUDECODE` goes around the first one, and `script -qc` gives a false terminal to an agent:
 this stops a confused agent, not a hostile one that has the user's account.
 
+**Added 2026-12-27.** On a team held at the checkpoint or stop level, a change of a limit or a margin is refused
+where loosening is, a tighter one too. A held level stays only under the limit and margins it was reached under
+(decision 3), so with no fresh reading a lower limit dropped it, and the next look woke the team with no person
+involved. A person's change that drops a held level still frees the team and wakes it.
+
 ### 8. Accounts without a quota
 
 **Not built yet (2026-12-24).** The meter reads `cost.total_cost_usd` and writes the team's sum in the samples

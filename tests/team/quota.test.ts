@@ -249,6 +249,24 @@ describe('the one place that writes options.quota', () => {
     setQuota(t.run(), changeOf('--limit 5h=70'), t.ports);
   });
 
+  // A limit or a margin that changes drops a held level, and the next look would wake the team with no person involved.
+  it.each(['--limit 5h=79', '--margins 12,6,2', '--margins 7d=12,6,2'])('refuses %s from a session while the team is held, which would free it', (line) => {
+    const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }), { env: { CLAUDECODE: '1' } });
+    for (const level of ['checkpoint', 'checkpointed', 'stopped'] as const) {
+      t.ports.runs.update(RUN, (run) => {
+        run.quotaState = { level, windows: { '5h': { level, limit: 80, margins: [10, 5, 2], pct: 79, resetsAt: LATER } } };
+      });
+      expect(() => setQuota(t.run(), changeOf(line), t.ports)).toThrow(RefusedError);
+      expect(() => setQuota(t.run(), changeOf(line), t.ports)).toThrow('held');
+    }
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 80, '7d': 60 } });
+    // What changes neither is taken, and a person changes both.
+    expect(() => setQuota(t.run(), changeOf('--max-resumes 1'), t.ports)).not.toThrow();
+    delete t.env.CLAUDECODE;
+    setQuota(t.run(), changeOf(line), t.ports);
+    expect(JSON.stringify(t.run().options.quota)).toMatch(/79|12/);
+  });
+
   it('refuses a change to a team that has no limit, unless it gives one', () => {
     const t = team(teamFromPersonas(['developer']));
     expect(() => setQuota(t.run(), changeOf('--max-resumes 1'), t.ports)).toThrow(UsageError);
