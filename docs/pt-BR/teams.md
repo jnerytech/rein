@@ -84,7 +84,8 @@ cada sessão. Em seguida vêm as **Opções avançadas**, fechadas por padrão (
 até **Pronto**: modelo, effort e [janela de compactação](#janela-de-compactação-por-sessão) de todos, da
 líder, de cada membro (por exemplo, opus para a líder, sonnet ou haiku para os membros) e, numa equipe dinâmica, dos
 recrutas; o [limite de cota](limits.md#o-limite-de-cota); e **Worktrees do git**, que diz se cada membro que escreve código ganha o seu próprio
-[worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier.
+[worktree](worktrees.md#onde-os-membros-trabalham-git-worktrees) (sim por padrão, num repositório git). O que você ajusta ali vale mais que o tier. Num projeto que já usa o
+[opencode](opencode.md#iniciar-uma-equipe-com-um), cada membro também tem a pergunta do programa.
 Uma equipe dinâmica faz perguntas próprias antes disso, depois que os membros são escolhidos: quantos membros ativos de uma
 vez no máximo (2 a 12, padrão 8), se a líder pode recrutar qualquer persona ou só as que você escolher, e quais. Depois pergunta o **nome da equipe**. Um nome aleatório de duas palavras, como `calm-otter`, vem primeiro e já
 marcado, e **Sortear outro nome** traz outro. A lista também tem nomes feitos das personas, a opção de digitar
@@ -605,6 +606,8 @@ modelo e o effort da equipe, ou senão os da persona deles):
 
 Um arquivo de equipe com uma chave `coordinator`, ou com uma `persona` em `lead`, é inválido: `Uma equipe não escolhe a líder: ela é sempre a persona lead. Deixe só lead: { model, effort, autocompact }.` (`rein team list` o mostra como
 `invalid`).
+
+Um membro pode rodar no opencode, com `"program": "opencode"`: veja [Iniciar uma equipe com um](opencode.md#iniciar-uma-equipe-com-um).
 
 ## Requisitos e limites
 

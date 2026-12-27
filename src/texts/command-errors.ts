@@ -115,7 +115,7 @@ export const commandErrorsPt: typeof commandErrorsEn = {
     modelProblems: {
       long: `ele tem mais de ${MAX_PROGRAM_MODEL} caracteres`,
       space: 'ele tem um espaço ou um caractere de controle',
-      noProvider: 'ele não diz o provedor (provider/model)',
+      noProvider: 'ele não diz o provedor (provedor/modelo)',
       dash: 'uma parte dele começa com hífen',
       emptyPart: 'uma parte dele está vazia ou é "." ou ".."',
       character: 'ele tem um caractere que o rein não aceita',

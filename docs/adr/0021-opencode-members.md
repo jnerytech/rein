@@ -711,7 +711,7 @@ member shows only where the project already uses opencode (ADR 0025) or the team
 
 1. `team/definition.ts` reads and checks the three fields, and `rein team list` shows them. The start refuses such a team by name until step 2. Verify: each wrong field, alone.
 2. The start: the checks before anything is made (`team/start.ts`, `team/index.ts`), the record (`run-factory.ts`), the member's step in the plan. `--print-cmd` starts no server and says what it did not check. Verify: a no, a missing login and
-   a session each leave no record, branch, folder or yes behind, but a yes to one company stays when another gets a no: it is about the company, not the team; two members on one provider make one question; a changed address asks again; the real opencode with the fake model, once.
+   a session each leave no record, branch, folder or yes behind, but a yes to one company stays when another gets a no, and a yes to working less isolated stays too: they are about the company and this system, not the team; two members on one provider make one question; a changed address asks again; the real opencode with the fake model, once.
 3. The menu and `--save`, and the guides in both languages.
 
 **Open questions**

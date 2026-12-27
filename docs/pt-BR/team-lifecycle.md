@@ -152,7 +152,8 @@ acaba, então os colegas dele não podem mais lhe enviar mensagens; a líder avi
 ## Trazer de volta um membro removido
 
 O `rein team add` traz de volta um membro removido por padrão, retomando a conversa dele, para que ele mantenha
-o que aprendeu. Um membro no [opencode](opencode.md) não volta: adicione um novo.
+o que aprendeu. Um membro no [opencode](opencode.md) só volta pelo nome (`rein team add reviewer-01`), depois das
+checagens do sistema e do provedor dele: uma persona inicia um membro novo no Claude Code.
 
 ```sh
 rein team add reviewer                 # o reviewer removido, quando só um reviewer foi removido
@@ -285,7 +286,7 @@ O que volta:
 | --- | --- |
 | Líder | Uma que ainda roda no tmux é aberta neste terminal como está. Senão, ela inicia de novo na pasta da equipe, retomando a conversa dela, [no tmux ou neste terminal](teams.md#onde-a-líder-roda). O prompt de equipe dela é gerado de novo a partir dos membros atuais (inclusive os adicionados com `rein team add`), com uma nota dizendo quando ela foi retomada (UTC) e quais membros foram reiniciados, para que ela confira o trabalho deles. O `REIN_TEAM_RUN` é definido de novo. |
 | Membro do Claude Code parado | Inicia de novo no tmux, retomando a conversa dele, sem primeira mensagem: ele espera a líder. Um membro cujo painel saiu é reiniciado do mesmo jeito. |
-| Membro no [opencode](opencode.md) parado | Continua parado. Tire-o com `rein team remove <member>` e adicione um novo. |
+| Membro no [opencode](opencode.md) parado | Inicia de novo com a conversa dele, depois das [checagens](opencode.md#trabalhando-com-ele). O que não passa numa checagem continua parado, com o motivo, e os outros iniciam. |
 | Membro ainda ativo (ou iniciando) | Fica como está, para que dois processos nunca dividam uma sessão. |
 | Sessão que nunca salvou uma conversa | Inicia como uma sessão nova com o mesmo nome; um membro se apresenta à líder, como no início. |
 

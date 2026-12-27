@@ -72,6 +72,7 @@ const { tildePath } = await import('../../src/file-place.js');
 const { home } = await import('../../src/locations.js');
 const { claimNewRun } = await import('../fakes/claim-run.js');
 const { realPorts } = await import('../../src/team/ports.js');
+const { recordLogin } = await import('../../src/team/opencode/consent.js');
 
 // The built-in personas are English only (ADR 0016): the persona language is asked only for a persona that
 // has another. A user's file named like a built-in is a complement (ADR 0017), so the test's built-in folder
@@ -1005,5 +1006,97 @@ describe('team menu: where a team is saved', () => {
     mkdirSync(join(cwd, '.rein'), { recursive: true });
     writeFileSync(join(cwd, '.rein', 'config.json'), '{"storage":"external"}');
     expect((await saveQuestion()).initialValue).toBe('user');
+  });
+});
+
+describe('team menu: a member on opencode', () => {
+  const upTo = ['build', 'fixed', ['developer', 'reviewer'], 'en', 'medium'];
+  const defOf = (result: unknown) => (result as { def: { members: object[] } & Record<string, unknown> }).def;
+  const saved = (name: string) => JSON.parse(readFileSync(join(userTeams(), `${name}.json`), 'utf8'));
+  /** The person logged in to a provider for this project once. */
+  const inUse = () => recordLogin(cwd, 'fake', process.env);
+
+  it('is not offered where the project does not use opencode', async () => {
+    answers = [...upTo, 'open', 'reviewer-01', NONE, NONE, NONE, 'done', 'mine', 'none', 'cancel'];
+    await runTeamMenu(catalog, cwd);
+    expect(messages().join()).not.toMatch(/Program|opencode/);
+    expect(notes.join()).not.toContain('opencode');
+  });
+
+  it('is asked its program, model and variant, and the team file keeps those and nothing else', async () => {
+    inUse();
+    answers = [...upTo, 'open', 'everyone', 'haiku', 'max', '500k', 'reviewer-01', 'opencode', ' fake/m1 ', 'high', 'done', 'mine', 'user', 'cancel'];
+    const def = defOf(await runTeamMenu(catalog, cwd));
+    expect(def.members).toEqual([
+      { name: 'developer-01', persona: 'developer' },
+      { name: 'reviewer-01', persona: 'reviewer', program: 'opencode', model: 'fake/m1', effort: 'high' },
+    ]);
+    expect(saved('mine').members).toEqual(def.members);
+    // Claude's questions were not asked for it, and what is set for everyone does not show as its own.
+    expect(messages().filter((m) => m.includes('reviewer-01'))).toEqual([
+      'Program for reviewer-01',
+      'Model for reviewer-01, written as provider/model',
+      'Variant of the model for reviewer-01, such as low or high (empty for none)',
+    ]);
+    const review = notes.find((n) => n.includes('Sessions: '))!;
+    expect(review).toMatch(/^developer-01 +developer +haiku·max +500k$/m);
+    expect(review).toMatch(/^reviewer-01 +reviewer +opencode +–$/m);
+    expect(unfold(review)).toContain('reviewer-01 runs on opencode, with fake/m1 · high.');
+    expect(asked.findLast((a) => a.message === 'Set which?')!.options!.find((o) => o.value === 'reviewer-01')!.hint).toBe('opencode · fake/m1 · high');
+  });
+
+  it('refuses a model or a variant that a team file could not have', async () => {
+    inUse();
+    answers = [...upTo, 'open', 'reviewer-01', 'opencode', 'fake/m1', '', 'done', 'mine', 'none', 'cancel'];
+    const def = defOf(await runTeamMenu(catalog, cwd));
+    expect(def.members[1]).toEqual({ name: 'reviewer-01', persona: 'reviewer', program: 'opencode', model: 'fake/m1' });
+    const check = (start: string) => (asked.find((a) => a.message.startsWith(start)) as unknown as { validate(input?: string): string | undefined }).validate;
+    for (const bad of [undefined, '', 'm1', 'fake/', '--yes/x', 'fake/m 1', 'fake/\u001b[2J']) expect(check('Model for reviewer-01')(bad), String(bad)).toBeTruthy();
+    for (const bad of ['HIGH', 'a b', '\u001b[2J']) expect(check('Variant')(bad), bad).toBeTruthy();
+    expect(check('Variant')('')).toBeUndefined();
+  });
+
+  it('back on Claude Code starts clean, and Esc out of the questions changes nothing', async () => {
+    inUse();
+    answers = [
+      ...upTo, 'open',
+      'reviewer-01', 'opencode', 'fake/m1', 'high',
+      'reviewer-01', ESC,
+      'reviewer-01', 'claude', ESC, ESC,
+      'reviewer-01', 'claude', NONE, 'low', NONE,
+      'done', 'mine', 'none', 'cancel',
+    ];
+    const def = defOf(await runTeamMenu(catalog, cwd));
+    const hints = asked.filter((a) => a.message === 'Set which?').map((a) => a.options!.find((o) => o.value === 'reviewer-01')!.hint);
+    expect(hints).toEqual([undefined, 'opencode · fake/m1 · high', 'opencode · fake/m1 · high', 'opencode · fake/m1 · high', 'low']);
+    expect(def.members[1]).toEqual({ name: 'reviewer-01', persona: 'reviewer', effort: 'low' });
+  });
+
+  it('keeps the worktrees on while it is in the team, and is not offered without them', async () => {
+    inUse();
+    answers = [
+      ...upTo, 'open', 'reviewer-01', 'opencode', 'fake/m1', '', 'worktrees', 'done', 'mine', 'none',
+      // Out of the team, the worktrees can go, and it comes back on Claude Code.
+      'members', ['developer'], 'advanced', 'worktrees', false, 'done', 'members', ['developer', 'reviewer'],
+      'advanced', 'reviewer-01', 'claude', NONE, NONE, NONE, 'done', 'cancel',
+    ];
+    const def = defOf(await runTeamMenu(catalog, cwd));
+    expect(unfold(notes.find((n) => n.startsWith('Worktrees stay on')))).toContain('On opencode: reviewer-01.');
+    expect(messages().filter((m) => m.startsWith('Does each member'))).toHaveLength(1);
+    expect(def).toMatchObject({ worktrees: false, members: [{ name: 'developer-01' }, { name: 'reviewer-01', persona: 'reviewer' }] });
+    expect(JSON.stringify(def)).not.toContain('opencode');
+    expect(asked.findLast((a) => a.message === 'Program for reviewer-01')!.options![1]).toMatchObject({ value: 'opencode', disabled: true });
+  });
+
+  it('shows in a saved team, with the tier table, and keeps its worktrees and its fields when the tier changes', async () => {
+    const member = { name: 'reviewer-01', persona: 'reviewer', program: 'opencode', model: 'fake/m1' };
+    saveTeamFile(userTeams(), 'mixed', { members: [member], effort: 'max' });
+    answers = ['saved', 'mixed', 'worktrees', 'tier', 'low', 'cancel', 'saveOnly'];
+    const result = await runTeamMenu(catalog, cwd);
+    expect(notes.some((n) => n.startsWith('Worktrees stay on'))).toBe(true);
+    expect(notes.find((n) => /^name +low/m.test(n))).toMatch(/^reviewer-01 +opencode +opencode +opencode$/m);
+    expect(notes[0]).toMatch(/^reviewer-01 +reviewer +opencode +–$/m);
+    expect(defOf(result).members).toEqual([member]);
+    expect(saved('mixed')).toMatchObject({ tier: 'low', members: [member] });
   });
 });

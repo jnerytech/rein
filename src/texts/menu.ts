@@ -168,6 +168,7 @@ export const menuEn = {
     claudeWindow: "claude's",
     tier: (tier: string): string => `Cost tier: ${tier}.`,
     personaMark: "* the persona's value in this tier",
+    onOpencode: (member: string, model: string): string => `${member} runs on opencode, with ${model}.`,
     sessions: (pattern: string): string => `Sessions: ${pattern}`,
     /** Stands for the member's name in the session name pattern. */
     namePlaceholder: '<name>',
@@ -342,6 +343,7 @@ export const menuPt: typeof menuEn = {
     claudeWindow: 'do claude',
     tier: (tier) => `Tier de custo: ${tier}.`,
     personaMark: '* valor da persona neste tier',
+    onOpencode: (member, model) => `${member} roda no opencode, com ${model}.`,
     sessions: (pattern) => `Sessões: ${pattern}`,
     namePlaceholder: '<nome>',
     hosts: 'A líder abre neste terminal; os membros rodam em segundo plano.',

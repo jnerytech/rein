@@ -1,7 +1,7 @@
 import { multiselect, note, outro, select, text, type Option } from '@clack/prompts';
 import { parseWindow, resolveWindow } from '../command.js';
 import { LANG_LABELS, menuLanguage, type MenuLanguage } from '../menu-language.js';
-import { ask, askStep, BACK, waitStep, walk, wordKeyHints, type Step } from '../prompts.js';
+import { ask, askStep, BACK, choose, type Choice, waitStep, walk, wordKeyHints, type Step } from '../prompts.js';
 import { tildePath } from '../file-place.js';
 import { claudeBin } from '../launch.js';
 import { home } from '../locations.js';
@@ -42,6 +42,9 @@ import {
   type TeamDef,
   type TeamSource,
 } from './definition.js';
+import { keepsWorktrees, memberQuestions, otherPrograms, type SessionChoice } from './menu-program.js';
+import { usesOtherProgram } from './opencode/consent.js';
+import { needsClaudeCode } from './program.js';
 import { resumableHere, resumeHint, runLabels, stoppedHere } from './commands.js';
 import { changedTeam } from './edit.js';
 import { describeTeamAccount } from './account.js';
@@ -108,32 +111,6 @@ function fold(text: string, width: number = (process.stdout.columns || 80) - 8):
 }
 
 type Group = 'resume' | 'saved' | 'build';
-
-interface Choice<T> {
-  value: T;
-  label: string;
-  hint?: string;
-  disabled?: boolean;
-}
-
-/** A select with a step before it: the answer, or `BACK` (Esc). */
-async function choose<T>(
-  t: MenuTexts,
-  message: string,
-  options: Choice<T>[],
-  initialValue?: T,
-  maxItems?: number,
-): Promise<T | typeof BACK> {
-  return askStep(
-    select<T>({
-      message,
-      options: options as Option<T>[],
-      ...(initialValue !== undefined ? { initialValue } : {}),
-      ...(maxItems ? { maxItems } : {}),
-    }),
-    t,
-  );
-}
 
 const langOptions = (langs: string[]): Choice<string>[] => langs.map((value) => ({ value, label: LANG_LABELS[value] ?? value }));
 
@@ -275,7 +252,9 @@ function openSaved(t: MenuTexts, catalog: PersonaCatalog, cwd: string, team: Sav
   // that names none takes the menu's.
   if (language.given || !def.lang) def.lang = matchLang(language.lang, langs) ?? language.lang;
   const pick = teamPickOf(cwd, team.name, process.env);
-  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => def.members, () => team.name);
+  // A profile is Claude Code's: one kept for a member from before it ran on another program is not used.
+  for (const name of otherPrograms(def)) delete pick.byMember[name];
+  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => onClaude(def), () => team.name);
   const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
   return { t, catalog, cwd, team, def, langs, shownLang: def.lang, pick, profileSteps, hasProfiles };
 }
@@ -312,6 +291,13 @@ function askSavedChoice({ t, catalog, cwd, team, def, langs, pick, hasProfiles }
   );
 }
 
+async function changeSavedWorktrees(t: MenuTexts, def: TeamDef): Promise<void> {
+  if (keepsWorktrees(t, def)) return;
+  const on = await askWorktrees(t, def.worktrees !== false);
+  if (on === true) delete def.worktrees;
+  if (on === false) def.worktrees = false;
+}
+
 async function changeSaved({ t, catalog, def, langs, pick, profileSteps }: SavedScreen, what: Exclude<SavedChoice, 'launch' | 'cancel'>): Promise<void> {
   if (what === 'language') {
     const current: string = matchLang(def.lang!, langs) ?? DEFAULT_LANG;
@@ -321,9 +307,7 @@ async function changeSaved({ t, catalog, def, langs, pick, profileSteps }: Saved
     const tier = await askTier(t, def, catalog, def.tier ?? DEFAULT_TIER);
     if (tier !== BACK) def.tier = tier;
   } else if (what === 'worktrees') {
-    const on = await askWorktrees(t, def.worktrees !== false);
-    if (on === true) delete def.worktrees;
-    if (on === false) def.worktrees = false;
+    await changeSavedWorktrees(t, def);
   } else {
     // Going back out of the steps leaves the pick as it was.
     const before = structuredClone(pick);
@@ -431,9 +415,12 @@ function declaredTuning(catalog: PersonaCatalog, persona: string, lang: string, 
 }
 
 /** The sessions a team starts with: the lead, then the members, each with what is set for it. */
-function sessionsOf(def: TeamDef): { name: string; persona: string; model?: string; effort?: string; autocompact?: string }[] {
+function sessionsOf(def: TeamDef): { name: string; persona: string; program?: 'opencode'; model?: string; effort?: string; autocompact?: string }[] {
   return [{ name: 'lead', persona: LEAD_PERSONA, ...def.lead }, ...def.members];
 }
+
+/** The members a profile can be for. */
+const onClaude = (def: TeamDef): TeamDef['members'] => numberMembers(def.members).filter((member) => member.program === undefined);
 
 /** What each cost tier gives each session, resolved as createRun does: what is set for it wins in every tier. */
 function tierTable(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog): string {
@@ -443,13 +430,14 @@ function tierTable(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog): string 
     [t.summary.columns.name, ...TIERS],
     ...sessionsOf(def).map((s) => [
       s.name,
-      ...TIERS.map((tier) =>
+      // The tier, and what is set for everyone, are Claude Code's.
+      ...TIERS.map((tier) => s.program ??
         tuningCell(pickTuning({ model: s.model, effort: s.effort }, team, declaredTuning(catalog, s.persona, lang, tier))),
       ),
     ]),
   ];
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((row) => row[i]!.length)));
-  const set = [def, ...sessionsOf(def)].some((s) => s.model || s.effort);
+  const set = [def, ...sessionsOf(def).filter((s) => s.program === undefined)].some((s) => s.model ?? s.effort);
   return [
     ...rows.map((row) => row.map((cell, i) => cell.padEnd(widths[i]!)).join('  ').trimEnd()),
     ...(def.dynamic || set ? [''] : []),
@@ -462,7 +450,7 @@ function tierTable(t: MenuTexts, def: TeamDef, catalog: PersonaCatalog): string 
 function defOfRun(run: TeamRun): TeamDef {
   return {
     lead: { ...run.lead.pinned },
-    members: activeMembers(run).map((m) => ({ name: m.name, persona: m.persona, ...m.pinned })),
+    members: activeMembers(run).map((m) => ({ name: m.name, persona: m.persona, ...(m.program ? { program: m.program.name, model: m.model } : m.pinned) })),
     lang: run.options.lang,
   };
 }
@@ -518,7 +506,9 @@ function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: strin
   const words = t.summary;
   let marked = false;
   // As createRun resolves it: the session's value, the team's, then the persona's (marked with *).
-  const tuning = (s: { persona: string; model?: string; effort?: string }): string => {
+  const tuning = (s: ReturnType<typeof sessionsOf>[number]): string => {
+    // Its model can be long, and nothing of the team's reaches it: it has a line of its own below.
+    if (s.program) return s.program;
     const declared = declaredTuning(catalog, s.persona, def.lang ?? DEFAULT_LANG, def.tier);
     const field = (explicit: string | undefined, persona: string | undefined): string => {
       if (explicit) return explicit;
@@ -529,21 +519,18 @@ function summary(t: MenuTexts, def: TeamDef, runPreview: string, warnings: strin
     return `${field(s.model ?? def.model, declared.model)}·${field(s.effort ?? def.effort, declared.effort)}`;
   };
   const window = (own: string | undefined): string => resolveWindow(process.env, own, def.autocompact);
-  const rows = [
-    words.columns,
-    ...sessionsOf(def).map((s) => ({
-      name: s.name,
-      persona: s.persona,
-      tuning: tuning(s),
-      window: window(s.autocompact) === 'off' ? words.claudeWindow : shortWindow(window(s.autocompact)),
-    })),
-  ];
+  const windowCell = (s: ReturnType<typeof sessionsOf>[number]): string => {
+    if (s.program) return '–';
+    return window(s.autocompact) === 'off' ? words.claudeWindow : shortWindow(window(s.autocompact));
+  };
+  const rows = [words.columns, ...sessionsOf(def).map((s) => ({ name: s.name, persona: s.persona, tuning: tuning(s), window: windowCell(s) }))];
   const width = (key: 'name' | 'persona' | 'tuning'): number => Math.max(...rows.map((r) => r[key].length));
   return [
     ...rows.map((r) => [r.name.padEnd(width('name')), r.persona.padEnd(width('persona')), r.tuning.padEnd(width('tuning')), r.window].join('  ')),
     '',
     words.tier(def.tier ?? DEFAULT_TIER),
     ...(marked ? [words.personaMark] : []),
+    ...def.members.filter((m) => m.program !== undefined).map((m) => words.onOpencode(m.name, [m.model, m.effort].filter(Boolean).join(' · '))),
     words.sessions(sessionNameFor(runPreview, words.namePlaceholder)),
     words.hosts,
     ...(def.dynamic ? [dynamicSummary(t, def, window(def.dynamic.autocompact))] : []),
@@ -573,9 +560,6 @@ function dynamicSummary(t: MenuTexts, def: TeamDef, window: string): string {
   ].join('\n');
 }
 
-/** What was chosen for one entry of `Draft.chosen`; `NONE` or absent stands for "default". */
-type SessionChoice = { model?: string; effort?: string; autocompact?: string };
-
 /** The answers so far while building a team; `NONE` stands for "default". */
 interface Draft {
   dynamic: boolean;
@@ -597,8 +581,8 @@ interface Draft {
 
 /** What is set for `key`, as the advanced list shows it. */
 function chosenHint(d: Draft, key: string): string | undefined {
-  const { model, effort, autocompact } = d.chosen[key] ?? {};
-  return [model, effort, autocompact && shortWindow(autocompact)].filter(Boolean).join(' · ') || undefined;
+  const { program, model, effort, autocompact } = d.chosen[key] ?? {};
+  return [program, model, effort, autocompact && shortWindow(autocompact)].filter(Boolean).join(' · ') || undefined;
 }
 
 /** The definition the draft describes. */
@@ -637,6 +621,8 @@ async function buildTeam(
   // A bad REIN_AUTOCOMPACT is refused here, before any question is answered.
   resolveWindow(process.env);
   const names = [...catalog.keys()];
+  // The program is asked about only where the project already uses another one (ADR 0025).
+  const otherProgram = usesOtherProgram(cwd, process.env);
   const variant = (persona: string, lang: string) => resolveVariant(catalog.get(persona)!, lang).variant;
   // The lead always leads, and the persona creator writes context with a person: members and recruits are the other personas.
   const personaOptions = () =>
@@ -915,26 +901,43 @@ async function buildTeam(
     }
   };
 
-  /** One line of that list: the worktrees, the quota limit, or the model, effort and window of who it names. */
+  /** Whether members that write code get a worktree: a member on another program needs them. */
+  const editWorktrees = async (): Promise<void> => {
+    if (keepsWorktrees(t, draftDef(d))) return;
+    const on = await askWorktrees(t, d.worktrees);
+    if (on === BACK) return;
+    d.worktrees = on;
+    // What was chosen for a member no longer in the team would come back with it.
+    if (!on) d.chosen = Object.fromEntries(Object.entries(d.chosen).filter(([, choice]) => choice.program === undefined));
+  };
+
+  /** The questions of one session or group: a member's program first, where the project uses another. */
+  const questionsOf = ({ key, who, persona }: { key: string; who: string; persona: Tuning }): Step[] => {
+    const usual = [
+      ...(['model', 'effort'] as const).map((field) => tuningQuestion(key, who, field, persona)),
+      windowQuestion(key, who),
+    ];
+    const member = draftDef(d).members.find((m) => m.name === key);
+    if (!otherProgram || member === undefined || needsClaudeCode(member.persona)) return usual;
+    const set = (chosen: SessionChoice): void => {
+      d.chosen[key] = chosen;
+    };
+    return memberQuestions(t, { who, get: () => d.chosen[key] ?? {}, set }, d.worktrees, usual);
+  };
+
+  /** One line of that list: the worktrees, the quota limit, or the program, model, effort and window of who it names. */
   const editSetting = async (picked: string, entries: { key: string; who: string; persona: Tuning }[]): Promise<void> => {
-    if (picked === 'worktrees') {
-      const on = await askWorktrees(t, d.worktrees);
-      if (on !== BACK) d.worktrees = on;
-      return;
-    }
+    if (picked === 'worktrees') return editWorktrees();
     if (picked === 'quota') {
       const quota = await askQuota(t, d.quota);
       if (quota !== BACK) d.quota = quota;
       return;
     }
-    const { key, who, persona } = entries.find((e) => e.key === picked)!;
-    const questions = [
-      ...(['model', 'effort'] as const).map((field) => tuningQuestion(key, who, field, persona)),
-      windowQuestion(key, who),
-    ];
+    const entry = entries.find((e) => e.key === picked)!;
     // Going back out of an entry leaves it as it was.
     const before = structuredClone(d.chosen);
-    if ((await walk(questions)) === 'back') d.chosen = before;
+    if ((await walk(questionsOf(entry))) === 'back') d.chosen = before;
+    if (d.chosen[picked]?.program) delete pick.byMember[picked];
   };
 
   /** Closed unless the user opens it. */
@@ -983,7 +986,7 @@ async function buildTeam(
   };
 
   const pick: TeamPick = { byMember: {} };
-  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => numberMembers(draftDef(d).members), () => d.name ?? drawn.name);
+  const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => onClaude(draftDef(d)), () => d.name ?? drawn.name);
   const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
 
   /** What the review offers to change, each with the steps it asks again. */
