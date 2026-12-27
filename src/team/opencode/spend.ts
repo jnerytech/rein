@@ -7,6 +7,7 @@
 import { addProgramReading } from '../../shared/quota.js';
 import { updateSpend } from '../../spend-file.js';
 import { costOf } from './watch.js';
+import { noteUnread } from '../../quota-marks.js';
 
 /** The events of a session the server is running; one merely opened on the screen sends none of them. */
 const RAN = /^session\.(execution|step|usage)\./;
@@ -85,17 +86,29 @@ export function spendKeeper(quota: string, member: string, session: string, roun
   const ran = new Set([session]);
   // Where a round starts: past the session being read when the last one ran out of time, so what hangs holds up no other.
   let from = 0;
+  // Events that changed a cost, and how many of them the last whole round had heard. One until a round is whole.
+  let events = 1;
+  let covered = 0;
+  const write = async (read: (id: string) => Promise<unknown[]>): Promise<boolean> => {
+    const ids = [...ran];
+    const { found, whole, stoppedAt } = await costsOf([...ids.slice(from), ...ids.slice(0, from)], read, roundMs);
+    if (stoppedAt !== undefined) from = ids.indexOf(stoppedAt) + 1;
+    return found.size === 0 ? whole : writeCosts(quota, member, found) && whole;
+  };
   return {
     heard(input) {
       const seen = sessionRan(input);
       if (seen) ran.add(seen.id);
+      if (seen?.costs) events++;
       return seen?.costs ?? false;
     },
     async keep(read) {
-      const ids = [...ran];
-      const { found, whole, stoppedAt } = await costsOf([...ids.slice(from), ...ids.slice(0, from)], read, roundMs);
-      if (stoppedAt !== undefined) from = ids.indexOf(stoppedAt) + 1;
-      return found.size === 0 ? whole : writeCosts(quota, member, found) && whole;
+      const upTo = events;
+      const kept = await write(read).catch(() => false);
+      if (kept) covered = upTo;
+      // With nothing owed, a failed round misses nothing: the last one of a member whose pane closes finds no server.
+      if (kept || events > covered) noteUnread(quota, member, kept, Date.now());
+      return kept;
     },
   };
 }

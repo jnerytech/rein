@@ -18,6 +18,7 @@ import { openPlain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { programPath } from '../program-path.js';
 import { updateSpend } from '../spend-file.js';
 import { addClaudeReading, MAX_READING_AGE_MS, parseLimits, parseReading, QUOTA_WINDOWS, readingFromStatusLine, type QuotaOptions, type QuotaReading, type QuotaWindow } from '../shared/quota.js';
+import { noteAmount } from '../quota-marks.js';
 
 /** How long the user's own status line command may take. */
 const CHAIN_MS = 2000;
@@ -197,7 +198,8 @@ export function chain(command: string, input: string): Promise<string | undefine
 function keepSpend({ dir, member, spend }: MeterArgs, { session, costUsd, fiveHour, sevenDay }: QuotaReading): void {
   if (!spend || session === undefined || costUsd === undefined) return;
   try {
-    updateSpend(dir, member, (sessions) => addClaudeReading(sessions, session, costUsd, { window: Boolean(fiveHour ?? sevenDay), priced: spend === 'usd' }));
+    const saved = updateSpend(dir, member, (sessions) => addClaudeReading(sessions, session, costUsd, { window: Boolean(fiveHour ?? sevenDay), priced: spend === 'usd' }));
+    if (saved) noteAmount(dir, member, session, Date.now());
   } catch {
     // The line is still printed.
   }

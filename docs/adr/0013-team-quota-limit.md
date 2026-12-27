@@ -743,8 +743,15 @@ What differs from the text above, or completes it:
 - **A session with no amount** (in place of "a busy session ... for ten minutes"). One that has had a turn, seen at work at a look or by the call counter
   of its hook, and has shown no amount 90 seconds after, is named: the sum gets the `+`, `rein team status` and `rein team quota` say
   "count incomplete" with the names, the lead's pane says it once per session, and the lead's hook tells the lead how many there are. It does
-  not stop the team, and the name goes once an amount comes. Not seen: a turn with no tool call that begins and ends between two looks, and
-  a session that showed an amount once and then stopped showing it, whose sum can then be low with no `+`.
+  not stop the team, and the name goes once an amount comes. Not seen: a turn with no tool call that begins and ends between two looks.
+- **An amount that stops** (2026-12-27): the meter keeps the time it saved each session's cost, and the guard hook notes
+  the session's own tool batches beside it (not a subagent's, which draws no status line). Two batches with no new amount,
+  a minute on, name the member; one batch can follow an amount, when a tool runs long. A member on opencode is named when
+  its process could not read or write the cost for three minutes. Only the same session's next amount clears the name
+  (amounts add up within a session), and a removed member keeps it. The marks are in `quota/seen/`, which the sessions are
+  denied: this catches faults, not a member that writes false numbers. Not seen: a turn with no tool call after the status
+  line died, hooks and status line both off, a new session that never showed an amount beside an earlier one that did. A failed read of an opencode member counts only when a cost was still to be read, so closing an idle one leaves no mark, and a
+  member's process that hangs. A member already told of as showing no amount is not told of again (told by name).
 - **Margins with no limit** are refused by `rein team quota`, at the start and from a team file; a limit taken away takes its margins along.
 
 ## Note (2026-12-27): the start says how to set a limit

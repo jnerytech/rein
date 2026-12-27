@@ -22,6 +22,7 @@ import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher
 import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, WINDOWS } from '../fakes/machine.js';
+import { noteAmount, noteBatch, noteUnread } from '../../src/quota-marks.js';
 
 // What the brake leaves of a member on another program is ended by `leftovers.ts`, which has its own tests.
 const left = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
@@ -853,6 +854,101 @@ describe('the tick of a team with a ceiling in dollars', () => {
       return { ...t, shown, later, member };
     }
     const told = 'rein quota: not all of what developer-01 spends is in the sum: no amount was seen from its session.';
+
+    /** A member whose session `s1` showed an amount, and what its status line and its tool batches note from then on. */
+    function paid() {
+      const t = watched();
+      const dir = quotaDir(RUN, t.env);
+      const clock = () => t.ports.now().getTime();
+      t.spend(3);
+      noteAmount(dir, 'developer-01', 's1', clock());
+      const batch = (session = 's1') => noteBatch(dir, 'developer-01', session, clock());
+      return { ...t, dir, clock, batch };
+    }
+
+    it('is named when it showed one that stopped: two tool batches with no new amount, until that session shows one again', () => {
+      const t = paid();
+      t.later(0);
+      // One batch after an amount is a long tool, however long the reply that follows takes.
+      t.batch();
+      t.later(20 * 60_000);
+      expect(t.state().noAmount).toBeUndefined();
+      t.batch();
+      t.later(30_000);
+      expect(t.state().noAmount).toBeUndefined();
+      t.later(30_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      expect(t.state().windows.usd).toMatchObject({ spent: 3, partial: true });
+      expect(t.shown).toEqual(['rein quota: not all of what developer-01 spends is in the sum: its amount stopped coming.']);
+      t.fake.info.length = 0;
+      showQuota(t.run(), t.ports);
+      expect(t.fake.info).toContain('  not in the sum: developer-01: its amount stopped coming');
+      // Another session of it, as after /clear, does not bring back what the first one did not show.
+      t.spend(1, 's2');
+      noteAmount(t.dir, 'developer-01', 's2', t.clock());
+      t.later(15_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      noteAmount(t.dir, 'developer-01', 's1', t.clock());
+      t.later(15_000);
+      expect(t.state().noAmount).toBeUndefined();
+      expect(t.state().windows.usd?.partial).toBeUndefined();
+    });
+
+    it('is named for a later session whose first amount was its last', () => {
+      const t = paid();
+      updateSpend(t.dir, 'developer-01', (sessions) => addClaudeReading(sessions, 's2', 0.5, { window: false, priced: true }));
+      noteAmount(t.dir, 'developer-01', 's2', t.clock());
+      t.batch('s2');
+      t.batch('s2');
+      t.later(60_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+    });
+
+    it('stays named when its member is removed', () => {
+      const t = paid();
+      t.batch();
+      t.later(15_000);
+      t.batch();
+      t.later(60_000);
+      t.ports.runs.update(RUN, (run) => void (run.members[0]!.removedAt = 'x'));
+      t.later(15_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      t.fake.info.length = 0;
+      printStatus(t.run(), t.ports);
+      expect(t.fake.info.join('\n')).toContain('count incomplete: developer-01');
+    });
+
+    it('is not one on an account, which is not paid for', () => {
+      const t = watched();
+      const dir = quotaDir(RUN, t.env);
+      updateSpend(dir, 'developer-01', (sessions) => addClaudeReading(sessions, 's1', 3, { window: true, priced: true }));
+      noteAmount(dir, 'developer-01', 's1', NOW.getTime());
+      noteBatch(dir, 'developer-01', 's1', NOW.getTime());
+      noteBatch(dir, 'developer-01', 's1', NOW.getTime());
+      t.later(5 * 60_000);
+      expect(t.state().noAmount).toBeUndefined();
+    });
+
+    it('is one whose cost its process has not read for three minutes, until it does', () => {
+      const t = paid();
+      noteUnread(t.dir, 'developer-01', false, t.clock());
+      t.later(2 * 60_000);
+      noteUnread(t.dir, 'developer-01', false, t.clock());
+      expect(t.state().noAmount).toBeUndefined();
+      t.later(60_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+      noteUnread(t.dir, 'developer-01', true, t.clock());
+      t.later(15_000);
+      expect(t.state().noAmount).toBeUndefined();
+    });
+
+    it('is named too when the time kept is ahead of the clock', () => {
+      const t = paid();
+      t.batch();
+      noteBatch(t.dir, 'developer-01', 's1', t.clock() + 24 * 3_600_000);
+      t.later(15_000);
+      expect(t.state().noAmount).toEqual(['developer-01']);
+    });
 
     it('is named soon after its first turn: the sum gets a +, the pane says so once and the flag counts it', () => {
       const t = watched();

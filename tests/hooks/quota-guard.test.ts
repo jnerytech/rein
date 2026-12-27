@@ -1,11 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { guard, guardText, parseArgs, readLevel, uncountedText } from '../../src/hooks/quota-guard.js';
+import { batchSession, guard, guardText, parseArgs, readLevel, uncountedText } from '../../src/hooks/quota-guard.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES } from '../fakes/machine.js';
+import { noteAmount, secondBatchAt } from '../../src/quota-marks.js';
 
 // ADR 0013, decision 5: the hook that reads the flag file. It prints only its own text.
 
@@ -82,6 +83,29 @@ describe('quota guard', () => {
     }
     writeFileSync(flag, JSON.stringify({ level: 'stopped', since: 1, uncounted: ['reviewer-01'] }));
     expect(guard(args('lead'))).toEqual({ decision: 'block', reason: guardText('stopped', '') });
+  });
+
+  it('notes its own batches beside the last amount saved, and not a subagent’s', () => {
+    const quota = dirname(flag);
+    noteAmount(quota, 'developer-01', 's1', 100);
+    const own = batchSession(JSON.stringify({ session_id: 's1' }));
+    const helper = batchSession(JSON.stringify({ session_id: 's1', agent_id: 'a1' }));
+    expect([own, helper, batchSession('no json'), batchSession(JSON.stringify({ session_id: '../x' }))]).toEqual(['s1', undefined, undefined, undefined]);
+    guard(args('developer-01'), own, 200);
+    guard(args('developer-01'), helper, 300);
+    expect(secondBatchAt(quota, 'developer-01', 's1')).toBeUndefined();
+    guard(args('developer-01'), own, 400);
+    guard(args('developer-01'), own, 500);
+    expect(secondBatchAt(quota, 'developer-01', 's1')).toBe(400);
+  });
+
+  it('answers the same when its note cannot be written', () => {
+    const quota = dirname(flag);
+    noteAmount(quota, 'developer-01', 's1', 100);
+    mkdirSync(join(quota, 'seen', 'developer-01.s1.batches', 'taken'), { recursive: true });
+    writeFileSync(flag, JSON.stringify({ level: 'stopped', since: 1 }));
+    expect(guard(args('developer-01'), 's1', 200)).toEqual({ decision: 'block', reason: guardText('stopped', '') });
+    expect(secondBatchAt(quota, 'developer-01', 's1')).toBeUndefined();
   });
 
   it('does not write through a seen folder that is a link or a file', () => {

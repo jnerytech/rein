@@ -52,7 +52,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'project-storage',
     'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['args', 'by-code', 'clack', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'member-folder', 'menu-language', 'menu-texts', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'rein-path', 'run-paths', 'say', 'spend-file', 'terminal', 'text-lines', 'version'],
+  base: ['args', 'by-code', 'clack', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'member-folder', 'menu-language', 'menu-texts', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'quota-marks', 'rein-path', 'run-paths', 'say', 'spend-file', 'terminal', 'text-lines', 'version'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],
@@ -235,6 +235,7 @@ const COPIES: { copy: [string, string]; original: [string, string]; as?: (origin
   { copy: ['hooks/env-key.ts', 'GIT_NO_FETCH'], original: ['locations.ts', 'GIT_NO_FETCH'] },
   { copy: ['hooks/env-key.ts', 'MAX_BYTES'], original: ['dotenv-file.ts', 'MAX_DOTENV_BYTES'] },
   { copy: ['hooks/quota-guard.ts', 'LEVELS'], original: ['shared/quota.ts', 'LEVELS'] },
+  { copy: ['quota-marks.ts', 'SESSION'], original: ['shared/quota.ts', 'SESSION'] },
   { copy: ['hooks/quota-guard.ts', 'MEMBER'], original: ['shared/hub-status.ts', 'MEMBER_NAME'] },
   { copy: ['hooks/quota-meter.ts', 'MEMBER'], original: ['shared/hub-status.ts', 'MEMBER_NAME'] },
   { copy: ['hooks/lead-guard.ts', 'RUN_ENV'], original: ['shared/run-record.ts', 'RUN_ENV'] },

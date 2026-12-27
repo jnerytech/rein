@@ -105,7 +105,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
   it('rein note loads what writes a note, and no menu, command line or other command', () => {
     const run = loaded(['note'], { REIN_SOLO_PERSONA: 'developer' }, '');
     // The files it needs today; a new one is a reason to look, and then to raise this.
-    expect(run.files.length).toBeLessThanOrEqual(170);
+    expect(run.files.length).toBeLessThanOrEqual(171);
     for (const not of ['dist/cli-commands.js', 'dist/interactive.js', 'dist/team/commands.js', 'dist/team/menu.js', 'dist/team/index.js', 'dist/profile-command.js', 'dist/team/start.js', 'dist/team/resume.js']) {
       expect(run.files).not.toContain(not);
     }

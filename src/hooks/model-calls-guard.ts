@@ -205,7 +205,7 @@ export function guard(args: ModelCallsArgs, input: BatchInput, now: number): obj
 }
 
 /** The hook's input, up to `INPUT_MAX_BYTES`; empty when stdin cannot be read. */
-function readStdin(): string {
+export function readStdin(): string {
   const chunks: Buffer[] = [];
   let size = 0;
   const chunk = Buffer.alloc(64 * 1024);

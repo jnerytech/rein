@@ -12,6 +12,7 @@ import { quotaDir } from '../run-paths.js';
 import { isHeld, parseReading, sumSpend, type Sum, type QuotaReading, type QuotaState, type Spend, type Spent } from '../shared/quota.js';
 import { readSpendFile, spendDir } from '../spend-file.js';
 import type { TeamRun } from './registry.js';
+import { secondBatchAt, unreadSince } from '../quota-marks.js';
 
 export { quotaDir } from '../run-paths.js';
 
@@ -78,17 +79,33 @@ export const showsAmount = (files: ReturnType<typeof readSpendFiles>['files'], m
 /** Those whose spending is not all in the sum, and why: a model with no known price, a file that is full or cannot be read, no amount. */
 export interface Uncounted {
   member: string;
-  why: 'unpriced' | 'full' | 'file' | 'silent';
+  why: 'unpriced' | 'full' | 'file' | 'silent' | 'stale';
 }
 
-/** `noAmount` is who had a turn and shows none. Only the lead and the members of `run`, removed ones included, are named. */
+/** How long after its second batch with no new amount, or since its cost could not be read, an amount has stopped. */
+export const STALE_SETTLE_MS = 60_000;
+export const UNREAD_SETTLE_MS = 3 * 60_000;
+
+/**
+ * Whether an amount that was counted (or a first one, of which nothing is counted yet) for `member` has stopped coming (ADR 0013): a session of it, which only that
+ * session brings back, or the whole cost of a member on opencode. `dir` is the quota folder. A time ahead of the
+ * clock is as old as any, so a wrong clock cannot hide it.
+ */
+export function amountStopped(files: ReturnType<typeof readSpendFiles>['files'], dir: string, member: string, now: number): boolean {
+  const counted = files.filter((one) => one.member === member).flatMap((one) => [...one.spend].flatMap(([session, { mark, usd }]) => (mark === 'unknown' || (mark === undefined && usd > 0) ? [session] : [])));
+  if (!counted.length) return false;
+  const older = (at: number | undefined, ms: number): boolean => at !== undefined && (now - at >= ms || at - now > STALE_SETTLE_MS);
+  return older(unreadSince(dir, member), UNREAD_SETTLE_MS) || counted.some((session) => older(secondBatchAt(dir, member, session), STALE_SETTLE_MS));
+}
+
+/** `noAmount` is who had a turn and shows none, or showed one that stopped. Only the lead and the members of `run`, removed ones included, are named. */
 export function uncountedOf(run: TeamRun, { files, problems }: ReturnType<typeof readSpendFiles>, noAmount: readonly string[]): Uncounted[] {
   const all: Uncounted[] = [
     ...sumSpend(files).left.flatMap(({ member, why }) => (why === 'unpriced' ? [{ member, why }] : [])),
     ...files.flatMap(({ member, spend }) => (spend.full ? [{ member, why: 'full' as const }] : [])),
     // A file is named after its member; a problem of the folder itself is of no member.
     ...problems.flatMap(({ file }) => (file.endsWith('.json') ? [{ member: file.slice(0, -'.json'.length), why: 'file' as const }] : [])),
-    ...noAmount.map((member) => ({ member, why: 'silent' as const })),
+    ...noAmount.map((member) => ({ member, why: showsAmount(files, member) ? ('stale' as const) : ('silent' as const) })),
   ];
   const names = new Set(['lead', ...run.members.map((member) => member.name)]);
   return all.filter((one, i) => names.has(one.member) && all.findIndex((other) => other.member === one.member) === i);
