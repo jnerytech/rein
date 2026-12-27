@@ -18,8 +18,8 @@ Options:
   --safe             Keep Claude's normal permission prompts
   --mode <mode>      yolo | default | acceptEdits | auto | plan
   --pt               Portuguese, in Claude and in menus (--lang <tag>: other)
+  --repo-only        Only this repository's context, none of your own
   --print-cmd        Print the claude command instead of running it
-  --version          Show rein's version
 
 Other arguments go to claude unchanged (e.g. -c, --model opus, "a prompt").
 rein help <command>: one of team, context, persona, project, memory, note
@@ -97,6 +97,10 @@ Options:
                      that language (the menu speaks en and pt-BR)
   --safe             Keep Claude's normal permission prompts (same as --mode default)
   --mode <mode>      yolo | default | acceptEdits | auto | plan
+  --repo-only        Take the context from this repository alone: your own skills, commands, agents,
+                     plugins, hooks, MCP servers and CLAUDE.md files stay out, and those of your
+                     claude.ai account. A server of its .mcp.json starts once you say yes to it.
+                     Also for rein team. It is not a security sandbox
   -i, --interactive  Open the menu even with other arguments
   --list             List available personas, with their model and effort in each team cost tier
                      and where a team member with it works
@@ -167,8 +171,8 @@ Opções:
   --safe             Mantém os pedidos de permissão normais do Claude
   --mode <mode>      yolo | default | acceptEdits | auto | plan
   --pt               Português, no Claude e nos menus (--lang <tag>: outro)
+  --repo-only        Só o contexto deste repositório, sem o seu
   --print-cmd        Mostra o comando claude em vez de rodá-lo
-  --version          Mostra a versão do rein
 
 Outros argumentos vão para o claude como estão (p. ex. -c, --model opus).
 rein help <command>: um entre team, context, persona, project, memory e note
@@ -244,6 +248,10 @@ Opções:
                      nesse idioma (o menu fala en e pt-BR)
   --safe             Mantém os pedidos de permissão normais do Claude (o mesmo que --mode default)
   --mode <mode>      yolo | default | acceptEdits | auto | plan
+  --repo-only        Usa só o contexto deste repositório: ficam de fora as suas skills, comandos,
+                     agentes, plugins, hooks, servidores MCP e arquivos CLAUDE.md, e os da sua conta
+                     do claude.ai. Um servidor do .mcp.json dele inicia depois do seu sim.
+                     Vale também no rein team. Não é um sandbox de segurança
   -i, --interactive  Abre o menu, mesmo com outros argumentos
   --list             Lista as personas, com o modelo e o effort de cada uma em cada tier de custo
                      de equipe e onde trabalha um membro com ela

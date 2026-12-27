@@ -173,6 +173,7 @@ export const menuEn = {
     /** Stands for the member's name in the session name pattern. */
     namePlaceholder: '<name>',
     hosts: 'The lead opens in this terminal; members run in the background.',
+    repoOnly: 'Context: this repository only (--repo-only). Your own skills, plugins, hooks, MCP servers and CLAUDE.md files are left out.',
     yolo: 'Every session runs in yolo mode: Claude edits files and runs commands without asking.',
     mode: (mode: string): string => `Every session runs in ${mode} mode.`,
     dynamic: (max: number): string => `Dynamic: the lead recruits and removes members, up to ${max} active at once.`,
@@ -347,6 +348,7 @@ export const menuPt: typeof menuEn = {
     sessions: (pattern) => `Sessões: ${pattern}`,
     namePlaceholder: '<nome>',
     hosts: 'A líder abre neste terminal; os membros rodam em segundo plano.',
+    repoOnly: 'Contexto: só este repositório (--repo-only). Ficam de fora as suas skills, plugins, hooks, servidores MCP e arquivos CLAUDE.md.',
     yolo: 'Sessões em modo yolo: o Claude edita e roda comandos sem perguntar.',
     mode: (mode) => `Toda sessão roda no modo ${mode}.`,
     dynamic: (max) => `Dinâmica: a líder recruta e remove membros, até ${max} ativos de uma vez.`,

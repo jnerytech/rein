@@ -268,7 +268,7 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
   } else if (result.kind === 'start' && result.confirmed) {
     catalog = teamCatalog(result.def, catalog);
     requireNoQuestionsYet(result.def, process.cwd());
-    allowRepoOnly(result.def, { team: result.name, file: result.projectFile }, process.cwd(), realPorts());
+    allowRepoOnly(result.def, { team: result.name, file: result.projectFile, typed: result.repoOnlyChosen }, process.cwd(), realPorts());
     const programs = await prepareProgramStart(result.def, { team: result.name, cwd: process.cwd(), projectFile: result.projectFile }, realPorts());
     await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang, { repoOnly: result.def.repoOnly });
     await askAboutServers(result.def.repoOnly, process.cwd(), result.def.lang ?? lang);
