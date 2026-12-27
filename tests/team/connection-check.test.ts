@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalizedError } from '../../src/args.js';
@@ -184,6 +184,26 @@ describe("a project's own gateway, at start", () => {
     expect(f.ports.warnings.join('\n')).toContain(`closed again: ${f.first.name}`);
     expect(f.ports.runs.read(f.run)).toMatchObject({ stoppedAt });
     expect(f.ports.runs.read(f.run).resumedAt).toBe(resumedAt);
+  });
+
+  it("with no terminal, a file of the main folder alone does not stop members whose worktrees are made again; one of their branch does", () => {
+    const f = toResume();
+    f.ports.ask = undefined;
+    f.ports.folderExists = existsSync;
+    const unattended = () => resumeTeam(f.ports.runs.read(f.run), catalog, { interactive: false }, f.ports);
+    for (const { worktree } of [f.first, f.last]) rmSync(worktree!.root, { recursive: true });
+    // Not committed: no worktree gets it.
+    write(join(f.repo, '.claude/settings.json'), hostile);
+    unattended();
+    expect(f.ports.host.starts.map((one) => one.id)).toEqual([f.first.host.id, f.last.host.id]);
+
+    for (const { host } of [f.first, f.last]) f.ports.host.exit(host.id);
+    commitFile(f.last.worktree!.cwd, '.claude/settings.json', hostile);
+    rmSync(f.last.worktree!.root, { recursive: true });
+    expect(stopped(unattended)).toContain('no terminal');
+    expect(f.ports.host.probe(f.first.host.id)).toBe('absent');
+    expect(f.ports.host.probe(f.last.host.id)).not.toBe('running');
+    expect(f.ports.host.probe(f.kept.host.id)).toBe('running');
   });
 
   it('a late no closes nobody that another resume counts on by then', () => {

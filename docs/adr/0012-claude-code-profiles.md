@@ -256,7 +256,7 @@ No key is kept, and no hash of one. rein compares them with the folder before a 
 - `status`, `attach`, `stop` and `remove` work in every case.
 - **The project's files are asked about before any member starts,** for every session the resume opens, the lead's too
   (`askProject` in `src/team/resume.ts`). A worktree that is made again or reset is looked at once more when its member
-  starts. A "no" there ends the sessions this resume started, no other, and gives the record back (`takeBack` in
+  starts; with no terminal, one that is not there yet is looked at only then. A "no" there ends the sessions this resume started, no other, and gives the record back (`takeBack` in
   `src/team/plan.ts`): members with no lead would go on unseen. When another resume came
   meanwhile, they are its members now, and stay. The automatic resume asks nothing and takes nothing back.
 - **A run with a folder and no `kind`** was made before rein kept the account. `resume` in a terminal says
