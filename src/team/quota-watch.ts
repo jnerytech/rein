@@ -10,7 +10,7 @@ import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { normalizeLang } from '../lang.js';
-import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, spendSessions, sumSpend, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isSpendStopped, spendSessions, sumSpend, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import { isSessionAlive } from '../claude-store.js';
@@ -20,7 +20,7 @@ import { quotaOf } from './quota.js';
 import { flagFile, flagText, quotaDir, readCheckpoint, readMeters, readSpendFiles, writeFlag } from './quota-files.js';
 import { readAgentState } from './opencode/member-state.js';
 import { isAgentStateCurrent } from '../shared/agent-state.js';
-import { activeMembers, type TeamRun } from './registry.js';
+import { activeMembers, type RunMember, type TeamRun } from './registry.js';
 import { memberHost } from './ports.js';
 import { tmuxProgram } from './tmux.js';
 import { latestReset, resumeVerdict } from './quota-verdict.js';
@@ -255,14 +255,15 @@ interface Look {
   /** Whether this process may resume a team that the limit holds. */
   mayResume: boolean;
   live(member: { session: string }): string | undefined;
-  /** How a member on another program is, from what its supervisor wrote: `idle` when nothing of it runs. */
-  programState(member: string): 'idle' | 'busy' | undefined;
+  /** How many sessions a member on another program runs. */
+  sessionsOf(member: string): number;
 }
 
-function programState(runId: string, member: string, now: number, ports: TeamPorts): 'idle' | 'busy' | undefined {
+/** How many sessions the server of a member on another program runs, from what its supervisor wrote; 0 when nothing of it can be believed. */
+function sessionsOf(runId: string, member: string, now: number, ports: TeamPorts): number {
   const state = readAgentState(runId, member, ports.env);
-  if (!state || !isAgentStateCurrent(state, now, (one) => isSessionAlive(one.pid, one.start))) return undefined;
-  return state.state === 'idle' || state.state === 'error' ? 'idle' : 'busy';
+  if (!state || !isAgentStateCurrent(state, now, (one) => isSessionAlive(one.pid, one.start))) return 0;
+  return state.sessionsRunning ?? 0;
 }
 
 function lookAt(run: TeamRun, runId: string, who: string, ports: TeamPorts, memory: WatchMemory, quota: QuotaOptions): Look {
@@ -286,7 +287,7 @@ function lookAt(run: TeamRun, runId: string, who: string, ports: TeamPorts, memo
   const pane = who === 'lead' ? paneOf(ports.env) : undefined;
   // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
   const mayResume = who === 'lead' || !leadWatches(runId, ports.env, now);
-  return { who, now, meters, climb, spent: spend.spent, fresh, started, pane, mayResume, live, programState: (member) => programState(runId, member, now, ports) };
+  return { who, now, meters, climb, spent: spend.spent, fresh, started, pane, mayResume, live, sessionsOf: (member) => sessionsOf(runId, member, now, ports) };
 }
 
 /**
@@ -323,7 +324,7 @@ function stretchOf(
   current: TeamRun,
   { was, held }: { was: QuotaState | undefined; held: QuotaState | undefined },
   level: QuotaState,
-  { now, live, programState }: Look,
+  { now, live, sessionsOf }: Look,
   env: NodeJS.ProcessEnv,
 ): { since: number; idleAtStart?: string[] } {
   if (level.level !== 'checkpoint') return { since: held?.level === level.level ? (held.since ?? now) : now };
@@ -340,7 +341,7 @@ function stretchOf(
   const idleAtStart = entering ? waited.filter((m) => live(m) === 'idle').map((m) => m.name) : held?.idleAtStart;
   const saved = (m: { name: string; session: string }): boolean =>
     idleAtStart?.includes(m.name) === true || (live(m) === 'idle' && (readCheckpoint(current.run, env, m.name)?.at ?? 0) > since);
-  if (was?.level === 'checkpointed' || (waited.every(saved) && programs.every((m) => programState(m.name) === 'idle'))) level.level = 'checkpointed';
+  if (was?.level === 'checkpointed' || (waited.every(saved) && programs.every((m) => sessionsOf(m.name) === 0))) level.level = 'checkpointed';
   return { since, idleAtStart };
 }
 
@@ -564,12 +565,18 @@ function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof texts
  */
 function brake(run: TeamRun, who: string, now: number, ports: TeamPorts, live: (member: { session: string }) => string | undefined): void {
   const state = cleanState(run.quotaState);
-  if (who !== 'lead' || state?.level !== 'stopped' || now - (state.since ?? now) < BRAKE_MS) return;
+  if (who !== 'lead' || state?.level !== 'stopped') return;
+  const late = (since: number | undefined): boolean => now - (since ?? now) >= BRAKE_MS;
+  // A member on another program is held only by the ceiling in dollars, and is timed from when that stopped it.
+  const spent = isSpendStopped(run.options, run.quotaState) && late(state.windows.usd?.since);
+  const working = (member: RunMember): boolean => {
+    if (member.program !== undefined) return spent && sessionsOf(run.run, member.name, now, ports) > 0;
+    const status = live(member);
+    return late(state.since) && status !== undefined && status !== 'idle';
+  };
   const closed: string[] = [];
   for (const member of activeMembers(run)) {
-    const status = live(member);
-    if (status === undefined || status === 'idle') continue;
-    if (memberHost(member, ports).stop(member.host.id)) closed.push(member.name);
+    if (working(member) && memberHost(member, ports).stop(member.host.id)) closed.push(member.name);
   }
   const target = state.pane;
   if (closed.length > 0 && target) displayInPane(target, textsFor(run.options.lang).quota.notice.braked(closed.join(', ')));

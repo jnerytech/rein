@@ -661,13 +661,13 @@ describe('the tick of a team with a ceiling in dollars', () => {
     const state = () => t.run().quotaState!;
     const flag = () => JSON.parse(readFileSync(flagFile(RUN, t.env), 'utf8')) as Record<string, unknown>;
     /** A member on another program, with what its supervisor last wrote of it. */
-    const program = (name: string, how: 'idle' | 'busy') => {
+    const program = (name: string, sessionsRunning: number) => {
       t.ports.runs.update(RUN, (run) => {
         if (!run.members.some((m) => m.name === name)) run.members.push({ name, persona: 'reviewer', session: `s-${name}`, host: { kind: 'tmux', id: name }, addedAt: '', autocompact: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } });
       });
       const path = agentStatePath(stateDir(t.env), RUN, name);
       mkdirSync(join(path, '..'), { recursive: true });
-      writeState(path, { version: 1, run: RUN, member: name, at: t.ports.now().getTime(), state: how, supervisor: { pid: process.pid } });
+      writeState(path, { version: 1, run: RUN, member: name, at: t.ports.now().getTime(), state: sessionsRunning ? 'busy' : 'idle', sessionsRunning, supervisor: { pid: process.pid } });
     };
     return { ...t, spend, tick, state, flag, program };
   }
@@ -689,13 +689,50 @@ describe('the tick of a team with a ceiling in dollars', () => {
     const t = capped();
     // The Claude member had nothing to save: idle when the level began.
     t.fake.claude.live.set(t.run().members[0]!.session, 'idle');
-    t.program('reviewer-01', 'busy');
+    t.program('reviewer-01', 1);
     t.spend(19);
     t.tick();
     expect(t.state().level).toBe('checkpoint');
-    t.program('reviewer-01', 'idle');
+    t.program('reviewer-01', 0);
     t.tick();
     expect(t.state().level).toBe('checkpointed');
+  });
+
+  it('closes, two minutes after the dollars stopped it, a member on another program that still runs a session', () => {
+    const t = capped();
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    const stopped: string[] = [];
+    vi.spyOn(t.fake.host, 'stop').mockImplementation((id) => stopped.push(id) > 0);
+    const look = () => {
+      t.program('reviewer-01', 1);
+      t.program('reviewer-02', 0);
+      t.tick();
+    };
+    t.spend(19.7);
+    look();
+    clock += BRAKE_MS - 1000;
+    look();
+    expect(stopped).toEqual([]);
+    clock += 2000;
+    look();
+    expect(stopped).toEqual(['reviewer-01']);
+  });
+
+  it('closes no member on another program for a window of the Claude account', () => {
+    const t = capped({ '5h': 80 });
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    const stopped: string[] = [];
+    vi.spyOn(t.fake.host, 'stop').mockImplementation((id) => stopped.push(id) > 0);
+    for (const wait of [0, BRAKE_MS + 1000]) {
+      clock += wait;
+      t.pct(79, clock);
+      t.program('reviewer-01', 1);
+      t.tick();
+    }
+    expect(t.state().level).toBe('stopped');
+    expect(stopped).toEqual([]);
   });
 
   it('is never resumed by itself, also beside a window that reset', () => {

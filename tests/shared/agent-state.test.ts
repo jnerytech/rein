@@ -17,6 +17,7 @@ const full: AgentState = {
   contextLimit: 1_000_000,
   outTokens: 90,
   costUsd: 0.25,
+  sessionsRunning: 2,
   turns: 3,
   tools: 7,
   lastTool: 'shell',
@@ -29,6 +30,11 @@ const read = (change: Record<string, unknown>) => parseAgentState({ ...full, ...
 describe('parseAgentState', () => {
   it('reads every field of a file the supervisor writes', () => {
     expect(parseAgentState(JSON.parse(JSON.stringify(full)))).toEqual(full);
+  });
+
+  // The lead's process closes a member by this number, and a member can write the file.
+  it.each([-1, 1.5, '2', 1e10, null])('takes no count of running sessions that is %o', (sessionsRunning) => {
+    expect(read({ sessionsRunning })).not.toHaveProperty('sessionsRunning');
   });
 
   it('keeps a field it does not know out', () => {

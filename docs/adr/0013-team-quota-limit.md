@@ -662,7 +662,8 @@ Tried on 2026-12-26 with Claude Code 2.1.358 and opencode 2.6.7, fake models and
 - **opencode members** have no such hook. Their supervisor runs the same tick as every other process of the team (decision 3), which it does not do today, so a team of
   only opencode members with its lead closed is watched too. At each beat it acts on the level of the `usd` window, not on the team's: at the stop of
   `5h` or `7d` they go on, as ADR 0021 says.
-  - `checkpoint`: one message of rein asks it to commit and stop. It counts as saved when it is idle; it writes no checkpoint file.
+  - `checkpoint`: one message of rein asks it to commit and stop. It asks a member with a session running, and one that starts a turn later in the
+    same stretch; an idle one counts as saved. It writes no checkpoint file.
   - `stopped`: no message is delivered (they wait in rein's folder), and the supervisor interrupts **every session its server runs, again at each
     beat until none runs**. Once is not enough (tried): interrupting the member leaves its helper running, and interrupting the helper
     wakes the member for one more call. In the trial two rounds ended all, with one extra call. A first message (`kickOff`) waits too, for a member added or brought back during the stop.

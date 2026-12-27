@@ -64,6 +64,8 @@ export interface AgentState {
   outTokens?: number;
   /** The program's own figure for the session; absent when it has none, never 0 for unknown. */
   costUsd?: number;
+  /** How many sessions its server runs now, helpers' too. */
+  sessionsRunning?: number;
   /** Since the session began. */
   turns?: number;
   tools?: number;
@@ -152,6 +154,7 @@ function sessionFigures(input: Record<string, unknown>): Partial<AgentState> {
     ...(count(input.contextLimit, MAX_TOKENS) ? { contextLimit: input.contextLimit } : {}),
     ...(count(input.outTokens, MAX_TOKENS) ? { outTokens: input.outTokens } : {}),
     ...(within(input.costUsd, MAX_COST_USD) ? { costUsd: input.costUsd } : {}),
+    ...(count(input.sessionsRunning, MAX_COUNT) ? { sessionsRunning: input.sessionsRunning } : {}),
     ...(count(input.turns, MAX_COUNT) ? { turns: input.turns } : {}),
     ...(count(input.tools, MAX_COUNT) ? { tools: input.tools } : {}),
     ...(named(input.lastTool, TOOL_NAME) ? { lastTool: input.lastTool } : {}),

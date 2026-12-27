@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isProcessAlive } from '../../../src/claude-store.js';
 import { agentStatePath, parseAgentState, type AgentState } from '../../../src/shared/agent-state.js';
+import { cleanState } from '../../../src/shared/quota.js';
 import { memberConfig, opencodeProgram, type SupervisorPorts } from '../../../src/team/opencode/supervisor.js';
 import { systemProcesses } from '../../../src/team/opencode/process.js';
 import type { LeadNotice } from '../../../src/team/opencode/watch.js';
@@ -34,7 +35,7 @@ function setup(vars: Record<string, string> = {}) {
   mkdirSync(join(fake.dir, 'screen'));
   const env: NodeJS.ProcessEnv = { XDG_STATE_HOME: join(fake.dir, 'state'), HOME: fake.dir };
   const member = { name: 'reviewer-01', persona: 'reviewer', session: 's', host: { kind: 'tmux', id: 't' }, addedAt: '', model: 'fake/m1', program: { name: 'opencode', session: 'ses_r1' } } as RunMember;
-  const run = { run: 'shop-01', members: [member], cwd: fake.dir, lead: { session: 'shop-lead' }, options: {}, startedAt: '' } as unknown as TeamRun;
+  const run = { run: 'shop-01', members: [member], cwd: fake.dir, lead: { session: 'shop-lead' }, options: { lang: 'en' }, startedAt: '' } as unknown as TeamRun;
   /** The record on disk, which delivery reads to know who writes. */
   const record = (members: RunMember[] = [member]) => {
     mkdirSync(stateDir(env), { recursive: true });
@@ -395,7 +396,7 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     const spent = (id: string, cost: number, parentID?: string) => sessionNow({ id, cost, tokens: used, ...(parentID ? { parentID } : {}) });
     const ran = (sessionID: string) => ({ type: 'session.step.ended', data: { sessionID } });
     /** The record's own quota: no command sets the ceiling yet. */
-    const capped = (s: ReturnType<typeof setup>) => ({ run: { ...s.launch.run, options: { quota: { usd: 20 } } as unknown as TeamRun['options'] } });
+    const capped = (s: ReturnType<typeof setup>) => ({ run: { ...s.launch.run, options: { lang: 'en', quota: { usd: 20 } } as unknown as TeamRun['options'] } });
     const quota = (s: ReturnType<typeof setup>) => quotaDir(s.launch.run.run, s.launch.env);
 
     it('keeps what its session, its helpers and a session of /new cost, and nothing of another member', async () => {
@@ -637,6 +638,165 @@ describe.skipIf(WINDOWS)('the process that keeps an opencode member', () => {
     expect(readFileSync(join(elsewhere, 'reviewer-01.json'), 'utf8')).toBe('not mine to remove');
     expect(readdirSync(elsewhere)).toEqual(['reviewer-01.json']);
     expect(s.fake.lines()).toEqual([]);
+  });
+});
+
+describe.skipIf(WINDOWS)('an opencode member while the ceiling in dollars holds the team', () => {
+  const SINCE = 1_000;
+  const RUNS = { type: 'running' };
+
+  /** A member whose record has a ceiling in dollars at `level`, which no command sets yet. */
+  function held(level: string | undefined, vars: Record<string, string> = {}) {
+    const s = setup(vars);
+    const at = (next: string | undefined, since = SINCE, more: Record<string, unknown> = {}) => {
+      const window = { level: next, limit: 100, margins: [10, 5, 2], ceiling: 20, since };
+      const quotaState = next === undefined ? undefined : { level: next, windows: { usd: window }, since, ...more };
+      mkdirSync(stateDir(s.env), { recursive: true });
+      const found = readRecord();
+      writeRun({ ...(found ?? s.run), options: { lang: 'en', quota: { limits: {}, usd: 20 } }, quotaState } as unknown as TeamRun, stateDir(s.env));
+    };
+    const readRecord = (): TeamRun | undefined => {
+      try {
+        return readRun(s.run.run, stateDir(s.env)) as TeamRun;
+      } catch {
+        return undefined;
+      }
+    };
+    at(level);
+    const program = () => readRecord()!.members[0]!.program!;
+    const up = () => vi.waitFor(() => expect(s.logged('screen')).toHaveLength(1), WAIT);
+    /** Sessions the server runs from now, with their records. */
+    const running = async (ids: string[], more: Record<string, unknown> = {}) => {
+      await s.server({ state: { sessions: Object.fromEntries(['ses_r1', ...ids].map((id) => [id, sessionNow({ id })])), active: Object.fromEntries(ids.map((id) => [id, RUNS])), ...more } });
+    };
+    const texts = () => s.logged('prompt').map((one) => String(one.text));
+    const interrupted = () => s.logged('interrupt').map((one) => one.session);
+    const write = (text: string) => {
+      const id = newMailId(Date.now());
+      writeMail(s.run.run, s.member.name, { id, at: Date.now(), from: { member: 'lead' }, text }, s.env);
+      return id;
+    };
+    const waiting = () => waitingMail(s.run.run, s.member.name, s.env);
+    /** Long enough for many looks. */
+    const aWhile = () => new Promise((resolve) => setTimeout(resolve, 300));
+    return { ...s, at, program, up, running, texts, interrupted, write, waiting, aWhile, readRecord };
+  }
+
+  it('gets no first message and no message while the team is stopped, and both, in that order, when it continues', async () => {
+    const t = held('stopped');
+    t.start();
+    await t.up();
+    const id = t.write('review the branch');
+    await t.aWhile();
+    expect(t.texts()).toEqual([]);
+    expect(t.waiting()).toEqual([id]);
+    t.at('ok');
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
+    expect(t.texts()[0]).toBe(PROMPT.kickoff);
+    expect(t.texts()[1]).toContain('review the branch');
+    expect(t.interrupted()).toEqual([]);
+  });
+
+  it('interrupts every session its server runs until none runs, then tells it once to go on', async () => {
+    const t = held('ok');
+    t.start();
+    await t.ready();
+    await t.running(['ses_r1', 'ses_h1'], { wakesAgain: true });
+    t.at('stopped', 2_000);
+    await vi.waitFor(() => expect(t.interrupted().filter((id) => id === 'ses_h1').length).toBeGreaterThan(1), WAIT);
+    expect(t.interrupted()).toContain('ses_r1');
+    await t.server({ state: { wakesAgain: false } });
+    await vi.waitFor(() => expect(t.program().cut).toBe(2_000), WAIT);
+    await vi.waitFor(() => expect(t.state()?.sessionsRunning).toBe(0), WAIT);
+    await t.aWhile();
+    const before = t.interrupted().length;
+    await t.aWhile();
+    expect(t.interrupted()).toHaveLength(before);
+    expect(t.texts()).toHaveLength(1);
+    t.at('ok', 3_000);
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
+    expect(t.texts()[1]).toBe('The team may work again. If you wrote where you stopped, read it. Then continue.');
+    await t.aWhile();
+    expect(t.texts()).toHaveLength(2);
+    expect(t.program()).not.toHaveProperty('cut');
+  });
+
+  it('asks a member with a session running to save, once for each time the level is reached', async () => {
+    const t = held('ok');
+    t.start();
+    await t.ready();
+    // Idle when the level is reached: it makes no request for the whole of it.
+    t.at('checkpoint', 2_000);
+    await t.aWhile();
+    expect(t.texts()).toHaveLength(1);
+    // A helper alone is a member that works.
+    await t.running(['ses_h1']);
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
+    await t.aWhile();
+    expect(t.texts()).toEqual([PROMPT.kickoff, 'The team is close to its limit. Save your work now, write where you stopped, and end your turn. Do not start new work.']);
+    expect(t.program().asked).toBe(2_000);
+    // Saved, and the team continues: it is told to go on.
+    await t.server({ state: { active: {} } });
+    t.at('ok', 3_000);
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(3), WAIT);
+    expect(t.program()).not.toHaveProperty('asked');
+    // The level again, later.
+    await t.running(['ses_r1']);
+    t.at('checkpoint', 4_000);
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(4), WAIT);
+    expect(t.interrupted()).toEqual([]);
+  });
+
+  it('does not ask again after its process started again, and tells it to go on', async () => {
+    const t = held('checkpoint');
+    t.member.program = { name: 'opencode', session: 'ses_r1', asked: SINCE };
+    writeRun({ ...t.readRecord()!, members: [t.member] }, stateDir(t.env));
+    t.start();
+    await t.ready();
+    await t.running(['ses_r1']);
+    await t.aWhile();
+    expect(t.texts()).toEqual([PROMPT.kickoff]);
+    t.at('ok');
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
+  });
+
+  it('keeps in the record that it could not be told to go on', async () => {
+    const t = held('ok');
+    t.start();
+    await t.ready();
+    await t.running(['ses_r1']);
+    t.at('stopped', 2_000);
+    await vi.waitFor(() => expect(t.program().cut).toBe(2_000), WAIT);
+    await t.server({ state: { promptReply: { status: 500 } } });
+    t.at('ok', 3_000, { wakeAt: 2_500 });
+    await vi.waitFor(() => expect(cleanState(t.readRecord()!.quotaState)?.notWoken?.['reviewer-01']).toMatchObject({ reason: 'failed', wakeAt: 2_500 }), WAIT);
+    expect(t.said.filter((line) => line.startsWith('rein: reviewer-01 was not told to go on: '))).toHaveLength(1);
+    expect(t.program()).not.toHaveProperty('cut');
+  });
+
+  it('holds nobody for a window of the Claude account', async () => {
+    const t = held(undefined);
+    writeRun(
+      { ...t.readRecord()!, options: { lang: 'en', quota: { limits: { '5h': 80 }, usd: 20 } }, quotaState: { level: 'stopped', windows: { '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2] } } } } as unknown as TeamRun,
+      stateDir(t.env),
+    );
+    t.start();
+    await t.ready();
+    await t.running(['ses_r1']);
+    t.write('go on');
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
+    expect(t.interrupted()).toEqual([]);
+  });
+
+  it('keeps the last level while the record cannot be read', async () => {
+    const t = held('stopped');
+    t.start();
+    await t.up();
+    await t.aWhile();
+    writeFileSync(join(stateDir(t.env), `${t.run.run}.json`), '{');
+    t.write('now');
+    await t.aWhile();
+    expect(t.texts()).toEqual([]);
   });
 });
 

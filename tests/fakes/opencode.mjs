@@ -29,6 +29,7 @@ const ROUTES = [
   ['get', '/api/session/{sessionID}/permission'],
   ['get', '/api/session/{sessionID}/form'],
   ['post', '/api/session/{sessionID}/prompt'],
+  ['post', '/api/session/{sessionID}/interrupt'],
 ];
 
 function serve() {
@@ -119,6 +120,14 @@ function serve() {
       if (sub === 'inbox') return send(200, { data: state.inbox[id] ?? [] });
       if (sub === 'permission') return send(200, { data: state.permissions });
       if (sub === 'form') return send(200, { data: state.forms });
+      if (sub === 'interrupt') {
+        log(`interrupt ${JSON.stringify({ session: id })}`);
+        const interrupted = Object.hasOwn(state.active, id);
+        // A test sets this: a session that runs again, as one whose helper just ended.
+        if (!state.wakesAgain) delete state.active[id];
+        if (interrupted) state.sessions[id].outcome = 'interrupted';
+        return send(200, { interrupted });
+      }
       if (sub === 'prompt') {
         if (env.FAKE_DIE_AT_PROMPT) process.exit(1);
         log(`prompt ${JSON.stringify({ session: id, ...json })}`);

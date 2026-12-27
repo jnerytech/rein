@@ -22,6 +22,7 @@ describe('the messages of a member on opencode, while the guards hold them', () 
       },
       say: (line) => said.push(line),
       everyMs: 5,
+      holds: () => false,
     });
     await vi.waitFor(() => expect(looked).toBeGreaterThan(3));
     await delivery.stop();

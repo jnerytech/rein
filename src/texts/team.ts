@@ -265,6 +265,9 @@ export const teamEn = {
     tampered: 'the quota flag file was deleted or changed; rein wrote it again',
     checkpointLine: (member: string, text: string): string => `  checkpoint of ${member}: ${text}`,
     wakeText: 'The quota window was reset. If you wrote a checkpoint, read it. Then continue.',
+    // Told to a member on opencode, which has no hooks of rein's: the process that keeps it sends these.
+    programSave: 'The team is close to its limit. Save your work now, write where you stopped, and end your turn. Do not start new work.',
+    programWake: 'The team may work again. If you wrote where you stopped, read it. Then continue.',
     window: (window: string, limit: number, now: string, level: string): string => `  ${window}: limit ${limit}%, now ${now}, ${level}`,
     noReading: 'no reading yet',
     resets: (at: string): string => `resets ${at}`,
@@ -692,6 +695,8 @@ export const teamPt: typeof teamEn = {
     tampered: 'o arquivo que guarda o estado da cota foi apagado ou alterado; o rein o escreveu de novo',
     checkpointLine: (member: string, text: string): string => `  ponto de salvamento de ${member}: ${text}`,
     wakeText: 'A janela de cota foi renovada. Se você escreveu um ponto de salvamento, leia. Depois continue.',
+    programSave: 'O time está perto do seu limite. Salve o trabalho agora, escreva onde parou e encerre o turno. Não comece trabalho novo.',
+    programWake: 'O time pode voltar a trabalhar. Se você escreveu onde parou, leia. Depois continue.',
     window: (window: string, limit: number, now: string, level: string): string => `  ${window}: limite ${limit}%, agora ${now}, ${level}`,
     noReading: 'ainda sem leitura',
     resets: (at: string): string => `renova em ${at}`,
