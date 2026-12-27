@@ -16,9 +16,9 @@ export interface AllowOptions extends SettingsOptions {
   startMs?: number;
 }
 
-/** Throws unless the user allows, or allowed before, every address the provider has in this project. */
-export async function allowProvider({ ask, command, say = (line) => console.error(line), startMs, ...options }: AllowOptions): Promise<void> {
-  const { cwd, provider, env, lang } = options;
+/** Where the provider sends, as a server with the member's settings says. Throws when that cannot be told: a login is missing. */
+export async function providerAddresses({ say = (line) => console.error(line), startMs, ...options }: SettingsOptions & Pick<AllowOptions, 'say' | 'startMs'>): Promise<string[]> {
+  const { provider, env, lang } = options;
   const here = serverHere(options, { noWayOut: true });
   // Before a server starts: what the settings say is read from their files.
   const configured = settingsAddresses(env, provider, textsFor(lang));
@@ -33,6 +33,13 @@ export async function allowProvider({ ask, command, say = (line) => console.erro
     if (left) say(`rein: ${left}`);
   }
   if (hosts === undefined) throw refusal!;
+  return hosts;
+}
+
+/** Throws unless the user allows, or allowed before, every address the provider has in this project. */
+export async function allowProvider({ ask, command, ...options }: AllowOptions): Promise<void> {
+  const { cwd, provider, env, lang } = options;
+  const hosts = await providerAddresses(options);
   // Asked with no server running: nothing is left behind by whoever leaves at the question.
   askConsent({ cwd, provider, hosts, env, lang, ask, command });
 }

@@ -176,5 +176,7 @@ O que ele não protege:
   poderia deixar lá foram testadas no Linux com o isolamento, e nada rodou. Sem o isolamento isso não foi testado, e
   lá nada segura um membro. Para começar limpo, antes remova os membros desse provedor e rode
   `rein opencode logout <provider>`; isso também apaga o login salvo e as conversas deles.
-- Um arquivo de equipe ainda não pode nomear um membro no opencode: a equipe não inicia, e o rein diz como adicionar
-  o membro à equipe em execução.
+- Um [arquivo de equipe](teams.md#o-arquivo-da-equipe) pode nomear um membro no opencode, com `"program": "opencode"`,
+  um `"model"` como `provedor/modelo` e, se quiser, um `"effort"`. A equipe precisa de worktrees. O arquivo só pede: você
+  diz sim ao provedor quando inicia a equipe, como no `rein team add`. Um não, ou a falta do login, para o início
+  inteiro, e nada é criado. O menu ainda não cria um membro assim: escreva-o no arquivo.

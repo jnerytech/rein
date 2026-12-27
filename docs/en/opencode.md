@@ -172,5 +172,7 @@ What it does not protect:
   there were tried on Linux with the isolation, and nothing ran. Without the isolation this was not tried, and
   nothing holds a member back there. To start clean, remove the members on that provider and run
   `rein opencode logout <provider>` first; it also deletes the saved login and their conversations.
-- A team file cannot name a member on opencode yet: the team does not start, and rein says how to add the member
-  to the running team.
+- A [team file](teams.md#the-team-file) can name a member on opencode, with `"program": "opencode"`, a `"model"` as
+  `provider/model` and, if you like, an `"effort"`. The team needs worktrees. The file only asks: you say yes to the
+  provider when you start the team, as with `rein team add`. A no, or a missing login, stops the whole start, and
+  nothing is made. The menu cannot make such a member yet: write it in the file.

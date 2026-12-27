@@ -10,7 +10,9 @@ import { plain, writeJsonAtomic } from '../fs-util.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_LANG, isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
-import { isShownProgramModel } from '../shared/agent-state.js';
+import { isShownProgramModel, programModelProblem } from '../shared/agent-state.js';
+import { EFFORT_NAME } from '../shared/hub-status.js';
+import { needsClaudeCode } from './program.js';
 import { normalizeQuota, QuotaError, type QuotaOptions } from '../shared/quota.js';
 import { normalizeModelCalls, ModelCallsError, type ModelCallsOptions } from '../shared/model-calls.js';
 import { LEAD_PERSONA } from '../personas.js';
@@ -22,6 +24,11 @@ export interface MemberDef {
   persona: string;
   model?: string;
   effort?: string;
+  /**
+   * The program the member runs on in place of Claude Code (ADR 0021, step 2c). `model` is then required, as
+   * `provider/model`, and `effort` is a variant of it. The file only asks: who starts the team accepts the provider.
+   */
+  program?: 'opencode';
   /** Auto-compact window of this member (see `parseWindow`). */
   autocompact?: string;
 }
@@ -196,17 +203,41 @@ function checkMembers(members: TeamDef['members'], texts: MenuTexts['problems'],
   }
 }
 
-/**
- * What is wrong with a file that asks for another program than Claude Code: that session never starts on Claude Code in
- * its place. Starting such a member from a file is ADR 0021, step 2c: until then the message says how to add it.
- */
+/** All that a member on another program may have in a file: an address, a login or a yes there would be somebody else's choice. */
+const PROGRAM_FIELDS = new Set(['name', 'persona', 'program', 'model', 'effort']);
+
+/** What a file wrote, in a message: short, and with nothing that acts on the terminal. */
+const quoted = (value: unknown): string => plain(String(JSON.stringify(value))).slice(0, 40);
+
+/** What is wrong with a member that asks for another program; undefined when nothing is, or it asks for none. */
+function memberProgramProblem(member: MemberDef, worktrees: unknown, texts: MenuTexts['problems']): string | undefined {
+  const { name, persona, program, model, effort } = member as { [field in keyof MemberDef]: unknown } & Pick<MemberDef, 'name' | 'persona'>;
+  if (program === undefined) return undefined;
+  if (program !== 'opencode') return texts.unknownProgram(name, quoted(program));
+  const other = Object.keys(member).find((field) => !PROGRAM_FIELDS.has(field));
+  if (other !== undefined) return texts.programField(name, quoted(other));
+  if (needsClaudeCode(persona)) return texts.programPersona(name, persona);
+  if (typeof model !== 'string' || programModelProblem(model) !== undefined) return texts.programModel(name);
+  if (effort !== undefined && (typeof effort !== 'string' || !EFFORT_NAME.test(effort))) return texts.programEffort(name);
+  // Its work comes back by a branch of its own, wherever the team starts.
+  return worktrees === false ? texts.programWorktrees(name) : undefined;
+}
+
+/** What is wrong with a team that asks for another program than Claude Code: that session never starts on Claude Code in its place. */
 function programProblem({ lead, members, dynamic, ...team }: TeamDef, texts: MenuTexts['problems']): string | undefined {
   if ([team, lead, dynamic].some((part) => part && typeof part === 'object' && 'program' in part)) return texts.programOutsideMember;
-  const asks = (members as (MemberDef & { program?: unknown })[]).find((member) => member.program !== undefined);
-  if (!asks) return undefined;
-  const { name, persona, program, model } = asks;
-  if (program !== 'opencode') return texts.unknownProgram(name, plain(String(JSON.stringify(program))).slice(0, 40));
-  return texts.programInFile(name, persona, isShownProgramModel(model) ? model : '<provider/model>');
+  for (const member of members) {
+    const problem = memberProgramProblem(member, team.worktrees, texts);
+    if (problem !== undefined) return problem;
+  }
+  return undefined;
+}
+
+/** A member in a list of teams: its name, and the program and model of one that is not on Claude Code. */
+export function listedMember({ name, program, model }: MemberDef): string {
+  if (program === undefined) return name;
+  const runsOn = isShownProgramModel(model) ? [program, model] : [program];
+  return `${name} (${runsOn.join(', ')})`;
 }
 
 /** The team's own settings, each in the form rein takes. */

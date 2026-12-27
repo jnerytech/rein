@@ -26,6 +26,7 @@ import { isIgnored } from '../storage.js';
 import {
   defaultTeamSource,
   isValidName,
+  listedMember,
   listTeams,
   numberMembers,
   RESERVED_TEAM_NAMES,
@@ -235,7 +236,7 @@ async function resumeFromMenu(t: MenuTexts, catalog: PersonaCatalog, resumable: 
 /** A saved team as the list shows it: where it is from, and who it has or why it cannot start. */
 function savedOption(t: MenuTexts, team: SavedTeam): Choice<string> & { disabled: boolean } {
   const words = t.team;
-  const members = (): string => [team.def!.dynamic ? words.dynamic : '', team.def!.members.map((m) => m.name).join(', ')].filter(Boolean).join(' · ');
+  const members = (): string => [team.def!.dynamic ? words.dynamic : '', team.def!.members.map(listedMember).join(', ')].filter(Boolean).join(' · ');
   return {
     value: team.name,
     label: `${team.name} · ${words.sources[team.source]}`,

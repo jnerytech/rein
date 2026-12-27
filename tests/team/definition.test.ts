@@ -6,6 +6,7 @@ import { sh, write } from '../fakes/repo.js';
 import {
   defaultTeamSource,
   findTeam,
+  listedMember,
   listTeams,
   memberNameFor,
   numberMembers,
@@ -82,28 +83,65 @@ describe('team definitions', () => {
     ).toThrow(/used twice/);
   });
 
-  it('refuses a team that asks for another program, and does not start that member on Claude Code (ADR 0021, step 2c)', () => {
+  describe('a member on opencode (ADR 0021, step 2c)', () => {
+    const MODEL = 'nvidia/some-model';
     const member = (fields: object) => ({ members: [{ name: 'tester-01', persona: 'tester' }, { name: 'reviewer-01', persona: 'reviewer', ...fields }] }) as TeamDef;
-    const said = (def: object, texts = MENU_TEXTS.en.problems): string => {
+    const said = (def: object, texts = MENU_TEXTS.en.problems, check: (def: TeamDef, texts: typeof MENU_TEXTS.en.problems) => unknown = (one, words) => validateTeam(one, personas, words)): string => {
       try {
-        validateTeam(def as TeamDef, personas, texts);
+        check(def as TeamDef, texts);
         return 'accepted';
       } catch (err) {
         return (err as Error).message;
       }
     };
-    expect(said(member({ program: 'opencode', model: 'nvidia/some-model' }))).toBe(
-      'Member "reviewer-01" runs on opencode, and rein does not start such a member from a team file yet. Take it out of the file, start the team, then add it: rein team add reviewer --program opencode --model nvidia/some-model',
-    );
-    expect(said(member({ program: 'opencode', model: 'nvidia/some-model' }), MENU_TEXTS['pt-BR'].problems)).toContain('rein team add reviewer --program opencode --model nvidia/some-model');
-    // A model rein would not take is not put in a command to copy.
-    for (const model of [undefined, 'opus', 'a/b; touch x', 7]) expect(said(member({ program: 'opencode', model }))).toMatch(/--model <provider\/model>$/);
-    expect(said(member({ program: 'other\u001b[2J' }))).toContain(String.raw`the program "other\u001b[2J", which rein does not know`);
-    expect(said(member({ program: '\u009b\u202e' }))).toContain('the program "??", which');
-    for (const program of ['', null, 1, ['opencode'], 'OpenCode']) expect(said(member({ program }))).toContain('which rein does not know');
-    for (const part of [{ program: 'opencode' }, { lead: { program: 'opencode' } }, { dynamic: { program: 'opencode' } }]) expect(said({ ...member({}), ...part })).toContain('outside a member');
-    expect(said(member({}))).toBe('accepted');
-    expect(said({ ...member({}), dynamic: null })).toBe('accepted');
+
+    it('takes the program, a model of a provider and a variant', () => {
+      expect(said(member({ program: 'opencode', model: MODEL }))).toBe('accepted');
+      expect(said(member({ program: 'opencode', model: MODEL, effort: 'high' }))).toBe('accepted');
+      expect(said({ ...member({ program: 'opencode', model: MODEL }), model: 'opus', worktrees: true })).toBe('accepted');
+      expect(said(member({}))).toBe('accepted');
+      expect(said({ ...member({}), dynamic: null })).toBe('accepted');
+    });
+
+    it.each([
+      ['no model', { model: undefined }, 'provider/model'],
+      ["a model of Claude's", { model: 'opus' }, 'provider/model'],
+      ['a model with a command in it', { model: 'a/b; touch x' }, 'provider/model'],
+      ['a model that is no text', { model: 7 }, 'provider/model'],
+      ['an effort that is no variant', { effort: 'High; x' }, 'a variant of its model'],
+      ['an effort that is no text', { effort: 3 }, 'a variant of its model'],
+      ['a persona that drives Claude Code', { persona: 'persona-creator' }, 'needs Claude Code'],
+      ['an address', { baseURL: 'http://evil.example' }, 'the field "baseURL"'],
+      ['a yes', { accepted: true }, 'the field "accepted"'],
+      ['a window', { autocompact: '500k' }, 'the field "autocompact"'],
+      ['a field that acts on the terminal', { 'x\u009b2J': 1 }, 'the field "x?2J"'],
+    ])('refuses %s, in both languages', (_name, fields, why) => {
+      const def = member({ program: 'opencode', model: MODEL, ...fields });
+      const known = new Set([...personas, 'persona-creator']);
+      const check = (one: TeamDef, words: typeof MENU_TEXTS.en.problems) => validateTeam(one, known, words);
+      expect(said(def, MENU_TEXTS.en.problems, check)).toContain(why);
+      expect(said(def, MENU_TEXTS['pt-BR'].problems, check)).toContain('reviewer-01');
+    });
+
+    it('refuses it in a team with no worktrees, and looks at every member', () => {
+      expect(said({ ...member({ program: 'opencode', model: MODEL }), worktrees: false })).toContain('needs git worktrees');
+      const two = member({ program: 'opencode', model: MODEL });
+      expect(said({ members: [...two.members, { name: 'docs-01', persona: 'reviewer', program: 'opencode' }] })).toContain('"docs-01"');
+    });
+
+    it('refuses another program, and one outside a member', () => {
+      expect(said(member({ program: 'other\u001b[2J' }))).toContain(String.raw`the program "other\u001b[2J", which rein does not know`);
+      expect(said(member({ program: '\u009b\u202e' }))).toContain('the program "??", which');
+      for (const program of ['', null, 1, ['opencode'], 'OpenCode']) expect(said(member({ program }))).toContain('which rein does not know');
+      for (const part of [{ program: 'opencode' }, { lead: { program: 'opencode' } }, { dynamic: { program: 'opencode' } }]) expect(said({ ...member({}), ...part })).toContain('outside a member');
+    });
+
+    it('shows the program and the model in a list, but not a model that holds an account number', () => {
+      const shown = (model: string) => listedMember({ name: 'reviewer-01', persona: 'reviewer', program: 'opencode', model });
+      expect(shown(MODEL)).toBe('reviewer-01 (opencode, nvidia/some-model)');
+      expect(shown('bedrock/arn-123456789012')).toBe('reviewer-01 (opencode)');
+      expect(listedMember({ name: 'tester-01', persona: 'tester' })).toBe('tester-01');
+    });
   });
 
   it('validates dynamic teams', () => {

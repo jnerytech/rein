@@ -113,6 +113,16 @@ describe('rein team edit', () => {
     expect(t.read('user').dynamic).toEqual({ max: 8 });
   });
 
+  it('keeps the program of a member on opencode, and does not take its worktrees away', () => {
+    const t = saved('user');
+    const members = [{ name: 'reviewer-01', persona: 'reviewer', program: 'opencode', model: 'nvidia/some-model', effort: 'high' }];
+    writeFileSync(t.file('user'), JSON.stringify({ members }));
+    t.edit({ tier: 'low' });
+    expect(t.read('user')).toEqual({ members, tier: 'low' });
+    expect(() => t.edit({ worktrees: false })).toThrow('needs git worktrees');
+    expect(t.read('user')).toEqual({ members, tier: 'low' });
+  });
+
   it('has no member limit to change in a team that is not dynamic', () => {
     const t = saved('user');
     writeFileSync(t.file('user'), JSON.stringify({ members: DEF.members }));

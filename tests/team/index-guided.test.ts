@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeConfigDir } from '../../src/claude-store.js';
 import { write } from '../fakes/repo.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { saveTeam, teamFromPersonas } from '../../src/team/definition.js';
+import { findTeam, saveTeam, teamFromPersonas } from '../../src/team/definition.js';
 import type { TeamRun } from '../../src/team/registry.js';
 import type { OfferDeps } from '../../src/team/context-offer.js';
 
@@ -17,6 +17,15 @@ vi.mock('../../src/team/context-offer.js', () => ({
 }));
 vi.mock('../../src/team/profiles.js', async (original) => ({ ...(await original<typeof import('../../src/team/profiles.js')>()), guidedProfile: (from: unknown) => (seen.profile.push(from), undefined) }));
 vi.mock('../../src/context-session.js', () => ({ guidedContextSession: async (_n: string[], _c: unknown, _l: unknown, profileOf: () => unknown) => (profileOf(), { end: { code: 0 }, kept: [] }) }));
+const checks = vi.hoisted(() => ({ asked: [] as unknown[] }));
+vi.mock('../../src/team/start-opencode.js', async (original) => ({
+  ...(await original<typeof import('../../src/team/start-opencode.js')>()),
+  prepareProgramStart: async (def: { members: { program?: string }[] }, place: unknown) => {
+    if (!def.members.some((member) => member.program !== undefined)) return undefined;
+    checks.asked.push(place);
+    throw new Error('nvidia was not allowed');
+  },
+}));
 vi.mock('../../src/interactive.js', async (original) => ({ ...(await original<typeof import('../../src/interactive.js')>()), openSessionProject: async () => {} }));
 vi.mock('../../src/launch.js', async (original) => ({ ...(await original<typeof import('../../src/launch.js')>()), endLike: () => {} }));
 
@@ -83,5 +92,24 @@ describe('the name of a team started with none', () => {
     expect(await started('--members', 'tester', '--name', 'forge')).toEqual({ name: 'forge', said: '' });
     saveTeam('mine', teamFromPersonas(['tester']), 'user');
     expect(await started('mine')).toEqual({ name: 'mine', said: '' });
+  });
+});
+
+// ADR 0021, step 2c: the person is asked before the team is saved, its project recorded or its context offered.
+describe('a team with a member on opencode that is not accepted', () => {
+  const def = { members: [{ name: 'reviewer-01', persona: 'reviewer', program: 'opencode' as const, model: 'nvidia/some-model' }] };
+  beforeEach(() => {
+    seen.deps = [];
+    checks.asked = [];
+    saveTeam('mixed', def, 'user');
+  });
+
+  it('is asked about and stopped first, by its name and from the menu', async () => {
+    await expect(runTeam(['mixed', '--save', 'copy'], catalog, 'en')).rejects.toThrow('nvidia was not allowed');
+    await expect(carryOutChoice({ kind: 'start', confirmed: true, def, name: 'mixed' } as never, catalog, 'en')).rejects.toThrow('nvidia was not allowed');
+    const place = { team: 'mixed', cwd: process.cwd(), projectFile: undefined };
+    expect(checks.asked).toEqual([place, place]);
+    expect(seen.deps).toEqual([]);
+    expect(findTeam('copy')).toBeUndefined();
   });
 });

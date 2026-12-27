@@ -3,6 +3,7 @@
  * the process that keeps the member is given. The rest of rein reads only the member's state file and message folders, so
  * another program later is another `MemberProgram`. No plugin system.
  */
+import { randomBytes } from 'node:crypto';
 import type { Api } from './opencode/api.js';
 import type { Isolation } from './opencode/member-view.js';
 import type { RunMember, TeamRun } from './registry.js';
@@ -11,6 +12,24 @@ import type { RunMember, TeamRun } from './registry.js';
 export interface ProgramChoice {
   model: string;
   effort?: string;
+}
+
+/** Built-in personas that drive Claude Code sessions and ask the person with its tools: a member on another program cannot have them. A built-in's name is taken by no other persona. */
+const CLAUDE_CODE_ONLY = new Set(['lead', 'persona-creator']);
+
+export const needsClaudeCode = (persona: string): boolean => CLAUDE_CODE_ONLY.has(persona);
+
+/** Makes a new member one on opencode: its own model and session there, and nothing that is Claude Code's (ADR 0021, section 6). */
+export function onOpencode(member: RunMember, choice: ProgramChoice, ownRepository: boolean): void {
+  member.program = { name: 'opencode', session: `ses_${randomBytes(12).toString('hex')}` };
+  member.model = choice.model;
+  if (choice.effort === undefined) delete member.effort;
+  else member.effort = choice.effort as RunMember['effort'];
+  delete member.pinned;
+  member.autocompact = 'off';
+  delete member.gateway;
+  // Isolated, it is not given a worktree of the project: its folder has a repository of its own.
+  if (ownRepository && member.worktree) member.worktree.own = true;
 }
 
 /** One rule of the program's permissions: the last one that matches wins. */
