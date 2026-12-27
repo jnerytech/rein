@@ -295,16 +295,21 @@ interface Start {
   tellLead: boolean;
 }
 
-/** The window in dollars, as the record says now; what was last read while the record cannot be. */
+/**
+ * The window in dollars, as the record says now. While the record cannot be read, or has a ceiling and no window of it that
+ * can be, what was last read stands: a damaged record lets nobody go.
+ */
 function ceilingOf({ run, env }: MemberLaunch): HoldOptions['ceiling'] {
   let last: ReturnType<HoldOptions['ceiling']> = {};
   return () => {
     try {
       const record = readRun(run.run, stateDir(env));
-      const window = usdOf(record.options.quota) === undefined ? undefined : cleanState(record.quotaState)?.windows.usd;
-      last = window === undefined ? {} : { level: window.level, since: window.since };
+      const state = cleanState(record.quotaState);
+      const window = state?.windows.usd;
+      if (usdOf(record.options.quota) === undefined) last = {};
+      else if (window !== undefined) last = { level: window.level, since: window.since, wakeAt: state!.wakeAt };
     } catch {
-      // A record that cannot be read lets nobody go.
+      // The record is being written, or is not one any more.
     }
     return last;
   };

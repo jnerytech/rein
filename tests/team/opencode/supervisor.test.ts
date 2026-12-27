@@ -13,6 +13,8 @@ import { StartRefused } from '../../../src/errors.js';
 import type { MemberGuards, MemberLaunch } from '../../../src/team/program.js';
 import { quotaDir, readSpend } from '../../../src/team/quota-files.js';
 import type { Isolation } from '../../../src/team/opencode/member-view.js';
+import { realPorts, type TeamPorts } from '../../../src/team/ports.js';
+import { setQuota } from '../../../src/team/quota.js';
 import { readRun, stateDir, writeRun, type RunMember, type TeamRun } from '../../../src/team/registry.js';
 import { WINDOWS } from '../../fakes/machine.js';
 import { fakeOpencode } from './fake.js';
@@ -747,6 +749,55 @@ describe.skipIf(WINDOWS)('an opencode member while the ceiling in dollars holds 
     expect(t.interrupted()).toEqual([]);
   });
 
+  it('tells one that saved to go on when a person continues at the checkpoint, which keeps the window, and does not ask it again', async () => {
+    const t = held('ok');
+    t.start();
+    await t.ready();
+    await t.running(['ses_r1']);
+    t.at('checkpoint', 2_000);
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
+    await t.server({ state: { active: {} } });
+    // As the command does it: the team stays `checkpointed` and the window at its checkpoint.
+    setQuota(t.readRecord()!, { continue: true }, { ...realPorts(t.env), ask: (() => undefined) as unknown as TeamPorts['ask'] });
+    expect(cleanState(t.readRecord()!.quotaState)?.windows.usd?.level).toBe('checkpoint');
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(3), WAIT);
+    expect(t.texts()[2]).toContain('The team may work again.');
+    await t.running(['ses_r1']);
+    await t.aWhile();
+    expect(t.texts()).toHaveLength(3);
+    expect(t.program()).not.toHaveProperty('asked');
+  });
+
+  it('tells a cut one to go on when a changed limit takes the stop down to the checkpoint, and then asks it to save', async () => {
+    const t = held('ok');
+    t.start();
+    await t.ready();
+    await t.running(['ses_r1']);
+    t.at('stopped', 2_000);
+    await vi.waitFor(() => expect(t.program().cut).toBe(2_000), WAIT);
+    // What the tick writes then: a new stretch, and the team let go at the same moment.
+    t.at('checkpoint', 3_000, { wakeAt: 3_000 });
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
+    expect(t.texts()[1]).toContain('The team may work again.');
+    await t.aWhile();
+    expect(t.texts()).toHaveLength(2);
+    await t.running(['ses_r1']);
+    await vi.waitFor(() => expect(t.texts()).toHaveLength(3), WAIT);
+    expect(t.texts()[2]).toContain('The team is close to its limit.');
+  });
+
+  it('interrupts the sessions after one that fails, and keeps that a turn was cut', async () => {
+    const t = held('ok');
+    t.start();
+    await t.ready();
+    // The first is gone by the time it is interrupted: the server says that it has no such session.
+    await t.server({ state: { sessions: { ses_r1: sessionNow(), ses_h1: sessionNow({ id: 'ses_h1' }) }, active: { ses_gone: RUNS, ses_r1: RUNS, ses_h1: RUNS } } });
+    t.at('stopped', 2_000);
+    await vi.waitFor(() => expect(t.interrupted()).toEqual(expect.arrayContaining(['ses_r1', 'ses_h1'])), WAIT);
+    await vi.waitFor(() => expect(t.program().cut).toBe(2_000), WAIT);
+    expect(t.said.filter((line) => line.includes('could not be held'))).toHaveLength(1);
+  });
+
   it('does not ask again after its process started again, and tells it to go on', async () => {
     const t = held('checkpoint');
     t.member.program = { name: 'opencode', session: 'ses_r1', asked: SINCE };
@@ -786,6 +837,24 @@ describe.skipIf(WINDOWS)('an opencode member while the ceiling in dollars holds 
     t.write('go on');
     await vi.waitFor(() => expect(t.texts()).toHaveLength(2), WAIT);
     expect(t.interrupted()).toEqual([]);
+  });
+
+  it('keeps the last level while the record has a ceiling and no window that can be read', async () => {
+    const t = held('stopped');
+    t.start();
+    await t.up();
+    await t.aWhile();
+    const record = t.readRecord()!;
+    const windows = record.quotaState!.windows;
+    for (const quotaState of [undefined, { level: 'stopped', windows: { ...windows, '5h': { level: 'high' } } }, { level: 'ok', windows: { usd: { ...windows.usd, ceiling: 'x' } } }]) {
+      writeRun({ ...record, quotaState } as unknown as TeamRun, stateDir(t.env));
+      t.write('now');
+      await t.aWhile();
+      expect(t.texts()).toEqual([]);
+    }
+    // Without the ceiling there is nothing to hold it for.
+    writeRun({ ...record, options: { lang: 'en' } } as unknown as TeamRun, stateDir(t.env));
+    await vi.waitFor(() => expect(t.texts().length).toBeGreaterThan(0), WAIT);
   });
 
   it('keeps the last level while the record cannot be read', async () => {

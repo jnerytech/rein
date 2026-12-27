@@ -19,8 +19,11 @@ export interface HoldOptions {
   api: Api;
   session: string;
   member: string;
-  /** The level of the window in dollars and when it was reached, as the record says now; nothing with no ceiling. */
-  ceiling: () => { level?: QuotaLevel; since?: number };
+  /**
+   * The level of the window in dollars and when it was reached, and when the team was last let go (`wakeAt`), as the
+   * record says now; nothing with no ceiling.
+   */
+  ceiling: () => { level?: QuotaLevel; since?: number; wakeAt?: number };
   /** What an earlier process of this member left. */
   marks: HoldMarks;
   keep: (marks: HoldMarks) => void;
@@ -74,12 +77,18 @@ export function startHold(options: HoldOptions): Hold {
 
   /** Again at each look, until none runs: a helper that is interrupted wakes the member for one more call. */
   const interrupt = async (since: number): Promise<void> => {
-    let cut = false;
+    let failed: unknown;
     for (const id of await running()) {
-      const reply = await api.call('POST', `/api/session/${encodeURIComponent(id)}/interrupt`);
-      cut ||= (data(reply) as { interrupted?: unknown } | undefined)?.interrupted === true;
+      try {
+        const reply = await api.call('POST', `/api/session/${encodeURIComponent(id)}/interrupt`);
+        // Kept at once, before anything else can fail.
+        if ((data(reply) as { interrupted?: unknown } | undefined)?.interrupted === true && marks.cut !== since) keep({ ...marks, cut: since });
+      } catch (err) {
+        // The sessions after it go on spending until they are interrupted too.
+        failed ??= err;
+      }
     }
-    if (cut && marks.cut !== since) keep({ ...marks, cut: since });
+    if (failed !== undefined) throw failed;
   };
 
   /** Once each time the level is reached, and only of a member with a session running: an idle one counts as saved. */
@@ -107,11 +116,15 @@ export function startHold(options: HoldOptions): Hold {
   };
 
   const look = async (): Promise<void> => {
-    const { level = 'ok', since = 0 } = ceiling();
+    const { level = 'ok', since = 0, wakeAt = 0 } = ceiling();
     if (level === 'stopped') return interrupt(since);
     if (!greeted) return greet();
-    if (isHeld(level)) return askToSave(since);
-    if (marks.asked !== undefined || marks.cut !== undefined) return wake();
+    // `--continue` at the checkpoint lets the team go and leaves the window as it is.
+    const continued = wakeAt > since;
+    const owed = marks.asked ?? marks.cut;
+    // Also owed from before this level: only a changed limit takes a held level down, which lets the team go.
+    if (owed !== undefined && (continued || !isHeld(level) || Math.max(marks.asked ?? 0, marks.cut ?? 0) < since)) return wake();
+    if (isHeld(level) && !continued) return askToSave(since);
   };
 
   const next = (): void => {
