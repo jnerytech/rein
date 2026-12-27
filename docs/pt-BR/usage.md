@@ -6,6 +6,7 @@
 
 - [Comandos](#comandos)
 - [Opções](#opções)
+- [Modos de permissão](#modos-de-permissão)
 - [Modelo e effort](#modelo-e-effort)
 - [Tiers de custo](#tiers-de-custo)
 - [Remote Control](#remote-control)
@@ -45,7 +46,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--lang <tag>`, `--pt` | Seu idioma (padrão `en`, ou `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas e prompts são em inglês; o idioma é o em que o Claude responde, o dos menus e o das cópias ([Uma cópia para ler](personas.md#uma-cópia-para-ler)). Sem persona e sem outro argumento, qualquer uma das flags abre o [menu](#modo-interativo) nesse idioma. Uma tag que o rein não tem cai para uma com o mesmo idioma, sem diferenciar maiúsculas nem região (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), e depois para `en`, com um aviso |
 | `--safe` | Mantém os pedidos de permissão normais do Claude (o mesmo que `--mode default`) |
 | `--repo-only` | Tira o contexto só do repositório: as suas instruções, skills, agentes, plugins e servidores MCP ficam de fora ([Usar só o que o repositório traz](repo-only.md)) |
-| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` (`auto`: um classificador aprova o que parece seguro e pergunta o resto) |
+| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([o que cada um faz](#modos-de-permissão)) |
 | `-i`, `--interactive` | Abre o menu, mesmo com outros argumentos |
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
@@ -106,6 +107,47 @@ lugar do texto da persona.
 O texto vai como argumento, e o limite do Windows continua valendo, em três casos: com `--bg` ou `--tmux`, em que
 o `claude` inicia a sessão por conta própria depois que o rein já teria apagado o arquivo; junto com um
 `--append-system-prompt-file` seu; e quando o rein não consegue gravar o arquivo, o que ele avisa.
+
+## Modos de permissão
+
+O rein abre as sessões em yolo, sem nenhuma checagem de permissão; só as que escrevem
+[instruções do projeto ou uma persona](project-context.md#editar-e-gerenciar-os-arquivos) começam em `default`. Escolha outro modo com `--mode <mode>`, no menu de
+uma sessão em **Permissões**, ou no menu de uma equipe nova em **Opções avançadas**. Uma equipe tem um só modo para a
+líder e todos os membros, e fica com ele enquanto existir.
+
+| Modo | O que o Claude pode fazer |
+| --- | --- |
+| `yolo` | Tudo, sem perguntar |
+| `auto` | Um classificador, um segundo modelo, recusa o que parece arriscado; o resto roda |
+| `acceptEdits` | Editar arquivos sem perguntar; o resto ele pergunta |
+| `default` | Perguntar antes de ferramentas que pedem aprovação (o mesmo que `--safe`) |
+| `plan` | Ler e planejar, sem mudar nada até você aprovar |
+
+**`auto`, se você não quer desligar todas as checagens.** Uma equipe consegue trabalhar nele sem ninguém no teclado:
+
+```bash
+rein team --members developer,reviewer --mode auto
+```
+
+- **O que vimos.** Duas equipes pequenas numa conta Claude Max, com o Claude Code 2.1.358, Opus e Sonnet, e
+  `--repo-only`. Elas escreveram código e testes, instalaram um pacote do npm, apagaram uma pasta, juntaram as mudanças
+  e fizeram push para um repositório na mesma máquina. Nada pediu permissão e nada foi recusado.
+- **O que não vimos.** Uma recusa e o que a equipe faz depois dela, trabalho grande, membros no opencode, macOS e Windows.
+- **Quando ele recusa.** Isto vem da [página do Claude Code sobre modos de permissão](https://code.claude.com/docs/en/permission-modes),
+  não dos nossos testes: o Claude recebe o motivo e continua. Depois de 3 recusas seguidas, ou 20 no total, a sessão
+  passa a perguntar a você. Depois de 3 seguidas, a pergunta pode esperar só dois minutos, e aí vale como recusa.
+- **Quais modelos têm.** A mesma página cita o Claude Opus 4.6 ou mais novo, o Sonnet 4.6 ou mais novo, o Haiku 5.5 e
+  os modelos Fable. Uma organização pode desligar o modo. Onde uma sessão não pode usá-lo, o Claude Code a abre no modo
+  normal, que pergunta, e um membro pararia na primeira pergunta.
+- **Não é uma garantia.** A página do Claude Code também diz isso: revise você mesmo o que for sensível.
+
+**Mensagens entre sessões em modos diferentes.** As sessões de uma equipe têm o mesmo modo, então as mensagens entre
+elas chegam. Uma mensagem de uma sessão em yolo para uma em `auto` fica retida: a sessão que recebe a mostra, com
+**Deny** (recusar) já escolhido, e a descarta se ninguém responder em 5 minutos. Quem enviou é avisado, e a equipe
+continua trabalhando. Para deixá-la entrar, abra essa sessão e escolha **Deliver** (entregar). Pela
+[página do Claude Code sobre essas mensagens](https://code.claude.com/docs/en/cross-session-messaging), uma sessão em yolo também retém o que vem
+de uma que não está. Dentro de uma equipe, os modos só deixam de ser iguais quando alguém muda o modo no terminal de uma
+sessão, ou quando um modelo não tem o `auto`.
 
 ## Modelo e effort
 

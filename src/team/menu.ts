@@ -6,7 +6,7 @@ import { tildePath } from '../file-place.js';
 import { claudeBin } from '../launch.js';
 import { home } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
-import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_CHOICES, MODEL_CHOICES, NONE, TIERS, type Tier } from '../options.js';
+import { DEFAULT_LANG, DEFAULT_TIER, EFFORT_CHOICES, MODEL_CHOICES, NONE, PERMISSION_MODES, TIERS, type PermissionMode, type Tier } from '../options.js';
 import {
   interfaceDescription,
   personaTuning,
@@ -512,6 +512,16 @@ async function askRepoOnly(t: MenuTexts, current: boolean): Promise<boolean | ty
   );
 }
 
+/** How every session of the team asks for permissions: the list a single session gets. */
+async function askPermission(t: MenuTexts, current: PermissionMode): Promise<PermissionMode | typeof BACK> {
+  return choose<PermissionMode>(
+    t,
+    t.session.permissions,
+    PERMISSION_MODES.map((value) => ({ value, label: value, hint: t.session.permissionHints[value] })),
+    current,
+  );
+}
+
 async function askWorktrees(t: MenuTexts, current: boolean): Promise<boolean | typeof BACK> {
   return choose<boolean>(
     t,
@@ -620,6 +630,7 @@ interface Draft {
   worktrees: boolean;
   /** Whether the team takes its context from its repository alone (ADR 0028). */
   repoOnly: boolean;
+  permission: PermissionMode;
   /** The quota limit, when the user set one in the advanced options (ADR 0013). */
   quota?: QuotaOptions;
   /** Model, effort and window by who: 'everyone', 'lead', a member name or 'recruits'. */
@@ -641,6 +652,7 @@ function draftDef(d: Draft): TeamDef {
   def.tier = d.tier;
   if (!d.worktrees) def.worktrees = false;
   if (d.repoOnly) def.repoOnly = true;
+  if (d.permission !== 'yolo') def.permission = d.permission;
   if (d.quota) def.quota = d.quota;
   if (d.dynamic) def.dynamic = { max: d.max, ...(d.recruits === 'some' ? { allow: [...d.allow] } : {}) };
   const set = (who: string): SessionChoice =>
@@ -709,6 +721,7 @@ async function buildTeam(
     tier: DEFAULT_TIER,
     worktrees: true,
     repoOnly: false,
+    permission: 'yolo',
     chosen: {},
     save: defaultTeamSource(cwd),
   };
@@ -937,6 +950,7 @@ async function buildTeam(
           { value: 'done', label: words.done },
           { value: 'worktrees', label: words.worktrees, hint: d.worktrees ? undefined : words.worktreesOff },
           { value: 'repoOnly', label: words.repoOnly, hint: d.repoOnly ? words.repoOnlyOn : undefined },
+          { value: 'permission', label: t.session.permissions, hint: d.permission },
           { value: 'quota', label: words.quotaEntry, hint: d.quota ? quotaText(d.quota) : undefined },
           ...entries.map(({ key, label }) => ({
             value: key,
@@ -977,12 +991,17 @@ async function buildTeam(
     return memberQuestions(t, { who, get: () => d.chosen[key] ?? {}, set }, d.worktrees, usual);
   };
 
-  /** One line of that list: the worktrees, the quota limit, or the program, model, effort and window of who it names. */
+  /** One line of that list: the worktrees, the permission mode, the quota limit, or the program, model, effort and window of who it names. */
   const editSetting = async (picked: string, entries: { key: string; who: string; persona: Tuning }[]): Promise<void> => {
     if (picked === 'worktrees') return editWorktrees();
     if (picked === 'repoOnly') {
       const on = await askRepoOnly(t, d.repoOnly);
       if (on !== BACK) d.repoOnly = on;
+      return;
+    }
+    if (picked === 'permission') {
+      const mode = await askPermission(t, d.permission);
+      if (mode !== BACK) d.permission = mode;
       return;
     }
     if (picked === 'quota') {

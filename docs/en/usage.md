@@ -6,6 +6,7 @@
 
 - [Commands](#commands)
 - [Options](#options)
+- [Permission modes](#permission-modes)
 - [Model and effort](#model-and-effort)
 - [Cost tiers](#cost-tiers)
 - [Remote Control](#remote-control)
@@ -45,7 +46,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--lang <tag>`, `--pt` | Your language (default `en`, or `$REIN_LANG`); `--pt` = `--lang pt-BR`. Personas and prompts are English; the language is the one Claude answers in, the menus' and the copies' ([A copy to read](personas.md#a-copy-to-read)). With no persona and no other argument, either flag opens the [menu](#interactive-mode) in that language. A tag rein lacks falls back to one with the same language, ignoring case and region (`pt`, `pt_BR`, `pt-PT` → `pt-BR`), then to `en` with a warning |
 | `--safe` | Keep Claude's normal permission prompts (same as `--mode default`) |
 | `--repo-only` | Take the context from the repository alone: your own instructions, skills, agents, plugins and MCP servers stay out ([Use only what the repository gives](repo-only.md)) |
-| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` (`auto`: a classifier approves what looks safe and asks for the rest) |
+| `--mode <mode>` | `yolo` \| `default` \| `acceptEdits` \| `auto` \| `plan` ([what each one does](#permission-modes)) |
 | `-i`, `--interactive` | Open the menu, even with other arguments |
 | `--list` | List personas, with their model and effort in each [cost tier](#cost-tiers) and where a team member with each one works |
 | `--last` | Resume this folder's latest saved session of the persona (new one if none) |
@@ -101,6 +102,46 @@ takes the place of the persona's text.
 The text goes as an argument instead, and the Windows limit still applies, in three cases: with `--bg` or
 `--tmux`, where `claude` starts the session on its own after rein would have deleted the file; beside an
 `--append-system-prompt-file` of your own; and when rein cannot write the file, which it says.
+
+## Permission modes
+
+rein starts sessions in yolo, with no permission check; only those that write
+[project instructions or a persona](project-context.md#edit-and-manage-the-files) start in `default`. Pick another mode with `--mode <mode>`, in the menu of
+a session under **Permissions**, or in the menu of a new team under **Advanced options**. A team has one mode for the
+lead and all its members, and keeps it for as long as the team exists.
+
+| Mode | What Claude may do |
+| --- | --- |
+| `yolo` | Everything, without asking |
+| `auto` | A classifier, a second model, refuses what looks unsafe; the rest runs |
+| `acceptEdits` | Edit files without asking; ask for the rest |
+| `default` | Ask before tools that need approval (same as `--safe`) |
+| `plan` | Read and plan, and change nothing until you approve |
+
+**`auto`, if you do not want every check off.** A team can work in it with nobody at the keyboard:
+
+```bash
+rein team --members developer,reviewer --mode auto
+```
+
+- **What we saw.** Two small teams on a Claude Max account, with Claude Code 2.1.358, Opus and Sonnet, and
+  `--repo-only`. They wrote code and tests, installed an npm package, deleted a folder, merged, and pushed to a
+  repository on the same machine. Nothing asked for permission and nothing was refused.
+- **What we did not see.** A refusal and what a team does after one, large work, members on opencode, macOS and Windows.
+- **When it refuses.** From [Claude Code's page on permission modes](https://code.claude.com/docs/en/permission-modes), not from our
+  trials: Claude gets the reason and goes on. After 3 refusals in a row, or 20 in all, the session asks you instead.
+  After 3 in a row the question may wait only two minutes, and then counts as a refusal.
+- **Which models have it.** The same page names Claude Opus 4.6 or later, Sonnet 4.6 or later, Haiku 5.5 and the Fable
+  models. An organization can turn it off. Where a session cannot have it, Claude Code starts it in its normal mode,
+  which asks, so a member would stop at its first question.
+- **It is not a guarantee.** Claude Code's page says so too: review sensitive work yourself.
+
+**Messages between sessions in different modes.** The sessions of one team share a mode, so their messages arrive. A
+message from a session in yolo to one in `auto` is held: the receiving session shows it, with **Deny** already chosen,
+and drops it if nobody answers in 5 minutes. The sender is told, and the team goes on working. To let it in, open that
+session and choose **Deliver**. By [Claude Code's page on these messages](https://code.claude.com/docs/en/cross-session-messaging), a session in
+yolo also holds what comes from one that is not. The modes stop matching inside a team only when somebody changes the
+mode in a session's own terminal, or when a model does not have `auto`.
 
 ## Model and effort
 

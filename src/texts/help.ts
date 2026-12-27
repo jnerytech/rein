@@ -16,7 +16,7 @@ Options:
   --list             List the personas
   --last             With a persona: resume its latest session in this folder
   --safe             Keep Claude's normal permission prompts
-  --mode <mode>      yolo | default | acceptEdits | auto | plan
+  --mode <mode>      auto (a classifier decides what runs), acceptEdits, plan
   --pt               Portuguese, in Claude and in menus (--lang <tag>: other)
   --repo-only        Only this repository's context, none of your own
   --print-cmd        Print the claude command instead of running it
@@ -97,6 +97,7 @@ Options:
                      that language (the menu speaks en and pt-BR)
   --safe             Keep Claude's normal permission prompts (same as --mode default)
   --mode <mode>      yolo | default | acceptEdits | auto | plan
+                     auto: a classifier refuses what looks unsafe, the rest runs
   --repo-only        Take the context from this repository alone: your own skills, commands, agents,
                      plugins, hooks, MCP servers and CLAUDE.md files stay out, and those of your
                      claude.ai account. A server of its .mcp.json starts once you say yes to it.
@@ -171,7 +172,7 @@ Opções:
   --list             Lista as personas
   --last             Com uma persona: retoma a última sessão dela nesta pasta
   --safe             Mantém os pedidos de permissão normais do Claude
-  --mode <mode>      yolo | default | acceptEdits | auto | plan
+  --mode <mode>      auto (classificador decide o que roda), acceptEdits, plan
   --pt               Português, no Claude e nos menus (--lang <tag>: outro)
   --repo-only        Só o contexto deste repositório, sem o seu
   --print-cmd        Mostra o comando claude em vez de rodá-lo
@@ -250,6 +251,7 @@ Opções:
                      nesse idioma (o menu fala en e pt-BR)
   --safe             Mantém os pedidos de permissão normais do Claude (o mesmo que --mode default)
   --mode <mode>      yolo | default | acceptEdits | auto | plan
+                     auto: um classificador recusa o que parece arriscado, o resto roda
   --repo-only        Usa só o contexto deste repositório: ficam de fora as suas skills, comandos,
                      agentes, plugins, hooks, servidores MCP e arquivos CLAUDE.md, e os da sua conta
                      do claude.ai. Um servidor do .mcp.json dele inicia depois do seu sim.

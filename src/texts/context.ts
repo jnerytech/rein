@@ -107,7 +107,7 @@ export const contextEn = {
   contextNew: {
     hooksOff: (file: string): string => `rein: ${file} turns hooks off or allows only managed ones, so the guard that keeps this session to its own file may not run. Read each question before you answer yes, and the review after the session shows what changed.`,
     yolo: 'rein: in yolo mode nothing asks before a write: redirections, cp, sed -i and the like run inside the project, and only the review after the session looks at the context and persona files.',
-    auto: 'rein: in auto mode a classifier decides what asks: a redirection or a file command inside the project may pass without a question, and only the files of the context and the personas are covered by the review after the session.',
+    auto: 'rein: in auto mode a classifier decides what runs: a redirection or a file command inside the project may pass without a question, and only the files of the context and the personas are covered by the review after the session.',
     remoteControl: 'rein: Remote Control is off in this session, so it is not offered to another device.',
     acceptEdits: 'rein: in acceptEdits mode, redirections and cp, sed -i, rm and touch inside the project pass without asking, and only the files of the context and the personas are covered by the review after the session.',
     versionDiffers: (installed: string, measured: string): string => `rein: the guard that keeps this session to its own files was tested with Claude Code ${measured}, and you have ${installed}: read each question before you answer yes.`,
@@ -225,7 +225,7 @@ export const contextPt: typeof contextEn = {
   contextNew: {
     hooksOff: (file: string): string => `rein: ${file} desliga os hooks ou permite só os gerenciados, então a proteção que mantém esta sessão no próprio arquivo pode não rodar. Leia cada pergunta antes de responder sim; a revisão depois da sessão mostra o que mudou.`,
     yolo: 'rein: no modo yolo nada pergunta antes de escrever: redireções, cp, sed -i e parecidos rodam dentro do projeto, e só a revisão depois da sessão olha os arquivos de contexto e de persona.',
-    auto: 'rein: no modo auto um classificador decide o que pergunta: uma redireção ou um comando de arquivo dentro do projeto pode passar sem pergunta, e só os arquivos de contexto e de persona são cobertos pela revisão depois da sessão.',
+    auto: 'rein: no modo auto um classificador decide o que roda: uma redireção ou um comando de arquivo dentro do projeto pode passar sem pergunta, e só os arquivos de contexto e de persona são cobertos pela revisão depois da sessão.',
     remoteControl: 'rein: o Remote Control está desligado nesta sessão, então ela não é oferecida a outro aparelho.',
     acceptEdits: 'rein: no modo acceptEdits, redireções e cp, sed -i, rm e touch dentro do projeto passam sem perguntar, e só os arquivos de contexto e de persona são cobertos pela revisão depois da sessão.',
     versionDiffers: (installed: string, measured: string): string => `rein: a proteção que mantém esta sessão nos próprios arquivos foi testada com o Claude Code ${measured}, e o seu é ${installed}: leia cada pergunta antes de responder sim.`,

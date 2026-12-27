@@ -70,7 +70,8 @@ Options for starting a team:
   --effort <e>           Effort for every session (default: each persona's in the tier)
   --autocompact <w>      Auto-compact window for every session: tokens from 100k, auto or off
                          (default: $REIN_AUTOCOMPACT, else 400000; a team file can set one per session)
-  --safe, --mode <m>     Leave yolo mode for every session (default: yolo)
+  --safe, --mode <m>     Leave yolo mode for every session (default: yolo). With --mode auto, a
+                         classifier refuses what looks unsafe, the rest runs; not every model has it
   --save <name>          Save the team definition: in the project's .rein/teams in a git project, else in your
                          config folder (~/.config/rein/teams)
   --project              With --save: save it in the project's .rein/teams, wherever the project is
@@ -238,7 +239,8 @@ Opções para abrir uma equipe:
   --effort <e>           Effort de todas as sessões (padrão: o de cada persona no tier)
   --autocompact <w>      Janela de compactação de todas as sessões: tokens a partir de 100k, auto ou off
                          (padrão: $REIN_AUTOCOMPACT, senão 400000; o arquivo da equipe define por sessão)
-  --safe, --mode <m>     Sai do modo yolo em todas as sessões (padrão: yolo)
+  --safe, --mode <m>     Sai do modo yolo em todas as sessões (padrão: yolo). Com --mode auto, um
+                         classificador recusa o que parece arriscado, o resto roda; nem todo modelo tem
   --save <name>          Salva a definição: no .rein/teams do projeto, num projeto git, senão na sua pasta de
                          configuração (~/.config/rein/teams)
   --project              Com --save: salva no .rein/teams do projeto, onde quer que ele esteja

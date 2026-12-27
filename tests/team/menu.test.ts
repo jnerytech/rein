@@ -611,6 +611,20 @@ describe('team menu: advanced options', () => {
     expect(review()).not.toContain('--repo-only');
   });
 
+  it('set the permission mode of every session, say it in the review, and leave yolo unless asked', async () => {
+    answers = [...upTo, 'open', 'permission', 'auto', 'done', 'dynamic', 'user', 'launch'];
+    const def = built(await runTeamMenu(catalog, cwd));
+    expect(def.permission).toBe('auto');
+    const review = () => unfold(notes.filter((n) => n.includes('Every session runs')).at(-1));
+    expect(review()).toContain('Every session runs in auto mode.');
+    const list = asked.find((q) => q.message === 'Permissions')!;
+    expect(list.options!.map((o) => o.value)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
+    expect(list.options!.find((o) => o.value === 'auto')!.hint).toBe('a classifier refuses what looks unsafe, the rest runs');
+    answers = [...upTo, 'open', 'permission', ESC, 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).permission).toBeUndefined();
+    expect(review()).toContain('yolo mode');
+  });
+
   it('turn git worktrees off for the team, and leave them on unless asked', async () => {
     answers = [...upTo, 'open', 'worktrees', false, 'done', 'dynamic', 'user', 'launch'];
     expect(built(await runTeamMenu(catalog, cwd)).worktrees).toBe(false);
@@ -700,7 +714,7 @@ describe('team menu: in pt-BR', () => {
     expect(messages()).not.toContain('Idioma');
     expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
-    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'Só este repositório', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Worktrees do git', 'Só este repositório', 'Permissões', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
     const review = notes.find((n) => n.includes('Idioma: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');

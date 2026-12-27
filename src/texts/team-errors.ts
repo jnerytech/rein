@@ -30,7 +30,7 @@ export const teamErrorsEn = {
     takenMemberName: (name: string, run: string): string => `Member name "${name}" is invalid or already in team ${run}.`,
     bypassNotAccepted: (folder: string, claudeDir: string): string =>
       `This team's members run in yolo mode, with every permission check skipped, and nobody has accepted Claude Code's warning about it yet (Claude Code folder: ${claudeDir}). Members in the background cannot answer it, and only a person can. ` +
-      `Run "rein --developer" in ${folder} once, read the warning, accept it if you agree, exit, and run the command again. A new team can also start without that mode, with --safe.`,
+      `Run "rein --developer" in ${folder} once, read the warning, accept it if you agree, exit, and run the command again. A new team can also start without that mode: with --safe, or with --mode auto if all its models have auto mode, which not every model does.`,
     bypassUnknown: (folder: string): string =>
       `rein cannot tell whether Claude Code's warning about skipped permission checks was accepted. If the members stay at "starting", run "rein --developer" in ${folder}, answer the warning there, then stop the team and resume it.`,
     notTrusted: (root: string | undefined, cwd: string): string => {
@@ -180,7 +180,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     takenMemberName: (name, run) => `O nome de membro "${name}" é inválido ou já está na equipe ${run}.`,
     bypassNotAccepted: (folder, claudeDir) =>
       `Os membros desta equipe rodam no modo yolo, sem nenhuma checagem de permissão, e ninguém aceitou ainda o aviso do Claude Code sobre isso (pasta do Claude Code: ${claudeDir}). Membros em segundo plano não podem responder a ele, e só uma pessoa pode. ` +
-      `Rode "rein --developer" em ${folder} uma vez, leia o aviso, aceite se concordar, saia e rode o comando de novo. Uma equipe nova também pode começar sem esse modo, com --safe.`,
+      `Rode "rein --developer" em ${folder} uma vez, leia o aviso, aceite se concordar, saia e rode o comando de novo. Uma equipe nova também pode começar sem esse modo: com --safe, ou com --mode auto se todos os modelos dela tiverem o modo auto, o que nem todo modelo tem.`,
     bypassUnknown: (folder) =>
       `o rein não consegue saber se o aviso do Claude Code sobre pular as checagens de permissão foi aceito. Se os membros ficarem em "starting", rode "rein --developer" em ${folder}, responda ao aviso ali, depois pare a equipe e retome.`,
     notTrusted: (root, cwd) => {

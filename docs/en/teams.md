@@ -81,7 +81,7 @@ only the choices that exist:
 A new team asks for the members (the lead is always there), the language, and the
 [cost tier](usage.md#cost-tiers) (`medium` unless you change it), under a table of the model·effort each tier gives
 each session. **Advanced options** come next, closed by default (**Skip**). **Open** lists what you can set,
-until **Done**: model, effort and [compaction window](#compaction-window-per-session) for everyone, for the
+until **Done**: the [permission mode](usage.md#permission-modes) of every session; model, effort and [compaction window](#compaction-window-per-session) for everyone, for the
 lead, for each member (e.g. opus for the lead, sonnet or haiku for members) and, in a dynamic team, for
 recruits; the [quota limit](limits.md#the-quota-limit); and **Git worktrees**, which says whether each member that writes code gets its own
 [worktree](worktrees.md#where-members-work-git-worktrees) (yes by default, in a git repository). What you set there wins over the tier. In a project that already uses
@@ -339,7 +339,8 @@ their terminals and the question would block them: they ask the lead with `SendM
 asks you when the answer is yours to give. That gives several sessions free rein over the repository at once; use `--safe`
 or `--mode <mode>` to change it for all of them, and run teams only in repositories you trust. In a mode that
 asks, a session stops at each permission prompt until you answer it in that session's terminal. After two minutes the
-lead tells you: see [When a member waits for an answer](hub.md#when-a-member-waits-for-an-answer).
+lead tells you: see [When a member waits for an answer](hub.md#when-a-member-waits-for-an-answer). `--mode auto` keeps a
+check without that wait in most work: see [Permission modes](usage.md#permission-modes).
 
 ## Starting a team: options and checks
 
