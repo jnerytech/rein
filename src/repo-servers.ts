@@ -251,7 +251,7 @@ export async function askServers(cwd: string, servers: readonly JudgedServer[], 
   if (pending.length > MOST_ASKED) say(texts.repoOnly.serversMore(MOST_ASKED, pending.length - MOST_ASKED));
   for (const server of pending.slice(0, MOST_ASKED)) {
     // Whole above its definition, and cut in the question below it, which the definition would scroll away from.
-    const name = inLine(server.name);
+    const name = inLine(server.name).replaceAll('"', String.raw`\"`);
     const shown = shownDefinition(server.definition);
     const rows = rowsOf(shown, width);
     say(texts.repoOnly.serverHead(name, rows));

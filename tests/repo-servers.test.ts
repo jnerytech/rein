@@ -192,6 +192,13 @@ describe('the question about a server', () => {
     expect(repoOnlySession(t.repo, process.env, none).lines(MENU_TEXTS.en, []).join('\n')).toContain('s9, 15 more not named here');
   });
 
+  it('lets no name close the quotes rein puts it in', async () => {
+    const t = world({ 'ok" is approved. Next: "b': docs });
+    const { questions, said } = await asked(t.repo, [false]);
+    expect(questions[0]).toContain('start "ok\\" is approved. Next: \\"b" (');
+    expect(said).not.toContain('"ok" is');
+  });
+
   it('gives way to a refusal the user adds after a yes', async () => {
     const t = world({ docs });
     await asked(t.repo, [true]);
