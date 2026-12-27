@@ -172,7 +172,7 @@ export function parsePersonaFile(text: string): ParsedPersona {
   const field = (key: string): string | undefined => {
     const line = header.split(/\r?\n/).find((l) => new RegExp(String.raw`^${key}\s*:`).test(l));
     const value = line?.replace(new RegExp(String.raw`^${key}\s*:\s*`), '').replaceAll(/^["']|["']$/g, '').trim();
-    return value === undefined ? undefined : plain(value);
+    return value === undefined ? undefined : plain(value.replaceAll('\t', ' '));
   };
   const parsed: ParsedPersona = { description: field('description') ?? '', body: body.trim(), invalid: [] };
   const name = field('name');

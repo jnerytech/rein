@@ -5,7 +5,8 @@
  */
 import type { Writable } from 'node:stream';
 import { styleText } from 'node:util';
-import { box } from '@clack/prompts';
+import { box } from '../clack.js';
+import { plain } from '../fs-util.js';
 import { wrapWords } from '../terminal.js';
 
 export interface Notice {
@@ -22,7 +23,11 @@ const PLAIN_INDENT = '      ';
 const length = (text: string): number => [...text].length;
 
 /** `notice` for a terminal of `width` columns; `width` undefined: the output is not a terminal. */
-export function noticeText({ title, line, commands }: Notice, width: number | undefined, env: NodeJS.ProcessEnv): string {
+export function noticeText(notice: Notice, width: number | undefined, env: NodeJS.ProcessEnv): string {
+  // Made safe before it is coloured: a name in it can come from the repository.
+  const title = plain(notice.title);
+  const line = plain(notice.line);
+  const commands = notice.commands.map((row) => row.map(plain) as [string, string]);
   const isPlain = width === undefined || Boolean(env.NO_COLOR) || env.TERM === 'dumb';
   const column = Math.max(...commands.map(([label]) => length(label))) + 2;
   const labelled = commands.map(([label, command]) => ({ label: label.padEnd(column), command }));

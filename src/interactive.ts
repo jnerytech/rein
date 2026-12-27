@@ -1,4 +1,4 @@
-import { confirm, intro, note, outro, select, text } from '@clack/prompts';
+import { confirm, intro, note, outro, select, text } from './clack.js';
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { requireClaude } from './claude-bin.js';

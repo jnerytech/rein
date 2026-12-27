@@ -1,7 +1,6 @@
 /** Every command of `rein`, loaded by the entry (`cli.ts`) when what it was asked is not one it answers itself. */
 import { languageFlag, MCP_USAGE, mcpArgv, parseArgs, parseMcpArgs, type McpClient } from './args.js';
 import { MenuCancelled } from './errors.js';
-import { plain } from './fs-util.js';
 import { withPromptRefresh } from './claude-cli.js';
 import { formatCommand, forwardsFlag, PROMPT_FILE_PREFIX, shouldNameSession, terminalShell } from './command.js';
 import { requireClaude } from './claude-bin.js';
@@ -33,7 +32,7 @@ import { privatePersonasOf } from './project.js';
 import { personaContextLines, prepareContextFile, refuseContextWrite, runContext } from './context-command.js';
 import { runProject } from './project-command.js';
 import { savedProfile } from './project-answers.js';
-import { printErr, printOut, printWhole, terminalWidth } from './terminal.js';
+import { comment, printErr, printOut, printWhole, terminalWidth } from './terminal.js';
 import { latestOrNewSession, timeAgo } from './session-name.js';
 import { activeMemberCount, activeRuns, openMembersOn } from './team/active-runs.js';
 import { carryOutChoice, runTeam } from './team/index.js';
@@ -105,7 +104,7 @@ async function soloProfile(flags: ProfileFlags | undefined, passthrough: string[
   if (!session) return undefined;
   if (session.configDir) process.env.CLAUDE_CONFIG_DIR = session.configDir;
   for (const line of profileLines(session, texts)) {
-    if (printCmd) printWhole(`# ${plain(line)}`);
+    if (printCmd) printWhole(comment(line));
     else printErr(`rein: ${line}`);
   }
   // `--print-cmd` starts nothing: it shows where the translator's address will be.
@@ -319,7 +318,7 @@ async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bi
   const profile = await soloProfile(parsed.profile, parsed.options.passthrough, texts, parsed.printCmd);
   parsed.options.profile = profile;
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
-  if (note) printWhole(`# ${plain(note)}`);
+  if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.
   if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name } });
   const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };

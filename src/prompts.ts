@@ -2,9 +2,10 @@
  * The basic questions of the terminal, which every menu asks with: an answer or a cancel, Esc for one step back,
  * a wait that both keys leave, a walk over steps, and the key hints under a list.
  */
-import { isCancel, MULTISELECT_INSTRUCTIONS, outro, S_BAR, S_STEP_CANCEL, S_STEP_SUBMIT, select, SELECT_INSTRUCTIONS, type Option, unicodeOr } from '@clack/prompts';
+import { isCancel, MULTISELECT_INSTRUCTIONS, outro, S_BAR, S_STEP_CANCEL, S_STEP_SUBMIT, select, SELECT_INSTRUCTIONS, type Option, unicodeOr } from './clack.js';
 import { emitKeypressEvents } from 'node:readline';
 import { styleText } from 'node:util';
+import { plain } from './fs-util.js';
 import { InputClosed, MenuCancelled } from './errors.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 
@@ -55,7 +56,7 @@ export async function waitStep<T>(
 ): Promise<T | typeof BACK> {
   const { stdin, stdout } = process;
   const frames = [unicodeOr('◒', '•'), unicodeOr('◐', 'o'), unicodeOr('◓', 'O'), unicodeOr('◑', '0')];
-  const draw = (symbol: string, words: string): boolean => stdout.write(`\r\u001b[K${symbol}  ${words}`);
+  const draw = (symbol: string, words: string): boolean => stdout.write(`\r\u001b[K${symbol}  ${plain(words)}`);
   let frame = 0;
   const spin = (): boolean => draw(styleText('magenta', frames[frame++ % frames.length]!), message);
 
@@ -77,10 +78,12 @@ export async function waitStep<T>(
     const first = await Promise.race([work.then((value) => ({ value })), pressed]);
     clearInterval(timer);
     if (typeof first !== 'string') {
-      draw(styleText('green', S_STEP_SUBMIT), `${done(first.value)}\n`);
+      draw(styleText('green', S_STEP_SUBMIT), done(first.value));
+      stdout.write('\n');
       return first.value;
     }
-    draw(styleText('red', S_STEP_CANCEL), `${message}\n`);
+    draw(styleText('red', S_STEP_CANCEL), message);
+    stdout.write('\n');
     if (first === 'esc') return BACK;
     outro(texts.cancelled);
     throw new MenuCancelled();

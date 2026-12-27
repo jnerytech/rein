@@ -32,6 +32,7 @@ import { requireCanStart } from './start-checks.js';
 import { sweepRun } from './sweep.js';
 import { requirePlaces, runWorktreesDir, startRefusal } from './workspace.js';
 import { refused, usage } from '../say.js';
+import { comment } from '../terminal.js';
 
 /** What `rein team resume` does with a member: leave it, start it, or kill its dead pane and start it. */
 export type MemberAction = 'keep' | 'start' | 'restart';
@@ -253,7 +254,7 @@ function askResume(given: TeamRun, printCmd: boolean, ports: TeamPorts): Asked {
   let label: string | undefined;
   if (printCmd) {
     const account = describeTeamAccount(ports, { kind: 'resume', ...about });
-    if (account) ports.out.info(`# ${account}`);
+    if (account) ports.out.info(comment(account));
     source = printedSource(run, ports.env);
   } else {
     const account = checkTeamAccount(ports, { kind: 'resume', ...about });
@@ -307,7 +308,7 @@ function withoutRefused(run: TeamRun, planned: ResumePlan, printCmd: boolean, po
     return why ? [[member.name, why] as const] : [];
   }));
   for (const why of refusals.values()) {
-    if (printCmd) ports.out.info(`# ${why}`);
+    if (printCmd) ports.out.info(comment(why));
     else ports.out.warn(`rein: ${why}`);
   }
   return { ...planned, members: planned.members.filter(({ member }) => !refusals.has(member.name)) };
@@ -331,7 +332,7 @@ function withoutOtherPrograms(run: TeamRun, planned: ResumePlan, printCmd: boole
   // Without the hub nobody delivers what such a member writes.
   if (planned.lead.action === 'open' && activeMembers(run).some((m) => m.program !== undefined) && hubPluginArgs().length === 0) notes.push(t.messagesWait);
   for (const note of notes) {
-    if (printCmd) ports.out.info(`# ${note}`);
+    if (printCmd) ports.out.info(comment(note));
     else ports.out.warn(`rein: ${note}`);
   }
   return { ...planned, members: planned.members.filter((p) => !leftDown.includes(p)) };
@@ -365,9 +366,9 @@ function prepareResume(asked: Asked, catalog: PersonaCatalog, opts: ResumeOption
 /** `--print-cmd`: what the resume would do. */
 function describeResume({ run, source, decision, plan, leadId, change, retuned }: Resume, catalog: PersonaCatalog, opts: ResumeOptions, ports: TeamPorts): void {
   const { out } = ports;
-  if (retuned) out.info(`# ${textsFor(run.options.lang).change.tier(run.run, change!.tier!, retuned.was)}`);
-  if (change?.worktrees !== undefined) out.info(`# worktrees for new members: ${change.worktrees ? 'on' : 'off'}`);
-  for (const { member, state, action } of decision.members) if (action === 'keep') out.info(`# ${member.name}: keep (${shownState(state)})`);
+  if (retuned) out.info(comment(textsFor(run.options.lang).change.tier(run.run, change!.tier!, retuned.was)));
+  if (change?.worktrees !== undefined) out.info(comment(`worktrees for new members: ${change.worktrees ? 'on' : 'off'}`));
+  for (const { member, state, action } of decision.members) if (action === 'keep') out.info(comment(`${member.name}: keep (${shownState(state)})`));
   for (const line of describePlan(plan, ports)) out.info(line);
   const lead = leadWay(run, source, opts.interactive ?? true, ports);
   if (lead.way === 'attach') {
@@ -376,13 +377,13 @@ function describeResume({ run, source, decision, plan, leadId, change, retuned }
     return;
   }
   if (lead.way === 'elsewhere') {
-    out.info(`# lead: already open (${shownState(lead.state)}); not opened again`);
+    out.info(comment(`lead: already open (${shownState(lead.state)}); not opened again`));
     return;
   }
   const id = leadSessionId(run.run);
   // As the start would find it: a session of the lead's name that is not the lead stays, and nothing is started over it.
   if (lead.way === 'tmux' && ports.host.probe(id) !== 'absent' && !isLeadThere(run.run, ports.host)) {
-    out.info(`# ${textsFor(run.options.lang).leadTmux.notOurs(id)}`);
+    out.info(comment(textsFor(run.options.lang).leadTmux.notOurs(id)));
     return;
   }
   const label = `${run.lead.persona} persona + team`;
