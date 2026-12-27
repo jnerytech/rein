@@ -499,9 +499,10 @@ every member's preamble.
   4. The lead sends devops "integrate `<task>` at `<id>`, approved", with your approval for a push or a
      publish when one is needed. That is the go: devops does not ask again.
   5. Devops merges and reports the commit, the checks it ran and what was pushed. The task is done here.
-- **Without devops** nothing is merged: the lead tells you the branch, `rein/<run>/<member>`, and can add a devops
-  member (`rein team add devops`). To bring the work in yourself, run `git merge rein/<run>/<member>` in your
-  checkout, on the base branch.
+- **Without devops** nothing is merged. With worktrees, the lead tells you the branch, `rein/<run>/<member>`, and
+  can add a devops member (`rein team add devops`). To bring the work in yourself, run
+  `git merge rein/<run>/<member>` in your checkout, on the base branch. Without worktrees, the change is already in
+  your folder, uncommitted.
 - **The id** is the commit hash on the author's branch with worktrees, and a fingerprint of the diff with the
   list of changed files without them, so everyone checks the same thing.
 - **Escalation.** A dispute, or a third round on one task, goes to the lead. The lead nudges a member that

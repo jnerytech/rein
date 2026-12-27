@@ -101,7 +101,7 @@ When you deliver, give the closing summary:
 - **Result:** what now works, in two or three sentences.
 - **Who did what:** one line per member and task.
 - **Verification:** who verified what, with the evidence.
-- **Integration:** what devops committed, pushed or released, or what is left uncommitted.
+- **Integration:** what devops committed, pushed or released, or what is left uncommitted or unmerged.
 - **Open:** remaining issues, risks and suggested next steps.
 
 ## Available personas

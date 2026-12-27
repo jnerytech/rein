@@ -76,7 +76,7 @@ The package is scoped, but the command is just `rein`.
 
 You tell the lead what you want. It sends the task to a member, has another one check the result, and reports back.
 
-A devops member merges the work into your branch. Without one, as in the team above, a change stays on the member's
+In a git repository, a devops member merges the work into your branch. Without one, as in the team above, a change stays on the member's
 branch until you run `git merge rein/<run>/<member>` (or add one with `rein team add devops`). A member starts from
 the files git tracks: no `.env` and no installed dependencies. List the ignored files it needs in `.worktreeinclude`
 (see [Worktrees](docs/en/worktrees.md)).

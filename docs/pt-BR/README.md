@@ -77,7 +77,7 @@ O pacote tem escopo, mas o comando é só `rein`.
 
 Você diz à líder o que quer. Ela manda a tarefa a um membro, pede a outro que confira o resultado e conta como ficou.
 
-Quem junta o trabalho à sua branch é um membro devops. Sem ele, como na equipe acima, a mudança fica na branch do
+Num repositório git, quem junta o trabalho à sua branch é um membro devops. Sem ele, como na equipe acima, a mudança fica na branch do
 membro até você rodar `git merge rein/<run>/<member>` (ou adicione um com `rein team add devops`). Um membro começa
 com os arquivos que o git acompanha: sem `.env` e sem dependências instaladas. Liste em `.worktreeinclude` os
 arquivos ignorados de que ele precisa (veja [Worktrees](worktrees.md)).
