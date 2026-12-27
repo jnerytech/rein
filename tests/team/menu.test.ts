@@ -279,7 +279,13 @@ describe('team menu: building a team', () => {
     // The lead always leads (ADR 0004): no step chooses it, and it is no one's member or recruit.
     expect((result as { def: { lead?: unknown } }).def.lead).toBeUndefined();
     expect(messages().filter((m) => /lead$|coordinator/i.test(m))).toEqual([]);
-    for (const a of asked.filter((q) => q.message.includes('space to pick'))) expect(a.options!.map((o) => o.value)).not.toContain('lead');
+    const picks = asked.filter((q) => q.message.includes('space to pick'));
+    for (const a of picks) expect(a.options!.map((o) => o.value)).not.toContain('lead');
+    // A software team's personas come first; the persona creator writes context with a person and is no member.
+    for (const a of picks) {
+      expect(a.options!.slice(0, 6).map((o) => o.value)).toEqual(['developer', 'reviewer', 'tester', 'architect', 'pm', 'devops']);
+      expect(a.options!.map((o) => o.value)).not.toContain('persona-creator');
+    }
   });
 
   it('Esc at each step asks the one before again, and no list offers going back', async () => {

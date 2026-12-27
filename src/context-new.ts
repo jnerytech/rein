@@ -19,13 +19,13 @@ import { claudeConfigDir } from './claude-store.js';
 import { watchedDirs } from './context-review.js';
 import { checkoutRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
-import { projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
+import { CREATOR, projectPersonaDir, userPersonaDir, type PersonaCatalog } from './personas.js';
 import { contextFiles, isProject, privatePersonasOf } from './project.js';
 import { contextTarget, type ContextTarget } from './context-command.js';
 import { broadAllow, commandDenies, denyRules, EDIT_TOOLS, hooksBlock, scriptHook } from './claude-settings.js';
 import { badLine, usage } from './say.js';
 
-export const CREATOR = 'persona-creator';
+export { CREATOR };
 
 export interface ContextNewRequest {
   /** `all` and personas of the catalog, each once; one file each. */

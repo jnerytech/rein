@@ -682,6 +682,13 @@ describe('personaList', () => {
     ]);
   });
 
+  it("lists a software team's personas first, then the rest by name", () => {
+    const root = tmpDir('rein-list-');
+    for (const name of ['3d-artist', 'devops', 'pm', 'developer', 'architect', 'debugger', 'tester', 'reviewer']) write(root, 'en', name, '---\ndescription: D\n---\np');
+    const listed = personaList(loadPersonas(root, '/nonexistent'), 'en').map((line) => line.trim().split(' ')[0]);
+    expect(listed).toEqual(['--developer', '--reviewer', '--tester', '--architect', '--pm', '--devops', '--3d-artist', '--debugger']);
+  });
+
   it("shows each tier's model·effort", () => {
     const root = tmpDir('rein-list-');
     write(root, 'en', 'dev', '---\ndescription: Builds\nmodel: sonnet\neffort: high\ntier-low: sonnet medium\ntier-high: opus high\n---\na');

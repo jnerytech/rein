@@ -14,6 +14,8 @@ import {
   resolveVariant,
   tuningCell,
   type PersonaCatalog,
+  CREATOR,
+  inListedOrder,
   LEAD_PERSONA,
   type Tuning,
 } from '../personas.js';
@@ -633,10 +635,10 @@ async function buildTeam(
   resolveWindow(process.env);
   const names = [...catalog.keys()];
   const variant = (persona: string, lang: string) => resolveVariant(catalog.get(persona)!, lang).variant;
-  // The lead always leads: members and recruits come from the other personas.
+  // The lead always leads, and the persona creator writes context with a person: members and recruits are the other personas.
   const personaOptions = () =>
-    names
-      .filter((p) => p !== LEAD_PERSONA)
+    inListedOrder(names, (p) => p)
+      .filter((p) => p !== LEAD_PERSONA && p !== CREATOR)
       .map((p) => {
         const found = variant(p, language.lang);
         const description = interfaceDescription(p, found, t.personaDescriptions);
