@@ -57,8 +57,8 @@ function sayNewer(texts: MenuTexts): void {
 }
 
 /** The project's files before a solo session: stops, or asks once. With `printCmd`, asks nothing and returns the comment to show. */
-function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = false): string | undefined {
-  const session = { cwd: process.cwd(), env: process.env, passthrough, texts, ask: terminalAsk(), say: (line: string) => printErr(`rein: ${line}`) };
+function checkSoloProject(passthrough: string[], texts: MenuTexts, printCmd = false, repoOnly?: boolean): string | undefined {
+  const session = { cwd: process.cwd(), env: process.env, passthrough, repoOnly, texts, ask: terminalAsk(), say: (line: string) => printErr(`rein: ${line}`) };
   if (printCmd) return describeSessionProject(session);
   checkSessionProject(session);
   return undefined;
@@ -313,11 +313,12 @@ async function launchCommand(parsed: ActionOf<'launch'>, catalog: PersonaCatalog
   // A project's own gateway or credential stops the start, or is asked about once (ADR 0012, section 6); --print-cmd only says so.
   const profile = await soloProfile(parsed.profile, parsed.options.passthrough, texts, parsed.printCmd);
   parsed.options.profile = profile;
-  const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd);
+  const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) console.log(`# ${note}`);
   // Only a session with a persona has project context; --print-cmd records nothing about the project.
   if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name } });
-  const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), soloSession(parsed.options.persona, parsed.options.lang));
+  const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
+  const args = prepare(catalog, withPromptRefresh(withSoloHub(parsed.options), bin), extras);
   if (parsed.printCmd) printCommand(bin, args);
   else {
     if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);

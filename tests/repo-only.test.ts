@@ -209,6 +209,7 @@ describe('what a --repo-only session is given of the user\'s files', () => {
   it('names the allow rules it leaves out of a folder that they would widen', () => {
     const passed = passedSettings([local({ permissions: { allow: ['Read(/z)', 'Read(~/k)'], deny: ['Read(/x)'] } }, 'local', '/a/b [c]')]);
     expect(passed.dropped).toEqual(['Read(/z)']);
+    expect(passed.droppedFrom).toEqual([`/a/b [c]/${LOCAL}`]);
     expect(passed.settings).toEqual({ permissions: { allow: ['Read(~/k)'], deny: ['Read(//a/b ?c?/x)'] } });
   });
 

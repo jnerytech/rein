@@ -288,6 +288,16 @@ function dropIns(folder: string): string[] {
   }
 }
 
+/**
+ * A company's file of MCP servers, at the path Claude Code's docs give for each system ("Managed MCP configuration").
+ * Where it is deployed, Claude Code exits at startup on `--mcp-config`.
+ */
+export function managedMcpFile(platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'darwin') return '/Library/Application Support/ClaudeCode/managed-mcp.json';
+  if (platform === 'win32') return String.raw`C:\Program Files\ClaudeCode\managed-mcp.json`;
+  return '/etc/claude-code/managed-mcp.json';
+}
+
 /** The tools whose `allow` rules can write a file. */
 const WRITE_TOOLS = new Set(['Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit']);
 /** Commands that write or run code: a wildcard after one of them lets it write anywhere (an open list, a known limit). */

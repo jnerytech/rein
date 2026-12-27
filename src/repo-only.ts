@@ -3,13 +3,16 @@
  * the repository's settings only (`--setting-sources project`), so rein passes what a session needs of the user's two settings
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep, win32 } from 'node:path';
-import { anchorSettings, PATH_TOOLS } from './claude-settings.js';
-import { HARMLESS_SWITCHES, isAccountVar, isModelVar, NETWORK_ENV, switchedOn } from './connection.js';
+import { claudeConfigDir } from './claude-store.js';
+import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
+import { HARMLESS_SWITCHES, isAccountVar, isModelVar, NETWORK_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { LocalizedError } from './errors.js';
 import { isUnder } from './file-place.js';
-import { physical, runGit } from './locations.js';
+import { checkoutRoot, physical, repositoryRoot, runGit } from './locations.js';
+import type { MenuTexts } from './menu-texts.js';
+import { projectFiles } from './project-connection.js';
 
 type Json = Record<string, unknown>;
 
@@ -118,10 +121,13 @@ export interface Passed {
    * user's own account, which the start must say.
    */
   otherAccount: string[];
-  /** The allow rules left out because, written for their folder, they could open one beside it. */
+  /** The allow rules left out because, written for their folder, they could open one beside it, and the files they are in. */
   dropped: string[];
+  droppedFrom: string[];
   /** The user's hooks that could stop an action, as `event (matcher)`: they no longer protect. */
   stopping: string[];
+  /** How many other hooks of the user's are left out. */
+  otherHooks: number;
 }
 
 /** The variables of the settings' `env` that say where the model is and how to sign in there, beside the account and network variables. */
@@ -278,8 +284,8 @@ function refuseUnreadable(source: OwnFile): void {
   throw new LocalizedError(`--repo-only cannot be used: rein cannot tell for sure what ${shown} of ${source.file} stands for.`, (t) => t.repoOnly.unreadableRule(source.file, shown));
 }
 
-/** `more` added to `all`: lists are joined, objects are merged, and of anything else the later file's value stands. */
-function added(all: Json, more: Json): Json {
+/** `more` added to `all`: lists are joined, objects are merged, and of anything else the value of `more` stands. */
+export function added(all: Json, more: Json): Json {
   const joined: Json = { ...all };
   for (const [key, value] of Object.entries(more)) {
     const before = joined[key];
@@ -298,6 +304,12 @@ function stoppingHooks(hooks: unknown): string[] {
     if (!Array.isArray(groups)) return [];
     return groups.map((group: unknown) => (isRecord(group) && typeof group.matcher === 'string' && group.matcher !== '' ? `${event} (${group.matcher})` : event));
   });
+}
+
+/** How many hooks the user has for the events that stop nothing. */
+function otherHooks(hooks: unknown): number {
+  if (!isRecord(hooks)) return 0;
+  return Object.entries(hooks).reduce((sum, [event, groups]) => (event === 'PreToolUse' || event === 'PermissionRequest' || !Array.isArray(groups) ? sum : sum + groups.length), 0);
 }
 
 type Leave = (key: string) => void;
@@ -385,7 +397,7 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
  */
 export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = []): Passed {
   const otherAccount = [...new Set(files.filter((file) => file.from !== 'user').flatMap(accountOf))];
-  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], stopping: [] };
+  const result: Passed = { settings: {}, leftOut: [], otherAccount, dropped: [], droppedFrom: [], stopping: [], otherHooks: 0 };
   const around: Around = {
     repository,
     hookUrlsListed: files.some((file) => file.from !== 'doubt' && Array.isArray(file.settings.allowedHttpHookUrls)),
@@ -394,7 +406,107 @@ export function passedSettings(files: readonly OwnFile[], repository: readonly J
   for (const source of files) {
     refuseUnreadable(source);
     result.stopping.push(...stoppingHooks(source.settings.hooks));
-    result.settings = added(result.settings, anchorSettings(passedOf(source, around, result), source.folder, (rule) => result.dropped.push(rule)));
+    result.otherHooks += otherHooks(source.settings.hooks);
+    const drop = (rule: string): void => {
+      result.dropped.push(rule);
+      if (!result.droppedFrom.includes(source.file)) result.droppedFrom.push(source.file);
+    };
+    result.settings = added(result.settings, anchorSettings(passedOf(source, around, result), source.folder, drop));
   }
   return result;
+}
+
+/** What a session of `--repo-only` in `cwd` reads of the user's files, and the repository's `settings.json` files. */
+function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; files: OwnFile[]; repository: Json[] } {
+  const checkout = checkoutRoot(cwd);
+  const claudeDir = claudeConfigDir(env);
+  // In the home folder the "repository's" `.claude/` is the user's own, which Claude Code would read as the project's.
+  const own = [cwd, checkout].map((folder) => join(folder, '.claude')).find((folder) => physical(folder) === physical(claudeDir));
+  if (own !== undefined) {
+    throw new LocalizedError(`--repo-only cannot be used here: ${own} is your own Claude Code folder.`, (t) => t.repoOnly.ownFolder(own));
+  }
+  const project = projectFiles(cwd);
+  const files: OwnFile[] = [];
+  const read = (file: string, folder: string, from: () => OwnFile['from']): void => {
+    const settings = readSettingsFile(file);
+    if (settings) files.push({ file, settings, folder, from: from() });
+  };
+  read(userSettingsFile(env), claudeDir, () => 'user');
+  // Claude Code's order: the file of the session's folder is the last, so it stands over the others.
+  for (const { path } of project.filter((file) => file.local).toReversed()) {
+    const root = isUnder(checkout, path) ? checkout : (repositoryRoot(cwd) ?? checkout);
+    read(path, cwd, () => (surelyOwn(root, path, env) ? 'local' : 'doubt'));
+  }
+  const repository = project.filter((file) => !file.local).map((file) => readSettingsFile(file.path)).filter((settings) => settings !== undefined);
+  return { checkout, files, repository };
+}
+
+/** A name the repository wrote, as a terminal can show it. */
+const shownName = (name: string): string => name.replaceAll(/\p{C}/gu, '?');
+
+/** The names in the `.mcp.json` of `cwd` and of the folders above it up to `checkout`: none of those servers starts. */
+function repositoryServers(cwd: string, checkout: string): string[] {
+  const names = upFrom(cwd)
+    .filter((folder) => isUnder(checkout, folder))
+    .flatMap((folder) => {
+      try {
+        const text = readFileSync(join(folder, '.mcp.json'), 'utf8').replace(/^\uFEFF/, '');
+        const { mcpServers } = JSON.parse(text) as { mcpServers?: unknown };
+        return isRecord(mcpServers) ? Object.keys(mcpServers) : [];
+      } catch {
+        // None there, or one that Claude Code would not take either.
+        return [];
+      }
+    });
+  return [...new Set(names)].map(shownName);
+}
+
+/** The lines that say which of the user's settings were left out: variables and hooks by number, other keys by name. */
+function leftOutLines({ leftOut, stopping, otherHooks: others }: Passed, t: MenuTexts): string[] {
+  const variables = leftOut.filter((key) => key.startsWith('env.')).length;
+  const keys = [
+    ...leftOut.filter((key) => !key.startsWith('env.') && key !== 'hooks').map(shownName),
+    ...(variables > 0 ? [t.repoOnly.variables(variables)] : []),
+    ...(others > 0 ? [t.repoOnly.hooks(others)] : []),
+  ];
+  return [
+    ...(keys.length > 0 ? [t.repoOnly.leftOut(keys.join(', '))] : []),
+    ...(stopping.length > 0 ? [t.repoOnly.stopping(stopping.map(shownName).join(', '))] : []),
+  ];
+}
+
+/** Whether a `claudeMdExcludes` has a pattern that starts with `!`: beside rein's own, everything is left out, the checkout's too. */
+const hasNegation = (settings: Json): boolean => Array.isArray(settings.claudeMdExcludes) && settings.claudeMdExcludes.some((pattern) => typeof pattern === 'string' && pattern.startsWith('!'));
+
+/** What the start says of the MCP servers: a company's file of them decides alone, since rein then passes no option about them. */
+function serverLines(t: MenuTexts, company: boolean, names: readonly string[]): string[] {
+  if (company) return [t.repoOnly.companyServers];
+  return names.length > 0 ? [t.repoOnly.servers(names.join(', '))] : [];
+}
+
+export interface RepoOnlySession {
+  /** What rein's `--settings` holds under its own values: the user's settings that pass, and what keeps the rest out. */
+  settings: Json;
+  /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
+  lines: (t: MenuTexts, typed: readonly string[], flag?: Json) => string[];
+}
+
+/** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
+export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): RepoOnlySession {
+  const { checkout, files, repository } = sessionFiles(cwd, env);
+  const passed = passedSettings(files, repository);
+  const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
+  const lines = (t: MenuTexts, typed: readonly string[], flag: Json = {}): string[] => {
+    const servers = repositoryServers(cwd, checkout);
+    return [
+      t.repoOnly.only,
+      ...leftOutLines(passed, t),
+      ...serverLines(t, existsSync(companyMcp), servers),
+      ...(passed.otherAccount.length > 0 ? [t.repoOnly.otherAccount(passed.otherAccount.map(shownName).join(', '))] : []),
+      ...(passed.dropped.length > 0 ? [t.connection.allowLeftOut(passed.droppedFrom.join(', '), passed.dropped.map(shownName).join(', '))] : []),
+      ...(typed.length > 0 ? [t.repoOnly.typed(typed.join(', '))] : []),
+      ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
+    ];
+  };
+  return { settings: added(passed.settings, keepOut), lines };
 }

@@ -15,7 +15,7 @@ import { hubPluginArgs } from './hub.js';
 import { memberTmuxSettings } from './lead-place.js';
 import { usesOtherProgram } from './opencode/consent.js';
 import { leadSettings } from './lead-settings.js';
-import { absoluteRulePath, denyRules, mergeSettings, scriptHook } from '../claude-settings.js';
+import { absoluteRulePath, denyRules, managedMcpFile, mergeSettings, scriptHook } from '../claude-settings.js';
 import {
   leadLaunchOptions,
   memberLaunchOptions,
@@ -150,16 +150,6 @@ export function teamTools(run: Pick<TeamRun, 'run' | 'startedAt'>, send: boolean
     mcpConfig: JSON.stringify({ mcpServers: { [name]: { command: node, args: send ? [server, SEND_ARGUMENT] : [server] } } }),
     settings: { permissions: { allow: teamToolsOf(send).map((tool) => `mcp__${name}__${tool.name}`) } },
   };
-}
-
-/**
- * A company's file of MCP servers, at the path Claude Code's docs give for each system ("Managed MCP configuration").
- * Where it is deployed, Claude Code exits at startup on `--mcp-config`.
- */
-export function managedMcpFile(platform: NodeJS.Platform = process.platform): string {
-  if (platform === 'darwin') return '/Library/Application Support/ClaudeCode/managed-mcp.json';
-  if (platform === 'win32') return String.raw`C:\Program Files\ClaudeCode\managed-mcp.json`;
-  return '/etc/claude-code/managed-mcp.json';
 }
 
 /**

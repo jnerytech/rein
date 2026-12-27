@@ -162,6 +162,15 @@ function permissionArgs({ permission, passthrough }: LaunchOptions): string[] {
   return permission === 'yolo' ? ['--dangerously-skip-permissions'] : ['--permission-mode', permission];
 }
 
+/**
+ * Where Claude Code takes settings and MCP servers from under `--repo-only` (ADR 0028, section 2). With a company's file of MCP
+ * servers it takes no option about them, and that file decides.
+ */
+function repoOnlyArgs({ repoOnly }: LaunchOptions, companyMcp: boolean): string[] {
+  if (!repoOnly) return [];
+  return ['--setting-sources', 'project', '--no-chrome', ...(companyMcp ? [] : ['--strict-mcp-config'])];
+}
+
 /** Which conversation the session takes, and whether it reads its system prompt again. */
 function conversationArgs(options: LaunchOptions): string[] {
   const args: string[] = [];
@@ -185,10 +194,11 @@ export function buildClaudeArgs(
   sessionName?: string,
   env: NodeJS.ProcessEnv = process.env,
   settings?: string,
+  companyMcp = false,
 ): string[] {
   const args: string[] = [];
 
-  args.push(...permissionArgs(options));
+  args.push(...permissionArgs(options), ...repoOnlyArgs(options, companyMcp));
   if (personaPrompt) args.push(...systemPromptArgs(personaPrompt, options.passthrough));
   if (options.model) args.push('--model', options.model);
   if (options.effort) args.push('--effort', options.effort);

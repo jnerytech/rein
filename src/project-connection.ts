@@ -137,10 +137,12 @@ function sharedKind(variables: readonly string[]) {
   return known.some((name) => !NETWORK_ENV.includes(name)) ? ('credential' as const) : ('network' as const);
 }
 
-export function inspectProject(cwd: string, connection: Connection, user: Json, flag: Json | undefined, env: NodeJS.ProcessEnv, team?: boolean, recorded?: Record<string, string>): ProjectVerdict {
+export function inspectProject({ cwd, connection, user, flag, env, team, network: recorded, repoOnly }: Inspected): ProjectVerdict {
   let found: ProjectFile[];
   try {
     found = projectFiles(cwd)
+      // Under `--repo-only` Claude Code reads no `settings.local.json`, and rein passes nothing of an account from one (ADR 0028).
+      .filter((file) => !(repoOnly && file.local))
       .map((file) => inspectFile(file, connection, user, flag, env, team, recorded))
       .filter((file): file is ProjectFile => file !== undefined);
   } catch (err) {
@@ -231,11 +233,17 @@ export interface ProjectCheck {
   unasked?: (file: string) => LocalizedError;
   /** Where the lines before the question go. */
   say: (line: string) => void;
+  /** The session is one of `--repo-only`. */
+  repoOnly?: boolean;
 }
 
+/** What the check reads of a session. */
+type Inspected = Pick<ProjectCheck, 'cwd' | 'connection' | 'user' | 'flag' | 'env' | 'team' | 'network' | 'repoOnly'>;
+
 /** Stops with the reason, or asks once and keeps a yes. Throws when the session must not start. */
-export function checkProject({ cwd, connection, user, flag, env, network, texts, ask, unasked, say, team }: ProjectCheck): void {
-  const verdict = inspectProject(cwd, connection, user, flag, env, team, network);
+export function checkProject(check: ProjectCheck): void {
+  const { cwd, env, texts, ask, unasked, say } = check;
+  const verdict = inspectProject(check);
   if (verdict.kind === 'stop') throw verdict.error;
   if (verdict.kind === 'ok') return;
   if (!ask) throw unasked?.(verdict.file) ?? new LocalizedError(`${verdict.file} sets its own gateway, credential, proxy or certificate and there is no terminal to ask in.`, (t) => t.connection.projectNoTerminal(verdict.file));
@@ -247,8 +255,9 @@ export function checkProject({ cwd, connection, user, flag, env, network, texts,
 }
 
 /** What `--print-cmd` says of the check, as a comment line: it asks and keeps nothing. Undefined when there is nothing to say. */
-export function describeProject({ cwd, connection, user, flag, env, network, texts, team }: Omit<ProjectCheck, 'ask' | 'say'>): string | undefined {
-  const verdict = inspectProject(cwd, connection, user, flag, env, team, network);
+export function describeProject(check: Omit<ProjectCheck, 'ask' | 'say'>): string | undefined {
+  const { texts } = check;
+  const verdict = inspectProject(check);
   if (verdict.kind === 'ok') return undefined;
   if (verdict.kind === 'ask') return texts.connection.willAsk(verdict.what);
   try {
@@ -271,14 +280,15 @@ export interface SessionProject {
   ask?: Ask;
   unasked?: NonNullable<ProjectCheck['unasked']>;
   say: (line: string) => void;
+  repoOnly?: boolean;
 }
 
 function sessionCheck(session: SessionProject): ProjectCheck {
-  const { cwd, env, passthrough, team, network, texts, ask, unasked, say } = session;
+  const { cwd, env, passthrough, team, network, texts, ask, unasked, say, repoOnly } = session;
   const user = readUserSettings(env);
   const flag = takeSettingsFlag(passthrough ?? [], cwd).object;
   const connection = resolveConnection(env, user, flag, { team, network });
-  return { cwd, team, connection, user, flag, env, network, texts, ask, unasked, say };
+  return { cwd, team, connection, user, flag, env, network, texts, ask, unasked, say, repoOnly };
 }
 
 /** Checks the project's files before a session starts in `cwd`: stops, or asks once. */

@@ -58,6 +58,8 @@ export interface LaunchOptions {
    * persona and team text of this launch never reach the model.
    */
   refreshPrompt?: boolean;
+  /** `--repo-only`: the session takes its context from its repository alone (ADR 0028). */
+  repoOnly?: boolean;
   /** A `--mcp-config` of rein's own: a team's sessions get the server of the team's tools (ADR 0022). */
   mcpConfig?: string;
   /** The profile of `.env` files a solo or guided session uses (ADR 0018); a team's sessions have the one their record names. */

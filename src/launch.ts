@@ -5,15 +5,17 @@ import { unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
 import { readBlock, replyLanguage } from './blocks.js';
 import { claudeProgram } from './claude-bin.js';
-import { buildClaudeArgs, detachFlag, forwardsFlag, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, shouldNameSession } from './command.js';
+import { buildClaudeArgs, detachFlag, forwardsFlag, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession } from './command.js';
 import {
   ADDRESS_VAR,
   type ConnectionContext,
   fixedSettings,
+  holdsSecret,
   joinSettings,
   readUserSettings,
   resolveConnection,
   SETTINGS_FILE_PREFIX,
+  SETTINGS_PRIVATE_PREFIX,
   takeSettingsFlag,
   userSettingsFile,
 } from './connection.js';
@@ -40,7 +42,8 @@ import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { preferencesBlock } from './memory/preferences.js';
 import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
-import { anchorSettings, mergeSettings, personaSettings } from './claude-settings.js';
+import { anchorSettings, managedMcpFile, mergeSettings, personaSettings } from './claude-settings.js';
+import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
 import { findTemplate, templateWarning } from './templates.js';
 
@@ -114,11 +117,12 @@ export function removeStaleSessionFiles(dir: string): void {
  * Writes the value of `flag` that starts with `prefix` to a file of mode 600, since it may hold a key or private text and an argument
  * is visible to other processes. Returns the arguments with the file's path, and the file to delete when the session ends.
  */
-function intoFile(args: string[], dir: string, flag: string, prefix: string, extension: string): { args: string[]; file?: string } {
+function intoFile(args: string[], dir: string, flag: string, prefixes: readonly string[], extension: string): { args: string[]; file?: string } {
   // Every start deletes what killed processes left, whether or not this one writes a file.
   removeStaleSessionFiles(dir);
-  const at = args.findIndex((arg, i) => args[i - 1] === flag && arg.startsWith(prefix));
+  const at = args.findIndex((arg, i) => args[i - 1] === flag && prefixes.some((prefix) => arg.startsWith(prefix)));
   if (at === -1) return { args };
+  const prefix = prefixes.find((one) => args[at]!.startsWith(one))!;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${process.pid}-${Date.now()}.${extension}`);
   try {
@@ -131,9 +135,9 @@ function intoFile(args: string[], dir: string, flag: string, prefix: string, ext
   return { args: args.map((arg, i) => (i === at ? file : arg)), file };
 }
 
-/** The `--settings` value that holds a file's content (`SETTINGS_FILE_PREFIX`), in a file again: the user's file may hold a key. */
+/** A `--settings` value marked to go in a file (`SETTINGS_FILE_PREFIX`, `SETTINGS_PRIVATE_PREFIX`), in one: it may hold a key. */
 export function withSettingsFile(args: string[], dir: string): { args: string[]; file?: string } {
-  return intoFile(args, dir, '--settings', SETTINGS_FILE_PREFIX, 'json');
+  return intoFile(args, dir, '--settings', [SETTINGS_FILE_PREFIX, SETTINGS_PRIVATE_PREFIX], 'json');
 }
 
 /**
@@ -142,7 +146,7 @@ export function withSettingsFile(args: string[], dir: string): { args: string[];
  */
 export function withPromptFile(args: string[], dir: string): { args: string[]; file?: string } {
   try {
-    return intoFile(args, dir, '--append-system-prompt-file', PROMPT_FILE_PREFIX, 'md');
+    return intoFile(args, dir, '--append-system-prompt-file', [PROMPT_FILE_PREFIX], 'md');
   } catch (err) {
     printErr(`rein: could not write the system prompt file, so the text goes as an argument: ${(err as Error).message}`);
     const at = args.findIndex((arg, i) => args[i - 1] === '--append-system-prompt-file' && arg.startsWith(PROMPT_FILE_PREFIX));
@@ -378,6 +382,8 @@ export interface PrepareExtras {
    * sessions pass false: their run records the values resolved when the member was created.
    */
   personaTuning?: boolean;
+  /** The arguments as the user typed them, when rein has added its own to `options.passthrough`: `--repo-only` names those of theirs. */
+  typed?: string[];
   /** Replaces `options.passthrough` when it depends on the context files the system prompt took. */
   passthrough?: (contextFiles: string[]) => string[];
 }
@@ -452,6 +458,36 @@ function folderOf(file: string): string {
   }
 }
 
+/** The flags of the user's that add something from outside the repository, which `--repo-only` keeps and names. */
+function typedAdditions(typed: string[]): string[] {
+  const end = typed.indexOf('--');
+  const flags = (end === -1 ? typed : typed.slice(0, end)).map((arg) => arg.split('=')[0]!);
+  return [...new Set(flags.filter((flag) => ADDING_FLAGS.has(flag)))];
+}
+
+const ADDING_FLAGS = new Set(['--mcp-config', '--plugin-dir', '--plugin-url', '--add-dir', '--settings', '--agents', '--chrome']);
+
+/** What the start of a `--repo-only` session says (ADR 0028, section 7). */
+function sayRepoOnly(repoOnly: RepoOnlySession, options: LaunchOptions, typed: string[], flag: object | undefined): void {
+  const texts = textsFor(options.lang);
+  const resumed = resumesConversation(options) ? [texts.repoOnly.resumed] : [];
+  for (const line of [...repoOnly.lines(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined), ...resumed]) printErr(`rein: ${line}`);
+}
+
+/**
+ * The mark of a `--settings` value that goes in a file, with no background session then: the one built from the user's file, or one
+ * of `--repo-only` with a secret. rein deletes the file when the session ends, and a detached session reads it again (ADR 0012, section 10).
+ */
+function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object): string {
+  const secret = options.repoOnly === true && holdsSecret(JSON.stringify(settings));
+  let prefix = secret ? SETTINGS_PRIVATE_PREFIX : '';
+  if (fromFile) prefix = SETTINGS_FILE_PREFIX;
+  const detach = prefix ? detachFlag(options.passthrough) : undefined;
+  if (!detach) return prefix;
+  if (fromFile) throw new LocalizedError(`${detach} cannot be used with --settings <file>.`, (t) => t.connection.fileNoBackground(detach));
+  throw new LocalizedError(`${detach} cannot be used with --repo-only and settings that hold a key.`, (t) => t.repoOnly.noBackground(detach));
+}
+
 /**
  * The one `--settings` of the session (ADR 0012, section 10), and the forwarded arguments without the user's own,
  * which is taken into it.
@@ -468,10 +504,8 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
   const own = taken.file === undefined ? taken.object : anchorSettings(taken.object!, folderOf(taken.file), (rule) => dropped.push(rule));
   const flag = team ? undefined : own;
   if (!team && dropped.length > 0) printErr(`rein: ${textsFor(options.lang).connection.allowLeftOut(taken.file!, dropped.join(', '))}`);
-  // rein deletes the file it builds from the user's when the session ends, and a detached session reads it again (ADR 0012, section 10).
   const fromFile = taken.file !== undefined && !team;
-  const detach = fromFile ? detachFlag(options.passthrough) : undefined;
-  if (detach) throw new LocalizedError(`${detach} cannot be used with --settings <file>.`, (t) => t.connection.fileNoBackground(detach));
+  const repoOnly = options.repoOnly ? repoOnlySession(extras.cwd ?? process.cwd(), env) : undefined;
   const resolved = resolveConnection(env, user, flag, extras.connection);
   // A profile session has none of the user's own credentials (they are pinned to `""`), and the profile's address and key win (ADR 0018, section 5).
   const profile = options.profile;
@@ -479,20 +513,23 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras): { value
   // Every session but the persona creator's is kept off the persona and context files (ADR 0017). The rules are added to the
   // user's own `permissions`, which `joinSettings` would replace with them.
   const extra = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
-  const settings = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
+  const joined = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
+  // Under rein's values and the typed ones: what Claude Code no longer reads of the user's settings under `--repo-only`.
+  const settings = repoOnly ? added(repoOnly.settings, joined) : joined;
   // `token` mode: the token goes in the environment of `claude` only, so a typed `env.ANTHROPIC_AUTH_TOKEN` must not take its place.
   if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;
   // `claude` talks to the translator on this machine, whatever proxy the terminal or the user's settings have.
   if (profile?.mode === 'translator') Object.assign(settings.env as Record<string, unknown>, loopbackNoProxy(env, user, flag));
+  // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
+  if (options.persona) settings.autoMemoryEnabled = false;
+  const prefix = filePrefix(options, fromFile, settings);
   // Over the user's own values: `/bg` and agent view would detach the session all the same.
-  if (fromFile) {
+  if (prefix) {
     settings.disableAgentView = true;
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }
-  // One memory, rein's own (ADR 0026, section 2); `rein --plain` keeps Claude Code's.
-  if (options.persona) settings.autoMemoryEnabled = false;
-  const value = JSON.stringify(settings);
-  return { value: fromFile ? SETTINGS_FILE_PREFIX + value : value, passthrough: taken.passthrough };
+  if (repoOnly) sayRepoOnly(repoOnly, options, extras.typed ?? options.passthrough, flag);
+  return { value: prefix + JSON.stringify(settings), passthrough: taken.passthrough };
 }
 
 /**
@@ -518,5 +555,5 @@ export function prepare(catalog: PersonaCatalog, options: LaunchOptions, extras:
   const name =
     !options.name && shouldNameSession(options) ? suggestSessionName(process.cwd(), options.persona!, undefined, undefined, notedNames(process.cwd(), options.persona!)) : undefined;
   const { value, passthrough } = sessionSettings(options, extras);
-  return buildClaudeArgs({ ...options, passthrough }, prompt, name, undefined, value);
+  return buildClaudeArgs({ ...options, passthrough }, prompt, name, undefined, value, options.repoOnly === true && existsSync(managedMcpFile()));
 }
