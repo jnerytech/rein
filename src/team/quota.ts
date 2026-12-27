@@ -41,7 +41,7 @@ import { checkpointsDir, flagFile, quotaDir, readCheckpoint, readMeters, writeFl
 import { latestReset, resumeVerdict } from './quota-verdict.js';
 import { GUARD_ENV } from '../hooks/quota-guard.js';
 import { activeMembers, refuseOlder, type TeamRun } from './registry.js';
-import { usage } from '../say.js';
+import { refused, usage } from '../say.js';
 import { sessionAccount } from '../shared/run-record.js';
 
 /** How often a session's status line runs while the session is idle, in seconds. */
@@ -259,6 +259,10 @@ function changedQuota(current: TeamRun, change: QuotaChange, confined: boolean):
   const compared = prior === undefined ? 'off' : loosening(prior, next);
   const kind = before === undefined ? undefined : compared;
   if (kind !== undefined && confined) throw new RefusedError(t.refused(t.loosens[kind]));
+  // A held level stays only under the limit and margins it was reached under: a change of either, a tighter one too,
+  // lets the next look drop it and wake the team (ADR 0013, decision 7).
+  const moves = change.limits ?? change.margins ?? change.windowMargins;
+  if (moves && confined && isHeld(cleanState(current.quotaState)?.level ?? 'ok')) throw refused((t) => t.quota.refusedHeld);
   if (change.continue && confined) throw new RefusedError(t.refused(t.loosens.continue));
   return next;
 }

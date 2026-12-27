@@ -66,7 +66,7 @@ limit for any team.
   and that counts as a resume. A team that you stopped with `rein team stop` does not come back this way: at the reset its level goes down, for a lead that
   you left open, and no member is started or woken. `rein team resume` brings it back. If one condition fails, nothing frees the team: the level stays, the hook goes on blocking, and the pane notice, `rein team status`
   and `rein team quota` say which condition (manual resume, resumes used up, less than 30 minutes, wait too long), or that the window has reset and no rein process resumed the team. Only `--continue` (or `--off`) frees it; a person at a terminal who runs `--continue`, a new limit or `--resume` counts the automatic resumes from zero
-  (from inside a Claude Code session or with no terminal the change is written but the count is kept, so no session can renew the resumes). `--resume manual` and `--off` also stop the wait. Members whose session was closed (the hard brake, a restart) are started by the
+  (from inside a Claude Code session or with no terminal no limit of a held team changes, and `--resume manual` is written with the count kept, so no session can renew the resumes). `--resume manual` and `--off` also stop the wait. Members whose session was closed (the hard brake, a restart) are started by the
   lead's process, as `rein team resume` does, also when a member's process resumed the team; if that would ask a question (the account, the network, a folder to trust), it starts nobody and says to run `rein team resume`.
   With no lead checking, the notice of the resume names the members that stay closed and says to run `rein team resume`.
   If a member's input box is not empty or its editor mode is vim, the line that wakes it is not typed (a person's text is never mixed with it): the member stays idle and
@@ -78,6 +78,8 @@ limit for any team.
 - **Changing it.** `rein team quota [<run>]` takes `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` and `--continue`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but
   cannot loosen it (a higher limit, no limit for a window, smaller margins, more resumes, `--off`, `--continue`): run those yourself in a terminal.
+  While the team is held (checkpoint or stop level) it cannot change a limit or a margin at all, a tighter one included: a held level stays only
+  under the ones it was reached under, so a different one can free the team.
   A limit given to a team that had none takes hold when the sessions restart: `rein team refresh --all`, and `rein team resume` for the lead.
 - **Accounts.** The shares come with a subscription account (claude.ai). An account with an API key gives none, and
   the team shows `no reading yet`.
