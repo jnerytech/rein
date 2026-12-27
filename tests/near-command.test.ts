@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMMANDS, LocalizedError, parseArgs } from '../src/args.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import { shellQuote } from '../src/fs-util.js';
 import { nearCommand } from '../src/near-command.js';
 import { builtinPersonaNames } from '../src/personas.js';
 import { RESERVED_TEAM_NAMES } from '../src/team/definition.js';
@@ -35,7 +36,7 @@ describe('a lone word that is almost a command of rein', () => {
 });
 
 describe('a mistyped command before one of its subcommands', () => {
-  it.each([[['tema', 'status'], 'rein team status?', 'rein -- tema status'], [['tema', 'stop', 'shop-team-01'], 'rein team stop?', 'rein -- tema stop shop-team-01'], [['profle', 'list'], 'rein profile list?', 'rein -- profle list']])('stops: %j', (argv, meant, asPrompt) => {
+  it.each([[['tema', 'status'], 'rein team status?', "rein -- 'tema status'"], [['tema', 'stop', 'shop-team-01'], 'rein team stop?', "rein -- 'tema stop shop-team-01'"], [['profle', 'list'], 'rein profile list?', "rein -- 'profle list'"]])('stops: %j', (argv, meant, asPrompt) => {
     let said = '';
     try {
       parseArgs(argv, PERSONAS, {});
@@ -102,7 +103,8 @@ describe('a word of `rein team` typed without `team`', () => {
     [['refresh', 'developer', 'architect']],
   ])('stops with what the command takes: %j', (argv) => {
     expect(said(argv)).toContain(`rein team ${argv.join(' ')}?`);
-    expect(said(argv)).toContain(`rein -- ${argv.join(' ')}`);
+    // One argument: claude takes one as the prompt.
+    expect(said(argv)).toContain(`rein -- '${argv.join(' ')}'`);
   });
 
   it.each([
@@ -143,11 +145,14 @@ describe('a word of `rein team` typed without `team`', () => {
     [['--print-cmd', 'help', 'context'], 'help context'],
   ])('stops at `help` typed after a flag: %j', (argv, meant) => {
     expect(said(argv)).toContain(`rein ${meant}?`);
-    expect(said(argv)).toContain(`rein -- ${argv.slice(1).join(' ')}`);
+    expect(said(argv)).toContain(`rein -- ${shellQuote(argv.slice(1).join(' '))}`);
   });
 
   it('says how to send to Claude the words after `help` that name no command', () => {
-    expect(said(['help', 'me'])).toContain('rein -- help me');
+    expect(said(['help', 'me'])).toContain("rein -- 'help me'");
+    expect(said(['help', "what's", 'new'])).toContain(String.raw`rein -- 'help what'\''s new'`);
+    // What is suggested goes to claude whole.
+    expect(parseArgs(['--', 'help me'], PERSONAS, {})).toMatchObject({ options: { passthrough: ['--', 'help me'] } });
     expect(said(['help', 'me'], 'pt-BR')).toContain('Não há ajuda para "me"');
   });
 

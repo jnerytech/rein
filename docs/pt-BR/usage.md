@@ -50,7 +50,7 @@ rein note [<subject>]       Inside a session: write a note of the project (see T
 | `--list` | Lista as personas, com o modelo e o effort de cada [tier de custo](#tiers-de-custo) e onde trabalha um membro de equipe com cada uma |
 | `--last` | Retoma a última sessão salva da persona nesta pasta (abre uma nova se não houver) |
 | `--print-cmd` | Mostra o comando `claude` em vez de rodá-lo; pode escrever o [`.rein/.gitignore`](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto) |
-| `-h`, `--help` | Mostra o básico em uma tela, como `rein help`. `rein help <command>` mostra um comando (`rein team --help` para equipes, `rein team <command> --help` para um comando delas), `rein help all` tudo. `help` seguido de palavras que não são o nome de um comando é recusado; `rein -- help me` as manda ao Claude como pedido |
+| `-h`, `--help` | Mostra o básico em uma tela, como `rein help`. `rein help <command>` mostra um comando (`rein team --help` para equipes, `rein team <command> --help` para um comando delas), `rein help all` tudo. `help` seguido de palavras que não são o nome de um comando é recusado; `rein -- "help me"` as manda ao Claude como pedido: entre aspas, pois o Claude recebe um só argumento como pedido |
 | `--version` | Mostra a versão do rein; `rein version` também |
 
 O rein sai com o código 2 quando se recusa a rodar, com uma mensagem de uma linha e sem a linha do "rein help all". Isso vale

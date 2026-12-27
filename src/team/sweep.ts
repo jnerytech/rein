@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { insideSession } from '../connection.js';
-import { plain } from '../fs-util.js';
-import { shellQuote } from '../command.js';
+import { plain, shellQuote } from '../fs-util.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { openState } from './member-row.js';
 import type { TeamPorts } from './ports.js';

@@ -296,3 +296,23 @@ export function readRegular(file: string, max: number = MAX_REGULAR_BYTES): Buff
 export function plain(text: string): string {
   return text.replaceAll(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '?');
 }
+
+/** What stands for a quote inside single quotes, for a POSIX shell. */
+const ESCAPED_QUOTE = String.raw`'\''`;
+
+/** What a terminal obeys or does not show, line breaks and tabs included: a command that is printed has it written out. */
+export const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+const EACH_HIDDEN = new RegExp(HIDDEN, 'g');
+
+/** `char` as the bytes `$'…'` reads back. */
+const inBytes = (char: string): string => [...Buffer.from(char, 'utf8')].map((byte) => `\\${byte.toString(8).padStart(3, '0')}`).join('');
+
+/**
+ * A word of a command, for a person to paste. One with a hidden character goes in `$'…'` (bash, zsh, ksh), which gives the
+ * same value back: as it is, it would change the terminal, and its line break would end a `#` comment and run what follows.
+ */
+export function shellQuote(arg: string): string {
+  if (/^[\w@%+=:,./-]+$/.test(arg)) return arg;
+  if (HIDDEN.test(arg)) return `$'${arg.replaceAll(/[\\']/g, String.raw`\$&`).replaceAll(EACH_HIDDEN, inBytes)}'`;
+  return `'${arg.replaceAll("'", ESCAPED_QUOTE)}'`;
+}
