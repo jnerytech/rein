@@ -657,8 +657,8 @@ describe('checkpoint, flag file, brake and wake', () => {
 
 describe('the tick of a team with a ceiling in dollars', () => {
   /** A team whose record has a ceiling of 20 dollars, which no command sets yet; `spend` is what one session cost. */
-  function capped(limits: Partial<Record<'5h', number>> = {}) {
-    const t = team(limited());
+  function capped(limits: Partial<Record<'5h', number>> = {}, env: NodeJS.ProcessEnv = {}) {
+    const t = team(limited(), env);
     t.ports.runs.update(RUN, (run) => {
       run.options.quota = { limits, usd: 20 };
     });
@@ -805,6 +805,36 @@ describe('the tick of a team with a ceiling in dollars', () => {
     expect(stopped).toEqual([]);
   });
 
+  it('tells of money where the ceiling holds the team, with the sum and what frees it, and no reset', () => {
+    const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+    const shown: string[] = [];
+    const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text));
+    for (const usd of [18, 19, 19.6]) {
+      t.spend(usd);
+      tick();
+    }
+    expect(shown).toEqual([
+      'rein quota: $18 of the limit of $20: warning.',
+      'rein quota: $19 of the limit of $20: checkpoint level, the sessions are saving their work.',
+      'rein quota: $19.60 of the limit of $20: stop level. Money has no reset: to go on, run rein team quota --limit usd=<higher> --continue in another terminal.',
+    ]);
+  });
+
+  it('says once, by name, whose spending is not all in the sum', () => {
+    const t = capped({}, { TMUX: '/tmp/none,1,0', TMUX_PANE: '%1' });
+    const shown: string[] = [];
+    const tick = () => quotaTick(RUN, 'lead', t.ports, (_pane, text) => void shown.push(text));
+    updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addProgramReading(sessions, 'local', 0, true));
+    writeFileSync(join(quotaDir(RUN, t.env), 'spend', 'developer-02.json'), 'x');
+    tick();
+    tick();
+    expect(shown).toEqual([
+      'rein quota: not all of what developer-01 spends is in the sum: its model has no known price.',
+      'rein quota: not all of what developer-02 spends is in the sum: its spend file cannot be read.',
+    ]);
+    expect(t.state().toldPartial).toEqual(['developer-01', 'developer-02']);
+  });
+
   it('is never resumed by itself, also beside a window that reset', () => {
     const t = capped({ '5h': 80 });
     t.pct(79);
@@ -820,7 +850,7 @@ describe('the tick of a team with a ceiling in dollars', () => {
     t.spend(19.7);
     t.tick();
     const ports: TeamPorts = { ...t.ports, ask: (() => undefined) as unknown as TeamPorts['ask'] };
-    expect(() => setQuota(t.run(), { continue: true }, ports)).toThrow('usd is at 99%');
+    expect(() => setQuota(t.run(), { continue: true }, ports)).toThrow('spent $19.70 of the limit of $20, not below its checkpoint line ($19)');
     t.ports.runs.update(RUN, (run) => {
       run.options.quota = { limits: {}, usd: 40 };
     });

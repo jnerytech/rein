@@ -16,6 +16,7 @@ Uma assinatura tem uma parte de uso para cada janela de tempo: as últimas 5 hor
 Uma equipe pode gastá-la rápido. `--quota` dá à equipe um limite para cada janela, em porcentagem da parte:
 `5h=80,7d=60` para um por janela, ou `80` para as duas. O rein mede o uso enquanto a equipe trabalha e diz onde
 ela está, pede aos membros que salvem o trabalho quando a equipe chega perto do limite, e para a equipe antes de ela chegar nele.
+Uma conta paga por uso não tem janela: dê a ela [um limite em dólares](#um-limite-em-dólares).
 
 ```sh
 rein team --members developer,reviewer --quota 5h=80,7d=60
@@ -75,19 +76,51 @@ põe um limite em qualquer equipe.
   Se a caixa de entrada de um membro não está vazia ou o modo do editor é vim, a linha que o acorda não é digitada (o texto de uma pessoa nunca se mistura com ela):
   o membro fica ocioso e a equipe não fica parada, mas nada fica em silêncio: `rein team status` e `rein team quota` dizem "membro não acordado: <membro>: a caixa de entrada dele não está vazia" (ou modo vim, janela fechada, ou linha digitada mas não enviada) com a hora, e
   o painel da líder avisa uma vez por membro e por acordar, com o que rodar: `rein team attach <membro>` e digitar lá, ou `rein team quota --continue` para tentar de novo.
-- **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`; vazio para nenhum). O menu de uma equipe a retomar mostra
+- **No menu.** O menu de nova equipe tem o limite nas opções avançadas (`5h=80,7d=60`, `usd=20`; vazio para nenhum). O menu de uma equipe a retomar mostra
   "Seguir depois da parada por cota" enquanto a equipe está retida, que é `rein team quota --continue`.
-  O hub mostra `equipe 5h 44/80% · 7d 37/60%` na linha de cima, no nível de parada quando a janela zera e, depois disso, por que a equipe continua presa.
+  O hub mostra `equipe 5h 44/80% · 7d 37/60% · $4.10/$20` na linha de cima, no nível de parada quando a janela zera e, depois disso, por que a equipe continua presa.
 - **Mudar.** `rein team quota [<run>]` aceita `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` e `--continue`. Uma sessão do Claude Code, ou um comando sem terminal para responder, pode apertar o limite mas
   não afrouxá-lo (limite maior, janela sem limite, margens menores, mais retomadas, `--off`, `--continue`): rode esses você mesmo, num terminal.
   Com a equipe retida (nível de ponto de salvamento ou de parada), não muda limite nem margem de jeito nenhum, nem para apertar: um nível retido só
   fica sob os valores em que foi atingido, então outro valor pode soltar a equipe.
   Um limite dado a uma equipe que não tinha vale quando as sessões reiniciam: `rein team refresh --all`, e `rein team resume` para a líder.
-- **Contas.** As partes vêm com uma conta de assinatura (claude.ai). Uma conta com chave de API não dá nenhuma, e
-  a equipe mostra `ainda sem leitura`.
+- **Contas.** As partes vêm com uma conta de assinatura (claude.ai). Uma conta com chave de API não dá nenhuma: um
+  limite por janela mostra `ainda sem leitura` ali. Use um limite em dólares.
 - **Um arquivo de equipe** pode ter o mesmo num objeto `quota`: `"quota": { "limits": { "5h": 80, "7d": 60 }, "margins": [10, 5, 2] }`.
-  A partida mostra os limites em vigor antes de abrir uma sessão.
+  A partida mostra os limites em vigor antes de abrir uma sessão. Em dólares: `"quota": { "usd": 20 }`.
+
+### Um limite em dólares
+
+**O que ele não é.** É uma estimativa a preço de tabela, não uma fatura, e não é um teto rígido: as chamadas em andamento
+terminam e são pagas, então a equipe pode passar do valor. Para um teto rígido, defina um limite de gasto no provedor.
+
+```sh
+rein team --members developer,reviewer --quota usd=20
+rein team quota --limit usd=40     # uma equipe rodando
+rein team quota --limit usd=       # tira o limite
+```
+
+- **O valor.** De 1 a 100000 dólares, com no máximo duas casas e ponto (`20.50`). Sozinho ou junto das janelas
+  (`--quota 5h=80,usd=20`); `--quota 80` sozinho continua valendo só para as duas janelas.
+- **Degraus.** Os mesmos três, em porcentagem do valor: de $20, aviso em $18, ponto de salvamento em $19 e parada em
+  $19.60. `--quota-margins usd=30,20,10` os muda na partida, `--margins usd=30,20,10` numa equipe rodando. Abaixo de $10,
+  use margens maiores: 2% é menos que uma chamada longa.
+- **Sem renovação.** Uma parada fica até você subir o valor ou tirá-lo, de um terminal seu:
+  `rein team quota --limit usd=40 --continue`. `--resume auto` não vale aqui. Quando uma mudança sua deixa a equipe sem
+  nada que a retenha, os membros seguem, e o comando avisa. Um valor novo abaixo da linha de parada, mas não abaixo da
+  linha de ponto de salvamento, mantém a equipe retida. Um valor cuja linha de parada já foi gasta é recusado.
+- **O que é contado.** O que cada sessão da equipe custou, como o programa dela informa, inteiro, desde o começo dela:
+  sessões do Claude Code e membros no opencode, os agentes auxiliares deles e os membros que você removeu.
+- **O que não é contado.** Uma sessão num plano claude.ai, onde ninguém paga por uso (limite-a com `5h=80`); um modelo sem
+  preço conhecido (um gateway da API da OpenAI, um modelo local); uma sessão aberta desde antes do limite, até reiniciar;
+  um arquivo de gasto cheio ou ilegível. `rein team quota` diz quem ficou de fora e por quê, e um `+` depois da soma diz
+  que falta parte da equipe (`$4.10+/$20`). Por um gateway, com desconto ou preços da empresa, o valor pode ficar longe
+  da fatura.
+- **Uma equipe rodando.** O primeiro valor em dólares é medido depois que as sessões reiniciam, mesmo junto de um limite
+  por janela: `rein team refresh --all`, e `rein team resume` para a líder.
+- **Onde você vê.** `rein team status` mostra `quota: 5h 44/80 · $4.10/$20 (aviso)`. Com um limite só em dólares, a linha
+  de status de uma sessão é a sua, ou vazia.
 
 ## O limite de chamadas ao modelo em um turno
 

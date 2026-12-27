@@ -199,8 +199,8 @@ What it does not protect:
 
 - opencode cannot be the lead.
 - The [quota limit](limits.md#the-quota-limit) measures your Claude account. At its stop level members on
-  opencode go on, and their messages to Claude sessions wait. There is no limit in money: the hub shows the
-  cost.
+  opencode go on, and their messages to Claude sessions wait. A [limit in dollars](limits.md#a-limit-in-dollars)
+  counts what they cost too, and stops them with the rest of the team.
 - After a quota limit, the automatic resume brings a member on opencode back only when nothing has to be asked.
   Else it stays down: the lead is told why, `rein team status` shows it, and `rein team resume` asks.
 - **Your next `rein opencode login` opens the database a member wrote to.** Rows that a hostile member could leave

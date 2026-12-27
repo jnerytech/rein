@@ -1800,12 +1800,34 @@ test('a run without a limit has no quota line', () => {
   expect(quotaLine(undefined, NOW, W)).toEqual([])
 })
 
-test('a record with a ceiling in dollars alone has no quota line, and no window to wait for', () => {
-  const state = { level: 'stopped', windows: { usd: { level: 'stopped', limit: 100, margins: [10, 5, 2], pct: 100, spent: 20, ceiling: 20, since: NOW } } }
-  const quota = quotaOf(withQuota({ usd: 20 }, state))
-  expect(quota).toMatchObject({ level: 'stopped', windows: [] })
+test('a ceiling in dollars alone shows the sum and the ceiling, and a stop with no time to wait for', () => {
+  const usd = (extra: object = {}) => ({ level: 'stopped', windows: { usd: { level: 'stopped', limit: 100, margins: [10, 5, 2], pct: 100, spent: 20, ceiling: 20, since: NOW, ...extra } } })
+  const quota = quotaOf(withQuota({ usd: 20 }, usd()))
+  expect(quota).toMatchObject({ level: 'stopped', windows: [], usd: { ceiling: 20, spent: 20 } })
   expect(quota?.heldUntil).toBeUndefined()
-  expect(quotaLine(quota, NOW, W)).toEqual([])
+  expect(joined(quotaLine(quota, NOW, W))).toBe('team $20/$20 · stop level')
+  // Not all the team spends is in the sum.
+  expect(joined(quotaLine(quotaOf(withQuota({ usd: 20 }, usd({ spent: 4.1, partial: true, level: 'ok' }))), NOW, W))).toContain('$4.10+/$20')
+  // Before the watcher has looked, only the ceiling is known.
+  expect(joined(quotaLine(quotaOf(withQuota({ usd: 20 })), NOW, W))).toBe('team –/$20')
+})
+
+test('beside a window, a team the dollars hold has no reset to wait for, and after one it says that it is money', () => {
+  const state = (extra: object = {}) => ({
+    level: 'stopped',
+    windows: {
+      '5h': { level: 'stopped', limit: 80, margins: [10, 5, 2], pct: 79, resetsAt: NOW + 3_900_000 },
+      usd: { level: 'stopped', limit: 100, margins: [10, 5, 2], pct: 99, spent: 19.8, ceiling: 20, since: NOW },
+    },
+    ...extra,
+  })
+  const line = (extra?: object) => joined(quotaLine(quotaOf(withQuota({ limits: { '5h': 80 }, usd: 20 }, state(extra))), NOW, W))
+  expect(line()).toBe('team 5h 79/80% · $19.80/$20 · stop level')
+  // Both windows and the dollars fit the narrowest table, at the stop too.
+  const both = { limits: { '5h': 80, '7d': 60 }, usd: 20 }
+  const seen = { ...state(), windows: { ...state().windows, '7d': { level: 'ok', limit: 60, margins: [10, 5, 2], pct: 37 } } }
+  expect([...joined(quotaLine(quotaOf(withQuota(both, seen)), NOW, W))].length).toBeLessThanOrEqual(80)
+  expect(line({ blocked: 'spent' })).toBe(`team 5h 79/80% · $19.80/$20 · stop level · ${W.blocked.spent}`)
 })
 
 test('the quota line gives the share and the limit of each window, "–" while no reading is fresh', () => {

@@ -9,6 +9,8 @@ import { pairs } from './pairs.js';
 /** The usage windows a limit can watch. */
 export const QUOTA_WINDOWS = ['5h', '7d'] as const;
 export type QuotaWindow = (typeof QUOTA_WINDOWS)[number];
+/** What can have a limit and margins of its own: a window of the account, or the ceiling in dollars. */
+export type QuotaTarget = QuotaWindow | 'usd';
 
 /** Points below a limit for the three steps: the warning, the checkpoint request and the stop. */
 export type Margins = readonly [number, number, number];
@@ -33,12 +35,12 @@ export interface QuotaOptions {
   limits: Partial<Record<QuotaWindow, number>>;
   /** For every window; `DEFAULT_MARGINS` when absent. */
   margins?: Margins;
-  /** For one window, over `margins`. */
-  windowMargins?: Partial<Record<QuotaWindow, Margins>>;
+  /** For one window or the ceiling in dollars, over `margins`. */
+  windowMargins?: Partial<Record<QuotaTarget, Margins>>;
   resume?: 'auto' | 'manual';
   maxResumes?: number;
   maxWaitHours?: number;
-  /** A ceiling in dollars. No command and no saved team sets it yet (ADR 0013, note of 2026-12-26, step 4). */
+  /** A ceiling on what the team's sessions cost, in dollars, alone or with `limits` (ADR 0013, note of 2026-12-26). */
   usd?: number;
 }
 
@@ -131,6 +133,8 @@ export interface QuotaState {
   notWoken?: Record<string, NotWoken>;
   /** Why the window's reset did not resume the team, told once; cleared when the team leaves its held level. */
   blocked?: ResumeBlock;
+  /** The members whose spending the user was told is not all in the sum: each is told once. */
+  toldPartial?: string[];
 }
 
 /** Why a wake line was not typed into a member's session, as a short word. */
@@ -164,7 +168,9 @@ export const QUOTA_PROBLEMS = {
     const what = window ? `The limit of ${window}` : 'The limit';
     return `${what} must be a whole number from 1 to 99, not "${text}".`;
   },
-  notPair: (part: string): string => `"${part}" is not <window>=<percent>; the windows are ${WINDOW_NAMES}, for example 5h=80,7d=60.`,
+  notPair: (part: string): string => `"${part}" is not <window>=<percent> or usd=<dollars>; the windows are ${WINDOW_NAMES}, for example 5h=80,7d=60 or usd=20.`,
+  usdAmount: (text: string): string => `The limit in dollars is a number from 1 to ${MAX_USD} with at most two decimals, not "${text}".`,
+  usdComma: (pointed: string): string => `Write the dollars with a point, not a comma: "usd=${pointed}".`,
   windowTwice: (window: string): string => `The ${window} window is given twice.`,
   notWindow: (name: string): string => `"${name}" is not a window; the windows are ${WINDOW_NAMES}.`,
   marginsText: (text: string): string => `The margins are three whole numbers, such as 10,5,2 (warning, checkpoint, stop), not "${text}".`,
@@ -178,12 +184,12 @@ export const QUOTA_PROBLEMS = {
   },
   noLimits: (): string => 'The quota has no "limits".',
   limitWhole: (window: string): string => `The limit of ${window} must be a whole number from 1 to 99.`,
-  noWindowLimit: (): string => 'The quota has no limit for any window.',
+  noWindowLimit: (): string => 'The quota has no limit: set one for a window, or in dollars.',
   windowMarginsShape: (): string => '"windowMargins" is an object with a list per window.',
   resume: (): string => '"resume" is auto or manual.',
   maxResumes: (): string => `"maxResumes" is a whole number from 0 to ${MAX_RESUMES_LIMIT}.`,
   maxWaitHours: (): string => `"maxWaitHours" is a number above 0, up to ${MAX_WAIT_HOURS_LIMIT}.`,
-  notObject: (): string => 'The quota is an object with "limits".',
+  notObject: (): string => 'The quota is an object with "limits" or "usd".',
   tooLow: (window: string, limit: number, margins: string): string => `The limit of ${window} (${limit}) is too low for the margins ${margins}: the warning would start below 1%.`,
 };
 
@@ -204,7 +210,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isWindow = (name: string): name is QuotaWindow => (QUOTA_WINDOWS as readonly string[]).includes(name);
 
 /** The margins of `window`: its own, else the team's, else the default. */
-export function marginsFor(options: QuotaOptions, window: QuotaWindow): Margins {
+export function marginsFor(options: QuotaOptions, window: QuotaTarget): Margins {
   return options.windowMargins?.[window] ?? options.margins ?? DEFAULT_MARGINS;
 }
 
@@ -234,34 +240,54 @@ function parseLimit(text: string, window?: QuotaWindow): number {
   return Number(text);
 }
 
+function checkUsd(value: unknown): number {
+  if (typeof value !== 'number' || !(value >= 1 && value <= MAX_USD) || Math.round(value * 100) / 100 !== value) {
+    throw new QuotaError((words) => words.usdAmount(String(value)));
+  }
+  return value;
+}
+
+function parseUsd(text: string): number {
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new QuotaError((words) => words.usdAmount(text));
+  return checkUsd(Number(text));
+}
+
+/** One `<window>=<percent>` or `usd=<dollars>` of `--limit`; `before` is the pair it follows. */
+function pairOf(part: string, before: string): [QuotaTarget, string] {
+  const [name = '', value, ...extra] = part.split('=');
+  // `usd=20,50`: the comma separates limits, so what is left of the amount is a number alone.
+  if (value === undefined && /^\d+$/.test(name) && before.startsWith('usd=')) throw new QuotaError((words) => words.usdComma(`${before.slice('usd='.length)}.${name}`));
+  if ((!isWindow(name) && name !== 'usd') || value === undefined || extra.length) throw new QuotaError((words) => words.notPair(part));
+  return [name, value];
+}
+
 /**
- * `80` (every window), or `5h=80,7d=60`. With `allowRemoval`, an empty value (`7d=`) takes the limit from a
- * window, and is `null` in the result.
+ * `80` (every window), or `5h=80,7d=60`, with `usd=20` for a ceiling in dollars. With `allowRemoval`, an empty value
+ * (`7d=`) takes the limit away, and is `null` in the result.
  */
-export function parseLimits(text: string, allowRemoval = false): Partial<Record<QuotaWindow, number | null>> {
-  const out: Partial<Record<QuotaWindow, number | null>> = {};
+export function parseLimits(text: string, allowRemoval = false): Partial<Record<QuotaTarget, number | null>> {
+  const out: Partial<Record<QuotaTarget, number | null>> = {};
   if (/^\d/.test(text) && !text.includes('=')) {
     const limit = parseLimit(text.trim());
     for (const window of QUOTA_WINDOWS) out[window] = limit;
     return out;
   }
+  let before = '';
   for (const part of pairs(text)) {
-    const [name = '', value, ...extra] = part.trim().split('=');
-    if (!isWindow(name) || value === undefined || extra.length) {
-      throw new QuotaError((words) => words.notPair(part.trim()));
-    }
+    const [name, value] = pairOf(part.trim(), before);
+    before = part.trim();
     if (name in out) throw new QuotaError((words) => words.windowTwice(name));
     if (value === '' && allowRemoval) out[name] = null;
-    else out[name] = parseLimit(value.trim(), name);
+    else out[name] = name === 'usd' ? parseUsd(value.trim()) : parseLimit(value.trim(), name);
   }
   return out;
 }
 
 /** `10,5,2` (every window) or `7d=15,8,3` (one window). */
-export function parseMargins(text: string): { window?: QuotaWindow; margins: Margins } {
+export function parseMargins(text: string): { window?: QuotaTarget; margins: Margins } {
   const at = text.indexOf('=');
   const window = at === -1 ? undefined : text.slice(0, at).trim();
-  if (window !== undefined && !isWindow(window)) throw new QuotaError((words) => words.notWindow(window));
+  if (window !== undefined && !isWindow(window) && window !== 'usd') throw new QuotaError((words) => words.notWindow(window));
   const numbers = (at === -1 ? text : text.slice(at + 1)).split(',').flatMap((part) => part.trim().split(/\s+/));
   if (numbers.length !== 3 || !numbers.every((n) => /^\d{1,2}$/.test(n))) {
     throw new QuotaError((words) => words.marginsText(text));
@@ -283,16 +309,17 @@ function marginsTriple(value: unknown, window?: string): Margins {
   return [...value] as unknown as Margins;
 }
 
-/** The `limits` of a quota: a whole percentage for at least one window. */
-function limitsOf(input: unknown): QuotaOptions['limits'] {
+/** The `limits` of a quota: a whole percentage for at least one window, or for none with a ceiling in dollars. */
+function limitsOf(input: unknown, ceiling: boolean): QuotaOptions['limits'] {
   const limits: QuotaOptions['limits'] = {};
+  if (ceiling && input === undefined) return limits;
   if (!isObject(input)) throw new QuotaError((words) => words.noLimits());
   for (const [name, value] of Object.entries(input)) {
     if (!isWindow(name)) throw new QuotaError((words) => words.notWindow(name));
     if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 99) throw new QuotaError((words) => words.limitWhole(name));
     limits[name] = value as number;
   }
-  if (!QUOTA_WINDOWS.some((window) => limits[window] !== undefined)) throw new QuotaError((words) => words.noWindowLimit());
+  if (!ceiling && !QUOTA_WINDOWS.some((window) => limits[window] !== undefined)) throw new QuotaError((words) => words.noWindowLimit());
   return limits;
 }
 
@@ -301,7 +328,7 @@ function windowMarginsOf(input: unknown): NonNullable<QuotaOptions['windowMargin
   if (!isObject(input)) throw new QuotaError((words) => words.windowMarginsShape());
   const out: NonNullable<QuotaOptions['windowMargins']> = {};
   for (const [name, value] of Object.entries(input)) {
-    if (!isWindow(name)) throw new QuotaError((words) => words.notWindow(name));
+    if (!isWindow(name) && name !== 'usd') throw new QuotaError((words) => words.notWindow(name));
     out[name] = marginsTriple(value, name);
   }
   return out;
@@ -338,8 +365,9 @@ function resumeOptions(input: Record<string, unknown>): Pick<QuotaOptions, 'resu
  */
 export function normalizeQuota(input: unknown): QuotaOptions {
   if (!isObject(input)) throw new QuotaError((words) => words.notObject());
-  const limits = limitsOf(input.limits);
-  const out: QuotaOptions = { limits };
+  const usd = input.usd === undefined ? undefined : checkUsd(input.usd);
+  const limits = limitsOf(input.limits, usd !== undefined);
+  const out: QuotaOptions = { limits, ...(usd === undefined ? {} : { usd }) };
   if (input.margins !== undefined) out.margins = marginsTriple(input.margins);
   if (input.windowMargins !== undefined) out.windowMargins = windowMarginsOf(input.windowMargins);
   Object.assign(out, resumeOptions(input));
@@ -352,27 +380,11 @@ export function normalizeQuota(input: unknown): QuotaOptions {
   return out;
 }
 
-/**
- * The quota of a run's record as rein acts on it: what `normalizeQuota` takes, and the ceiling in dollars, which may be
- * the only limit. No command and no saved team sets the ceiling yet, so `normalizeQuota` refuses it (ADR 0013, note of
- * 2026-12-26, step 4).
- */
-export function recordedQuota(input: unknown): QuotaOptions {
-  const usd = usdOf(input);
-  if (usd === undefined) return normalizeQuota(input);
-  const record = input as Record<string, unknown>;
-  // Window limits that are there and wrong leave the whole quota unread, as without a ceiling.
-  if (record.limits !== undefined && !(isObject(record.limits) && Object.keys(record.limits).length === 0)) return { ...normalizeQuota(input), usd };
-  const out: QuotaOptions = { limits: {}, usd };
-  if (record.margins !== undefined) out.margins = marginsTriple(record.margins);
-  return Object.assign(out, resumeOptions(record));
-}
-
-/** What `rein team quota` changes. A limit of `null` takes the window's limit away. */
+/** What `rein team quota` changes. A limit of `null` takes the limit away, of a window or in dollars. */
 export interface QuotaChange {
-  limits?: Partial<Record<QuotaWindow, number | null>>;
+  limits?: Partial<Record<QuotaTarget, number | null>>;
   margins?: Margins;
-  windowMargins?: Partial<Record<QuotaWindow, Margins>>;
+  windowMargins?: Partial<Record<QuotaTarget, Margins>>;
   resume?: 'auto' | 'manual';
   maxResumes?: number;
   maxWaitHours?: number;
@@ -386,25 +398,50 @@ export interface QuotaChange {
 export function applyQuotaChange(options: QuotaOptions | undefined, change: QuotaChange): QuotaOptions | undefined {
   if (change.off) return undefined;
   const next: Record<string, unknown> = { ...options, limits: { ...options?.limits } };
-  for (const [window, limit] of Object.entries(change.limits ?? {})) {
-    if (limit === null) delete (next.limits as Record<string, unknown>)[window];
-    else (next.limits as Record<string, unknown>)[window] = limit;
+  for (const [target, limit] of Object.entries(change.limits ?? {})) {
+    const into = (target === 'usd' ? next : next.limits) as Record<string, unknown>;
+    if (limit === null) delete into[target];
+    else into[target] = limit;
   }
   if (change.margins) next.margins = change.margins;
   if (change.windowMargins) next.windowMargins = { ...options?.windowMargins, ...change.windowMargins };
   for (const field of ['resume', 'maxResumes', 'maxWaitHours'] as const) if (change[field] !== undefined) next[field] = change[field];
-  if (!Object.keys(next.limits as object).length && usdOf(next) === undefined) return undefined;
-  return recordedQuota(next);
+  if (!Object.keys(next.limits as object).length && next.usd === undefined) return undefined;
+  return normalizeQuota(next);
 }
 
 /**
  * What a change loosens, or undefined when it only keeps or tightens the limit. `after` undefined is `off`.
- * A step that starts at a higher percentage than before is looser, whether the limit or a margin moved it.
+ * A step that starts at a higher percentage or amount than before is looser, whether the limit or a margin moved it.
  */
-export type Loosening = 'off' | 'limit-removed' | 'limit' | 'margins' | 'resume' | 'max-resumes' | 'max-wait';
+export type Loosening = 'off' | 'limit-removed' | 'limit' | 'usd-removed' | 'usd' | 'margins' | 'resume' | 'max-resumes' | 'max-wait';
+
+/** The amount each step of a ceiling in dollars starts at (20 with 10, 5, 2 gives 18, 19, 19.60). */
+export function usdSteps(ceiling: number, margins: Margins): Margins {
+  return thresholds(100, margins).map((pct) => (pct * ceiling) / 100) as unknown as Margins;
+}
+
+/** What a change does to the ceiling in dollars that loosens it. */
+function looserCeiling(before: QuotaOptions, after: QuotaOptions): Loosening | undefined {
+  if (before.usd === undefined) return undefined;
+  if (after.usd === undefined) return 'usd-removed';
+  if (after.usd > before.usd) return 'usd';
+  const was = usdSteps(before.usd, marginsFor(before, 'usd'));
+  return usdSteps(after.usd, marginsFor(after, 'usd')).some((step, i) => step > was[i]!) ? 'margins' : undefined;
+}
 
 export function loosening(before: QuotaOptions, after: QuotaOptions | undefined): Loosening | undefined {
   if (after === undefined) return 'off';
+  const windows = looserWindows(before, after);
+  if (windows === 'limit' || windows === 'limit-removed') return windows;
+  // A higher ceiling is worded before the margins that moved with another limit.
+  const money = looserCeiling(before, after);
+  if (money === 'usd' || money === 'usd-removed') return money;
+  return windows ?? money ?? looserResume(before, after);
+}
+
+/** What a change does to the windows that loosens them. */
+function looserWindows(before: QuotaOptions, after: QuotaOptions): Loosening | undefined {
   let found: Loosening | undefined;
   for (const window of QUOTA_WINDOWS) {
     const was = before.limits[window];
@@ -416,7 +453,11 @@ export function loosening(before: QuotaOptions, after: QuotaOptions | undefined)
     const now3 = thresholds(now, marginsFor(after, window));
     if (now3.some((step, i) => step > was3[i]!)) found ??= 'margins';
   }
-  if (found) return found;
+  return found;
+}
+
+/** What a change does to how a stopped team resumes that loosens it. */
+function looserResume(before: QuotaOptions, after: QuotaOptions): Loosening | undefined {
   if ((before.resume ?? DEFAULT_RESUME) === 'manual' && (after.resume ?? DEFAULT_RESUME) === 'auto') return 'resume';
   if ((after.maxResumes ?? DEFAULT_MAX_RESUMES) > (before.maxResumes ?? DEFAULT_MAX_RESUMES)) return 'max-resumes';
   if ((after.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS) > (before.maxWaitHours ?? DEFAULT_MAX_WAIT_HOURS)) return 'max-wait';
@@ -566,7 +607,7 @@ export function quotaLevel(
   }
   if (options.usd !== undefined) {
     const ahead = Math.max(0, climb.usd ?? 0) * CLIMB_AHEAD_MS;
-    windows.usd = spendState(options.usd, options.margins ?? DEFAULT_MARGINS, sum, previous?.windows.usd, ahead, now);
+    windows.usd = spendState(options.usd, marginsFor(options, 'usd'), sum, previous?.windows.usd, ahead, now);
     level = higher(level, windows.usd.level);
   }
   return { level, windows };
@@ -616,6 +657,11 @@ function cleanWindows(input: Record<string, unknown>): QuotaState['windows'] | u
   return windows;
 }
 
+const MEMBER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** A list of member names in a record, which a member can write; undefined when it is not a list. */
+const namesOf = (input: unknown): string[] | undefined => (Array.isArray(input) ? input.filter((n): n is string => typeof n === 'string' && MEMBER_NAME.test(n)).slice(0, 64) : undefined);
+
 /** What a record says beside its level and windows: each mark only when it has the right shape. */
 function cleanMarks(input: Record<string, unknown>): Omit<QuotaState, 'level' | 'windows'> {
   const pane = isObject(input.pane) && typeof input.pane.socket === 'string' && typeof input.pane.pane === 'string' ? { socket: input.pane.socket, pane: input.pane.pane } : undefined;
@@ -625,7 +671,8 @@ function cleanMarks(input: Record<string, unknown>): Omit<QuotaState, 'level' | 
     ...(input.silent === true ? { silent: true } : {}),
     ...(pane ? { pane } : {}),
     ...(finite(input.wakeAt) ? { wakeAt: input.wakeAt } : {}),
-    ...(Array.isArray(input.idleAtStart) ? { idleAtStart: input.idleAtStart.filter((n): n is string => typeof n === 'string' && /^[a-z0-9][a-z0-9-]{0,62}$/.test(n)).slice(0, 64) } : {}),
+    ...(Array.isArray(input.idleAtStart) ? { idleAtStart: namesOf(input.idleAtStart)! } : {}),
+    ...(Array.isArray(input.toldPartial) ? { toldPartial: namesOf(input.toldPartial)! } : {}),
     ...(input.tampered === true ? { tampered: true } : {}),
     ...(finite(input.resumes) && input.resumes >= 0 ? { resumes: Math.floor(input.resumes) } : {}),
     ...(finite(input.lastResumeAt) ? { lastResumeAt: input.lastResumeAt } : {}),
@@ -644,8 +691,6 @@ export function cleanState(input: unknown): QuotaState | undefined {
   return windows && { level: input.level, windows, ...cleanMarks(input) };
 }
 
-const MEMBER_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
-
 /** The `notWoken` of a record, which a member can write: only entries of the right shape. */
 function notWokenOf(input: unknown): { notWoken: Record<string, NotWoken> } | Record<string, never> {
   if (!isObject(input)) return {};
@@ -661,10 +706,13 @@ function notWokenOf(input: unknown): { notWoken: Record<string, NotWoken> } | Re
 /** The most dollars a ceiling can be. */
 export const MAX_USD = 100_000;
 
-/**
- * The dollar ceiling of a quota as a record holds it; undefined when it has none. With one, what each session costs is
- * kept. `normalizeQuota` leaves it out, so no command line and no saved team brings one in.
- */
+/** An amount as rein writes it: `$20`, `$4.10`. */
+export function dollars(usd: number): string {
+  const cents = Math.round(usd * 100) / 100;
+  return `$${Number.isInteger(cents) ? cents : cents.toFixed(2)}`;
+}
+
+/** The dollar ceiling of a quota as a record holds it; undefined when it has none. With one, what each session costs is kept. */
 export const usdOf = (quota: unknown): number | undefined => (isObject(quota) && finite(quota.usd) && quota.usd > 0 && quota.usd <= MAX_USD ? quota.usd : undefined);
 
 /** Why the amount of a session does not count: it runs on an account, its price is not known, or which it is is not yet known. */

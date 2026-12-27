@@ -728,6 +728,20 @@ The gateway's own limit (`spend`, section 8) stays accepted and unbuilt until so
 - What does `/new`, typed by a person on an opencode member's screen, do to the count? Proposed answer: developer tries it in step 2; if it is a session
   with no parent, the supervisor counts every session its server ran.
 
+### As built (2026-12-27, step 4)
+
+What differs from the text above, or completes it:
+
+- **One rule for a person's change.** A higher amount, or none, that leaves nothing holding the team frees it and wakes it, with no `--continue`, as
+  a higher window limit does. The command's answer says that the members go on, or that the team stays held and by how much.
+- **`--limit usd=N` is refused when its stop line is at or under the sum**, not only when the amount is under it.
+- **The margins of a new team** are `--quota-margins usd=30,20,10`; `--margins` is for a running team.
+- **A claude.ai plan** is said at the start, by the account's label, when every session is on it. There is no later notice that no session counts.
+- **The `+`** and the one notice by name are for a model with no known price and for a file that is full or cannot be read, not for `subscription` or `unknown`.
+- **A change of the amount** reaches the meter, the deny rules and the opencode supervisors of a running team that had none only when the sessions restart.
+- **The hub** draws `$4.10/$20` after the windows, and no reset time for a stop on dollars.
+- **Not built:** the notice for a busy session that should count and has shown no amount for ten minutes. A team with `usd` alone is told of no missing reading.
+
 ## Note (2026-12-27): the start says how to set a limit
 
 The limit stays off by default. A new team whose lead runs on a claude.ai plan, with no limit, gets one line in the start

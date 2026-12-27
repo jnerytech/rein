@@ -18,7 +18,8 @@ does not fit the terminal's width, it goes on below: the usage limits move to a 
 A team with a quota limit (see [the quota limit](limits.md#the-quota-limit)) has one more group in that line: `team 5h 44/80% · 7d 37/60%`,
 the team's share of each window and its limit, in yellow or red when the team is at the warning, checkpoint or stop level. A team at the stop level adds
 `stop level · resets in 1h05m`. A team still held after that reset says so, with the condition that failed: `window reset, not resumed: manual resume`,
-or `window reset, not resumed yet` while none is recorded. The hub only shows what rein recorded; it decides nothing.
+or `window reset, not resumed yet` while none is recorded. A [limit in dollars](limits.md#a-limit-in-dollars) adds what the team
+spent and the amount, `$4.10/$20` (`$4.10+/$20` when some of the team is not counted); a stop on dollars has no time to wait for. The hub only shows what rein recorded; it decides nothing.
 
 Then come the columns. The lead's line is first; the others follow by state (busy, starting, waiting, error and
 stuck, idle, exited, stopped), so whoever is working is at the top.

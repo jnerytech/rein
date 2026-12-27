@@ -10,7 +10,7 @@ import { lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { byCode } from '../by-code.js';
 import { normalizeLang } from '../lang.js';
-import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isSpendStopped, spendSessions, type Sum, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
+import { DEFAULT_MAX_RESUMES, notWokenNow, type NotWoken, type NotWokenReason, type ResumeBlock, CLIMB_SPAN_MS, MAX_READING_AGE_MS, cleanState, freshPct, isSpendStopped, dollars, spendSessions, sumSpend, type Sum, isHeld, levelRank, quotaLevel, QUOTA_WINDOWS, type QuotaLevel, type QuotaOptions, type QuotaReading, type QuotaState, type QuotaWindow } from '../shared/quota.js';
 import { plain, replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { textsFor } from '../menu-texts.js';
 import { isSessionAlive } from '../claude-store.js';
@@ -139,7 +139,7 @@ function worst(state: QuotaState): { window: (typeof QUOTA_WINDOWS)[number]; pct
 
 /** The comparison that decides whether the record is written: what the numbers do not change every minute. */
 const shape = (state: QuotaState | undefined): string =>
-  JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]), ceiling: state.windows.usd?.ceiling, partial: state.windows.usd?.partial });
+  JSON.stringify(state && { level: state.level, notified: state.notified, resumes: state.resumes, lastResumeAt: state.lastResumeAt, blocked: state.blocked, notWoken: state.notWoken, silent: state.silent, toldPartial: state.toldPartial, tampered: state.tampered, idleAtStart: state.idleAtStart, wakeAt: state.wakeAt, pane: state.pane, windows: Object.entries(state.windows).map(([k, w]) => [k, w.level, w.limit, w.margins, w.resetsAt]), ceiling: state.windows.usd?.ceiling, partial: state.windows.usd?.partial });
 
 /** What one process remembers between its ticks: the numbers that changed in the last minutes and the last wake it acted on. */
 export interface WatchMemory {
@@ -224,11 +224,27 @@ function spendClimb(memory: WatchMemory, sessions: ReturnType<typeof spendSessio
   return rate === undefined ? undefined : (rate * 100) / ceiling;
 }
 
-/** What the team's sessions cost, and how fast that climbs; nothing is read without a ceiling. */
-function spendNow(runId: string, ceiling: number | undefined, memory: WatchMemory, now: number, env: NodeJS.ProcessEnv): { sum: Sum; climb?: number } {
-  if (ceiling === undefined) return { sum: { spent: 0 } };
+/** A member whose spending is not all in the sum, and why. */
+interface Uncounted {
+  member: string;
+  why: 'unpriced' | 'full' | 'file';
+}
+
+/** Those whose spending is not all in the sum: a session with no known price, or a file that is full or cannot be read. */
+function uncountedOf({ files, problems }: ReturnType<typeof readSpendFiles>): Uncounted[] {
+  return [
+    ...sumSpend(files).left.flatMap(({ member, why }) => (why === 'unpriced' ? [{ member, why }] : [])),
+    ...files.flatMap(({ member, spend }) => (spend.full ? [{ member, why: 'full' as const }] : [])),
+    // A file is named after its member; a problem of the folder itself is of no member.
+    ...problems.flatMap(({ file }) => (file.endsWith('.json') ? [{ member: file.slice(0, -'.json'.length), why: 'file' as const }] : [])),
+  ];
+}
+
+/** What the team's sessions cost, how fast that climbs and who is not all in the sum; nothing is read without a ceiling. */
+function spendNow(runId: string, ceiling: number | undefined, memory: WatchMemory, now: number, env: NodeJS.ProcessEnv): { sum: Sum; climb?: number; uncounted: Uncounted[] } {
+  if (ceiling === undefined) return { sum: { spent: 0 }, uncounted: [] };
   const read = readSpendFiles(quotaDir(runId, env));
-  return { sum: sumOf(read), climb: spendClimb(memory, spendSessions(read.files), ceiling, now) };
+  return { sum: sumOf(read), climb: spendClimb(memory, spendSessions(read.files), ceiling, now), uncounted: uncountedOf(read) };
 }
 
 /** What a tick tells the user, made under the lock. */
@@ -238,6 +254,7 @@ type Notice =
   | { kind: 'forecast'; state: QuotaState }
   | { kind: 'resumed'; state: QuotaState }
   | { kind: 'blocked'; reason: ResumeBlock; at: number }
+  | ({ kind: 'uncounted' } & Uncounted)
   | { kind: 'notWoken'; member: string; reason: NotWokenReason };
 
 /** What one look of a process saw, as the next state is made from it. */
@@ -248,6 +265,7 @@ interface Look {
   climb: Partial<Record<QuotaWindow | 'usd', number>>;
   /** What the team's sessions cost. */
   sum: Sum;
+  uncounted: readonly Uncounted[];
   /** There is a reading from the last ten minutes, or no window to read. */
   fresh: boolean;
   /** When the team started, or was last resumed. */
@@ -289,7 +307,7 @@ function lookAt(run: TeamRun, runId: string, who: string, ports: TeamPorts, memo
   const pane = who === 'lead' ? paneOf(ports.env) : undefined;
   // The lead's process resumes the team; a member's does it only when the lead's is not looking (condition 5).
   const mayResume = who === 'lead' || !leadWatches(runId, ports.env, now);
-  return { who, now, meters, climb, sum: spend.sum, fresh, started, pane, mayResume, live, sessionsOf: (member) => sessionsOf(runId, member, now, ports) };
+  return { who, now, meters, climb, sum: spend.sum, uncounted: spend.uncounted, fresh, started, pane, mayResume, live, sessionsOf: (member) => sessionsOf(runId, member, now, ports) };
 }
 
 /**
@@ -314,6 +332,7 @@ function resumedState(was: QuotaState, released: QuotaState, { now, pane }: Look
     lastResumeAt: now,
     wakeAt: now,
     ...(was.tampered ? { tampered: true } : {}),
+    ...(was.toldPartial ? { toldPartial: was.toldPartial } : {}),
     ...(shownIn ? { pane: shownIn } : {}),
   };
 }
@@ -365,6 +384,7 @@ function heldState(
     ...(blocked && isHeld(level.level) ? { blocked } : {}),
     ...(was?.tampered && level.level !== 'ok' ? { tampered: true } : {}),
     ...(was?.silent ? { silent: true } : {}),
+    ...(was?.toldPartial ? { toldPartial: was.toldPartial } : {}),
     ...(shownIn ? { pane: shownIn } : {}),
   };
 }
@@ -380,19 +400,31 @@ function untoldNotWoken(notWoken: [string, NotWoken][]): Notice[] {
   return notices;
 }
 
+/** The lead's pane says once, by name, that what a member spends is not all in the sum. */
+function untoldUncounted(state: QuotaState, uncounted: readonly Uncounted[]): Notice[] {
+  const notices: Notice[] = [];
+  for (const { member, why } of uncounted) {
+    if (state.toldPartial?.includes(member)) continue;
+    state.toldPartial = [...(state.toldPartial ?? []), member];
+    notices.push({ kind: 'uncounted', member, why });
+  }
+  return notices;
+}
+
 /** What there is to tell of the change from `was` to `state`; what was told is noted in `state`. */
 function noticesOf(
   was: QuotaState | undefined,
   state: QuotaState,
   { stopped, reset, notWoken }: { stopped: boolean; reset: number | undefined; notWoken: [string, NotWoken][] },
-  { who, now, fresh, started }: Look,
+  { who, now, fresh, started, uncounted }: Look,
 ): Notice[] {
-  const notices: Notice[] = who === 'lead' ? untoldNotWoken(notWoken) : [];
+  const notices: Notice[] = who === 'lead' ? [...untoldNotWoken(notWoken), ...untoldUncounted(state, uncounted)] : [];
   // A level is told once: when it is higher than the one told last. It falls with the level.
   const higher = levelRank(state.level) > levelRank(was?.notified ?? 'ok');
   if (higher) notices.push({ kind: 'level', level: state.level, state });
   if (state.blocked && was?.blocked !== state.blocked) notices.push({ kind: 'blocked', reason: state.blocked, at: reset! });
-  if (!stopped && state.level === 'stopped' && higher) notices.push({ kind: 'forecast', state });
+  // What the ceiling in dollars stopped, its own notice says whole: there is no reset to forecast.
+  if (!stopped && state.level === 'stopped' && higher && state.windows.usd?.level !== 'stopped') notices.push({ kind: 'forecast', state });
   if (state.level === 'ok') delete state.notified;
   else state.notified = state.level;
   // No reading in ten minutes: told once; the next reading clears it.
@@ -483,14 +515,31 @@ function noticeLine(notice: Notice, latest: TeamRun, quota: QuotaOptions, who: s
     case 'notWoken':
       return t.notWoken(notice.member, words.notWokenWhy[notice.reason]);
     case 'blocked':
-      return t.blocked(when(notice.at), words.blockedWhy[notice.reason]);
-    default: {
-      const at = latestReset(notice.state);
-      // What the ceiling holds has no reset to be judged at.
-      const verdict = at === undefined && quota.usd === undefined ? undefined : resumeVerdict(notice.state, quota, at ?? ports.now().getTime());
-      return verdict?.go ? t.forecastAt(when(at)) : t.forecastStays(words.blockedWhy[verdict?.reason ?? 'wait']);
-    }
+      return blockedText(notice, latest, words, when);
+    case 'uncounted':
+      return t.usdUncounted(notice.member, words.notCountedWhy[notice.why]);
+    default:
+      return forecastText(notice.state, quota, words, when, ports);
   }
+}
+
+type QuotaWords = ReturnType<typeof textsFor>['quota'];
+type When = (at: number | undefined) => string;
+
+/** Why a team is still held after a reset; for the ceiling in dollars, with the sum and what frees it. */
+function blockedText(notice: Extract<Notice, { kind: 'blocked' }>, latest: TeamRun, words: QuotaWords, when: When): string {
+  const spent = notice.reason === 'spent' ? sumAndCeiling(cleanState(latest.quotaState)) : undefined;
+  return spent ? words.notice.usdBlocked(when(notice.at), ...spent) : words.notice.blocked(when(notice.at), words.blockedWhy[notice.reason]);
+}
+
+/** What comes of a stop at the reset, said at the stop. */
+function forecastText(state: QuotaState, quota: QuotaOptions, words: QuotaWords, when: When, ports: TeamPorts): string {
+  const at = latestReset(state);
+  // What the ceiling holds has no reset to be judged at.
+  const verdict = at === undefined && quota.usd === undefined ? undefined : resumeVerdict(state, quota, at ?? ports.now().getTime());
+  if (verdict?.go) return words.notice.forecastAt(when(at));
+  const spent = verdict?.reason === 'spent' ? sumAndCeiling(state) : undefined;
+  return spent ? words.notice.usdStays(...spent) : words.notice.forecastStays(words.blockedWhy[verdict?.reason ?? 'wait']);
 }
 
 /**
@@ -547,11 +596,24 @@ export function quotaTick(
   }
 }
 
+/** The sum and the ceiling in dollars, as the notices say them; undefined with no ceiling. */
+const sumAndCeiling = (state: QuotaState | undefined): [string, string] | undefined => {
+  const money = state?.windows.usd;
+  return money && [dollars(money.spent ?? 0), dollars(money.ceiling)];
+};
+
+/** The words of a level the ceiling in dollars holds the team at, as much as any window does: it has no reset. */
+function spentText(level: Exclude<QuotaLevel, 'ok' | 'resuming'>, state: QuotaState, t: ReturnType<typeof textsFor>['quota']['notice']): string {
+  const words = { warn: t.usdWarn, checkpoint: t.usdCheckpoint, checkpointed: t.usdCheckpointed, stopped: t.usdStopped }[level];
+  return words(...sumAndCeiling(state)!);
+}
+
 function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof textsFor>['quota']['notice'], lang: string, othersGoOn: boolean): string | undefined {
   const w = worst(state);
-  if (level === 'ok' || !w) return undefined;
-  // A level the ceiling in dollars alone brought is not a window's to tell; its words come with the option.
-  if (levelRank(state.windows.usd?.level ?? 'ok') > levelRank(state.windows[w.window]!.level)) return undefined;
+  if (level === 'ok' || level === 'resuming') return undefined;
+  const money = levelRank(state.windows.usd?.level ?? 'ok');
+  if (money > 0 && money >= levelRank(w ? state.windows[w.window]!.level : 'ok')) return spentText(level, state, t);
+  if (!w) return undefined;
   if (level === 'warn') return t.warn(w.window, w.pct, w.limit);
   if (level === 'checkpoint') return t.checkpoint(w.window, w.pct, w.limit);
   if (level === 'checkpointed') {

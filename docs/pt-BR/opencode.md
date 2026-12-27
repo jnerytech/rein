@@ -203,8 +203,8 @@ O que ele não protege:
 
 - O opencode não pode ser a líder.
 - O [limite de cota](limits.md#o-limite-de-cota) mede a sua conta do Claude. No nível de parada, os membros no
-  opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Não há limite em dinheiro: o
-  hub mostra o custo.
+  opencode continuam, e as mensagens deles para sessões Claude ficam esperando. Um
+  [limite em dólares](limits.md#um-limite-em-dólares) conta também o que eles custam, e para-os com o resto da equipe.
 - Depois de um limite de cota, a retomada automática só traz de volta um membro no opencode quando nada precisa
   ser perguntado. Senão ele continua parado: a líder é avisada do motivo, o `rein team status` o mostra, e o
   `rein team resume` pergunta.

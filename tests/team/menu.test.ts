@@ -619,6 +619,13 @@ describe('team menu: advanced options', () => {
     expect(built(await runTeamMenu(catalog, cwd)).quota).toBeUndefined();
   });
 
+  it('takes a limit in dollars in the same field, alone or beside the windows', async () => {
+    answers = [...upTo, 'open', 'quota', 'usd=20', 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).quota).toEqual({ limits: {}, usd: 20 });
+    answers = [...upTo, 'open', 'quota', '5h=80,7d=80,usd=20.50', 'done', 'dynamic', 'user', 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).quota).toEqual({ limits: { '5h': 80, '7d': 80 }, usd: 20.5 });
+  });
+
   it('are offered again at the review, and going back out leaves the team as it was', async () => {
     answers = [...upTo, 'skip', 'dynamic', 'none', 'advanced', 'everyone', NONE, NONE, '500k', ESC, 'advanced', 'developer-01', NONE, NONE, '1M', 'done', 'launch'];
     const result = await runTeamMenu(catalog, cwd);

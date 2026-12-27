@@ -13,6 +13,9 @@ import { startTeam } from '../../src/team/launch.js';
 import type { TeamPorts } from '../../src/team/ports.js';
 import { limitHint, meterSettings, quotaNotes, setQuota, showQuota } from '../../src/team/quota.js';
 import { quotaDir, readMeters } from '../../src/team/quota-files.js';
+import { quotaTick } from '../../src/team/quota-watch.js';
+import { addClaudeReading, addProgramReading } from '../../src/shared/quota.js';
+import { updateSpend } from '../../src/spend-file.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { realPorts } from '../../src/team/ports.js';
 import { turnsDir } from '../../src/team/model-calls.js';
@@ -135,7 +138,7 @@ describe('the meter in the sessions', () => {
 });
 
 describe('a team with a ceiling in dollars', () => {
-  /** No command sets it yet (ADR 0013, note of 2026-12-26): the record is changed as a test may. */
+  /** The record with a ceiling and gateways put in it, without the command's checks. */
   const ceiling = (t: ReturnType<typeof team>, gateways?: Record<string, { api: 'openai'; host: string }>, gateway?: string) => {
     const run = t.run();
     return {
@@ -327,6 +330,18 @@ describe('showing the quota', () => {
     expect(t.fake.info.join('\n')).toContain('7d: limit 60%, now 20%, within the limit');
   });
 
+  it('says of a team without a ceiling in dollars only what it said before there was one', () => {
+    const t = team(withLimit({ limits: { '5h': 80 } }));
+    t.meter('lead', { at: NOW.getTime(), fiveHour: { pct: 44, resetsAt: LATER } });
+    t.fake.info.length = 0;
+    showQuota(t.run(), t.ports);
+    printStatus(t.run(), t.ports);
+    const said = [...quotaNotes(t.run()), ...t.fake.info].join('\n');
+    expect(said).not.toMatch(/dollar|usd|\$/i);
+    const settings = meterSettings(t.run(), 'lead', t.ports);
+    expect(JSON.stringify(settings)).not.toMatch(/ usd\b|spend/);
+  });
+
   it('says there is no limit for a team without one', () => {
     const t = team(teamFromPersonas(['developer']));
     t.fake.info.length = 0;
@@ -344,6 +359,128 @@ describe('showing the quota', () => {
     none.fake.info.length = 0;
     printStatus(none.run(), none.ports);
     expect(none.fake.info.join('\n')).not.toMatch(/quota:/);
+  });
+});
+
+describe('the limit in dollars', () => {
+  /** A team with a ceiling of 20 dollars; `spend` is what the developer's one session cost so far. */
+  function capped(quota: TeamDef['quota'] = { limits: {}, usd: 20 }, options: Parameters<typeof team>[1] = {}) {
+    const t = team(withLimit(quota), options);
+    const spend = (usd: number) => updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addProgramReading(sessions, 's1', usd, true));
+    const change = (line: string) => setQuota(t.run(), changeOf(line), t.ports);
+    const stop = (usd: number) => {
+      spend(usd);
+      quotaTick(RUN, 'lead', t.ports, () => {});
+      expect(t.run().quotaState?.level).toBe('stopped');
+      t.fake.info.length = 0;
+    };
+    return { ...t, spend, change, stop };
+  }
+
+  it('starts from a team file with no window, and says that nothing is counted on a claude.ai plan', () => {
+    const t = capped();
+    expect(t.run().options.quota).toEqual({ limits: {}, usd: 20 });
+    expect(t.fake.info).toContain('rein: quota limit $20; margins 10,5,2.');
+    expect(t.fake.info.join('\n')).toContain('nothing is counted on a claude.ai plan');
+    expect(t.fake.info.join('\n')).not.toContain('list prices');
+  });
+
+  it('says what the amount is where a session is paid by use', () => {
+    const t = capped();
+    const run = t.run();
+    const byUse = { ...run, options: { ...run.options, account: 'Anthropic API key' } } as typeof run;
+    expect(quotaNotes(byUse).join('\n')).toContain('an estimate at list prices, not a bill');
+    expect(quotaNotes(byUse).join('\n')).not.toContain('claude.ai plan');
+  });
+
+  it('is kept by a change of a window, and keeps the windows when it changes', () => {
+    const t = capped({ limits: { '5h': 80 }, usd: 20 });
+    t.change('--limit 5h=70');
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 70 }, usd: 20 });
+    t.change('--limit usd=40.50');
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 70 }, usd: 40.5 });
+    t.change('--limit usd=');
+    expect(t.run().options.quota).toEqual({ limits: { '5h': 70 } });
+  });
+
+  it('asks for a point, not a comma, and for an amount from 1 to 100000', () => {
+    expect(() => limit('--limit usd=20,50')).toThrow('"usd=20.50"');
+    for (const amount of ['0.5', '100001', '20.505', '-3', '1e3']) expect(() => limit(`--limit usd=${amount}`)).toThrow(UsageError);
+  });
+
+  it('is not loosened from a session: not raised, taken away or given smaller margins', () => {
+    const t = capped(undefined, { env: { CLAUDECODE: '1' } });
+    t.spend(5);
+    for (const [line, what] of [['--limit usd=21', 'a higher limit in dollars'], ['--limit usd=', 'turning the limit off'], ['--margins usd=8,4,1', 'smaller margins']] as const) {
+      expect(() => t.change(line)).toThrow(what);
+    }
+    t.change('--limit usd=15');
+    expect(t.run().options.quota).toEqual({ limits: {}, usd: 15 });
+    const both = capped({ limits: { '5h': 80 }, usd: 20 }, { env: { CLAUDECODE: '1' } });
+    expect(() => both.change('--limit usd=')).toThrow('taking the limit in dollars away');
+  });
+
+  it('is not set at or under what the team has spent', () => {
+    const t = capped({ limits: {}, usd: 100 });
+    t.spend(19.7);
+    expect(() => t.change('--limit usd=20')).toThrow('already spent $19.70: a limit of $20 stops at $19.60');
+    expect(t.run().options.quota).toEqual({ limits: {}, usd: 100 });
+    expect(() => t.change('--limit usd=21')).not.toThrow();
+  });
+
+  it('frees a team it holds only with a higher ceiling, and says whether the members go on', () => {
+    const t = capped();
+    t.stop(20);
+    expect(() => t.change('--continue')).toThrow('spent $20 of the limit of $20, not below its checkpoint line ($19)');
+    expect(() => t.change('--continue')).toThrow('rein team quota --limit usd=<higher> --continue');
+    // Above its stop line, and still at its checkpoint line.
+    t.change('--limit usd=21');
+    expect(t.fake.info.join('\n')).toContain('spent $20 of $21, at or over the checkpoint line');
+    t.fake.info.length = 0;
+    t.change('--limit usd=40');
+    expect(t.fake.info.join('\n')).toContain('the members go on now');
+  });
+
+  it('wakes a team it stopped when a person takes it away', () => {
+    const t = capped();
+    t.stop(20);
+    t.change('--limit usd=');
+    expect(t.fake.info.join('\n')).toContain('the members go on now');
+    expect(t.run().quotaState).toMatchObject({ level: 'ok', wakeAt: NOW.getTime() });
+  });
+
+  it('goes on with a higher ceiling and --continue in one command', () => {
+    const t = capped();
+    t.stop(20);
+    t.change('--limit usd=40 --continue');
+    expect(t.run().quotaState).toMatchObject({ level: 'ok', wakeAt: NOW.getTime() });
+  });
+
+  it('shows the sum beside the windows in the status, with a + when some of it is not counted', () => {
+    const t = capped({ limits: { '5h': 80 }, usd: 20 });
+    t.meter('lead', { at: NOW.getTime(), fiveHour: { pct: 44, resetsAt: LATER } });
+    t.spend(4.1);
+    t.fake.info.length = 0;
+    printStatus(t.run(), t.ports);
+    expect(t.fake.info).toContain('  quota: 5h 44/80 · $4.10/$20 (within the limit)');
+    updateSpend(quotaDir(RUN, t.env), 'lead', (sessions) => addProgramReading(sessions, 'local', 0, true));
+    t.fake.info.length = 0;
+    printStatus(t.run(), t.ports);
+    expect(t.fake.info).toContain('  quota: 5h 44/80 · $4.10+/$20 (within the limit)');
+  });
+
+  it('shows the steps in dollars and who is not in the sum, and asks for no reading of a window', () => {
+    const t = capped();
+    updateSpend(quotaDir(RUN, t.env), 'developer-01', (sessions) => addClaudeReading(sessions, 's1', 3, { window: true, priced: true }));
+    t.fake.info.length = 0;
+    showQuota(t.run(), t.ports);
+    const said = t.fake.info.join('\n');
+    expect(said).toContain('  dollars: limit $20, spent $0, within the limit');
+    expect(said).toContain('    steps in dollars: warning $18, checkpoint $19, stop $19.60');
+    expect(said).toContain('  not in the sum: developer-01: on a claude.ai plan');
+    expect(said).toContain('  not in the sum: lead: not measured yet');
+    expect(said).not.toContain('No session has written a reading yet');
+    expect(said).not.toContain('reset');
   });
 });
 

@@ -134,6 +134,15 @@ describe('quota meter', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it('shows nothing of its own with a ceiling in dollars alone: there is no window to show', async () => {
+    const money = [dir, 'developer-01', '', profile, samples, 'usd'];
+    expect(await run(input(), money)).toBe('');
+    expect(await run('not json', money)).toBe('');
+    if (WINDOWS) vi.stubEnv('PATH', `${dirname(SH)}${delimiter}${process.env.PATH}`);
+    writeFileSync(join(profile, 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'echo mine' } }));
+    expect(await run(input(), money)).toBe('mine');
+  });
+
   it('uses the short line when the status line of the user fails or has no output', async () => {
     expect(await chain('exit 3', '{}')).toBeUndefined();
     expect(await chain('true', '{}')).toBeUndefined();

@@ -16,6 +16,7 @@ A subscription has a share of use for each window of time: the last 5 hours (`5h
 A team can use it up fast. `--quota` gives the team a limit for each window, in percent of the share:
 `5h=80,7d=60` for one per window, or `80` for both. rein measures the use as the team works and tells you where
 it stands, asks the members to save their work when the team nears the limit, and stops the team before it reaches it.
+An account paid by use has no window: give it [a limit in dollars](#a-limit-in-dollars).
 
 ```sh
 rein team --members developer,reviewer --quota 5h=80,7d=60
@@ -73,19 +74,51 @@ limit for any team.
   If a member's input box is not empty or its editor mode is vim, the line that wakes it is not typed (a person's text is never mixed with it): the member stays idle and
   the team is not stopped, but nothing is silent: `rein team status` and `rein team quota` say "member not woken: <member>: its input box is not empty" (or vim mode, a closed window, or a line typed but not sent) with the time, and
   the lead's pane says so once per member and wake, with what to run: `rein team attach <member>` and type there, or `rein team quota --continue` to try again.
-- **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`; empty for none). The menu of a team to resume shows
+- **In the menu.** The new-team menu has the limit in the advanced options (`5h=80,7d=60`, `usd=20`; empty for none). The menu of a team to resume shows
   "Go on after the quota stop" while the team is held, which is `rein team quota --continue`.
-  The hub shows `team 5h 44/80% · 7d 37/60%` in its top line, at the stop level when its window resets, and after that why the team is still held.
+  The hub shows `team 5h 44/80% · 7d 37/60% · $4.10/$20` in its top line, at the stop level when its window resets, and after that why the team is still held.
 - **Changing it.** `rein team quota [<run>]` takes `--limit`, `--margins`, `--resume`, `--max-resumes`,
   `--max-wait-hours`, `--off` and `--continue`. A session of Claude Code, or a command with no terminal to answer in, can tighten the limit but
   cannot loosen it (a higher limit, no limit for a window, smaller margins, more resumes, `--off`, `--continue`): run those yourself in a terminal.
   While the team is held (checkpoint or stop level) it cannot change a limit or a margin at all, a tighter one included: a held level stays only
   under the ones it was reached under, so a different one can free the team.
   A limit given to a team that had none takes hold when the sessions restart: `rein team refresh --all`, and `rein team resume` for the lead.
-- **Accounts.** The shares come with a subscription account (claude.ai). An account with an API key gives none, and
-  the team shows `no reading yet`.
+- **Accounts.** The shares come with a subscription account (claude.ai). An account with an API key gives none: a
+  window limit shows `no reading yet` there. Use a limit in dollars.
 - **A team file** can hold the same as a `quota` object: `"quota": { "limits": { "5h": 80, "7d": 60 }, "margins": [10, 5, 2] }`.
-  The start prints the limits in force before a session opens.
+  The start prints the limits in force before a session opens. In dollars: `"quota": { "usd": 20 }`.
+
+### A limit in dollars
+
+**What it is not.** It is an estimate at list prices, not a bill, and not a hard cap: the calls already running end and
+are paid, so the team can pass the amount. For a hard cap, set a spend limit at your provider.
+
+```sh
+rein team --members developer,reviewer --quota usd=20
+rein team quota --limit usd=40     # a running team
+rein team quota --limit usd=       # take it away
+```
+
+- **The amount.** From 1 to 100000 dollars, with at most two decimals and a point (`20.50`). Alone or beside the
+  windows (`--quota 5h=80,usd=20`); `--quota 80` alone still means the two windows.
+- **Steps.** The same three, in percent of the amount: of $20, a warning at $18, the checkpoint at $19 and the stop at
+  $19.60. `--quota-margins usd=30,20,10` changes them at the start, `--margins usd=30,20,10` on a running team. Below $10,
+  take wider margins: 2% is less than one long call.
+- **No reset.** A stop stays until you raise the amount or take it away, from a terminal of your own:
+  `rein team quota --limit usd=40 --continue`. `--resume auto` does not apply. When a change of yours leaves nothing
+  holding the team, the members go on, and the command says so. A new amount that is under the stop line but not under the
+  checkpoint line keeps the team held. An amount whose stop line was already spent is refused.
+- **What is counted.** What each session of the team cost, as its program reports it, whole, from its start: Claude Code
+  sessions and members on opencode, their helper agents and the members you removed.
+- **What is not counted.** A session on a claude.ai plan, where nobody pays by use (limit it with `5h=80`); a model with
+  no known price (a gateway of the OpenAI API, a local model); a session open since before the limit, until it restarts;
+  a spend file that is full or cannot be read. `rein team quota` says who is left out and why, and `+` after a sum says
+  that some of the team is missing (`$4.10+/$20`). Through a gateway, with a discount or a company's prices, the figure can
+  be far from the bill.
+- **A running team.** A first amount in dollars is measured after the sessions restart, even beside a window limit:
+  `rein team refresh --all`, and `rein team resume` for the lead.
+- **Where you see it.** `rein team status` shows `quota: 5h 44/80 · $4.10/$20 (warning)`. With a limit in dollars alone,
+  the status line of a session is your own, or empty.
 
 ## The model-call limit of a turn
 

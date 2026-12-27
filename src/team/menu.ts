@@ -386,16 +386,22 @@ export async function runTeamMenu(
   }
 }
 
+/** The quota of what the user typed: its windows and its ceiling in dollars take the place of those there were. */
+function typedQuota(text: string, current: QuotaOptions | undefined): QuotaOptions {
+  const { usd, ...limits } = parseLimits(text);
+  return normalizeQuota({ ...current, limits, usd: usd ?? undefined });
+}
+
 /** The quota limit the user types, none for an empty answer; `BACK` leaves it as it was. */
 async function askQuota(t: MenuTexts, current: QuotaOptions | undefined): Promise<QuotaOptions | undefined | typeof BACK> {
   const typed = await askStep(
     text({
       message: t.team.quotaFor,
-      placeholder: '5h=80,7d=60',
+      placeholder: '5h=80,7d=60,usd=20',
       ...(current ? { initialValue: quotaText(current) } : {}),
       validate: (input) => {
         try {
-          if (input?.trim()) normalizeQuota({ limits: parseLimits(input.trim()) });
+          if (input?.trim()) typedQuota(input.trim(), undefined);
           return undefined;
         } catch (err) {
           return t.team.badQuotaInput((err as Error).message);
@@ -405,7 +411,7 @@ async function askQuota(t: MenuTexts, current: QuotaOptions | undefined): Promis
     t,
   );
   if (typed === BACK) return BACK;
-  return typed.trim() ? normalizeQuota({ ...current, limits: parseLimits(typed.trim()) }) : undefined;
+  return typed.trim() ? typedQuota(typed.trim(), current) : undefined;
 }
 
 /** What a persona declares for the team's language and cost tier; nothing for a persona that is not there. */
@@ -478,9 +484,9 @@ async function askWorktrees(t: MenuTexts, current: boolean): Promise<boolean | t
   );
 }
 
-/** `5h=80,7d=60`: the limits as the menu and the command line write them. */
+/** `5h=80,7d=60,usd=20`: the limits as the menu and the command line write them. */
 const quotaText = (quota: QuotaOptions): string =>
-  QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined).map((w) => `${w}=${quota.limits[w]}`).join(',');
+  [...QUOTA_WINDOWS.filter((w) => quota.limits[w] !== undefined).map((w) => `${w}=${quota.limits[w]}`), ...(quota.usd === undefined ? [] : [`usd=${quota.usd}`])].join(',');
 
 /** What to do with a saved team's changes; `none` while there is nothing to ask. */
 type SaveChoice = 'saveStart' | 'startOnly' | 'saveOnly' | 'discard' | 'none';

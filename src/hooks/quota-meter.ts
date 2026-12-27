@@ -205,7 +205,9 @@ export async function meter(argv: string[], input: string): Promise<string> {
   } catch {
     reading = undefined;
   }
-  if (!args || !reading) return NO_READING;
+  // With a ceiling in dollars alone there is no window to show: the person's own line, or nothing.
+  const none = args?.spend !== undefined && Object.keys(args.limits).length === 0;
+  if (!args || !reading) return none ? '' : NO_READING;
   keepSpend(args, reading);
   try {
     const before = readReading(args.dir, args.member);
@@ -218,7 +220,7 @@ export async function meter(argv: string[], input: string): Promise<string> {
     // The line is still printed.
   }
   const own = userStatusLine(args.profile);
-  return (own ? await chain(own, input) : undefined) ?? shortLine(reading, args.limits);
+  return (own ? await chain(own, input) : undefined) ?? (none ? '' : shortLine(reading, args.limits));
 }
 
 async function main(): Promise<void> {
