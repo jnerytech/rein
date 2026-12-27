@@ -10,7 +10,7 @@ import { checkoutRoot, comparable, contextRoot, findProjectRoot, gitPlace, onDis
 import { plain, readRegular, writeJsonAtomic } from './fs-util.js';
 import { ALL_COMPLEMENT, builtinPersonaNames, privatePersonaDir } from './personas.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
-import { listNotes } from './notes.js';
+import { listNotes, NOTE_NAME } from './notes.js';
 import { refused, usage } from './say.js';
 import { printErr, shortPath, terminalWidth } from './terminal.js';
 import {
@@ -553,14 +553,14 @@ function notesPlaces(cwd: string, env: NodeJS.ProcessEnv): string[] {
 }
 
 /**
- * Whether `folder` (`''` for the notes' own) has a Markdown file that `counts`, by its name, wherever the project of `cwd`
- * may keep its notes. It asks git nothing, so a start with nothing to do ends here; what it finds is only a reason to go on
+ * Whether `folder` (`''` for the notes' own) has a file with the name of a fact, not of a session's note or an index, wherever the
+ * project of `cwd` may keep its notes. It asks git nothing, so a start with nothing to do ends here; what it finds is only a reason to go on
  * to `notesFolder` and `notesProblem`, which say whether rein may use the folder.
  */
-export function mayHaveNotes(cwd: string, env: NodeJS.ProcessEnv, folder: string, counts: (name: string) => boolean = () => true): boolean {
+export function mayHaveNotes(cwd: string, env: NodeJS.ProcessEnv, folder: string): boolean {
   return notesPlaces(cwd, env).some((place) => {
     try {
-      return readdirSync(join(place, folder)).some((name) => name.endsWith('.md') && counts(name.slice(0, -3)));
+      return readdirSync(join(place, folder)).some((name) => name.endsWith('.md') && NOTE_NAME.test(name.slice(0, -3)) && !name.includes('_'));
     } catch (err) {
       // A folder that is not there has none; one that cannot be read is for the checks to tell.
       return (err as NodeJS.ErrnoException).code !== 'ENOENT';

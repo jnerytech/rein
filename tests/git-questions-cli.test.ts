@@ -85,6 +85,13 @@ describe('the git processes of a command', () => {
     const asked = start();
     expect(asked.length).toBeLessThanOrEqual(13);
     expect(places(asked)).toEqual([...new Set(places(asked))]);
+
+    // Notes of sessions and the two indexes are no fact, so they ask git nothing more.
+    const memory = join(projects, readdirSync(projects)[0]!, 'memory');
+    mkdirSync(join(memory, 'facts'), { recursive: true });
+    for (const file of ['solo_developer.md', 'MEMORY.md', join('facts', 'INDEX.md')]) writeFileSync(join(memory, file), 'one\n');
+    rmSync(w.env.GIT_LOG!);
+    expect(start()).toHaveLength(asked.length);
   });
 
   it('are at most 12 to write a note, and ask where the repository is once', () => {

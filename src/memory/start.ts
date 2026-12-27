@@ -10,7 +10,7 @@ import { dropTypedInput, terminalReviewIo, type ReviewIo } from '../context-revi
 import { plain } from '../fs-util.js';
 import { visible } from '../terminal.js';
 import type { MenuTexts } from '../menu-texts.js';
-import { listFacts, notesProblem, stateOf } from '../notes.js';
+import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
@@ -93,7 +93,7 @@ function asking(env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo, passthrough:
  */
 function moveOldSubjects(cwd: string, env: NodeJS.ProcessEnv): void {
   try {
-    if (!mayHaveNotes(cwd, env, '', (name) => !stateOf(name))) return;
+    if (!mayHaveNotes(cwd, env, '')) return;
     const folder = notesFolder({ cwd, options: {} }, env);
     if (notesProblem(folder) || !listFacts(folder).length) return;
     const { root, key } = lookupProject(cwd, env);
