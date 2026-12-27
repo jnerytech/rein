@@ -51,6 +51,9 @@ export const NAMED_PIPES = !WINDOWS;
 /** Windows refuses a control character in a file name. */
 export const CONTROL_CHARACTER_NAMES = !WINDOWS;
 
+/** Windows refuses `*` and `?` in a file name. */
+export const WILDCARD_NAMES = !WINDOWS;
+
 /** Whether the disk takes `App` and `app` for one name, as macOS's and Windows' do. */
 export const IGNORES_CAPITALS: boolean = (() => {
   const here = fileURLToPath(import.meta.url);
