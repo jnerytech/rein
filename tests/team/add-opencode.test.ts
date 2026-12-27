@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { format } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realGit } from '../../src/git-port.js';
@@ -424,10 +425,8 @@ describe('rein team add of a removed member on opencode', () => {
     return { ...t, ports, member, back };
   }
 
-  it.each([
-    ['isolated', [] as Reason[], true],
-    ['not isolated', ['platform'] as Reason[], undefined],
-  ])('brings back one that is %s with its conversation, in the kind of folder that goes with that', async (_what, reasons, own) => {
+  const BRINGS_BACK = 'brings back one that is %s with its conversation, in the kind of folder that goes with that';
+  const bringsBack = async (reasons: Reason[], own: true | undefined) => {
     const t = await removed(reasons);
     // The sweep took the folder, which had nothing to keep.
     expect(t.run().members.at(-1)!.worktree).toBeUndefined();
@@ -436,7 +435,9 @@ describe('rein team add of a removed member on opencode', () => {
     expect(result.member.worktree!.own).toBe(own);
     expect(result.member.program).toEqual({ ...t.member.program, opened: true });
     expect(t.fake.host.starts.map((start) => start.id)).toEqual([t.member.host.id]);
-  });
+  };
+  it.skipIf(!CAN)(format(BRINGS_BACK, 'isolated'), () => bringsBack([], true));
+  it(format(BRINGS_BACK, 'not isolated'), () => bringsBack(['platform'], undefined));
 
   it('gives a new member on Claude Code to whoever asks for its persona', async () => {
     const t = await removed(['platform']);
