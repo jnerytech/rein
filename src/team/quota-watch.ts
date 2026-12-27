@@ -152,6 +152,8 @@ export interface WatchMemory {
   woken?: number;
   /** The last automatic resume the lead's process brought the closed members back for, or left as it is. */
   reopened?: number;
+  /** The members whose leftovers the brake is ending. */
+  ending?: Set<string>;
 }
 
 /** What a watch knows before its first look. */
@@ -524,13 +526,13 @@ export function quotaTick(
     const recorded = cleanState(run.quotaState);
     const flagOk = flagAgrees(runId, recorded, ports.env);
     if (!nextState(run, look, ports.env) && flagOk) {
-      brake(run, who, now, ports, live);
+      brake(run, who, now, memory, ports, live);
       wakeMember(run, who, recorded, memory, ports, live);
       reopen(run, who, memory, ports, display);
       return 'on';
     }
     const { latest, notices } = record(runId, look, ports);
-    brake(latest, who, now, ports, live);
+    brake(latest, who, now, memory, ports, live);
     wakeMember(latest, who, cleanState(latest.quotaState), memory, ports, live);
     const target = cleanState(latest.quotaState)?.pane;
     for (const notice of notices) {
@@ -559,11 +561,23 @@ function textOf(level: QuotaLevel, state: QuotaState, t: ReturnType<typeof texts
   return t.stopped(w.window, w.pct, w.limit, w.resetsAt === undefined ? '?' : new Date(w.resetsAt).toLocaleString(normalizeLang(lang)));
 }
 
+/** Ends what a braked member left, without holding the tick back; a member is looked at once at a time. */
+function endLeftBehind(run: TeamRun, member: RunMember, memory: WatchMemory, ports: TeamPorts): void {
+  const ending = (memory.ending ??= new Set());
+  if (ending.has(member.name)) return;
+  ending.add(member.name);
+  // Loaded only here: most of what reads this module ends no member, and need not load what runs one.
+  void import('./leftovers.js')
+    .then(({ endLeftoverServers }) => endLeftoverServers(run, [member], ports))
+    .catch((err: Error) => ports.out.warn(`rein: quota watcher: ${plain(err.message)}`))
+    .finally(() => ending.delete(member.name));
+}
+
 /**
  * The hard brake: two minutes after the stop level, the lead's process closes the sessions of the members that
  * are still working. A member that hooks do not reach (a long tool call, hooks turned off) cannot spend past the line.
  */
-function brake(run: TeamRun, who: string, now: number, ports: TeamPorts, live: (member: { session: string }) => string | undefined): void {
+function brake(run: TeamRun, who: string, now: number, memory: WatchMemory, ports: TeamPorts, live: (member: { session: string }) => string | undefined): void {
   const state = cleanState(run.quotaState);
   if (who !== 'lead' || state?.level !== 'stopped') return;
   const late = (since: number | undefined): boolean => now - (since ?? now) >= BRAKE_MS;
@@ -576,7 +590,10 @@ function brake(run: TeamRun, who: string, now: number, ports: TeamPorts, live: (
   };
   const closed: string[] = [];
   for (const member of activeMembers(run)) {
-    if (working(member) && memberHost(member, ports).stop(member.host.id)) closed.push(member.name);
+    if (!working(member)) continue;
+    if (memberHost(member, ports).stop(member.host.id)) closed.push(member.name);
+    // Closing its session does not end a member that is stuck: what it left is ended.
+    if (member.program !== undefined) endLeftBehind(run, member, memory, ports);
   }
   const target = state.pane;
   if (closed.length > 0 && target) displayInPane(target, textsFor(run.options.lang).quota.notice.braked(closed.join(', ')));

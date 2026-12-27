@@ -21,7 +21,13 @@ import { fakePorts, type FakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, WINDOWS } from '../fakes/machine.js';
 
+// What the brake leaves of a member on another program is ended by `leftovers.ts`, which has its own tests.
+const left = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
+vi.mock('../../src/team/leftovers.js', () => ({ endLeftoverServers: left }));
+
 // ADR 0013, decision 3: the tick that every rein process of the team runs. The host and Claude Code are fakes.
+
+beforeEach(() => left.mockClear());
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const RUN = 'shop-team-01';
@@ -713,7 +719,7 @@ describe('the tick of a team with a ceiling in dollars', () => {
     expect(t.state().level).toBe('checkpointed');
   });
 
-  it('closes, two minutes after the dollars stopped it, a member on another program that still runs a session', () => {
+  it('closes, two minutes after the dollars stopped it, a member on another program that still runs a session', async () => {
     const t = capped();
     let clock = NOW.getTime();
     vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
@@ -729,9 +735,38 @@ describe('the tick of a team with a ceiling in dollars', () => {
     clock += BRAKE_MS - 1000;
     look();
     expect(stopped).toEqual([]);
+    expect(left).not.toHaveBeenCalled();
     clock += 2000;
     look();
     expect(stopped).toEqual(['reviewer-01']);
+    // Its session closed, what it left is ended: a stuck member keeps its server.
+    await vi.waitFor(() => expect(left).toHaveBeenCalled());
+    expect(left.mock.calls).toEqual([[expect.anything(), [expect.objectContaining({ name: 'reviewer-01' })], t.ports]]);
+  });
+
+  it('looks once at a time for what a braked member left, also when its session is already gone', async () => {
+    const t = capped();
+    let clock = NOW.getTime();
+    vi.spyOn(t.ports, 'now').mockImplementation(() => new Date(clock));
+    vi.spyOn(t.fake.host, 'stop').mockReturnValue(false);
+    const memory = { samples: [] };
+    const look = () => {
+      t.program('reviewer-01', 1);
+      quotaTick(RUN, 'lead', t.ports, () => {}, undefined, memory);
+    };
+    let done: () => void = () => {};
+    left.mockImplementationOnce(() => new Promise<void>((resolve) => (done = resolve)));
+    t.spend(19.7);
+    look();
+    clock += BRAKE_MS + 1000;
+    look();
+    look();
+    await vi.waitFor(() => expect(left).toHaveBeenCalled());
+    expect(left).toHaveBeenCalledTimes(1);
+    done();
+    await new Promise((resolve) => setImmediate(resolve));
+    look();
+    await vi.waitFor(() => expect(left).toHaveBeenCalledTimes(2));
   });
 
   it('closes no member on another program for a window of the Claude account', () => {

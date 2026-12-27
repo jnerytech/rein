@@ -7,8 +7,6 @@ import { localDate, timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
 import { programName, waitingWords, type ProgramRow } from '../shared/program-row.js';
-import { opencodeProgram } from './opencode/supervisor.js';
-import type { MemberProgram } from './program.js';
 import { effectiveTuning } from '../shared/member-state.js';
 import { profileLabel } from '../shared/run-record.js';
 import { findTeam, listedMember, listTeams } from './definition.js';
@@ -47,7 +45,6 @@ import { saidIn, usage } from '../say.js';
 
 const RESUMING: RunNaming = { command: 'rein team resume' };
 const SHOWING: RunNaming = { command: 'rein team status' };
-const LEFTOVER_POLL_MS = 200;
 /** The stopped teams `rein team list` names, the newest first; the others are counted. */
 const MAX_STOPPED = 5;
 
@@ -278,32 +275,6 @@ function stopLead(run: TeamRun, ports: TeamPorts): void {
   if (!isLeadThere(run.run, ports.host)) ports.out.warn(`rein: ${texts.leftAlone(id)}`);
   else if (probe === 'running' && ports.env[RUN_ENV] === run.run) ports.out.info(texts.stillUp(run.run));
   else if (ports.host.stop(id)) ports.out.info(texts.stopped);
-}
-
-/**
- * Ends what members on another program left running (ADR 0021, section 1): a server whose keeper is gone. One whose
- * keeper still runs ends it with its session; `waitMs` gives it the time after a stop, and then says so if it goes on.
- */
-export async function endLeftoverServers(
-  run: TeamRun,
-  members: readonly RunMember[],
-  ports: TeamPorts = realPorts(),
-  { waitMs = 0, program = opencodeProgram() }: { waitMs?: number; program?: Pick<MemberProgram, 'endLeftover'> } = {},
-): Promise<void> {
-  for (const member of members.filter((m) => m.program !== undefined)) {
-    try {
-      let left = await program.endLeftover(run, member, ports.env);
-      for (let waited = 0; left.running && waited < waitMs; waited += LEFTOVER_POLL_MS) {
-        ports.sleep(LEFTOVER_POLL_MS);
-        left = await program.endLeftover(run, member, ports.env);
-      }
-      if (left.kept && (!left.running || waitMs > 0)) ports.out.warn(`rein: ${member.name}: ${left.kept}`);
-    } catch (err) {
-      // A stop and a removal must work.
-      const texts = textsFor(run.options.lang);
-      ports.out.warn(`rein: ${texts.removeMember.notLookedFor(member.name, saidIn(err, texts))}`);
-    }
-  }
 }
 
 /**

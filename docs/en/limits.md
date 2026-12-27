@@ -51,7 +51,8 @@ limit for any team.
   go on. A lead whose session is not open is not waited for. Members on opencode are not either: a limit on your Claude account does not stop them.
   `rein team quota` shows the first 500 characters of each checkpoint; only you read them, they are not given to a model.
 - **The stop.** At the stop level the same hook ends the turn of every member at its next batch of model calls. Two minutes later, the lead's
-  process closes the sessions of the members still working. The hook reads a small file, `<run>/quota/state.json`, that every rein process
+  process closes the sessions of the members still working, and ends a member on opencode that is stuck with its session closed
+  ([opencode](opencode.md)). The hook reads a small file, `<run>/quota/state.json`, that every rein process
   keeps; a file deleted or edited is written again and `rein team quota` says so. Members are denied editing it and running `rein team quota` (permission rules); the rule that holds is that a session cannot loosen the limit, and a changed file is written again.
   A team with `disableAllHooks` in your settings (yours, the project's or the managed one) does not start or resume with a limit: the hooks are what stop it.
 - **Going on.** `rein team quota --continue` (from another terminal: the `!` shortcut of Claude Code does not work for it) wakes the members:

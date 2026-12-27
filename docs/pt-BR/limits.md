@@ -51,7 +51,8 @@ põe um limite em qualquer equipe.
   parada até você seguir. Uma líder sem a sessão aberta não é esperada. Os membros no opencode também não: um limite da sua conta do Claude não os para.
   `rein team quota` mostra os primeiros 500 caracteres de cada ponto de salvamento; só você os lê, nenhum modelo os recebe.
 - **A parada.** No nível de parada o mesmo hook encerra o turno de cada membro no próximo lote de chamadas ao modelo. Dois minutos depois, o
-  processo da líder fecha as sessões dos membros que ainda trabalham. O hook lê um arquivo pequeno, `<run>/quota/state.json`, que todo processo do rein
+  processo da líder fecha as sessões dos membros que ainda trabalham, e encerra um membro no opencode que ficou travado com a sessão
+  fechada ([opencode](opencode.md)). O hook lê um arquivo pequeno, `<run>/quota/state.json`, que todo processo do rein
   mantém; um arquivo apagado ou editado é escrito de novo e `rein team quota` avisa. Os membros têm negado editá-lo e rodar `rein team quota` (regras de permissão); o que vale é que uma sessão não afrouxa o limite, e um arquivo alterado é escrito de novo.
   Uma equipe com `disableAllHooks` nas suas configurações (as suas, as do projeto ou as gerenciadas) não começa nem retoma com limite: os hooks é que a param.
 - **Seguir.** `rein team quota --continue` (de outro terminal: o atalho `!` do Claude Code não serve para ele) acorda os membros:

@@ -25,7 +25,8 @@ import { checkVersion, findOpencode } from './binary.js';
 import { startDelivery } from './delivery.js';
 import { startHold, type Hold, type HoldOptions } from './hold.js';
 import { lockMember, readAgentState, removeState, statePathOf, writeState } from './member-state.js';
-import { endServer, isSameProcess, ownProcess, systemProcesses, type ProcessPorts } from './process.js';
+import { endLeftover } from './leftover.js';
+import { ownProcess, systemProcesses, type ProcessPorts } from './process.js';
 import { confined, startServer, type OpencodeServer } from './server.js';
 import { spendKeeper, type SpendKeeper } from './spend.js';
 import { SessionWatch, type LeadNotice, type SessionAnswers } from './watch.js';
@@ -47,8 +48,6 @@ const SCREEN_MS = 2_000;
 /** A request to a server that died fails a moment before its exit is seen. */
 const GONE_MS = 500;
 /** How long a supervisor that is ending is waited for, and how often it is looked at. */
-const LEAVING_MS = 10_000;
-const LOOK_MS = 100;
 const PAGE = 200;
 const PAGES = 500;
 /** How many ends of turns are looked through for a failure the lead was not told of. */
@@ -98,15 +97,6 @@ export function memberConfig(guarded: GuardedSettings, system: string, model: st
     default_agent: AGENT_ID,
     agents: { ...agents, [AGENT_ID]: { description: 'A member of a rein team', mode: 'primary', system, permissions: guarded.permissions } },
   });
-}
-
-/** Whether the supervisor a state file names still runs, after giving one that is ending the time to end. */
-async function stillKeeps(supervisor: AgentProcess, ports: ProcessPorts): Promise<boolean> {
-  for (let waited = 0; ; waited += LOOK_MS) {
-    if (supervisor.pid === process.pid || ports.inspect(supervisor.pid) === 'gone' || !isSameProcess(supervisor, ports)) return false;
-    if (waited >= LEAVING_MS) return true;
-    await ports.wait(LOOK_MS);
-  }
 }
 
 const data = (reply: unknown): unknown => (reply as { data?: unknown } | null)?.data;
@@ -731,16 +721,6 @@ export function opencodeProgram(ports: SupervisorPorts = {}): MemberProgram {
         launch.guards?.release?.();
       }
     },
-    async endLeftover(run, member, env) {
-      const state = readAgentState(run.run, member.name, env);
-      if (!state) return { ended: false };
-      const processes = ports.processes ?? systemProcesses();
-      // A server whose supervisor still runs is not left behind.
-      if (await stillKeeps(state.supervisor, processes)) return { ended: false, kept: `process ${state.supervisor.pid} already keeps it`, running: true };
-      const done = state.server ? await endServer(state.server, processes) : { ended: false };
-      // A file that names a server that may still run stays: it is all that names it.
-      if (!done.running) removeState(statePathOf(run.run, member.name, env));
-      return done;
-    },
+    endLeftover: (run, member, env, options = {}) => endLeftover(run.run, member.name, env, { ...options, processes: ports.processes }),
   };
 }

@@ -241,7 +241,8 @@ members are being brought back.
 - **A hard brake.** Two minutes after `stopped`, the lead's process stops the session of a member still
   busy (`host.stop`), as the hook did not end its turn (a long tool, say). The conversation stays and
   resume starts it again (ADR 0002). Without the lead's process there is no brake: the hook is the
-  enforcement and the brake a second layer.
+  enforcement and the brake a second layer. Closing the session of a stuck member on opencode does not end it: the brake
+  then ends what it left (ADR 0021, section 1).
 - **Margins.** A reading comes from the last response, and the flag takes effect at the next tool batch. If
   one tool batch lasts a minute and the team spends 1 USD per minute, and if 1 USD is one point of the
   window (not known), then 2 points are about one minute. This is an assumption, not a measure. The first
