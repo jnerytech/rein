@@ -41,7 +41,7 @@ import { printErr, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { listPreferences, preferencesBlock, preferencesDir } from './memory/preferences.js';
-import { notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
+import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
 import { anchorSettings, managedMcpFile, mergeSettings, personaSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
@@ -538,7 +538,10 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   const connection = profile ? { ...resolved, address: String((profile.forced.env as Record<string, string>)[ADDRESS_VAR]), credentials: [] } : resolved;
   // Every session but the persona creator's is kept off the persona and context files (ADR 0017). The rules are added to the
   // user's own `permissions`, which `joinSettings` would replace with them.
-  const extra = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
+  // A persona's session has the project's facts by rein's hook already; a plain one had them by the file it no longer reads.
+  const facts = repoOnly?.memoryHook && !options.persona ? memorySettings(extras.cwd ?? process.cwd()) : undefined;
+  const given = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), facts);
+  const extra = mergeSettings(given, personaSettings(options.persona, extras.cwd ?? process.cwd(), env));
   const joined = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
   // Under rein's values and the typed ones: what Claude Code no longer reads of the user's settings under `--repo-only`.
   const settings = repoOnly ? added(repoOnly.settings, joined) : joined;

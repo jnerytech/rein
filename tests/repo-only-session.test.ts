@@ -12,6 +12,7 @@ import { MENU_TEXTS } from '../src/menu-texts.js';
 import type { LaunchOptions } from '../src/options.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import type { ProfileSession } from '../src/profile-session.js';
+import { SCRIPT_PATH } from '../src/memory/install.js';
 import { lookupProject } from '../src/project.js';
 import { checkSessionProject, describeSessionProject } from '../src/project-connection.js';
 import { repoOnlySession, repositoryPersonas } from '../src/repo-only.js';
@@ -161,8 +162,21 @@ describe('the settings of a --repo-only session', () => {
     expect(formatCommand('claude', args)).not.toContain('ghp_FAKEinArule');
   });
 
-  it('keep any setting of the user\'s off the command line, a harmless one too', () => {
-    const { repo } = world({ cleanupPeriodDays: 3 });
+  it.each([
+    { skipDangerousModePermissionPrompt: true },
+    { skipDangerousModePermissionPrompt: true, sandbox: { enabled: true }, cleanupPeriodDays: 3 },
+  ])('leave %j, which can hold no key, on the command line and able to go to the background', (settings) => {
+    const { repo } = world(settings);
+    expect(started(repo, ['--bg']).value.startsWith('{')).toBe(true);
+  });
+
+  it.each([
+    { sandbox: { network: { allowedDomains: ['example.com'] } } },
+    { env: { DISABLE_TELEMETRY: '1' } },
+    // A number under a secret's name is hidden all the same.
+    { env: { ANTHROPIC_AUTH_TOKEN: 12345 } },
+  ])('keep %j off the command line, whatever it looks like', (settings) => {
+    const { repo } = world(settings);
     expect(started(repo).value.startsWith(SETTINGS_PRIVATE_PREFIX)).toBe(true);
   });
 
@@ -242,7 +256,7 @@ describe('what the start of a --repo-only session says', () => {
     expect(said).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
     expect(said).not.toMatch(/^rein: all is well/m);
     write(join(repo, folder, '.claude', 'settings.local.json'), JSON.stringify({ permissions: { deny: [`Read( /${hostile}`] } }));
-    expect(() => started(join(repo, folder))).toThrow(/^[^\n\u001b\u009b\u202e]*stands for\.$/);
+    expect(() => started(join(repo, folder))).toThrow(/^[^\n\u001b\u009b\u202e]*stands for\. Correct it, or start without --repo-only\.$/);
   });
 
   it('says so of a resumed conversation, and of a "!" pattern beside rein\'s', () => {
@@ -371,5 +385,31 @@ describe.skipIf(!existsSync(cli))('rein --repo-only with a persona only the user
     expect(run.stderr).not.toContain('unknown');
     expect(existsSync(join(base, 'ran'))).toBe(false);
     expect(existsSync(join(base, 'config', 'rein', 'projects'))).toBe(false);
+  });
+});
+
+// ADR 0028, section 3: the project's facts pass. rein writes the hook that gives them in a file this session does not read.
+describe('the memory of a plain --repo-only session', () => {
+  const entry = { hooks: [{ type: 'command', command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/${SCRIPT_PATH}`] }] };
+  const theirs = { hooks: [{ type: 'command', command: 'node', args: ['mine.js'] }] };
+  const hooksOf = (settings: Record<string, any>) => JSON.stringify(settings.hooks?.SessionStart ?? []);
+
+  it('comes by rein\'s own hook, and rein\'s entry is not counted as one of the user\'s', () => {
+    const { repo } = world({}, { '.claude/settings.local.json': { hooks: { SessionStart: [entry] } } });
+    const { settings, said } = started(repo);
+    expect(hooksOf(settings)).toContain('memory-start.js');
+    expect(said).not.toContain('other hook');
+  });
+
+  it('leaves out a hook of the user\'s beside it', () => {
+    const { repo } = world({}, { '.claude/settings.local.json': { hooks: { SessionStart: [entry, theirs] } } });
+    const { settings, said } = started(repo);
+    expect(hooksOf(settings)).not.toContain('mine.js');
+    expect(said).toContain('1 other hook');
+  });
+
+  it('adds nothing where rein wrote no such entry', () => {
+    const { repo } = world({}, { '.claude/settings.local.json': { hooks: { SessionStart: [theirs] } } });
+    expect(hooksOf(started(repo).settings)).not.toContain('memory-start.js');
   });
 });

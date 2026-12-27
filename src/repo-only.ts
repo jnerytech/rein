@@ -10,6 +10,7 @@ import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js
 import { HARMLESS_SWITCHES, isAccountVar, isModelVar, NETWORK_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { isUnder } from './file-place.js';
 import { checkoutRoot, physical, repositoryRoot, runGit } from './locations.js';
+import { withoutMemoryEntry } from './memory/install.js';
 import type { MenuTexts } from './menu-texts.js';
 import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles } from './project-connection.js';
@@ -426,7 +427,7 @@ export function passedSettings(files: readonly OwnFile[], repository: readonly J
 }
 
 /** What a session of `--repo-only` in `cwd` reads of the user's files, and the repository's `settings.json` files. */
-function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; files: OwnFile[]; repository: Json[] } {
+function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; files: OwnFile[]; repository: Json[]; memoryHook: boolean } {
   const checkout = checkoutRoot(cwd);
   const claudeDir = claudeConfigDir(env);
   // In the home folder the "repository's" `.claude/` is the user's own, which Claude Code would read as the project's.
@@ -436,9 +437,15 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
   }
   const project = projectFiles(cwd);
   const files: OwnFile[] = [];
+  let memoryHook = false;
   const read = (file: string, folder: string, from: () => OwnFile['from']): void => {
     const settings = readSettingsFile(file);
-    if (settings) files.push({ file, settings, folder, from: from() });
+    if (!settings) return;
+    const source = from();
+    // rein's own entry there is no hook of the user's: the session gets the facts from rein itself.
+    const without = source === 'user' ? undefined : withoutMemoryEntry(settings, env);
+    memoryHook ||= without !== undefined;
+    files.push({ file, settings: without ?? settings, folder, from: source });
   };
   read(userSettingsFile(env), claudeDir, () => 'user');
   // Claude Code's order: the file of the session's folder is the last, so it stands over the others.
@@ -447,7 +454,7 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
     read(path, cwd, () => (surelyOwn(root, path, env) ? 'local' : 'doubt'));
   }
   const repository = project.filter((file) => !file.local).map((file) => readSettingsFile(file.path)).filter((settings) => settings !== undefined);
-  return { checkout, files, repository };
+  return { checkout, files, repository, memoryHook };
 }
 
 /** A name or a path the repository may have written, as a terminal can show it: a line break in it would look like a line of rein's. */
@@ -493,23 +500,27 @@ function serverLines(t: MenuTexts, company: boolean, names: readonly string[]): 
   return names.length > 0 ? [t.repoOnly.servers(names.join(', '))] : [];
 }
 
-const holdsAny = (value: unknown): boolean => {
-  if (Array.isArray(value)) return value.length > 0;
-  return isRecord(value) ? Object.values(value).some(holdsAny) : true;
+/** Whether `value` holds a string that is not empty, at any depth: the only thing a key can be written in. */
+const holdsText = (value: unknown): boolean => {
+  if (typeof value === 'string') return value !== '';
+  if (Array.isArray(value)) return value.some(holdsText);
+  return isRecord(value) && Object.values(value).some(holdsText);
 };
 
 export interface RepoOnlySession {
   /** What rein's `--settings` holds under its own values: the user's settings that pass, and what keeps the rest out. */
   settings: Json;
-  /** Whether anything of the user's settings is among them: then they go on no command line, since a key can be anywhere in them. */
+  /** Whether a string of the user's settings is among them: then they go on no command line, since a key can be in any. */
   ofTheUser: boolean;
+  /** Whether a `settings.local.json`, which the session does not read, runs rein's memory script. */
+  memoryHook: boolean;
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
   lines: (t: MenuTexts, typed: readonly string[], flag?: Json) => string[];
 }
 
 /** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
 export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): RepoOnlySession {
-  const { checkout, files, repository } = sessionFiles(cwd, env);
+  const { checkout, files, repository, memoryHook } = sessionFiles(cwd, env);
   const passed = passedSettings(files, repository);
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const lines = (t: MenuTexts, typed: readonly string[], flag: Json = {}): string[] => {
@@ -525,7 +536,7 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
     ];
   };
-  return { settings: added(passed.settings, keepOut), ofTheUser: holdsAny(passed.settings), lines };
+  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, lines };
 }
 
 /**
