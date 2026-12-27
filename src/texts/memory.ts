@@ -98,6 +98,7 @@ export const memoryEn = {
     script: {
       unknown: (path: string) => `${path} is not a script rein wrote, and it runs at each start of a session here.`,
       question: (path: string) => `rein: ${path} is not a script rein wrote, and it runs at each start of a session here. Read it first. Go on? y goes on, and rein does not ask about this text again; n or Enter starts nothing.`,
+      older: (path: string) => `${path} is an older version of rein's script. \`rein memory install\` writes today's, for you to commit.`,
       stopped: 'Nothing was started. Read the script and see who changed it, then start again.',
     },
   },
@@ -187,6 +188,7 @@ export const memoryPt: typeof memoryEn = {
     script: {
       unknown: (path: string) => `${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui.`,
       question: (path: string) => `rein: ${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui. Leia antes. Continuar? s continua, e o rein não pergunta de novo sobre este texto; n ou Enter não inicia nada.`,
+      older: (path) => `${path} é uma versão antiga do script do rein. \`rein memory install\` grava a de hoje, para você fazer o commit.`,
       stopped: 'Nada foi iniciado. Leia o script e veja quem o mudou, e então inicie de novo.',
     },
   },

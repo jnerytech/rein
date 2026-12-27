@@ -251,8 +251,12 @@ committed index of the facts as information. In a session that rein opened it pr
 without it shows a hook error and goes on.
 
 The script finds rein installed with npm, asdf, mise, Volta or pnpm. When a `rein` is in your `PATH` and its package is
-not found, one line in the session says that the facts were not loaded. A project that got the script from rein 0.59.0 or
-older keeps that one until you run `rein memory install` there.
+not found, one line in the session says that the facts were not loaded.
+
+**A new version of the script:** in rein's private folder, a start of a session with a persona or of a team replaces an
+older script that rein wrote, and leaves one that somebody changed. After `rein memory uninstall --all-projects` it
+replaces none. A script that git sees is never replaced by itself: `rein memory` and `rein memory status` say when it is
+an older one, and `rein memory install` writes the new one for you to commit.
 
 **In a sub-folder** of the project, a `claude` opened without rein does not load the index: Claude Code does not read the
 settings of the project's root there. Open it at the root of the project.

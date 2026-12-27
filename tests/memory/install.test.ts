@@ -2,10 +2,15 @@
  * The installation of rein's memory files in a repository (ADR 0026, section 4): each rule for the files and each row of
  * the two tables, in repositories made for the test.
  */
+import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installMemory, memorySource, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runMemory } from '../../src/memory/command.js';
+import { installMemory, memorySource, PAST, setMemoryEverywhere, SKILL_FILES, SCRIPT_PATH, SCRIPT_SOURCE, uninstallMemory, versionOf } from '../../src/memory/install.js';
+import { type MemoryIo, reviewPreferences } from '../../src/memory/start.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { lookupProject, projectKeyDir } from '../../src/project.js';
 import { withProjectLock } from '../../src/project-storage.js';
 import { writeStorage } from '../../src/storage.js';
@@ -379,14 +384,102 @@ describe('when rein installs by itself', () => {
 });
 
 describe('the versions rein shipped', () => {
-  // When one of these changes, its old hash goes in `PAST` of src/memory/install.ts, so rein still updates and removes it.
-  it('are those of today’s files', () => {
-    const now = Object.fromEntries([...SKILL_FILES.map(([, from]) => from), SCRIPT_SOURCE].map((from) => [from, versionOf(source(from))]));
-    expect(now).toEqual({
-      'skills/remember/SKILL.md': '57fb0d1ff55538561258ce7ca725fe711bc5fd59f97738da3ef55f72769593a4',
-      'skills/memory-review/SKILL.md': 'a605a7d1dba57eacf1f0194dc48fa02eac68bd7b97d665178ab622daab675f99',
-      'repo/rein-memory.mjs': '2cc0b131bf078f23febe6c7b942ddb940d79bf2273833f2b2912e6657a19061c',
-    });
+  const REPO = fileURLToPath(new URL('../../', import.meta.url));
+  const git = (args: string[], input = ''): string => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', input });
+  const tags = (() => {
+    try {
+      return git(['tag', '--list', 'v*']).split('\n').filter(Boolean);
+    } catch {
+      return [];
+    }
+  })();
+
+  // The checkout of a push on GitHub has no tags; the one of a release has them all, and publishes nothing when this fails.
+  it.skipIf(!tags.length).each([...SKILL_FILES.map(([, from]) => from), SCRIPT_SOURCE])('are all known: %s', (name) => {
+    const known = [versionOf(source(name)), ...(PAST[name] ?? [])];
+    const found = git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], tags.map((tag) => `${tag}:mods/rein-memory/${name}\n`).join(''));
+    const blobs = new Set([...found.matchAll(/^(\w+) blob$/gm)].map(([, blob]) => blob!));
+    expect(blobs.size).toBeGreaterThan(0);
+    const missing = [...blobs].map((blob) => versionOf(git(['cat-file', 'blob', blob]))).filter((version) => !known.includes(version));
+    expect(missing, `add these to PAST['${name}'] in src/memory/install.ts`).toEqual([]);
+  });
+});
+
+describe('an older script of rein’s, at a later start', () => {
+  const OLD = '// the script of before\n';
+  const SHIPPED = PAST[SCRIPT_SOURCE]!;
+  beforeEach(() => {
+    PAST[SCRIPT_SOURCE] = [...SHIPPED, versionOf(OLD)];
+  });
+  afterEach(() => {
+    PAST[SCRIPT_SOURCE] = SHIPPED;
+  });
+
+  function installed(options = {}) {
+    const t = sandbox(options);
+    t.install();
+    return { ...t, script: join(t.own(), 'rein-memory.mjs') };
+  }
+
+  it('is brought up to date in the private folder, with nothing else written', () => {
+    const t = installed();
+    const settings = t.text(LOCAL);
+    writeFileSync(t.script, OLD);
+    expect(t.install()).toEqual({ skipped: 'installed-before' });
+    expect(readFileSync(t.script, 'utf8')).toBe(source(SCRIPT_SOURCE));
+    expect(t.text(LOCAL)).toBe(settings);
+    expect(t.status()).toBe('');
+  });
+
+  it.each([
+    ['one that somebody changed', `${OLD}// mine\n`],
+    ['one whose line ends changed', OLD.replaceAll('\n', '\r\n')],
+  ])('leaves alone %s', (_, text) => {
+    const t = installed();
+    writeFileSync(t.script, text);
+    t.install();
+    expect(readFileSync(t.script, 'utf8')).toBe(text);
+  });
+
+  it('does not come back when it is gone', () => {
+    const t = installed();
+    rmSync(t.script);
+    t.install();
+    expect(existsSync(t.script)).toBe(false);
+  });
+
+  it.skipIf(!FILE_LINKS)('is not written through a link', () => {
+    const t = installed();
+    const target = join(t.base, 'target.mjs');
+    writeFileSync(target, OLD);
+    rmSync(t.script);
+    symlinkSync(target, t.script, 'file');
+    t.install();
+    expect(readFileSync(target, 'utf8')).toBe(OLD);
+  });
+
+  it('stays while rein installs nothing by itself', () => {
+    const t = installed();
+    writeFileSync(t.script, OLD);
+    setMemoryEverywhere(false, t.env);
+    t.install();
+    expect(readFileSync(t.script, 'utf8')).toBe(OLD);
+  });
+
+  it('is never touched where git sees it: `rein memory` and `rein memory status` name it', async () => {
+    const t = installed({ shown: true });
+    write(join(t.root, SCRIPT_PATH), OLD);
+    t.install();
+    expect(t.text(SCRIPT_PATH)).toBe(OLD);
+    const line = MENU_TEXTS.en.memory.script.older(join(t.root, SCRIPT_PATH));
+    expect(runMemory(['status'], t.root, t.env)).toContain(`\n${line}`);
+    const said: string[] = [];
+    const no = async () => 'no' as const;
+    const io: MemoryIo = { interactive: false, out: (text) => said.push(text), ask: no, askFacts: no };
+    await reviewPreferences(t.root, t.env, MENU_TEXTS.en.memory, io);
+    expect(said).toContain(`rein: ${line}`);
+    t.install(true);
+    expect(runMemory(['status'], t.root, t.env)).not.toContain(line);
   });
 });
 
