@@ -125,12 +125,25 @@ describe('a word of `rein team` typed without `team`', () => {
     // Quoted, or after `--`, as with the name of any command.
     [['help me']],
     [['--', 'help', 'me']],
+    [['--safe', 'help', 'me']],
+    [['--safe', '--', 'help', 'stop']],
     [['add a login page']],
     [['--', 'status']],
     [['--developer', 'status']],
     [['-p', 'status']],
   ])('opens a session for a sentence: %j', (argv) => {
     expect(said(argv)).toBe('a session opened');
+  });
+
+  // As `rein --safe team stop` is.
+  it.each([
+    [['--safe', 'help'], 'help'],
+    [['--safe', 'help', 'stop'], 'help stop'],
+    [['--safe', 'help', 'team', 'stop'], 'help team'],
+    [['--print-cmd', 'help', 'context'], 'help context'],
+  ])('stops at `help` typed after a flag: %j', (argv, meant) => {
+    expect(said(argv)).toContain(`rein ${meant}?`);
+    expect(said(argv)).toContain(`rein -- ${argv.slice(1).join(' ')}`);
   });
 
   it('says how to send to Claude the words after `help` that name no command', () => {

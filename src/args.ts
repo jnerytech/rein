@@ -436,6 +436,11 @@ function refuseSlip(words: readonly string[], personaNames: ReadonlySet<string>,
 function refuseMistyped(words: readonly string[], personaNames: ReadonlySet<string>, builtins: ReadonlySet<string>): void {
   refuseSlip(words, personaNames, builtins);
   const [word, next] = words;
+  // `help` is no key of `COMMANDS`: after a flag it is refused where the word after it names a command, as `team stop` is.
+  if (word === 'help' && (next === undefined || namedHelp([next], {}))) {
+    const typed = next === undefined ? word : `${word} ${next}`;
+    throw new LocalizedError(`"${typed}" is not a command of rein.`, (t) => t.mistyped.command(typed, typed, words.join(' ')));
+  }
   const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;
   const [meant, typed] = next === undefined ? [command, word!] : [`${command} ${next}`, `${word} ${next}`];
