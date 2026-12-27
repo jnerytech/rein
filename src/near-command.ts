@@ -31,6 +31,25 @@ export function nearCommand(word: string, commands: Iterable<string>): string | 
 }
 
 /**
+ * The one of `commands` that `word`, of four letters or more, is a slip of: a letter left out of its middle or typed twice,
+ * or two neighbours swapped. Stricter than `nearCommand`, since words of `rein team` are one letter from real words
+ * (`lint` and `list`, `step` and `stop`): a letter in the place of another does not count, nor one missing at either end.
+ */
+export function slippedWord(word: string, commands: Iterable<string>): string | undefined {
+  const typed = word.toLowerCase();
+  if (typed.length < 4) return undefined;
+  return [...commands].find((command) =>
+    [...command].some((letter, i) => {
+      const before = command.slice(0, i);
+      const after = command.slice(i + 1);
+      if (typed === before + letter + letter + after) return true;
+      if (i > 0 && after && typed === before + after) return true;
+      return after !== '' && after[0] !== letter && typed === before + after[0] + letter + after.slice(1);
+    }),
+  );
+}
+
+/**
  * Whether `words`, after a word of `rein team`, are what a command takes rather than the rest of a sentence: options and
  * their values, `lead`, personas and the names of runs, which end in their number. Anything may follow a member (`tell`).
  */

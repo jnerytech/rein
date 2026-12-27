@@ -66,7 +66,8 @@ Everything else is passed to `claude` unchanged, in order. One exception protect
 (`rein tem`, `rein tema status`), is refused with the nearest command. `rein -- tem` sends the word as the prompt.
 The same holds for a word of `rein team` typed without `team` (`rein status`, `rein attach lead`), for `rein menu` and
 for a persona flag with a typo (`--developr`). A sentence that only begins with such a word (`rein add a login page`)
-is still the prompt.
+is still the prompt. Such a word alone with a typo is refused too (`rein staus`), when four letters or more are there
+and a letter is missing in the middle, typed twice or swapped with its neighbour; a word like `lint` or `step` is not.
 
 ```sh
 rein --architect -c                       # continue the last session as the architect

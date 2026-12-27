@@ -65,7 +65,7 @@ export const launchEn = {
   mistyped: {
     command: (word: string, command: string, prompt: string): string => `"${word}" is not a command of rein. Did you mean: rein ${command}? To send what you typed to Claude as the prompt: rein -- ${prompt}`,
     team: (word: string, command: string): string => `No saved team "${word}". Did you mean: rein team ${command}? The saved teams are in rein team list.`,
-    menu: (prompt: string): string => `"menu" is not a command of rein. The menu opens with: rein. To send what you typed to Claude as the prompt: rein -- ${prompt}`,
+    menu: (typed: string, prompt: string): string => `"${typed}" is not a command of rein. The menu opens with: rein. To send what you typed to Claude as the prompt: rein -- ${prompt}`,
     flag: (given: string, meant: string): string => `"${given}" is not an option of rein. Did you mean: rein ${meant}?`,
   },
   /** Why there is no `claude` that rein may start on native Windows (`claude-bin.ts`). */
@@ -231,7 +231,7 @@ export const launchPt: typeof launchEn = {
   mistyped: {
     command: (word, command, prompt) => `"${word}" não é um comando do rein. Você quis dizer: rein ${command}? Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
     team: (word, command) => `Não há equipe salva "${word}". Você quis dizer: rein team ${command}? As equipes salvas estão em rein team list.`,
-    menu: (prompt) => `"menu" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
+    menu: (typed, prompt) => `"${typed}" não é um comando do rein. O menu abre com: rein. Para mandar o que você digitou ao Claude como pedido: rein -- ${prompt}`,
     flag: (given, meant) => `"${given}" não é uma opção do rein. Você quis dizer: rein ${meant}?`,
   },
   claudeBin: {
