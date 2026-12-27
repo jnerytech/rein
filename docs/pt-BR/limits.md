@@ -128,7 +128,8 @@ rein team quota --limit usd=       # tira o limite
   minutos. Depois de `/clear` o nome fica, pois o que a sessão antiga não mostrou se perdeu. Não são percebidos: um turno
   sem chamada de ferramenta depois que a linha de status morreu, uma sessão que também tenha os ganchos desligados, uma que
   nunca mostrou valor ao lado de outra anterior que mostrou, e um membro cujo próprio processo travou. O limite é um freio
-  contra surpresas, não um muro contra um membro que escreva números falsos.
+  contra surpresas, não um muro contra um membro que escreva números falsos. Enquanto a visão de transcrição do Claude Code (ctrl+o) está aberta, a linha de status não é
+  desenhada, então esse gasto não é contado e a sessão é apontada; volta ao normal quando a visão é fechada.
 - **Uma alta rápida.** Uma soma que sobe depressa é contada dois minutos à frente, então a parada pode vir um pouco antes
   do valor, e pode não sobrar tempo para pedir às sessões que salvem. O que está nas worktrees delas continua lá.
 - **Uma equipe rodando.** O primeiro valor em dólares é medido depois que as sessões reiniciam, mesmo junto de um limite

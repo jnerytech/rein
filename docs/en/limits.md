@@ -125,7 +125,8 @@ rein team quota --limit usd=       # take it away
   After `/clear` the name stays, since what the old session did not show is gone. Not noticed: a turn with no tool call
   after the status line died, a session with hooks turned off as well, one that never showed an amount beside an earlier one
   that did, and a member whose own process hangs. The limit is a brake against surprises, not a wall against a member that
-  writes false numbers.
+  writes false numbers. While Claude Code's transcript view (ctrl+o) is open, the status line is not drawn, so that
+  spend is not counted and the session is named; it comes right when the view is closed.
 - **A fast rise.** A sum that climbs fast is counted two minutes ahead, so the stop can come a little before the amount,
   and there may be no time to ask the sessions to save. What is in their worktrees stays there.
 - **A running team.** A first amount in dollars is measured after the sessions restart, even beside a window limit:

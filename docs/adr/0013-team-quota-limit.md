@@ -750,8 +750,9 @@ What differs from the text above, or completes it:
   its process could not read or write the cost for three minutes. Only the same session's next amount clears the name
   (amounts add up within a session), and a removed member keeps it. The marks are in `quota/seen/`, which the sessions are
   denied: this catches faults, not a member that writes false numbers. Not seen: a turn with no tool call after the status
-  line died, hooks and status line both off, a new session that never showed an amount beside an earlier one that did. A failed read of an opencode member counts only when a cost was still to be read, so closing an idle one leaves no mark, and a
-  member's process that hangs. A member already told of as showing no amount is not told of again (told by name).
+  line died, hooks and status line both off, a new session that never showed an amount beside an earlier one that did, and a
+  member's process that hangs.
+  A failed read of an opencode member counts only when a cost was still to be read, so closing an idle one leaves no mark. A member already told of as showing no amount is not told of again (told by name).
 - **Margins with no limit** are refused by `rein team quota`, at the start and from a team file; a limit taken away takes its margins along.
 
 ## Note (2026-12-27): the start says how to set a limit
