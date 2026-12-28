@@ -32,8 +32,8 @@ async function seen(pattern, { timeout = 90_000, settle = 1500 } = {}) {
   await sleep(settle);
 }
 
-/** The server rein runs the team in: the default one of the sandbox. */
-const teamTmux = (...args) => run('tmux', args, { env: { ...process.env, TMUX: '' } });
+/** The server rein runs the team in: the default one of the sandbox, named so that no command goes to `$TMUX`. */
+const teamTmux = (...args) => run('tmux', ['-L', 'default', ...args], { env: { ...process.env, TMUX: '' } });
 
 function keep(name) {
   if (plain().includes('focus-events')) throw new Error(`${name}: Claude Code's warning about tmux is on screen`);
