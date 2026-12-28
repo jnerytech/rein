@@ -49,7 +49,7 @@ rein team prune                            # escolha runs antigas desta pasta pa
 ```
 
 Ao iniciar, o rein mostra o nome da sessão de cada membro e o comando que o abre, e então abre a líder. O
-`rein team status` mostra o mesmo comando, e nenhum para um membro sem sessão. Ele termina em `--run <execução>` quando o
+`rein team status` termina com esse comando para um dos membros, nunca para um sem sessão. Ele termina em `--run <execução>` quando o
 comando curto não chegaria a esta equipe: de outra pasta, ou com outra equipe rodando aqui.
 
 ```text
@@ -471,12 +471,22 @@ cada sessão e os registra na run. `rein team status` os mostra numa coluna `mod
 então editar o frontmatter de uma persona não muda uma equipe em execução:
 
 ```text
-Team imgx-review-01 in /home/me/imgx
-  tier medium
-  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead
-  developer-01  imgx-review-01-developer-01    sonnet·high  busy      rein team attach developer-01
-  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      rein team attach reviewer-01
+Equipe imgx-review-01 em ~/imgx
+
+    lead          ociosa   opus·medium
+    developer-01  ocupado  sonnet·high
+    reviewer-01   ocioso   opus·medium
+
+  2 membros. Tier de custo: medium.
+  Pastas próprias (worktrees): 1, criadas a partir de main.
+  Chamadas ao modelo em um turno: aviso em 100, parada em 200.
+
+  Para abrir a sessão de um membro:
+    rein team attach developer-01
 ```
+
+Num pipe ou num script, cada linha tem também o nome da sessão e o comando que a abre, os caminhos vêm inteiros e os
+estados ficam em inglês. Para um script, use `--json`.
 
 `--save` salva só o que você digitou, não os padrões das personas.
 

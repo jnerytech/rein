@@ -14,6 +14,7 @@ import { insideSession } from '../connection.js';
 import { replaceFile, safeRead, writeNewFile } from '../fs-util.js';
 import { normalizeLang } from '../lang.js';
 import { textsFor } from '../menu-texts.js';
+import type { Words } from '../message.js';
 import {
   cleanOver,
   limitsOf,
@@ -108,7 +109,7 @@ export function setModelCalls(run: TeamRun, text: string, ports: TeamPorts): Tea
     current.options.modelCalls = next;
     writeLimits(run.run, ports.env, limitsOf(next));
   });
-  ports.out.info(t.changed(run.run));
+  ports.out.show({ mark: 'done', title: t.changed(run.run), text: [t.counts] });
   return latest;
 }
 
@@ -131,13 +132,20 @@ export function overNow(run: TeamRun, env: NodeJS.ProcessEnv): ModelCallsOver {
   return out;
 }
 
-/** The lines `rein team status` and `rein team calls` show: the limit, and each session that passed the stop. */
-export function modelCallsLines(run: TeamRun, ports: Pick<TeamPorts, 'env'>): string[] {
+/** What `rein team status` and `rein team calls` say: the limit, and each session that passed the stop. */
+export function modelCallsText(run: TeamRun, ports: Pick<TeamPorts, 'env'>): Words[] {
   const t = textsFor(run.options.lang).modelCalls;
   const limits = modelCallsOf(run);
-  const lines = [limits ? t.limitLine(limits.warn, limits.stop) : t.limitOff];
+  const lines: Words[] = [limits ? { shown: t.limitShown(limits.warn, limits.stop), piped: t.limitLine(limits.warn, limits.stop) } : { shown: t.limitOffShown, piped: t.limitOff }];
   for (const [name, entry] of Object.entries(overNow(run, ports.env))) lines.push(t.overLine(name, new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang)), entry.paused === true));
   return lines;
+}
+
+/** `rein team calls` without a limit. */
+export function showModelCalls(run: TeamRun, ports: TeamPorts): void {
+  const [title = '', ...text] = modelCallsText(run, ports);
+  const t = textsFor(run.options.lang).modelCalls;
+  ports.out.show({ title, text, next: [{ say: t.howToChange, commands: [`rein team calls ${run.run} --max-model-calls warn=80,stop=150`] }] });
 }
 
 /** Calls `say` for each stop and pause that `told` does not have yet, and notes it there. */

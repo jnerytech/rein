@@ -143,12 +143,12 @@ describe('stop', () => {
     for (let i = 1; i <= 7; i++) writeRun({ ...f.run(), run: `shop-team-0${i}`, startedAt: `2026-12-2${i}T10:00:00.000Z`, stoppedAt: NOW.toISOString() });
     f.ports.info.length = 0;
     printList(undefined, f.cwd, f.ports);
-    const list = said(f.ports).split('Stopped here:')[1]!;
-    expect([...list.matchAll(/rein team resume (\S+)/g)].map((m) => m[1])).toEqual(['shop-team-07', 'shop-team-06', 'shop-team-05', 'shop-team-04', 'shop-team-03']);
-    expect(list).toContain('+2 older');
+    const list = f.ports.info.find((text) => text.startsWith('Teams of this folder that were stopped'))!;
+    expect([...list.matchAll(/^    shop-team-.*rein team resume (\S+)/gm)].map((m) => m[1])).toEqual(['shop-team-07', 'shop-team-06', 'shop-team-05', 'shop-team-04', 'shop-team-03']);
+    expect(list).toContain('+2 older\n\n  To bring one back, for example:\n    rein team resume shop-team-07');
     f.ports.info.length = 0;
     printList(undefined, f.cwd, f.ports, MENU_TEXTS['pt-BR']);
-    expect(said(f.ports)).toContain('\nParadas aqui:\n  shop-team-07  (equipe: ');
+    expect(said(f.ports)).toMatch(/Equipes desta pasta que foram paradas\n\n    shop-team-07  iniciada .*\(equipe: /);
     expect(said(f.ports)).toContain('+2 mais antigas');
     vi.unstubAllEnvs();
   });
@@ -209,13 +209,13 @@ describe('a lead whose tmux session runs counts as up', () => {
   it('in status, with how to open it, and in list, the menu and the agent tools', () => {
     const f = fixture();
     printStatus(f.run(), f.ports);
-    expect(said(f.ports)).toMatch(new RegExp(`lead .* running +rein team attach lead --run ${f.id}`));
-    expect(said(f.ports)).not.toContain('Resume with');
+    expect(said(f.ports)).toMatch(new RegExp(`lead +running .*rein team attach lead --run ${f.id}`));
+    expect(said(f.ports)).not.toContain('rein team resume');
     expect(isResumable(f.run(), f.ports)).toBe(false);
     expect(resumeHint(f.run(), NOW, f.ports)).not.toContain('lead not running');
     f.ports.info.length = 0;
     printList(undefined, f.cwd, f.ports);
-    expect(said(f.ports)).not.toContain('(lead not running)');
+    expect(said(f.ports)).not.toContain('lead not running');
     expect(teamView(f.run(), f.ports).sessions[0]!.state).toBe('running');
   });
 

@@ -19,7 +19,7 @@ import { updateSpend } from '../../src/spend-file.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { realPorts } from '../../src/team/ports.js';
 import { turnsDir } from '../../src/team/model-calls.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, SH, hookLine } from '../fakes/machine.js';
 import { absoluteRulePath, shWord } from '../../src/claude-settings.js';
@@ -330,15 +330,15 @@ describe('showing the quota', () => {
     const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }));
     t.fake.info.length = 0;
     showQuota(t.run(), t.ports);
-    expect(t.fake.info).toContain('  5h: limit 80%, now no reading yet, within the limit');
-    expect(t.fake.info.join('\n')).toContain('5h steps: warning 70%, checkpoint 75%, stop 78%');
+    expect(linesOf(t.fake.info)).toContain('    5h  no reading yet  limit 80%  within the limit');
+    expect(t.fake.info.join('\n')).toContain('Steps of 5h: warning at 70%, checkpoint at 75%, stop at 78%.');
     expect(t.fake.info.join('\n')).toContain('No session has written a reading yet');
 
     t.meter('lead', { at: NOW.getTime(), fiveHour: { pct: 71, resetsAt: LATER }, sevenDay: { pct: 20, resetsAt: LATER } });
     t.fake.info.length = 0;
     showQuota(t.run(), t.ports);
-    expect(t.fake.info.join('\n')).toContain('5h: limit 80%, now 71%, warning');
-    expect(t.fake.info.join('\n')).toContain('7d: limit 60%, now 20%, within the limit');
+    expect(t.fake.info.join('\n')).toMatch(/^Quota limit of team shop-team-01: warning\.\n\n    5h {2}71% used {2}limit 80% {2}warning +resets /);
+    expect(t.fake.info.join('\n')).toMatch(/ {4}7d {2}20% used {2}limit 60% {2}within the limit {2}resets /);
   });
 
   it('says of a team without a ceiling in dollars only what it said before there was one', () => {
@@ -357,7 +357,7 @@ describe('showing the quota', () => {
     const t = team(teamFromPersonas(['developer']));
     t.fake.info.length = 0;
     showQuota(t.run(), t.ports);
-    expect(t.fake.info).toEqual([`Team ${RUN} has no quota limit.`]);
+    expect(t.fake.info).toEqual([`Team ${RUN} has no quota limit.\n\n  To set one, for example 80% of the 5-hour window:\n    rein team quota ${RUN} --limit 5h=80`]);
   });
 
   it('adds a line to the status of the team', () => {
@@ -365,7 +365,7 @@ describe('showing the quota', () => {
     t.meter('lead', { at: NOW.getTime(), fiveHour: { pct: 76, resetsAt: LATER } });
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
-    expect(t.fake.info).toContain('  quota: 5h 76/80 (checkpoint)');
+    expect(linesOf(t.fake.info)).toContain('  quota: 5h 76/80 (checkpoint)');
     const none = team(teamFromPersonas(['developer']));
     none.fake.info.length = 0;
     printStatus(none.run(), none.ports);
@@ -500,11 +500,11 @@ describe('the limit in dollars', () => {
     t.spend(4.1);
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
-    expect(t.fake.info).toContain('  quota: 5h 44/80 · $4.10/$20 (within the limit)');
+    expect(linesOf(t.fake.info)).toContain('  quota: 5h 44/80 · $4.10/$20 (within the limit)');
     updateSpend(quotaDir(RUN, t.env), 'lead', (sessions) => addProgramReading(sessions, 'local', 0, true));
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
-    expect(t.fake.info).toContain('  quota: 5h 44/80 · $4.10+/$20 (within the limit) · count incomplete: lead');
+    expect(linesOf(t.fake.info)).toContain('  quota: 5h 44/80 · $4.10+/$20 (within the limit) · count incomplete: lead');
   });
 
   it('shows the steps in dollars and who is not in the sum, and asks for no reading of a window', () => {
@@ -513,10 +513,10 @@ describe('the limit in dollars', () => {
     t.fake.info.length = 0;
     showQuota(t.run(), t.ports);
     const said = t.fake.info.join('\n');
-    expect(said).toContain('  dollars: limit $20, spent $0, within the limit');
-    expect(said).toContain('    steps in dollars: warning $18, checkpoint $19, stop $19.60');
-    expect(said).toContain('  not in the sum: developer-01: on a claude.ai plan');
-    expect(said).toContain('  not in the sum: lead: not measured yet');
+    expect(said).toContain('    dollars  $0 spent  limit $20  within the limit');
+    expect(said).toContain('  Steps of dollars: warning at $18, checkpoint at $19, stop at $19.60.');
+    expect(said).toContain('  Not in the sum: developer-01: on a claude.ai plan.');
+    expect(said).toContain('  Not in the sum: lead: not measured yet');
     expect(said).not.toContain('No session has written a reading yet');
     expect(said).not.toContain('reset');
   });

@@ -17,7 +17,7 @@ import { reviveMembers } from '../../src/team/quota-resume.js';
 import { latestReset, resumeVerdict } from '../../src/team/quota-verdict.js';
 import { BRAKE_MS, quotaTick } from '../../src/team/quota-watch.js';
 import { parseTeamArgs } from '../../src/team/args.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, inPipe } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // Whether this machine can hide the user's logins is not the test's: it cannot.
@@ -247,7 +247,7 @@ describe('the resume at a reset', () => {
     const said = () => {
       t.fake.info.length = 0;
       showQuota(t.run(), t.ports);
-      return [quotaStatus(t.run(), t.ports), ...t.fake.info].join('\n');
+      return [inPipe(quotaStatus(t.run(), t.ports)), ...t.fake.info].join('\n');
     };
     expect(said()).not.toContain('has resumed it');
     // A watcher looks every 15 seconds: in the first minute nothing is wrong yet.

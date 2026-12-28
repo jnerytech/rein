@@ -49,7 +49,7 @@ rein team prune                            # pick old runs of this folder to del
 ```
 
 On start, rein prints each member's session name and the command that opens it, then opens the lead. `rein team status`
-shows the same command, and none for a member with no session. It ends in `--run <run>` where the short command would
+ends with that command for one of the members, and never for one with no session. It ends in `--run <run>` where the short command would
 not reach this team: from another folder, or with another team running here.
 
 ```text
@@ -467,12 +467,22 @@ each session and records them in the run. `rein team status` shows them in a `mo
 so editing a persona's frontmatter does not change a running team:
 
 ```text
-Team imgx-review-01 in /home/me/imgx
-  tier medium
-  lead          imgx-review-01-lead-01         opus·medium  idle      rein team attach lead
-  developer-01  imgx-review-01-developer-01    sonnet·high  busy      rein team attach developer-01
-  reviewer-01   imgx-review-01-reviewer-01     opus·medium  idle      rein team attach reviewer-01
+Team imgx-review-01 in ~/imgx
+
+    lead          idle  opus·medium
+    developer-01  busy  sonnet·high
+    reviewer-01   idle  opus·medium
+
+  2 members. Cost tier: medium.
+  Own folders (worktrees): 1, made from main.
+  Model calls in one turn: warning at 100, stop at 200.
+
+  To open a member's session:
+    rein team attach developer-01
 ```
+
+Through a pipe or in a script, each line also has the session name and the command that opens it, the paths are whole and
+the states stay in English. For a script, `--json` is the form to use.
 
 `--save` saves only what you typed, not the persona defaults.
 

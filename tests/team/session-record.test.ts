@@ -11,7 +11,7 @@ import { addMember, createRun, resumeTeam, runMemberSession, startTeam } from '.
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { claimRun, deleteRun, listRuns, readRun, stateDir, writeRun } from '../../src/team/registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from '../../src/team/session-record.js';
-import { fakePorts } from '../fakes/ports.js';
+import { fakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // Starting a session runs claude in this process: never a real one.
@@ -221,11 +221,12 @@ describe("a session's project context", () => {
     // The tester is down: it takes the current files when it comes back.
 
     printStatus(run, ports);
-    const line = (name: string) => ports.info.find((l) => l.startsWith(`  ${name} `))!;
-    expect(line('lead')).toMatch(/idle {2}\(context out of date\)$/);
-    expect(line('developer-01')).toMatch(/busy .*\(context out of date\)$/);
-    expect(line('reviewer-01')).not.toContain('context');
-    expect(line('tester-01')).not.toContain('context');
+    const line = (name: string) => linesOf(ports.info).find((l) => l.startsWith(`    ${name} `))!;
+    expect(line('tester-01')).toContain('stopped');
+    const said = ports.info.join('\n');
+    // Only the developer: the tester is down, and the reviewer has the current files.
+    expect(said).toContain(`The project's context changed after these members started: developer-01. To restart them with it:\n    rein team refresh developer-01 --run ${run.run}\n`);
+    expect(said).toContain(`The project's context changed after the lead started. Tell it what changed, or type /exit in it and run:\n    rein team resume ${run.run}`);
   });
 
   it('is read from the record on disk, so status sees a change made after the start', () => {

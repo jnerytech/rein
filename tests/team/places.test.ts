@@ -13,7 +13,7 @@ import { setTeam } from '../../src/team/set.js';
 import { sweepRun } from '../../src/team/sweep.js';
 import { realGit } from '../../src/git-port.js';
 import { saveAllProjectsChoice } from '../../src/worktrees-choice.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 
@@ -251,7 +251,7 @@ describe('sweep, stop, remove and prune with the disk not mounted', () => {
     const f = started();
     f.unmount();
     printStatus(theRun(f), f.ports);
-    expect(f.ports.info).toContain(`  worktrees: 0 (base main) · not available: developer-01 (nothing is mounted at ${f.disk})`);
+    expect(linesOf(f.ports.info)).toContain(`  worktrees: 0 (base main) · not available: developer-01 (nothing is mounted at ${f.disk})`);
   });
 });
 

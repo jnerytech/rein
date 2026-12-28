@@ -246,8 +246,8 @@ novo. Depois da revisão:
 ## Contexto desatualizado
 
 Uma sessão em execução mantém o contexto com que começou. Cada sessão de uma equipe registra
-quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` a marca com
-`(contexto desatualizado)` e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
+quais arquivos carregou; quando eles passam a diferir dos arquivos no disco, o `rein team status` diz o nome dela,
+com o comando que a reinicia, e o [hub do rein](hub.md#acompanhando-a-equipe-o-hub-do-rein) coloca um `!` ao lado do nome dela. Uma sessão que começa
 ou é retomada carrega os arquivos atuais: os membros por meio de `rein team refresh` (abaixo), e a líder depois que você digita `/exit` nela
 e roda `rein team resume`.
 

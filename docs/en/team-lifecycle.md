@@ -331,7 +331,7 @@ Which team, without `<run>`:
 
 A team stopped with `rein team stop` is resumed only when you name it with `<run>` or `--run`, and
 resuming it marks it as running again. `rein team stop` ends with that command, and `rein team list` shows up to five
-stopped teams of the folder, each with its own, under **Stopped here**.
+stopped teams of the folder, under **Teams of this folder that were stopped**, with the command that brings one back.
 A stopped team takes no new session otherwise: `rein team add` and `rein team refresh` say `Team <run> is stopped: bring it back with rein team resume <run> first.`, and a `resume` that a `stop` interrupts starts no further member. A `rein team add` that fails leaves the team's record as it was.
 
 In an interactive terminal, `resume` opens a lead that runs in tmux, or starts a lead that is closed. Otherwise it brings back the members that are down, names them (`resumed: x, y · started
@@ -344,15 +344,15 @@ fresh: z`, or `no member needed reviving`) and leaves the lead alone:
 
 Both cases exit with code 0. Running `resume` again when everything is up changes nothing.
 
-rein shows where resuming is possible: `rein team status` ends with `Resume with: rein team resume
-<run>`, `rein team list` marks running teams whose lead is closed and lists teams with nothing
-up (after a reboot, for example) under **Resumable here**, and the [team menu](teams.md#teams) (`rein team`, or
+rein shows where resuming is possible: `rein team status` ends with `rein team resume <run>`,
+`rein team list` marks running teams whose lead is closed and lists teams with nothing
+up (after a reboot, for example) under **Teams of this folder that are down and can come back**, and the [team menu](teams.md#teams) (`rein team`, or
 **Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
 has to start.
 
 ## Naming a run by its team
 
-A run is called `<folder>-<team>-NN` (`rein team list` shows it, with `(team: <name>)` beside it), but you
+A run is called `<folder>-<team>-NN` (`rein team list` shows it), but you
 may type the team's name wherever a `<run>` or `--run` is taken: `resume`, `status`, `stop`, `set`,
 `refresh`, `add`, `remove`, `attach`, `sweep` and `prune`. rein looks, in this order:
 

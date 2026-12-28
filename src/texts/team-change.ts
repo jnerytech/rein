@@ -1,5 +1,7 @@
 /** Changing a team that already exists (`rein team edit` and `set`, ADR 0010), in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 
+const listed = (names: readonly string[], lang: string): string => new Intl.ListFormat(lang, { style: 'long', type: 'conjunction' }).format(names);
+
 export const teamChangeEn = {
   /** What `rein team edit` and `rein team set` say, about a team that already exists (ADR 0010). */
   change: {
@@ -40,7 +42,8 @@ export const teamChangeEn = {
     pinned: 'No session changes model or effort: their values were set by hand.',
     unchanged: 'No session changes model or effort.',
     missingPersona: (members: string): string => `Their persona was not found, so model and effort stay as they were: ${members}.`,
-    keep: (members: string): string => `Keep their own folders until they leave the team: ${members}.`,
+    keep: (members: readonly string[]): string =>
+      members.length === 1 ? `${members[0]} keeps its own folder until it leaves the team.` : `${listed(members, 'en')} keep their own folders until they leave the team.`,
     stay: 'Current members stay where they are.',
     maxBelow: (active: number, max: number): string => `${active} members are active, over the new limit of ${max}. Nobody is removed, and nobody new comes in until the team is under it.`,
     busy: (members: string): string => `Busy, so not restarted: ${members}. When they are idle, run:`,
@@ -101,7 +104,7 @@ export const teamChangePt: typeof teamChangeEn = {
     pinned: 'Nenhuma sessão muda de modelo ou effort: os valores delas foram definidos à mão.',
     unchanged: 'Nenhuma sessão muda de modelo ou effort.',
     missingPersona: (members) => `A persona não foi encontrada, então modelo e effort ficam como estavam: ${members}.`,
-    keep: (members) => `Mantêm as próprias pastas até saírem da equipe: ${members}.`,
+    keep: (members) => (members.length === 1 ? `${members[0]} mantém a própria pasta até sair da equipe.` : `${listed(members, 'pt-BR')} mantêm as próprias pastas até saírem da equipe.`),
     stay: 'Os membros atuais continuam onde estão.',
     maxBelow: (active, max) => `Há ${active} membros ativos, acima do novo limite de ${max}. Ninguém é removido, e ninguém novo entra até a equipe ficar abaixo dele.`,
     busy: (members) => `Ocupados, então não foram reiniciados: ${members}. Quando estiverem livres, rode:`,

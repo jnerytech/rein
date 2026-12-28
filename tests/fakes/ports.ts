@@ -1,4 +1,4 @@
-import { isProblem, messageLines } from '../../src/message.js';
+import { isProblem, messageLines, type Words } from '../../src/message.js';
 import { mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -132,3 +132,9 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     asked,
   };
 }
+
+/** What was printed, a line each: a message in parts is one entry of `info` or `warnings`. */
+export const linesOf = (printed: readonly string[]): string[] => printed.flatMap((text) => text.split('\n'));
+
+/** The words a pipe gets of a part of a message. */
+export const inPipe = (words: Words | undefined): string | undefined => (typeof words === 'object' ? words.piped : words);

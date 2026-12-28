@@ -336,7 +336,7 @@ Qual equipe, sem `<run>`:
 
 Uma equipe parada com `rein team stop` só é retomada quando você a nomeia com `<run>` ou `--run`, e
 retomá-la a marca como em execução de novo. O `rein team stop` termina com esse comando, e o `rein team list` mostra até
-cinco equipes paradas da pasta, cada uma com o seu, em **Stopped here**.
+cinco equipes paradas da pasta, em **Equipes desta pasta que foram paradas**, com o comando que traz uma de volta.
 Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem `A equipe <run> está parada: traga-a de volta antes, com rein team resume <run>.`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
 
 Num terminal interativo, o `resume` abre a líder que roda no tmux, ou inicia a líder que está fechada.
@@ -349,15 +349,15 @@ fresh: z`, ou `nenhum membro precisou voltar`) e deixa a líder em paz:
 
 Os dois casos terminam com o código 0. Rodar o `resume` de novo quando tudo está ativo não muda nada.
 
-O rein mostra onde dá para retomar: o `rein team status` termina com `Para retomar: rein team resume
-<run>`, o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
-ativo (depois de uma reinicialização, por exemplo) em **Para retomar aqui**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
+O rein mostra onde dá para retomar: o `rein team status` termina com `rein team resume <run>`,
+o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
+ativo (depois de uma reinicialização, por exemplo) em **Equipes desta pasta que caíram e podem voltar**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
 **Equipe** no `rein`) oferece **Retomar uma equipe** primeiro. O tmux e uma pasta confiável são necessários só quando um membro
 precisa iniciar.
 
 ## Nomear uma run pela equipe
 
-Uma run se chama `<pasta>-<equipe>-NN` (o `rein team list` mostra, com `(team: <nome>)` ao lado), mas você pode
+Uma run se chama `<pasta>-<equipe>-NN` (o `rein team list` mostra), mas você pode
 digitar o nome da equipe onde um `<run>` ou `--run` é aceito: `resume`, `status`, `stop`, `set`,
 `refresh`, `add`, `remove`, `attach`, `sweep` e `prune`. O rein procura, nesta ordem:
 

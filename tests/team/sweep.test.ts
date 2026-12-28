@@ -10,7 +10,7 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { describeEntry, keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { realGit, type Git } from '../../src/git-port.js';
 import { create, type WorktreeSpec } from '../../src/team/worktree.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { command } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -641,7 +641,7 @@ describe('stop, prune and status', () => {
   it('status shows how many worktrees exist', () => {
     const t = team();
     printStatus(t.ports.runs.read(RUN), t.ports);
-    expect(t.ports.info).toContain('  worktrees: 2 (base main)');
+    expect(linesOf(t.ports.info)).toContain('  worktrees: 2 (base main)');
     const plain = { ...t.run, options: { lang: 'en', permission: 'yolo' as const, workDir: '/nowhere' } };
     t.ports.info.length = 0;
     printStatus(plain, t.ports);

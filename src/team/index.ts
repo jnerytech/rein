@@ -51,7 +51,7 @@ import { sweepRun } from './sweep.js';
 import { printErr, printOut } from '../terminal.js';
 import { refreshMembers } from './refresh.js';
 import { setQuota, showQuota } from './quota.js';
-import { setModelCalls, modelCallsLines } from './model-calls.js';
+import { setModelCalls, showModelCalls } from './model-calls.js';
 import { setTeam } from './set.js';
 import { editTeam } from './edit.js';
 import { timeAgo } from '../session-name.js';
@@ -388,7 +388,7 @@ async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {
 async function callsCommand(args: ArgsOf<'calls'>): Promise<void> {
   const run = await pickRun(args.run, 'rein team calls');
   const ports = realPorts();
-  if (args.limit === undefined) for (const line of modelCallsLines(run, ports)) printOut(line);
+  if (args.limit === undefined) showModelCalls(run, ports);
   else setModelCalls(run, args.limit, ports);
 }
 

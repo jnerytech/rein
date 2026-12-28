@@ -412,14 +412,14 @@ describe('rein team status', () => {
     try {
       printStatus(run);
       const out = log.mock.calls.map((c) => c.join(' ')).join('\n');
-      expect(out).toMatch(/lead +imgx-team-01-lead-01 +opus·medium +not running/);
-      expect(out).toMatch(/architect-01 +\S+ +opus·medium +removed/);
-      expect(out).toMatch(/tester-01 +\S+ +-·high +removed/);
+      expect(out).toMatch(/lead +not running +opus·medium +imgx-team-01-lead-01/);
+      expect(out).toMatch(/architect-01 +removed .* opus·medium /);
+      expect(out).toMatch(/tester-01 +removed .* -·high /);
       // Nothing recorded: what Claude Code decides.
-      expect(out).toMatch(/old-01 +\S+ +- +removed/);
+      expect(out).toMatch(/old-01 +removed .* - +imgx/);
       // A run from before persona defaults: the team's values, as the session is launched.
       printStatus(makeRun([['old-01', 'tester']]));
-      expect(log.mock.calls.map((c) => c.join(' ')).join('\n')).toMatch(/old-01 +\S+ +opus·high +/);
+      expect(log.mock.calls.map((c) => c.join(' ')).join('\n')).toMatch(/old-01 +stopped +opus·high +/);
     } finally {
       log.mockRestore();
     }

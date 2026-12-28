@@ -4,7 +4,6 @@
 import { takeLanguage } from '../args.js';
 import { dropGitRepositoryEnv } from '../locations.js';
 import { teamView } from '../mcp/view.js';
-import { printOut } from '../terminal.js';
 import { parseTeamArgs, type TeamArgs } from './args.js';
 import { finishRemovals, naming, resolveActiveRun } from './commands.js';
 import { printStatus } from './status-view.js';
@@ -27,10 +26,7 @@ export function showStatus(args: Extract<TeamArgs, { kind: 'status' }>): void {
     console.log(JSON.stringify({ teams: runs.map((run) => teamView(run, ports)) }, null, 2));
     return;
   }
-  runs.forEach((run, i) => {
-    if (i) printOut('');
-    printStatus(run);
-  });
+  for (const run of runs) printStatus(run);
 }
 
 /** `rein team status` as the entry runs it, with what every `rein team` command does first. False: the arguments ask something else. */

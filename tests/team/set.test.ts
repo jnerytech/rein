@@ -14,7 +14,7 @@ import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { setTeam, type TeamSetting } from '../../src/team/set.js';
 import { realGit } from '../../src/git-port.js';
 import { stubHome } from '../fakes/machine.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { GIT_ENV, sh } from '../fakes/repo.js';
 
@@ -111,7 +111,7 @@ describe('rein team set --tier', () => {
     expect(t.restarted()).toEqual(['developer-01']);
     expect(t.tuning()['tester-01']).toBe('sonnet medium');
     expect(said(t)).toContain(
-      '  Busy, so not restarted: tester-01. When they are idle, run:\n    rein team refresh tester-01\n\n  Or, to restart them now and interrupt their work:\n    rein team refresh tester-01 --force\n',
+      '  Busy, so not restarted: tester-01. When they are idle, run:\n    rein team refresh tester-01 --run shop-team-01\n\n  Or, to restart them now and interrupt their work:\n    rein team refresh tester-01 --run shop-team-01 --force\n',
     );
   });
 
@@ -176,7 +176,7 @@ describe('rein team set --worktrees', () => {
       [
         `From now on, new members of team ${RUN} work directly in ${t.cwd}.`,
         '',
-        '  Keep their own folders until they leave the team: developer-01.',
+        '  developer-01 keeps its own folder until it leaves the team.',
         '',
         '  The lead still has its old instructions. Tell it now, or type /exit in it and run:',
         `    rein team resume ${RUN}`,
@@ -189,7 +189,7 @@ describe('rein team set --worktrees', () => {
 
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
-    expect(t.fake.info).toContain('  worktrees: 1 (base main) · new members share the folder');
+    expect(linesOf(t.fake.info)).toContain('  worktrees: 1 (base main) · new members share the folder');
     stopRun(t.run(), t.ports);
     expect(t.fake.info.join('\n')).toContain('developer-01: removed its worktree and branch (merged)');
   });

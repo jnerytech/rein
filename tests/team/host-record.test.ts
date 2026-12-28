@@ -82,11 +82,12 @@ describe('host in the run record', () => {
 
     printList(new Set(['tester']), cwd, ports);
 
-    const resumable = ports.info.indexOf('\nResumable here:');
-    const older = ports.info.findIndex((line) => line.startsWith('\nFrom an older rein here'));
-    expect(ports.info[resumable + 1]).toMatch(new RegExp(`^  ${current.run} .*rein team resume ${current.run}$`));
-    expect(ports.info[older]).toBe('\nFrom an older rein here (rein team status <run> says what can still be done with one; rein team prune deletes it for good):');
-    expect(ports.info[older + 1]).toMatch(new RegExp(`^  ${raw.run}  started `));
+    const [, , resumable, older] = ports.info.map((text) => text.split('\n'));
+    expect(resumable![0]).toBe('Teams of this folder that are down and can come back');
+    expect(resumable![2]).toMatch(new RegExp(`^    ${current.run}  started .*rein team resume ${current.run}$`));
+    expect(older![0]).toBe('Teams of this folder from an older rein');
+    expect(older![2]).toMatch(new RegExp(`^    ${raw.run}  started `));
+    expect(older!.at(-1)).toBe(`    rein team status ${raw.run}`);
     // Only under its own heading, never as resumable.
     expect(ports.info.filter((line) => line.includes(raw.run))).toHaveLength(1);
   });

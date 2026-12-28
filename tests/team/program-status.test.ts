@@ -9,7 +9,7 @@ import { printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { HAS_PROC, sleeper } from '../fakes/stopped.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -41,9 +41,9 @@ function team() {
   const lines = () => {
     fake.info.length = 0;
     printStatus(runs.read(RUN), ports);
-    return fake.info;
+    return linesOf(fake.info);
   };
-  const row = (name: string) => lines().find((line) => line.startsWith(`  ${name} `))!;
+  const row = (name: string) => lines().find((line) => line.startsWith(`    ${name} `))!;
   const view = () => teamView(runs.read(RUN), ports);
   return { ports, runs, fake, onOpencode, state, lines, row, view };
 }
@@ -55,9 +55,9 @@ describe('the status of a team with a member on another program', () => {
     const t = team();
     t.onOpencode();
     t.state(WAITING);
-    expect(t.row('developer-01')).toMatch(/developer-01 {2}\S+developer-01 +opencode +openai\/gpt-5\.1·high +opencode: openai +waiting \(rate limit · 40s\)/);
-    expect(t.row('devops-01')).toMatch(/devops-01 +claude +\S+ +– +idle/);
-    expect(t.row('lead')).toMatch(/lead-01 +claude /);
+    expect(t.row('developer-01')).toMatch(/developer-01 {2}waiting \(rate limit · 40s\) +openai\/gpt-5\.1·high +opencode +opencode: openai +\S+developer-01/);
+    expect(t.row('devops-01')).toMatch(/devops-01 +idle +\S+ +claude +– /);
+    expect(t.row('lead')).toMatch(/lead +not running +\S+ +claude /);
   });
 
   it('keeps the columns in line beside a long state, and counts a long wait in minutes', () => {
@@ -116,14 +116,14 @@ describe('the status of a team with a member on another program', () => {
     const t = team();
     const member = t.runs.read(RUN).members[1]!;
     for (const session of [t.runs.read(RUN).lead.session, member.session]) t.fake.claude.live.set(session, 'shell');
-    for (const name of ['lead', member.name]) expect(t.row(name)).toMatch(/ idle( |$)/);
+    for (const name of ['lead', member.name]) expect(t.row(name)).toMatch(/ idle /);
     expect(t.lines().join('\n')).not.toContain('shell');
     expect(t.view().sessions.map((session) => session.state)).not.toContain('shell');
   });
 
   it('shows a team without one as before', () => {
     const t = team();
-    expect(t.lines().join('\n')).not.toMatch(/claude +\S+ +–|opencode/);
+    expect(t.lines().join('\n')).not.toMatch(/claude +–|opencode/);
     expect(t.view().sessions.every((session) => !('program' in session))).toBe(true);
   });
 });
@@ -139,7 +139,7 @@ describe.skipIf(!HAS_PROC)('the status of a member whose process is frozen', () 
       expect(t.lines().join('\n')).not.toContain('stuck');
       supervisor.freeze();
       expect(t.row('developer-01')).toContain('  stuck');
-      expect(t.lines()).toContain(`  developer-01 is stuck: its process is stopped and does nothing. kill -CONT ${supervisor.pid} lets it go on.`);
+      expect(t.lines().join('\n')).toContain(`  developer-01 is stuck: its process is stopped and does nothing. To let it go on:\n    kill -CONT ${supervisor.pid}`);
       expect(t.view().sessions[1]).toMatchObject({ state: 'stuck' });
       expect(t.view().sessions[1]).not.toHaveProperty('since');
       expect(t.view().stateMeanings.stuck).toContain('SIGCONT');
@@ -160,7 +160,7 @@ describe.skipIf(!HAS_PROC)('the status of a member whose process is frozen', () 
       latest.options.lang = 'pt-BR';
     });
     expect(t.row(member.name)).toContain('  stuck');
-    expect(t.lines()).toContain(`  ${member.name} está travado: o processo está parado e não faz nada. kill -CONT ${pid} deixa ele continuar.`);
+    expect(t.lines().join('\n')).toContain(`  ${member.name} está travado: o processo está parado e não faz nada. Para deixá-lo continuar:\n    kill -CONT ${pid}`);
     // Up, so nothing to resume.
     expect(t.lines().join('\n')).not.toContain('rein team resume');
   });

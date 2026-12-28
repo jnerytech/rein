@@ -19,7 +19,7 @@ import { sweepRun } from '../../src/team/sweep.js';
 import { hasLeftovers } from '../../src/team/workspace.js';
 import { realGit } from '../../src/git-port.js';
 import { userConfigFile } from '../../src/worktrees-choice.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { POSIX_MODES, stubHome, WINDOWS } from '../fakes/machine.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -698,7 +698,7 @@ describe.skipIf(WINDOWS)('the folder of the worktrees', () => {
     expect(f.ports.info.join('\n')).toContain(`Worktrees in ${folder}`);
     f.ports.info.length = 0;
     printStatus(theRun(f), f.ports);
-    expect(f.ports.info).toContain(`  worktrees folder: ${folder}`);
+    expect(linesOf(f.ports.info)).toContain(`  worktrees folder: ${folder}`);
 
     f.ports.runs.update(theRun(f).run, (run) => {
       run.options.worktrees!.dir = join(f.base, 'other');

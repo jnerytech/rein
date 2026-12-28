@@ -253,7 +253,7 @@ export function setMessage(run: TeamRun, { tier, worktrees, max }: SetDone, t: M
     mark: 'done',
     title,
     text: [...others, ...(tier ? tierText(run, tier, t) : []), ...foldersText(run, worktrees, t), ...limitText(run, max?.now, t)],
-    next: [...(tier ? busyNext(tier.restarts.busy, t) : []), lead],
+    next: [...(tier ? busyNext(run, tier.restarts.busy, t) : []), lead],
   };
 }
 
@@ -269,8 +269,8 @@ function tierText(run: TeamRun, { retuned, restarts }: NonNullable<SetDone['tier
   ];
 }
 
-const busyNext = (busy: readonly string[], t: MenuTexts['teamSet']): NonNullable<Message['next']> => {
-  const command = `rein team refresh ${busy.join(' ')}`;
+const busyNext = (run: TeamRun, busy: readonly string[], t: MenuTexts['teamSet']): NonNullable<Message['next']> => {
+  const command = `rein team refresh ${busy.join(' ')} --run ${run.run}`;
   return busy.length ? [{ say: t.busy(busy.join(', ')), commands: [command] }, { say: t.busyNow, commands: [`${command} --force`] }] : [];
 };
 
@@ -279,7 +279,7 @@ function foldersText(run: TeamRun, on: boolean | undefined, t: MenuTexts['teamSe
   if (on === undefined) return [];
   if (on) return [t.stay];
   const keep = activeMembers(run).filter((m) => m.worktree).map((m) => m.name);
-  return keep.length ? [t.keep(keep.join(', '))] : [];
+  return keep.length ? [t.keep(keep)] : [];
 }
 
 function limitText(run: TeamRun, max: number | undefined, t: MenuTexts['teamSet']): string[] {

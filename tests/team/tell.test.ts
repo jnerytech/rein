@@ -15,7 +15,7 @@ import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { runDir } from '../../src/team/registry.js';
 import { tell } from '../../src/team/tell.js';
 import { parseMail } from '../../src/shared/mail.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { FILE_LINKS, POSIX_MODES } from '../fakes/machine.js';
 import { tmpDir } from '../fakes/tmp.js';
 
@@ -527,7 +527,7 @@ describe('the mail folder', () => {
     const status = () => {
       t.fake.info.length = 0;
       printStatus(t.run(), t.ports);
-      return t.fake.info.filter((line) => line.includes('could not be sent'));
+      return linesOf(t.fake.info).filter((line) => line.includes('could not be sent'));
     };
     writeNotice(RUN, 'reviewer-01', 'provider-refuses', 'no-credit', t.env, NOW.getTime());
     expect(status()).toEqual([]);

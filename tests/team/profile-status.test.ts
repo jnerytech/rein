@@ -4,7 +4,7 @@ import { quotaLevel, normalizeQuota, type QuotaReading } from '../../src/shared/
 import { printList, printStatus } from '../../src/team/status-view.js';
 import { quotaStatus } from '../../src/team/quota.js';
 import { runDir, sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
-import { fakePorts } from '../fakes/ports.js';
+import { fakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // ADR 0018, items 8 and 9: what `rein team status` and `rein team list` say of a session's profile, and how the
@@ -61,9 +61,9 @@ describe('status', () => {
     printStatus(run(), ports);
     const text = ports.info.join('\n');
     expect(text).toContain('  profile empresa-a (gateway.example.com:443)');
-    expect(ports.info.find((l) => l.includes('lead') && l.includes(sessionNameFor(RUN, 'lead')))).toContain('empresa-a (gateway.example.com:443)');
-    expect(ports.info.find((l) => l.includes('developer-01'))).toContain('empresa-b (127.0.0.1:4000)');
-    expect(ports.info.find((l) => l.includes('developer-02'))).toMatch(/ – /);
+    expect(linesOf(ports.info).find((l) => l.includes('lead') && l.includes(sessionNameFor(RUN, 'lead')))).toContain('empresa-a (gateway.example.com:443)');
+    expect(linesOf(ports.info).find((l) => l.includes('developer-01'))).toContain('empresa-b (127.0.0.1:4000)');
+    expect(linesOf(ports.info).find((l) => l.includes('developer-02'))).toMatch(/ – /);
     expect(text).not.toContain('https://');
     expect(text).not.toContain(KEY);
   });
@@ -93,7 +93,7 @@ describe('list', () => {
     ports.claude.liveStates = () => new Map([[sessionNameFor(RUN, 'lead'), 'idle']]);
     writeRun(run());
     printList(undefined, '/work/proj', ports);
-    const line = ports.info.find((l) => l.includes(RUN));
+    const line = linesOf(ports.info).find((l) => l.includes(RUN));
     expect(line).toContain('profile: empresa-a (gateway.example.com:443)');
     expect(ports.info.join('\n')).not.toContain(KEY);
   });
@@ -133,7 +133,7 @@ describe('the quota with more than one account', () => {
     const r = { ...run(), options: { ...run().options, quota: { limits: { '5h': 80 } } } } as TeamRun;
     vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-profile-quota-'));
     const ports = fakePorts(NOW);
-    expect(quotaStatus(r, ports)).toBe('quota: 5h –/80 (within the limit)');
+    expect(quotaStatus(r, ports)).toHaveProperty('piped', 'quota: 5h –/80 (within the limit)');
   });
 });
 

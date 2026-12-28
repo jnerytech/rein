@@ -7,7 +7,7 @@ import { printStatus } from '../../src/team/status-view.js';
 import { findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { systemPrompt } from '../fakes/prompt.js';
 
@@ -127,7 +127,7 @@ describe('the cost tier of a team', () => {
       start({ ...teamFromPersonas(['developer']), ...def });
       fake.info.length = 0;
       printStatus(run(), ports);
-      return fake.info[1];
+      return linesOf(fake.info).find((line) => line.startsWith('  tier '));
     };
     expect(status({ tier: 'low' })).toBe('  tier low');
     expect(status({})).toBe('  tier medium');

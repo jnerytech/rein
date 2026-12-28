@@ -4,7 +4,7 @@ import { printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { attachCommands } from '../../src/team/open-command.js';
-import { fakePorts } from '../fakes/ports.js';
+import { fakePorts, linesOf } from '../fakes/ports.js';
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const CWD = '/repos/imgx';
@@ -46,7 +46,7 @@ describe('the command that opens a session of a team', () => {
     ports.host.sessions.delete(run.members[1]!.host.id);
     ports.info.length = 0;
     printStatus(run, ports);
-    const line = (name: string) => ports.info.find((l) => l.startsWith(`  ${name} `))!;
+    const line = (name: string) => linesOf(ports.info).find((l) => l.startsWith(`    ${name} `))!;
     expect(line('tester-01')).toContain('rein team attach tester-01');
     expect(line('reviewer-01')).not.toContain('attach');
   });

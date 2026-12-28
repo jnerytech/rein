@@ -9,9 +9,9 @@ import { startTeam } from '../../src/team/launch.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { memberArgs } from '../../src/team/session-args.js';
-import { overNow, setModelCalls, modelCallsLines, modelCallsOf, modelCallsSettings, modelCallsWatcher, turnsDir, writeLimits } from '../../src/team/model-calls.js';
+import { overNow, setModelCalls, modelCallsText, showModelCalls, modelCallsOf, modelCallsSettings, modelCallsWatcher, turnsDir, writeLimits } from '../../src/team/model-calls.js';
 import { hookLine } from '../fakes/machine.js';
-import { fakePorts } from '../fakes/ports.js';
+import { fakePorts, inPipe } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 // ADR 0014: the limit in a team: the settings, the command, the lead's tick and the lines of status.
@@ -94,18 +94,21 @@ describe('the model-call limit in a team', () => {
 
   it('shows the limit and who passed the stop, in status and in calls', () => {
     const t = team();
-    expect(modelCallsLines(t.run(), t.ports)).toEqual(['model calls in one turn: warning at 100, stop at 200']);
+    expect(modelCallsText(t.run(), t.ports).map(inPipe)).toEqual(['model calls in one turn: warning at 100, stop at 200']);
     t.counter(member(t), { over: NOW.getTime() });
-    const lines = modelCallsLines(t.run(), t.ports);
+    const lines = modelCallsText(t.run(), t.ports);
     expect(lines).toHaveLength(2);
     expect(lines[1]).toMatch(new RegExp(`^${member(t)} passed the model-call stop at .*; its turn ended`));
     t.counter(member(t), { over: NOW.getTime(), paused: true, streak: 3 });
-    expect(modelCallsLines(t.run(), t.ports)[1]).toMatch(/is paused: it passed the model-call stop in 3 turns in a row/);
+    expect(modelCallsText(t.run(), t.ports)[1]).toMatch(/is paused: it passed the model-call stop in 3 turns in a row/);
     printStatus(t.run(), t.ports);
     expect(t.fake.info.join('\n')).toContain('model calls in one turn: warning at 100, stop at 200');
     expect(t.fake.info.join('\n')).toContain('is paused');
     setModelCalls(t.run(), 'off', t.ports);
-    expect(modelCallsLines(t.run(), t.ports)[0]).toBe('model calls in one turn: no limit');
+    expect(inPipe(modelCallsText(t.run(), t.ports)[0])).toBe('model calls in one turn: no limit');
+    t.fake.info.length = 0;
+    showModelCalls(t.run(), t.ports);
+    expect(t.fake.info[0]).toContain(`To change the limit, for example:\n    rein team calls ${t.run().run} --max-model-calls warn=80,stop=150`);
   });
 
   it('ignores hostile files when it looks who is over', () => {

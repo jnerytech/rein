@@ -4,7 +4,48 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { messageLines, type Message } from '../src/message.js';
 import { MENU_TEXTS, type MenuTexts } from '../src/menu-texts.js';
+import { teamFromPersonas } from '../src/team/definition.js';
+import { createRun } from '../src/team/run-factory.js';
+import { showModelCalls } from '../src/team/model-calls.js';
+import { showQuota } from '../src/team/quota.js';
+import { refreshedMessage } from '../src/team/refresh.js';
+import { setMessage } from '../src/team/set.js';
+import { statusMessage } from '../src/team/status-view.js';
+import type { TeamPorts } from '../src/team/ports.js';
+import type { TeamRun } from '../src/team/registry.js';
+import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
+
+const NOW = new Date('2026-12-28T12:00:00Z');
+const state = tmpDir('rein-screens-');
+
+/** A dynamic team of three with worktrees, whose tester is down. */
+function team(texts: MenuTexts): { run: TeamRun; ports: TeamPorts } {
+  const ports = fakePorts(NOW, { HOME: state, XDG_STATE_HOME: state, XDG_CONFIG_HOME: state });
+  const lang = texts === MENU_TEXTS.en ? 'en' : 'pt-BR';
+  const run = createRun({ ...teamFromPersonas(['developer', 'reviewer', 'tester']), lang, dynamic: { max: 8 } }, 'review', '/srv/shop');
+  run.options.worktrees = { base: 'main' };
+  run.options.repoOnly = true;
+  run.options.quota = { limits: { '5h': 80, '7d': 60 } };
+  Object.assign(run.lead, { model: 'opus', effort: 'medium' });
+  for (const member of run.members) Object.assign(member, { model: 'sonnet', effort: 'high' });
+  ports.runs.claim(run);
+  ports.claude.live.set(run.lead.session, 'idle');
+  for (const [i, member] of run.members.slice(0, 2).entries()) {
+    ports.host.start(member.host.id, { cwd: run.cwd, argv: ['claude'], env: {} });
+    ports.claude.live.set(member.session, i ? 'idle' : 'busy');
+  }
+  ports.outdated.add(run.members[1]!.session);
+  return { run, ports };
+}
+
+/** The first message `show` prints. */
+function shown(texts: MenuTexts, show: (run: TeamRun, ports: TeamPorts) => void): Message {
+  const { run, ports } = team(texts);
+  const messages: Message[] = [];
+  show(run, { ...ports, out: { ...ports.out, show: (message) => void messages.push(message) } });
+  return messages[0]!;
+}
 
 /*
  * Each converted screen in both languages (ADR 0032): at most 80 columns but for its commands, and the same parts with
@@ -13,6 +54,28 @@ import { tmpDir } from './fakes/tmp.js';
 const SCREENS: [string, (texts: MenuTexts) => Message][] = [
   ['a team of an older rein that 0.56.0 resumes', (t) => t.teamErrors.olderRunShown('shop-old-01', 5)],
   ['a team of an older rein that no recent rein resumes', (t) => t.teamErrors.olderRunShown('shop-old-01', 1)],
+  ['rein team status', (t) => statusMessage(team(t).run, team(t).ports)],
+  ['rein team status with every program and profile column', (t) => {
+    const { run, ports } = team(t);
+    run.members[2]!.program = { name: 'opencode', session: 'ses_1' };
+    run.members[2]!.model = 'openai/gpt-5.1';
+    return statusMessage(run, ports);
+  }],
+  ['rein team set --no-worktrees', (t) => setMessage(team(t).run, { worktrees: false }, t.teamSet)],
+  ['rein team set with a tier, a limit and busy members', (t) => {
+    const { run } = team(t);
+    const retuned = { was: 'medium' as const, members: [], lead: true, removed: [], unchanged: false, allPinned: false, missing: ['reviewer-01'] };
+    const restarts = { restarted: ['reviewer-01'], busy: ['developer-01'], down: ['tester-01'], failed: [], rest: [] };
+    return setMessage(run, { tier: { tier: 'low', retuned, restarts }, worktrees: true, max: { now: 2, was: 8 } }, t.teamSet);
+  }],
+  ['rein team refresh', (t) => refreshedMessage('shop-review-01', [
+    { name: 'developer-01', outcome: { kind: 'restarted', done: t.refresh.sameConversation } },
+    { name: 'reviewer-01', outcome: { kind: 'restarted', done: t.refresh.newConversation } },
+    { name: 'tester-01', outcome: { kind: 'down', done: t.refresh.down } },
+  ], t.refresh)],
+  ['rein team quota', (t) => shown(t, showQuota)],
+  ['rein team quota without a limit', (t) => shown(t, (run, ports) => showQuota({ ...run, options: { ...run.options, quota: undefined } }, ports))],
+  ['rein team calls', (t) => shown(t, showModelCalls)],
 ];
 
 const shape = ({ mark, rows, text, next }: Message) => ({ mark, rows: rows?.length ?? 0, text: text?.length ?? 0, next: next?.map((one) => one.commands.length) ?? [] });

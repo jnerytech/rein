@@ -19,7 +19,7 @@ import { stateDir } from '../../src/team/registry.js';
 import { addClaudeReading, addProgramReading } from '../../src/shared/quota.js';
 import { updateSpend } from '../../src/spend-file.js';
 import { BRAKE_MS, climbOf, forTmux, paneOf, paneUsable, quotaTick, quotaWatcher, silentWatchers, startQuotaWatch } from '../../src/team/quota-watch.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, inPipe, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { FILE_LINKS, NAMED_PIPES, WINDOWS } from '../fakes/machine.js';
 import { noteAmount, noteBatch, noteUnread } from '../../src/quota-marks.js';
@@ -223,7 +223,7 @@ describe('the watchers', () => {
     t.fake.info.length = 0;
     const later = { ...t.ports, now: () => new Date(NOW.getTime() + 125_000) };
     printStatus(t.run(), later);
-    expect(t.fake.info).toContain('  no watcher for 125 s: lead');
+    expect(linesOf(t.fake.info)).toContain('  no watcher for 125 s: lead');
   });
 
   it.skipIf(!FILE_LINKS)('ignores a file that is not a time, a link, a folder and a named pipe', () => {
@@ -355,7 +355,7 @@ describe('what the user sees', () => {
     quotaTick(RUN, 'lead', t.ports);
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
-    expect(t.fake.info).toContain('  quota: 5h 76/80 · 7d –/60 (checkpoint)');
+    expect(linesOf(t.fake.info)).toContain('  quota: 5h 76/80 · 7d –/60 (checkpoint)');
   });
 });
 
@@ -576,7 +576,7 @@ describe('checkpoint, flag file, brake and wake', () => {
     quotaTick(RUN, 'lead', t.ports, display);
     expect(shown).toEqual([`rein quota: ${member.name} was not woken: ${why}. Run rein team attach ${member.name} and type in its session, or rein team quota --continue to try again.`]);
     expect(t.run().quotaState?.notWoken?.[member.name]?.told).toBe(true);
-    expect(quotaStatus(t.run(), t.ports)).toContain(`member not woken: ${member.name}: ${why}`);
+    expect(inPipe(quotaStatus(t.run(), t.ports))).toContain(`member not woken: ${member.name}: ${why}`);
     showQuota(t.run(), t.ports);
     expect(t.fake.info.some((line) => line.includes(`member not woken: ${member.name}: ${why}`))).toBe(true);
     // Once the line goes through, the entry goes away; a later wake starts again.
@@ -882,7 +882,7 @@ describe('the tick of a team with a ceiling in dollars', () => {
       expect(t.shown).toEqual(['rein quota: not all of what developer-01 spends is in the sum: its amount stopped coming.']);
       t.fake.info.length = 0;
       showQuota(t.run(), t.ports);
-      expect(t.fake.info).toContain('  not in the sum: developer-01: its amount stopped coming');
+      expect(linesOf(t.fake.info)).toContain('  Not in the sum: developer-01: its amount stopped coming.');
       // Another session of it, as after /clear, does not bring back what the first one did not show.
       t.spend(1, 's2');
       noteAmount(t.dir, 'developer-01', 's2', t.clock());
@@ -967,12 +967,12 @@ describe('the tick of a team with a ceiling in dollars', () => {
       expect(t.flag()).toMatchObject({ uncounted: ['developer-01'], level: 'ok' });
       t.fake.info.length = 0;
       printStatus(t.run(), t.ports);
-      expect(t.fake.info).toContain('  quota: $0+/$20 (within the limit) · count incomplete: developer-01');
+      expect(linesOf(t.fake.info)).toContain('  quota: $0+/$20 (within the limit) · count incomplete: developer-01');
       t.fake.info.length = 0;
       showQuota(t.run(), t.ports);
-      expect(t.fake.info).toContain('  count incomplete: developer-01');
-      expect(t.fake.info).toContain('  not in the sum: developer-01: no amount was seen from its session');
-      expect(t.fake.info.filter((line) => line.includes('not in the sum: developer-01'))).toHaveLength(1);
+      expect(linesOf(t.fake.info)).toContain('  Count incomplete: developer-01.');
+      expect(linesOf(t.fake.info)).toContain('  Not in the sum: developer-01: no amount was seen from its session.');
+      expect(linesOf(t.fake.info).filter((line) => line.includes('Not in the sum: developer-01'))).toHaveLength(1);
     });
 
     it('is seen by the calls its hook counted, when its turn fell between two looks', () => {
