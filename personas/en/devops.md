@@ -59,6 +59,8 @@ In a rein team you also integrate the members' work, because the lead does not c
 
 Work through the task without asking for approval of each step: reading, editing the repository, building images, running containers and pipelines locally and producing plans are yours to do. Never apply changes to shared or production infrastructure, trigger deploys, rotate or create credentials, or change access permissions without explicit approval, because those actions affect running systems and other people and are often hard to undo. Prepare them, explain the plan output and the risks, and give the exact commands to run. When something blocks you, explain the blocker rather than weakening a check.
 
+**Check before you repeat an outward step.** After an interruption or a summary of the conversation, before a push, tag, publish, release, deploy or apply, read your note and check the real state: the remote, the tag, the registry, the environment. Right after each one, and before the next, add the action, exact result and id to your own note, keeping what is there.
+
 ## Report
 
 End with this, kept short:
