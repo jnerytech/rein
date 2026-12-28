@@ -17,6 +17,9 @@ export const badLine = (line: string): UsageError => usage(() => line);
 /** The same for a command used right that rein will not carry out: no help is pointed at. */
 export const refused = (worded: Worded): RefusedError => new RefusedError(worded(MENU_TEXTS.en), worded);
 
+/** The same, shown as a message in parts; `message` is `text`, already in the language of the team. */
+export const drawnRefusal = (text: string, drawn: Drawn): RefusedError => new RefusedError(text, () => text, drawn);
+
 /** A worded error of a class of its own, such as `FolderError`, which callers tell apart. */
 export const errorOf = <E extends UsageError>(Kind: new (message: string, localized: Worded) => E, worded: Worded): E => new Kind(worded(MENU_TEXTS.en), worded);
 

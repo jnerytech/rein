@@ -59,5 +59,5 @@ export function editTeam(
   const path = saveTeam(saved.name, def, saved.source, cwd, userDir);
   const said = texts.change.saved(saved.name, path, def.tier ?? DEFAULT_TIER, def.worktrees !== false, edit.max);
   const notes = saved.source === 'project' && isIgnored(path) ? [texts.storage.onlyHere] : [];
-  return [said, ...(warning ? [warning] : []), ...notes].join('\n');
+  return [said, ...(warning ? [`rein: ${warning}`] : []), ...notes].join('\n');
 }

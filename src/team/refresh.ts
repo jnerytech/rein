@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import type { HostProbe } from '../shared/host-probe.js';
-import { FolderError, LocalizedError, RefusedError } from '../errors.js';
+import { FolderError, LocalizedError, type RefusedError } from '../errors.js';
+import type { Message } from '../message.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { claudeBin } from '../launch.js';
 import type { PersonaCatalog } from '../personas.js';
@@ -17,7 +18,7 @@ import { checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { canRefreshPrompt, forwardedEnv, memberCommand, sessionResumeId } from './session-args.js';
 import { requireCanStart } from './start-checks.js';
 import { ensureWorktree, requireOwnFolder, requirePlaces, WorktreeError } from './workspace.js';
-import { refused as refusal, saidIn } from '../say.js';
+import { drawnRefusal, refused as refusal, saidIn } from '../say.js';
 import { type MenuTexts, textsFor } from '../menu-texts.js';
 import { catalogFor, personasOf } from './repo-only.js';
 
@@ -43,7 +44,7 @@ export interface RefreshOptions {
  * `gone`: removed meanwhile. `startFailed`: it was stopped and the host could not start it.
  */
 export type RestartOutcome =
-  | { kind: 'restarted' | 'down'; done: string }
+  | { kind: 'restarted' | 'down'; done: string; elsewhere?: true }
   | { kind: 'busy' | 'gone' | 'failed'; refused: string; startFailed?: true };
 
 /** What this file says of a team: in its language, as the refusals of its worktrees are. */
@@ -100,7 +101,7 @@ function startFailure(err: unknown, texts: MenuTexts): string {
 function refreshMember(runId: string, name: string, force: boolean, catalog: PersonaCatalog, ports: TeamPorts, programs: ResumeOptions['programs']): RestartOutcome {
   const run = ports.runs.read(runId);
   const member = run.members.find((m) => m.name === name)!;
-  const elsewhere: RestartOutcome = { kind: 'restarted', done: teamTexts(run).refresh.elsewhere(name) };
+  const elsewhere: RestartOutcome = { kind: 'restarted', done: teamTexts(run).refresh.elsewhere, elsewhere: true };
   const not = cannotRestart(run, member, catalog, ports, programs) ?? closeForRestart(run, member, { force, checked: member.program === undefined || programs?.has(name) === true }, elsewhere, ports);
   if (not) return not;
   // One on another program keeps its own conversation, from the first message it was given.
@@ -159,7 +160,7 @@ function closeForRestart(run: TeamRun, member: RunMember, how: RestartHow, elsew
   if (probe !== 'running' && live !== undefined) {
     return { kind: 'failed', refused: words(run).openOutside(name, host.kind, id) };
   }
-  if (probe === 'absent') return { kind: 'down', done: teamTexts(run).refresh.down(name) };
+  if (probe === 'absent') return { kind: 'down', done: teamTexts(run).refresh.down };
   const noFolder = missingFolder(run, member, host);
   if (noFolder) return noFolder;
   const stopped = stopForRestart(run, member, { probe, live }, how, elsewhere, ports);
@@ -269,7 +270,7 @@ function startAgain(run: TeamRun, name: string, resumes: boolean, elsewhere: Res
   // The member's process records the same when it starts; written here too so `status` is right at once.
   if (member.program === undefined) ports.sessions.record(run.run, member.session, !resumes || canRefreshPrompt(ports));
   const texts = teamTexts(run);
-  return { kind: 'restarted', done: texts.refresh.done(name, resumes ? texts.refresh.sameConversation : texts.addMember.asNew) };
+  return { kind: 'restarted', done: resumes ? texts.refresh.sameConversation : texts.refresh.newConversation };
 }
 
 /**
@@ -325,12 +326,42 @@ export function refreshMembers(
   if (latest.stoppedAt) throw refusal(stoppedMessage(latest.run));
   const members = opts.all ? activeMembers(latest) : namedMembers(latest, names);
   if (members.length === 0) {
-    ports.out.info(teamTexts(run).refresh.noMembers(run.run));
+    ports.out.show({ title: teamTexts(run).refresh.noMembers(run.run) });
     return;
   }
   const refused: string[] = [];
-  const report = (_name: string, outcome: RestartOutcome) => ('done' in outcome ? ports.out.info(outcome.done) : refused.push(outcome.refused));
-  const rest = restartMembers(run.run, members, opts.force === true, catalog, report, ports, opts.programs);
-  if (rest.length) refused.push(words(latest).notTried(rest.join(', ')));
-  if (refused.length) throw new RefusedError(refused.join('\n'));
+  const done: Told[] = [];
+  const report = (name: string, outcome: RestartOutcome) => void ('done' in outcome ? done.push({ name, outcome }) : refused.push(outcome.refused));
+  const t = teamTexts(latest).refresh;
+  let rest: string[];
+  try {
+    if (members.length > 1) ports.out.info(t.restarting(opts.force === true));
+    rest = restartMembers(run.run, members, opts.force === true, catalog, report, ports, opts.programs);
+  } finally {
+    // Also when something unexpected ends it: these were restarted.
+    if (done.length) ports.out.show(refreshedMessage(latest.run, done, t));
+  }
+  if (refused.length) throw notRestarted(latest, refused, rest);
+}
+
+interface Told {
+  name: string;
+  outcome: Extract<RestartOutcome, { done: string }>;
+}
+
+/** What became of each member that was not refused, a row each. */
+export function refreshedMessage(run: string, told: readonly Told[], t: MenuTexts['refresh']): Message {
+  const restarted = told.filter(({ outcome }) => outcome.kind === 'restarted' && !outcome.elsewhere).length;
+  return {
+    ...(restarted ? { mark: 'done' as const } : {}),
+    title: restarted ? t.done(restarted) : t.none,
+    rows: told.map(({ name, outcome }) => ({ cells: [name, outcome.done] })),
+    ...(told.some(({ outcome }) => outcome.kind === 'down') ? { next: [{ say: t.startThem, commands: [`rein team resume ${run}`] }] } : {}),
+  };
+}
+
+/** The refusal that names each member that was not restarted, with its reason; `rest` were not tried. */
+export function notRestarted(run: TeamRun, reasons: readonly string[], rest: readonly string[]): RefusedError {
+  const all = [...reasons, ...(rest.length ? [words(run).notTried(rest.join(', '))] : [])];
+  return drawnRefusal(all.join('\n'), () => ({ mark: 'failed', title: teamTexts(run).refresh.failed(reasons.length + rest.length), text: all }));
 }

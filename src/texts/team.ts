@@ -37,14 +37,6 @@ export const teamEn = {
     openIt: (line: string): string => `  open it: ${line}`,
     staysRecorded: (member: string, run: string, why: string): string => `${member} stays recorded in ${run}: ${why}`,
   },
-  /** `rein team refresh` of a team with nobody to restart. */
-  refresh: {
-    noMembers: (run: string): string => `Team ${run} has no members to refresh.`,
-    done: (member: string, how: string): string => `Refreshed ${member}: ${how}.`,
-    sameConversation: 'its conversation resumes with the current context',
-    elsewhere: (member: string): string => `${member} was started by another rein meanwhile, so it was not restarted again.`,
-    down: (member: string): string => `${member} is not running: rein team resume starts it with the current context.`,
-  },
   /** What `rein team <name>` says as it saves and starts a team. */
   teamStart: {
     saved: (name: string, path: string): string => `saved team ${name} to ${path}`,
@@ -232,13 +224,6 @@ export const teamPt: typeof teamEn = {
     session: (session, how) => `  sessão: ${session}  (${how})`,
     openIt: (line) => `  para abrir: ${line}`,
     staysRecorded: (member, run, why) => `${member} continua no registro de ${run}: ${why}`,
-  },
-  refresh: {
-    noMembers: (run) => `A equipe ${run} não tem membros para reiniciar.`,
-    done: (member, how) => `${member} reiniciado: ${how}.`,
-    sameConversation: 'a conversa dele continua com o contexto atual',
-    elsewhere: (member) => `${member} foi iniciado por outro rein nesse meio-tempo, então não foi reiniciado de novo.`,
-    down: (member) => `${member} não está rodando: rein team resume o inicia com o contexto atual.`,
   },
   teamStart: {
     saved: (name, path) => `equipe ${name} salva em ${path}`,

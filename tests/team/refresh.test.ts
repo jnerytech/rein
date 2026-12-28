@@ -59,6 +59,9 @@ function team(personas: string[] = ['developer'], lang = 'en') {
   return { cwd, env, fake, ports, run, session, id, context, write, refresh, started };
 }
 
+/** A refusal of these exact words; it also carries what the terminal shows. */
+const refusal = (message: string) => expect.objectContaining({ constructor: RefusedError, message });
+
 describe('rein team refresh', () => {
   beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}));
   afterEach(() => vi.restoreAllMocks());
@@ -68,7 +71,7 @@ describe('rein team refresh', () => {
     write('developer.md', 'Always run the linter.');
 
     refresh(['developer-01']);
-    expect(fake.info).toEqual(['Refreshed developer-01: its conversation resumes with the current context.']);
+    expect(fake.info).toEqual(['1 member restarted with the current context.\n\n    developer-01  its conversation goes on']);
     expect(fake.host.starts).toHaveLength(1);
     const { spec } = fake.host.starts[0]!;
     expect(fake.host.starts[0]!.id).toBe(id('developer-01'));
@@ -106,9 +109,17 @@ describe('rein team refresh', () => {
     t.fake.host.stop(t.id('tester-01'));
     t.refresh(['developer-01', 'reviewer-01', 'tester-01']);
     expect(t.fake.info).toEqual([
-      'developer-01 reiniciado: a conversa dele continua com o contexto atual.',
-      'reviewer-01 reiniciado: numa sessão nova (ele nunca tinha gravado uma conversa).',
-      'tester-01 não está rodando: rein team resume o inicia com o contexto atual.',
+      'Reiniciando os membros ociosos…',
+      [
+        '2 membros reiniciados com o contexto atual.',
+        '',
+        '    developer-01  a conversa dele continua',
+        '    reviewer-01   conversa nova: ele nunca tinha gravado uma',
+        '    tester-01     não está rodando: pega o contexto atual quando abrir',
+        '',
+        '  Para iniciar os que não estão rodando:',
+        `    rein team resume ${RUN}`,
+      ].join('\n'),
     ]);
   });
 
@@ -116,7 +127,7 @@ describe('rein team refresh', () => {
     const { fake, ports, refresh } = team();
     fake.claude.saved.length = 0;
     refresh(['developer-01']);
-    expect(fake.info).toEqual(['Refreshed developer-01: as a new session (it had never saved a conversation).']);
+    expect(fake.info).toEqual(['1 member restarted with the current context.\n\n    developer-01  a new conversation: it had never saved one']);
     runMemberSession(RUN, 'developer-01', catalog, { refreshed: true }, ports);
     expect(fake.execs[0]!.args).not.toContain('--resume');
     expect(fake.execs[0]!.args.at(-1)).not.toContain('refreshed');
@@ -137,7 +148,7 @@ describe('rein team refresh', () => {
     if (status) fake.claude.live.set(session('developer-01'), status);
     else fake.claude.live.delete(session('developer-01'));
 
-    expect(() => refresh(['developer-01'])).toThrow(new RefusedError('developer-01 is busy: try again when it is idle.'));
+    expect(() => refresh(['developer-01'])).toThrow(refusal('developer-01 is busy: try again when it is idle.'));
     expect(fake.host.probe(id('developer-01'))).toBe('running');
     expect(started()).toEqual([]);
 
@@ -150,7 +161,7 @@ describe('rein team refresh', () => {
     fake.claude.live.set(session('developer-01'), 'stuck');
 
     expect(() => refresh(['developer-01'])).toThrow(
-      new RefusedError('developer-01 is stuck (rein team status says how to let it go on): try again once it is idle.'),
+      refusal('developer-01 is stuck (rein team status says how to let it go on): try again once it is idle.'),
     );
     expect(fake.host.probe(id('developer-01'))).toBe('running');
     expect(started()).toEqual([]);
@@ -191,7 +202,7 @@ describe('rein team refresh', () => {
     fake.host.stop(id('developer-01'));
     fake.claude.live.delete(session('developer-01'));
     refresh(['developer-01']);
-    expect(fake.info).toEqual(['developer-01 is not running: rein team resume starts it with the current context.']);
+    expect(fake.info).toEqual([`No member was restarted.\n\n    developer-01  not running: it takes the current context when it starts\n\n  To start the ones that are not running:\n    rein team resume ${RUN}`]);
     expect(started()).toEqual([]);
   });
 
@@ -219,7 +230,7 @@ describe('rein team refresh', () => {
     refresh(['developer-01']);
     expect(polls).toBe(3);
     expect(started()).toEqual([id('developer-01')]);
-    expect(fake.info).toEqual(['Refreshed developer-01: its conversation resumes with the current context.']);
+    expect(fake.info).toEqual(['1 member restarted with the current context.\n\n    developer-01  its conversation goes on']);
   });
 
   it('starts nothing while the old Claude Code stays open, and gives up before the run lock would', () => {
@@ -256,7 +267,7 @@ describe('rein team refresh', () => {
       return stopped;
     };
     refresh(['developer-01']);
-    expect(fake.info).toEqual(['developer-01 was started by another rein meanwhile, so it was not restarted again.']);
+    expect(fake.info).toEqual(['No member was restarted.\n\n    developer-01  another rein started it meanwhile, so it was left alone']);
     expect(fake.host.probe(id('developer-01'))).toBe('running');
     expect(fake.claude.live.has(session('developer-01'))).toBe(false);
   });
@@ -268,7 +279,7 @@ describe('rein team refresh', () => {
 
     expect(() => refresh([], { all: true })).toThrow('developer-01 is busy: try again when it is idle.');
     expect(started()).toEqual([id('reviewer-01')]);
-    expect(fake.info).toEqual(['Refreshed reviewer-01: its conversation resumes with the current context.']);
+    expect(fake.info).toEqual(['Restarting the members that are idle…', '1 member restarted with the current context.\n\n    reviewer-01  its conversation goes on']);
     expect(fake.host.probe(id('developer-01'))).toBe('running');
     expect(fake.host.probe(id('tester-01'))).toBe('absent');
   });
@@ -280,7 +291,7 @@ describe('rein team refresh', () => {
     fake.host.failNextStart(Object.assign(new Error('Command failed: tmux new-session -e PATH=/usr/bin'), { stderr: 'server exited unexpectedly\n' }));
 
     expect(() => refresh([], { all: true })).toThrow(
-      new RefusedError(
+      refusal(
         'developer-01 is busy: try again when it is idle.\n' +
           'reviewer-01 was stopped, but could not start again (server exited unexpectedly): run rein team resume.\n' +
           'not tried: tester-01, developer-02 (fix tmux and run rein team refresh again)',
@@ -291,7 +302,7 @@ describe('rein team refresh', () => {
     // The members after it were not stopped.
     expect(fake.host.probe(id('tester-01'))).toBe('running');
     expect(fake.host.probe(id('developer-02'))).toBe('running');
-    expect(fake.info).toEqual([]);
+    expect(fake.info).toEqual(['Restarting the members that are idle…']);
   });
 
   it('names in the first message only the context files that fit in the new prompt', () => {

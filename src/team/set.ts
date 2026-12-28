@@ -8,6 +8,7 @@ import { RefusedError } from '../errors.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
 import { insideSession } from '../connection.js';
 import { claudeBin } from '../launch.js';
+import type { Message, Words } from '../message.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { DEFAULT_TIER, type Tier } from '../options.js';
 import { pickTuning, type PersonaCatalog, type Tuning } from '../personas.js';
@@ -15,11 +16,12 @@ import { checkTeamAccount } from './account.js';
 import { checkConnection } from './connection-check.js';
 import { DYNAMIC_WARNING_THRESHOLD } from './definition.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { restartMembers, type RestartOutcome } from './refresh.js';
+import { notRestarted, restartMembers, type RestartOutcome } from './refresh.js';
 import { activeMembers, memberCwd, refuseOlder, stoppedMessage, type RunMember, type TeamRun } from './registry.js';
 import { catalogTuning, type TuningOf } from './run-factory.js';
 import { choosePlace, mayReadFolder, requireFolder, requirePlaces, runWorktreesDir, worktreeBase, type NoWorktrees } from './workspace.js';
 import { refused } from '../say.js';
+import { withPath } from '../terminal.js';
 import { catalogFor, personasOf } from './repo-only.js';
 
 export interface TeamChange {
@@ -54,7 +56,7 @@ export function changeFlags(change: TeamSetting): string {
 export function raisedLimitWarning(before: number, max: number, problems: MenuTexts['problems']): string | undefined {
   // Not `max > before`: a record that holds no number is warned about too.
   if (max <= before) return undefined;
-  return max > DYNAMIC_WARNING_THRESHOLD ? `rein: ${problems.highLimit(max)}` : undefined;
+  return max > DYNAMIC_WARNING_THRESHOLD ? problems.highLimit(max) : undefined;
 }
 
 /** What a tier change did to the record. */
@@ -147,9 +149,27 @@ export function restartRetuned(
   catalog: PersonaCatalog,
   ports: TeamPorts,
 ): { down: string[]; failed: string[] } {
-  if (members.length === 0) return { down: [], failed: [] };
+  const { restarted, busy, down, failed, rest } = restartForTier(runId, members, words, catalog, ports);
+  if (restarted.length) ports.out.info(words.restarted(restarted.join(', ')));
+  if (busy.length) ports.out.info(words.busy(`rein team refresh ${busy.join(' ')}`, busy.join(', ')));
+  if (rest.length) failed.push(words.notTried(rest.join(', ')));
+  return { down, failed };
+}
+
+/** The members a tier change reached, by what became of each; `failed` says why, and `rest` were not tried. */
+interface Restarts {
+  restarted: string[];
+  busy: string[];
+  down: string[];
+  failed: string[];
+  rest: string[];
+}
+
+/** `restartRetuned` without a word of what it did. */
+function restartForTier(runId: string, members: RunMember[], words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts): Restarts {
+  if (members.length === 0) return { restarted: [], busy: [], down: [], failed: [], rest: [] };
   if (ports.claudeSupports(SNAPSHOT_FLAG) === undefined) {
-    return { down: [], failed: [words.noClaude(claudeBin(ports.env))] };
+    return { restarted: [], busy: [], down: [], failed: [words.noClaude(claudeBin(ports.env))], rest: [] };
   }
   const restarted: string[] = [];
   const busy: string[] = [];
@@ -163,10 +183,7 @@ export function restartRetuned(
     else down.push(name);
   };
   const rest = restartMembers(runId, members, false, catalog, report, ports);
-  if (restarted.length) ports.out.info(words.restarted(restarted.join(', ')));
-  if (busy.length) ports.out.info(words.busy(`rein team refresh ${busy.join(' ')}`, busy.join(', ')));
-  if (rest.length) failed.push(words.notTried(rest.join(', ')));
-  return { down, failed };
+  return { restarted, busy, down, failed, rest };
 }
 
 /** `rein team set`, worded in the run's language. */
@@ -196,13 +213,16 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
     requirePlaces(latest, result.members, ports);
     return result;
   });
-  const words = textsFor(latest.options.lang).change;
-  const failed = retuned ? applyTier(latest, change.tier!, retuned, words, catalog, ports) : [];
-  sayFolders(latest, change.worktrees, words, ports);
-  if (change.max !== undefined) sayLimit(latest, change.max, maxBefore!, words, ports);
-  // Its prompt and its settings were built when it started: rein does not tell it.
-  ports.out.info(words.leadKeeps);
-  if (failed.length) throw new RefusedError(failed.join('\n'));
+  const texts = textsFor(latest.options.lang);
+  // Outside the lock: restarting a member takes seconds.
+  if (retuned && retuned.members.length > 1) ports.out.info(texts.refresh.restarting(false));
+  const tier = retuned && { tier: change.tier!, retuned, restarts: restartForTier(latest.run, retuned.members, texts.change, catalog, ports) };
+  ports.out.show(setMessage(latest, { tier, worktrees: change.worktrees, max: change.max === undefined ? undefined : { now: change.max, was: maxBefore! } }, texts.teamSet));
+  const warning = change.max === undefined ? undefined : raisedLimitWarning(maxBefore!, change.max, texts.problems);
+  if (warning) ports.out.show({ mark: 'attention', title: warning });
+  if (!tier) return;
+  const { failed, rest } = tier.restarts;
+  if (failed.length) throw notRestarted(latest, failed, rest);
 }
 
 /** What a new tier asks of the account and of the folders, looked at before anything is written. */
@@ -213,33 +233,56 @@ function checkRestarts(run: TeamRun, ports: TeamPorts): void {
   for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network, run.options.repoOnly);
 }
 
-/** Says what the new tier did and restarts the members it reached; returns why others could not restart. */
-function applyTier(run: TeamRun, tier: Tier, retuned: Retuned, words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts): string[] {
-  const say = (line: string) => ports.out.info(line);
-  say(words.tier(run.run, tier, retuned.was));
-  if (retuned.missing.length) say(words.missingPersona(retuned.missing.join(', ')));
-  // Outside the lock: restarting a member takes seconds.
-  const { down, failed } = restartRetuned(run.run, retuned.members, words, catalog, ports);
-  const later = new Set([...down, ...retuned.removed]);
-  if (later.size) say(words.down(run.members.map((m) => m.name).filter((name) => later.has(name)).join(', ')));
-  if (retuned.lead) say(words.leadTier);
-  if (retuned.unchanged) say(retuned.allPinned ? words.pinned : words.unchanged);
-  return failed;
+/** What a `rein team set` did, for its message. */
+export interface SetDone {
+  tier?: { tier: Tier; retuned: Retuned; restarts: Restarts };
+  worktrees?: boolean;
+  max?: { now: number; was: number };
 }
 
-/** What turning worktrees off or on for new members means for the team. */
-function sayFolders(run: TeamRun, on: boolean | undefined, words: MenuTexts['change'], ports: TeamPorts): void {
-  if (on === false) {
-    const keep = activeMembers(run).filter((m) => m.worktree).map((m) => m.name);
-    ports.out.info([words.worktreesOff(run.run, run.cwd), ...(keep.length ? [words.worktreesKept(keep.join(', '))] : [])].join(' '));
-  }
-  if (on === true) ports.out.info(words.worktreesOn(run.run, run.options.worktrees!.base));
+/** What `rein team set` shows: each thing that changed, what it means for who is in the team, and what is left to do. */
+export function setMessage(run: TeamRun, { tier, worktrees, max }: SetDone, t: MenuTexts['teamSet']): Message {
+  const changed: Words[] = [];
+  if (tier) changed.push(t.tier(run.run, tier.tier, tier.retuned.was));
+  if (worktrees === false) changed.push(withPath((cwd) => t.worktreesOff(run.run, cwd), run.cwd));
+  if (worktrees === true) changed.push(t.worktreesOn(run.run, run.options.worktrees!.base));
+  if (max) changed.push(t.max(run.run, max.now, max.was));
+  const [title = '', ...others] = changed;
+  const lead = { say: tier?.retuned.lead ? t.leadTier : t.leadKeeps, commands: [`rein team resume ${run.run}`] };
+  return {
+    mark: 'done',
+    title,
+    text: [...others, ...(tier ? tierText(run, tier, t) : []), ...foldersText(run, worktrees, t), ...limitText(run, max?.now, t)],
+    next: [...(tier ? busyNext(tier.restarts.busy, t) : []), lead],
+  };
 }
 
-function sayLimit(run: TeamRun, max: number, before: number, words: MenuTexts['change'], ports: TeamPorts): void {
-  ports.out.info(words.max(run.run, max, before));
+/** Whom the new tier reached. */
+function tierText(run: TeamRun, { retuned, restarts }: NonNullable<SetDone['tier']>, t: MenuTexts['teamSet']): string[] {
+  const later = new Set([...restarts.down, ...retuned.removed]);
+  const down = run.members.map((m) => m.name).filter((name) => later.has(name));
+  return [
+    ...(restarts.restarted.length ? [t.restarted(restarts.restarted.join(', '))] : []),
+    ...(down.length ? [t.down(down.join(', '))] : []),
+    ...(retuned.missing.length ? [t.missingPersona(retuned.missing.join(', '))] : []),
+    ...(retuned.unchanged ? [retuned.allPinned ? t.pinned : t.unchanged] : []),
+  ];
+}
+
+const busyNext = (busy: readonly string[], t: MenuTexts['teamSet']): NonNullable<Message['next']> => {
+  const command = `rein team refresh ${busy.join(' ')}`;
+  return busy.length ? [{ say: t.busy(busy.join(', ')), commands: [command] }, { say: t.busyNow, commands: [`${command} --force`] }] : [];
+};
+
+/** What turning worktrees off or on for new members means for the others. */
+function foldersText(run: TeamRun, on: boolean | undefined, t: MenuTexts['teamSet']): string[] {
+  if (on === undefined) return [];
+  if (on) return [t.stay];
+  const keep = activeMembers(run).filter((m) => m.worktree).map((m) => m.name);
+  return keep.length ? [t.keep(keep.join(', '))] : [];
+}
+
+function limitText(run: TeamRun, max: number | undefined, t: MenuTexts['teamSet']): string[] {
   const active = activeMembers(run).length;
-  if (active > max) ports.out.info(words.maxBelow(active, max));
-  const warning = raisedLimitWarning(before, max, textsFor(run.options.lang).problems);
-  if (warning) ports.out.warn(warning);
+  return max !== undefined && active > max ? [t.maxBelow(active, max)] : [];
 }

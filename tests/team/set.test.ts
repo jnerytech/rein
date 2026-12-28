@@ -74,6 +74,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+const said = (t: ReturnType<typeof team>): string => t.fake.info.join('\n');
+
 describe('rein team set --tier', () => {
   it('resolves every session again, keeps what was set by hand and restarts the members that changed', () => {
     const def: TeamDef = teamFromPersonas(['developer', 'tech-writer']);
@@ -85,10 +87,14 @@ describe('rein team set --tier', () => {
     expect(t.run().options.tier).toBe('low');
     expect(t.restarted()).toEqual(['developer-01']);
     expect(t.fake.info).toEqual([
-      `Team ${RUN}: tier low (was medium).`,
-      'Restarted with the new tier: developer-01.',
-      'The lead takes it when it starts again: if it still runs, /exit in it, then rein team resume.',
-      'The lead keeps its current instructions until it starts again: if it still runs, /exit in it, then rein team resume; or tell the lead now.',
+      [
+        `Team ${RUN} now uses cost tier low (it was medium).`,
+        '',
+        '  Restarted with the new tier: developer-01.',
+        '',
+        '  The lead takes its new model and effort when it starts again. Type /exit in it and run:',
+        `    rein team resume ${RUN}`,
+      ].join('\n'),
     ]);
     t.add('tester');
     expect(t.tuning()['tester-01']).toBe('sonnet medium');
@@ -104,8 +110,8 @@ describe('rein team set --tier', () => {
     t.set({ tier: 'low' });
     expect(t.restarted()).toEqual(['developer-01']);
     expect(t.tuning()['tester-01']).toBe('sonnet medium');
-    expect(t.fake.info).toContain(
-      'Busy, they take it at their next restart (rein team refresh tester-01, or rein team refresh --all --force to restart them now): tester-01.',
+    expect(said(t)).toContain(
+      '  Busy, so not restarted: tester-01. When they are idle, run:\n    rein team refresh tester-01\n\n  Or, to restart them now and interrupt their work:\n    rein team refresh tester-01 --force\n',
     );
   });
 
@@ -119,8 +125,8 @@ describe('rein team set --tier', () => {
     t.set({ tier: 'low' });
     expect(t.tuning()).toMatchObject({ 'developer-01': 'sonnet medium', 'tester-01': 'sonnet high' });
     expect(t.restarted()).toEqual([]);
-    expect(t.fake.info).toContain('tester-01: persona not found, values kept.');
-    expect(t.fake.info).toContain('Not running, they take the new tier when they next start: developer-01.');
+    expect(said(t)).toContain('Their persona was not found, so model and effort stay as they were: tester-01.');
+    expect(said(t)).toContain('Not running, so the new tier waits for their next start: developer-01.');
   });
 
   it('lists the stopped and the removed members, which take the tier when they start', () => {
@@ -130,14 +136,14 @@ describe('rein team set --tier', () => {
     t.fake.info.length = 0;
     t.set({ tier: 'low' });
     expect(t.restarted()).toEqual(['developer-01']);
-    expect(t.fake.info).toContain('Parados, pegam o tier novo quando subirem: developer-02, tester-01.');
+    expect(said(t)).toContain('Não estão rodando, então o tier novo vale quando abrirem: developer-02, tester-01.');
   });
 
   it('says when nothing changes because every value was set by hand', () => {
     const t = team({ ...teamFromPersonas(['developer']), model: 'opus', effort: 'low' });
     t.set({ tier: 'high' });
     expect(t.restarted()).toEqual([]);
-    expect(t.fake.info).toContain('No session changes model or effort: their values are set by hand.');
+    expect(said(t)).toContain('No session changes model or effort: their values were set by hand.');
   });
 
   it('follows the new tier in a record from before `pinned`', () => {
@@ -153,7 +159,7 @@ describe('rein team set --tier', () => {
   it('words what it did in the language of the run, and refuses a stopped one', () => {
     const t = team({ ...teamFromPersonas(['developer']), lang: 'pt-BR' });
     t.set({ tier: 'high' });
-    expect(t.fake.info[0]).toBe(`Equipe ${RUN}: tier high (era medium).`);
+    expect(said(t)).toContain(`A equipe ${RUN} agora usa o tier de custo high (era medium).\n`);
     stopRun(t.run(), t.ports);
     expect(() => t.set({ tier: 'low' })).toThrow(/is stopped/);
     expect(t.run().options.tier).toBe('high');
@@ -167,8 +173,14 @@ describe('rein team set --worktrees', () => {
     t.set({ worktrees: false });
     expect(t.run().options.worktrees).toEqual({ base: 'main', dir: dirname(path), mount: expect.any(String), newMembers: false });
     expect(t.fake.info).toEqual([
-      `Team ${RUN}: new members share ${t.cwd}. developer-01 keep their worktrees until they leave the team.`,
-      'The lead keeps its current instructions until it starts again: if it still runs, /exit in it, then rein team resume; or tell the lead now.',
+      [
+        `From now on, new members of team ${RUN} work directly in ${t.cwd}.`,
+        '',
+        '  Keep their own folders until they leave the team: developer-01.',
+        '',
+        '  The lead still has its old instructions. Tell it now, or type /exit in it and run:',
+        `    rein team resume ${RUN}`,
+      ].join('\n'),
     ]);
     expect(t.restarted()).toEqual([]);
     t.add('tester');
@@ -204,7 +216,7 @@ describe('rein team set --worktrees', () => {
     const t = team({ ...teamFromPersonas(['developer']), worktrees: false }, { repo: true });
     t.set({ worktrees: true });
     expect(t.run().options.worktrees).toEqual({ base: 'main', dir: expect.any(String), mount: expect.any(String) });
-    expect(t.fake.info[0]).toBe(`Team ${RUN}: new members get a worktree from main. Current members stay where they are.`);
+    expect(t.fake.info[0]).toContain(`From now on, new members of team ${RUN} that write code get their own folder (worktree), made from main.\n\n  Current members stay where they are.\n`);
     expect(t.member('developer-01').worktree).toBeUndefined();
     t.add('tester');
     expect(t.member('tester-01').worktree!.branch).toBe(`rein/${RUN}/tester-01`);
@@ -253,10 +265,8 @@ describe('rein team set --max', () => {
     t.set({ max: 2 });
     expect(t.max()).toBe(2);
     expect(t.restarted()).toEqual([]);
-    expect(t.fake.info).toEqual([
-      `Team ${RUN}: member limit 2 (was 1).`,
-      'The lead keeps its current instructions until it starts again: if it still runs, /exit in it, then rein team resume; or tell the lead now.',
-    ]);
+    expect(t.fake.info).toHaveLength(1);
+    expect(said(t)).toContain(`Team ${RUN} can now have up to 2 members at once (it was 1).\n\n  The lead still has its old instructions.`);
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
     expect(t.fake.info.join('\n')).toContain('dynamic · 1/2 active members');
@@ -305,7 +315,7 @@ describe('rein team set --max', () => {
     t.set({ max: 3, tier: 'low' });
     expect(t.max()).toBe(3);
     expect(t.run().options.tier).toBe('low');
-    expect(t.fake.info).toContain(`Team ${RUN}: member limit 3 (was 5).`);
+    expect(said(t)).toContain(`Team ${RUN} now uses cost tier low (it was medium).\n\n  Team ${RUN} can now have up to 3 members at once (it was 5).\n`);
     expect(() => t.set({ max: 4 })).toThrow(RefusedError);
   });
 
@@ -314,7 +324,7 @@ describe('rein team set --max', () => {
     t.inSession();
     t.set({ max: 2 });
     expect(t.run().members.filter((m) => !m.removedAt)).toHaveLength(3);
-    expect(t.fake.info).toContain('3 members are active, more than the limit of 2: nobody is removed, and new members are refused until the team is under it.');
+    expect(said(t)).toContain('3 members are active, over the new limit of 2. Nobody is removed, and nobody new comes in until the team is under it.');
     expect(() => t.add('security')).toThrow(`Team ${RUN} has 3 active members, more than its limit of 2.`);
     removeMember(t.run(), 'tester-01', undefined, {}, undefined, t.ports);
     expect(() => t.add('security')).toThrow('already has 2 active members (its limit)');
