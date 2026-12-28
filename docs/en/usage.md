@@ -301,6 +301,19 @@ To change it:
   [Compaction window per session](teams.md#compaction-window-per-session).
 - Claude Code's own `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable takes precedence over the flag.
 
+**What goes through a compaction.** A single session with a persona and every team session on Claude Code get two things
+from rein, also with `--repo-only`:
+
+- Before it, instructions for the summary: copy paths, commit ids and names exactly, keep your request and approvals in
+  your words, and list what was already done outside the folder. What you type after `/compact` comes first. Claude Code
+  shows these lines on the screen after a `/compact`.
+- After it, the state of git, read again: the branch, the commit, the distance from the base branch and the changed
+  files, at most 60.
+
+It helps, and does not guarantee that nothing is lost. The instructions also ask to leave out keys and passwords, but the
+model writes the summary: do not paste one in a conversation. Neither part arrives where your settings turn hooks off, in
+`rein --plain`, or for a member on opencode, which makes its own summary.
+
 ## Interactive mode
 
 `rein` on its own opens a menu. The first step, **Start**, picks what to launch:

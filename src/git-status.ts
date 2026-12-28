@@ -12,7 +12,8 @@ import { type GitResult, runGit } from './locations.js';
  */
 function filtersOff(root: string, env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv } | { failed: GitResult } {
   // `GIT_CONFIG` is read by `git config` alone, in place of the files `status` reads.
-  const out = { ...env };
+  // Nor a lock on the index, to write there what it refreshed: another git of the user's may be at work.
+  const out: NodeJS.ProcessEnv = { ...env, GIT_OPTIONAL_LOCKS: '0' };
   delete out.GIT_CONFIG;
   // Follows `include` and `includeIf` as `status` does. It exits with 1 when nothing matches.
   const listed = runGit(root, ['config', '-z', '--name-only', '--get-regexp', String.raw`^filter\.`], { env: out });
@@ -42,7 +43,7 @@ function filtersOff(root: string, env: NodeJS.ProcessEnv): { env: NodeJS.Process
 export function quietStatus(root: string, args: readonly string[]): GitResult {
   const quiet = filtersOff(root, process.env);
   if ('failed' in quiet) return quiet.failed;
-  // No hook either: `status` writes the index it refreshed, and git runs `post-index-change` for that. Without
+  // No hook either: a `status` that wrote the index it refreshed would run `post-index-change`. Without
   // `core.quotePath`, git writes a letter beyond ASCII as `\303\247`, which is no file on disk and unreadable to the person.
   const options = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.quotePath=false', 'status', '--ignore-submodules=dirty', '--no-renames'];
   return runGit(root, [...options, ...args], { env: quiet.env });

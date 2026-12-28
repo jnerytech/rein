@@ -47,7 +47,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
   entry: ['cli', 'cli-commands', 'creator-command', 'help', 'interactive', 'manual', 'menu-command', 'solo-command'],
   single: ['context-new', 'context-session', 'persona-copy', 'persona-new', 'profile-command', 'profile-menu', 'profile-prompts', 'profile-test', 'solo-hub', 'update-notice'],
   project: [
-    'ask-sync', 'auto-check', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
+    'ask-sync', 'auto-check', 'blocks', 'claude-bin', 'claude-cli', 'claude-settings', 'claude-store', 'command', 'compaction', 'connection', 'context', 'context-command', 'context-review', 'editor-command', 'env-profile', 'file-lock',
     'gateway-call', 'launch', 'notes', 'personas', 'place-rules', 'profile-import', 'profile-session', 'profile-users', 'profile-write', 'project', 'project-answers', 'project-command', 'project-connection',
     'project-storage',
     'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
@@ -66,12 +66,12 @@ const FOLDERS: [string, Layer][] = [
   ['hooks/', 'hook'],
 ];
 const ALONE = ['hooks/api-key.ts', 'hooks/env-key.ts', 'hooks/lead-guard.ts', 'update-check.ts'];
-/** Programs Claude Code calls that read the project's notes: they are of the project's layer. */
-const WITH_NOTES = ['hooks/memory-start.ts', 'hooks/notes-index.ts'];
+/** Programs Claude Code calls that read the project's notes or its state: they are of the project's layer. */
+const WITH_PROJECT = ['hooks/compaction.ts', 'hooks/memory-start.ts', 'hooks/notes-index.ts'];
 
 function layerOf(file: string): Layer | undefined {
   if (ALONE.includes(file)) return 'alone';
-  if (WITH_NOTES.includes(file)) return 'project';
+  if (WITH_PROJECT.includes(file)) return 'project';
   if (file.includes('/')) return FOLDERS.find(([folder]) => file.startsWith(folder))?.[1];
   return (Object.keys(ROOT) as Layer[]).find((layer) => ROOT[layer]!.includes(file.slice(0, -3)));
 }

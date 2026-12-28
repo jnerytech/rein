@@ -14,7 +14,7 @@ import { LEAD_PERSONA } from './personas.js';
 import { isProject, lookupProject, projectKeyDir, projectPaths } from './project.js';
 import { sessionBase } from './session-name.js';
 import { REIN_DIR } from './storage.js';
-import { absoluteRulePath, scriptHook } from './claude-settings.js';
+import { absoluteRulePath, compactionHooks, scriptHook } from './claude-settings.js';
 
 /** The persona rein started a single session with: without it, a session outside a team writes no note. */
 export const SOLO_PERSONA_ENV = 'REIN_SOLO_PERSONA';
@@ -55,9 +55,10 @@ export function maySoloNoteBe(note: string, session: Pick<LiveSession, 'id' | 'n
 
 /**
  * What a single session started in `cwd` with `persona` gets, as `prepare` takes it: in its settings what rein knows it
- * by later, the index of the notes as it starts and their files to read with no question; in its prompt what to do with
- * them. The lead's persona reads only. None without a persona or outside a project (`rein --plain` and the guided
- * sessions get none, ADR 0024, section 1). For a folder rein would not read, only the hook's line saying why.
+ * by later, the index of the notes as it starts, their files to read with no question, and what it keeps through a
+ * compaction (ADR 0030); in its prompt what to do with the notes. The lead's persona reads only. None without a persona or
+ * outside a project (`rein --plain` and the guided sessions get none, ADR 0024, section 1). For a folder rein would not
+ * read, no prompt and only the hook's line saying why.
  */
 export function soloSession(
   persona: string | undefined,
@@ -67,7 +68,9 @@ export function soloSession(
 ): { solo: object; appendix?: string } | undefined {
   if (!persona || !isProject(cwd)) return undefined;
   const folder = projectPaths(cwd, process.env, () => {}).memory;
-  const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd, [SOLO_LANG_ENV]: lang }, hooks: { SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO, lookupProject(cwd).key])] }] } };
+  const compaction = compactionHooks();
+  const hooks = { ...compaction, SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO, lookupProject(cwd).key])] }, ...compaction.SessionStart] };
+  const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd, [SOLO_LANG_ENV]: lang }, hooks };
   if (notesProblem(folder)) return { solo: settings };
   const texts = persona === LEAD_PERSONA ? ['solo-notes'] : ['solo-notes', 'solo-notes-write'];
   const places: Record<string, string> = { FOLDER: folder, INDEX: join(folder, NOTES_INDEX) };

@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { release, userInfo } from 'node:os';
 import { isAbsolute, join, posix, resolve, win32 } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { contextRoot, home, reinConfigDir, repositoryRoot, worktreeTop } from './locations.js';
 import { safeRead } from './fs-util.js';
 import { ACCEPTED_SCRIPTS, SCRIPT_NAME } from './memory/install.js';
@@ -125,6 +126,24 @@ export function scriptHook(words: readonly string[], opts: { node?: string; guar
   const { node = process.execPath, guard = false, platform = process.platform } = opts;
   if (platform === 'win32') return { type: 'command', command: node, args: [...words], ...(guard ? { onFailure: 'block' } : {}) };
   return { type: 'command', command: `${[node, ...words].map(shWord).join(' ')}${guard ? ' || exit 2' : ''}` };
+}
+
+/** The folder a session works in and the branch its work goes into. */
+export interface Workplace {
+  folder: string;
+  base?: string;
+}
+
+/** The two hooks around a compaction (ADR 0030), as settings. Without `at`, the state is that of the folder the session is in when it compacts. */
+export function compactionHooks(
+  at?: Workplace,
+  { node, platform, hook = fileURLToPath(new URL('./hooks/compaction.js', import.meta.url)) }: { node?: string; platform?: NodeJS.Platform; hook?: string } = {},
+): { PreCompact: object[]; SessionStart: object[] } {
+  const place = at ? [at.folder, ...(at.base === undefined ? [] : [at.base])] : [];
+  return {
+    PreCompact: [{ hooks: [scriptHook([hook, 'before'], { node, platform })] }],
+    SessionStart: [{ matcher: 'compact', hooks: [scriptHook([hook, 'after', ...place], { node, platform })] }],
+  };
 }
 
 /** Deny rules for `commands` with any arguments, in each shell tool of Claude Code: `PowerShell` may be there beside `Bash`, on any system. */

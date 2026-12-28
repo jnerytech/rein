@@ -176,6 +176,34 @@ describe('what would wait for an approval', () => {
   });
 });
 
+describe('what a session keeps through a compaction', () => {
+  it('is asked of the summary and read from git again, in the folder of each session', () => {
+    const base = realpathSync(tmpDir('rein-team-compaction-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    sh(cwd, 'init', '--quiet');
+    const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const { runs, sessions } = realPorts(env);
+    const ports: TeamPorts = { ...fakePorts(new Date('2026-12-28T12:00:00Z'), env), runs, sessions, platform: 'linux' };
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+    const run = runs.read('shop-team-01');
+    const [member] = run.members;
+    const inWorktree = { ...member!, worktree: { root: '/w/dev', cwd: '/w/dev/web', branch: 'rein/x/dev' } };
+    const commands = (argv: string[], event: string) => {
+      const { hooks } = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { hooks: Record<string, { matcher?: string; hooks: { command: string }[] }[]> };
+      return hooks[event]!.flatMap(({ matcher, hooks: list }) => list.filter(({ command }) => command.includes('compaction.js')).map(({ command }) => [matcher, command.split('compaction.js ')[1]]));
+    };
+    const withBase = { ...run, options: { ...run.options, worktrees: { base: 'main' } } };
+    const lead = leadArgs(withBase, catalog, undefined, undefined, ports);
+    const inOwn = memberArgs(withBase, inWorktree, catalog, 'abc-123', undefined, ports);
+    for (const argv of [lead, inOwn]) expect(commands(argv, 'PreCompact')).toEqual([[undefined, 'before']]);
+    expect(commands(inOwn, 'SessionStart')).toEqual([['compact', 'after /w/dev/web main']]);
+    // In the checkout of all there is no branch of its own to compare.
+    expect(commands(lead, 'SessionStart')).toEqual([['compact', `after ${cwd}`]]);
+  });
+});
+
 describe("the team's notes in a session", () => {
   const sessions = (prepare: (cwd: string) => void = () => {}, more: Partial<TeamPorts> = {}) => {
     const base = realpathSync(tmpDir('rein-team-notes-args-'));

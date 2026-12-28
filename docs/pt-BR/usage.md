@@ -308,6 +308,19 @@ Para mudar isso:
   [Janela de compactação por sessão](teams.md#janela-de-compactação-por-sessão).
 - A própria variável `CLAUDE_CODE_AUTO_COMPACT_WINDOW` do Claude Code tem precedência sobre a flag.
 
+**O que atravessa uma compactação.** Uma sessão avulsa com persona e toda sessão de equipe no Claude Code recebem duas
+coisas do rein, também com `--repo-only`:
+
+- Antes dela, instruções para o resumo: copiar com exatidão caminhos, ids de commit e nomes, manter o seu pedido e as suas
+  aprovações com as suas palavras, e listar o que já foi feito fora da pasta. O que você digita depois de `/compact` vem
+  primeiro. O Claude Code mostra essas linhas na tela depois de um `/compact`.
+- Depois dela, o estado do git, lido de novo: a branch, o commit, a distância da branch de base e os arquivos alterados,
+  no máximo 60.
+
+Isso ajuda, e não garante que nada se perca. As instruções também pedem para deixar chaves e senhas de fora, mas quem
+escreve o resumo é o modelo: não cole uma na conversa. Nenhuma das duas partes chega quando as suas configurações desligam
+os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio resumo.
+
 ## Modo interativo
 
 `rein` sozinho abre um menu. A primeira etapa, **Começar**, escolhe o que iniciar:

@@ -15,7 +15,7 @@ import { hubPluginArgs } from './hub.js';
 import { memberTmuxSettings } from './lead-place.js';
 import { usesOtherProgram } from './opencode/consent.js';
 import { leadSettings } from './lead-settings.js';
-import { absoluteRulePath, denyRules, managedMcpFile, mergeSettings, scriptHook } from '../claude-settings.js';
+import { absoluteRulePath, compactionHooks, denyRules, managedMcpFile, mergeSettings, scriptHook } from '../claude-settings.js';
 import {
   leadLaunchOptions,
   memberLaunchOptions,
@@ -184,6 +184,11 @@ export function teamNotes(
   return { folder, settings: { hooks, permissions: { allow: [`Read(${absoluteRulePath(folder)}/**)`], deny: denyRules('Edit', folder, '/**') } } };
 }
 
+/** What `who` keeps through a compaction (ADR 0030): a member's worktree is compared with the branch its work goes into. */
+const compactionSettings = (run: TeamRun, who: RunMember | TeamRun['lead'], platform: NodeJS.Platform | undefined): object => ({
+  hooks: compactionHooks({ folder: memberCwd(run, who), base: 'worktree' in who && who.worktree ? run.options.worktrees?.base : undefined }, { platform }),
+});
+
 /**
  * What makes Claude Code refuse, and say so to the member, what would wait for an approval (Claude Code 2.1.319 or later; an
  * older one waits, as before). `true` in any of the user's own settings holds too, in every mode, and `false` there is the
@@ -225,7 +230,7 @@ export function memberArgs(
     env: ports.env,
     // The quota meter, only while the team has a limit: without one the session gets no status line of ours.
     settings: mergeSettings(
-      mergeSettings(mergeSettings(tools.settings, notes.settings), mergeSettings(memberTmuxSettings(run.run), promptSettings(run))),
+      mergeSettings(mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, member, ports.platform))), mergeSettings(memberTmuxSettings(run.run), promptSettings(run))),
       mergeSettings(meterSettings(run, member.name, ports), modelCallsSettings(run, member.name, ports.env, ports.platform)),
     ),
     connection: { team: true, network: run.options.network },
@@ -247,7 +252,7 @@ export function leadArgs(
   const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const notes = teamNotes(run, ports);
   const settings = mergeSettings(
-    mergeSettings(leadSettings(), mergeSettings(tools.settings, notes.settings)),
+    mergeSettings(leadSettings(), mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, run.lead, ports.platform)))),
     mergeSettings(meterSettings(run, 'lead', ports), modelCallsSettings(run, 'lead', ports.env, ports.platform)),
   );
   const personas = complementNames();
