@@ -23,7 +23,7 @@
 export function sentences(text, lang) {
   /** @type {Span[]} */
   const found = [];
-  for (const { index, segment } of new Intl.Segmenter(lang, { granularity: 'sentence' }).segment(text.replace(/\s/g, ' '))) {
+  for (const { index, segment } of new Intl.Segmenter(lang, { granularity: 'sentence' }).segment(text.replaceAll(/\s/g, ' '))) {
     const start = index + (segment.length - segment.trimStart().length);
     const end = index + segment.trimEnd().length;
     if (/[\p{L}\p{N}]/u.test(segment)) found.push({ start, end });
@@ -104,7 +104,7 @@ function unitsOf(article) {
   const langOf = (el) => (el.closest('[lang]')?.getAttribute('lang') === 'en' ? 'en' : 'pt-BR');
   const flush = () => {
     if (block) {
-      const text = pieces.map(({ node }) => node.data).join('').replace(/\s/g, ' ');
+      const text = pieces.map(({ node }) => node.data).join('').replaceAll(/\s/g, ' ');
       const lang = langOf(block);
       for (const { start, end } of sentences(text, lang)) units.push({ kind: 'text', text: text.slice(start, end), start, pieces, lang, block });
     }
@@ -268,7 +268,7 @@ function start() {
       const before = picked[lang] && nameOf(picked[lang]);
       picked[lang] = fit.find((voice) => nameOf(voice) === before && mayUse(voice)) ?? fit.find((voice) => !isOnline(voice));
       const choice = voiceList(lang);
-      choice.replaceChildren(new Option(texts.pickVoice, ''), ...fit.map((voice) => new Option(`${voice.name} (${voice.lang}${isOnline(voice) ? `, ${texts.online}` : ''})`, nameOf(voice))));
+      choice.replaceChildren(new Option(texts.pickVoice, ''), ...fit.map((voice) => new Option(`${voice.name} (${[voice.lang, ...(isOnline(voice) ? [texts.online] : [])].join(', ')})`, nameOf(voice))));
       showPicked(lang);
       choice.onchange = () => {
         const voice = fit.find((one) => nameOf(one) === choice.value);
@@ -364,6 +364,7 @@ function start() {
    * @param {string} text
    * @param {SpeechSynthesisVoice} voice
    * @param {number} mine
+   * @returns {Promise<{ ms: number, error?: string }>}
    */
   async function sayUnit(unit, text, voice, mine) {
     let ms = 0;
@@ -383,6 +384,45 @@ function start() {
     }
     return { ms };
   }
+  /** @param {string} error @param {Lang} lang @param {SpeechSynthesisVoice} voice */
+  function failed(error, lang, voice) {
+    stop(error === 'online' ? texts.paused : texts.failed);
+    if (error === 'online') askOnline(lang, voice);
+  }
+  /** The silence after a sentence that took `ms`. @param {number} ms */
+  function restAfter(ms) {
+    if (mode.value === 'echo') return 700 + ms * 1.3;
+    return mode.value === 'along' ? 500 : 120;
+  }
+  /**
+   * Says one unit as the mode asks: once, once with a pause to repeat it, or three times. Returns whether this turn goes on.
+   * @param {Unit} unit
+   * @param {string} text
+   * @param {number} mine
+   */
+  async function practise(unit, text, mine) {
+    const lang = unit.lang === shown?.lang ? /** @type {Lang} */ (textLang.value) : unit.lang;
+    const voice = picked[lang];
+    if (!voice) {
+      stop(texts.onlyOnline);
+      return false;
+    }
+    const times = mode.value === 'along' ? 3 : 1;
+    for (let n = 1; n <= times; n++) {
+      say(times > 1 ? texts.along.replace('{n}', String(n)) : texts.reading);
+      const { ms, error } = await sayUnit(unit, text, voice, mine);
+      if (mine !== turn) return false;
+      if (error) {
+        failed(error, lang, voice);
+        return false;
+      }
+      marks?.word.clear();
+      if (mode.value === 'echo') say(texts.yourTurn);
+      await wait(restAfter(ms));
+      if (mine !== turn) return false;
+    }
+    return true;
+  }
   /** @param {number} from */
   async function play(from) {
     const mine = ++turn;
@@ -392,53 +432,27 @@ function start() {
       synth.cancel();
       // Some browsers drop what is spoken right after a cancel.
       await wait(80);
-    }
-    for (let i = from; i < units.length; i++) {
       if (mine !== turn) return;
-      const unit = /** @type {Unit} */ (units[i]);
-      const text = toSay(unit);
+    }
+    for (const [i, unit] of units.entries()) {
+      const text = i < from ? '' : toSay(unit);
       if (!text) continue;
       now = i;
       mark(unit);
-      const lang = unit.lang === shown?.lang ? /** @type {Lang} */ (textLang.value) : unit.lang;
-      const voice = picked[lang];
-      if (!voice) {
-        stop();
-        say(texts.onlyOnline);
-        return;
-      }
-      const times = mode.value === 'along' ? 3 : 1;
-      for (let n = 1; n <= times; n++) {
-        say(times > 1 ? texts.along.replace('{n}', String(n)) : texts.reading);
-        const said = await sayUnit(unit, text, voice, mine);
-        if (mine !== turn) return;
-        if ('error' in said && said.error) {
-          stop();
-          if (said.error === 'online') askOnline(lang, voice);
-          else say(texts.failed);
-          return;
-        }
-        marks?.word.clear();
-        if (mode.value === 'echo') {
-          say(texts.yourTurn);
-          await wait(700 + said.ms * 1.3);
-        } else await wait(times > 1 ? 500 : 120);
-        if (mine !== turn) return;
-      }
+      if (!(await practise(unit, text, mine))) return;
     }
-    stop();
+    stop(texts.end);
     now = 0;
     mark();
-    say(texts.end);
   }
   /** A pause drops the sentence: `pause()` of the browser does the same on Android, and so it is alike everywhere. */
-  function stop() {
+  function stop(why = texts.paused) {
     turn++;
     playing = false;
     synth?.cancel();
     marks?.word.clear();
     $('play').textContent = texts.play;
-    say(texts.paused);
+    say(why);
   }
   /** @param {number} step */
   function move(step) {
