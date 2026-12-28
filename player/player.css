@@ -39,6 +39,11 @@ blockquote { margin: 1rem 0; padding: 0 1rem; border-inline-start: .25rem solid 
 ::highlight(sentence) { background-color: var(--sentence) }
 ::highlight(word) { background-color: var(--word); color: #000 }
 @media (forced-colors: active) { ::highlight(sentence) { background-color: Mark; color: MarkText } ::highlight(word) { background-color: Highlight; color: HighlightText } }
+@media (max-width: 40rem) {
+  #player { font-size: .875rem; padding: .4rem .6rem }
+  #player button { padding: .2rem .5rem }
+  .row { gap: .3rem .5rem }
+}
 @media (min-width: 60rem) {
   #columns { display: grid; grid-template-columns: 19rem minmax(0, 1fr) }
   nav { border-bottom: 0; border-inline-end: 1px solid var(--line) }

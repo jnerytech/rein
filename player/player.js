@@ -10,12 +10,12 @@
  * @typedef {{ text: string, at: (index: number) => number }} Spoken What the voice gets, and where in the source each place of it comes from.
  * @typedef {{ node: Text, start: number }} Piece A text node, and where it starts in the text of its block.
  * @typedef {{ kind: 'text', text: string, start: number, pieces: Piece[], lang: Lang, block: Element }} Sentence
- * @typedef {{ kind: 'code', said: string, line: number, start: number, end: number, pieces: Piece[], lang: Lang, block: Element }} CodeUnit `line` -1 is the announcement of the block.
+ * @typedef {{ kind: 'code', said: string, line: number, hasLines: boolean, start: number, end: number, pieces: Piece[], lang: Lang, block: Element }} CodeUnit `line` -1 is the announcement of the block.
  * @typedef {Sentence | CodeUnit} Unit
  */
 
 /**
- * The sentences of `text`, without the space around each.
+ * The sentences of `text`, without the space around each. A line end inside a paragraph ends no sentence.
  * @param {string} text
  * @param {string} lang
  * @returns {Span[]}
@@ -23,7 +23,7 @@
 export function sentences(text, lang) {
   /** @type {Span[]} */
   const found = [];
-  for (const { index, segment } of new Intl.Segmenter(lang, { granularity: 'sentence' }).segment(text)) {
+  for (const { index, segment } of new Intl.Segmenter(lang, { granularity: 'sentence' }).segment(text.replace(/\s/g, ' '))) {
     const start = index + (segment.length - segment.trimStart().length);
     const end = index + segment.trimEnd().length;
     if (/[\p{L}\p{N}]/u.test(segment)) found.push({ start, end });
@@ -104,7 +104,7 @@ function unitsOf(article) {
   const langOf = (el) => (el.closest('[lang]')?.getAttribute('lang') === 'en' ? 'en' : 'pt-BR');
   const flush = () => {
     if (block) {
-      const text = pieces.map(({ node }) => node.data).join('');
+      const text = pieces.map(({ node }) => node.data).join('').replace(/\s/g, ' ');
       const lang = langOf(block);
       for (const { start, end } of sentences(text, lang)) units.push({ kind: 'text', text: text.slice(start, end), start, pieces, lang, block });
     }
@@ -114,6 +114,7 @@ function unitsOf(article) {
     node instanceof Element && node.matches('figcaption') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   );
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof HTMLBRElement) flush();
     if (!(node instanceof Text)) continue;
     const code = node.parentElement?.closest('code[data-said]');
     if (code instanceof HTMLElement) {
@@ -140,11 +141,11 @@ function unitsOf(article) {
  * @returns {CodeUnit[]}
  */
 function codeUnits(code, node, lang) {
-  const shared = { kind: /** @type {const} */ ('code'), pieces: [{ node, start: 0 }], lang, block: /** @type {Element} */ (code.closest('pre')) };
-  /** @type {CodeUnit[]} */
-  const units = [{ ...shared, said: code.dataset.said ?? '', line: -1, start: 0, end: node.length }];
   /** @type {string[]} */
   const said = JSON.parse(code.dataset.lines ?? '[]');
+  const shared = { kind: /** @type {const} */ ('code'), hasLines: said.some(Boolean), pieces: [{ node, start: 0 }], lang, block: /** @type {Element} */ (code.closest('pre')) };
+  /** @type {CodeUnit[]} */
+  const units = [{ ...shared, said: code.dataset.said ?? '', line: -1, start: 0, end: node.length }];
   let start = 0;
   node.data.split('\n').forEach((line, i) => {
     if (said[i]) units.push({ ...shared, said: said[i], line: i, start, end: start + line.length });
@@ -193,7 +194,7 @@ function start() {
   /** @type {HTMLElement | undefined} */
   let shown;
   function show() {
-    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    const target = document.getElementById(location.hash.slice(1));
     const next = target?.closest('article') ?? shown ?? articles[0];
     if (!next) return;
     if (next !== shown) {
@@ -237,9 +238,14 @@ function start() {
   // ---- The voices ----
   /** @type {Record<Lang, SpeechSynthesisVoice | undefined>} */
   const picked = { en: undefined, 'pt-BR': undefined };
+  /** The online voices the person said yes to, each by all that names it: a browser may give another voice the same address. */
   const agreed = new Set();
   /** @param {SpeechSynthesisVoice} voice */
+  const nameOf = ({ voiceURI, name, lang }) => JSON.stringify([voiceURI, name, lang]);
+  /** @param {SpeechSynthesisVoice} voice */
   const isOnline = (voice) => voice.localService !== true || /\bonline\b/i.test(voice.name);
+  /** @param {SpeechSynthesisVoice} voice */
+  const mayUse = (voice) => !isOnline(voice) || agreed.has(nameOf(voice));
   /** @param {SpeechSynthesisVoice} voice */
   const tag = (voice) => voice.lang.replace('_', '-').toLowerCase();
   /** @param {Lang} lang */
@@ -247,6 +253,10 @@ function start() {
   /** @type {readonly Lang[]} */
   const LANGS = ['en', 'pt-BR'];
 
+  /** @param {Lang} lang */
+  function showPicked(lang) {
+    voiceList(lang).value = picked[lang] ? nameOf(picked[lang]) : '';
+  }
   function listVoices() {
     const all = synth.getVoices();
     for (const lang of LANGS) {
@@ -255,14 +265,14 @@ function start() {
       const fit = all
         .filter((voice) => tag(voice).split('-')[0] === wanted.split('-')[0])
         .sort((a, b) => Number(tag(b) === wanted) - Number(tag(a) === wanted) || Number(isOnline(a)) - Number(isOnline(b)) || a.name.localeCompare(b.name));
-      const before = picked[lang]?.voiceURI;
-      picked[lang] = fit.find((voice) => voice.voiceURI === before) ?? fit.find((voice) => !isOnline(voice));
+      const before = picked[lang] && nameOf(picked[lang]);
+      picked[lang] = fit.find((voice) => nameOf(voice) === before && mayUse(voice)) ?? fit.find((voice) => !isOnline(voice));
       const choice = voiceList(lang);
-      choice.replaceChildren(new Option(texts.pickVoice, ''), ...fit.map((voice) => new Option(`${voice.name} (${voice.lang}${isOnline(voice) ? `, ${texts.online}` : ''})`, voice.voiceURI)));
-      choice.value = picked[lang]?.voiceURI ?? '';
+      choice.replaceChildren(new Option(texts.pickVoice, ''), ...fit.map((voice) => new Option(`${voice.name} (${voice.lang}${isOnline(voice) ? `, ${texts.online}` : ''})`, nameOf(voice))));
+      showPicked(lang);
       choice.onchange = () => {
-        const voice = fit.find(({ voiceURI }) => voiceURI === choice.value);
-        if (voice && isOnline(voice) && !agreed.has(voice.voiceURI)) askOnline(lang, voice);
+        const voice = fit.find((one) => nameOf(one) === choice.value);
+        if (voice && !mayUse(voice)) askOnline(lang, voice);
         else pick(lang, voice);
       };
     }
@@ -279,12 +289,12 @@ function start() {
   function askOnline(lang, voice) {
     if (playing) stop();
     // Until the answer, the voice in use is still the one before.
-    for (const one of LANGS) voiceList(one).value = picked[one]?.voiceURI ?? '';
+    for (const one of LANGS) showPicked(one);
     $('online').hidden = false;
     $('online-yes').onclick = () => {
-      agreed.add(voice.voiceURI);
-      voiceList(lang).value = voice.voiceURI;
+      agreed.add(nameOf(voice));
       pick(lang, voice);
+      showPicked(lang);
       voiceList(lang).focus();
     };
     $('online-no').onclick = () => {
@@ -311,19 +321,19 @@ function start() {
   /** @param {Unit} unit */
   function toSay(unit) {
     if (unit.kind === 'text') return unit.text;
-    const hasLines = units.some((one) => one.kind === 'code' && one.block === unit.block && one.line >= 0);
     if (codeMode.value === 'skip') return '';
-    if (codeMode.value === 'lines' && hasLines) return unit.line >= 0 ? unit.said : '';
+    if (codeMode.value === 'lines' && unit.hasLines) return unit.line >= 0 ? unit.said : '';
     return unit.line < 0 ? unit.said : '';
   }
   /**
-   * Says one part and waits for its end. A voice that never ends is given up after far longer than the part takes.
+   * Says one part and waits for its end. The last look at the voice is here: a browser may change what it says of one. A voice that never ends is given up after far longer than the part takes.
    * @param {string} text
    * @param {SpeechSynthesisVoice} voice
    * @param {(index: number) => void} onWord
    * @returns {Promise<{ ms: number, error?: string }>}
    */
   function utter(text, voice, onWord) {
+    if (!mayUse(voice)) return Promise.resolve({ ms: 0, error: 'online' });
     return new Promise((done) => {
       const utterance = new SpeechSynthesisUtterance(text);
       held = utterance;
@@ -404,7 +414,8 @@ function start() {
         if (mine !== turn) return;
         if ('error' in said && said.error) {
           stop();
-          say(texts.failed);
+          if (said.error === 'online') askOnline(lang, voice);
+          else say(texts.failed);
           return;
         }
         marks?.word.clear();

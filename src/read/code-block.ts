@@ -13,6 +13,8 @@ const NAMES: Record<string, string> = {
   sh: 'Shell', bash: 'Shell', shell: 'Shell', json: 'JSON', yaml: 'YAML', yml: 'YAML', html: 'HTML', css: 'CSS', md: 'Markdown', markdown: 'Markdown', sql: 'SQL', diff: 'Diff', py: 'Python', python: 'Python',
 };
 const WITH_RULES = new Set(['TypeScript', 'JavaScript']);
+/** A block with a longer line is only announced: no one listens to such a line, and the patterns below take too long on it. */
+const LONGEST_LINE = 1000;
 
 const WORDS = {
   en: {
@@ -98,6 +100,7 @@ export function codeBlockHtml(code: string, info: string | undefined, lang: Read
   const word = info?.trim().split(/[\s{,]/)[0] ?? '';
   const name = (Object.hasOwn(NAMES, word.toLowerCase()) ? NAMES[word.toLowerCase()] : word.slice(0, 30)) || undefined;
   const label = escapeHtml(WORDS[lang].code(name, text.split('\n').length));
-  const lines = name && WITH_RULES.has(name) ? ` lang="en" data-lines="${escapeHtml(JSON.stringify(linesInWords(text, lang)))}"` : '';
+  const listenable = text.split('\n').every((line) => line.length <= LONGEST_LINE);
+  const lines = name && WITH_RULES.has(name) && listenable ? ` lang="en" data-lines="${escapeHtml(JSON.stringify(linesInWords(text, lang)))}"` : '';
   return `<figure><figcaption>${label}</figcaption><pre tabindex="0" role="group" aria-label="${label}"><code data-said="${label}."${lines}>${escapeHtml(text, { code: true })}</code></pre></figure>\n`;
 }
