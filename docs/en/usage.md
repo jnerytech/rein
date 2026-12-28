@@ -37,6 +37,7 @@ rein project store [...]    Show or move where rein keeps this project's files (
 rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
+rein read [--lang <lang>]   Write one page with the project's documents, to read and hear (see Read and hear)
 ```
 
 ## Options
@@ -474,7 +475,7 @@ These stay. rein does not delete them, so look inside before you delete one by h
 | `.rein/` in a project | Team notes, specs, boards, research reports, the context and personas you wrote for it, and the worktrees of members with unmerged work ([project files](project-files.md)) |
 | `rein/<run>/<member>` branches and `refs/rein/` in git | Members' commits that are not in your branch, and safe copies of their work |
 | `~/.config/rein/` (`$XDG_CONFIG_HOME`) | Your personas, context, preferences and saved teams, and the files of projects that [keep them outside the repository](project-files.md#choosing-the-mode) |
-| `~/.local/state/rein/` (`$XDG_STATE_HOME`) | The records of your teams, and opencode keys you did not log out |
+| `~/.local/state/rein/` (`$XDG_STATE_HOME`) | The records of your teams, opencode keys you did not log out, and the pages [`rein read`](read.md) wrote, with your notes |
 | Claude Code's folder, `~/.claude` | The conversations, as for any Claude Code session |
 
 ## Advanced
