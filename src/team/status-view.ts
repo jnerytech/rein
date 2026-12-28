@@ -2,7 +2,7 @@
 import { menuLanguage } from '../menu-language.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import type { Message, Words } from '../message.js';
-import { withPath } from '../terminal.js';
+import { homePath, withPath } from '../terminal.js';
 import { localDate, timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
@@ -19,7 +19,7 @@ import { quotaStatus } from './quota.js';
 import { modelCallsText } from './model-calls.js';
 import { silentWatchers } from './quota-watch.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { placeState, runWorktreesDir, whyUnavailable } from './workspace.js';
+import { placeState, runWorktreesDir, whyUnavailable, worktreeBase } from './workspace.js';
 import { activeMembers, listRuns, runsHere, type RunMember, type TeamRun } from './registry.js';
 import { withMail } from './commands.js';
 
@@ -36,6 +36,8 @@ function programState(row: ProgramRow, now: number, words?: StateWords): string 
   return `${state} (${(row.waitingFor && words?.waitingFor[row.waitingFor]) ?? waitingWords(row.waitingFor)}${next})`;
 }
 
+type Next = NonNullable<Message['next']>;
+
 type StateWords = MenuTexts['teamStatus']['stateWords'];
 
 /** A state as a terminal says it in the team's language; a pipe keeps the word of the program, which agents and scripts know. */
@@ -44,36 +46,52 @@ const stateCell = (state: string, words: Readonly<Record<string, string>>): Word
 /** A fact of the pipe's form as a sentence of its own in a terminal. */
 const asSentence = (text: string): Words => ({ shown: `${text.charAt(0).toUpperCase()}${text.slice(1)}.`, piped: text });
 
-/** The run's folder of worktrees as `status` shows it, or why its record names none rein would use. */
-function folderText(run: TeamRun, ports: TeamPorts): Words {
-  const t = textsFor(run.options.lang).teamStatus;
+/** Where the run's members work, and how new ones would work the other way. */
+interface Workplace {
+  text: Words[];
+  next: Next;
+}
+
+function workplaceOf(run: TeamRun, ports: TeamPorts): Workplace {
+  const texts = textsFor(run.options.lang);
+  const w = texts.workplace;
+  const change = (say: string, flag: string): Next => [{ say, commands: [`rein team set ${flag} --run ${run.run}`] }];
+  const soon = activeMembers(run).length === 0;
+  const { worktrees } = run.options;
+  if (!worktrees) {
+    // Not offered where the folder cannot have them.
+    const canHave = !('reason' in worktreeBase(run.cwd, true, ports.git));
+    return { text: [withPath((cwd) => w.together(cwd, soon), run.cwd)], next: canHave ? change(w.toApart, '--worktrees') : [] };
+  }
+  const t = texts.teamStatus;
+  const isShared = worktrees.newMembers === false;
+  const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
+  const count = places.filter((p) => p.state === 'there').length;
+  const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p, t)})`] : [])).join(', ');
+  const piped = `${t.worktrees(count, worktrees.base)}${isShared ? t.newShare : ''}${away ? t.unavailable(away) : ''}`;
+  const where = folderOf(run, ports);
+  return {
+    text: [
+      { shown: isShared ? w.mixed(homePath(run.cwd), where.shown) : w.apart(where.shown, worktrees.base, soon), piped },
+      { shown: where.wrong ?? '', piped: t.folder(where.wrong ?? where.path) },
+      { shown: away ? t.foldersAway(away) : '', piped: '' },
+    ],
+    next: isShared ? change(w.toApart, '--worktrees') : change(w.toTogether, '--no-worktrees'),
+  };
+}
+
+/** The run's folder of worktrees; `wrong`, when its record names none rein would use, says why. */
+function folderOf(run: TeamRun, ports: TeamPorts): { path: string; shown: string; wrong?: string } {
   try {
-    // A terminal shows it only when something is wrong with it.
-    return { shown: '', piped: t.folder(runWorktreesDir(run, ports.env)) };
+    const path = runWorktreesDir(run, ports.env);
+    return { path, shown: homePath(path) };
   } catch (err) {
-    return t.folder((err as Error).message);
+    return { path: '?', shown: '?', wrong: (err as Error).message };
   }
 }
 
-/** What is said of the run's worktrees, when its members have them. */
-function worktreesText(run: TeamRun, ports: TeamPorts): Words[] {
-  if (!run.options.worktrees) return [];
-  const { base, newMembers } = run.options.worktrees;
-  const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
-  const t = textsFor(run.options.lang).teamStatus;
-  const worktrees = places.filter((p) => p.state === 'there').length;
-  const isShared = newMembers === false;
-  const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p, t)})`] : [])).join(', ');
-  return [
-    { shown: t.ownFolders(worktrees, base), piped: `${t.worktrees(worktrees, base)}${isShared ? t.newShare : ''}${away ? t.unavailable(away) : ''}` },
-    { shown: isShared ? t.newMembersShare : '', piped: '' },
-    { shown: away ? t.foldersAway(away) : '', piped: '' },
-    folderText(run, ports),
-  ];
-}
-
 /** What `status` says of the run as a whole, under its sessions. */
-function runText(run: TeamRun, ports: TeamPorts): Words[] {
+function runText(run: TeamRun, workplace: readonly Words[], ports: TeamPorts): Words[] {
   const texts = textsFor(run.options.lang);
   const t = texts.teamStatus;
   const tier = run.options.tier ?? DEFAULT_TIER;
@@ -84,7 +102,7 @@ function runText(run: TeamRun, ports: TeamPorts): Words[] {
   const failed = withMail(run, ports, () => failedNotices(run.run, ports.env));
   return [
     { shown: t.members(active, tier, max), piped: `tier ${tier}${max === undefined ? '' : t.dynamic(active, max)}` },
-    ...worktreesText(run, ports),
+    ...workplace,
     ...(run.options.repoOnly ? [{ shown: t.repoOnlyShown, piped: t.repoOnly }] : []),
     ...(profile ? [asSentence(texts.teamProfile.teamLine(profile).trim())] : []),
     ...modelCallsText(run, ports),
@@ -107,7 +125,6 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
 }
 
 type Session = TeamRun['lead'] | RunMember;
-type Next = NonNullable<Message['next']>;
 
 /** `rein team status` of one team: a row for each session, what holds for the team, and what to type. */
 export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
@@ -118,6 +135,7 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
   // Read once for each member on another program: its column, its account, its model and its state all come from one file.
   const others = new Map<Session, ProgramRow>(run.members.filter((m) => m.program !== undefined).map((m) => [m, programMemberRow(run, m, ports)]));
   const columns = columnsOf(run, others);
+  const workplace = workplaceOf(run, ports);
   const command = attachCommands(run, ports, states);
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: Session, isUp: boolean): boolean => isUp && ports.sessions.isContextOutOfDate(run.run, session.session);
@@ -151,17 +169,24 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
       ...members.map(({ member, cells, attach }) => row(member, cells, attach)),
     ],
     text: [
-      ...runText(run, ports),
+      ...runText(run, workplace.text, ports),
       ...members.flatMap(({ member, heldBack }) => (heldBack === undefined ? [] : [t.heldBack(member.name, heldBack)])),
       ...unopened.map(({ member, attach }) => ({ shown: `${member.name}: ${attach!}`, piped: '' })),
     ],
     next: [
       ...stuckNext(run, ports, states, others),
       ...outOfDateNext(run, outOfDate(run.lead, lead !== 'not running'), members.filter((m) => m.isOld).map((m) => m.member.name)),
-      ...(opened ? [{ say: t.openMember, commands: [command(opened.member.name)] }] : hosted ? [{ say: t.openLead, commands: [command('lead')] }] : []),
+      ...openNext(opened?.member.name, hosted, command, t),
       ...(run.stoppedAt || isResumable(run, ports, states) ? [{ say: run.stoppedAt || !isLeadUp(run, ports, states) ? t.resumeTeam : t.resumeMembers, commands: [`rein team resume ${run.run}`] }] : []),
+      ...workplace.next,
     ],
   };
+}
+
+/** How to open one session: a member's, or the lead's when it is the only one. */
+function openNext(member: string | undefined, isLeadHosted: boolean, command: (name: string) => string, t: MenuTexts['teamStatus']): Next {
+  if (member !== undefined) return [{ say: t.openMember, commands: [command(member)] }];
+  return isLeadHosted ? [{ say: t.openLead, commands: [command('lead')] }] : [];
 }
 
 /** The cells after the state: model and effort, and only where some session has one, its program and its account. */

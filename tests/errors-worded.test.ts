@@ -56,10 +56,9 @@ const KNOWN: Record<string, number> = {
   'team/plan.ts': 1,
   'team/profiles.ts': 2,
   'team/project-board.ts': 1,
-  'team/refresh.ts': 1,
   'team/registry.ts': 3,
   'team/run-name.ts': 2,
-  'team/set.ts': 4,
+  'team/set.ts': 3,
   'team/tell.ts': 8,
   'team/workspace.ts': 18,
   // Delivery 2, last: opencode.

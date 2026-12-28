@@ -153,8 +153,11 @@ export function shortPath(path: string, base: string = process.cwd(), home: stri
   return tildePath(path, home);
 }
 
+/** A path for a terminal: `~` for the home folder. */
+export const homePath = (path: string): string => tildePath(path, homedir());
+
 /** A sentence with a path in it: `~` for the home folder in a terminal, the whole path in a pipe. */
-export const withPath = (say: (path: string) => string, path: string): Words => ({ shown: say(tildePath(path, homedir())), piped: say(path) });
+export const withPath = (say: (path: string) => string, path: string): Words => ({ shown: say(homePath(path)), piped: say(path) });
 
 /** `shortPath` when `stream` is a terminal, the path as it is when not: a pipe or a script gets paths it can use from anywhere. */
 export function shownPath(path: string, base: string = process.cwd(), stream: TextStream = process.stdout): string {

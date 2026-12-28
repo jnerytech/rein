@@ -402,6 +402,8 @@ function stillHeld(run: TeamRun, quota: QuotaOptions, now: number): string | und
   return now - reset < 60_000 ? undefined : t.notResumed(run.run, new Date(reset).toLocaleString(normalizeLang(run.options.lang)));
 }
 
+const sentenceOf = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
 /** The quota limit in one sentence, for `rein team status`; a pipe gets `quota: 5h 62/80 · 7d 31/60 (warning)`. Undefined without a limit. */
 export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>): Words | undefined {
   const quota = quotaOf(run);
@@ -426,8 +428,8 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   ].filter(Boolean);
   const level = t.levels[state.level];
   return {
-    shown: `${t.statusShown(said.join(', '), level)}${more.map((one) => ` ${one.charAt(0).toUpperCase()}${one.slice(1)}.`).join('')}`,
-    piped: `quota: ${cells.join(' · ')} (${level})${more.map((one) => ` · ${one}`).join('')}`,
+    shown: [t.statusShown(said.join(', '), level), ...more.map(sentenceOf)].join(' '),
+    piped: [`quota: ${cells.join(' · ')} (${level})`, ...more].join(' · '),
   };
 }
 
@@ -471,7 +473,7 @@ function leftOutText(run: TeamRun, ports: TeamPorts): { text: string[]; problems
   const t = textsFor(run.options.lang).quota;
   const { files, problems } = readSpendFiles(quotaDir(run.run, ports.env));
   const missing = incomplete(run, ports);
-  const text = missing ? [`${missing.charAt(0).toUpperCase()}${missing.slice(1)}.`] : [];
+  const text = missing ? [sentenceOf(missing)] : [];
   // One with no amount after a turn is said so, whatever its file holds.
   const silent = new Set(stillSilent(run, files, ports));
   // One that showed an amount is here because it stopped.

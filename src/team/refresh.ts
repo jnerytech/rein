@@ -331,7 +331,10 @@ export function refreshMembers(
   }
   const refused: string[] = [];
   const done: Told[] = [];
-  const report = (name: string, outcome: RestartOutcome) => void ('done' in outcome ? done.push({ name, outcome }) : refused.push(outcome.refused));
+  const report = (name: string, outcome: RestartOutcome): void => {
+    if ('done' in outcome) done.push({ name, outcome });
+    else refused.push(outcome.refused);
+  };
   const t = teamTexts(latest).refresh;
   let rest: string[];
   try {

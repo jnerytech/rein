@@ -48,7 +48,11 @@ const NAMED = /^(?:[Oo] )?rein /;
 
 type Paint = (style: Parameters<typeof styleText>[0], text: string) => string;
 
-const wordsFor = (words: Words, width: number | undefined): string => plain(typeof words === 'string' ? words : words[width === undefined ? 'piped' : 'shown']);
+/** What `words` say in this output, with no control character. */
+function wordsFor(words: Words, width: number | undefined): string {
+  if (typeof words === 'string') return plain(words);
+  return plain(width === undefined ? words.piped : words.shown);
+}
 
 const length = (text: string): number => [...text].length;
 

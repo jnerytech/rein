@@ -474,11 +474,15 @@ Team imgx-review-01 in ~/imgx
     reviewer-01   idle  opus·medium
 
   2 members. Cost tier: medium.
-  Own folders (worktrees): 1, made from main.
+  Members that write code each work in a folder of their own (git worktree), made
+  from main, in ~/imgx/.rein/worktrees/imgx-review-01.
   Model calls in one turn: warning at 100, stop at 200.
 
   To open a member's session:
     rein team attach developer-01
+
+  To have all new members work in the folder of the team:
+    rein team set --no-worktrees --run imgx-review-01
 ```
 
 Through a pipe or in a script, each line also has the session name and the command that opens it, the paths are whole and

@@ -645,7 +645,9 @@ describe('stop, prune and status', () => {
     const plain = { ...t.run, options: { lang: 'en', permission: 'yolo' as const, workDir: '/nowhere' } };
     t.ports.info.length = 0;
     printStatus(plain, t.ports);
-    expect(t.ports.info.join('\n')).not.toContain('worktrees');
+    expect(t.ports.info.join('\n')).not.toContain('worktrees: ');
+    expect(t.ports.info.join('\n')).toContain(`All members work in ${plain.cwd}.`);
+    expect(t.ports.info.join('\n')).toContain('rein team set --worktrees --run ');
   });
 });
 

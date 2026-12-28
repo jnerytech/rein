@@ -471,21 +471,25 @@ cada sessão e os registra na run. `rein team status` os mostra numa coluna `mod
 então editar o frontmatter de uma persona não muda uma equipe em execução:
 
 ```text
-Equipe imgx-review-01 em ~/imgx
+Team imgx-review-01 in ~/imgx
 
-    lead          ociosa   opus·medium
-    developer-01  ocupado  sonnet·high
-    reviewer-01   ocioso   opus·medium
+    lead          idle  opus·medium
+    developer-01  busy  sonnet·high
+    reviewer-01   idle  opus·medium
 
-  2 membros. Tier de custo: medium.
-  Pastas próprias (worktrees): 1, criadas a partir de main.
-  Chamadas ao modelo em um turno: aviso em 100, parada em 200.
+  2 members. Cost tier: medium.
+  Members that write code each work in a folder of their own (git worktree), made
+  from main, in ~/imgx/.rein/worktrees/imgx-review-01.
+  Model calls in one turn: warning at 100, stop at 200.
 
-  Para abrir a sessão de um membro:
+  To open a member's session:
     rein team attach developer-01
+
+  To have all new members work in the folder of the team:
+    rein team set --no-worktrees --run imgx-review-01
 ```
 
-Num pipe ou num script, cada linha tem também o nome da sessão e o comando que a abre, os caminhos vêm inteiros e os
+Numa equipe em português, o texto e os estados aparecem em português. Num pipe ou num script, cada linha tem também o nome da sessão e o comando que a abre, os caminhos vêm inteiros e os
 estados ficam em inglês. Para um script, use `--json`.
 
 `--save` salva só o que você digitou, não os padrões das personas.

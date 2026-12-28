@@ -61,6 +61,17 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
     run.members[2]!.model = 'openai/gpt-5.1';
     return statusMessage(run, ports);
   }],
+  ['rein team status once new members share the folder', (t) => {
+    const { run, ports } = team(t);
+    run.options.worktrees = { base: 'main', newMembers: false };
+    return statusMessage(run, ports);
+  }],
+  ['rein team status of a lead alone, with no worktrees', (t) => {
+    const { run, ports } = team(t);
+    run.members = [];
+    delete run.options.worktrees;
+    return statusMessage(run, ports);
+  }],
   ['rein team set --no-worktrees', (t) => setMessage(team(t).run, { worktrees: false }, t.teamSet)],
   ['rein team set with a tier, a limit and busy members', (t) => {
     const { run } = team(t);
@@ -90,11 +101,29 @@ describe.each(SCREENS)('the screen of %s', (_, screen) => {
     const commands = message.next?.flatMap((one) => one.commands) ?? [];
     for (const width of [80, 50]) {
       const lines = messageLines(message, { width, colour: false, unicode: true });
-      expect(lines.filter((line) => [...line].length > width && !commands.includes(line.trim()))).toEqual([]);
+      // A path longer than the line is alone on it, whole, as a command is.
+      const isWhole = (line: string): boolean => commands.includes(line.trim()) || /^\S+$/.test(line.trim());
+      expect(lines.filter((line) => [...line].length > width && !isWhole(line))).toEqual([]);
       // Each command is alone on its line, whole.
       for (const command of commands) expect(lines.map((line) => line.trim())).toContain(command);
     }
   });
+});
+
+it('says in status where members work, whatever the team has, and offers worktrees only where the folder can have them', () => {
+  const t = MENU_TEXTS.en;
+  const said = (change: (run: TeamRun) => void): string => {
+    const { run, ports } = team(t);
+    change(run);
+    return messageLines(statusMessage(run, ports), { width: 80, colour: false, unicode: true }).join(' ').replaceAll(/\s+/g, ' ');
+  };
+  expect(said(() => {})).toMatch(/Members that write code each work in a folder of their own \(git worktree\), made from main, in \S+shop-review-01\. .*rein team set --no-worktrees --run shop-review-01/);
+  expect(said((run) => void (run.options.worktrees = { base: 'main', newMembers: false }))).toMatch(/New members work in \/srv\/shop\. The ones with a folder of their own .* keep it\. .*rein team set --worktrees --run shop-review-01/);
+  const none = (run: TeamRun): void => void delete run.options.worktrees;
+  expect(said(none)).toContain('All members work in /srv/shop.');
+  // The fake git says the folder is in no repository.
+  expect(said(none)).not.toContain('--worktrees');
+  expect(said((run) => void (run.members = []))).toContain('Members that write code will each work in a folder of their own');
 });
 
 const cli = join(import.meta.dirname, '..', 'dist', 'cli.js');

@@ -26,6 +26,18 @@ export const teamViewEn = {
     older: 'Teams of this folder from an older rein',
     olderNext: 'This rein cannot open them. What can still be done with one:',
   },
+  /**
+   * Where members work, for `status`, the start of a team and the menu, in the same words. `soon`: nobody is in the team
+   * yet. `apart` is for members that write code; the others work in the folder of the team.
+   */
+  workplace: {
+    apart: (folder: string, base: string, soon: boolean): string =>
+      `Members that write code ${soon ? 'will each work' : 'each work'} in a folder of their own (git worktree), made from ${base}, in ${folder}.`,
+    together: (folder: string, soon: boolean): string => `All members ${soon ? 'will ' : ''}work in ${folder}.`,
+    mixed: (folder: string, apart: string): string => `New members work in ${folder}. The ones with a folder of their own (git worktree), in ${apart}, keep it.`,
+    toTogether: 'To have all new members work in the folder of the team:',
+    toApart: 'To give new members that write code a folder of their own:',
+  },
   /** `rein team status`. The first ones are what a pipe gets, which agents read: the state of a session stays in English there. */
   teamStatus: {
     awayUnreadable: (code: string): string => `rein cannot look at it (${code})`,
@@ -54,11 +66,10 @@ export const teamViewEn = {
     },
     members: (active: number, tier: string, max?: number): string => {
       const count = active === 1 ? '1 member' : `${active} members`;
-      const room = max === undefined ? '' : active < max ? `; the lead can add more, up to ${max}` : `, and the limit is ${max}`;
+      if (max === undefined) return `${count}. Cost tier: ${tier}.`;
+      const room = active < max ? `; the lead can add more, up to ${max}` : `, and the limit is ${max}`;
       return `${count}${room}. Cost tier: ${tier}.`;
     },
-    ownFolders: (count: number, base: string): string => `Own folders (worktrees): ${count}, made from ${base}.`,
-    newMembersShare: 'New members work directly in the folder of the team.',
     foldersAway: (names: string): string => `Folders that rein cannot reach now: ${names}.`,
     repoOnlyShown: 'Your own setup is left out (--repo-only).',
     silentWatcher: (who: string, seconds: number): string => `The session of ${who} has not checked the quota limit for ${seconds} s.`,
@@ -235,6 +246,13 @@ export const teamViewPt: typeof teamViewEn = {
     older: 'Equipes desta pasta feitas por um rein mais antigo',
     olderNext: 'Este rein não consegue abri-las. O que ainda dá para fazer com uma:',
   },
+  workplace: {
+    apart: (folder, base, soon) => `Membros que escrevem código ${soon ? 'vão trabalhar' : 'trabalham'} cada um na própria pasta (git worktree), criada a partir de ${base}, em ${folder}.`,
+    together: (folder, soon) => `Todos os membros ${soon ? 'vão trabalhar' : 'trabalham'} em ${folder}.`,
+    mixed: (folder, apart) => `Membros novos trabalham em ${folder}. Os que têm a própria pasta (git worktree), em ${apart}, continuam nela.`,
+    toTogether: 'Para que todos os membros novos trabalhem na pasta da equipe:',
+    toApart: 'Para dar uma pasta própria aos membros novos que escrevem código:',
+  },
   teamStatus: {
     awayUnreadable: (code) => `o rein não consegue olhar a pasta (${code})`,
     awayBadMount: 'o ponto de montagem no registro da run não é um caminho',
@@ -262,11 +280,10 @@ export const teamViewPt: typeof teamViewEn = {
     },
     members: (active, tier, max) => {
       const count = active === 1 ? '1 membro' : `${active} membros`;
-      const room = max === undefined ? '' : active < max ? `; a líder pode adicionar mais, até ${max}` : `, e o limite é ${max}`;
+      if (max === undefined) return `${count}. Tier de custo: ${tier}.`;
+      const room = active < max ? `; a líder pode adicionar mais, até ${max}` : `, e o limite é ${max}`;
       return `${count}${room}. Tier de custo: ${tier}.`;
     },
-    ownFolders: (count, base) => `Pastas próprias (worktrees): ${count}, criadas a partir de ${base}.`,
-    newMembersShare: 'Membros novos trabalham direto na pasta da equipe.',
     foldersAway: (names) => `Pastas que o rein não alcança agora: ${names}.`,
     repoOnlyShown: 'A sua configuração pessoal fica de fora (--repo-only).',
     silentWatcher: (who, seconds) => `A sessão de ${who} não confere o limite de cota há ${seconds} s.`,
