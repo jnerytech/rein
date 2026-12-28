@@ -26,6 +26,8 @@ const ALLOWED: Record<string, string[]> = {
 function expectOnlyAllowed(of: string): void {
   // Nothing opens a tag, a comment or a declaration that the reader of elements would not see.
   expect(of.match(/<(?!\/?[a-z])/gi)).toBeNull();
+  // Every opening tag is one the reader understood whole: a quote that broke out of its attribute would end that.
+  expect(elements(of)).toHaveLength(of.match(/<[a-z]/gi)?.length ?? 0);
   for (const { tag, attributes } of elements(of)) {
     expect(Object.keys(ALLOWED), tag).toContain(tag);
     for (const name of Object.keys(attributes)) expect(ALLOWED[tag], `${tag} ${name}`).toContain(name);
