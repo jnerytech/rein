@@ -1,0 +1,46 @@
+/* The look of the page of `rein read` (ADR 0031): one column on a phone, the list beside the text on a wide screen. */
+:root { color-scheme: light dark; --page: #fbfaf7; --text: #22201c; --quiet: #5f5a50; --line: #d9d4c9; --panel: #f1eee6; --link: #1b55a8; --sentence: #fff0b8; --word: #f2a900 }
+@media (prefers-color-scheme: dark) { :root { --page: #1b1a18; --text: #ece8df; --quiet: #b3ac9e; --line: #45413a; --panel: #26241f; --link: #9cc1ff; --sentence: #4f4211; --word: #d99700 } }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+html { scroll-padding-top: 12rem }
+body { margin: 0; background: var(--page); color: var(--text); font: 1.125rem/1.7 Georgia, 'Times New Roman', serif }
+a { color: var(--link) }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px }
+#player, nav, figcaption, .path { font: 1rem/1.5 system-ui, sans-serif }
+#player { position: sticky; top: 0; z-index: 1; padding: .5rem 1rem; background: var(--panel); border-bottom: 1px solid var(--line) }
+#player p { margin: .3rem 0; min-height: 1.5em }
+.row { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center }
+button, select { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: .4rem; min-height: 2.5rem; max-width: 100% }
+button { padding: .2rem .8rem; cursor: pointer }
+button:disabled { opacity: .5; cursor: default }
+summary { cursor: pointer; padding: .3rem 0 }
+#online { border: 2px solid var(--word); border-radius: .4rem; padding: .4rem .8rem; margin: .4rem 0 }
+nav { padding: .5rem 1rem; border-bottom: 1px solid var(--line) }
+nav h2 { font-size: 1rem; margin: 1rem 0 .3rem }
+nav ul { list-style: none; margin: 0; padding: 0 }
+nav li { overflow-wrap: anywhere }
+nav a { display: block; padding: .25rem .5rem; border-radius: .3rem; text-decoration: none }
+nav a:hover { text-decoration: underline }
+nav [aria-current] { background: var(--panel); font-weight: 600 }
+.made, .path { color: var(--quiet); font-size: .9rem; overflow-wrap: anywhere }
+main { padding: 1rem }
+article { max-width: 44rem; margin: 0 auto 4rem; overflow-wrap: anywhere }
+h1, h2, h3 { line-height: 1.3 }
+article h1 { font-size: 1.6rem } article h2 { font-size: 1.3rem } article h3 { font-size: 1.1rem }
+figure { margin: 1.5rem 0 }
+figcaption { color: var(--quiet); font-size: .9rem }
+code { font: .9em/1.6 ui-monospace, Consolas, monospace }
+:not(pre) > code { background: var(--panel); padding: .1em .3em; border-radius: .2rem }
+pre { margin: 0; padding: .8rem; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: .4rem }
+table { display: block; overflow-x: auto; border-collapse: collapse; overflow-wrap: normal }
+th, td { border: 1px solid var(--line); padding: .3rem .6rem; text-align: start; vertical-align: top }
+blockquote { margin: 1rem 0; padding: 0 1rem; border-inline-start: .25rem solid var(--line) }
+::highlight(sentence) { background-color: var(--sentence) }
+::highlight(word) { background-color: var(--word); color: #000 }
+@media (forced-colors: active) { ::highlight(sentence) { background-color: Mark; color: MarkText } ::highlight(word) { background-color: Highlight; color: HighlightText } }
+@media (min-width: 60rem) {
+  #columns { display: grid; grid-template-columns: 19rem minmax(0, 1fr) }
+  nav { border-bottom: 0; border-inline-end: 1px solid var(--line) }
+}
+@media print { #player, nav { display: none } }

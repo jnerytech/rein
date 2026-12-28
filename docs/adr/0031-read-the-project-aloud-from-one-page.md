@@ -42,11 +42,11 @@ Option 1. A server can use the same page later.
 
 ### 1. The command
 
-`rein read [--out FILE] [--lang LANG]` writes the page, says where it is and what was left out, and stops. It does not open a browser. Over SSH it also prints the `scp` line.
+`rein read [--lang LANG]` writes the page, says where it is and what was left out, and stops. It does not open a browser. Over SSH it also prints the `scp` line.
 
-- By default the file is `<state folder of rein>/read/<project key>.html`: outside the repository, folder 0700, file 0600, written whole under another name and renamed. On native Windows the mode protects nothing.
-- `--out` refuses a link, and a file rein did not write. A page of rein is known by its first bytes, `PAGE_MARK` of `src/read/page.ts`.
-- A browser installed as a snap cannot open a hidden folder of the home. On Linux without SSH a line says so and names `--out`.
+- The file is `<state folder of rein>/read/<project key>.html`: outside the repository, folder 0700, file 0600, written whole under another name and renamed. On native Windows the mode protects nothing.
+- A browser installed as a snap cannot open a hidden folder of the home. On Linux without SSH a line says so and gives the `cp` command.
+- There is no option for another place: a copy does the same, and rein does not have to judge what is there or whether git would commit it.
 
 ### 2. What enters
 
@@ -72,7 +72,7 @@ export interface ReadDocument {
   title: string;
   /** Plain text: the path from the project's root, or from its private folder. */
   path: string;
-  /** The language most of it is in: `textLang` of its Markdown, else the page's. */
+  /** The language of most of it: `textLang` of its Markdown, else the page's. */
   lang: ReadLang;
   /** Safe HTML, see below. */
   html: string;
@@ -97,7 +97,7 @@ export function readPage(input: ReadInput): string;
 **`html` is made by rein, never copied from a document.** Its elements are `h1` to `h6`, `p`, `ul`, `ol`, `li`, `blockquote`, `table` and its parts, `hr`, `br`, `strong`, `em`, `del`, `code`, `a`, `input type="checkbox" disabled`, and what `codeBlockHtml` returns.
 
 - HTML in the Markdown is shown as text. An image becomes its alternative text and its address.
-- A link is `http:` or `https:`, parsed by `URL`, with `rel="noopener noreferrer"`; its address is visible when the text is not the address. A relative link to a document of the page becomes `#d3`. Any other becomes text.
+- A link is `http:` or `https:`, parsed by `URL`, with `rel="noopener noreferrer"`; its address is visible unless the text is exactly the address as `URL` writes it. A relative link to a document of the page becomes `#d3`. Any other becomes text.
 - An `id` is made from the document's: `d3-h7`. No `style`, `class`, `on…` or `data-…` outside a code block.
 - `lang` goes on a `p` or `li` whose `textLang` differs from the document's.
 - The first heading, when it is the title, stays in `html`; the page adds no other.
