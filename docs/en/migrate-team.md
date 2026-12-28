@@ -2,19 +2,21 @@
 
 [← rein](../../README.md) · [Português (Brasil)](../pt-BR/migrate-team.md)
 
-For a team that started on a rein from before the [team notes](team-notes.md) (0.53 or older) and still has work that
-matters. There are two prompts: one for the old lead, before you update, and one for the lead afterwards.
+For a team that started on rein 0.53 or older, from before the [team notes](team-notes.md), and still has work that
+matters. What counts is the version it started on, not the one it runs on now. There are two prompts: one for the old lead, before you update, and one for the lead afterwards.
 
-**Do not update rein before the first prompt.** The new version cannot stop a team whose record is
-under 7 (see the table). If you already updated, go back with `npm install -g @jnerytech/rein@0.53.3` and start from
-step 1.
+**Do not update rein before the first prompt.** The new version can neither stop nor resume a team
+whose record is under 7 (see the table). If you already updated, nothing is lost: go back to the version you had, or to
+0.56.0, the last one that takes such a record (`npm install -g @jnerytech/rein@0.56.0`), run `rein team resume <run>` and
+start from step 1. Do not run the `rein team prune` that the refusal suggests: it deletes the record, and the team can no
+longer be resumed.
 
 ## What changes for the team
 
 | `schemaVersion` of its record | Which teams | What happens |
 | --- | --- | --- |
 | 7 | Started on 0.53 or later | The team is resumed, with its conversations. |
-| under 7 | Started on 0.52 or older, even if it ran on 0.53 later | The new rein refuses the team. A new team goes on from the files; the old conversations are only there to look up. |
+| under 7 | Started on 0.52 or older, even if it ran on a later version | The new rein refuses the team. A new team goes on from the files; the old conversations are only there to look up. |
 
 **Claude Code's own memory is off** in the sessions of a team, new or resumed. Its files are neither deleted nor
 imported ([why](team-notes.md#one-memory-and-your-preferences)). The prompts copy that memory and take each part to its
@@ -44,7 +46,7 @@ Migration folder: ~/rein-migration/<name of the run>/ (mode 0700, outside the re
 1. Freeze. Each member finishes or undoes its current step and ends only the processes it started itself.
 
 2. Save the code.
-   - A member with its own worktree: commit everything on its own branch, with "WIP:" when it is not ready. No stash, rebase or merge.
+   - A member with its own worktree: commit everything on its own branch, with "WIP:" when it is not ready. No stash, rebase or merge. If its HEAD is not on a branch, first make one there: `git switch -c saved/<member>`.
    - A shared folder: no commit. Put a `git diff HEAD --binary` and a copy of the new files in the migration folder.
    - Stashes that already exist: list them and save each one as a patch.
    - At the end: `git bundle create <folder>/repo.bundle --all` and `git bundle verify <folder>/repo.bundle`.
@@ -141,4 +143,4 @@ A permission applies only in a session that starts after you wrote it. Ask the l
 the members are idle. For the lead itself, type `/exit` in it and run `rein team resume <run>` with the name of the
 current run.
 
-When all works, delete the migration folder: its conversations may hold secrets.
+When all works, take back from the migration folder the ignored files you still need, then delete it: its conversations may hold secrets.

@@ -2,18 +2,21 @@
 
 [← rein](README.md) · [English](../en/migrate-team.md)
 
-Para uma equipe que começou numa versão do rein anterior às [notas da equipe](team-notes.md) (0.53 ou mais antiga) e
-ainda tem trabalho importante. São dois prompts: um para a líder antiga, antes de atualizar, e um para a líder depois.
+Para uma equipe que começou no rein 0.53 ou mais antigo, anterior às [notas da equipe](team-notes.md), e ainda tem
+trabalho importante. O que conta é a versão em que ela começou, não a que ela usa agora. São dois prompts: um para a líder antiga, antes de atualizar, e um para a líder depois.
 
-**Não atualize o rein antes do primeiro prompt.** A versão nova não consegue parar uma equipe com o registro
-menor que 7 (veja a tabela). Se já atualizou, volte com `npm install -g @jnerytech/rein@0.53.3` e comece do passo 1.
+**Não atualize o rein antes do primeiro prompt.** A versão nova não consegue parar nem retomar uma equipe com
+o registro menor que 7 (veja a tabela). Se já atualizou, nada se perdeu: volte para a versão que você tinha, ou para a
+0.56.0, a última que aceita esse registro (`npm install -g @jnerytech/rein@0.56.0`), rode `rein team resume <run>` e
+comece do passo 1. Não rode o `rein team prune` que a recusa sugere: ele apaga o registro, e a equipe não pode mais ser
+retomada.
 
 ## O que muda para a equipe
 
 | `schemaVersion` do registro | Quais equipes | O que acontece |
 | --- | --- | --- |
 | 7 | Iniciadas na 0.53 ou mais nova | A equipe é retomada, com as conversas dela. |
-| menor que 7 | Iniciadas na 0.52 ou mais antiga, mesmo que depois tenham rodado na 0.53 | O rein novo recusa a equipe. Uma equipe nova continua pelos arquivos; as conversas antigas ficam só para consulta. |
+| menor que 7 | Iniciadas na 0.52 ou mais antiga, mesmo que depois tenham rodado numa versão mais nova | O rein novo recusa a equipe. Uma equipe nova continua pelos arquivos; as conversas antigas ficam só para consulta. |
 
 **A memória do próprio Claude Code fica desligada** nas sessões de uma equipe, nova ou retomada. Os arquivos dela não são
 apagados nem importados ([por quê](team-notes.md#uma-só-memória-e-as-suas-preferências)). Os prompts copiam essa memória
@@ -44,7 +47,7 @@ Pasta da migração: ~/rein-migracao/<nome da run>/ (permissão 0700, fora do re
 1. Congele. Cada membro termina ou desfaz o passo atual e encerra só os processos que ele mesmo abriu.
 
 2. Salve o código.
-   - Membro com worktree própria: commit de tudo no próprio branch, com "WIP:" se não estiver pronto. Nada de stash, rebase ou merge.
+   - Membro com worktree própria: commit de tudo no próprio branch, com "WIP:" se não estiver pronto. Nada de stash, rebase ou merge. Se o HEAD não estiver num branch, crie um ali antes: `git switch -c salvo/<membro>`.
    - Pasta compartilhada: sem commit. Guarde na pasta da migração um `git diff HEAD --binary` e uma cópia dos arquivos novos.
    - Stashes que já existam: liste e guarde cada um como patch.
    - No fim: `git bundle create <pasta>/repo.bundle --all` e `git bundle verify <pasta>/repo.bundle`.
@@ -141,4 +144,4 @@ de 14 dias.
 Uma permissão só vale numa sessão que inicia depois de você escrevê-la. Peça à líder `rein team refresh --all` com os
 membros parados. Para a própria líder, digite `/exit` nela e rode `rein team resume <run>` com o nome da run atual.
 
-Quando tudo funcionar, apague a pasta da migração: as conversas podem conter segredos.
+Quando tudo funcionar, traga de volta da pasta da migração os arquivos ignorados de que ainda precisa e só então a apague: as conversas podem conter segredos.
