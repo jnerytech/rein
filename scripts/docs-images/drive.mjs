@@ -32,7 +32,13 @@ async function seen(pattern, { timeout = 90_000, settle = 1500 } = {}) {
   await sleep(settle);
 }
 
-const keep = (name) => writeFileSync(`/out/${name}.ansi`, screen());
+/** The server rein runs the team in: the default one of the sandbox. */
+const teamTmux = (...args) => run('tmux', args, { env: { ...process.env, TMUX: '' } });
+
+function keep(name) {
+  if (plain().includes('focus-events')) throw new Error(`${name}: Claude Code's warning about tmux is on screen`);
+  writeFileSync(`/out/${name}.ansi`, screen());
+}
 const press = (...keys) => tmux('send-keys', '-t', 'user', ...keys);
 
 /** Types a text and then presses Enter alone: an Enter sent with a long text becomes a line break in Claude Code. */
@@ -61,8 +67,6 @@ function makeProject() {
 async function terminal() {
   tmux('new-session', '-d', '-s', 'user', '-x', String(SIZE.columns), '-y', String(SIZE.rows), '-c', PROJECT, 'env -u TMUX -u TMUX_PANE bash --norc --noprofile');
   tmux('set-option', '-g', 'status', 'off');
-  // Without it Claude Code now and then warns about it under the prompt, and a picture keeps the warning.
-  tmux('set-option', '-g', 'focus-events', 'on');
   await sleep(500);
   await type(String.raw`PS1='\[\e[1;32m\]ana@demo\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]$ '; clear`);
   await seen(/ana@demo.*\$/, { settle: 500 });
@@ -87,6 +91,10 @@ keep('menu');
 press('C-c');
 await sleep(500);
 end();
+
+// Claude Code now and then warns under its prompt when focus events are off in its tmux server, and a picture keeps
+// the warning. A session of this script keeps the server up: a configuration file would take rein's status bar away.
+teamTmux('new-session', '-d', '-s', 'focus', 'sleep infinity', ';', 'set-option', '-g', 'focus-events', 'on');
 
 // A team, from the command to the verified change.
 await terminal();
@@ -126,6 +134,7 @@ await seen(/locked[\s\S]*ana@demo/);
 keep('worktrees');
 tmux('resize-window', '-t', 'user', '-x', String(SIZE.columns));
 run('rein', ['team', 'stop'], { cwd: PROJECT, env: { ...process.env, TMUX: '' } });
+teamTmux('kill-session', '-t', 'focus');
 // The last session of this server: ending it ends the server.
 end();
 model.close();
