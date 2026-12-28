@@ -483,7 +483,7 @@ describe('an older script of rein’s, at a later start', () => {
     expect(runMemory(['status'], t.root, t.env)).toContain(`\n${line}`);
     const said: string[] = [];
     const no = async () => 'no' as const;
-    const io: MemoryIo = { interactive: false, out: (text) => said.push(text), ask: no, askFacts: no };
+    const io: MemoryIo = { interactive: false, out: (text) => said.push(text), ask: no, askPreference: no, askFacts: no };
     await reviewPreferences(t.root, t.env, MENU_TEXTS.en.memory, io);
     expect(said).toContain(`rein: ${line}`);
     t.install(true);

@@ -732,6 +732,18 @@ export async function reviewPending(cwd: string, personas: ReadonlySet<string>, 
   return true;
 }
 
+/**
+ * Stops reading the terminal, and only then leaves raw mode. On Windows, a mode changed while a read runs starts a line
+ * read, which libuv ends by pressing Enter itself and putting the cursor back: the next question was typed over.
+ */
+export async function stopReading(): Promise<void> {
+  const input = process.stdin;
+  input.pause();
+  // Node stops the read on the next tick.
+  await new Promise((done) => setImmediate(done));
+  if (typeof input.setRawMode === 'function') input.setRawMode(false);
+}
+
 /** Throws away what the terminal holds unread (keys typed during the session), so a stray `y` cannot answer the question. */
 export async function dropTypedInput(): Promise<void> {
   const input = process.stdin;
@@ -741,8 +753,7 @@ export async function dropTypedInput(): Promise<void> {
   input.resume();
   await new Promise((done) => setTimeout(done, 100));
   input.off('data', discard);
-  if (typeof input.setRawMode === 'function') input.setRawMode(false);
-  input.pause();
+  await stopReading();
 }
 
 /** The review on this terminal: the question is read as a whole line after it is drawn, and only a yes keeps. */
@@ -761,6 +772,7 @@ export function terminalReviewIo(): ReviewIo {
           rl.once('close', () => resolve(''));
           rl.question(`${visible(question)} [${hint}] `, resolve);
         });
+        await stopReading();
         // `y` and `yes` count in every language: the prompts around this one are answered so.
         return ['y', 'yes', ...yesAnswers].includes(answer.trim().toLowerCase());
       } finally {

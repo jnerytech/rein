@@ -169,7 +169,7 @@ describe('the question about the facts that wait', () => {
     const memory = async (answer: Answer, interactive = true) => {
       const asked: string[] = [];
       const say = async (question: string) => (asked.push(question), answer);
-      const io: MemoryIo = { interactive, out: () => {}, ask: say, askFacts: say };
+      const io: MemoryIo = { interactive, out: () => {}, ask: say, askPreference: async () => answer, askFacts: say };
       await reviewPreferences(p.root, p.env, TEXTS, io);
       return asked;
     };

@@ -129,7 +129,7 @@ export async function walk(steps: Step[], fromEnd = false): Promise<'done' | 'ba
  * clack words the key hints under a list in English; replacing its exported lists is how to change
  * them. `back` adds the Esc hint, for the lists where Esc goes one step back.
  */
-export function wordKeyHints({ keys }: MenuTexts, back = false): void {
+export function wordKeyHints({ keys }: Pick<MenuTexts, 'keys'>, back = false): void {
   const navigate = `${styleText('dim', '↑/↓')} ${keys.navigate}`;
   const confirmKey = `${styleText('dim', keys.enter)} ${keys.confirm}`;
   const mark = `${styleText('dim', keys.space)} ${keys.select}`;

@@ -181,7 +181,7 @@ describe('the whole start of a session, in a partial clone by its own config wit
     loseObject(t.root, 'HEAD~1^{tree}');
     partialBy(t.root, program);
     const asked: string[] = [];
-    const io: MemoryIo = { interactive: true, out: () => {}, ask: async () => 'later', askFacts: async (question) => (asked.push(question), 'later') };
+    const io: MemoryIo = { interactive: true, out: () => {}, ask: async () => 'later', askPreference: async () => 'later', askFacts: async (question) => (asked.push(question), 'later') };
     await startMemory(t.root, t.env, TEXTS, [], io);
     installAtStart(t.root, t.env, TEXTS, [], () => {});
     expect(asked).toHaveLength(1);

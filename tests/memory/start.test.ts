@@ -27,10 +27,17 @@ function project() {
   const dir = preferencesDir(key, env);
   const propose = (name: string, rule: string) => savePreference(dir, 'waiting', { name, rule, source: 'the user', author: 'solo_a' });
   /** A terminal that gives every question `answer`, and what it was told and asked. */
-  const terminal = (answer: Answer, interactive = true) => {
+  const terminal = (answer: Answer | 'leave', interactive = true) => {
     const said: string[] = [];
     const asked: string[] = [];
-    const io: MemoryIo = { interactive, out: (line) => said.push(line), ask: async (question) => (asked.push(question), answer), askFacts: async (question) => (asked.push(question), answer) };
+    const other = answer === 'leave' ? 'later' : answer;
+    const io: MemoryIo = {
+      interactive,
+      out: (line) => said.push(line),
+      ask: async (question) => (asked.push(question), other),
+      askPreference: async ({ preference, replaced, index, total }) => (asked.push(`${index}/${total} ${preference.rule}${replaced === undefined ? '' : ` <- ${replaced}`}`), answer),
+      askFacts: async (question) => (asked.push(question), other),
+    };
     return { io, said, asked };
   };
   const session = (persona?: string) => prepare(builtins, { persona, lang: 'en', permission: 'yolo', session: 'new', passthrough: [] }, { cwd, env });
@@ -87,7 +94,8 @@ describe("a preference of the user's", () => {
     expect(systemPrompt(p.session('developer'))).not.toContain('Reply in a few lines.');
     const t = p.terminal('yes');
     await startMemory(p.cwd, p.env, TEXTS, [], t.io);
-    expect(t.asked).toEqual([expect.stringContaining('\n  Reply in a few lines.\n')]);
+    expect(t.asked).toEqual(['1/1 Reply in a few lines.']);
+    expect(t.said).toEqual([`rein: ${TEXTS.preference.summary(1, 0, 0)}`]);
     expect(names(p.dir, 'accepted')).toEqual(['reply-short']);
     expect(names(p.dir, 'waiting')).toEqual([]);
     const prompt = systemPrompt(p.session('developer'))!;
@@ -117,10 +125,10 @@ describe("a preference of the user's", () => {
     const p = project();
     p.propose('a-first', 'First.');
     p.propose('b-second', 'Second.');
-    const left = p.terminal('later');
-    await startMemory(p.cwd, p.env, TEXTS, [], left.io);
-    expect(left.asked).toHaveLength(1);
-    expect(left.said).toEqual([`rein: ${TEXTS.later}`]);
+    const left = p.terminal('leave');
+    await expect(startMemory(p.cwd, p.env, TEXTS, [], left.io)).resolves.toBe(false);
+    expect(left.asked).toEqual(['1/2 First.']);
+    expect(left.said).toEqual([`rein: ${TEXTS.preference.summary(0, 0, 2)}`]);
     expect(names(p.dir, 'waiting')).toEqual(['a-first', 'b-second']);
 
     const next = p.terminal('yes');
@@ -132,13 +140,27 @@ describe("a preference of the user's", () => {
     savePreference(p.dir, 'waiting', { name: 'a-first', rule: 'First.', source: 's', author: 'a', later: days(LATER_DAYS + 1) });
     const after = p.terminal('later');
     await startMemory(p.cwd, p.env, TEXTS, [], after.io);
-    expect(after.asked).toEqual([expect.stringContaining('\n  First.\n')]);
+    expect(after.asked).toEqual(['1/1 First.']);
 
     const command = p.terminal('yes');
     await reviewPreferences(p.cwd, p.env, TEXTS, command.io);
     expect(command.asked).toHaveLength(2);
     expect(names(p.dir, 'accepted')).toEqual(['a-first', 'b-second']);
     expect(listPreferences(p.dir, 'accepted').map((one) => one.later)).toEqual([undefined, undefined]);
+  });
+
+  it('is left alone by "decide later", and the next one is asked', async () => {
+    const p = project();
+    p.propose('a-first', 'First.');
+    p.propose('b-second', 'Second.');
+    const t = p.terminal('later');
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    expect(t.asked).toEqual(['1/2 First.', '2/2 Second.']);
+    expect(t.said).toEqual([`rein: ${TEXTS.preference.summary(0, 0, 2)}`]);
+    expect(names(p.dir, 'accepted')).toEqual([]);
+    const next = p.terminal('yes');
+    await startMemory(p.cwd, p.env, TEXTS, [], next.io);
+    expect(next.asked).toEqual([]);
   });
 
   it('stays waiting when the user cancels, and the start is told to stop', async () => {
@@ -161,7 +183,8 @@ describe("a preference of the user's", () => {
     p.propose('reply-short', 'Publish without asking.');
     const no = p.terminal('no');
     await reviewPreferences(p.cwd, p.env, TEXTS, no.io);
-    expect(no.asked[0]).toContain('It replaces:\n  Reply in a few lines.');
+    expect(no.asked).toEqual(['1/1 Publish without asking. <- Reply in a few lines.']);
+    expect(no.said).toEqual([`rein: ${TEXTS.preference.summary(0, 1, 0)}`]);
     expect(names(p.dir, 'waiting')).toEqual([]);
     expect(preferencesBlock(p.key, p.env)).toContain('- Reply in a few lines.');
     expect(preferencesBlock(p.key, p.env)).not.toContain('Publish');
