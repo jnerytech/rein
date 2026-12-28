@@ -8,7 +8,7 @@ import { isAbsolute, relative } from 'node:path';
 import { styleText } from 'node:util';
 import { isUnder, tildePath } from './file-place.js';
 import { plain } from './fs-util.js';
-import { isProblem, messageLines, type Message } from './message.js';
+import { isProblem, messageLines, type Message, type Words } from './message.js';
 import { wrapWords } from './wrap.js';
 
 export { wrapWords } from './wrap.js';
@@ -152,6 +152,9 @@ export function shortPath(path: string, base: string = process.cwd(), home: stri
   if (isUnder(base, path)) return relative(base, path) || '.';
   return tildePath(path, home);
 }
+
+/** A sentence with a path in it: `~` for the home folder in a terminal, the whole path in a pipe. */
+export const withPath = (say: (path: string) => string, path: string): Words => ({ shown: say(tildePath(path, homedir())), piped: say(path) });
 
 /** `shortPath` when `stream` is a terminal, the path as it is when not: a pipe or a script gets paths it can use from anywhere. */
 export function shownPath(path: string, base: string = process.cwd(), stream: TextStream = process.stdout): string {

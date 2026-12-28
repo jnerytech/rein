@@ -117,6 +117,16 @@ describe('a message for what is not a terminal', () => {
   });
 });
 
+it('says in a pipe what a part has for it, and leaves out a sentence that is empty there', () => {
+  const said: Message = {
+    title: { shown: 'Team a-01 in ~/shop', piped: 'Team a-01 in /home/ana/shop' },
+    rows: [{ cells: ['lead', { shown: 'ociosa', piped: 'idle' }] }],
+    text: [{ shown: '', piped: 'worktrees folder: /srv/a-01' }, { shown: '3 members.', piped: '3/8 active members' }],
+  };
+  expect(messageLines(said, terminal(80))).toEqual(['Team a-01 in ~/shop', '', '    lead  ociosa', '', '  3 members.']);
+  expect(messageLines(said, PIPE)).toEqual(['Team a-01 in /home/ana/shop', '', '    lead  idle', '', '  worktrees folder: /srv/a-01', '  3/8 active members']);
+});
+
 it('shows a control character of a name as ?, in every part, and keeps its own colours', () => {
   const bad = 'a\u001b[2J\r\u202eb';
   const said: Message = { mark: 'failed', title: bad, rows: [{ cells: [bad, bad], piped: [bad] }], text: [bad], next: [{ say: bad, commands: [bad] }] };

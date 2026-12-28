@@ -6,21 +6,24 @@ import { styleText } from 'node:util';
 import { plain } from './fs-util.js';
 import { wrapWords } from './wrap.js';
 
+/** What a person reads in a terminal and, where that leaves a fact out or says it in other words, what a pipe gets: an agent or a script reads it there. */
+export type Words = string | { shown: string; piped: string };
+
 export interface Message {
   /** `attention` and `failed` go to stderr; `done`, or none, to stdout. */
   mark?: 'done' | 'attention' | 'failed';
   /** The result, one sentence. */
-  title: string;
+  title: Words;
   /** One per member, team or file. */
   rows?: readonly Row[];
-  /** What it means, a sentence each. */
-  text?: readonly string[];
+  /** What it means, a sentence each; an empty one is left out. */
+  text?: readonly Words[];
   /** What to type: a line that says what for, and the commands under it, the likeliest first. */
   next?: readonly { say: string; commands: readonly string[] }[];
 }
 
 export interface Row {
-  cells: readonly string[];
+  cells: readonly Words[];
   /** Cells added after those for an output that is not a terminal: a session name, a full path. */
   piped?: readonly string[];
 }
@@ -45,6 +48,8 @@ const NAMED = /^(?:[Oo] )?rein /;
 
 type Paint = (style: Parameters<typeof styleText>[0], text: string) => string;
 
+const wordsFor = (words: Words, width: number | undefined): string => plain(typeof words === 'string' ? words : words[width === undefined ? 'piped' : 'shown']);
+
 const length = (text: string): number => [...text].length;
 
 /** Whether the message says something is wrong: its stream is stderr. */
@@ -55,7 +60,7 @@ const sentence = (text: string, width: number | undefined, indent: string, first
   width === undefined ? [`${first}${text}`] : wrapWords(text, width, indent, first, true);
 
 function titleLines(message: Message, view: View, paint: Paint): string[] {
-  const title = plain(message.title);
+  const title = wordsFor(message.title, view.width);
   if (view.width === undefined) return [isProblem(message) && !NAMED.test(title) ? `rein: ${title}` : title];
   const width = Math.min(view.width, WIDEST);
   if (!message.mark) return sentence(title, width, '').map((line) => paint('bold', line));
@@ -70,7 +75,7 @@ function titleLines(message: Message, view: View, paint: Paint): string[] {
 
 /** The rows, 4 spaces in, their columns aligned; the last cell of one wraps inside its column. */
 function rowLines(rows: readonly Row[], width: number | undefined): string[] {
-  const all = rows.map((row) => (width === undefined ? [...row.cells, ...(row.piped ?? [])] : row.cells).map(plain));
+  const all = rows.map((row) => (width === undefined ? [...row.cells, ...(row.piped ?? [])] : row.cells).map((cell) => wordsFor(cell, width)));
   // A column is as wide as its widest cell with another after it: a last cell takes what it needs.
   const columns: number[] = [];
   for (const cells of all) for (let i = 0; i < cells.length - 1; i++) columns[i] = Math.max(columns[i] ?? 0, length(cells[i]!));
@@ -102,7 +107,7 @@ export function messageLines(message: Message, view: View): string[] {
   const parts = [
     titleLines(message, view, paint),
     rowLines(message.rows ?? [], view.width),
-    (message.text ?? []).flatMap((text) => sentence(plain(text), width, '  ')),
+    (message.text ?? []).map((text) => wordsFor(text, view.width)).filter(Boolean).flatMap((text) => sentence(text, width, '  ')),
     ...(message.next ?? []).map((next) => nextLines(next, view, paint)),
   ];
   return parts.filter((part) => part.length > 0).flatMap((part, i) => (i ? ['', ...part] : part));
