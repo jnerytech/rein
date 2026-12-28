@@ -17,8 +17,9 @@ rein read --pt    # as palavras da própria página em português
 No menu do `rein`, é **Ler os documentos**. O comando não abre o navegador. A página vale até o último `rein read`: rode
 de novo para atualizar.
 
-O arquivo vai para a pasta do próprio rein, fora do repositório, e no Linux e no macOS só você pode ler. Um navegador
-instalado como snap pode não abrir essa pasta oculta: copie o arquivo antes, com a linha de `cp` que o comando mostra.
+O arquivo vai para a pasta do próprio rein, fora do repositório, e no Linux e no macOS só você pode ler. No Windows, o
+modo do arquivo não protege nada. Um navegador instalado como snap pode não abrir essa pasta oculta: copie o arquivo
+antes, com a linha de `cp` que o comando mostra.
 
 ## Abrir a página em outra máquina
 
@@ -55,7 +56,11 @@ documento**.
 
 A página começa por uma voz que o navegador declara local. Ela só usa uma voz on-line quando você a escolhe e confirma,
 porque **uma voz on-line manda o texto para quem a fez**, como a Microsoft ou o Google. "Local" é o que o navegador
-declara, não uma prova.
+declara, não uma prova. Se todas as vozes de uma língua forem on-line, a página não fala nada até você escolher uma e
+confirmar.
+
+A confirmação é só da página. A leitura em voz alta do próprio navegador, como a do Edge, não passa por ela e pode mandar
+o texto para quem fez a voz.
 
 Para português do Brasil, é isto que outras fontes dizem ([as notas do Readium sobre as vozes dos navegadores](https://readium.org/speech/docs/WebSpeech.html),
 por exemplo). Não conferimos.
@@ -71,8 +76,8 @@ Sem voz nenhuma, a página continua servindo para ler.
 
 ## O que entra na página
 
-Só arquivos Markdown das especificações, pesquisas, notas de sessão, fatos aceitos, quadros de tarefas e ADRs. Nada mais
-é aberto, e links simbólicos ficam fora.
+Só arquivos Markdown das especificações, pesquisas, notas de sessão, fatos da memória do projeto (aceitos nesta máquina
+ou não), quadros de tarefas e ADRs. Nada mais é aberto, e links simbólicos ficam fora.
 
 Um arquivo com cara de ter uma chave fica fora, e o comando diz qual é. O rein conhece só alguns formatos de chave: isso
 **não garante que a página não tenha nenhuma**. Olhe antes de compartilhar. Um arquivo com mais de 1 MB fica fora, assim
