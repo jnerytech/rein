@@ -137,6 +137,7 @@ export function readPage(input: ReadInput): string;
 ## Consequences
 
 - A person hears and practises with any project, with nothing installed.
+- No test in the repository guards the rule on online voices, because it needs a browser. Whoever changes `utter`, `mayUse` or `listVoices` in `player/player.js` tries it again by hand: a picked voice that turns online, and an online voice with the address of a local one, must not speak without a yes.
 - The quality of the voice is the browser's. No one listened to it before this was built.
 - The page is as old as the last `rein read`, and a copy of it goes without the protection of the original.
 - Every decision here can be undone: nothing else reads the page or depends on its shape.
