@@ -124,7 +124,7 @@ export function readPage(input: ReadInput): string;
 ### 6. Code
 
 - By default a block is announced: its language and number of lines. Line by line and skipping are choices.
-- **Line by line** exists for TypeScript and JavaScript. Names are split into words, symbols are said by name, and the depth only when it changes. The words are prepared when the page is made (`src/read/code-block.ts`), in the document's language. Any other language is announced.
+- **Line by line** exists for TypeScript and JavaScript, in a block with no line over 1,000 characters. Names are split into words, symbols are said by name, and the depth only when it changes. The words are prepared when the page is made (`src/read/code-block.ts`), in the document's language. Any other language is announced.
 - A screen reader gets the code as written, in a block with a name that the keyboard can reach.
 
 ## Alternatives considered

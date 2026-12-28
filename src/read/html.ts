@@ -13,9 +13,9 @@ const IN_EMOJI = /(?<=(?<!\uFE0F)\p{Emoji})\uFE0F|(?<=\p{Extended_Pictographic}(
 export function visible(text: string, { code = false } = {}): string {
   const plain = text.replaceAll('\r\n', '\n');
   const kept = new Set(code ? [] : [...plain.matchAll(IN_EMOJI)].map(({ index }) => index));
-  return plain.replace(UNSEEN, (char, at: number) => (kept.has(at) ? char : String.raw`\u{${char.codePointAt(0)!.toString(16)}}`));
+  return plain.replaceAll(UNSEEN, (char, at: number) => (kept.has(at) ? char : String.raw`\u{${char.codePointAt(0)!.toString(16)}}`));
 }
 
 export function escapeHtml(text: string, opts: { code?: boolean } = {}): string {
-  return visible(text, opts).replace(/[&<>"']/g, (char) => ENTITY[char]!);
+  return visible(text, opts).replaceAll(/[&<>"']/g, (char) => ENTITY[char]!);
 }

@@ -55,8 +55,8 @@ describe('the language of a text', () => {
   it('is told by common words, not by code, and left open when there is too little', () => {
     expect(textLang('The order is sent when the payment is done, and it is not sent before that.')).toBe('en');
     expect(textLang('O pedido é enviado quando o pagamento termina, e não é enviado antes de uma confirmação.')).toBe('pt-BR');
-    expect(textLang('O pedido vai para a fila e não volta. `the of and to is in that it for on with`')).toBe(undefined);
-    expect(textLang('npm run build')).toBe(undefined);
+    expect(textLang('O pedido vai para a fila e não volta. `the of and to is in that it for on with`')).toBeUndefined();
+    expect(textLang('npm run build')).toBeUndefined();
   });
 });
 

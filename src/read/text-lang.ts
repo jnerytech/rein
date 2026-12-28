@@ -14,7 +14,7 @@ const ENOUGH = 4;
 
 export function textLang(text: string): ReadLang | undefined {
   // Code and addresses are in no language of the two.
-  const prose = text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`|https?:\/\/\S+/g, ' ').toLowerCase();
+  const prose = text.replaceAll(/```[\s\S]*?(?:```|$)|`[^`\n]*`|https?:\/\/\S+/g, ' ').toLowerCase();
   const count = { en: 0, 'pt-BR': 0 };
   for (const [word] of prose.matchAll(/\p{L}+/gu)) {
     if (COMMON.en.has(word)) count.en++;

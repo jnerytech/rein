@@ -18,7 +18,7 @@ const LONGEST_LINE = 1000;
 
 const WORDS = {
   en: {
-    code: (name: string | undefined, lines: number) => `${name ? `${name} code` : 'Code'}, ${lines} ${lines === 1 ? 'line' : 'lines'}`,
+    code: (name: string | undefined, lines: number) => `${name === undefined ? 'Code' : name + ' code'}, ${lines} ${lines === 1 ? 'line' : 'lines'}`,
     level: (depth: number) => `level ${depth},`,
     comment: 'comment', string: 'string',
     symbols: {
@@ -29,7 +29,7 @@ const WORDS = {
     } as Record<string, string>,
   },
   'pt-BR': {
-    code: (name: string | undefined, lines: number) => `Código${name ? ` ${name}` : ''}, ${lines} ${lines === 1 ? 'linha' : 'linhas'}`,
+    code: (name: string | undefined, lines: number) => `${name === undefined ? 'Código' : 'Código ' + name}, ${lines} ${lines === 1 ? 'linha' : 'linhas'}`,
     level: (depth: number) => `nível ${depth},`,
     comment: 'comentário', string: 'texto',
     symbols: {
@@ -41,21 +41,30 @@ const WORDS = {
   },
 };
 
-const TOKEN = /\/\/.*|\/\*.*|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\d+(?:\.\d+)?|[\p{L}_$][\p{L}\p{N}_$]*|\.{3}|[=!]==|=>|\?\.|[=!<>]=|&&|\|\||\?\?|[-+*/]=|\+\+|--|\[\]|[^\s]/gu;
+/** In order: a comment, a text, a number, a name, the symbols of more than one character, any other. */
+const TOKENS = [
+  /\/\/.*|\/\*.*/,
+  /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/,
+  /\d+(?:\.\d+)?/,
+  /[\p{L}_$][\p{L}\p{N}_$]*/u,
+  /\.{3}|[=!]==|=>|\?\.|[=!<>]=|&&|\|\||\?\?|[-+*/]=|\+\+|--|\[\]/,
+  /\S/,
+];
+const TOKEN = new RegExp(TOKENS.map(({ source }) => source).join('|'), 'gu');
 
 /** `orderTotal2` as `order Total 2`: a voice reads the whole as one odd word. */
 function nameInWords(name: string): string {
   return name
-    .replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2')
-    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
-    .replace(/(\p{L})(\d)/gu, '$1 $2')
-    .replace(/[_$]+/g, ' ')
+    .replaceAll(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2')
+    .replaceAll(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
+    .replaceAll(/(\p{L})(\d)/gu, '$1 $2')
+    .replaceAll(/[_$]+/g, ' ')
     .trim();
 }
 
 function tokenInWords(token: string, lang: ReadLang): string {
   const words = WORDS[lang];
-  if (/^\/[/*]/.test(token)) return `${words.comment}: ${token.replace(/^\/[/*]+\s*|\s*\*+\/$/g, '')}`;
+  if (/^\/[/*]/.test(token)) return `${words.comment}: ${(token.endsWith('*/') ? token.slice(2, -2) : token.slice(2)).trim()}`;
   if (/^['"`]./.test(token)) return `${words.string} ${nameInWords(token.slice(1, -1))}`;
   if (/^\d/.test(token)) return lang === 'pt-BR' ? token.replace('.', ',') : token;
   // A parenthesis, a comma and a semicolon are heard as a short pause.
@@ -75,18 +84,28 @@ function depths(lines: readonly string[]): number[] {
   });
 }
 
+/** A line in words. A pause is a comma after the word before it: none at the start, at the end, or twice. */
+function lineInWords(line: string, lang: ReadLang): string {
+  const said: string[] = [];
+  let pause = false;
+  for (const [token] of line.matchAll(TOKEN)) {
+    const word = tokenInWords(token, lang);
+    if (word !== ',') {
+      if (pause && said.length && !said.at(-1)!.endsWith(',')) said.push(`${said.pop()!},`);
+      said.push(word);
+    }
+    pause = word === ',';
+  }
+  return said.join(' ');
+}
+
 /** Each line of TypeScript or JavaScript as a voice says it; an empty text for a line with nothing to say. The depth is said when it changes. */
 export function linesInWords(code: string, lang: ReadLang): string[] {
   const lines = code.split('\n');
   const deep = depths(lines);
   let before = 0;
   return lines.map((line, i) => {
-    const said = [...line.matchAll(TOKEN)]
-      .map(([token]) => tokenInWords(token, lang))
-      .join(' ')
-      .replace(/\s+,/g, ',')
-      .replace(/,(?:\s*,)+/g, ',')
-      .replace(/^[,\s]+|[,\s]+$/g, '');
+    const said = lineInWords(line, lang);
     if (!said) return '';
     const level = deep[i] === before ? '' : `${WORDS[lang].level(deep[i]!)} `;
     before = deep[i]!;
@@ -96,9 +115,10 @@ export function linesInWords(code: string, lang: ReadLang): string[] {
 
 /** The whole block, ready for the page. `info` is what follows the fence, such as `ts title=x`; `lang` is the document's language. */
 export function codeBlockHtml(code: string, info: string | undefined, lang: ReadLang): string {
-  const text = visible(code, { code: true }).replace(/\n+$/, '');
+  const text = visible(code, { code: true }).trimEnd();
   const word = info?.trim().split(/[\s{,]/)[0] ?? '';
-  const name = (Object.hasOwn(NAMES, word.toLowerCase()) ? NAMES[word.toLowerCase()] : word.slice(0, 30)) || undefined;
+  const known = Object.hasOwn(NAMES, word.toLowerCase()) ? NAMES[word.toLowerCase()] : word.slice(0, 30);
+  const name = known === '' ? undefined : known;
   const label = escapeHtml(WORDS[lang].code(name, text.split('\n').length));
   const listenable = text.split('\n').every((line) => line.length <= LONGEST_LINE);
   const lines = name && WITH_RULES.has(name) && listenable ? ` lang="en" data-lines="${escapeHtml(JSON.stringify(linesInWords(text, lang)))}"` : '';
