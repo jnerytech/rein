@@ -133,9 +133,12 @@ its exact text**, in a question rein draws in a terminal: at the next start of a
 rein memory
 ```
 
-A session cannot say that yes, nor a run with `-p`: until you answer, one line says how many wait. `y` keeps the
-preference and `n` discards it. Anything else, such as Enter or Esc, leaves it waiting: a start asks again after 14 days,
-and `rein memory` asks at once. Ctrl+C leaves it waiting too, and cancels the start. The accepted ones, 3,000 characters in all, come first in the prompt of every later Claude Code session of
+A session cannot say that yes, nor a run with `-p`: until you answer, one line says how many wait.
+
+Each one is shown on its own, its exact text first and then its name, who proposed it and the source. Choose with the
+arrows: **Keep**, **Discard** or **Decide later**, where the choice starts, so Enter alone keeps nothing. Esc or Ctrl+D
+leaves that one and the rest waiting, and Ctrl+C does too and cancels the start. A start asks again about what waits
+after 14 days, and `rein memory` asks at once. The accepted ones, 3,000 characters in all, come first in the prompt of every later Claude Code session of
 the project with a persona. A member on opencode does not get them. To remove one, delete its file in the folder `accepted`.
 
 A session's file tools are denied that folder. A command it runs in a shell can still write there, as in the files of

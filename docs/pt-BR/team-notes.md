@@ -134,9 +134,12 @@ quando você roda:
 rein memory
 ```
 
-Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam. `s`
-guarda a preferência e `n` a descarta. Qualquer outra coisa, como Enter ou Esc, a deixa esperando: um início pergunta de
-novo depois de 14 dias, e `rein memory` pergunta na hora. Ctrl+C também a deixa esperando, e cancela o início. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
+Uma sessão não pode dar esse sim, nem uma execução com `-p`: até você responder, uma linha diz quantas esperam.
+
+Cada uma aparece sozinha, o texto exato primeiro e depois o nome, quem a propôs e a fonte. Escolha com as setas:
+**Guardar**, **Descartar** ou **Decidir depois**, onde a escolha começa, então só Enter não guarda nada. Esc ou Ctrl+D
+deixa essa e as demais esperando, e Ctrl+C também, e cancela o início. Um início pergunta de novo sobre as que esperam
+depois de 14 dias, e `rein memory` pergunta na hora. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
 sessão do Claude Code com persona deste projeto a partir daí. Um membro no opencode não as recebe. Para tirar uma, apague o arquivo dela na pasta `accepted`.
 
 As ferramentas de arquivo de uma sessão são negadas nessa pasta. Um comando que ela roda num shell ainda consegue

@@ -34,6 +34,16 @@ export interface Preference {
 
 /** `cancel` is `later` from a user who also leaves what the question was part of (Ctrl+C). */
 export type Answer = 'yes' | 'no' | 'later' | 'cancel';
+/** `later` leaves this preference waiting and goes on; `leave` leaves it and the ones not asked yet (Esc). */
+export type PreferenceAnswer = Answer | 'leave';
+
+/** One preference to ask about, the `index`th of `total`; `replaced` is the accepted rule of the same name. */
+export interface PreferenceAsked {
+  preference: Preference;
+  replaced?: string;
+  index: number;
+  total: number;
+}
 
 export type PreferenceState = 'waiting' | 'accepted';
 
@@ -100,7 +110,7 @@ export interface AskPreferences {
   texts: MenuTexts['memory'];
   say(line: string): void;
   /** Asks the user. Left out where nobody can give a yes: a session, `-p`, no terminal. */
-  ask?: (question: string) => Promise<Answer>;
+  ask?: (asked: PreferenceAsked) => Promise<PreferenceAnswer>;
   /** Asks about those left unanswered too, as `rein memory` does. */
   all?: boolean;
   now?: Date;
@@ -120,6 +130,10 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
     io.say(io.texts.waiting(waiting.length));
     return false;
   }
+  let kept = 0;
+  let discarded = 0;
+  let asked = false;
+  let left: PreferenceAnswer | undefined;
   for (const [i, preference] of due.entries()) {
     const accepted = listPreferences(dir, 'accepted');
     const others = accepted.filter((one) => one.name !== preference.name);
@@ -128,21 +142,27 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
       io.say(io.texts.full(preference.name, join(dir, 'accepted')));
       continue;
     }
-    const answer = await io.ask(io.texts.question(preference, replaced));
-    if (answer === 'later' || answer === 'cancel') {
-      // Whoever leaves one question is not asked the next ones.
-      for (const left of due.slice(i)) postpone(dir, left, now);
-      io.say(io.texts.later);
-      return answer === 'cancel';
+    const answer = await io.ask({ preference, replaced, index: i + 1, total: due.length });
+    asked = true;
+    if (answer === 'leave' || answer === 'cancel') {
+      // Whoever leaves here is not asked the next ones.
+      for (const one of due.slice(i)) postpone(dir, one, now);
+      left = answer;
+      break;
+    }
+    if (answer === 'later') {
+      postpone(dir, preference, now);
+      continue;
     }
     if (answer === 'yes') {
       // The text that was shown, not the file as it is now.
       savePreference(dir, 'accepted', { ...preference, later: undefined });
-      io.say(io.texts.accepted);
-    } else io.say(io.texts.discarded);
+      kept++;
+    } else discarded++;
     answered(dir, preference);
   }
-  return false;
+  if (asked) io.say(io.texts.preference.summary(kept, discarded, listPreferences(dir, 'waiting').length));
+  return left === 'cancel';
 }
 
 /** Whether `rule` is the accepted text of the preference `name` already. */

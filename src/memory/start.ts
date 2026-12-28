@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
-import { dropTypedInput, terminalReviewIo, type ReviewIo } from '../context-review.js';
+import { dropTypedInput, stopReading, terminalReviewIo, type ReviewIo } from '../context-review.js';
 import { plain } from '../fs-util.js';
 import { visible } from '../terminal.js';
 import type { MenuTexts } from '../menu-texts.js';
@@ -20,13 +20,16 @@ import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
 import { installMemory, olderScript, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
-import { type Answer, askPreferences, listPreferences, preferencesDir } from './preferences.js';
+import { askPreferenceTerminal } from './preference-question.js';
+import { type Answer, askPreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesDir } from './preferences.js';
 
 type Texts = MenuTexts['memory'];
 
 export interface MemoryIo extends Pick<ReviewIo, 'interactive' | 'out'> {
-  /** Asks about a preference: only the yes words of the language are yes, and only `n` or `no` is no. Ctrl+C is cancel; anything else is later. */
+  /** Asks a yes or no question: only the yes words of the language are yes, and only `n` or `no` is no. Ctrl+C is cancel; anything else is later. */
   ask(question: string): Promise<Answer>;
+  /** Asks about a preference, on its own screen. */
+  askPreference(asked: PreferenceAsked): Promise<PreferenceAnswer>;
   /** The same for the facts that wait, where `t` is a yes to what changes later too. */
   askFacts(question: string): Promise<FactsAnswer>;
 }
@@ -51,6 +54,7 @@ async function askTerminal<T extends FactsAnswer>(question: string, hint: string
       rl.once('close', () => resolve(undefined));
       rl.question(`${visible(question)} [${hint}] `, resolve);
     });
+    await stopReading();
     // What is printed next would share the line of the question.
     if (typed === undefined) process.stderr.write('\n');
     if (cancelled) return 'cancel';
@@ -72,6 +76,7 @@ export function terminalMemoryIo(texts: Texts): MemoryIo {
     },
     out: review.out,
     ask: (question) => askTerminal<'yes' | 'no'>(question, hint, yesNo),
+    askPreference: (asked) => askPreferenceTerminal(texts, asked),
     askFacts: (question) => askTerminal<'yes' | 'no' | 'tell'>(question, factsHint, { ...yesNo, t: 'tell' }),
   };
 }
@@ -82,7 +87,8 @@ function asking(env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo, passthrough:
   const say = (line: string): void => io.out(`rein: ${line}`);
   return {
     person,
-    preferences: { texts, say, ask: person ? (question: string) => io.ask(question) : undefined },
+    yesNo: { texts, say, ask: person ? (question: string) => io.ask(question) : undefined },
+    preferences: { texts, say, ask: person ? (asked: PreferenceAsked) => io.askPreference(asked) : undefined },
     facts: { texts, say, ask: person ? (question: string) => io.askFacts(question) : undefined },
   };
 }
@@ -163,7 +169,7 @@ export async function startMemory(
   const ask = asking(env, texts, io, passthrough);
   const { say } = ask.preferences;
   // First: a "no" opens nothing, and leaves the other questions for later.
-  if (await stopAtUnknownScript(cwd, env, ask.preferences)) return true;
+  if (await stopAtUnknownScript(cwd, env, ask.yesNo)) return true;
   // Said once, so not where only a session would read it.
   if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
   // What the last review did, once, to a person.
@@ -189,5 +195,5 @@ export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, tex
   let cancelled = false;
   if (listPreferences(dir, 'waiting').length) cancelled = await askPreferences(cwd, env, { ...ask.preferences, all: true });
   else ask.preferences.say(texts.none(listPreferences(dir, 'accepted').length, dir));
-  return cancelled || (await offerAsking(cwd, env, ask.preferences)) || askFacts(cwd, env, { ...ask.facts, all: true });
+  return cancelled || (await offerAsking(cwd, env, ask.yesNo)) || askFacts(cwd, env, { ...ask.facts, all: true });
 }

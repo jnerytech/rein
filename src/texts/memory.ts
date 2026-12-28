@@ -1,5 +1,7 @@
 /** The memory of a project, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 
+import { commonEn, commonPt } from './common.js';
+
 /** What a review that ran by itself did; `undo` is the review's name when it changed something. */
 export interface ReviewFigures {
   added: number;
@@ -38,16 +40,21 @@ export const memoryEn = {
     native: (count: number, folder: string) =>
       `Claude Code's memory is off in rein's sessions. Its ${count} ${count === 1 ? 'note' : 'notes'} in ${folder} ${count === 1 ? 'is' : 'are'} no longer read, and the rules and permissions in them no longer apply here.`,
     waiting: (count: number) => `${count} ${count === 1 ? 'preference waits' : 'preferences wait'} for your yes: run \`rein memory\` in a terminal.`,
-    question: ({ name, rule, author, source }: { name: string; rule: string; author: string; source: string }, replaced?: string) =>
-      [
-        `rein: a session proposes a preference of yours for every later session of this project (${name}, from ${author}; source: ${source}):`,
-        `  ${rule}`,
-        ...(replaced === undefined ? [] : ['It replaces:', `  ${replaced}`]),
-        'Keep it? y keeps it, n discards it; Enter or Esc leaves it waiting.',
-      ].join('\n'),
-    accepted: 'Kept. Later sessions of this project load it.',
-    discarded: 'Discarded.',
-    later: 'Not now: it waits. rein asks again in 14 days, or at once with `rein memory`.',
+    /** The screen of one preference that waits. */
+    preference: {
+      title: (index: number, total: number) => `Preference ${index} of ${total}: keep it for later sessions of this project?`,
+      replaces: 'It replaces:',
+      from: (name: string, author: string, source: string) => `${name}, proposed by ${author}. Source: ${source}`,
+      keep: 'Keep',
+      keepHint: 'later sessions load it',
+      discard: 'Discard',
+      discardHint: 'the proposal is deleted',
+      later: 'Decide later',
+      laterHint: 'it waits',
+      keys: { ...commonEn.keys, back: 'leave the rest for later' },
+      summary: (kept: number, discarded: number, waiting: number) =>
+        `Preferences: kept ${kept}, discarded ${discarded}, waiting ${waiting}.${waiting ? ' rein asks about those again in 14 days, or at once with `rein memory`.' : ''}`,
+    },
     full: (name: string, folder: string) => `The preference ${name} waits: the accepted ones are at their limit. Delete a file in ${folder} to make room.`,
     none: (accepted: number, folder: string) => `No preference waits. ${accepted} accepted, in ${folder}.`,
     facts: {
@@ -131,16 +138,20 @@ export const memoryPt: typeof memoryEn = {
       return `A memória do Claude Code fica desligada nas sessões do rein. ${notes} em ${folder} não ${count === 1 ? 'é mais lida' : 'são mais lidas'}, e as regras e permissões ${count === 1 ? 'dela' : 'delas'} não valem mais aqui.`;
     },
     waiting: (count: number) => `${count} ${count === 1 ? 'preferência espera' : 'preferências esperam'} o seu sim: rode \`rein memory\` num terminal.`,
-    question: ({ name, rule, author, source }: { name: string; rule: string; author: string; source: string }, replaced?: string) =>
-      [
-        `rein: uma sessão propõe uma preferência sua para todas as próximas sessões deste projeto (${name}, de ${author}; origem: ${source}):`,
-        `  ${rule}`,
-        ...(replaced === undefined ? [] : ['Ela substitui:', `  ${replaced}`]),
-        'Guardar? s guarda, n descarta; Enter ou Esc a deixa esperando.',
-      ].join('\n'),
-    accepted: 'Guardada. As próximas sessões deste projeto a carregam.',
-    discarded: 'Descartada.',
-    later: 'Agora não: ela espera. O rein pergunta de novo em 14 dias, ou já com `rein memory`.',
+    preference: {
+      title: (index, total) => `Preferência ${index} de ${total}: guardar para as próximas sessões deste projeto?`,
+      replaces: 'Ela substitui:',
+      from: (name, author, source) => `${name}, proposta por ${author}. Fonte: ${source}`,
+      keep: 'Guardar',
+      keepHint: 'as próximas sessões a carregam',
+      discard: 'Descartar',
+      discardHint: 'a proposta é apagada',
+      later: 'Decidir depois',
+      laterHint: 'ela espera',
+      keys: { ...commonPt.keys, back: 'deixar o resto para depois' },
+      summary: (kept, discarded, waiting) =>
+        `Preferências: guardadas ${kept}, descartadas ${discarded}, esperando ${waiting}.${waiting ? ' O rein pergunta de novo sobre as que esperam em 14 dias, ou na hora com `rein memory`.' : ''}`,
+    },
     full: (name: string, folder: string) => `A preferência ${name} continua esperando: as aceitas chegaram ao limite. Apague um arquivo em ${folder} para abrir espaço.`,
     none: (accepted: number, folder: string) => `Nenhuma preferência espera. ${accepted} aceita(s), em ${folder}.`,
     facts: {
