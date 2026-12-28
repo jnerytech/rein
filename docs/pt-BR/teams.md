@@ -563,8 +563,14 @@ Esses registros ficam depois que uma equipe para, para que o `resume` possa traz
 
 **Registros de outras versões do rein.** O registro de uma equipe leva um `schemaVersion`, e o rein só lê como equipe
 a versão que ele escreve, 7. Uma run com versão menor é de um rein mais antigo: `status` e `list` a citam, o [`rein
-team prune`](team-lifecycle.md#apagar-runs-antigas) a apaga, e todos os outros comandos a recusam com `run <run> is
-from an older rein (record version N): close any tmux session it left by hand (tmux ls), then rein team prune <run>`.
+team prune`](team-lifecycle.md#apagar-runs-antigas) a apaga, e todos os outros comandos a recusam.
+
+Com versão de 2 a 6, a equipe não está perdida. O rein 0.56.0 ainda a retoma (`npm install -g
+@jnerytech/rein@0.56.0` e depois `rein team resume <run>`), e [Migrar uma equipe antiga](migrate-team.md) leva o
+trabalho dela para a versão atual. A recusa diz as duas coisas, e o `prune` cita uma run assim antes de apagá-la:
+depois disso, nada a retoma. Uma run de versão 0 ou 1 não pode ser retomada: feche à mão a sessão tmux que ela tiver
+deixado (`tmux ls`) e depois rode o `prune`.
+
 O `prune` deixa as worktrees, os branches e a pasta em `.rein/runs/` de uma run assim, e diz o que há lá. Termine ou pare as equipes em
 execução antes de atualizar. Um registro escrito por um rein mais novo é somente leitura: `status` e `list` o
 mostram, `stop` para as sessões dele sem mudar o registro e diz `rein: a equipe <run> foi gravada por um rein mais

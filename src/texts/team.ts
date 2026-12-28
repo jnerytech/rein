@@ -129,6 +129,7 @@ export const teamEn = {
     noRunsHere: 'No team runs in this folder.',
     pick: 'Team runs to delete (space selects, enter confirms)',
     nothingDeleted: 'Nothing deleted.',
+    olderResumable: (runs: string, version: string): string => `Still resumable with rein ${version}, and not after this: ${runs}.`,
     confirm: (list: string, note: string): string => `Delete these team runs?\n${list}\n${note}`,
   },
   /** What `rein team remove` says of the member and its session. */
@@ -189,7 +190,7 @@ export const teamEn = {
     stopped: '\nStopped here:',
     started: (ago: string): string => `started ${ago}`,
     moreStopped: (count: number): string => `  +${count} older`,
-    older: '\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):',
+    older: '\nFrom an older rein here (rein team status <run> says what can still be done with one; rein team prune deletes it for good):',
   },
   /** The lines of `rein team status` above and around its sessions. The words of a session's state stay as they are. */
   teamStatus: {
@@ -602,6 +603,7 @@ export const teamPt: typeof teamEn = {
     noRunsHere: 'Nenhuma execução de equipe nesta pasta.',
     pick: 'Execuções a apagar (espaço marca, enter confirma)',
     nothingDeleted: 'Nada foi apagado.',
+    olderResumable: (runs, version) => `Ainda dá para retomar com o rein ${version}, e depois disto não: ${runs}.`,
     confirm: (list, note) => `Apagar estas execuções?\n${list}\n${note}`,
   },
   removeMember: {
@@ -657,7 +659,7 @@ export const teamPt: typeof teamEn = {
     stopped: '\nParadas aqui:',
     started: (ago) => `iniciada ${ago}`,
     moreStopped: (count) => `  +${count} mais antigas`,
-    older: '\nDe um rein mais antigo aqui (rein team prune apaga; feche à mão as sessões de tmux que tiverem ficado):',
+    older: '\nDe um rein mais antigo aqui (rein team status <run> diz o que ainda dá para fazer com cada uma; rein team prune apaga de vez):',
   },
   teamStatus: {
     awayUnreadable: (code) => `o rein não consegue olhar a pasta (${code})`,

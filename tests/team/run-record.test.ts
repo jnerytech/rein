@@ -2,7 +2,9 @@ import { mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSy
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../../src/args.js';
-import { activeMembers, memberCwd, migrateRun, nameAndHost, NewerRunError, RUN_SCHEMA_VERSION, type TeamRun } from '../../src/shared/run-record.js';
+import { activeMembers, memberCwd, migrateRun, nameAndHost, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION, type TeamRun } from '../../src/shared/run-record.js';
+import { commandWords } from '../../src/command-words.js';
+import { textsFor } from '../../src/menu-texts.js';
 import { stopRun } from '../../src/team/commands.js';
 import { claimRun, listRuns, readRun, resolveRun, stateDir, updateRun, writeRun } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -49,8 +51,12 @@ const stub = (record: Record<string, unknown>, schemaVersion: number) => ({
   older: true,
 });
 
+/** Versions 0 and 1 are resumed by no rein; 2 to 6 by 0.56.0, which the refusal says before it names prune. */
 const refusal = (id: string, version: number): string =>
-  `run ${id} is from an older rein (record version ${version}): close any tmux session it left by hand (tmux ls), then rein team prune ${id}`;
+  version < 2
+    ? `run ${id} is from an older rein (record version ${version}): close any tmux session it left by hand (tmux ls), then rein team prune ${id}`
+    : `run ${id} is from an older rein (record version ${version}). Nothing is lost. To go on with this team: npm install -g @jnerytech/rein@0.56.0, then rein team resume ${id}. ` +
+      `To move it to this version: https://github.com/jnerytech/rein/blob/main/docs/en/migrate-team.md. Only when you no longer need the team: close any tmux session it left by hand (tmux ls), then rein team prune ${id}, which deletes its record for good.`;
 
 /** A state dir holding `record` as `<run>.json`, with an old mtime. */
 function stateHolding(record: Record<string, unknown>): { dir: string; id: string; path: string } {
@@ -161,6 +167,34 @@ describe('run record versions', () => {
     }
     for (const schemaVersion of [-1, 1.5, '1']) {
       expect(() => migrateRun({ ...base, schemaVersion })).toThrow(/invalid schemaVersion/);
+    }
+  });
+});
+
+describe('what the refusal of an older record says to do', () => {
+  const run = 'imgx-old-01';
+
+  it('gives a team of version 5 the way back and the guide, and names prune last, with what it deletes', () => {
+    const said = olderRunMessage(run, 5);
+    expect(said).toBe(refusal(run, 5));
+    expect(said.indexOf('rein team resume')).toBeLessThan(said.indexOf('rein team prune'));
+    expect(textsFor('pt-BR').teamErrors.olderRun(run, 5)).toBe(
+      `a run ${run} é de um rein mais antigo (registro na versão 5). Nada se perdeu. Para continuar com esta equipe: npm install -g @jnerytech/rein@0.56.0 e depois rein team resume ${run}. ` +
+        `Para passá-la para esta versão: https://github.com/jnerytech/rein/blob/main/docs/pt-BR/migrate-team.md. Só quando não precisar mais da equipe: feche à mão a sessão tmux que ela tiver deixado (tmux ls) e rode rein team prune ${run}, que apaga o registro de vez.`,
+    );
+  });
+
+  it('only tells one of version 1, which no rein resumes, to prune it', () => {
+    expect(olderRunMessage(run, 1)).toBe(refusal(run, 1));
+    expect(textsFor('pt-BR').teamErrors.olderRun(run, 1)).toBe(`a run ${run} é de um rein mais antigo (registro na versão 1): feche à mão a sessão tmux que ela tiver deixado (tmux ls) e depois rein team prune ${run}`);
+  });
+
+  it('never breaks a command of it at the end of a line', () => {
+    const commands = ['npm install -g @jnerytech/rein@0.56.0', `rein team resume ${run}`, `rein team prune ${run}`];
+    for (const said of [olderRunMessage(run, 5), textsFor('pt-BR').teamErrors.olderRun(run, 5)]) {
+      const words = said.split(' ');
+      const taken = words.map((_, at) => words.slice(at, at + commandWords(words, at)).join(' ').replace(/[.,;]$/, ''));
+      expect(taken).toEqual(expect.arrayContaining(commands));
     }
   });
 });

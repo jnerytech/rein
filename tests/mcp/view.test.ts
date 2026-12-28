@@ -3,6 +3,7 @@ import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listTeams, teamView } from '../../src/mcp/view.js';
+import { olderRunMessage } from '../../src/shared/run-record.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { FILE_LINKS } from '../fakes/machine.js';
 import { fakePorts } from '../fakes/ports.js';
@@ -235,7 +236,8 @@ describe('the status of a team', () => {
 
   it('shows no session of a record from an older rein, and says what to do with it', () => {
     const view = team({ ...record, schemaVersion: 6 }).view();
-    expect(view.note).toBe(`run ${RUN} is from an older rein (record version 6): close any tmux session it left by hand (tmux ls), then rein team prune ${RUN}`);
+    expect(view.note).toBe(olderRunMessage(RUN, 6));
+    expect(view.note).toContain(`npm install -g @jnerytech/rein@0.56.0, then rein team resume ${RUN}.`);
     expect(view.sessions).toEqual([]);
     expect(view).toMatchObject({ name: RUN, state: 'not running', members: 0 });
   });

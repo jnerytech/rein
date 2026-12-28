@@ -175,6 +175,17 @@ describe('rein team prune', () => {
     expect(ports.info.at(-1)).toMatch(/^Apagaria imgx-crashed-01 · .* · retomável · /);
   });
 
+  it.each([
+    [5, '\nStill resumable with rein 0.56.0, and not after this: imgx-old-01.'],
+    [1, ''],
+  ])('says before it asks which run of record version %i a rein can still resume', async (schemaVersion, line) => {
+    const ports = machine();
+    ports.runs.put({ ...ports.runs.read('imgx-old-01'), schemaVersion, older: true } as TeamRun);
+    answers = [false];
+    await prune({ runs: ['imgx-old-01'], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
+    expect(asked[0]!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\nDeletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.${line}\n${MENU_TEXTS.en.prune.staysNote}`);
+  });
+
   it('declining the confirmation deletes nothing', async () => {
     const ports = machine();
     answers = [['imgx-old-01'], false];

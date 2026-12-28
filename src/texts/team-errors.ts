@@ -1,5 +1,5 @@
 /** The errors about a team's commands, records, worktrees and sessions, in both languages; `say.ts` makes them. */
-import { olderRunMessage } from '../shared/run-record.js';
+import { LAST_REIN_FOR_OLDER, migrateGuide, olderCanResume, olderRunMessage } from '../shared/run-record.js';
 
 export const teamErrorsEn = {
   teamErrors: {
@@ -160,7 +160,12 @@ export const teamErrorsPt: typeof teamErrorsEn = {
   teamErrors: {
     // Records, runs and what starts them.
     invalidRunId: (id) => `Id de run de equipe inválido: "${id}".`,
-    olderRun: (run, version) => `a run ${run} é de um rein mais antigo (registro na versão ${version}): feche à mão a sessão tmux que ela tiver deixado (tmux ls) e depois rein team prune ${run}`,
+    olderRun: (run, version) => {
+      const what = `a run ${run} é de um rein mais antigo (registro na versão ${version})`;
+      const close = 'feche à mão a sessão tmux que ela tiver deixado (tmux ls)';
+      if (!olderCanResume(version)) return `${what}: ${close} e depois rein team prune ${run}`;
+      return `${what}. Nada se perdeu. Para continuar com esta equipe: npm install -g @jnerytech/rein@${LAST_REIN_FOR_OLDER} e depois rein team resume ${run}. Para passá-la para esta versão: ${migrateGuide('pt-BR')}. Só quando não precisar mais da equipe: ${close} e rode rein team prune ${run}, que apaga o registro de vez.`;
+    },
     programMember: (name) => `${name} roda em outro programa que não o Claude Code e não é iniciado por aqui: o \`rein team refresh ${name}\` o reinicia.`,
     notRunRecord: (path) => `${path} não é um arquivo comum do tamanho de uma run de equipe, então o rein não o lê.`,
     otherRun: (path, named) => `O registro ${path} é de outra run ("${named}"), então o rein não o usa.`,

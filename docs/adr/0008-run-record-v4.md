@@ -162,3 +162,11 @@ What differs from the text above:
 - The offer to move an old run's board and specs into `.rein/` on resume is gone too (`src/team/adopt-repo.ts`).
 - A record of version 7 with no Claude Code folder or no proxies stops the command (ADR 0012, note of 2026-12-26). `resume` no
   longer asks about it.
+
+## Note (2026-12-28)
+
+"Prune it" alone cost teams: a user who updated with a stopped team followed the line and deleted the only thing that could
+bring it back. A record of version 2 to 6 is still resumed by rein 0.56.0, so its refusal says that first, then where the
+migration guide is, and names `prune` last, with what it deletes. `list` points at `status` for that line, and the question of
+`prune` names the runs that can still be resumed. Versions 0 and 1 keep the short sentence. There is still no migration of
+records.

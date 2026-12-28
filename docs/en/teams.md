@@ -559,8 +559,13 @@ These records stay after a team stops, so `resume` can bring it back. To delete 
 
 **Records from other rein versions.** A team's record carries a `schemaVersion`, and rein reads as a team only the
 version it writes, 7. A run with a lower one is from an older rein: `status` and `list` name it, [`rein team
-prune`](team-lifecycle.md#deleting-old-runs) deletes it, and every other command refuses it with `run <run> is from
-an older rein (record version N): close any tmux session it left by hand (tmux ls), then rein team prune <run>`.
+prune`](team-lifecycle.md#deleting-old-runs) deletes it, and every other command refuses it.
+
+With a version from 2 to 6, the team is not lost. rein 0.56.0 still resumes it (`npm install -g
+@jnerytech/rein@0.56.0`, then `rein team resume <run>`), and [Move an old team](migrate-team.md) takes its work to the
+current version. The refusal says both, and `prune` names such a run before it deletes it: after that, nothing resumes
+it. A run of version 0 or 1 cannot be resumed: close any tmux session it left by hand (`tmux ls`), then prune it.
+
 `prune` leaves such a run's worktrees, branches and folder in `.rein/runs/`, and names what is there. Finish or stop running teams before
 upgrading. A record written by a newer rein is read-only: `status` and `list` show it, `stop` stops its sessions
 without changing the record and says `rein: run <run> was written by a newer rein; stopped its sessions without

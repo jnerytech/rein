@@ -14,7 +14,7 @@ import { stateDir } from '../run-paths.js';
 import { MENU_TEXTS } from '../menu-texts.js';
 import { errorOf, refused, usage } from '../say.js';
 
-export { activeMembers, memberCwd, NewerRunError, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
+export { activeMembers, LAST_REIN_FOR_OLDER, memberCwd, NewerRunError, olderCanResume, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';
 export { takeLock } from '../file-lock.js';
 export { boardPath, runDir, runWorkDir, specsPath, stateDir } from '../run-paths.js';

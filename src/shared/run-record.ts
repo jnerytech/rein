@@ -223,9 +223,24 @@ export interface TeamRun {
  */
 export type ReadRun = TeamRun & { schemaVersion: number; readonly newer?: true; readonly older?: true };
 
-/** Why a record from an older rein is refused (ADR 0008: no migration). rein no longer knows where its sessions run. */
+/** The last rein that resumes a record of an older version; none resumes one of version 0 or 1 (ADR 0008). */
+export const LAST_REIN_FOR_OLDER = '0.56.0';
+
+/** Whether a record below this version still has a rein that resumes it, so pruning it loses a team. */
+export const olderCanResume = (version: number): boolean => version >= 2 && version < RUN_SCHEMA_VERSION;
+
+/** Where a team of an older rein is told how to move, in the language of `docs`. */
+export const migrateGuide = (docs: 'en' | 'pt-BR'): string => `https://github.com/jnerytech/rein/blob/main/docs/${docs}/migrate-team.md`;
+
+/**
+ * Why a record from an older rein is refused (ADR 0008: no migration). rein no longer knows where its sessions run.
+ * A team that can still be resumed is told how before `prune`, which deletes the only thing that brings it back.
+ */
 export function olderRunMessage(run: string, version: number): string {
-  return `run ${run} is from an older rein (record version ${version}): close any tmux session it left by hand (tmux ls), then rein team prune ${run}`;
+  const what = `run ${run} is from an older rein (record version ${version})`;
+  const close = 'close any tmux session it left by hand (tmux ls)';
+  if (!olderCanResume(version)) return `${what}: ${close}, then rein team prune ${run}`;
+  return `${what}. Nothing is lost. To go on with this team: npm install -g @jnerytech/rein@${LAST_REIN_FOR_OLDER}, then rein team resume ${run}. To move it to this version: ${migrateGuide('en')}. Only when you no longer need the team: ${close}, then rein team prune ${run}, which deletes its record for good.`;
 }
 
 /** A record written by a newer rein than this one: it can be read, but not written back. */

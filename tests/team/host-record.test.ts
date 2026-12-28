@@ -84,7 +84,7 @@ describe('host in the run record', () => {
     const resumable = ports.info.indexOf('\nResumable here:');
     const older = ports.info.findIndex((line) => line.startsWith('\nFrom an older rein here'));
     expect(ports.info[resumable + 1]).toMatch(new RegExp(`^  ${current.run} .*rein team resume ${current.run}$`));
-    expect(ports.info[older]).toBe('\nFrom an older rein here (rein team prune deletes them; close any tmux session they left by hand):');
+    expect(ports.info[older]).toBe('\nFrom an older rein here (rein team status <run> says what can still be done with one; rein team prune deletes it for good):');
     expect(ports.info[older + 1]).toMatch(new RegExp(`^  ${raw.run}  started `));
     // Only under its own heading, never as resumable.
     expect(ports.info.filter((line) => line.includes(raw.run))).toHaveLength(1);

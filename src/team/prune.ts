@@ -21,7 +21,7 @@ import { openState } from './member-row.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { isLeadUp, isOlder } from './run-state.js';
-import { boardPath, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
+import { boardPath, LAST_REIN_FOR_OLDER, olderCanResume, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { inOwnFolder, leftFolders, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
 import { saidIn, usage } from '../say.js';
@@ -49,7 +49,9 @@ export function confirmNote(entries: PruneEntry[], discard: boolean, texts: Menu
   const closes = n ? t.closes(n) : '';
   const worktrees = discard ? t.worktreesToo : '';
   const what = discard ? t.deletesAll(closes) : t.deletes(closes);
-  return `${what}${worktrees}\n${t.staysNote}`;
+  const older = entries.filter((e) => isOlder(e.run) && olderCanResume(e.run.schemaVersion ?? 0)).map((e) => e.run.run);
+  const lost = older.length ? `\n${t.olderResumable(older.join(', '), LAST_REIN_FOR_OLDER)}` : '';
+  return `${what}${worktrees}${lost}\n${t.staysNote}`;
 }
 
 /** Why a run with something up cannot be pruned: prune never kills a live program. */
