@@ -62,8 +62,10 @@ confirmar.
 A confirmação é só da página. A leitura em voz alta do próprio navegador, como a do Edge, não passa por ela e pode mandar
 o texto para quem fez a voz.
 
-Para português do Brasil, é isto que outras fontes dizem ([as notas do Readium sobre as vozes dos navegadores](https://readium.org/speech/docs/WebSpeech.html),
-por exemplo). Não conferimos.
+Para português do Brasil, é isto que outras fontes dizem: [as notas do Readium sobre as vozes dos
+navegadores](https://readium.org/speech/docs/WebSpeech.html), [a lista dele de vozes em
+português](https://github.com/readium/speech/blob/main/json/pt.json) e, para o Linux, [o código do
+Chromium](https://github.com/chromium/chromium/blob/main/content/browser/speech/tts_linux.cc). Não conferimos.
 
 | Navegador | Vozes em português |
 | --- | --- |

@@ -61,8 +61,10 @@ declares, not a proof. If every voice for a language is online, the page says no
 The confirmation is the page's own. Your browser's read-aloud, such as the one in Edge, does not go through it and may
 send the text to the maker of the voice.
 
-For Brazilian Portuguese, this is what other sources say ([Readium's notes on browser voices](https://readium.org/speech/docs/WebSpeech.html),
-for one). We have not checked it.
+For Brazilian Portuguese, this is what other sources say: [Readium's notes on browser
+voices](https://readium.org/speech/docs/WebSpeech.html), [its list of Portuguese
+voices](https://github.com/readium/speech/blob/main/json/pt.json) and, for Linux, [Chromium's
+code](https://github.com/chromium/chromium/blob/main/content/browser/speech/tts_linux.cc). We have not checked it.
 
 | Browser | Portuguese voices |
 | --- | --- |
