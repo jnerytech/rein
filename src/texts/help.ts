@@ -22,7 +22,7 @@ Options:
   --print-cmd        Print the claude command instead of running it
 
 Other arguments go to claude (e.g. -c, --model opus, "a prompt").
-rein help <command>: one of team, context, persona, project, memory, note
+rein help <command>: one of team, context, persona, project, memory, note, read
 rein help all: every command, option and environment variable`,
     /** Around the part of one command. */
     usage: 'Usage:',
@@ -75,6 +75,9 @@ Usage:
                               Have Claude write a copy of built-in personas in your language to read. rein
                               never sends it to a model; it is a translation and may differ from the English
   rein team [...]             Start or manage a team of personas (rein team --help)
+  rein read [--lang <lang>]   Write one page with this project's specs, research, notes, task boards and ADRs,
+                              to read and hear in a browser, and say where it is. It opens nothing, and
+                              the file stays in rein's own folder: it holds your notes, do not share it
   rein note [<subject>]       Inside a session of a team, or one started with a persona: write a note of the project
                               from standard input (first line: its description). Without <subject>, the session's
                               own; an empty input deletes. For a session without the write_note tool. With a
@@ -178,7 +181,7 @@ Opções:
   --print-cmd        Mostra o comando claude em vez de rodá-lo
 
 Outros argumentos vão para o claude (p. ex. -c, --model opus, "um pedido").
-rein help <command>: um entre team, context, persona, project, memory e note
+rein help <command>: team, context, persona, project, memory, note ou read
 rein help all: todos os comandos, opções e variáveis de ambiente`,
     usage: 'Uso:',
     rest: 'Todos os comandos e opções: rein help all',
@@ -229,6 +232,10 @@ Uso:
                               O Claude escreve, para você ler, uma cópia de personas embutidas no seu idioma. O rein
                               nunca a envia a um modelo; é uma tradução e pode diferir do inglês
   rein team [...]             Abre ou gerencia uma equipe de personas (rein team --help)
+  rein read [--lang <lang>]   Grava uma página com as specs, pesquisas, notas, quadros de tarefas e ADRs
+                              do projeto, para ler e ouvir no navegador, e diz onde ela está. Não abre
+                              nada, e o arquivo fica na pasta do próprio rein: tem as suas notas, não o
+                              compartilhe
   rein note [<subject>]       Numa sessão de uma equipe, ou aberta com uma persona: grava uma nota do projeto
                               a partir da entrada padrão (primeira linha: a descrição). Sem <subject>, a nota
                               da própria sessão; entrada vazia apaga. Para quem não tem a ferramenta write_note. Com

@@ -42,7 +42,7 @@
     "node": ">=26.15"
   },
   "scripts": {
-    "build": "npm run sync:hub && tsc -p tsconfig.build.json && node scripts/bundle-sdk.mjs && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
+    "build": "npm run sync:hub && tsc -p tsconfig.build.json && node scripts/bundle-sdk.mjs && node scripts/bundle-marked.mjs && node -e \"require('fs').chmodSync('dist/cli.js', 0o755)\"",
     "sync:hub": "node scripts/sync-hub-shared.mjs",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p . && tsc -p player",
