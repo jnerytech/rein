@@ -84,7 +84,7 @@ What the repository brings stayed in every run: `CLAUDE.md`, rules, skills, comm
 ### 1. One option: `--repo-only`
 
 - `rein --repo-only`, `rein team --repo-only`, `repoOnly: true` in a saved team, and one item in the team menu's "Advanced options". Off by default.
-- It is for the whole team. It is kept in the run's record as `options.repoOnly`, so resume, refresh, add and the automatic resume follow it. A single session has no record: the option is typed again on resume.
+- It is for the whole team. It is kept in the run's record as `options.repoOnly`, so resume, refresh, add and the automatic resume follow it. The sessions opened with it, single or of a team, are also recorded one by one outside the repository, so that a resume of one on its own turns it on again.
 - **It is fixed at the start.** `rein team set` cannot change it, and a single session resumed with it gets a warning: an old conversation already holds what came from outside.
 - **A team file of the repository cannot take the user's protection away unasked.** With `repoOnly: true` in a file of `.rein/teams`, the user typed nothing, so at each start rein asks once, whatever it finds of theirs: a guard can be in a hook, in a plugin, in a plugin of the skills folder, which no setting lists, or in a place a later Claude Code adds, so no list rein reads decides whether to ask. The question names what rein knows of. Enter alone is a no, a no starts nothing, and with no terminal the start is refused with the command that has `--repo-only`. The option typed, or in a team of the user's own, asks nothing. The yes is not kept: it holds for the run it starts, whose resume, by hand or automatic, does not ask. A hook added after the start is named in the lines a resume prints.
 

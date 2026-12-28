@@ -649,9 +649,10 @@ export function repositoryPersonas(catalog: PersonaCatalog, chosen: string | und
 
 /**
  * The conversations opened with `--repo-only`, so that a resume keeps it. One empty file per conversation in rein's state
- * folder, by claude's folder: a repository cannot take one back, and two sessions that start at once write over nothing.
+ * folder, by claude's folder at its real path, which is what a team keeps: a repository cannot take one back, and two
+ * sessions that start at once write over nothing.
  */
-const recordFolder = (claudeDir: string, env: NodeJS.ProcessEnv): string => join(reinStateDir(env), 'repo-only', createHash('sha256').update(resolve(claudeDir)).digest('hex'));
+const recordFolder = (claudeDir: string, env: NodeJS.ProcessEnv): string => join(reinStateDir(env), 'repo-only', createHash('sha256').update(physical(resolve(claudeDir))).digest('hex'));
 
 /** How long a record is kept before its transcript is looked for: claude writes one at the first message, not at the start. */
 const UNWRITTEN_MS = 7 * 24 * 60 * 60 * 1000;

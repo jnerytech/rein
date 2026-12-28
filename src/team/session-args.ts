@@ -34,7 +34,7 @@ import { modelCallsSettings } from './model-calls.js';
 import type { ProfileSession } from '../profile-session.js';
 import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profiles.js';
 import { boardPath, memberCwd, refuseProgram, specsPath, type RunMember, type TeamRun } from './registry.js';
-import { contextOutOfReach } from './repo-only.js';
+import { contextOutOfReach, noteTeamSession } from './repo-only.js';
 
 export { RUN_ENV } from '../shared/run-record.js';
 
@@ -210,7 +210,8 @@ export function memberArgs(
   refuseProgram(member);
   const id = resumeId ?? sessionResumeId(run, member, ports);
   const tools = toolsOfSession(run, ports);
-  const options = { ...memberLaunchOptions(run, member, id, event), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const sessionId = profile.printCmd ? undefined : noteTeamSession(run, id, ports);
+  const options = { ...memberLaunchOptions(run, member, id, event), sessionId, mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
     event && 'refreshed' in event
@@ -249,7 +250,8 @@ export function leadArgs(
   const id = resumeId ?? sessionResumeId(run, run.lead, ports);
   // A team's lead gets deny rules (ADR 0004); a solo `rein --lead` has none.
   const tools = toolsOfSession(run, ports);
-  const options = { ...leadLaunchOptions(run, id), passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const sessionId = profile.printCmd ? undefined : noteTeamSession(run, id, ports);
+  const options = { ...leadLaunchOptions(run, id), sessionId, passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const notes = teamNotes(run, ports);
   const settings = mergeSettings(
     mergeSettings(leadSettings(), mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, run.lead, ports.platform)))),

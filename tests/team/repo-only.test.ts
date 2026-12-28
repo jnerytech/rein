@@ -19,6 +19,9 @@ import { allowRepoOnly, bypassUnderRepoOnly, contextOutOfReach, sayLeftOutServer
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { sessionContext } from '../../src/team/session-record.js';
 import { textsFor } from '../../src/menu-texts.js';
+import type { LaunchOptions } from '../../src/options.js';
+import { recordedRepoOnly } from '../../src/repo-only.js';
+import { keepRepoOnly } from '../../src/solo-command.js';
 import { FILE_LINKS, stubHome } from '../fakes/machine.js';
 import { fakePorts } from '../fakes/ports.js';
 import { systemPrompt } from '../fakes/prompt.js';
@@ -60,6 +63,57 @@ function team({ repoOnly = true, context = 'repo' }: { repoOnly?: boolean; conte
   if (repoOnly) runs.update(id, (run) => void (run.options.repoOnly = true));
   return { base, cwd, env, ports, catalog, run: runs.read(id) as TeamRun };
 }
+
+describe('the sessions of a team of --repo-only, resumed on their own', () => {
+  type Team = ReturnType<typeof team>;
+  const sessions = [
+    ['the lead', (t: Team, resumeId?: string, printCmd?: boolean) => leadArgs(t.run, t.catalog, resumeId, undefined, t.ports, { printCmd })],
+    ['a member', (t: Team, resumeId?: string, printCmd?: boolean) => memberArgs(t.run, t.run.members[0]!, t.catalog, resumeId, undefined, t.ports, { printCmd })],
+  ] as const;
+  /** Whether `rein --resume <id>`, typed outside the team, turns the option on. */
+  const keptAlone = (t: Team, id: string) => {
+    vi.stubEnv('XDG_STATE_HOME', t.env.XDG_STATE_HOME!);
+    vi.spyOn(process, 'cwd').mockReturnValue(t.cwd);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const options: LaunchOptions = { lang: 'en', permission: 'yolo', session: 'new', passthrough: ['--resume', id] };
+    return keepRepoOnly(options, { id, dir: join(t.base, '.claude') }, textsFor('en')) && options.repoOnly === true;
+  };
+  const given = (argv: string[]) => (argv.includes('--session-id') ? argv[argv.indexOf('--session-id') + 1]! : undefined);
+
+  it.each(sessions)('%s: a new session is named and recorded', (_who, args) => {
+    const t = team();
+    expect(keptAlone(t, given(args(t))!)).toBe(true);
+  });
+
+  it.each(sessions)('%s: a resumed one is recorded under the id it has', (_who, args) => {
+    const t = team();
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    expect(given(args(t, id))).toBeUndefined();
+    expect(keptAlone(t, id)).toBe(true);
+  });
+
+  it.each(sessions)('%s: a command that is only shown, and a team without the option, record nothing', (_who, args) => {
+    const shown = team();
+    const plain = team({ repoOnly: false });
+    expect(given(args(shown, undefined, true))).toBeUndefined();
+    expect(given(args(plain))).toBeUndefined();
+    for (const t of [shown, plain]) expect(recordedRepoOnly(join(t.base, '.claude'), undefined, t.env)).toBe(false);
+  });
+
+  it.each(sessions)('%s: it is recorded for the team\'s folder of claude, whatever the terminal names', (_who, args) => {
+    const t = team();
+    const ports = { ...t.ports, env: { ...t.env, CLAUDE_CONFIG_DIR: join(t.base, 'other') } };
+    expect(keptAlone(t, given(args({ ...t, ports }))!)).toBe(true);
+  });
+
+  it('a record that cannot be written is said, and the session starts', () => {
+    const t = team();
+    write(join(t.base, 'state', 'rein', 'repo-only'), 'a file where the folder goes');
+    const argv = memberArgs(t.run, t.run.members[0]!, t.catalog, undefined, undefined, t.ports);
+    expect(given(argv)).toBeDefined();
+    expect((t.ports as unknown as { warnings: string[] }).warnings.join('\n')).toContain('rein could not record that this session runs with --repo-only');
+  });
+});
 
 /** What rein says of a warning that nothing accepted: on native Windows it knows no managed settings file, so it cannot tell. */
 const UNSETTLED = process.platform === 'win32' ? 'unknown' : 'asks';

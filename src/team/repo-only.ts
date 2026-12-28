@@ -1,13 +1,15 @@
 /** What a team that takes its context from its repository alone reads differently (ADR 0028). */
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { bypassWarning, type BypassWarning } from '../claude-settings.js';
+import { claudeConfigDir } from '../claude-store.js';
 import { contextFolder } from '../context.js';
 import { projectPaths } from '../project.js';
 import { REIN_DIR } from '../storage.js';
 import { repoOnlyTeamLines } from '../launch.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
 import { projectFiles } from '../project-connection.js';
-import { repoOnlySession, repositoryPersonas, type RepoOnlySession } from '../repo-only.js';
+import { recordRepoOnly, repoOnlySession, repositoryPersonas, type RepoOnlySession } from '../repo-only.js';
 import type { RunMember, RunProfile } from '../shared/run-record.js';
 import { plain } from '../fs-util.js';
 import { refused } from '../say.js';
@@ -77,6 +79,22 @@ export function allowRepoOnly(def: TeamDef, from: { team: string; file?: string;
   ports.out.warn(`rein: ${t.repoOnly.teamAsks(shown)}`);
   if (what(t) !== '') ports.out.warn(`rein: ${t.repoOnly.teamFound(what(t))}`);
   if (!ports.ask(t.repoOnly.teamQuestion, t.connection.answerHint, t.connection.yesAnswers)) throw refused((t) => t.repoOnly.teamNotStarted(command));
+}
+
+/**
+ * Records the conversation a session of a `--repo-only` team goes on with, or names the one it opens, so that a resume of
+ * it outside the team keeps the option. Gives the id a new session is started with. A record that fails is said, and the
+ * session starts.
+ */
+export function noteTeamSession(run: TeamRun, resumeId: string | undefined, ports: TeamPorts): string | undefined {
+  if (!run.options.repoOnly) return undefined;
+  const id = resumeId ?? randomUUID();
+  try {
+    recordRepoOnly(run.options.profile?.dir ?? claudeConfigDir(ports.env), id, ports.env);
+  } catch (error) {
+    ports.out.warn(`rein: ${textsFor(run.options.lang).repoOnly.notRecorded(error instanceof Error ? error.message : String(error))}`);
+  }
+  return resumeId === undefined ? id : undefined;
 }
 
 /** What the command that starts a team's sessions says of `--repo-only`, once. `catalog` is the run's. */

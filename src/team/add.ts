@@ -257,7 +257,7 @@ export function planAdd(run: TeamRun, added: Omit<AddResult, 'resumes'>, catalog
     shows: () =>
       member.program !== undefined
         ? programShows(member)
-        : { bin: claudeBin(ports.env), args: memberArgs(run, member, catalog, undefined, revival, ports), label: `${member.persona} persona + team preamble` },
+        : { bin: claudeBin(ports.env), args: memberArgs(run, member, catalog, undefined, revival, ports, { printCmd: true }), label: `${member.persona} persona + team preamble` },
   });
   return { steps };
 }

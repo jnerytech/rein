@@ -43,6 +43,16 @@ describe('the record of the conversations opened with --repo-only', () => {
     expect(recordedRepoOnly(join(claudeDir, 'other'), [SAVED], env)).toBe(false);
   });
 
+  it('is one record whether the folder of claude is named through a link or not', () => {
+    const { claudeDir, env } = setup();
+    const link = join(dirname(claudeDir), 'linked');
+    symlinkSync(claudeDir, link, 'junction');
+    recordRepoOnly(claudeDir, SAVED, env);
+    expect(recordedRepoOnly(link, [SAVED], env)).toBe(true);
+    recordRepoOnly(link, NEW, env);
+    expect(recordedRepoOnly(claudeDir, [NEW], env)).toBe(true);
+  });
+
   it('forgets a conversation whose transcript is gone, once it is old enough to have been written', () => {
     const { claudeDir, transcripts, env } = setup();
     recordRepoOnly(claudeDir, OLD, env);
