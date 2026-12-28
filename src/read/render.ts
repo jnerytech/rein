@@ -37,7 +37,7 @@ interface Page {
   headings: number;
 }
 
-const children = (token: Token): Token[] => ('tokens' in token && token.tokens) || [];
+const children = (token: Token): Token[] => ('tokens' in token ? (token.tokens ?? []) : []);
 
 /** What a voice or a list shows of inline tokens: their words, with no mark-up. */
 function plain(tokens: readonly Token[]): string {
@@ -86,7 +86,8 @@ function link(token: Tokens.Link, page: Page): string {
   const url = web(href);
   if (url !== undefined) {
     const said = saysAddress(token.autolink ? token.text : plain(token.tokens), url);
-    return `<a href="${escapeHtml(url)}" rel="noopener noreferrer">${label}</a>${said ? '' : ` (${escapeHtml(url)})`}`;
+    const address = said ? '' : ` (${escapeHtml(url)})`;
+    return `<a href="${escapeHtml(url)}" rel="noopener noreferrer">${label}</a>${address}`;
   }
   const id = pageLink(href, page);
   return id === undefined ? label : `<a href="#${id}">${label}</a>`;
@@ -132,7 +133,8 @@ function otherLang(markdown: string, page: Page): string {
 }
 
 function table({ header, rows }: Tokens.Table, page: Page): string {
-  const row = (cells: Tokens.TableCell[], tag: 'th' | 'td') => `<tr>${cells.map((cell) => `<${tag}>${inline(cell.tokens, page)}</${tag}>`).join('')}</tr>`;
+  const cell = (of: Tokens.TableCell, tag: 'th' | 'td') => `<${tag}>${inline(of.tokens, page)}</${tag}>`;
+  const row = (cells: Tokens.TableCell[], tag: 'th' | 'td') => `<tr>${cells.map((of) => cell(of, tag)).join('')}</tr>`;
   return `<table><thead>${row(header, 'th')}</thead><tbody>${rows.map((cells) => row(cells, 'td')).join('')}</tbody></table>\n`;
 }
 
@@ -187,7 +189,8 @@ function rendered(source: Source, id: string, ids: ReadonlyMap<string, string>, 
   try {
     const tokens: Token[] = Lexer.lex(markdown, { gfm: true });
     const heading = tokens.find((token) => token.type === 'heading');
-    return { ...document, title: (heading && plain(children(heading)).trim()) || name, html: blocks(tokens, page) };
+    const said = heading ? plain(children(heading)).trim() : '';
+    return { ...document, title: said === '' ? name : said, html: blocks(tokens, page) };
   } catch {
     // What the reader cannot take, such as very deep nesting, is shown as it is written.
     return { ...document, title: name, html: `<p>${escapeHtml(textsFor(lang).read.asWritten)}</p>\n<pre>${escapeHtml(source.text, { code: true })}</pre>\n` };

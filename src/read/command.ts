@@ -44,7 +44,7 @@ function writePage(env: NodeJS.ProcessEnv, key: string, page: string): string {
 /** `<user>@<host>`, the host as the connection reached this machine. */
 function sshTarget(env: NodeJS.ProcessEnv): string {
   const address = env.SSH_CONNECTION?.split(' ')[2];
-  let host = address || hostname();
+  let host = address ?? hostname();
   if (host.includes(':')) host = `[${host}]`;
   return `${userInfo().username}@${host}`;
 }
@@ -53,7 +53,8 @@ function sshTarget(env: NodeJS.ProcessEnv): string {
 function sayNext(file: string, { env, platform = process.platform, texts: t }: ReadPorts): void {
   if (env.SSH_CONNECTION || env.SSH_TTY) {
     printOut(t.scp);
-    printWhole(`  scp ${shellQuote(`${sshTarget(env)}:${file}`)} .`);
+    const from = `${sshTarget(env)}:${file}`;
+    printWhole(`  scp ${shellQuote(from)} .`);
     printOut(t.scpAddress);
     return;
   }

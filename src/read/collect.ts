@@ -154,7 +154,9 @@ export function collect(cwd: string, env: NodeJS.ProcessEnv, runs: readonly stri
     if (seen.has(file)) return;
     seen.add(file);
     const path = nameable(shownAs);
-    const out = (why: LeftOut['why']) => void leftOut.set(path, why);
+    const out = (why: LeftOut['why']): void => {
+      leftOut.set(path, why);
+    };
     if (shownAs.some((part) => keyLine(part) !== undefined)) return out('key');
     if (sources.length >= MAX_FILES) return out('count');
     const bytes = contents(file);
