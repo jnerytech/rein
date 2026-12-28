@@ -19,7 +19,7 @@ rein team <name> --repo-only                           # uma equipe salva
 ```
 
 - **Uma equipe:** toda sessão da equipe tem a opção, e `resume`, `refresh` e `add` a seguem. Não dá para mudá-la depois
-  do início. O `rein team status` mostra `contexto: só este repositório (--repo-only)`. Uma sessão da líder ou de um
+  do início. O `rein team status` diz que a sua configuração pessoal fica de fora; num pipe, `contexto: só este repositório (--repo-only)`. Uma sessão da líder ou de um
   membro que você retoma sozinha, fora da equipe, mantém a opção como uma sessão sozinha (abaixo).
 - **No menu da equipe:** numa equipe nova, escolha **Opções avançadas**, **Abrir** e **Só este repositório**. A tela de
   uma equipe salva tem o mesmo item. Ligar ali vale como digitar a opção.

@@ -107,8 +107,8 @@ It recruits for a phase when the phase starts, and follows these staffing rules:
 The personas a phase names are suggestions; the lead sees which ones you have. If `add` refuses
 (limit or `--allow`), it removes a member as above or gives the task to an idle member; it never does
 the work itself. Its member list is only the starting point:
-`rein team status` is the source of truth, and for a dynamic team it shows `dynamic · N/max active
-members` after the tier.
+`rein team status` is the source of truth, and for a dynamic team it says how many members there are and
+how many more the lead can add (in a pipe, `dynamic · N/max active members`).
 
 **Cost.** An idle member costs no tokens: it waits for a message and does nothing until one arrives
 (in a test, an idle member's transcript stayed unchanged for about five minutes). What costs tokens is
@@ -344,7 +344,7 @@ fresh: z`, or `no member needed reviving`) and leaves the lead alone:
 
 Both cases exit with code 0. Running `resume` again when everything is up changes nothing.
 
-rein shows where resuming is possible: `rein team status` ends with `rein team resume <run>`,
+rein shows where resuming is possible: `rein team status` gives `rein team resume <run>` when something is down,
 `rein team list` marks running teams whose lead is closed and lists teams with nothing
 up (after a reboot, for example) under **Teams of this folder that are down and can come back**, and the [team menu](teams.md#teams) (`rein team`, or
 **Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member

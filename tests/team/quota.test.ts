@@ -330,7 +330,7 @@ describe('showing the quota', () => {
     const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }));
     t.fake.info.length = 0;
     showQuota(t.run(), t.ports);
-    expect(linesOf(t.fake.info)).toContain('    5h  no reading yet  limit 80%  within the limit');
+    expect(linesOf(t.fake.info)).toContain('    5h  no reading yet  limit 80%  not measured yet');
     expect(t.fake.info.join('\n')).toContain('Steps of 5h: warning at 70%, checkpoint at 75%, stop at 78%.');
     expect(t.fake.info.join('\n')).toContain('No session has written a reading yet');
 

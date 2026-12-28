@@ -126,6 +126,8 @@ export const teamViewEn = {
     heldBecause: (why: string): string => `Why the team does not go on: ${why}.`,
     toGoOn: 'To go on without waiting for the reset:',
     filesWrong: 'Something is wrong with files that measure the quota.',
+    /** In the place of a level when no window has a reading: rein does not know. */
+    notMeasured: 'not measured yet',
     levels: { ok: 'within the limit', warn: 'warning', checkpoint: 'checkpoint', checkpointed: 'work saved', resuming: 'resuming', stopped: 'stop' },
     blockedWhy: {
       spent: 'the limit in dollars was reached, and money has no reset',
@@ -340,6 +342,7 @@ export const teamViewPt: typeof teamViewEn = {
     heldBecause: (why) => `Por que a equipe não segue: ${why}.`,
     toGoOn: 'Para seguir sem esperar a renovação:',
     filesWrong: 'Há algo errado com arquivos que medem a cota.',
+    notMeasured: 'ainda sem medição',
     levels: { ok: 'dentro do limite', warn: 'aviso', checkpoint: 'ponto de salvamento', checkpointed: 'trabalho salvo', resuming: 'retomando', stopped: 'parada' },
     blockedWhy: {
       spent: 'o limite em dólares foi atingido, e dinheiro não se renova',

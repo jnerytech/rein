@@ -131,7 +131,7 @@ rein team quota --limit usd=       # take it away
   and there may be no time to ask the sessions to save. What is in their worktrees stays there.
 - **A running team.** A first amount in dollars is measured after the sessions restart, even beside a window limit:
   `rein team refresh --all`, and `rein team resume` for the lead.
-- **Where you see it.** `rein team status` shows `quota: 5h 44/80 · $4.10/$20 (warning)`. With a limit in dollars alone,
+- **Where you see it.** `rein team status` shows each limit, what is used of it and its level; in a pipe, `quota: 5h 44/80 · $4.10/$20 (warning)`. With a limit in dollars alone,
   the status line of a session is your own, or empty.
 
 ## The model-call limit of a turn

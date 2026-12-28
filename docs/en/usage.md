@@ -387,7 +387,7 @@ Outside the menus, what the terminal says after a team starts or resumes is in t
 the question about a moved project is in the session's. The **Which team?** question and the error for an
 invalid `REIN_AUTOCOMPACT` pick their language as the menu does. Most errors, `rein --help`, `rein team --help`
 and most reports are in that language too, and a running team reports in its own. These stay in English: `rein mcp`,
-the `Usage:` lines, git's own messages, the state words of `rein team status`, the report of
+the `Usage:` lines, git's own messages, the state words of `rein team status` in a pipe, the report of
 `rein team copy`, and some errors and reasons, such as those of `rein team tell` outside a team.
 
 Your last choices, including Persona or Team at the Start step, are saved in `~/.config/rein/last.json`

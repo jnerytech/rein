@@ -11,6 +11,7 @@ import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { addMember, startTeam } from '../../src/team/launch.js';
 import { memberPreamble, teamDescription } from '../../src/team/member.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { RunBusyError } from '../../src/team/registry.js';
 import { setTeam, type TeamSetting } from '../../src/team/set.js';
 import { realGit } from '../../src/git-port.js';
 import { stubHome } from '../fakes/machine.js';
@@ -52,6 +53,7 @@ function team(def: TeamDef, { repo = false } = {}) {
     fake.claude.save(m.worktree?.cwd ?? cwd, m.session, `conversation-of-${name}`, NOW);
   };
   for (const { name } of run().members) idle(name);
+  fake.claude.live.set(run().lead.session, 'idle');
   const stop = fake.host.stop.bind(fake.host);
   fake.host.stop = (id) => {
     const m = run().members.find((x) => x.host!.id === id);
@@ -127,6 +129,27 @@ describe('rein team set --tier', () => {
     expect(t.restarted()).toEqual([]);
     expect(said(t)).toContain('Their persona was not found, so model and effort stay as they were: tester-01.');
     expect(said(t)).toContain('Not running, so the new tier waits for their next start: developer-01.');
+  });
+
+  it('says what was done, and whom it did not get to, when something unexpected ends the restarts', () => {
+    const t = team(teamFromPersonas(['developer', 'developer', 'developer']));
+    const { update } = t.ports.runs;
+    t.ports.runs.update = (id, change) => {
+      if (t.restarted().length === 1) throw new RunBusyError('busy');
+      return update(id, change);
+    };
+    expect(() => t.set({ tier: 'low' })).toThrow('busy');
+    expect(said(t)).toContain(`Team ${RUN} now uses cost tier low (it was medium).`);
+    expect(said(t)).toContain('Restarted with the new tier: developer-01.');
+    expect(said(t)).toContain('Not known to have the new tier: developer-02, developer-03.');
+  });
+
+  it('does not tell a lead that is not running to end its session', () => {
+    const t = team(teamFromPersonas(['developer']));
+    t.fake.claude.live.delete(t.run().lead.session);
+    t.set({ tier: 'low' });
+    expect(said(t)).toContain('The lead is not running. To start it again:');
+    expect(said(t)).not.toContain('/exit');
   });
 
   it('lists the stopped and the removed members, which take the tier when they start', () => {

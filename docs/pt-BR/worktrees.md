@@ -20,7 +20,7 @@ e um build numa sessão nunca pegue as mudanças de outra.
   e o rein diz o motivo numa linha. `<project>` é o nome da pasta do repositório, em letras minúsculas, dígitos e
   hífens; dois projetos com o mesmo nome dividem essa pasta, e as runs deles nunca colidem. A base é a branch em uso
   no seu checkout quando a equipe começa; um membro adicionado depois sai dessa branch como ela estiver então.
-  `rein team status` mostra `worktrees: N (base <branch>)` e a pasta, e o hub mostra a branch de cada membro.
+  `rein team status` diz onde os membros trabalham, com a base e a pasta (num pipe, `worktrees: N (base <branch>)`), e o hub mostra a branch de cada membro.
 - **O que há nela.** Os arquivos versionados, mais os arquivos ignorados que o `.worktreeinclude` do projeto lista
   (convenção do Claude Code: padrões como os do `.gitignore`, e só arquivos ignorados são copiados). Nada mais é
   copiado: um `.claude/settings.local.json` só vem junto se o `.worktreeinclude` o lista. Não há
@@ -217,7 +217,7 @@ a run ganha as worktrees, e enquanto não há nada montado ali ele não descarta
   de montagem, e não mudam nada: `developer-01: <path> não está disponível: não há nada montado em <mount>`.
   Um membro iniciado à mão para com a mesma mensagem.
 - `sweep`, `stop` e `remove` mantêm a worktree e a branch dela, e dizem por quê. O `prune` mantém a run.
-- O `rein team status` mostra o membro em `not available`.
+- O `rein team status` cita o membro entre as pastas que o rein não alcança (num pipe, `not available`).
 
 Monte o disco e rode o comando de novo: o trabalho está como estava. Se o disco não vai voltar, o
 `--discard` (`remove` e `prune`) descarta a entrada do git e a branch; os arquivos ficam naquele disco.

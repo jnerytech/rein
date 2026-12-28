@@ -21,7 +21,7 @@ and a build in one session never picks up another's changes.
   rein says why in one line. `<project>` is the name of the repository's folder, in lowercase letters, digits and
   hyphens; two projects with the same name share that folder, and their runs never collide. The base is the branch
   checked out in your checkout when the team starts; a member added later branches from that branch as it is then.
-  `rein team status` shows `worktrees: N (base <branch>)` and the folder, and the hub shows each member's branch.
+  `rein team status` says where members work, with the base and the folder (in a pipe, `worktrees: N (base <branch>)`), and the hub shows each member's branch.
 - **What is in it.** The tracked files, plus the ignored files that the project's `.worktreeinclude` lists
   (Claude Code's convention: patterns like `.gitignore`, and only ignored files are copied). Nothing else is
   copied: a `.claude/settings.local.json` comes along only if `.worktreeinclude` lists it. There are no
@@ -216,7 +216,7 @@ run gets its worktrees, and while nothing is mounted there it drops none of them
   mount point, and change nothing: `developer-01: <path> is not available: nothing is mounted at <mount>`.
   A member started by hand stops with the same message.
 - `sweep`, `stop` and `remove` keep the worktree and its branch, and say why. `prune` keeps the run.
-- `rein team status` shows the member under `not available`.
+- `rein team status` names the member among the folders that rein cannot reach (in a pipe, `not available`).
 
 Mount the disk and run the command again: the work is as it was. If the disk will not come back, `--discard`
 (`remove` and `prune`) drops git's entry and the branch; the files stay on that disk. `remove --discard` also

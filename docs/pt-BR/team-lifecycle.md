@@ -107,8 +107,8 @@ Ela recruta para uma fase quando a fase começa, e segue estas regras de composi
 As personas que uma fase cita são sugestões; a líder vê quais você tem. Se o `add` recusa
 (limite ou `--allow`), ela remove um membro como acima ou passa a tarefa a um membro ocioso; nunca faz
 o trabalho ela mesma. A lista de membros dela é só o ponto de partida:
-o `rein team status` é a fonte da verdade, e numa equipe dinâmica ele mostra `dynamic · N/max active
-members` depois do tier.
+o `rein team status` é a fonte da verdade, e numa equipe dinâmica ele diz quantos membros há e
+quantos a líder ainda pode adicionar (num pipe, `dynamic · N/max active members`).
 
 **Custo.** Um membro ocioso não gasta tokens: ele espera uma mensagem e não faz nada até que uma chegue
 (num teste, a transcrição de um membro ocioso ficou inalterada por cerca de cinco minutos). O que gasta tokens é
@@ -349,7 +349,7 @@ fresh: z`, ou `nenhum membro precisou voltar`) e deixa a líder em paz:
 
 Os dois casos terminam com o código 0. Rodar o `resume` de novo quando tudo está ativo não muda nada.
 
-O rein mostra onde dá para retomar: o `rein team status` termina com `rein team resume <run>`,
+O rein mostra onde dá para retomar: o `rein team status` dá o `rein team resume <run>` quando algo está parado,
 o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
 ativo (depois de uma reinicialização, por exemplo) em **Equipes desta pasta que caíram e podem voltar**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
 **Equipe** no `rein`) oferece **Retomar uma equipe** primeiro. O tmux e uma pasta confiável são necessários só quando um membro

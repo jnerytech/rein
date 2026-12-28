@@ -404,6 +404,13 @@ function stillHeld(run: TeamRun, quota: QuotaOptions, now: number): string | und
 
 const sentenceOf = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 
+/** The level in words. With window limits and no reading of any, rein does not know that the team is within them. */
+function levelWords(state: QuotaState, t: MenuTexts['quota']): string {
+  const windows = QUOTA_WINDOWS.flatMap((w) => state.windows[w] ?? []);
+  const isUnknown = state.level === 'ok' && windows.length > 0 && windows.every((seen) => seen.pct === undefined);
+  return isUnknown ? t.notMeasured : t.levels[state.level];
+}
+
 /** The quota limit in one sentence, for `rein team status`; a pipe gets `quota: 5h 62/80 · 7d 31/60 (warning)`. Undefined without a limit. */
 export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>): Words | undefined {
   const quota = quotaOf(run);
@@ -426,7 +433,7 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
     stillHeld(run, quota, ports.now().getTime()) ?? '',
     ...notWokenNow(recorded).map(([name, entry]) => t.notWokenLine(name, t.notWokenWhy[entry.reason], new Date(entry.at).toLocaleTimeString(normalizeLang(run.options.lang)))),
   ].filter(Boolean);
-  const level = t.levels[state.level];
+  const level = levelWords(state, t);
   return {
     shown: [t.statusShown(said.join(', '), level), ...more.map(sentenceOf)].join(' '),
     piped: [`quota: ${cells.join(' · ')} (${level})`, ...more].join(' · '),
@@ -442,7 +449,7 @@ function quotaRows(run: TeamRun, state: QuotaState): Row[] {
     if (!seen) continue;
     const now = seen.pct === undefined ? t.noReading : t.used(Math.round(seen.pct * 10) / 10);
     const resets = seen.resetsAt === undefined ? [] : [t.resets(new Date(seen.resetsAt).toLocaleString(normalizeLang(run.options.lang)))];
-    rows.push({ cells: [window, now, t.limit(`${seen.limit}%`), t.levels[seen.level], ...resets] });
+    rows.push({ cells: [window, now, t.limit(`${seen.limit}%`), seen.pct === undefined && seen.level === 'ok' ? t.notMeasured : t.levels[seen.level], ...resets] });
   }
   const money = state.windows.usd;
   if (money) rows.push({ cells: [t.dollars, t.spent(`${dollars(money.spent ?? 0)}${money.partial ? '+' : ''}`), t.limit(dollars(money.ceiling)), t.levels[money.level]] });
@@ -518,7 +525,7 @@ export function showQuota(run: TeamRun, ports: TeamPorts): void {
   // Money has no reset: only a higher limit frees a team it holds.
   const canContinue = isHeld(state.level) && !(state.windows.usd && isHeld(state.windows.usd.level));
   ports.out.show({
-    title: t.header(run.run, t.levels[state.level]),
+    title: t.header(run.run, levelWords(state, t)),
     rows: quotaRows(run, state),
     text: [
       ...stepsText(run, state),

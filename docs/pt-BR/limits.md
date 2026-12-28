@@ -134,7 +134,7 @@ rein team quota --limit usd=       # tira o limite
   do valor, e pode não sobrar tempo para pedir às sessões que salvem. O que está nas worktrees delas continua lá.
 - **Uma equipe rodando.** O primeiro valor em dólares é medido depois que as sessões reiniciam, mesmo junto de um limite
   por janela: `rein team refresh --all`, e `rein team resume` para a líder.
-- **Onde você vê.** `rein team status` mostra `quota: 5h 44/80 · $4.10/$20 (aviso)`. Com um limite só em dólares, a linha
+- **Onde você vê.** `rein team status` mostra cada limite, o que já foi usado dele e o nível; num pipe, `quota: 5h 44/80 · $4.10/$20 (aviso)`. Com um limite só em dólares, a linha
   de status de uma sessão é a sua, ou vazia.
 
 ## O limite de chamadas ao modelo em um turno

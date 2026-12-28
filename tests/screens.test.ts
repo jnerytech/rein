@@ -72,12 +72,12 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
     delete run.options.worktrees;
     return statusMessage(run, ports);
   }],
-  ['rein team set --no-worktrees', (t) => setMessage(team(t).run, { worktrees: false }, t.teamSet)],
+  ['rein team set --no-worktrees', (t) => setMessage(team(t).run, { worktrees: false, isLeadUp: true }, t.teamSet)],
   ['rein team set with a tier, a limit and busy members', (t) => {
     const { run } = team(t);
     const retuned = { was: 'medium' as const, members: [], lead: true, removed: [], unchanged: false, allPinned: false, missing: ['reviewer-01'] };
     const restarts = { restarted: ['reviewer-01'], busy: ['developer-01'], down: ['tester-01'], failed: [], rest: [] };
-    return setMessage(run, { tier: { tier: 'low', retuned, restarts }, worktrees: true, max: { now: 2, was: 8 } }, t.teamSet);
+    return setMessage(run, { tier: { tier: 'low', retuned, restarts }, worktrees: true, max: { now: 2, was: 8 }, isLeadUp: true }, t.teamSet);
   }],
   ['rein team refresh', (t) => refreshedMessage('shop-review-01', [
     { name: 'developer-01', outcome: { kind: 'restarted', done: t.refresh.sameConversation } },
