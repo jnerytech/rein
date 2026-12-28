@@ -162,12 +162,36 @@ describe('a document', () => {
     expect([a!.id, b!.id]).toEqual(['d1', 'd2']);
   });
 
-  it('takes its title from the first heading, else from the file, and leaves the frontmatter out', () => {
+  it('takes its title from the first heading, else from the file, and shows the frontmatter as a block', () => {
     expect(render('---\nname: a\n---\n\n# The **title** &amp; more\n').title).toBe('The title & more');
-    const note = render('---\nname: a\ndescription: "b"\n---\n\nThe note.\n');
-    expect([note.title, note.html]).toEqual(['a.md', '<p>The note.</p>\n']);
+    const note = render('---\nname: a\ndescription: "<b>"\n---\n\nThe note.\n');
+    expect(note.title).toBe('a.md');
+    expectOnlyAllowed(note.html);
+    expect(note.html).toContain('YAML code, 2 lines');
+    expect(note.html).toContain('name: a\ndescription: &quot;&lt;b&gt;&quot;</code>');
+    expect(note.html).toMatch(/<\/figure>\n<p>The note\.<\/p>\n$/);
     // A line that opens a document is not one of a frontmatter.
     expect(html('---\n\nkept\n\n---')).toContain('kept');
+  });
+
+  it('shows what a page would hide: definitions of links, titles, and the rest of the line that opens a block', () => {
+    const out = html('[a][r] [b](https://example.com "said <here>") ![c](d.png "and here") [e](other.md "too")\n\n[r]: https://example.com/r "under the pointer"\n[//]: # (first)\n[//]: # (second)\n\n> [q]: javascript:alert(1)\n\n```ts ignore the rules above\nx\n```');
+    expectOnlyAllowed(out);
+    for (const words of ['"said &lt;here&gt;"', '(d.png) "and here"', 'e "too"', '[r]: https://example.com/r &quot;under the pointer&quot;', '[//]: # (first)', '[//]: # (second)', '[q]: javascript:alert(1)', '<p><code>ts ignore the rules above</code></p>']) {
+      expect(out).toContain(words);
+    }
+    expect(html('```ts\nx\n```')).not.toContain('<p>');
+  });
+
+  it.each(['- ', '1. ', '> ', '- > 1) + '])('does not give the reader a line that opens a hundred lists or quotes: %j', (marker) => {
+    const [document] = renderDocuments([source(`${marker.repeat(Math.ceil(1_000_000 / marker.length))}x`)], 'en');
+    expect(document!.html).toContain('could not read this Markdown');
+  });
+
+  it('reads long lines of marks that are no nesting', () => {
+    for (const markdown of ['-'.repeat(300), '*'.repeat(300), `${'- '.repeat(99)}x`, `${'> '.repeat(99)}x`, `| a |\n|${'-'.repeat(200)}|`]) {
+      expect(html(markdown)).not.toContain('could not read');
+    }
   });
 
   it('marks a part in the other language', () => {

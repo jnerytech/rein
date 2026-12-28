@@ -79,6 +79,9 @@ function saysAddress(label: string, url: string): boolean {
   return label === url || label === bare || (label.startsWith('www.') && `http://${label}` === bare);
 }
 
+/** The title of a link or an image, which a page would only show under the pointer: said in words instead. */
+const titled = (title: string | null | undefined): string => (title ? ` "${escapeHtml(decoded(title))}"` : '');
+
 function link(token: Tokens.Link, page: Page): string {
   // An address written bare is read as written: marked resolves no character reference in it.
   const href = token.autolink ? token.href : decoded(token.href);
@@ -87,10 +90,10 @@ function link(token: Tokens.Link, page: Page): string {
   if (url !== undefined) {
     const said = saysAddress(token.autolink ? token.text : plain(token.tokens), url);
     const address = said ? '' : ` (${escapeHtml(url)})`;
-    return `<a href="${escapeHtml(url)}" rel="noopener noreferrer">${label}</a>${address}`;
+    return `<a href="${escapeHtml(url)}" rel="noopener noreferrer">${label}</a>${address}${titled(token.title)}`;
   }
   const id = pageLink(href, page);
-  return id === undefined ? label : `<a href="#${id}">${label}</a>`;
+  return (id === undefined ? label : `<a href="#${id}">${label}</a>`) + titled(token.title);
 }
 
 function inlineToken(token: Token, page: Page): string {
@@ -113,8 +116,8 @@ function inlineToken(token: Token, page: Page): string {
       return link(token as Tokens.Link, page);
     case 'image': {
       // No image is loaded: what it shows in words, and where it is.
-      const { href, text } = token as Tokens.Image;
-      return `${escapeHtml(decoded(text))} (${escapeHtml(decoded(href))})`;
+      const { href, text, title } = token as Tokens.Image;
+      return `${escapeHtml(decoded(text))} (${escapeHtml(decoded(href))})${titled(title)}`;
     }
     default:
       // HTML, and anything else, as it is written.
@@ -145,10 +148,16 @@ function list({ ordered, start, items }: Tokens.List, page: Page): string {
   return `<${tag}${from}>\n${rows}</${tag}>\n`;
 }
 
+/** A code block, and above it what its opening line says past the language, which the block's name leaves out. */
+function code({ text, lang }: Tokens.Code, page: Page): string {
+  const info = lang?.trim() ?? '';
+  const more = info.length > 30 || /[\s{,]/.test(info) ? `<p><code>${escapeHtml(info, { code: true })}</code></p>\n` : '';
+  return more + codeBlockHtml(text, lang, page.lang);
+}
+
 function block(token: Token, page: Page): string {
   switch (token.type) {
     case 'space':
-    case 'def':
       return '';
     case 'heading': {
       const { depth, tokens } = token as Tokens.Heading;
@@ -164,10 +173,12 @@ function block(token: Token, page: Page): string {
     case 'table':
       return table(token as Tokens.Table, page);
     case 'code':
-      return codeBlockHtml((token as Tokens.Code).text, (token as Tokens.Code).lang, page.lang);
+      return code(token as Tokens.Code, page);
     case 'hr':
       return '<hr>\n';
     case 'html':
+    case 'def':
+      // What a page would hide, a link's definition among it, is shown as it is written: a model reads it too.
       return `<p>${escapeHtml(token.raw.trimEnd()).replaceAll('\n', '<br>')}</p>\n`;
     default:
       return inlineToken(token, page);
@@ -178,22 +189,30 @@ function blocks(tokens: readonly Token[], page: Page): string {
   return tokens.map((token) => block(token, page)).join('');
 }
 
-/** The text without the frontmatter rein and ADRs open with: keys and values between two lines of `---`. */
-const body = (text: string): string => text.replaceAll('\r\n', '\n').replace(/^---\n(?=[A-Za-z_][\w-]*:)[\s\S]*?\n---[ \t]*(?:\n|$)/, '');
+/** The frontmatter rein and ADRs open with: keys and values between two lines of `---`. */
+const FRONTMATTER = /^---\n(?=[A-Za-z_][\w-]*:)([\s\S]*?)\n---[ \t]*(?:\n|$)/;
+/** A line that opens a hundred lists or quotes, one in another: no document does, and the reader takes long over a large one. */
+const TOO_DEEP = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])[ \t])){100}/m;
 
 function rendered(source: Source, id: string, ids: ReadonlyMap<string, string>, lang: ReadLang): ReadDocument {
-  const markdown = body(source.text);
+  const text = source.text.replaceAll('\r\n', '\n');
+  const [opening = '', frontmatter] = FRONTMATTER.exec(text) ?? [];
+  const markdown = text.slice(opening.length);
   const page: Page = { lang: textLang(markdown) ?? lang, id, folder: dirname(source.file), ids, headings: 0 };
   const document = { id, group: source.group, path: source.path, lang: page.lang };
   const name = basename(source.file);
+  // What the reader cannot take, such as very deep nesting, is shown as it is written.
+  const asWritten = (): ReadDocument => ({ ...document, title: name, html: `<p>${escapeHtml(textsFor(lang).read.asWritten)}</p>\n<pre>${escapeHtml(source.text, { code: true })}</pre>\n` });
+  if (TOO_DEEP.test(markdown)) return asWritten();
   try {
     const tokens: Token[] = Lexer.lex(markdown, { gfm: true });
     const heading = tokens.find((token) => token.type === 'heading');
     const said = heading ? plain(children(heading)).trim() : '';
-    return { ...document, title: said === '' ? name : said, html: blocks(tokens, page) };
+    // Shown as code: it is data about the document, and a voice says only that it is there.
+    const about = frontmatter === undefined ? '' : codeBlockHtml(frontmatter, 'yaml', page.lang);
+    return { ...document, title: said === '' ? name : said, html: about + blocks(tokens, page) };
   } catch {
-    // What the reader cannot take, such as very deep nesting, is shown as it is written.
-    return { ...document, title: name, html: `<p>${escapeHtml(textsFor(lang).read.asWritten)}</p>\n<pre>${escapeHtml(source.text, { code: true })}</pre>\n` };
+    return asWritten();
   }
 }
 

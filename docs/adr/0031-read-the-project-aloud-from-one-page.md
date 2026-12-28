@@ -50,7 +50,7 @@ Option 1. A server can use the same page later.
 
 ### 2. What enters
 
-An allow list, each folder as `projectPaths` gives it: specs, research, the sessions' notes, the accepted facts, the board of each recorded run and the shared one, the boards kept from deleted runs, and the ADRs. Only regular `.md` files, with no link in any part of the path below the project's root or the private folder.
+An allow list, each folder as `projectPaths` gives it: specs, research, the sessions' notes, the facts of `memory/facts` (accepted here or not, as the page's heading says), the board of each recorded run and the shared one, the boards kept from deleted runs, and the ADRs. Only regular `.md` files, with no link in any part of the path below the project's root or the private folder.
 
 - **Never opened:** the rest of `runs/`, `worktrees/`, `config.json`, `personas/`, `teams/`, memory candidates and archive. The two indexes of the notes stay out too: the page has its own list.
 - **Left out and named, without the line or the value:** a file where `keyLine` finds what looks like a key. It knows some formats only, so the guides do not promise that no key is there.
@@ -102,7 +102,8 @@ export function readPage(input: ReadInput): string;
 - `lang` goes on a `p` or `li` whose `textLang` differs from the document's.
 - The first heading, when it is the title, stays in `html`; the page adds no other.
 - Control, invisible and direction characters are written as escapes, in code too.
-- A document the parser fails on becomes one `<pre>` with its text.
+- What a page would hide is shown: frontmatter as a code block, a link's definition and title as text, and the rest of the line that opens a code block.
+- A document the parser fails on becomes one `<pre>` with its text. So does one with a line that opens a hundred lists or quotes, which the parser takes long over.
 
 **Two helpers for the renderer:** `codeBlockHtml(code, info, lang)` of `src/read/code-block.ts` gives a whole code block, and `textLang(text)` of `src/read/text-lang.ts` gives `en`, `pt-BR`, or nothing when it cannot tell.
 
