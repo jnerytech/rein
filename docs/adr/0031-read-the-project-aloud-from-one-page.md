@@ -2,7 +2,7 @@
 id: "0031"
 title: "The project's documents are read, and heard, from one HTML file"
 status: accepted
-implementation: not-started
+implementation: partial
 date: 2026-12-28
 related: ["0011", "0020", "0023"]
 supersedes: []
