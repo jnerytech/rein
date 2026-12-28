@@ -2,12 +2,12 @@
 id: "0031"
 title: "The project's documents are read, and heard, from one HTML file"
 status: accepted
-implementation: partial
+implementation: done
 date: 2026-12-28
 related: ["0011", "0020", "0023"]
 supersedes: []
 superseded-by: null
-refs: ["src/read/page.ts", "src/read/code-block.ts", "src/read/text-lang.ts", "player/player.js", "player/player.css"]
+refs: ["src/read/command.ts", "src/read/collect.ts", "src/read/render.ts", "src/read/page.ts", "src/read/code-block.ts", "src/read/text-lang.ts", "player/player.js", "player/player.css"]
 ---
 # ADR 0031: The project's documents are read, and heard, from one HTML file
 
