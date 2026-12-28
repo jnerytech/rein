@@ -93,13 +93,13 @@ function namesIn(place: Place, folder: string): string[] {
 const nameable = (path: string[]): string => path.map((part) => (keyLine(part) === undefined ? part : '…')).join('/');
 
 /** A regular file of at most `MAX_FILE_BYTES`, read without following a link; else why it stays out. */
-function contents(file: string): Buffer | 'size' | 'unreadable' {
+function contents(file: string): { bytes: Buffer } | { why: 'size' | 'unreadable' } {
   try {
     const stat = lstatSync(file);
-    if (!stat.isFile()) return 'unreadable';
-    return stat.size > MAX_FILE_BYTES ? 'size' : readPlain(file, MAX_FILE_BYTES);
+    if (!stat.isFile()) return { why: 'unreadable' };
+    return stat.size > MAX_FILE_BYTES ? { why: 'size' } : { bytes: readPlain(file, MAX_FILE_BYTES) };
   } catch {
-    return 'unreadable';
+    return { why: 'unreadable' };
   }
 }
 
@@ -159,8 +159,9 @@ export function collect(cwd: string, env: NodeJS.ProcessEnv, runs: readonly stri
     };
     if (shownAs.some((part) => keyLine(part) !== undefined)) return out('key');
     if (sources.length >= MAX_FILES) return out('count');
-    const bytes = contents(file);
-    if (typeof bytes === 'string') return out(bytes);
+    const found = contents(file);
+    if ('why' in found) return out(found.why);
+    const { bytes } = found;
     const text = bytes.toString('utf8').replace(/^\uFEFF/, '');
     if (keyLine(text) !== undefined) return out('key');
     if (total + bytes.length > MAX_TOTAL_BYTES) return out('size');
