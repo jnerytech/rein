@@ -112,7 +112,7 @@ describe('the words of rein read', () => {
   });
 
   it('refuses an option it does not know, and sends a request that opens with the word to claude', () => {
-    expect(() => parsed('read', '--out')).toThrow(/Unknown option "--out"/);
+    for (const words of [['read', '--out'], ['read', '--out', 'x.html'], ['read', '-o', 'x.html']]) expect(() => parsed(...words)).toThrow(/Unknown option/);
     for (const request of [['read', 'the', 'spec'], ['read', 'the spec', '--verbose']]) expect(parsed(...request).action).toBe('launch');
   });
 });

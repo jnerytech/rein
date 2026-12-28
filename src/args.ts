@@ -229,15 +229,15 @@ function parseTeam(after: string[], lang: string | undefined): ParsedArgs {
 }
 
 /**
- * `rein read` takes the language flags alone. With another word it is a request, as `rein read the spec` is; an option it
- * does not know stops it, so no session opens by mistake.
+ * `rein read` takes the language flags alone. With a word after it, it is a request, as `rein read the spec` is; with an
+ * option it does not know, it stops, so no session opens by mistake.
  */
 function parseRead(after: string[], lang: string | undefined): ParsedArgs | undefined {
   if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'read' };
   const taken = takeLanguage(after, lang);
   const [first] = taken.argv;
   if (first === undefined) return { action: 'read', ...(taken.lang !== undefined ? { lang: taken.lang } : {}) };
-  if (taken.argv.every((word) => word.startsWith('-'))) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(first), READ_USAGE));
+  if (first.startsWith('-')) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(first), READ_USAGE));
   return undefined;
 }
 
