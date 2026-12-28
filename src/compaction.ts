@@ -71,19 +71,22 @@ function listed(files: readonly string[]): string[] {
   return [`${CHANGED}: ${files.length}, as \`git status\` marks them`, ...shown, ...(rest ? [`and ${rest} more: run git status`] : [])];
 }
 
-/** How far HEAD and the branch `base` are from each other; undefined when git cannot say. */
-function apart(top: string, base: string): string | undefined {
+const uncounted = (base: string): string => `Commits not in ${named(base)}: could not be counted`;
+
+/** How far HEAD and the branch `base` are from each other. */
+function apart(top: string, base: string): string {
   const ref = base.startsWith('refs/') ? base : `refs/heads/${base}`;
   const counted = runGit(top, ['rev-list', '--left-right', '--count', `${ref}...HEAD`, '--']);
   const [, behind, ahead] = /^(\d+)\t(\d+)\s*$/.exec(counted.out) ?? [];
-  return counted.ok && ahead !== undefined ? `Commits not in ${named(base)}: ${ahead}; commits of ${named(base)} not here: ${behind}` : undefined;
+  return counted.ok && ahead !== undefined ? `Commits not in ${named(base)}: ${ahead}; commits of ${named(base)} not here: ${behind}` : uncounted(base);
 }
 
 /** The same with the branch HEAD follows, which `git status` already counted. */
-function fromUpstream(head: ReadonlyMap<string, string>): string | undefined {
+function fromUpstream(head: ReadonlyMap<string, string>): string {
   const upstream = head.get('branch.upstream');
+  if (upstream === undefined) return 'No upstream branch: commits that are only here are not counted';
   const [, ahead, behind] = /^\+(\d+) -(\d+)$/.exec(head.get('branch.ab') ?? '') ?? [];
-  return upstream !== undefined && ahead !== undefined ? `Commits not in ${named(upstream)}: ${ahead}; commits of ${named(upstream)} not here: ${behind}` : undefined;
+  return ahead !== undefined ? `Commits not in ${named(upstream)}: ${ahead}; commits of ${named(upstream)} not here: ${behind}` : uncounted(upstream);
 }
 
 /**
@@ -106,12 +109,11 @@ export function stateAfter({ folder, base }: Workplace, tag: string, limit: numb
     const branch = head.get('branch.head');
     const oid = head.get('branch.oid');
     if (branch === undefined || oid === undefined) return unread;
-    const distance = base === undefined ? fromUpstream(head) : apart(checkout, base);
     const lines = [
       `Folder: ${named(checkout)}`,
       `Branch: ${named(branch)}`,
       `HEAD: ${named(oid)}`,
-      ...(distance === undefined ? [] : [distance]),
+      base === undefined ? fromUpstream(head) : apart(checkout, base),
       ...listed(files),
     ];
     return (

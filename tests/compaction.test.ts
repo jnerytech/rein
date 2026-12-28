@@ -48,7 +48,7 @@ describe('the state of git after a compaction', () => {
     );
   });
 
-  it('counts from the branch HEAD follows when it is given no base, and says nothing of a base that is gone', () => {
+  it('counts from the branch HEAD follows when it is given no base, and says when it could not count', () => {
     const { base, dir } = repo();
     const clone = join(base, 'clone');
     sh(base, 'clone', '-q', dir, clone);
@@ -57,7 +57,10 @@ describe('the state of git after a compaction', () => {
     expect(state).toContain('Commits not in origin/main: 1; commits of origin/main not here: 0\nChanged files, not committed (inside submodules not looked at): none\n');
     // What others wrote freely stays out, and so does an address, which may hold a token.
     expect(state).not.toMatch(/subject|mine|url/);
-    expect(stateAfter({ folder: dir, base: 'gone' }, 't')).not.toContain('Commits');
+    expect(stateAfter({ folder: dir }, 't')).toContain('\nNo upstream branch: commits that are only here are not counted\n');
+    expect(stateAfter({ folder: dir, base: 'gone' }, 't')).toContain('\nCommits not in gone: could not be counted\n');
+    sh(clone, 'update-ref', '-d', 'refs/remotes/origin/main');
+    expect(stateAfter({ folder: clone }, 't')).toContain('\nCommits not in origin/main: could not be counted\n');
   });
 
   it('lists a conflict, a deletion and a rename as the files that changed', () => {
