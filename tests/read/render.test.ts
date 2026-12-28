@@ -35,6 +35,16 @@ function expectOnlyAllowed(of: string): void {
   }
 }
 
+describe('a code block with names every object has', () => {
+  it('leaves the document formatted', () => {
+    const { title, html: of } = render('# Cart\n\n```ts\nclass Cart {\n  constructor(a) { a.toString(); }\n}\n```\n\n*end*');
+    expect(title).toBe('Cart');
+    expect(of).toContain('<h1 id="d1-h1">Cart</h1>');
+    expect(of).toContain('level 1, constructor, a, open block a dot to String, close block');
+    expect(of).toContain('<em>end</em>');
+  });
+});
+
 describe('a hostile document', () => {
   it.each([
     '<script>alert(1)</script>',

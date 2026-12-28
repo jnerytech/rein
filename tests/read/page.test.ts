@@ -80,6 +80,10 @@ describe('a code block', () => {
     expect(linesInWords('  x += 0.5;', 'pt-BR')).toEqual(['nível 1, x soma 0,5']);
   });
 
+  it.each([['constructor', 'constructor'], ['toString', 'to String'], ['valueOf', 'value Of'], ['hasOwnProperty', 'has Own Property'], ['__proto__', 'proto']])('says %s as a name like any other', (name, said) => {
+    expect(linesInWords(`${name}\n${name}(a)`, 'en')).toEqual([said, `${said}, a`]);
+  });
+
   it('keeps the code as written, announced, and in words only where there are rules', () => {
     const html = codeBlockHtml('if (a < b) {}\n', 'ts title="x"', 'pt-BR');
     expect(html).toContain('<figcaption>Código TypeScript, 1 linha</figcaption>');

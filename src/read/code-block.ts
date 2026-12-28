@@ -69,7 +69,8 @@ function tokenInWords(token: string, lang: ReadLang): string {
   if (/^\d/.test(token)) return lang === 'pt-BR' ? token.replace('.', ',') : token;
   // A parenthesis, a comma and a semicolon are heard as a short pause.
   if (/^[(),;]$/.test(token)) return ',';
-  return words.symbols[token] ?? nameInWords(token);
+  // Its own members alone: `constructor` is a name of the code, not a symbol.
+  return Object.hasOwn(words.symbols, token) ? words.symbols[token]! : nameInWords(token);
 }
 
 /** How deep each line is: the steps the indentation has taken so far, whatever their width. */
