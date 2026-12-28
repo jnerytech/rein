@@ -27,8 +27,10 @@ rein team <name> --repo-only                           # uma equipe salva
   avisam. Uma sessão que um `/clear` ou um fork começou a partir de uma delas também o mantém. Para trabalhar sem ele,
   comece uma sessão nova.
 - **Onde o rein não tem como saber**, digite `--repo-only` de novo: quando você escolhe a sessão na lista do próprio
-  Claude, quando o rein avisa que não conseguiu registrar ou ler, e numa sessão aberta antes de o rein guardar esse
-  registro. De um jeito ou de outro, o que entrou na conversa vindo de fora numa sessão anterior continua nela.
+  Claude, quando o rein avisa que não conseguiu registrar ou ler, numa sessão aberta antes de o rein guardar esse
+  registro e quando você retoma fora da equipe uma sessão dela, da líder ou de um membro, com `rein --resume <id>` ou
+  `rein --continue`: aí o rein não avisa. De um jeito ou de outro, o que entrou na conversa vindo de fora numa sessão
+  anterior continua nela.
 
 ### A partir de uma equipe salva
 

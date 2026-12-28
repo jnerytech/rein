@@ -26,8 +26,9 @@ rein team <name> --repo-only                           # a saved team
   sessions were opened with it, and `--last`, `--continue`, `--resume <id>` and the menu turn it on again and say so. A
   session that `/clear` or a fork started from one of them keeps it too. To work without it, start a new session.
 - **Where rein cannot know**, type `--repo-only` again: when you pick the session in Claude's own list, when rein says it
-  could not record or read it, and for a session opened before rein kept this record. Either way, what came into the
-  conversation from outside in an earlier session is still in it.
+  could not record or read it, for a session opened before rein kept this record, and when you resume a session of a
+  team, the lead's or a member's, outside the team, with `rein --resume <id>` or `rein --continue`: there rein does not
+  warn you. Either way, what came into the conversation from outside in an earlier session is still in it.
 
 ### From a saved team
 
