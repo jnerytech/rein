@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { messageLines, type Message } from '../src/message.js';
@@ -16,6 +17,35 @@ import type { TeamPorts } from '../src/team/ports.js';
 import type { TeamRun } from '../src/team/registry.js';
 import { fakePorts } from './fakes/ports.js';
 import { tmpDir } from './fakes/tmp.js';
+import { copiesStay } from '../src/team/prune.js';
+import type { SweepEntry } from '../src/team/sweep.js';
+import { swept } from '../src/team/sweep-view.js';
+
+const folder = (member: string) => join(homedir(), 'shop', '.rein', 'worktrees', 'shop-review-01', member);
+const kept = (member: string, more: Partial<SweepEntry>): SweepEntry => ({
+  member,
+  path: folder(member),
+  branch: `rein/shop-review-01/${member}`,
+  base: 'main',
+  outcome: 'kept',
+  leaving: true,
+  ...more,
+});
+
+/** What a sweep kept: every kind of row, and every command. */
+const sweptAt = (texts: MenuTexts): Message[] =>
+  swept(
+    [
+      kept('developer-01', { work: 'x', take: 'main', holds: { commits: 3, changed: 2, submodules: ['vendor'] }, submodule: true }),
+      kept('developer-02', { work: 'x', holds: { head: { at: 'branch', name: 'release-2', commit: '9f8e7d6' } } }),
+      kept('developer-03', { work: 'x', holds: { head: { at: 'tag', name: 'v2', commit: '9f8e7d6' } } }),
+      kept('tech-writer-01', { work: 'x', holds: { head: { at: 'none', commit: '5c4d3e2' } } }),
+      kept('tester-01', { work: 'x', holds: { head: { at: 'unknown' } } }),
+      kept('devops-01', { away: true, note: texts.sweep.unmounted('/mnt/work') }),
+      kept('reviewer-01', { note: texts.sweep.sessionOpen }),
+    ],
+    texts,
+  ).warnings;
 
 const NOW = new Date('2026-12-28T12:00:00Z');
 const state = tmpDir('rein-screens-');
@@ -92,13 +122,16 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
   ['the start of a lead alone', (t) => startedMessage({ ...team(t).run, members: [] }, team(t).ports)],
   ['rein team resume', (t) => {
     const { run, ports } = team(t);
-    const place = { path: '/srv/shop/.rein/worktrees/shop-review-01/x', branch: 'rein/x', leaving: false } as const;
+    const place = { path: '/srv/shop/.rein/worktrees/shop-review-01/x', branch: 'rein/x', base: 'main', leaving: false } as const;
     const swept = [{ ...place, member: 'developer-01', outcome: 'kept', work: t.sweep.commits(3, 'main') }, { ...place, member: 'reviewer-01', outcome: 'reset' }] as const;
     return resumedMessage(run, { kept: [], resumed: ['developer-01', 'reviewer-01'], fresh: ['tester-01'], swept, hasLead: true }, ports);
   }],
   ['rein team resume, with a member left down', (t) => resumedMessage(team(t).run, { kept: ['developer-01'], resumed: [], fresh: ['reviewer-01'], swept: [], hasLead: true, quota: t.quota.atLevel(t.quota.levels.warn) }, team(t).ports)],
   ['rein team add', (t) => addedMessage(team(t).run, { member: team(t).run.members[0]!, revived: false, resumes: false }, team(t).ports)],
   ['rein team add of a member that was removed', (t) => addedMessage(team(t).run, { member: team(t).run.members[1]!, revived: true, removedAt: '2026-12-28T10:00:00Z', resumes: true }, team(t).ports)],
+  ['a stop with work that stays', (t) => sweptAt(t)[0]!],
+  ['the folders rein did not change', (t) => sweptAt(t)[1]!],
+  ['what stays after a team is deleted', (t) => copiesStay(['shop-old-01'], t)],
 ];
 
 const shape = ({ mark, rows, text, next }: Message) => ({ mark, rows: rows?.length ?? 0, text: text?.length ?? 0, next: next?.map((one) => one.commands.length) ?? [] });

@@ -3,7 +3,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { UsageError } from '../errors.js';
 import { tildePath } from '../file-place.js';
-import { plain } from '../fs-util.js';
+import { plain, shellQuote } from '../fs-util.js';
+import type { Message } from '../message.js';
 import { ask, MenuCancelled, wordKeyHints } from '../prompts.js';
 import { contextRoot, home as userHome } from '../locations.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
@@ -42,16 +43,32 @@ export interface PruneEntry {
  * question and the notes about no run in particular are in the command's (`texts`).
  */
 
-/** What the confirmation says goes and what stays. */
-export function confirmNote(entries: PruneEntry[], discard: boolean, texts: MenuTexts): string {
+/**
+ * The question of `rein team prune` (spec output-texts, screen 8): the teams that go, what that does and keeps, and the
+ * question last.
+ */
+export function confirmQuestion(entries: PruneEntry[], discard: boolean, texts: MenuTexts, home: string = userHome()): string {
   const t = texts.prune;
-  const n = entries.reduce((sum, e) => sum + e.dead.length, 0);
-  const closes = n ? t.closes(n) : '';
-  const worktrees = discard ? t.worktreesToo : '';
-  const what = discard ? t.deletesAll(closes) : t.deletes(closes);
-  const older = entries.filter((e) => isOlder(e.run) && olderCanResume(e.run.schemaVersion ?? 0)).map((e) => e.run.run);
-  const lost = older.length ? `\n${t.olderResumable(older.join(', '), LAST_REIN_FOR_OLDER)}` : '';
-  return `${what}${worktrees}${lost}\n${t.staysNote}`;
+  const dead = entries.reduce((sum, e) => sum + e.dead.length, 0);
+  const rows = entries.map((e) => ({
+    name: plain(e.run.run),
+    folder: plain(tildePath(e.run.cwd, home)),
+    older: isOlder(e.run) && olderCanResume(e.run.schemaVersion ?? 0) ? t.stillResumes(LAST_REIN_FOR_OLDER) : undefined,
+  }));
+  const widest = (column: 'name' | 'folder'): number => Math.max(...rows.map((row) => row[column].length));
+  const list = rows.map((row) => `  ${row.name.padEnd(widest('name'))}  ${row.older ? `${row.folder.padEnd(widest('folder'))}   ${row.older}` : row.folder}`);
+  return [
+    t.toDelete(entries.length),
+    '',
+    ...list,
+    '',
+    t.afterThis(entries.length),
+    ...(dead ? [t.closes(dead)] : []),
+    t.whatStays(!discard),
+    discard ? t.workDeleted : t.workKept,
+    '',
+    t.deleteThem(entries.length),
+  ].join('\n');
 }
 
 /** Why a run with something up cannot be pruned: prune never kills a live program. */
@@ -392,7 +409,7 @@ function removeRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined)
 
 function sayPruned(run: TeamRun, { closed, notClosed, archived }: Removal, ports: TeamPorts): void {
   const texts = textsFor(run.options.lang);
-  ports.out.info(texts.prune.deleted(run.run, closed));
+  ports.out.show({ mark: 'done', title: texts.prune.deleted(run.run, closed) });
   const left = isOlder(run) ? leftByOlder(run, ports) : undefined;
   if (left) ports.out.warn(`rein: ${left}`);
   if (archived !== undefined) ports.out.info(texts.storage.archivedBoard(run.run, archived));
@@ -517,10 +534,24 @@ async function pickedChoice(asked: PruneAsk): Promise<PruneEntry[]> {
 
 /** Asks whether these runs go; a no is said. */
 async function confirmedToDelete(chosen: PruneEntry[], { args, ports, home, texts }: PruneAsk): Promise<boolean> {
-  const list = chosen.map((e) => `  ${e.run.run}  ${tildePath(e.run.cwd, home ?? userHome())}`).join('\n');
-  const ok = await ask(confirm({ message: texts.prune.confirm(list, confirmNote(chosen, Boolean(args.discard), texts)), active: texts.yes, inactive: texts.no, initialValue: false }));
+  const message = confirmQuestion(chosen, Boolean(args.discard), texts, home);
+  const ok = await ask(confirm({ message, active: texts.yes, inactive: texts.no, initialValue: false }));
   if (!ok) ports.out.info(texts.prune.nothingDeleted);
   return ok;
+}
+
+/** What is said after teams were deleted: their safe copies stay, and how to reach them. */
+export function copiesStay(pruned: readonly string[], texts: MenuTexts): Message {
+  const t = texts.prune;
+  const ref = `refs/rein/paused/${pruned.length === 1 ? shellQuote(pruned[0]!) : '<run>'}`;
+  return {
+    title: t.copiesStay,
+    text: [t.noResume],
+    next: [
+      { say: t.seeCopies, commands: [`git for-each-ref ${ref}`] },
+      { say: t.restoreCopy, commands: ['git restore --source=<reference> -- <file>'] },
+    ],
+  };
 }
 
 /**
@@ -541,7 +572,6 @@ export async function prune(
   const asks = interactive && !args.yes;
   if (asks && !(await confirmedToDelete(chosen, asked))) return [];
   const pruned = pruneRuns(chosen.map((e) => e.run), ports, { discard: args.discard });
-  // Unless the confirmation already said it.
-  if (pruned.length && !asks) ports.out.info(texts.prune.staysNote);
+  if (pruned.length) ports.out.show(copiesStay(pruned, texts));
   return pruned;
 }

@@ -35,12 +35,42 @@ vi.mock('@clack/prompts', () => {
     asked.push(prompt);
     return Promise.resolve(answers.length ? answers.shift() : CANCEL);
   };
-  return { outro: () => {}, isCancel: (value: unknown) => value === CANCEL, multiselect: answer, confirm: answer, SELECT_INSTRUCTIONS: [], MULTISELECT_INSTRUCTIONS: [] };
+  return { outro: () => {}, isCancel: (value: unknown) => value === CANCEL, multiselect: answer, confirm: answer, SELECT_INSTRUCTIONS: [], MULTISELECT_INSTRUCTIONS: [], unicodeOr: (unicode: string) => unicode };
 });
 
 const CWD = '/repos/imgx';
 const NOW = new Date('2026-12-10T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+
+/** The question as `rein team prune` asks it in English, with these teams and no dead session. */
+const question = (teams: string[]): string => {
+  const one = teams.length === 1;
+  return [
+    one ? '1 team to delete for good:' : `${teams.length} teams to delete for good:`,
+    '',
+    ...teams.map((team) => `  ${team}`),
+    '',
+    `After this, no version of rein can resume ${one ? 'it' : 'them'}.`,
+    'Kept: specs, team notes, conversations, safe copies, archived task boards.',
+    'A team with work that is not merged or not committed is not deleted.',
+    '',
+    one ? 'Delete this team?' : `Delete these ${teams.length} teams?`,
+  ].join('\n');
+};
+
+/** What is said after a deletion, as a pipe gets it. */
+const copies = (team: string): string =>
+  [
+    'Team notes and safe copies stay.',
+    '',
+    '  rein team resume no longer works for a deleted team.',
+    '',
+    '  To see the safe copies of a deleted team:',
+    `    git for-each-ref refs/rein/paused/${team}`,
+    '',
+    '  To bring a file back from one:',
+    '    git restore --source=<reference> -- <file>',
+  ].join('\n');
 
 /** Three runs here (stopped 3 d ago, resumable 5 h ago, running 1 h ago) and one in another folder. */
 function machine(): FakePorts {
@@ -148,9 +178,9 @@ describe('rein team prune', () => {
       { value: 'imgx-crashed-01', label: 'imgx-crashed-01 · resumable · 5 h ago', hint: '2 members', disabled: false },
       { value: 'imgx-live-01', label: 'imgx-live-01 · running · 1 h ago', hint: 'rein team stop imgx-live-01 first', disabled: true },
     ]);
-    expect(confirmation!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\n  imgx-crashed-01  /repos/imgx\nDeletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.\n${MENU_TEXTS.en.prune.staysNote}`);
+    expect(confirmation!.message).toBe(question(['imgx-old-01      /repos/imgx', 'imgx-crashed-01  /repos/imgx']));
     expect(deleted).toEqual(['imgx-old-01', 'imgx-crashed-01']);
-    expect(ports.info).toEqual(['Deleted team run imgx-old-01.', 'Deleted team run imgx-crashed-01.']);
+    expect(ports.info).toEqual(['Deleted team imgx-old-01.', 'Deleted team imgx-crashed-01.', copies('<run>')]);
     expect([...ports.runs.records.keys()].sort()).toEqual(['imgx-live-01', 'other-elsewhere-01']);
     expect(ports.host.sessions.size).toBe(1);
   });
@@ -168,22 +198,22 @@ describe('rein team prune', () => {
     const [picker, confirmation] = asked;
     expect(picker!.message).toBe('Execuções a apagar (espaço marca, enter confirma)');
     expect(picker!.options!.map((o) => o.hint)).toEqual(['2 membros', '2 membros', 'antes, rein team stop imgx-live-01']);
-    expect(confirmation!.message).toContain('Apagar estas execuções?');
-    expect(ports.info).toEqual(['Execução imgx-old-01 apagada.']);
+    expect(confirmation!.message).toContain('\nApagar esta equipe?');
+    expect(ports.info).toEqual(['Equipe imgx-old-01 apagada.', expect.stringMatching(/^As notas da equipe e as cópias de segurança ficam\.\n[^]*\n    git for-each-ref refs\/rein\/paused\/imgx-old-01\n/)]);
 
     await prune({ runs: ['imgx-crashed-01'], all: false, yes: false, dryRun: true }, { cwd: CWD, interactive: false, ports });
     expect(ports.info.at(-1)).toMatch(/^Apagaria imgx-crashed-01 · .* · retomável · /);
   });
 
   it.each([
-    [5, '\nStill resumable with rein 0.56.0, and not after this: imgx-old-01.'],
+    [5, '   rein 0.56.0 can still resume it'],
     [1, ''],
-  ])('says before it asks which run of record version %i a rein can still resume', async (schemaVersion, line) => {
+  ])('says before it asks which team of record version %i a rein can still resume', async (schemaVersion, note) => {
     const ports = machine();
     ports.runs.put({ ...ports.runs.read('imgx-old-01'), schemaVersion, older: true } as TeamRun);
     answers = [false];
     await prune({ runs: ['imgx-old-01'], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
-    expect(asked[0]!.message).toBe(`Delete these team runs?\n  imgx-old-01  /repos/imgx\nDeletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.${line}\n${MENU_TEXTS.en.prune.staysNote}`);
+    expect(asked[0]!.message).toBe(question([`imgx-old-01  /repos/imgx${note}`]));
   });
 
   it('declining the confirmation deletes nothing', async () => {
@@ -397,10 +427,10 @@ describe('rein team prune: sessions whose program exited', () => {
     answers = [['imgx-crashed-01'], true];
     const deleted = await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports });
     expect(asked[0]!.options![1]).toMatchObject({ label: 'imgx-crashed-01 · resumable · 5 h ago · 2 dead sessions', disabled: false });
-    expect(asked[1]!.message).toContain("\nDeletes rein's records, and closes 2 tmux sessions whose programs have exited. Task boards are archived; specs and Claude Code conversations are kept.");
+    expect(asked[1]!.message).toContain('\nrein also closes 2 tmux sessions whose programs have exited.\n');
     expect(deleted).toEqual(['imgx-crashed-01']);
     expect(ports.host.sessions.has(ids[0]!) || ports.host.sessions.has(ids[1]!)).toBe(false);
-    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`]);
+    expect(ports.info).toEqual([`Deleted team imgx-crashed-01 and closed ${ids.join(', ')}.`, copies('imgx-crashed-01')]);
     expect(ports.host.sessions.size).toBe(1); // imgx-live-01's running member is untouched.
   });
 
@@ -413,7 +443,7 @@ describe('rein team prune: sessions whose program exited', () => {
     });
     expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
     expect(ports.host.probe(ids[1]!)).toBe('running');
-    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids[0]}.`, MENU_TEXTS.en.prune.staysNote]);
+    expect(ports.info).toEqual([`Deleted team imgx-crashed-01 and closed ${ids[0]}.`, copies('imgx-crashed-01')]);
     expect(ports.warnings).toEqual([`rein: could not close ${ids[1]} (close it with fake stop ${ids[1]})`]);
   });
 
@@ -423,7 +453,7 @@ describe('rein team prune: sessions whose program exited', () => {
     const stop = vi.spyOn(ports.host, 'stop');
     expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
     expect(stop).not.toHaveBeenCalled();
-    expect(ports.info).toEqual(['Deleted team run imgx-crashed-01.', MENU_TEXTS.en.prune.staysNote]);
+    expect(ports.info).toEqual(['Deleted team imgx-crashed-01.', copies('imgx-crashed-01')]);
     expect(ports.warnings).toEqual(ids.map((id) => `rein: could not close ${id} (close it with fake stop ${id})`));
   });
 
@@ -436,7 +466,7 @@ describe('rein team prune: sessions whose program exited', () => {
     expect(pruneCandidates(CWD, ports).find((e) => e.run.run === 'imgx-crashed-01')!.state).toBe('running');
     ports.host.exit(ids[0]!);
     expect(await prune({ runs: ['imgx-crashed-01'], all: false, yes: true, dryRun: false }, { cwd: CWD, interactive: false, ports })).toEqual(['imgx-crashed-01']);
-    expect(ports.info).toEqual([`Deleted team run imgx-crashed-01 and closed ${ids.join(', ')}.`, MENU_TEXTS.en.prune.staysNote]);
+    expect(ports.info).toEqual([`Deleted team imgx-crashed-01 and closed ${ids.join(', ')}.`, copies('imgx-crashed-01')]);
   });
 
   it('--dry-run names the sessions it would close, and closes none', async () => {

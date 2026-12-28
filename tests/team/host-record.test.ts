@@ -96,11 +96,11 @@ describe('host in the run record', () => {
     const refusal = (run: TeamRun) => `run ${run.run} is from an older rein (record version 0): close any tmux session it left by hand (tmux ls), then rein team prune ${run.run}`;
     const reported = (run: TeamRun) =>
       [
-        `Team ${run.run} was made by an older rein, and this version cannot open it.`,
+        `This rein cannot open team ${run.run}: an older version made it.`,
         '',
-        '  No recent rein can resume it. (Record version 0.)',
+        '  Neither this version nor 0.56.0 can resume it. (Record version 0.)',
         '',
-        '  Close any tmux session it left (tmux ls), then delete its record for good:',
+        '  Close any tmux session it left (tmux ls lists them), then delete its record for good:',
         `    rein team prune ${run.run}`,
       ].join('\n');
 

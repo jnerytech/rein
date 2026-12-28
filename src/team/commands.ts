@@ -15,7 +15,9 @@ import { openLead } from './lead-open.js';
 import { dropMail, keptMail, MEMBER_NAME_ENV } from './mail.js';
 import { resolveRunName } from './run-name.js';
 import { memberHost, realPorts, type RunStore, type TeamPorts } from './ports.js';
-import { confirmDiscard, sweepRun } from './sweep.js';
+import type { Message } from '../message.js';
+import { showSwept, swept } from './sweep-view.js';
+import { confirmDiscard, sweepRun, type SweepEntry } from './sweep.js';
 import {
   activeMembers,
   findMember,
@@ -136,14 +138,36 @@ export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: 
  * Run from inside the team it stays, as what runs the command could end before it reports. A session of the lead's
  * name that runs something else is somebody else's: it stays, and that is said.
  */
-function stopLead(run: TeamRun, ports: TeamPorts): void {
+function stopLead(run: TeamRun, ports: TeamPorts): 'stopped' | 'up' | 'none' {
   const id = leadSessionId(run.run);
-  const texts = textsFor(run.options.lang).leadTmux;
   const probe = ports.host.probe(id);
-  if (probe === 'absent') return;
-  if (!isLeadThere(run.run, ports.host)) ports.out.warn(`rein: ${texts.leftAlone(id)}`);
-  else if (probe === 'running' && ports.env[RUN_ENV] === run.run) ports.out.info(texts.stillUp(run.run));
-  else if (ports.host.stop(id)) ports.out.info(texts.stopped);
+  if (probe === 'absent') return 'none';
+  if (!isLeadThere(run.run, ports.host)) {
+    ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.leftAlone(id)}`);
+    return 'none';
+  }
+  if (probe === 'running' && ports.env[RUN_ENV] === run.run) return 'up';
+  return ports.host.stop(id) ? 'stopped' : 'none';
+}
+
+/** What `stopRun` did to the sessions of a team; `left` when a member's session was left running. */
+interface Stopped {
+  stopped: number;
+  lead: ReturnType<typeof stopLead>;
+  left: boolean;
+}
+
+/** The command that brings a stopped team back, unless its record is of a newer rein, which this one cannot open. */
+const resumeNext = (run: TeamRun & { readonly newer?: true }) => (run.newer ? [] : [{ say: textsFor(run.options.lang).stopTeam.resume, commands: [`rein team resume ${run.run}`] }]);
+
+/** The result of a stop: the sessions, then what became of the folders (spec output-texts, screen 1). */
+function showStopped(run: TeamRun, { stopped, lead, left }: Stopped, entries: readonly SweepEntry[], ports: TeamPorts): void {
+  const texts = textsFor(run.options.lang);
+  const t = texts.stopTeam;
+  const all = lead !== 'up' && !left;
+  const up = lead === 'up' ? [{ say: t.leadStillUp, commands: [`rein team stop ${run.run}`] }] : [];
+  const title = all ? t.all(run.run, lead === 'stopped', stopped) : t.stopped(stopped, run.run);
+  showSwept(ports, { mark: 'done', title, next: up }, swept(entries, texts), resumeNext(run));
 }
 
 /**
@@ -169,26 +193,31 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
     }
   }
   let stopped = 0;
+  let left = false;
   for (const m of latest.members) {
     const host = availableHost(m, ports);
     if (!host) {
       ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.notStopped(m.name, hostMissing(m.host.kind))}`);
+      left = true;
       continue;
     }
     const closed = closeMemberSession(latest.run, m.name, m.host.id, host);
     if (closed === 'closed') stopped++;
-    else if (closed === 'other') ports.out.warn(`rein: ${textsFor(latest.options.lang).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
+    else if (closed === 'other') {
+      ports.out.warn(`rein: ${textsFor(latest.options.lang).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
+      left = true;
+    }
   }
-  stopLead(latest, ports);
-  // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
-  if (!run.newer) sweepRun(run.run, ports, { leaving: true });
+  const lead = stopLead(latest, ports);
+  let entries: SweepEntry[] = [];
+  try {
+    // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
+    if (!run.newer) entries = sweepRun(run.run, ports, { leaving: true, quiet: true });
+  } finally {
+    // What was stopped is said also when the folders could not be looked at.
+    showStopped(run, { stopped, lead, left }, entries, ports);
+  }
   return stopped;
-}
-
-/** What `rein team stop` ends with: how many sessions it stopped, and how to come back to a team this rein can open. */
-export function stoppedLines(run: TeamRun & { readonly newer?: true }, stopped: number): string[] {
-  const t = textsFor(run.options.lang).stopTeam;
-  return [t.stopped(stopped, run.run), ...(run.newer ? [] : [t.comeBack(run.run)])];
 }
 
 /** Whether a stop has nothing to do: the team was stopped, and none of its sessions runs. Its worktrees were swept then; `rein team sweep` does it again. */
@@ -197,9 +226,8 @@ export function isAlreadyStopped(run: TeamRun & { readonly newer?: true }, ports
 }
 
 /** What `rein team stop` says of a team that was already stopped. */
-export function alreadyStoppedLines(run: TeamRun): string[] {
-  const t = textsFor(run.options.lang).stopTeam;
-  return [t.already(run.run), t.comeBack(run.run)];
+export function alreadyStopped(run: TeamRun): Message {
+  return { mark: 'done', title: textsFor(run.options.lang).stopTeam.already(run.run), next: resumeNext(run) };
 }
 
 /** Whether a name given to a command means the lead: its session name, or `lead` when no member has that name. */
@@ -353,13 +381,20 @@ export function removeCommand(run: TeamRun, memberName: string, discard: boolean
   const leftRunning = isLeftRunning(found, ports);
   // Asked before anything changes.
   const confirmed = discard ? confirmDiscard(run.run, ports, [found.name]) : undefined;
+  const texts = textsFor(run.options.lang);
+  const t = texts.removeMember;
   let member = discard && !leftRunning && found.removedAt && found.worktree ? found : undefined;
+  let title = member ? t.alreadyRemoved(member.name, run.run) : '';
   if (!member) {
     member = removeMember(run, memberName, undefined, {}, undefined, ports);
-    const t = textsFor(run.options.lang).removeMember;
-    ports.out.info(leftRunning ? t.wasRunning(member.name, run.run) : t.removed(member.name, run.run));
+    title = leftRunning ? t.wasRunning(member.name, run.run) : t.removed(member.name, run.run);
   }
-  // With the member as it was removed: one that `add` brought back since keeps its worktree.
-  const asRead = { ...ports.runs.read(run.run), members: [member] };
-  sweepRun(run.run, ports, { members: [member.name], leaving: true, discard, confirmed, asRead });
+  let entries: SweepEntry[] = [];
+  try {
+    // With the member as it was removed: one that `add` brought back since keeps its worktree.
+    const asRead = { ...ports.runs.read(run.run), members: [member] };
+    entries = sweepRun(run.run, ports, { members: [member.name], leaving: true, discard, confirmed, asRead, quiet: true });
+  } finally {
+    showSwept(ports, { mark: 'done', title }, swept(entries, texts));
+  }
 }
