@@ -330,3 +330,15 @@ rein installs once for a project, so a fix of the script reached no project that
 - **In rein's private folder,** a script that is exactly one rein published is replaced by today's, with no word. Any other text stays, one with other line ends included. A link is not followed, a script that is gone does not come back, and nothing is replaced where the user turned the installation by itself off.
 - **Where git sees the script,** rein never touches it, as that would leave a change in the user's repository. `rein memory` and `rein memory status` name an older one, and `rein memory install` writes today's.
 - **How rein knows its older versions:** `PAST` in `src/memory/install.ts`. A test reads each file from every release's tag and fails, with the missing hash, when one is not there. The release runs the tests on a checkout with all the tags, so it does not publish without it. The checks of a push have no tags and skip it.
+
+## Note (2026-12-28): a person decides what a review left
+
+Section 3 leaves some candidates "for you", and nothing asked about them. `rein memory` now shows each one and takes an answer: keep, discard, or decide later, which is where the choice starts. The lead accepted this note under the user's standing delegation of such choices; the user has not said yes to its points themselves. Three points of this ADR change:
+
+1. **The text of such a candidate is shown** in this question. Section 3 prints only its name, the reason and the line's number, but nobody can judge what they cannot see. Every line that comes from a file or from the model has a mark that no line of rein's has, so a text cannot draw rein's own lines. Characters that do not show are taken out before, and the screen says so. A candidate that holds what looks like a key is never shown and never kept: it can only be deleted, at once.
+2. **A person can turn a candidate into a fact without the model.** What is shown is the file as it would be written, and those bytes are what is written. The question says when no model has read the text, since then nobody looked for a false approval in it. A fact still approves nothing.
+3. **Section 6 gets a case:** a review left something for the user. No start asks; it says one line, with the review's message and then at most every 14 days. `rein memory`, run by a person, asks.
+
+**It is order, not a wall,** as with the preferences and the facts. rein gives no session or tool a way to answer, but a session with a shell can open a terminal of its own or write the files. So the next start tells the person once what was kept by hand, with the command that takes it back.
+
+One run of answers is one entry for `rein memory undo`. To write, rein holds the lock of the review and that of the project, and checks that every file is still as it was when it was shown.
