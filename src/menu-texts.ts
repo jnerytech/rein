@@ -18,7 +18,10 @@ import { profilesEn, profilesPt } from './texts/profiles.js';
 import { readEn, readPt } from './texts/read.js';
 import { storageEn, storagePt } from './texts/storage.js';
 import { teamErrorsEn, teamErrorsPt } from './texts/team-errors.js';
+import { teamChangeEn, teamChangePt } from './texts/team-change.js';
+import { teamEndEn, teamEndPt } from './texts/team-end.js';
 import { teamHelpEn, teamHelpPt } from './texts/team-help.js';
+import { teamViewEn, teamViewPt } from './texts/team-view.js';
 import { teamEn, teamPt } from './texts/team.js';
 
 const en = {
@@ -29,6 +32,9 @@ const en = {
   ...contextEn,
   ...memoryEn,
   ...teamEn,
+  ...teamChangeEn,
+  ...teamEndEn,
+  ...teamViewEn,
   ...launchEn,
   ...accountEn,
   ...profilesEn,
@@ -58,6 +64,9 @@ const ptBR: MenuTexts = {
   ...contextPt,
   ...memoryPt,
   ...teamPt,
+  ...teamChangePt,
+  ...teamEndPt,
+  ...teamViewPt,
   ...launchPt,
   ...accountPt,
   ...profilesPt,

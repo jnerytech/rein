@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { printStatus, removeCommand, stopRun } from '../../src/team/commands.js';
+import { removeCommand, stopRun } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { prune, pruneRuns } from '../../src/team/prune.js';
 import { runDir, fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { teamView } from '../../src/mcp/view.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { AGENT_STATE_VERSION } from '../../src/shared/agent-state.js';
-import { printStatus } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';

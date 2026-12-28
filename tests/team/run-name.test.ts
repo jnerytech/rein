@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fullRunName, printList, resolveActiveRun, resolveResumable } from '../../src/team/commands.js';
+import { fullRunName, resolveActiveRun, resolveResumable } from '../../src/team/commands.js';
+import { printList } from '../../src/team/status-view.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';

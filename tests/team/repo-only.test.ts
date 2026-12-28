@@ -8,7 +8,7 @@ import { contextInUse, openProject } from '../../src/context-command.js';
 import { lookupProject } from '../../src/project.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { addMember, addsNewMember } from '../../src/team/add.js';
-import { printStatus } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { checkConnection, checkProjectUnasked } from '../../src/team/connection-check.js';
 import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';

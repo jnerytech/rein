@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, rmSync, s
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { printStatus } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { TICK_MS } from '../../src/launch.js';
 import { teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';

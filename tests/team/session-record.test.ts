@@ -6,7 +6,7 @@ import { parseSessionRecord, sessionRecordPath } from '../../src/shared/session-
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { projectKey } from '../../src/context.js';
 import { reinConfigDir } from '../../src/locations.js';
-import { printStatus } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { addMember, createRun, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { claimRun, deleteRun, listRuns, readRun, stateDir, writeRun } from '../../src/team/registry.js';

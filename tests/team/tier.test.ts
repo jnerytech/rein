@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
-import { printStatus } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { findTeam, saveTeam, teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
 import { addMember, refreshMembers, resumeTeam, runMemberSession, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';

@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseTeamArgs } from '../../src/team/args.js';
-import { printStatus } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas, validateTeam } from '../../src/team/definition.js';
 import { writeCounter } from '../../src/hooks/model-calls-guard.js';
 import { startTeam } from '../../src/team/launch.js';

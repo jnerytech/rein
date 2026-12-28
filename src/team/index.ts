@@ -19,7 +19,6 @@ import {
   attachMember,
   finishRemovals,
   naming,
-  printList,
   removeCommand,
   resolveActiveRun,
   resolveResumable,
@@ -30,6 +29,7 @@ import {
   runLabels,
   stopRun,
 } from './commands.js';
+import { printList } from './status-view.js';
 import { endLeftoverServers } from './leftovers.js';
 import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, findMember, refuseOlder, type TeamRun } from './registry.js';

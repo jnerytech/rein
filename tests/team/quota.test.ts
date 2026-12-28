@@ -7,7 +7,7 @@ import { SETTINGS_FILE_PREFIX } from '../../src/connection.js';
 import { safeRead } from '../../src/fs-util.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { parseTeamArgs } from '../../src/team/args.js';
-import { printStatus } from '../../src/team/commands.js';
+import { printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import type { TeamPorts } from '../../src/team/ports.js';

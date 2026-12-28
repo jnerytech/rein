@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { profileLabel, sessionCostKnown } from '../../src/shared/run-record.js';
 import { quotaLevel, normalizeQuota, type QuotaReading } from '../../src/shared/quota.js';
-import { printList, printStatus } from '../../src/team/commands.js';
+import { printList, printStatus } from '../../src/team/status-view.js';
 import { quotaStatus } from '../../src/team/quota.js';
 import { runDir, sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { fakePorts } from '../fakes/ports.js';

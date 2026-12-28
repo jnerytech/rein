@@ -1,7 +1,8 @@
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { printList, printStatus, stopRun } from '../../src/team/commands.js';
+import { stopRun } from '../../src/team/commands.js';
+import { printList, printStatus } from '../../src/team/status-view.js';
 import { runDir, sessionNameFor, tmuxNameFor, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { sweepRun } from '../../src/team/sweep.js';
 import type { Git } from '../../src/git-port.js';
