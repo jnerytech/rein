@@ -58,12 +58,18 @@ async function sayInputClosed(): Promise<void> {
 async function fail(err: unknown): Promise<never> {
   if (err instanceof InputClosed) await sayInputClosed();
   if (err instanceof MenuCancelled) process.exit(130);
-  const { printErr } = await import('./terminal.js');
+  const { printErr, showMessage } = await import('./terminal.js');
   if (err instanceof UsageError) {
     // What the catalog does not word stays English, with its hint. So does `rein mcp`, whose usage is English only.
     const [{ saidIn }, { MENU_TEXTS }, { mcpArgv }] = await Promise.all([import('./say.js'), import('./menu-texts.js'), import('./args.js')]);
     const worded = err.localized && !mcpArgv(process.argv.slice(2));
     const texts = worded ? await menuTexts() : MENU_TEXTS.en;
+    // A message in parts says itself what to type, so it has no line about the help.
+    if (worded && err.drawn) {
+      const { unicodeOr } = await import('./clack.js');
+      showMessage(err.drawn(texts), unicodeOr('y', 'n') === 'y');
+      process.exit(2);
+    }
     const message = saidIn(err, texts);
     const help = err instanceof RefusedError ? '' : `\n${texts.problems.usageHint}`;
     printErr(`rein: ${message}${help}`);

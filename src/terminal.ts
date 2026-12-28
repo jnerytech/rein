@@ -5,9 +5,13 @@
 
 import { homedir } from 'node:os';
 import { isAbsolute, relative } from 'node:path';
-import { commandWords, without } from './command-words.js';
+import { styleText } from 'node:util';
 import { isUnder, tildePath } from './file-place.js';
 import { plain } from './fs-util.js';
+import { isProblem, messageLines, type Message } from './message.js';
+import { wrapWords } from './wrap.js';
+
+export { wrapWords } from './wrap.js';
 
 /** What this module needs from a stream; `process.stdout` and `process.stderr` have it. */
 export interface TextStream {
@@ -30,75 +34,7 @@ export function truncate(text: string, width: number): string {
   return width <= 1 ? chars.slice(0, Math.max(width, 0)).join('') : `${chars.slice(0, width - 1).join('')}…`;
 }
 
-interface Unit {
-  text: string;
-  /** A command to copy: it takes a line of its own when it does not fit beside the text. */
-  alone?: true;
-}
-
-/** The pieces a line may break between: a word, or a whole command. A flag stays with the word before it. */
-function units(text: string): Unit[] {
-  const words = text.split(' ').filter(Boolean);
-  const out: Unit[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const length = commandWords(words, i);
-    if (length) {
-      const command = words.slice(i, i + length).join(' ');
-      // A mention of two words in the middle of a sentence only stays together.
-      out.push({ text: command, ...(length > 2 || /[.,;:)"'`]$/.test(command) ? { alone: true as const } : {}) });
-      i += length - 1;
-    } else if (out.length && /^(-[A-Za-z]|--[A-Za-z0-9])/.test(words[i]!)) out.at(-1)!.text += ` ${words[i]}`;
-    else out.push({ text: words[i]! });
-  }
-  return out;
-}
-
-/** A command on a line of its own, without what would be copied with it: the sentence's punctuation and its quotes. */
-function bare(command: string): string {
-  const text = without(command, '.,;:');
-  const quoted = /^(["'`])(.*)\1$/.exec(text);
-  if (quoted) return quoted[2]!;
-  return /^[^(]*\)$/.test(text) ? text.slice(0, -1) : text.replace(/^\((.*)\)$/, '$1');
-}
-
 const length = (text: string): number => [...text].length;
-
-/**
- * The text broken at spaces into lines of at most `width` characters, the first starting with `first` and
- * the others with `indent`; a word longer than the room stays whole (it is never cut in the middle). A command is
- * never broken: one that does not fit beside the text takes a line of its own, and one wider than `width` stays whole
- * for the terminal to show, which copies it as one line.
- */
-export function wrapWords(text: string, width: number, indent = '', first = ''): string[] {
-  const lines: string[] = [];
-  let line = first;
-  let isEmpty = true;
-  const next = (): void => {
-    lines.push(line);
-    line = indent;
-    isEmpty = true;
-  };
-  for (const { text: word, alone } of units(text)) {
-    const fits = length(line) + (isEmpty ? 0 : 1) + length(word) <= width;
-    if (alone && !fits) {
-      if (!isEmpty || line.trim()) {
-        line = line.trimEnd();
-        next();
-      }
-      const command = bare(word);
-      // Under less indent where that is what it takes to fit.
-      lines.push(' '.repeat(Math.max(0, Math.min(length(indent), width - length(command)))) + command);
-      line = indent;
-      isEmpty = true;
-      continue;
-    }
-    if (!isEmpty && !fits) next();
-    line += (isEmpty ? '' : ' ') + word;
-    isEmpty = false;
-  }
-  if (!isEmpty) lines.push(line);
-  return lines;
-}
 
 const indentOf = (line: string): number => /^ */.exec(line)![0].length;
 
@@ -188,6 +124,23 @@ export function printErr(text: string): void {
 /** `printWhole` for stderr. */
 export function printErrWhole(text: string): void {
   console.error(visible(text));
+}
+
+/** Whether this process has shown a message, so that the next one is set apart from it. */
+let hasShown = false;
+
+/**
+ * A message on its stream (ADR 0032), laid out for the terminal, or as it is for a pipe. Not through `printOut`, which
+ * would take the colour out. `unicode`: what clack's `unicodeOr` says, which this file does not load.
+ */
+export function showMessage(message: Message, unicode: boolean, env: NodeJS.ProcessEnv = process.env): void {
+  const stream = isProblem(message) ? process.stderr : process.stdout;
+  const print = isProblem(message) ? console.error : console.log;
+  const width = terminalWidth(stream, env);
+  // Off with NO_COLOR or TERM=dumb, which `styleText` knows when it is given the stream.
+  const colour = width !== undefined && styleText('red', 'x', { stream }) !== 'x';
+  print([...(hasShown ? [''] : []), ...messageLines(message, { width, colour, unicode })].join('\n'));
+  hasShown = true;
 }
 
 /** A line of a printed command that a shell skips: on one line, since a line break would end the comment and run what follows. */

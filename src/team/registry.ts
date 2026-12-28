@@ -12,7 +12,7 @@ import { activeMembers, migrateRun, NewerRunError, RUN_SCHEMA_VERSION, type Read
 import type { RunStore } from './ports.js';
 import { stateDir } from '../run-paths.js';
 import { MENU_TEXTS } from '../menu-texts.js';
-import { errorOf, refused, usage } from '../say.js';
+import { drawnError, errorOf, refused, usage } from '../say.js';
 
 export { activeMembers, LAST_REIN_FOR_OLDER, memberCwd, NewerRunError, olderCanResume, olderRunMessage, RUN_SCHEMA_VERSION } from '../shared/run-record.js';
 export type { MemberHost, MemberWorktree, ReadRun, RunGateway, RunMember, TeamRun } from '../shared/run-record.js';
@@ -63,7 +63,8 @@ function recordToWrite(run: TeamRun): TeamRun {
 
 /** Refuses a run from an older rein (ADR 0008): every command but the listings and `prune`. */
 export function refuseOlder(run: TeamRun): void {
-  if ((run as ReadRun).older) throw usage((t) => t.teamErrors.olderRun(run.run, run.schemaVersion ?? 0));
+  const version = run.schemaVersion ?? 0;
+  if ((run as ReadRun).older) throw drawnError((t) => t.teamErrors.olderRun(run.run, version), (t) => t.teamErrors.olderRunShown(run.run, version));
 }
 
 /** Why a member that runs on another program is not started (ADR 0021): this rein would start `claude` in its place. */

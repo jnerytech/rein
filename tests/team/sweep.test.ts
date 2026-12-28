@@ -103,6 +103,15 @@ function mergeIn(t: Team, name: string): void {
 }
 
 describe('sweep: a member that stays', () => {
+  it('with quiet, returns what happened and prints no line', () => {
+    const t = team();
+    mergeIn(t, 'developer-01');
+    commit(t.wt('developer-02'), 'left.txt', 'left');
+    const entries = sweepRun(RUN, t.ports, { leaving: true, quiet: true });
+    expect(outcomes(entries)).toEqual({ 'developer-01': 'removed', 'developer-02': 'kept' });
+    expect([t.ports.info, t.ports.warnings]).toEqual([[], []]);
+  });
+
   it('resets an idle member whose branch was merged: the branch is at the base and the worktree stays', () => {
     const t = team();
     mergeIn(t, 'developer-01');

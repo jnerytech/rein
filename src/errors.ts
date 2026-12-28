@@ -3,17 +3,24 @@
  * takes them from there.
  */
 import type { MenuTexts } from './menu-texts.js';
+import type { Message } from './message.js';
 
 /** How an error is worded from the catalog of a language; `say.ts` makes and reads these. */
 export type Worded = (texts: MenuTexts) => string;
 
+/** An error a person reads as a message in parts (ADR 0032). */
+export type Drawn = (texts: MenuTexts) => Message;
+
 export class UsageError extends Error {
   /** `message` is the English text; `localized`, when the catalog words it, says it in the user's language. */
   readonly localized?: Worded;
+  /** What the CLI shows in its place, when it has it: `message` stays one sentence for logs, `rein mcp` and tests. */
+  readonly drawn?: Drawn;
 
-  constructor(message?: string, localized?: Worded) {
+  constructor(message?: string, localized?: Worded, drawn?: Drawn) {
     super(message);
     this.localized = localized;
+    this.drawn = drawn;
   }
 }
 

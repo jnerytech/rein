@@ -93,15 +93,25 @@ describe('host in the run record', () => {
 
   describe.each(FIXTURES)('a record from rein 0.12–0.14 (%s)', (name) => {
     const refusal = (run: TeamRun) => `run ${run.run} is from an older rein (record version 0): close any tmux session it left by hand (tmux ls), then rein team prune ${run.run}`;
+    const reported = (run: TeamRun) =>
+      [
+        `Team ${run.run} was made by an older rein, and this version cannot open it.`,
+        '',
+        '  No recent rein can resume it. (Record version 0.)',
+        '',
+        '  Close any tmux session it left (tmux ls), then delete its record for good:',
+        `    rein team prune ${run.run}`,
+      ].join('\n');
 
-    it('status says it in one line, and nothing of the record is acted on', () => {
+    it('status reports it in its parts, and nothing of the record is acted on', () => {
       const ports = fakePorts(NOW);
       const run = fixture(name);
       ports.runs.put(run);
 
       printStatus(run, ports);
 
-      expect(ports.info).toEqual([refusal(run)]);
+      expect(ports.info).toEqual([reported(run)]);
+      expect(ports.warnings).toEqual([]);
       expect(activeMembers(run)).toEqual([]);
     });
 

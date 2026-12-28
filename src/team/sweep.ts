@@ -34,6 +34,8 @@ export interface SweepOptions {
   asRead?: TeamRun;
   /** Only decides: nothing is changed or printed. */
   dryRun?: boolean;
+  /** Prints no line of what it did: the caller says it from the entries (ADR 0032). A failure that has no entry is still said. */
+  quiet?: boolean;
   /**
    * The caller makes worktrees again after the sweep: the line of one that is gone is not printed here, and the
    * caller says it with `sayStillGone` once it has made them (`resume`).
@@ -443,7 +445,7 @@ function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: 
 export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}): SweepEntry[] {
   const run = ports.runs.read(id) as ReadRun;
   if (run.newer) {
-    if (!opts.dryRun) ports.out.warn(`rein: ${words(run).newer(run.run)}`);
+    if (!opts.dryRun && !opts.quiet) ports.out.warn(`rein: ${words(run).newer(run.run)}`);
     return [];
   }
   if (!run.options.worktrees) return [];
@@ -469,7 +471,7 @@ export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}):
   for (const d of decisions) {
     const done = carryOut(d, id, run, ports, git, opts);
     entries.push(done);
-    if (!(opts.goneLater && done.gone)) sayEntry(done, d.spec.base, run, ports);
+    if (!opts.quiet && !(opts.goneLater && done.gone)) sayEntry(done, d.spec.base, run, ports);
   }
   return entries;
 }

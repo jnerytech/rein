@@ -18,7 +18,9 @@ import { realGit, type Git } from '../git-port.js';
 import { fsRunStore, readRun, stateDir, type RunMember, type TeamRun } from './registry.js';
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
-import { printErr, printOut, terminalWidth } from '../terminal.js';
+import { printErr, printOut, showMessage, terminalWidth } from '../terminal.js';
+import { unicodeOr } from '../clack.js';
+import type { Message } from '../message.js';
 import { noticeText, type Notice } from './closing-notice.js';
 import type { Machine } from '../place-rules.js';
 import { bypassUnderRepoOnly } from './repo-only.js';
@@ -62,8 +64,8 @@ export interface TeamPorts {
   mkdir(dir: string): void;
   /** Writes a file that is not there yet, and its folder; one that exists, a link included, is left as it is. */
   writeNew(file: string, text: string): void;
-  /** `notice` goes where `info` does, drawn for the terminal and never fitted to it. */
-  out: { info(line: string): void; warn(line: string): void; notice(notice: Notice): void };
+  /** `notice` goes where `info` does, drawn for the terminal and never fitted to it. `show` lays out a message (ADR 0032) on the stream of its mark. */
+  out: { info(line: string): void; warn(line: string): void; notice(notice: Notice): void; show(message: Message): void };
   /** Stops when the `claude` that `env` names is not installed. */
   requireClaude(): void;
   /** Whether the `claude` that `env` names takes `flag`; undefined when it does not run (see `claudeSupports`). */
@@ -145,6 +147,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     out: {
       info: (line) => printOut(line),
       warn: (line) => printErr(line),
+      show: (message) => showMessage(message, unicodeOr('y', 'n') === 'y', env),
       // `console.log` and not `printOut`: fitting would break a command in two.
       notice: (notice) => console.log(noticeText(notice, terminalWidth(process.stdout, env), env)),
     },

@@ -5,6 +5,7 @@ import { byCode } from '../src/by-code.js';
 import { lastChoicesPath } from '../src/interactive.js';
 import { menuLanguage } from '../src/menu-language.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import type { Message } from '../src/message.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { tmpDir } from './fakes/tmp.js';
 
@@ -24,6 +25,9 @@ const OBJECT_SAMPLES = new Map<string, object>([
   ['profileCmd.summary', { name: 'n1', url: 'n2', models: ['n3'], family: 'n4', search: 'n5', mode: 'n6', file: 'n7', fileMode: 'n8', api: 'n9', thinking: 'n10' }],
 ]);
 
+/** What a message in parts says: its sentences. The mark and the commands are the same in every language. */
+const spoken = ({ title, text = [], next = [] }: Message): string => [title, ...text, ...next.map((one) => one.say)].join('\n');
+
 /** Every text of a language by its dotted key, a function's filled with sample values. */
 function flatten(node: object, prefix = ''): Map<string, string> {
   const out = new Map<string, string>();
@@ -33,7 +37,8 @@ function flatten(node: object, prefix = ''): Map<string, string> {
     else if (typeof value !== 'function') out.set(path, value);
     else {
       const fields = OBJECT_SAMPLES.get(path);
-      out.set(path, String(fields ? (value as unknown as (given: object) => unknown)(fields) : sample(value)));
+      const said: unknown = fields ? (value as unknown as (given: object) => unknown)(fields) : sample(value);
+      out.set(path, typeof said === 'object' && said !== null && 'title' in said ? spoken(said as Message) : String(said));
     }
   }
   return out;

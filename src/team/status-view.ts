@@ -81,7 +81,9 @@ export function printStatus(run: TeamRun, ports: TeamPorts = realPorts()): void 
   // Nothing else of an older record is read (ADR 0008).
   if (isOlder(run)) {
     // Its record says nothing of a language (ADR 0008): the command's own.
-    ports.out.info(menuLanguage(undefined, ports.env).texts.teamErrors.olderRun(run.run, run.schemaVersion ?? 0));
+    // `status` reports it, so it has no mark and goes to stdout.
+    const refusal = menuLanguage(undefined, ports.env).texts.teamErrors.olderRunShown(run.run, run.schemaVersion ?? 0);
+    ports.out.show({ ...refusal, mark: undefined });
     return;
   }
   const states = ports.claude.liveStates(); // One scan of the sessions for the whole command.

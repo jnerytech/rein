@@ -18,7 +18,7 @@ import { callTool } from './tools.js';
  * output carries the answer.
  */
 function ports(pid: number): TeamPorts {
-  const real = { ...realPorts(), out: { info: () => {}, warn: () => {}, notice: () => {} } };
+  const real = { ...realPorts(), out: { info: () => {}, warn: () => {}, notice: () => {}, show: () => {} } };
   // `/clear` gives the session a new id and does not start the server again, so the variable may name a session that is
   // gone. The process is still the same: whatever session it is now is the sender, in this team or not. The variable is
   // for when no live session is found there.

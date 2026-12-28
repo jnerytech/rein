@@ -1,4 +1,5 @@
 /** The errors about a team's commands, records, worktrees and sessions, in both languages; `say.ts` makes them. */
+import type { Message } from '../message.js';
 import { LAST_REIN_FOR_OLDER, migrateGuide, olderCanResume, olderRunMessage } from '../shared/run-record.js';
 
 export const teamErrorsEn = {
@@ -6,6 +7,28 @@ export const teamErrorsEn = {
     // Records, runs and what starts them.
     invalidRunId: (id: string): string => `Invalid team run id "${id}".`,
     olderRun: (run: string, version: number): string => olderRunMessage(run, version),
+    /** The same, in its parts, for a person. */
+    olderRunShown: (run: string, version: number): Message => {
+      const prune = `rein team prune ${run}`;
+      if (!olderCanResume(version)) {
+        return {
+          mark: 'failed',
+          title: `Team ${run} was made by an older rein, and this version cannot open it.`,
+          text: [`No recent rein can resume it. (Record version ${version}.)`],
+          next: [{ say: 'Close any tmux session it left (tmux ls), then delete its record for good:', commands: [prune] }],
+        };
+      }
+      return {
+        mark: 'failed',
+        title: `This rein cannot open team ${run}: an older version made it.`,
+        text: [`Nothing is lost. (Record version ${version}.)`],
+        next: [
+          { say: 'To keep working with it, go back to the older version:', commands: [`npm install -g @jnerytech/rein@${LAST_REIN_FOR_OLDER}`, `rein team resume ${run}`] },
+          { say: 'Or, to move it to this version, follow this guide:', commands: [migrateGuide('en')] },
+          { say: 'Only if you no longer need it: close any tmux session it left (tmux ls lists them), then delete its record for good:', commands: [prune] },
+        ],
+      };
+    },
     programMember: (name: string): string => `${name} runs on another program than Claude Code and is not started from here: \`rein team refresh ${name}\` restarts it.`,
     notRunRecord: (path: string): string => `${path} is not a regular file of a team run's size, so rein does not read it.`,
     otherRun: (path: string, named: string): string => `The record ${path} names another run ("${named}"), so rein does not use it.`,
@@ -165,6 +188,27 @@ export const teamErrorsPt: typeof teamErrorsEn = {
       const close = 'feche à mão a sessão tmux que ela tiver deixado (tmux ls)';
       if (!olderCanResume(version)) return `${what}: ${close} e depois rein team prune ${run}`;
       return `${what}. Nada se perdeu. Para continuar com esta equipe: npm install -g @jnerytech/rein@${LAST_REIN_FOR_OLDER} e depois rein team resume ${run}. Para passá-la para esta versão: ${migrateGuide('pt-BR')}. Só quando não precisar mais da equipe: ${close} e rode rein team prune ${run}, que apaga o registro de vez.`;
+    },
+    olderRunShown: (run, version) => {
+      const prune = `rein team prune ${run}`;
+      if (!olderCanResume(version)) {
+        return {
+          mark: 'failed',
+          title: `A equipe ${run} é de um rein mais antigo, e esta versão não a abre.`,
+          text: [`Nenhum rein recente consegue retomá-la. (Registro na versão ${version}.)`],
+          next: [{ say: 'Feche a sessão tmux que ela tiver deixado (tmux ls) e apague o registro de vez:', commands: [prune] }],
+        };
+      }
+      return {
+        mark: 'failed',
+        title: `Este rein não abre a equipe ${run}: uma versão mais antiga a criou.`,
+        text: [`Nada se perdeu. (Registro na versão ${version}.)`],
+        next: [
+          { say: 'Para continuar trabalhando com ela, volte à versão antiga:', commands: [`npm install -g @jnerytech/rein@${LAST_REIN_FOR_OLDER}`, `rein team resume ${run}`] },
+          { say: 'Ou, para trazê-la para esta versão, siga este guia:', commands: [migrateGuide('pt-BR')] },
+          { say: 'Só se não precisar mais dela: feche a sessão tmux que ela tiver deixado (tmux ls lista as sessões) e apague o registro de vez:', commands: [prune] },
+        ],
+      };
     },
     programMember: (name) => `${name} roda em outro programa que não o Claude Code e não é iniciado por aqui: o \`rein team refresh ${name}\` o reinicia.`,
     notRunRecord: (path) => `${path} não é um arquivo comum do tamanho de uma run de equipe, então o rein não o lê.`,

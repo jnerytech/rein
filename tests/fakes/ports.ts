@@ -1,3 +1,4 @@
+import { isProblem, messageLines } from '../../src/message.js';
 import { mkdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -85,7 +86,13 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
     mkdir: (dir) => mkdirs.push(dir),
     writeNew: (file, text) => void writes.push({ file, text }),
     // A notice is recorded as a terminal of no width would show it: plain.
-    out: { info: (line) => info.push(line), warn: (line) => warnings.push(line), notice: (notice) => info.push(noticeText(notice, undefined, env)) },
+    // A message is recorded as a pipe would get it, one text for each.
+    out: {
+      info: (line) => info.push(line),
+      warn: (line) => warnings.push(line),
+      notice: (notice) => info.push(noticeText(notice, undefined, env)),
+      show: (message) => void (isProblem(message) ? warnings : info).push(messageLines(message, { width: undefined, colour: false, unicode: true }).join('\n')),
+    },
     requireClaude() {
       if (this.isClaudeMissing) throw new LocalizedError('"claude" not found.', (t) => t.claudeBin.notFound('claude'));
     },

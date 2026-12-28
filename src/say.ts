@@ -2,11 +2,14 @@
  * Errors the catalog words, and how to show any error in a language (ADR 0009, decisions 3 and 6). Not in errors.ts:
  * that file cannot import the texts, as the texts would import it back.
  */
-import { RefusedError, UsageError, type Worded } from './errors.js';
+import { RefusedError, UsageError, type Drawn, type Worded } from './errors.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
 
 /** A usage error worded from the catalog: its `message` is the English text, and the CLI points at the help. */
 export const usage = (worded: Worded): UsageError => new UsageError(worded(MENU_TEXTS.en), worded);
+
+/** A worded error that the CLI shows as a message in parts, which has no line about the help. */
+export const drawnError = (worded: Worded, drawn: Drawn): UsageError => new UsageError(worded(MENU_TEXTS.en), worded, drawn);
 
 /** A command written another way than its `Usage:` line: the line is the same in every language, and the hint under it is the user's. */
 export const badLine = (line: string): UsageError => usage(() => line);

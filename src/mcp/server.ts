@@ -46,7 +46,7 @@ export function serveMcp(version: string, only?: readonly string[]): void {
   const ports = realPorts();
   const context: ToolContext = {
     // What rein would print of a record or a team goes nowhere.
-    ports: { ...ports, out: { info: () => {}, warn: () => {}, notice: () => {} } },
+    ports: { ...ports, out: { info: () => {}, warn: () => {}, notice: () => {}, show: () => {} } },
     ...(only ? { only: parseOnly(only) } : {}),
   };
   // Neither rein nor the SDK may write to standard output, and a message of theirs may hold what a file holds.
