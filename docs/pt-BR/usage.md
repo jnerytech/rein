@@ -308,8 +308,8 @@ Para mudar isso:
   [Janela de compactação por sessão](teams.md#janela-de-compactação-por-sessão).
 - A própria variável `CLAUDE_CODE_AUTO_COMPACT_WINDOW` do Claude Code tem precedência sobre a flag.
 
-**O que atravessa uma compactação.** Uma sessão avulsa com persona e toda sessão de equipe no Claude Code recebem duas
-coisas do rein, também com `--repo-only`:
+**O que atravessa uma compactação.** Uma sessão avulsa com persona, dentro de um projeto, e toda sessão de equipe no Claude
+Code recebem duas coisas do rein, também com `--repo-only`:
 
 - Antes dela, instruções para o resumo: copiar com exatidão caminhos, ids de commit e nomes, manter o seu pedido e as suas
   aprovações com as suas palavras, e listar o que já foi feito fora da pasta. O que você digita depois de `/compact` vem
