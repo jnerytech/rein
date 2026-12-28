@@ -26,7 +26,9 @@ export async function askPreferenceTerminal(texts: MenuTexts['memory'], { prefer
     // Ctrl+D closes clack's reader, and the question would wait for ever: it leaves as Esc does.
     keys.write(typed.includes('\u0004') ? '\u001b' : typed);
   };
-  const ended = (): void => void keys.write('\u001b');
+  const ended = (): void => {
+    keys.write('\u001b');
+  };
   const hints = [...SELECT_INSTRUCTIONS];
   wordKeyHints({ keys: t.keys }, true);
   if (typeof input.setRawMode === 'function') input.setRawMode(true);

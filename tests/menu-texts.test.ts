@@ -52,7 +52,7 @@ const SAME = new Set([
   'teamStatus.worktrees',
   'storage.stop',
   'storage.configRead',
-  'memory.facts.line',
+  'memory.facts.line', 'memory.preference.keys.enter',
   // For a provider, its variable and address as they are.
   'connection.accountOf',
   'repoOnly.personas',

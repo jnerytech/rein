@@ -130,39 +130,48 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
     io.say(io.texts.waiting(waiting.length));
     return false;
   }
-  let kept = 0;
-  let discarded = 0;
-  let asked = false;
+  const count = { kept: 0, discarded: 0, later: 0, full: 0 };
   let left: PreferenceAnswer | undefined;
   for (const [i, preference] of due.entries()) {
-    const accepted = listPreferences(dir, 'accepted');
-    const others = accepted.filter((one) => one.name !== preference.name);
-    const replaced = accepted.find((one) => one.name === preference.name)?.rule;
-    if (others.reduce((sum, one) => sum + one.rule.length, preference.rule.length) > MAX_RULES) {
-      io.say(io.texts.full(preference.name, join(dir, 'accepted')));
-      continue;
-    }
-    const answer = await io.ask({ preference, replaced, index: i + 1, total: due.length });
-    asked = true;
-    if (answer === 'leave' || answer === 'cancel') {
+    const got = await askOne(dir, preference, { index: i + 1, total: due.length }, { texts: io.texts, say: io.say, ask: io.ask }, now);
+    if (got === 'leave' || got === 'cancel') {
       // Whoever leaves here is not asked the next ones.
       for (const one of due.slice(i)) postpone(dir, one, now);
-      left = answer;
+      left = got;
       break;
     }
-    if (answer === 'later') {
-      postpone(dir, preference, now);
-      continue;
-    }
-    if (answer === 'yes') {
-      // The text that was shown, not the file as it is now.
-      savePreference(dir, 'accepted', { ...preference, later: undefined });
-      kept++;
-    } else discarded++;
-    answered(dir, preference);
+    count[got]++;
   }
-  if (asked) io.say(io.texts.preference.summary(kept, discarded, listPreferences(dir, 'waiting').length));
+  // Nothing to sum up where none was asked.
+  if (left || count.kept + count.discarded + count.later > 0) io.say(io.texts.preference.summary(count.kept, count.discarded, listPreferences(dir, 'waiting').length));
   return left === 'cancel';
+}
+
+/** Asks about `preference`, unless the accepted ones leave it no room, and writes what was answered of it. */
+async function askOne(
+  dir: string,
+  preference: Preference,
+  at: { index: number; total: number },
+  io: Required<Pick<AskPreferences, 'texts' | 'say' | 'ask'>>,
+  now: Date,
+): Promise<'kept' | 'discarded' | 'later' | 'full' | 'leave' | 'cancel'> {
+  const accepted = listPreferences(dir, 'accepted');
+  const others = accepted.filter((one) => one.name !== preference.name);
+  const replaced = accepted.find((one) => one.name === preference.name)?.rule;
+  if (others.reduce((sum, one) => sum + one.rule.length, preference.rule.length) > MAX_RULES) {
+    io.say(io.texts.full(preference.name, join(dir, 'accepted')));
+    return 'full';
+  }
+  const answer = await io.ask({ preference, replaced, ...at });
+  if (answer === 'leave' || answer === 'cancel') return answer;
+  if (answer === 'later') {
+    postpone(dir, preference, now);
+    return 'later';
+  }
+  // The text that was shown, not the file as it is now.
+  if (answer === 'yes') savePreference(dir, 'accepted', { ...preference, later: undefined });
+  answered(dir, preference);
+  return answer === 'yes' ? 'kept' : 'discarded';
 }
 
 /** Whether `rule` is the accepted text of the preference `name` already. */

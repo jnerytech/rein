@@ -20,7 +20,6 @@ import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
 import { installMemory, olderScript, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
-import { askPreferenceTerminal } from './preference-question.js';
 import { type Answer, askPreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesDir } from './preferences.js';
 
 type Texts = MenuTexts['memory'];
@@ -76,7 +75,8 @@ export function terminalMemoryIo(texts: Texts): MemoryIo {
     },
     out: review.out,
     ask: (question) => askTerminal<'yes' | 'no'>(question, hint, yesNo),
-    askPreference: (asked) => askPreferenceTerminal(texts, asked),
+    // Its screen is loaded by the few starts that have a preference to ask about.
+    askPreference: async (asked) => (await import('./preference-question.js')).askPreferenceTerminal(texts, asked),
     askFacts: (question) => askTerminal<'yes' | 'no' | 'tell'>(question, factsHint, { ...yesNo, t: 'tell' }),
   };
 }
