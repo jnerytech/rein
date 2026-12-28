@@ -54,9 +54,12 @@ function parsed(out: string): { head: Map<string, string>; files: string[] } {
   return { head, files };
 }
 
+/** `quietStatus` does not look there, so "none" alone would say too much. */
+const CHANGED = 'Changed files, not committed (inside submodules not looked at)';
+
 /** The changed files as lines, at most `MAX_FILES` and `MAX_LIST` characters, and how many were left out. */
 function listed(files: readonly string[]): string[] {
-  if (!files.length) return ['Changed files, not committed: none'];
+  if (!files.length) return [`${CHANGED}: none`];
   const shown: string[] = [];
   let room = MAX_LIST;
   for (const file of files.slice(0, MAX_FILES)) {
@@ -65,7 +68,7 @@ function listed(files: readonly string[]): string[] {
     shown.push(file);
   }
   const rest = files.length - shown.length;
-  return [`Changed files, not committed (${files.length}), as \`git status\` marks them:`, ...shown, ...(rest ? [`and ${rest} more: run git status`] : [])];
+  return [`${CHANGED}: ${files.length}, as \`git status\` marks them`, ...shown, ...(rest ? [`and ${rest} more: run git status`] : [])];
 }
 
 /** How far HEAD and the branch `base` are from each other; undefined when git cannot say. */

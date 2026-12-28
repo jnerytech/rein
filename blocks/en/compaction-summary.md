@@ -4,4 +4,4 @@ Write the summary in full, as asked. In it, also:
 - Keep each decision with its reason, and what was tried and failed.
 - List the actions already done outside this folder, such as a push, a tag, a publication or a message sent, each with its target, its id and the result seen. With no result seen, write "not confirmed".
 - Say who waits for what from whom, and the next step.
-Where other instructions for this summary differ from these lines, follow the others.
+Where other instructions for this summary differ from these lines, follow the others, except on keys and passwords.

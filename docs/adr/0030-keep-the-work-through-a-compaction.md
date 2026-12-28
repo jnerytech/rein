@@ -39,14 +39,14 @@ Claude Code has a place on each side of it. What a `PreCompact` hook prints beco
 
 Option 1.
 
-1. **The instructions are one constant text,** `blocks/en/compaction-summary.md`, in English (ADR 0016). It is an order to the model that writes the summary, so no name, branch or path goes in it. It does not repeat what the user typed, which Claude Code already passes, and says that other instructions win over it.
+1. **The instructions are one constant text,** `blocks/en/compaction-summary.md`, in English (ADR 0016). It is an order to the model that writes the summary, so no name, branch or path goes in it. It does not repeat what the user typed, which Claude Code already passes, and says that other instructions win over it, except on keys and passwords.
 2. **It asks for who said what:** an approval in the user's words with what it covers, everything else as information, and "not confirmed" for an action whose result was not seen.
 3. **It asks to leave out the values of keys.** That lowers a risk and guarantees nothing, and the guides say so.
 4. **After a compaction only, a second hook prints** the folder, the branch, the full commit id, how far it is from the base, and at most 60 changed files. The base is the team's for a member with a worktree, else the branch HEAD follows. A team session gets the state of its own folder; a single session, of the folder it is in by then. It is a hook of its own beside the one of the notes: it starts only when needed, and one that fails does not take the other along.
 5. **Left out:** commit subjects, authors, remote addresses and other worktrees. The first are free text by others, an address may hold a token, and `--repo-only` promises nothing from elsewhere. So `--repo-only` changes nothing here.
 6. **git is asked through `quietStatus`:** no file-system monitor, no hook, no content filter, nothing inside submodules, no lock on the index. Where `core.worktree` points at another folder, nothing is listed.
 7. **Names are written as data:** between tags with a random part, control and direction characters and `<` `>` as escapes, each name cut at 200 characters and the list at 4,000.
-8. **When git fails or is slow, it says that the state could not be read,** never that nothing changed. The hook always exits 0.
+8. **When git fails or is slow, it says that the state could not be read,** never that nothing changed. The list says that changes inside submodules were not looked at. The hook always exits 0.
 
 **A member on opencode gets neither.** By its documentation, opencode summarises by itself and keeps about the last 15,000 tokens as they are. Its hook for this is a plugin's, and rein loads no plugin in a member. Not tried.
 
