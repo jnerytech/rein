@@ -132,7 +132,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | [Limites](limits.md) | Quanto da sua cota uma equipe pode usar, e como uma sessão em loop é parada |
 | [Membros no opencode](opencode.md) | Um membro em outro agente de programação e provedor: como adicionar, o que ele recebe, o que não faz |
 | [Worktrees](worktrees.md) | Onde os membros da equipe trabalham, e como o rein limpa as branches deles |
-| [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar runs |
+| [Ciclo de vida da equipe](team-lifecycle.md) | Equipes dinâmicas, adicionar, remover, trazer de volta, retomar e apagar runs; [migrar uma equipe antiga](migrate-team.md) para esta versão |
 | [Notas da equipe](team-notes.md) | O que uma sessão aprende chega às outras e fica depois que a equipe termina |
 | [O hub do rein](hub.md) | A tabela acima do prompt com o estado, o contexto e o custo de cada sessão |
 | [Desenvolvimento](development.md) | Clone, verificação, CI e release |

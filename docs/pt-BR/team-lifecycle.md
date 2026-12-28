@@ -277,6 +277,7 @@ rein team resume --tier low       # volta em outro tier de custo (também --work
 sessão deixada aberta continua com o que recebeu ao iniciar e passa a rodar os arquivos novos: as edições dela podem ser
 recusadas, e uma ferramenta da equipe pode pedir um argumento que ela não oferece. Se você atualizou com a equipe
 aberta, pare e retome logo em seguida.
+Para uma equipe do rein 0.53 ou mais antigo, veja [Migrar uma equipe antiga](migrate-team.md) antes de atualizar.
 
 Digitando só `rein team`, o "Retomar uma equipe" do menu mostra o tier de custo da equipe, com "Retomar", "Retomar e atualizar o contexto antes" e "Mudar o tier de custo"; Esc volta à lista.
 

@@ -274,6 +274,7 @@ rein team resume --tier low       # come back in another cost tier (also --workt
 **Updating rein.** Stop the team first (`rein team stop <run>`), update, then `rein team resume <run>`. A session left
 open keeps what it was started with and runs the new files: its edits can be refused, and a team tool can ask for an
 argument it does not offer. If you updated with the team open, stop it and resume it right after.
+For a team of rein 0.53 or older, see [Move an old team](migrate-team.md) before you update.
 
 Typing only `rein team`, the menu's "Resume a team" shows the team's cost tier, with "Resume", "Resume and update the context first" and "Change cost tier"; Esc goes back to the list.
 

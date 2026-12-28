@@ -132,7 +132,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | [Limits](docs/en/limits.md) | How much of your quota a team may use, and how a looping session is stopped |
 | [Members on opencode](docs/en/opencode.md) | A team member on another coding agent and provider: how to add one, what it receives, what it cannot do |
 | [Worktrees](docs/en/worktrees.md) | Where team members work, and how rein sweeps their branches |
-| [Team lifecycle](docs/en/team-lifecycle.md) | Dynamic teams, add, remove, bring back, resume and delete runs |
+| [Team lifecycle](docs/en/team-lifecycle.md) | Dynamic teams, add, remove, bring back, resume and delete runs; [move an old team](docs/en/migrate-team.md) to this version |
 | [Team notes](docs/en/team-notes.md) | What one session learns reaches the others and stays after the team ends |
 | [The rein hub](docs/en/hub.md) | The table above the prompt with each session's state, context and cost |
 | [Development](docs/en/development.md) | Clone, check, CI and release |
