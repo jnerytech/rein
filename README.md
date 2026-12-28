@@ -44,8 +44,7 @@ rein --version
 ```
 
 - **Update:** `npm install -g @jnerytech/rein@latest`. This always moves to the latest version, including
-  across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip. rein says when there is a
-  [newer version](docs/en/usage.md#new-versions).
+  across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip. rein says when there is a [newer version](docs/en/usage.md#new-versions).
 - **Remove:** stop your teams, run `rein memory uninstall` in your projects, then `npm uninstall -g @jnerytech/rein`
   ([Remove rein](docs/en/usage.md#remove-rein)).
 - **nvm:** global packages belong to the active Node version. Install again after switching versions.
@@ -128,6 +127,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | [Personas](docs/en/personas.md) | The full list, your own personas, why `--append-system-prompt` |
 | [Project context](docs/en/project-context.md) | Context files that tell every persona about your project |
 | [Project files](docs/en/project-files.md) | Where rein keeps its files, `.rein/` in git, specs and the task board |
+| [Read and hear](docs/en/read.md) | `rein read`: the project's documents in one page, to read, hear and practise with |
 | [Teams](docs/en/teams.md) | Start a team, the lead, how work flows, team options and files |
 | [Limits](docs/en/limits.md) | How much of your quota a team may use, and how a looping session is stopped |
 | [Members on opencode](docs/en/opencode.md) | A team member on another coding agent and provider: how to add one, what it receives, what it cannot do |

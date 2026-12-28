@@ -335,6 +335,8 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 - **Persona nova**: o Claude escreve uma persona para este projeto ou para você, com o lugar já escolhido. É o mesmo que
   [`rein persona new`](personas.md#suas-próprias-personas).
 - **Equipe**: uma líder mais membros em segundo plano. O menu continua como [`rein team`](teams.md#equipes).
+- **Ler os documentos**: grava a página do [`rein read`](read.md) e não inicia sessão. Não aparece fora de um
+  projeto.
 - **Configurações do projeto**: onde o rein guarda os arquivos deste projeto, se o git ignora o `.rein/` e versiona as
   specs, e se as equipes dividem um board (veja
   [Onde o rein guarda os arquivos do projeto](project-files.md#onde-o-rein-guarda-os-arquivos-do-projeto)). Quando a única regra que ignora o `.rein/`

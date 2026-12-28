@@ -328,6 +328,8 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
 - **New persona**: Claude writes a persona for this project or for you, with the place already chosen. The same as
   [`rein persona new`](personas.md#your-own-personas).
 - **Team**: a lead plus members in the background. The menu continues as [`rein team`](teams.md#teams).
+- **Read the documents**: writes the page of [`rein read`](read.md) and starts no session. Not shown outside a
+  project.
 - **Project settings**: where rein keeps this project's files, whether git ignores `.rein/` and tracks the
   specs, and whether teams share one board (see
   [Where rein keeps project files](project-files.md#where-rein-keeps-project-files)). When the only rule that ignores `.rein/`
