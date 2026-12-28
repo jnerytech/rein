@@ -7,7 +7,7 @@ import { isAccountVar } from '../../src/connection.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { recordLogin } from '../../src/team/opencode/consent.js';
 import type { RunMember, TeamRun } from '../../src/team/registry.js';
-import { absoluteRulePath } from '../../src/claude-settings.js';
+import { absoluteRulePath, shWord } from '../../src/claude-settings.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
@@ -190,9 +190,10 @@ describe('what a session keeps through a compaction', () => {
     const run = runs.read('shop-team-01');
     const [member] = run.members;
     const inWorktree = { ...member!, worktree: { root: '/w/dev', cwd: '/w/dev/web', branch: 'rein/x/dev' } };
+    // A path that needs quotes, such as each one of Windows, is quoted in the command.
     const commands = (argv: string[], event: string) => {
       const { hooks } = JSON.parse(argv[argv.indexOf('--settings') + 1]!) as { hooks: Record<string, { matcher?: string; hooks: { command: string }[] }[]> };
-      return hooks[event]!.flatMap(({ matcher, hooks: list }) => list.filter(({ command }) => command.includes('compaction.js')).map(({ command }) => [matcher, command.split('compaction.js ')[1]]));
+      return hooks[event]!.flatMap(({ matcher, hooks: list }) => list.filter(({ command }) => command.includes('compaction.js')).map(({ command }) => [matcher, command.split(/compaction\.js'? /)[1]]));
     };
     const withBase = { ...run, options: { ...run.options, worktrees: { base: 'main' } } };
     const lead = leadArgs(withBase, catalog, undefined, undefined, ports);
@@ -200,7 +201,7 @@ describe('what a session keeps through a compaction', () => {
     for (const argv of [lead, inOwn]) expect(commands(argv, 'PreCompact')).toEqual([[undefined, 'before']]);
     expect(commands(inOwn, 'SessionStart')).toEqual([['compact', 'after /w/dev/web main']]);
     // In the checkout of all there is no branch of its own to compare.
-    expect(commands(lead, 'SessionStart')).toEqual([['compact', `after ${cwd}`]]);
+    expect(commands(lead, 'SessionStart')).toEqual([['compact', `after ${shWord(cwd)}`]]);
   });
 });
 

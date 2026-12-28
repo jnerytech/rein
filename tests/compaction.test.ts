@@ -195,4 +195,12 @@ describe('the hook around a compaction', () => {
       SessionStart: [{ matcher: 'compact', hooks: [{ type: 'command', command: '/node /h.js after /w main' }] }],
     });
   });
+
+  it('starts node with no shell on Windows, each path as it is', () => {
+    const hooks = compactionHooks({ folder: 'C:\\my shop', base: 'main' }, { node: 'C:\\node.exe', platform: 'win32', hook: 'C:\\h.js' });
+    expect(hooks).toEqual({
+      PreCompact: [{ hooks: [{ type: 'command', command: 'C:\\node.exe', args: ['C:\\h.js', 'before'] }] }],
+      SessionStart: [{ matcher: 'compact', hooks: [{ type: 'command', command: 'C:\\node.exe', args: ['C:\\h.js', 'after', 'C:\\my shop', 'main'] }] }],
+    });
+  });
 });
