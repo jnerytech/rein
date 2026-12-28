@@ -486,6 +486,9 @@ Isto fica. O rein não apaga, então olhe dentro antes de apagar algo à mão:
 | `~/.local/state/rein/` (`$XDG_STATE_HOME`) | Os registros das suas equipes, chaves do opencode sem logout e as páginas que o [`rein read`](read.md) gravou, com as suas notas |
 | A pasta do Claude Code, `~/.claude` | As conversas, como as de qualquer sessão do Claude Code |
 
+As páginas do `rein read` têm as notas do seu projeto e ficam no seu disco. Para removê-las, apague a pasta
+`~/.local/state/rein/read/` (`$XDG_STATE_HOME/rein/read/`) e as cópias de página que você fez.
+
 ## Avançado
 
 Você não precisa desta parte para usar uma equipe.

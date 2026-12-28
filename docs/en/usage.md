@@ -478,6 +478,9 @@ These stay. rein does not delete them, so look inside before you delete one by h
 | `~/.local/state/rein/` (`$XDG_STATE_HOME`) | The records of your teams, opencode keys you did not log out, and the pages [`rein read`](read.md) wrote, with your notes |
 | Claude Code's folder, `~/.claude` | The conversations, as for any Claude Code session |
 
+The pages of `rein read` hold your project's notes and stay on your disk. To remove them, delete the folder
+`~/.local/state/rein/read/` (`$XDG_STATE_HOME/rein/read/`), and any copy you made of a page.
+
 ## Advanced
 
 You do not need this part to use a team.
