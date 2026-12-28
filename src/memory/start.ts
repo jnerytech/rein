@@ -8,16 +8,18 @@ import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
 import { dropTypedInput, stopReading, terminalReviewIo, type ReviewIo } from '../context-review.js';
 import { plain } from '../fs-util.js';
-import { visible } from '../terminal.js';
+import type { Message } from '../message.js';
+import { showMessage, visible } from '../terminal.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
-import { takeMessage } from './auto.js';
+import { judgeNotices, takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
-import { askFacts, type FactsAnswer, offerAsking } from './fact-question.js';
+import { askFacts, type FactsAnswer, type FactsAsked, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
+import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
 import { installMemory, olderScript, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
 import { type Answer, askPreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesDir } from './preferences.js';
@@ -29,12 +31,17 @@ export interface MemoryIo extends Pick<ReviewIo, 'interactive' | 'out'> {
   ask(question: string): Promise<Answer>;
   /** Asks about a preference, on its own screen. */
   askPreference(asked: PreferenceAsked): Promise<PreferenceAnswer>;
-  /** The same for the facts that wait, where `t` is a yes to what changes later too. */
-  askFacts(question: string): Promise<FactsAnswer>;
+  /** Asks about the facts that came with git, or by hand, all of them in one question. */
+  askFacts(asked: FactsAsked): Promise<FactsAnswer>;
+  /** Asks whether to ask again before what is new or changed loads. */
+  askAgain(): Promise<Answer>;
+  /** Asks about one candidate a review left for the person. */
+  askJudge(asked: JudgeAsked): Promise<JudgeAnswer>;
+  show(message: Message): Promise<void>;
 }
 
 /** Asks `question` and takes the word of `words` that was typed; `later` for anything else, `cancel` for Ctrl+C. */
-async function askTerminal<T extends FactsAnswer>(question: string, hint: string, words: Readonly<Record<string, T>>): Promise<T | 'later' | 'cancel'> {
+async function askTerminal<T extends Answer>(question: string, hint: string, words: Readonly<Record<string, T>>): Promise<T | 'later' | 'cancel'> {
   await dropTypedInput();
   const rl = createInterface({ input: process.stdin, output: process.stderr });
   let cancelled = false;
@@ -67,17 +74,28 @@ async function askTerminal<T extends FactsAnswer>(question: string, hint: string
 
 export function terminalMemoryIo(texts: Texts): MemoryIo {
   const review = terminalReviewIo();
-  const { yes, hint, factsHint } = texts.answers;
+  const { yes, hint } = texts.answers;
   const yesNo: Record<string, 'yes' | 'no'> = { ...Object.fromEntries(['y', 'yes', ...yes].map((word) => [word, 'yes' as const])), n: 'no', no: 'no' };
+  let shown = false;
   return {
     get interactive() {
       return review.interactive;
     },
     out: review.out,
     ask: (question) => askTerminal<'yes' | 'no'>(question, hint, yesNo),
-    // Its screen is loaded by the few starts that have a preference to ask about.
+    // The screens are loaded by the few starts that have something to ask on one.
     askPreference: async (asked) => (await import('./preference-question.js')).askPreferenceTerminal(texts, asked),
-    askFacts: (question) => askTerminal<'yes' | 'no' | 'tell'>(question, factsHint, { ...yesNo, t: 'tell' }),
+    askFacts: async (asked) => (await import('./fact-screen.js')).askFactsTerminal(texts, asked),
+    askAgain: async () => (await import('./fact-screen.js')).askAgainTerminal(texts),
+    askJudge: async (asked) => (await import('./judge-question.js')).askJudgeTerminal(texts, asked),
+    // The marks as clack draws its own, which it does not without Unicode.
+    show: async (message) => {
+      const { unicodeOr } = await import('../clack.js');
+      // The questions leave no line after them; from the second message on, `showMessage` sets them apart.
+      if (!shown) process.stderr.write('\n');
+      shown = true;
+      showMessage(message, unicodeOr('y', 'n') === 'y');
+    },
   };
 }
 
@@ -89,7 +107,9 @@ function asking(env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo, passthrough:
     person,
     yesNo: { texts, say, ask: person ? (question: string) => io.ask(question) : undefined },
     preferences: { texts, say, ask: person ? (asked: PreferenceAsked) => io.askPreference(asked) : undefined },
-    facts: { texts, say, ask: person ? (question: string) => io.askFacts(question) : undefined },
+    again: { texts, say, ask: person ? () => io.askAgain() : undefined },
+    judge: { texts, show: (message: Message) => io.show(message), ask: person ? (asked: JudgeAsked) => io.askJudge(asked) : undefined },
+    facts: { texts, say, ask: person ? (asked: FactsAsked) => io.askFacts(asked) : undefined },
   };
 }
 
@@ -175,6 +195,8 @@ export async function startMemory(
   // What the last review did, once, to a person.
   const message = ask.person ? takeMessage(cwd, env, texts) : undefined;
   if (message) say(message);
+  // How many wait for the person, and what they kept by hand; a start asks of neither.
+  if (ask.person) for (const line of judgeNotices(cwd, env, texts, Boolean(message))) say(line);
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
   // Not for a run that only prints, nor from inside a session.
   if (insideSession(env) || forwardsFlag(passthrough, '-p', '--print') || env.CI) return false;
@@ -195,5 +217,7 @@ export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, tex
   let cancelled = false;
   if (listPreferences(dir, 'waiting').length) cancelled = await askPreferences(cwd, env, { ...ask.preferences, all: true });
   else ask.preferences.say(texts.none(listPreferences(dir, 'accepted').length, dir));
-  return cancelled || (await offerAsking(cwd, env, ask.yesNo)) || askFacts(cwd, env, { ...ask.facts, all: true });
+  // Loaded by this command alone: no start asks of what a review left.
+  const { judgeLeft } = await import('./judge.js');
+  return cancelled || (await judgeLeft(cwd, env, ask.judge)) || (await offerAsking(cwd, env, ask.again)) || askFacts(cwd, env, { ...ask.facts, all: true });
 }

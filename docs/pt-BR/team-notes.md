@@ -191,34 +191,62 @@ rein memory review --off --all-projects
 rein memory review --on
 ```
 
+### O que uma revisão deixa para você
+
+Uma revisão deixa uma candidata para você quando não consegue ou não pode decidir: algo pessoal, uma mudança ou
+substituição de um fato numa revisão que roda sozinha, um membro em outro programa, um motivo dela. O `rein memory` no
+seu terminal mostra cada uma, depois das preferências, e pergunta:
+
+| Resposta | O que acontece |
+| --- | --- |
+| **Guardar** | O rein grava exatamente o arquivo que mostrou; as próximas sessões o leem. Ele não dá permissão. |
+| **Descartar** | Nenhuma sessão o carrega. A candidata fica 90 dias em `inbox/done/`, dentro da pasta da memória. |
+| **Decidir depois** | Ela espera. A escolha começa aqui, então só Enter não guarda nada. |
+
+Toda linha que vem de um arquivo ou do modelo começa com `> `, ou `>! ` quando tem algo pessoal; nenhuma linha do
+próprio rein começa assim. Um texto alto demais para o terminal é impresso acima da pergunta. O que se guarda é o texto
+sem os caracteres que não aparecem, e o rein diz quantos tirou. Uma candidata com o que parece uma chave não mostra
+nada do arquivo: **Apagar** remove o arquivo na hora. Uma candidata longa demais para ser um fato só pode ser
+descartada ou deixada.
+
+Esc e Ctrl+D deixam o resto para depois, e Ctrl+C também, e encerra o comando; o que você já tinha respondido é
+gravado. Tudo o que uma execução guarda é uma única entrada do `rein memory undo`. O que você guardou ou descartou não
+volta a esta lista, nem depois de desfazer. Se um arquivo mudou enquanto a pergunta dele estava aberta, ou uma revisão
+está rodando, aquela resposta não é aplicada e o rein avisa.
+
+Um início nunca pergunta sobre essas. Ele diz quantas esperam, junto da mensagem de uma revisão e depois no máximo a
+cada 14 dias, e uma vez depois que você guardou alguma, com o comando que desfaz. O rein não dá a nenhuma sessão, opção
+ou ferramenta um jeito de responder, e recusa dentro de uma sessão que ele reconhece. Uma sessão com um shell ainda
+poderia abrir um terminal e responder, ou escrever os arquivos ela mesma: isso mantém a ordem, não é um muro.
+
 ### Quais fatos carregam
 
 **Um fato só carrega nesta máquina depois que o rein o escreveu aqui ou que você disse sim a ele.** Um que veio com o
 git, foi escrito à mão ou mudou desde então espera. No início de uma sessão com persona ou de uma equipe (no terminal da
-líder, antes de os membros abrirem), e com `rein memory`, o rein lista os que esperam, com quem fez o commit, e pergunta
-uma vez:
+líder, antes de os membros abrirem), e com `rein memory`, o rein lista os que esperam, cada um com a origem e o resumo,
+e pergunta uma vez. Escolha com as setas:
 
 | Resposta | O que acontece |
 | --- | --- |
-| `s` | Eles carregam. |
-| `t` | Eles carregam, e daí em diante um fato novo ou mudado deste projeto também; uma linha no início diz o nome. |
-| `n` | Eles não carregam. Nenhum início pergunta de novo sobre aquele texto; o `rein memory` pergunta. |
-| Enter ou Esc | Eles esperam: um início pergunta de novo depois de 14 dias. Ctrl+C também cancela o início. |
+| **Carregar** | Eles carregam. |
+| **Carregar, e daqui em diante só me avisar do que mudou** | Eles carregam, e daí em diante um fato novo ou mudado deste projeto também; uma linha no início diz o nome. |
+| **Não carregar** | Nenhum início pergunta de novo sobre aquele texto; o `rein memory` pergunta. |
+| **Decidir depois** | Eles esperam: um início pergunta de novo depois de 14 dias. A escolha começa aqui; Esc e Ctrl+D a tomam, e Ctrl+C também cancela o início. |
 
-Depois do `t`, o que você recusou ou deixou esperando continua sem carregar. Para voltar a ser perguntado, rode
-`rein memory` no seu terminal e responda `s` à pergunta dele; o que já carregou continua aceito. Um sim vale para o
-arquivo inteiro do fato como foi mostrado. Um fato com o que parece uma chave nunca carrega. Para deixar de carregar um que você
-aceitou, apague o arquivo dele.
+Com o "só me avisar" ligado, o que você recusou ou deixou esperando continua sem carregar. Para voltar a ser
+perguntado, rode `rein memory` no seu terminal e escolha **Sim, pergunte** na pergunta dele; o que já carregou continua
+aceito. Um sim vale para o arquivo inteiro do fato como estava quando a pergunta o mostrou. Um fato com o que parece
+uma chave nunca carrega. Para deixar de carregar um que você aceitou, apague o arquivo dele.
 
 De dentro de uma sessão o rein não recebe sim para um fato que espera; uma [revisão](#a-revisão) rodada ali ainda
-acrescenta e muda fatos, como uma que você inicia. Com `-p`, ou sem terminal para perguntar, só carrega o que o `t` cobre. Para o que
-espera, uma linha diz quantos fatos são.
+acrescenta e muda fatos, como uma que você inicia. Com `-p`, ou sem terminal para perguntar, só carrega o que o "só me
+avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 
 ### Comandos
 
 | Comando | O que faz |
 | --- | --- |
-| `rein memory` | Pergunta sobre as preferências e os fatos que esperam |
+| `rein memory` | Pergunta sobre as preferências, o que uma revisão deixou para você e os fatos que esperam |
 | `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
 | `rein memory review` | Roda uma revisão agora |
 | `rein memory review --off` ou `--on` | Liga ou desliga a revisão que roda sozinha; `--all-projects` para todos os projetos |

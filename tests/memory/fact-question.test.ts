@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { factsOf } from '../../src/memory/accepted.js';
-import { askFacts, type FactsAnswer } from '../../src/memory/fact-question.js';
+import { askFacts, type FactsAnswer, type FactsAsked } from '../../src/memory/fact-question.js';
 import type { Answer } from '../../src/memory/preferences.js';
 import { type MemoryIo, reviewPreferences } from '../../src/memory/start.js';
 import { memoryProject } from '../fakes/memory.js';
@@ -13,6 +13,10 @@ import { sh } from '../fakes/repo.js';
 const TEXTS = MENU_TEXTS.en.memory;
 const NOW = new Date('2026-12-25T12:00:00Z');
 const days = (n: number): Date => new Date(NOW.getTime() + n * 24 * 60 * 60 * 1000);
+
+/** What a question lists, one line for each fact, and the folder. */
+const listed = ({ facts, folder }: FactsAsked): string =>
+  `${folder}\n${facts.map((fact) => `  ${fact.name}${fact.changed ? ' (changed)' : ''}: ${fact.summary} [${fact.from}]`).join('\n')}\n`;
 
 function project() {
   const p = memoryProject();
@@ -23,7 +27,7 @@ function project() {
     return askFacts(p.root, p.env, {
       texts: TEXTS,
       say: (line) => said.push(line),
-      ask: answer === undefined ? undefined : async (question) => (asked.push(question), typeof answer === 'function' ? answer() : answer),
+      ask: answer === undefined ? undefined : async (facts) => (asked.push(listed(facts)), typeof answer === 'function' ? answer() : answer),
       now: NOW,
       ...more,
     });
@@ -44,8 +48,8 @@ describe('the question about the facts that wait', () => {
     const before = p.text('facts/tests.md');
     expect(await p.run('yes')).toBe(false);
     expect(p.asked).toHaveLength(1);
-    expect(p.asked[0]).toMatch(/\n  build: about build \(.*\) \[committed by Ana Lima\]\n/);
-    expect(p.asked[0]).toMatch(/\n  tests: about tests \(.*\) \[not from git; the file says by solo_dev\]\n/);
+    expect(p.asked[0]).toMatch(/\n  build: about build \(.*\) \[In git, by "Ana Lima"\]\n/);
+    expect(p.asked[0]).toMatch(/\n  tests: about tests \(.*\) \[Not in git: its file says by "solo_dev"\]\n/);
     expect(p.accepted()).toEqual(['build', 'tests']);
     expect(p.text('facts/tests.md')).toBe(before);
     expect(p.text('INDEX.md')).toContain('[build](facts/build.md)');
@@ -73,9 +77,9 @@ describe('the question about the facts that wait', () => {
     p.put('facts', 'tests', 'npm test -- --changed');
     await p.run('later');
     expect(existsSync(ran)).toBe(false);
-    expect(p.asked[0]).toMatch(/\n  build: .*\[committed by Ana Lima\]\n/);
-    expect(p.asked[0]).toMatch(/\n  lines: .*\[committed by Ana Lima\]\n/);
-    expect(p.asked[0]).toMatch(/\n  tests: .*\[changed on this machine since Ana Lima committed it\]\n/);
+    expect(p.asked[0]).toMatch(/\n  build: .*\[In git, by "Ana Lima"\]\n/);
+    expect(p.asked[0]).toMatch(/\n  lines: .*\[In git, by "Ana Lima"\]\n/);
+    expect(p.asked[0]).toMatch(/\n  tests: .*\[In git by "Ana Lima", and changed on this machine since\]\n/);
   });
 
   it('on a no loads nothing, leaves the files as they are, and asks again only of one that changed or when asked to', async () => {
@@ -168,12 +172,20 @@ describe('the question about the facts that wait', () => {
     await p.run('tell');
     const memory = async (answer: Answer, interactive = true) => {
       const asked: string[] = [];
-      const say = async (question: string) => (asked.push(question), answer);
-      const io: MemoryIo = { interactive, out: () => {}, ask: say, askPreference: async () => answer, askFacts: say };
+      const io: MemoryIo = {
+        interactive,
+        out: () => {},
+        ask: async () => answer,
+        askPreference: async () => answer,
+        askFacts: async (facts) => (asked.push(listed(facts)), answer),
+        askAgain: async () => (asked.push('ask again?'), answer),
+        askJudge: async () => 'later',
+        show: async () => {},
+      };
       await reviewPreferences(p.root, p.env, TEXTS, io);
       return asked;
     };
-    expect(await memory('no')).toEqual([TEXTS.facts.stopTelling]);
+    expect(await memory('no')).toEqual(['ask again?']);
     expect(await memory('yes', false)).toEqual([]);
     p.put('facts', 'build', 'changed');
     await p.run(undefined);
@@ -186,7 +198,7 @@ describe('the question about the facts that wait', () => {
     p.put('facts', 'new', 'y');
     await p.run(undefined);
     expect(p.accepted()).toEqual(['build']);
-    expect(await memory('no')).not.toContain(TEXTS.facts.stopTelling);
+    expect(await memory('no')).not.toContain('ask again?');
   });
 
   it('accepts nothing by itself from inside a session, which could have changed the files', async () => {

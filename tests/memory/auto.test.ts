@@ -244,7 +244,7 @@ describe('a review that runs by itself', () => {
     const done = await r.run();
     expect(r.sent().prompt).toContain('check: rein could not check .env, which says nothing about the text');
     expect(r.sent().prompt).not.toContain('NOT found in .env');
-    expect(done).toMatchObject({ plan: { discarded: expect.not.arrayContaining(['secret']), left: expect.arrayContaining([{ id: 'secret', why: 'rein could not check .env' }]) } });
+    expect(done).toMatchObject({ plan: { discarded: expect.not.arrayContaining(['secret']), left: expect.arrayContaining([{ id: 'secret', why: 'rein could not check .env', code: { code: 'unchecked', file: '.env' } }]) } });
     expect(done).toMatchObject({ plan: { discarded: expect.arrayContaining(['gone']) } });
     expect(r.has('inbox/secret.md')).toBe(true);
   });

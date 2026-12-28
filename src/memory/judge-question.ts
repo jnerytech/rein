@@ -1,0 +1,136 @@
+/** The screen of one candidate a review left for the person (ADR 0026, note of 2026-12-28). */
+import type { MenuTexts } from '../menu-texts.js';
+import { keyLine, MAX_NOTE_BYTES } from '../notes.js';
+import { personalLine, personalLines, type Personal } from './checks.js';
+import type { Question, Shown } from './judge.js';
+import { named } from './fact-question.js';
+import { askOnScreen, quoted, type Part } from './screen.js';
+
+type Texts = MenuTexts['memory'];
+type Judge = Texts['judge'];
+
+export interface JudgeAsked {
+  question: Question;
+  index: number;
+  total: number;
+  who: Personal;
+  /** git sees the facts' folder, so a personal line kept can be published. */
+  seen: boolean;
+}
+
+/** `keep` is offered only where rein can write the file; `delete` only for one with a key. */
+export type JudgeAnswer = 'keep' | 'discard' | 'delete' | 'later' | 'leave' | 'cancel';
+
+/** A quoted part under its heading, or nothing without a text. */
+function part(t: Judge, heading: string, text: string | undefined, what: keyof Judge['aboveParts'], marked?: ReadonlySet<number>): Part[] {
+  if (!text) return [];
+  const lines = quoted(text, t.empties, marked);
+  return [...(heading ? [heading] : []), { lines, above: t.above(t.aboveParts[what], lines.length) }];
+}
+
+/** What is personal in the file, by the line of the text or else the field, and the lines of the text to mark. */
+function personal(t: Judge, { note, body }: Shown, who: Personal): { found: string[]; lines: Set<number> } {
+  const inText = personalLines(body, who);
+  const fields = {
+    description: note.description,
+    source: note.source,
+    paths: note.paths?.join('\n'),
+    check: note.check ? `${note.check.file}\n${note.check.text}` : undefined,
+  };
+  const found = [
+    ...inText.map((one) => t.why.holds(t.why.line(one.line), t.why.what(one.what))),
+    ...Object.entries(fields).flatMap(([field, text]) => {
+      const one = text === undefined ? undefined : personalLine(text, who);
+      return one ? [t.why.holds(t.why.fields[field as keyof typeof fields], t.why.what(one.what))] : [];
+    }),
+  ];
+  return { found, lines: new Set(inText.map((one) => one.line)) };
+}
+
+/** Why it is here, in the person's language, and the review's own words quoted. */
+function reason(t: Judge, { kind, why, against }: Question, found: readonly string[]): Part[] {
+  // What rein cannot write says what rein holds against it, unless that is its size.
+  if (kind === 'refused' && why.code !== 'long') return [t.why.refused(against?.why ?? why.code)];
+  switch (why.code) {
+    case 'personal':
+      return found.length ? [t.why.leftToYou(found.join('; '))] : [t.why.silent];
+    case 'old':
+      return [t.why.leftToYou(t.why.old)];
+    case 'said':
+      return part(t, t.why.said, why.words, 'said');
+    case 'known':
+      return [t.why.known(named(why.fact))];
+    case 'unchecked':
+      return [t.why.unchecked(named(why.file))];
+    case 'program':
+      return [t.why.program(named(why.program))];
+    case 'long':
+      return [t.why.long(against?.bytes ?? 0, MAX_NOTE_BYTES)];
+    case 'discard':
+    case 'change':
+    case 'silent':
+    case 'unfit':
+      return [t.why[why.code]];
+    default:
+      // A key has a screen of its own, and `twice` is asked as `unfit`.
+      return [];
+  }
+}
+
+/** That no model read the text, or that rein does not know. */
+function unread(t: Judge, { why, read }: Question): string[] {
+  if (why.code === 'old') return [t.unknownModel];
+  return read ? [] : [t.noModel];
+}
+
+/** The screen's parts for a file that is shown. */
+function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown): Part[] {
+  const { note, body } = file;
+  const { found, lines } = personal(t, file, who);
+  const { old, change } = question;
+  // What was left for another reason still says what is personal in it.
+  const also = question.why.code !== 'personal' && found.length ? [t.why.leftToYou(found.join('; '))] : [];
+  const changed: Part[] = change
+    ? [...part(t, t.changes, change.find, 'change'), ...part(t, t.to, change.put, 'change'), ...part(t, t.after, body, 'after', lines)]
+    : part(t, t.replaces, old?.body, 'old');
+  return [
+    ...(change ? [] : part(t, '', body, 'text', lines)),
+    '',
+    t.name(file.name, note.author === undefined ? undefined : named(note.author)),
+    ...part(t, t.description, note.description, 'description'),
+    ...part(t, t.source, note.source, 'source'),
+    ...part(t, t.paths, note.paths?.join('\n'), 'paths'),
+    ...part(t, t.check, note.check ? `${note.check.file}: ${note.check.text}` : undefined, 'check'),
+    '',
+    ...changed,
+    ...reason(t, question, found),
+    ...also,
+    ...unread(t, question),
+    ...(lines.size ? [t.marked] : []),
+    ...(question.removed ? [t.hidden(question.removed)] : []),
+    ...(found.length && seen ? [t.gitSees] : []),
+    ...(question.targetChanged ? [t.targetChanged] : []),
+  ];
+}
+
+/** Asks about one candidate. Enter alone decides nothing: the choice starts on "later". */
+export function askJudgeTerminal(texts: Texts, asked: JudgeAsked): Promise<JudgeAnswer> {
+  const t = texts.judge;
+  const { question, index, total } = asked;
+  const labels = [t.keep, t.discard, t.delete, t.later];
+  const wide = Math.max(...labels.map((label) => label.length)) + 3;
+  const option = (value: 'keep' | 'discard' | 'delete' | 'later', label: string, hint: string) => ({ value, label: `${label.padEnd(wide)}${hint}` });
+  const later = option('later', t.later, t.laterHint);
+  const discard = option('discard', t.discard, t.discardHint);
+  const screen =
+    question.kind === 'key'
+      ? {
+          parts: [t.keyTitle(index, total), '', t.holdsKey(keyLine(question.id) === undefined ? question.id : t.noName), t.revoke],
+          options: [option('delete', t.delete, t.deleteHint), later],
+        }
+      : {
+          parts: [question.kind === 'offer' ? t.title(index, total) : t.refusedTitle(index, total), '', ...shownParts(t, asked, question.file!)],
+          options: [...(question.kind === 'offer' ? [option('keep', t.keep, t.keepHint)] : []), discard, later],
+        };
+  return askOnScreen<'keep' | 'discard' | 'delete' | 'later'>({ ...screen, initialValue: 'later', keys: t.keys });
+}

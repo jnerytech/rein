@@ -74,7 +74,7 @@ describe('a start', () => {
     const started: { env: NodeJS.ProcessEnv; args: readonly string[] }[] = [];
     const start: StartReview = (_cwd, env, args) => started.push({ env, args });
     const said: string[] = [];
-    const io: MemoryIo = { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askFacts: async () => 'yes' };
+    const io: MemoryIo = { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askAgain: async () => 'no', askJudge: async () => 'later', show: async () => {}, askFacts: async () => 'yes' };
     return { ...p, started, start, said, io };
   }
 
@@ -112,7 +112,7 @@ describe('a start', () => {
     const p = memoryProject();
     p.put('.', 'deploy', 'the tag deploys');
     const said: string[] = [];
-    await startMemory(p.root, p.env, TEXTS, [], { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askFacts: async () => 'yes' });
+    await startMemory(p.root, p.env, TEXTS, [], { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askAgain: async () => 'no', askJudge: async () => 'later', show: async () => {}, askFacts: async () => 'yes' });
     expect(listCandidates(p.folder).map((one) => one.name)).toEqual(['deploy']);
     expect(p.has('deploy.md')).toBe(false);
   });

@@ -24,7 +24,7 @@ function sandbox(text: string, folder = 'shop') {
   const path = join(root, SCRIPT_PATH);
   /** True when the start stops. */
   const start = (answer: Answer = 'yes', { interactive = true, passthrough = [] as string[], more = {} as NodeJS.ProcessEnv } = {}) => {
-    const io: MemoryIo = { interactive, out: (line) => said.push(line), ask: async (question) => (asked.push(question), answer), askPreference: async () => 'later', askFacts: async () => 'later' };
+    const io: MemoryIo = { interactive, out: (line) => said.push(line), ask: async (question) => (asked.push(question), answer), askPreference: async () => 'later', askFacts: async () => 'later', askAgain: async () => 'no', askJudge: async () => 'later', show: async () => {} };
     return startMemory(root, { ...env, ...more }, TEXTS, passthrough, io);
   };
   return { root, path, said, asked, start, change: (to: string) => write(path, to) };

@@ -152,8 +152,8 @@ export function thisMachine(root: string): Personal {
   return { home: home(), user, host: hostname(), ...(email ? { email } : {}) };
 }
 
-/** The first line of `text` with something personal that rein can recognise, counted from 1, and what it is; known forms only. */
-export function personalLine(text: string, who: Personal): { line: number; what: string } | undefined {
+/** Each line of `text` with something personal that rein can recognise, counted from 1, and what it is; known forms only. */
+export function personalLines(text: string, who: Personal): { line: number; what: string }[] {
   const forms: [what: string, form: RegExp | undefined][] = [
     // Both ways of writing it: a Windows path is often given with `/`.
     ['a home folder', who.home.length > 1 ? new RegExp(who.home.split(/[\\/]/).map(literal).join(String.raw`[\\/]+`), 'i') : undefined],
@@ -165,12 +165,14 @@ export function personalLine(text: string, who: Personal): { line: number; what:
     ['a private network address', PRIVATE_ADDRESS],
     ['a host name of a private network', PRIVATE_HOST],
   ];
-  for (const [i, line] of text.split('\n').entries()) {
+  return text.split('\n').flatMap((line, i) => {
     const found = forms.find(([, form]) => form?.test(line));
-    if (found) return { line: i + 1, what: found[0] };
-  }
-  return undefined;
+    return found ? [{ line: i + 1, what: found[0] }] : [];
+  });
 }
+
+/** The first of them. */
+export const personalLine = (text: string, who: Personal): { line: number; what: string } | undefined => personalLines(text, who)[0];
 
 /**
  * Why each of `facts` is to check, by name; a fact that is not named holds as far as rein can tell, which does not mean

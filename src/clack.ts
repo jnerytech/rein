@@ -3,7 +3,6 @@
  * description in a menu can come from a file of the repository, and a control character in it would redraw the screen or
  * hide what is asked (CWE-150), so each text is made safe here. The value of an option goes back as it is.
  */
-import { styleText } from 'node:util';
 import * as clack from '@clack/prompts';
 import type { ConfirmOptions, MultiSelectOptions, Option, SelectOptions } from '@clack/prompts';
 import { plain } from './fs-util.js';
@@ -33,11 +32,7 @@ const safeValidate = (validate: Validate): Validate => (value) => {
   return typeof wrong === 'string' ? visible(wrong) : wrong;
 };
 
-/** `detail` is said under the message, dimmed: it is made safe before it is colored, which would undo the color. */
-export function select<T>({ detail, ...options }: SelectOptions<T> & { detail?: string }): Promise<T | symbol> {
-  const message = visible(options.message) + (detail === undefined ? '' : `\n${styleText('dim', visible(detail), { stream: process.stderr })}`);
-  return clack.select<T>({ ...options, message, options: safeOptions(options.options) });
-}
+export const select = <T>(options: SelectOptions<T>): Promise<T | symbol> => clack.select<T>({ ...options, message: visible(options.message), options: safeOptions(options.options) });
 
 export const multiselect = <T>(options: MultiSelectOptions<T>): Promise<T[] | symbol> =>
   clack.multiselect<T>({ ...options, message: visible(options.message), options: safeOptions(options.options) });

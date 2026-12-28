@@ -1,0 +1,153 @@
+/**
+ * A question of `rein memory` on a screen of its own, answered with the arrows (ADR 0026, sections 2, 3 and 5). What
+ * comes from a file or from a model is quoted, a mark on every line that no line of rein's has, so no text can draw
+ * rein's own lines; what does not fit above the answers is printed first.
+ */
+import { PassThrough } from 'node:stream';
+import { select, SELECT_INSTRUCTIONS } from '../clack.js';
+import { stopReading } from '../context-review.js';
+import type { MenuTexts } from '../menu-texts.js';
+import { wordKeyHints } from '../prompts.js';
+import { visible } from '../terminal.js';
+
+/** How long what is typed is thrown away before a question shows: a second Enter must not answer the next one. */
+const SETTLE_MS = 100;
+
+/** A line of rein's own, or quoted lines that can be printed above the question, with what the question then says. */
+export type Part = string | { lines: readonly string[]; above: string };
+
+export interface Question<T> {
+  /** The first is the question itself. */
+  parts: readonly Part[];
+  options: readonly { value: T; label: string; hint?: string }[];
+  /** Where the choice starts: Enter alone takes it. */
+  initialValue: T;
+  keys: MenuTexts['keys'];
+}
+
+const columns = (): number => process.stderr.columns || 80;
+
+/** How many columns a character takes, never fewer than a terminal gives it. */
+function widthOf(char: string): number {
+  if (/\p{M}/u.test(char)) return 0;
+  const code = char.codePointAt(0)!;
+  return /\p{Emoji_Presentation}/u.test(char) || (code >= 0x1100 && !(code >= 0x2000 && code < 0x2e80)) ? 2 : 1;
+}
+
+const textWidth = (text: string): number => [...text].reduce((sum, char) => sum + widthOf(char), 0);
+
+/** `line` in pieces of at most `room` columns, cut at a space where there is one. */
+function pieces(line: string, room: number): string[] {
+  const out: string[] = [];
+  let chars = [...line];
+  while (textWidth(chars.join('')) > room) {
+    let fits = 0;
+    for (let used = 0; used + widthOf(chars[fits]!) <= room; fits++) used += widthOf(chars[fits]!);
+    const space = chars.lastIndexOf(' ', fits);
+    const cut = space > 0 ? space : Math.max(1, fits);
+    out.push(chars.slice(0, cut).join(''));
+    chars = chars.slice(chars[cut] === ' ' ? cut + 1 : cut);
+  }
+  out.push(chars.join(''));
+  return out;
+}
+
+/**
+ * A line of rein's own in pieces that fit, the ones after the first set in: a name in it cannot put a piece of itself
+ * where a line of rein's starts.
+ */
+export const wrapped = (line: string): string[] => pieces(line, Math.max(8, columns() - 7)).map((piece, i) => (i ? `  ${piece}` : piece));
+
+/** Nothing to read on it: spaces, or the blank of Braille, which is not one. */
+const isEmpty = (line: string): boolean => /^[\s\u2800]*$/u.test(line);
+
+/**
+ * `text` as quoted lines that fit the question: each starts with `> `, or `>! ` for a line of `marked` (counted from 1),
+ * and three or more empty ones become rein's line `empties`, which has no mark.
+ */
+export function quoted(text: string, empties: (count: number) => string, marked: ReadonlySet<number> = new Set()): string[] {
+  // Under clack's bar, the mark and a column to spare: clack never breaks one of these lines again.
+  const room = Math.max(8, columns() - 7);
+  const lines = text.split('\n');
+  // The line breaks at the end are no lines of the text.
+  while (lines.length > 1 && !lines.at(-1)) lines.pop();
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; ) {
+    let end = i;
+    while (end < lines.length && isEmpty(lines[end]!)) end++;
+    if (end - i >= 3) {
+      out.push(empties(end - i));
+      i = end;
+      continue;
+    }
+    const mark = marked.has(i + 1) ? '>! ' : '> ';
+    out.push(...pieces(visible(lines[i]!).replaceAll('\t', ' '), room).map((piece) => `${mark}${piece}`));
+    i++;
+  }
+  return out;
+}
+
+/** The rows the question takes: rein's lines as clack wraps them, the quoted ones, the answers and clack's frame. */
+function height(parts: readonly Part[], answers: number): number {
+  const room = Math.max(1, columns() - 3);
+  return parts.reduce<number>((sum, part) => sum + (typeof part === 'string' ? Math.max(1, Math.ceil(textWidth(part) / room)) : part.lines.length), answers + 3);
+}
+
+/** `parts` with what does not fit the terminal printed above, the longest quoted part first, until the question fits. */
+function fitted(parts: readonly Part[], answers: number): string[] {
+  const rows = process.stderr.rows || 24;
+  const shown = [...parts];
+  const moved = new Set<readonly string[]>();
+  // One of a single line would gain nothing above.
+  const long = parts.flatMap((part, i) => (typeof part === 'string' || part.lines.length < 2 ? [] : [{ i, part }])).sort((a, b) => b.part.lines.length - a.part.lines.length);
+  for (const { i, part } of long) {
+    if (height(shown, answers) < rows) break;
+    moved.add(part.lines);
+    shown[i] = part.above;
+  }
+  // Printed in the order the question has them.
+  for (const part of parts) if (typeof part !== 'string' && moved.has(part.lines)) process.stderr.write(`${part.lines.join('\n')}\n`);
+  return shown.flatMap((part) => (typeof part === 'string' ? [part] : part.lines));
+}
+
+/**
+ * Asks one question. The terminal stays in raw mode all along and clack reads a copy of its keys, so clack never changes
+ * the mode while a read runs (see `stopReading`). `leave` for Esc, Ctrl+D and the end of the input, `cancel` for Ctrl+C.
+ */
+export async function askOnScreen<T extends string>({ parts, options, initialValue, keys: words }: Question<T>): Promise<T | 'leave' | 'cancel'> {
+  const input = process.stdin;
+  const keys = new PassThrough();
+  let live = false;
+  let cancelled = false;
+  const forward = (chunk: Buffer | string): void => {
+    const typed = String(chunk);
+    cancelled ||= typed.includes('\u0003');
+    // Ctrl+C is never dropped; it waits for clack, which reads once the question is drawn.
+    if (!live && !typed.includes('\u0003')) return;
+    // Ctrl+D closes clack's reader, and the question would wait for ever: it leaves as Esc does.
+    if (!live) keys.write('\u0003');
+    else keys.write(typed.includes('\u0004') ? '\u001b' : typed);
+  };
+  const ended = (): void => {
+    keys.write('\u001b');
+  };
+  const message = fitted(parts, options.length).join('\n');
+  const hints = [...SELECT_INSTRUCTIONS];
+  wordKeyHints({ keys: words }, true);
+  if (typeof input.setRawMode === 'function') input.setRawMode(true);
+  input.on('data', forward).once('end', ended);
+  input.resume();
+  try {
+    await new Promise((done) => setTimeout(done, SETTLE_MS));
+    live = true;
+    // Where the rest of what rein says of the memory goes.
+    const answer = await select<T>({ message, options: [...options] as never, initialValue, input: keys, output: process.stderr });
+    // The one thing that is not a choice is clack's mark of a question that was left.
+    if (typeof answer === 'string') return answer as T;
+    return cancelled ? 'cancel' : 'leave';
+  } finally {
+    input.off('data', forward).off('end', ended);
+    SELECT_INSTRUCTIONS.splice(0, SELECT_INSTRUCTIONS.length, ...hints);
+    await stopReading();
+  }
+}

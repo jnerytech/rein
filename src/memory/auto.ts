@@ -15,7 +15,7 @@ import { ignoreState } from '../storage.js';
 import type { ReviewFigures } from '../texts/memory.js';
 import { factHash, factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts, type FactFile } from './facts.js';
-import { planReview, writePlan, type Decision, type Plan, type PlanInput } from './apply.js';
+import { planReview, writePlan, type Decision, type Plan, type PlanInput, type Why } from './apply.js';
 import { personalLine, thisMachine, toCheck } from './checks.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
 import { askReviewer, checksOf, reviewPrompt, type Reviewer } from './review.js';
@@ -26,12 +26,29 @@ export const TRIGGER_DAYS = 14;
 export const BATCH = 15;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** What rein keeps of a candidate a review left for the person, to ask about it (`rein memory`). */
+export interface Left {
+  /** Of the candidate's file: written again, it is another one, which the next review reads as new. */
+  hash: string;
+  why: Why;
+  /** A model gave a word on its text. */
+  read: boolean;
+  /** What the review proposed to do with it, when it said anything. */
+  proposal?: Decision;
+  /** The hash of the fact the proposal names, as the review saw it. */
+  target?: string;
+}
+
 interface State {
   /** The day of the last attempt, failed ones included. */
   day?: string;
   off?: boolean;
-  /** Candidates that a review left for the user, each with the hash of its text: until written again they do not count. */
-  waiting?: Record<string, string>;
+  /** Candidates that a review left for the user, by name: until written again they are not sent again. A string is the hash of one left before reasons were kept. */
+  waiting?: Record<string, string | Left>;
+  /** What a person kept by `rein memory`, which the next start tells once: a session can open a terminal too. */
+  kept?: { day: string; count: number; undo: string[] };
+  /** When a start last said how many wait for the person. */
+  told?: string;
   /** What the next start says, once: kept as figures, and worded then in the user's language. */
   say?: ReviewFigures | { failed: string };
   /** What `rein memory status` counts over all reviews; `known` is the main measure: facts learned again. */
@@ -54,9 +71,56 @@ function readState(file: string): State {
 }
 
 /** The reviews of the project that ran, the facts they found already known, and those the user took back. */
-export function reviewCounts(key: string, env: NodeJS.ProcessEnv = process.env): { reviews: number; known: number; undone: number; waiting: number } {
+export function reviewCounts(key: string, env: NodeJS.ProcessEnv = process.env): { reviews: number; known: number; undone: number } {
   const state = readState(stateFile(key, env));
-  return { reviews: state.reviews ?? 0, known: state.known ?? 0, undone: state.undone ?? 0, waiting: Object.keys(state.waiting ?? {}).length };
+  return { reviews: state.reviews ?? 0, known: state.known ?? 0, undone: state.undone ?? 0 };
+}
+
+const leftOf = (entry: string | Left): Left => (typeof entry === 'string' ? { hash: entry, why: { code: 'old' }, read: false } : entry);
+
+/** Whether a review left `candidate` for the user as it is now. */
+const isLeft = (waiting: State['waiting'], candidate: FactFile): boolean => {
+  const entry = waiting?.[candidate.name];
+  return entry !== undefined && leftOf(entry).hash === factHash(candidate.text);
+};
+
+/** The candidates a review left for the user that are still as it left them, the oldest first. */
+export function leftFacts(folder: string, key: string, env: NodeJS.ProcessEnv = process.env): { candidate: FactFile; left: Left }[] {
+  const { waiting } = readState(stateFile(key, env));
+  return listCandidates(folder)
+    .filter((candidate) => isLeft(waiting, candidate))
+    .map((candidate) => ({ candidate, left: leftOf(waiting![candidate.name]!) }));
+}
+
+/** Writes down that the person dealt with the candidates `names`, and what they kept, for the next start to tell. */
+export function noteJudged(key: string, names: readonly string[], kept: State['kept'], env: NodeJS.ProcessEnv = process.env): void {
+  const file = stateFile(key, env);
+  const state = readState(file);
+  const waiting = Object.fromEntries(Object.entries(state.waiting ?? {}).filter(([name]) => !names.includes(name)));
+  const before = state.kept;
+  // Each run has an entry of its own to undo, the last one first.
+  const all = kept && { ...kept, count: kept.count + (before?.count ?? 0), undo: [...kept.undo, ...(before?.undo ?? [])] };
+  writeJsonAtomic(file, { ...state, waiting, ...(all ? { kept: all } : {}) });
+}
+
+/**
+ * What a start tells a person of the facts that wait for them: what was kept by `rein memory` since the last one, once,
+ * and how many wait, with the review's own message (`reviewed`) and then at most every 14 days.
+ */
+export function judgeNotices(cwd: string, env: NodeJS.ProcessEnv, texts: MenuTexts['memory'], reviewed: boolean, now: Date = new Date()): string[] {
+  // What was kept is told also once nothing waits, when only the facts are there.
+  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS)) return [];
+  const { key } = lookupProject(cwd, env);
+  const file = stateFile(key, env);
+  const state = readState(file);
+  const folder = notesFolder({ cwd, options: {} }, env);
+  const count = notesProblem(folder) ? 0 : leftFacts(folder, key, env).length;
+  // Not a number while none was said.
+  const since = now.getTime() - Date.parse(state.told ?? '');
+  const due = count > 0 && (reviewed || Number.isNaN(since) || since >= TRIGGER_DAYS * DAY_MS);
+  const { kept, ...rest } = state;
+  if (kept || due) writeJsonAtomic(file, { ...rest, ...(due ? { told: now.toISOString() } : {}) });
+  return [...(kept ? [texts.judge.keptSince(kept)] : []), ...(due ? [texts.judge.waiting(count)] : [])];
 }
 
 export function countUndone(key: string, env: NodeJS.ProcessEnv = process.env): void {
@@ -128,9 +192,6 @@ function stillSent(folder: string, candidates: readonly FactFile[], facts: reado
   });
   return { decisions: still, changed };
 }
-
-/** Whether a review left `candidate` for the user as it is now. */
-const isLeft = (waiting: State['waiting'], candidate: FactFile): boolean => waiting?.[candidate.name] === factHash(candidate.text);
 
 /** Why a review by itself does not run now; undefined when it does. */
 function notDue(state: State, everywhere: State, candidates: readonly FactFile[], options: Pick<ReviewOptions, 'env' | 'overQuota'>, now: Date): string | undefined {
@@ -207,14 +268,16 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     /** What holds a key is never sent; something personal only with the user's yes. */
     const sendable = (candidate: FactFile): boolean => {
       if (keyLine(candidate.text) !== undefined) {
-        left.push({ id: candidate.name, why: 'it holds what looks like a key' });
+        left.push({ id: candidate.name, why: 'it holds what looks like a key', code: { code: 'key' } });
         return false;
       }
       const personal = personalLine(candidate.text, who);
       if (!personal || (!auto && options.allowPersonal?.(candidate.name, personal.line, personal.what))) return true;
-      left.push({ id: candidate.name, why: `line ${personal.line} holds ${personal.what}` });
+      left.push({ id: candidate.name, why: `line ${personal.line} holds ${personal.what}`, code: { code: 'personal' } });
       return false;
     };
+    // One of a member on another program is never sent by itself: it waits for the person from the start.
+    const others = auto ? listCandidates(folder).filter((candidate) => candidate.note.program && !isLeft(state.waiting, candidate)) : [];
     const candidates = listCandidates(folder)
       .filter((candidate) => !(auto && (isLeft(state.waiting, candidate) || candidate.note.program)))
       .filter(sendable)
@@ -246,9 +309,20 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     purgeDone(folder, now);
     // After two reviews taken back, the line names the switch too.
     const said = figures(plan, id, ignoreState(root) === 'tracked', (state.undone ?? 0) >= 2);
-    const judged = new Set(plan.left.map((one) => one.id).filter((name) => !still.changed.has(name)));
-    const kept = listCandidates(folder).filter((candidate) => judged.has(candidate.name) || isLeft(state.waiting, candidate));
-    const waiting = Object.fromEntries(kept.map((candidate) => [candidate.name, factHash(candidate.text)]));
+    const judged = new Map(plan.left.filter((one) => !still.changed.has(one.id)).map((one) => [one.id, one.code]));
+    const byProgram = new Set(others.map((candidate) => candidate.name));
+    const entry = (candidate: FactFile): string | Left | undefined => {
+      const hash = factHash(candidate.text);
+      if (byProgram.has(candidate.name)) return { hash, why: { code: 'program', program: candidate.note.program! }, read: false };
+      if (!judged.has(candidate.name)) return isLeft(state.waiting, candidate) ? state.waiting![candidate.name] : undefined;
+      const proposal = decisions.find((decision) => decision.id === candidate.name);
+      const target = facts.find((fact) => fact.name === proposal?.fact);
+      return { hash, why: judged.get(candidate.name) ?? { code: 'unfit' }, read: proposal !== undefined, ...(proposal ? { proposal } : {}), ...(target ? { target: factHash(target.text) } : {}) };
+    };
+    const waiting = Object.fromEntries(listCandidates(folder).flatMap((candidate) => {
+      const kept = entry(candidate);
+      return kept === undefined ? [] : [[candidate.name, kept]];
+    }));
     // The user's own review says it as it ends.
     const after = readState(file);
     writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto ? { say: said } : {}) });

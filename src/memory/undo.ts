@@ -22,6 +22,8 @@ export interface Review {
   changes: Change[];
   report: Omit<Plan, 'changes' | 'closed'>;
   undone?: boolean;
+  /** A person kept it in `rein memory`: taking it back says nothing of the review that runs by itself. */
+  person?: boolean;
 }
 
 const copiesDir = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'undo');
@@ -53,7 +55,7 @@ export function listReviews(key: string, env: NodeJS.ProcessEnv = process.env): 
 }
 
 /** Keeps what `plan` is about to change, before it does, and returns the review's name: the day, and a number after the first. */
-export function keepCopies(key: string, plan: Plan, now: Date, env: NodeJS.ProcessEnv = process.env): string {
+export function keepCopies(key: string, plan: Plan, now: Date, env: NodeJS.ProcessEnv = process.env, person = false): string {
   const dir = copiesDir(key, env);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
@@ -63,20 +65,21 @@ export function keepCopies(key: string, plan: Plan, now: Date, env: NodeJS.Proce
   let n = 2;
   while (before.some((review) => review.id === id)) id = `${day}-${n++}`;
   const { changes, closed: _, ...report } = plan;
-  save(key, env, { id, at: now.toISOString(), changes, report });
+  save(key, env, { id, at: now.toISOString(), changes, report, ...(person ? { person } : {}) });
   for (const old of before.slice(0, Math.max(0, before.length + 1 - KEPT))) removeFile(copyFile(key, env, old.id));
   return id;
 }
 
 export interface Undone {
   id: string;
+  person: boolean;
   restored: string[];
   /** Changed since the review, or no longer a plain file: they stay. */
   left: string[];
 }
 
 /** What is at `path`: its text, null when nothing is, undefined when it is not a plain file rein reads. */
-function now(folder: string, path: string): string | null | undefined {
+export function fileAt(folder: string, path: string): string | null | undefined {
   const file = join(folder, path);
   const dir = lstatSync(join(folder, path.split('/')[0]!), { throwIfNoEntry: false });
   if (dir && !dir.isDirectory()) return undefined;
@@ -85,18 +88,18 @@ function now(folder: string, path: string): string | null | undefined {
   return read.unreadable === 'missing' ? null : undefined;
 }
 
-const same = (a: string | null, b: string | null): boolean => (a === null || b === null ? a === b : factHash(a) === factHash(b));
+export const same = (a: string | null, b: string | null): boolean => (a === null || b === null ? a === b : factHash(a) === factHash(b));
 
 /** Takes back the review `id`, the last one not yet undone when none is named; undefined when there is none to take back. */
 export function undoReview(folder: string, key: string, who: Personal, id?: string, env: NodeJS.ProcessEnv = process.env): Undone | undefined {
   const reviews = listReviews(key, env).filter((review) => !review.undone && review.changes.length);
   const review = id === undefined ? reviews.at(-1) : reviews.find((one) => one.id === id);
   if (!review) return undefined;
-  const undone: Undone = { id: review.id, restored: [], left: [] };
+  const undone: Undone = { id: review.id, person: review.person === true, restored: [], left: [] };
   const accepted = new Map<string, string | undefined>();
   // Backwards, so that what a later change of the same review made room for comes back last.
   for (const { path, before, after } of [...review.changes].reverse()) {
-    const current = now(folder, path);
+    const current = fileAt(folder, path);
     if (current === undefined || !same(current, after)) {
       undone.left.push(path);
       continue;

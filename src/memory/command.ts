@@ -12,7 +12,7 @@ import { badLine, refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
-import { countUndone, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
+import { countUndone, leftFacts, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
 import { installMemory, type Left, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
@@ -56,7 +56,8 @@ function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): s
   // The notes with a subject from before there were reviews are facts until a review takes them as candidates.
   const facts = [...filesOfFacts(join(folder, FACTS)).map((fact) => fact.note), ...listFacts(folder)];
   const candidates = listCandidates(folder).length;
-  const { reviews, known, undone, waiting } = reviewCounts(key, env);
+  const { reviews, known, undone } = reviewCounts(key, env);
+  const waiting = leftFacts(folder, key, env).length;
   const outside = leftOutside(folder, key, env, t);
   if (!facts.length && !candidates && !reviews) return [t.none(folder), ...outside].join('\n');
   const stale = toCheck(facts, factRoot(folder, cwd), now, t.why);
@@ -88,7 +89,7 @@ function undo(named: string | undefined, { cwd, env }: Context): string {
   }
   const kept = done.left.length ? ` Changed since, so they stay: ${done.left.join(', ')}.` : '';
   if (done.restored.length === 0) return `Nothing of review ${done.id} was taken back.${kept}`;
-  countUndone(key, env);
+  if (!done.person) countUndone(key, env);
   return `Review ${done.id} taken back: ${counted(done.restored.length, 'file')} restored.${kept}`;
 }
 

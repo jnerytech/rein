@@ -36,7 +36,10 @@ function project() {
       out: (line) => said.push(line),
       ask: async (question) => (asked.push(question), other),
       askPreference: async ({ preference, replaced, index, total }) => (asked.push(`${index}/${total} ${preference.rule}${replaced === undefined ? '' : ` <- ${replaced}`}`), answer),
-      askFacts: async (question) => (asked.push(question), other),
+      askFacts: async ({ facts }) => (asked.push(facts.map((fact) => fact.name).join()), other),
+      askAgain: async () => other,
+      askJudge: async () => 'later',
+      show: async () => {},
     };
     return { io, said, asked };
   };
@@ -221,7 +224,7 @@ describe("a preference of the user's", () => {
 
 describe('the question on a terminal', () => {
   /** What the terminal's question gets from a line typed after it is drawn, and how the question was drawn. */
-  async function answer(lang: 'en' | 'pt-BR', typed: string, which: 'ask' | 'askFacts' = 'ask') {
+  async function answer(lang: 'en' | 'pt-BR', typed: string) {
     const input = new PassThrough();
     let drawn = '';
     vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
@@ -231,7 +234,7 @@ describe('the question on a terminal', () => {
       return true;
     });
     try {
-      return { got: await terminalMemoryIo(MENU_TEXTS[lang].memory)[which]('Keep?'), drawn };
+      return { got: await terminalMemoryIo(MENU_TEXTS[lang].memory).ask('Keep?'), drawn };
     } finally {
       vi.restoreAllMocks();
     }
@@ -242,12 +245,10 @@ describe('the question on a terminal', () => {
     ['en', 'y', 'yes'], ['en', 's', 'later'], ['en', 'n', 'no'],
   ] as const)('in %s takes "%s" as %s', async (lang, typed, got) => {
     expect((await answer(lang, typed)).got).toBe(got);
-    expect((await answer(lang, typed, 'askFacts')).got).toBe(got);
   });
 
   it('shows the letters of the language', async () => {
     expect((await answer('en', 'n')).drawn).toBe('Keep? [y/n] ');
     expect((await answer('pt-BR', 'n')).drawn).toBe('Keep? [s/n] ');
-    expect((await answer('pt-BR', 't', 'askFacts'))).toEqual({ got: 'tell', drawn: 'Keep? [s/t/n] ' });
   });
 });
