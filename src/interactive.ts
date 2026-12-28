@@ -274,6 +274,8 @@ export interface InteractiveResult {
   confirmed: boolean;
   /** The user picked "Team" at the Start step: the caller opens the team menu instead. */
   startTeam?: boolean;
+  /** The user picked "Read the documents" at the Start step: the caller writes the page (ADR 0031). */
+  read?: boolean;
   /** The profile the Profile step chose, when it is not the one the files give (ADR 0018, item 11). */
   profile?: ProfileFlags;
   /** The context file the guided session writes: the caller makes its folder ready before launching. */
@@ -293,7 +295,7 @@ async function answered<T>(question: Promise<T | typeof BACK>, take: (answer: T)
 }
 
 /** A row the start screen's cursor can be on. */
-type MenuRow = StartChoice | 'settings' | 'profiles';
+type MenuRow = StartChoice | 'read' | 'settings' | 'profiles';
 
 /** The first screen: what to start, and the settings and profiles when there are some to open. */
 function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, t: MenuTexts): Promise<MenuRow> {
@@ -310,6 +312,7 @@ function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, t: MenuText
             ]
           : []),
         { value: 'team', label: t.start.team, hint: t.start.teamHint },
+        ...(project ? [{ value: 'read' as const, label: t.start.read, hint: t.start.readHint }] : []),
         ...(hasProfilesFile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
         ...(project
           ? [{ value: 'settings' as const, label: t.start.settings, hint: t.start.settingsHint(t.settings.modes[project.mode], t.settings.ignored[project.ignore]) }]
@@ -787,6 +790,11 @@ export async function runInteractive(
       at = picked;
       await settingsMenu(cwd, t);
       continue;
+    }
+    if (picked === 'read') {
+      // Not remembered as the next default: nothing is started.
+      outro(t.start.read);
+      return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, read: true };
     }
     at = start = picked;
     if (start === 'team') {

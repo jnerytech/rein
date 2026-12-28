@@ -24,6 +24,7 @@ export type ParsedArgs =
   | { action: 'profile'; argv: string[]; lang?: string }
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
+  | { action: 'read'; lang?: string }
   /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
   | { action: 'opencode'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; modeTyped?: true; profile?: ProfileFlags; cut?: CutShort };
@@ -227,6 +228,21 @@ function parseTeam(after: string[], lang: string | undefined): ParsedArgs {
   return { action: 'team', ...taken, argv: [word, ...taken.argv] };
 }
 
+/**
+ * `rein read` takes the language flags alone. With a word after it, it is a request, as `rein read the spec` is; with an
+ * option it does not know, it stops, so no session opens by mistake.
+ */
+function parseRead(after: string[], lang: string | undefined): ParsedArgs | undefined {
+  if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'read' };
+  const taken = takeLanguage(after, lang);
+  const [first] = taken.argv;
+  if (first === undefined) return { action: 'read', ...(taken.lang !== undefined ? { lang: taken.lang } : {}) };
+  if (first.startsWith('-')) throw usage((t) => t.commandErrors.unknownOption(JSON.stringify(first), READ_USAGE));
+  return undefined;
+}
+
+const READ_USAGE = 'Usage: rein read [--lang <lang>]';
+
 /** A command that takes the language flags after its words too, so they are taken out of what it reads. */
 function parseWords(action: 'memory' | 'context' | 'persona' | 'profile' | 'project' | 'opencode', after: string[], lang: string | undefined): ParsedArgs {
   return { action, ...takeLanguage(after, lang) };
@@ -245,6 +261,8 @@ function parseSubcommand(argv: string[], profile: ProfileFlags, personaNames: Re
       return takeLanguage(after, lang).argv.length ? undefined : { action: 'version' };
     case 'team':
       return parseTeam(after, lang);
+    case 'read':
+      return parseRead(after, lang);
     case 'note':
       // Its own words are the note's, and what it says is read by a session: no language.
       return after.includes('-h') || after.includes('--help') ? { action: 'help', topic: command } : { action: command, argv: after };
@@ -415,6 +433,7 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   persona: ['new', 'copy'],
   profile: ['list', 'add', 'edit', 'key', 'remove', 'use', 'import', 'test'],
   project: ['store'],
+  read: [],
   memory: ['status', 'review', 'undo', 'install', 'uninstall'],
   note: [],
   opencode: ['login', 'logout', 'allow'],

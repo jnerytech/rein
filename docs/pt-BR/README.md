@@ -48,8 +48,7 @@ rein --version
   PowerShell, não. Numa pasta em que você não confia, use o PowerShell, ou defina
   `NoDefaultCurrentDirectoryInExePath=1` para a sua conta do Windows.
 - **Atualizar:** `npm install -g @jnerytech/rein@latest`. Isso sempre leva à versão mais recente, inclusive
-  entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular. O rein avisa quando há uma
-  [versão nova](usage.md#versões-novas).
+  entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular. O rein avisa quando há uma [versão nova](usage.md#versões-novas).
 - **Remover:** pare as suas equipes, rode `rein memory uninstall` nos projetos e então `npm uninstall -g @jnerytech/rein`
   ([Remover o rein](usage.md#remover-o-rein)).
 - **nvm:** os pacotes globais pertencem à versão ativa do Node. Instale de novo depois de trocar de versão.
@@ -128,6 +127,7 @@ Modelos, efforts, suas próprias personas e o método por trás delas estão em 
 | [Personas](personas.md) | A lista completa, suas próprias personas, por que `--append-system-prompt` |
 | [Contexto do projeto](project-context.md) | Arquivos de contexto que contam a toda persona sobre o seu projeto |
 | [Arquivos do projeto](project-files.md) | Onde o rein guarda os seus arquivos, o `.rein/` no git, specs e o board de tarefas |
+| [Ler e ouvir](read.md) | `rein read`: os documentos do projeto numa página, para ler, ouvir e treinar |
 | [Equipes](teams.md) | Iniciar uma equipe, a líder, como o trabalho flui, opções e arquivos de equipe |
 | [Limites](limits.md) | Quanto da sua cota uma equipe pode usar, e como uma sessão em loop é parada |
 | [Membros no opencode](opencode.md) | Um membro em outro agente de programação e provedor: como adicionar, o que ele recebe, o que não faz |

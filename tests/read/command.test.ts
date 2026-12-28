@@ -1,0 +1,130 @@
+import { lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseArgs } from '../../src/args.js';
+import { textsFor } from '../../src/menu-texts.js';
+import { projectPaths } from '../../src/project.js';
+import { runRead, type ReadPorts } from '../../src/read/command.js';
+import { projectRuns } from '../../src/team/active-runs.js';
+import { realPorts, type TeamPorts } from '../../src/team/ports.js';
+import { sh, write } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const windows = process.platform === 'win32';
+
+let base: string;
+let root: string;
+let said: string[];
+
+beforeEach(() => {
+  base = tmpDir('rein-read-');
+  root = join(base, 'shop');
+  mkdirSync(root, { recursive: true });
+  sh(root, 'init', '--quiet');
+  vi.stubEnv('XDG_CONFIG_HOME', join(base, 'config'));
+  vi.stubEnv('XDG_STATE_HOME', join(base, 'state'));
+  said = [];
+  const spy = vi.spyOn(console, 'log').mockImplementation((text) => void said.push(`${text}\n`));
+  return () => {
+    spy.mockRestore();
+    vi.unstubAllEnvs();
+  };
+});
+
+// Not the connection the tests may run over.
+const local = (): NodeJS.ProcessEnv => ({ ...process.env, SSH_CONNECTION: '', SSH_TTY: '' });
+const run = (more: Partial<ReadPorts> = {}) => runRead({ cwd: root, env: local(), platform: 'linux', lang: 'en', texts: textsFor('en').read, runs: [], ...more });
+const output = () => said.join('');
+const folder = () => join(base, 'state', 'rein', 'read');
+const written = () => join(folder(), `${projectPaths(root, process.env, () => {}).key}.html`);
+
+describe('rein read', () => {
+  it('writes one page of the documents in its own folder, says where, and changes nothing of the project', () => {
+    write(join(root, '.rein', 'specs', 'a.md'), '# The spec\n\nIt says.\n');
+    run();
+    const page = readFileSync(written(), 'utf8');
+    expect(page.startsWith('<!doctype html>')).toBe(true);
+    expect(page).toContain('<title>shop: documents</title>');
+    expect(page).toContain('>The spec</h1>');
+    expect(output()).toContain(`rein wrote a page with 1 document:\n  ${written()}\n`);
+    expect(output()).toContain('Do not share it');
+    expect(output()).not.toContain('scp ');
+    expect(readdirSync(root, { recursive: true }).sort()).toEqual(['.git', ...readdirSync(join(root, '.git'), { recursive: true }).map((path) => join('.git', String(path))), '.rein', join('.rein', 'specs'), join('.rein', 'specs', 'a.md')].sort());
+    if (!windows) {
+      expect(lstatSync(written()).mode & 0o777).toBe(0o600);
+      expect(lstatSync(folder()).mode & 0o777).toBe(0o700);
+    }
+    // Made again over its own page, and nothing is left beside it.
+    run();
+    expect(readdirSync(folder())).toHaveLength(1);
+  });
+
+  it('writes nothing where there is nothing to read, and names what was left out', () => {
+    write(join(root, '.rein', 'specs', 'a.md'), `ghp_${'a'.repeat(30)}`);
+    run();
+    expect(output()).toContain('Nothing to read');
+    expect(output()).toContain('.rein/specs/a.md: looks like it holds a key');
+    expect(output()).not.toContain('ghp_');
+    expect(lstatSync(folder(), { throwIfNoEntry: false })).toBeUndefined();
+  });
+
+  it('writes through no link where its folder is', () => {
+    write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
+    mkdirSync(join(base, 'elsewhere'));
+    mkdirSync(join(base, 'state', 'rein'), { recursive: true });
+    symlinkSync(join(base, 'elsewhere'), folder(), 'junction');
+    expect(() => run()).toThrow(/does not write the page/);
+    expect(readdirSync(join(base, 'elsewhere'))).toEqual([]);
+  });
+
+  it.runIf(!windows)('writes through no link where its file is', () => {
+    write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
+    mkdirSync(folder(), { recursive: true });
+    writeFileSync(join(base, 'victim'), 'kept');
+    symlinkSync(join(base, 'victim'), written());
+    expect(() => run()).toThrow(/does not write the page/);
+    expect(readFileSync(join(base, 'victim'), 'utf8')).toBe('kept');
+  });
+
+  it('gives the line that fetches the page over SSH', () => {
+    write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
+    run({ env: { ...local(), SSH_CONNECTION: '192.0.2.1 5000 192.0.2.7 22' } });
+    expect(output()).toMatch(/\n {2}scp \S*@192\.0\.2\.7:\S+\.html'? \.\n/);
+  });
+
+  it('speaks Portuguese where asked', () => {
+    write(join(root, '.rein', 'specs', 'a.md'), '# a\n');
+    run({ lang: 'pt-BR', texts: textsFor('pt-BR').read });
+    expect(output()).toContain('O rein gravou uma página com 1 documento:');
+    expect(readFileSync(written(), 'utf8')).toContain('<html lang="pt-BR">');
+  });
+});
+
+describe('the words of rein read', () => {
+  const parsed = (...argv: string[]) => parseArgs(argv, new Set(['architect']), {});
+
+  it('takes the language flags alone', () => {
+    expect(parsed('read')).toEqual({ action: 'read' });
+    expect(parsed('read', '--pt')).toEqual({ action: 'read', lang: 'pt-BR' });
+    expect(parsed('--lang', 'pt-BR', 'read')).toEqual({ action: 'read', lang: 'pt-BR' });
+    expect(parsed('read', '--help')).toEqual({ action: 'help', topic: 'read' });
+    expect(parsed('help', 'read')).toEqual({ action: 'help', topic: 'read' });
+  });
+
+  it('refuses an option it does not know, and sends a request that opens with the word to claude', () => {
+    for (const words of [['read', '--out'], ['read', '--out', 'x.html'], ['read', '-o', 'x.html']]) expect(() => parsed(...words)).toThrow(/Unknown option/);
+    for (const request of [['read', 'the', 'spec'], ['read', 'the spec', '--verbose']]) expect(parsed(...request).action).toBe('launch');
+  });
+});
+
+describe('the teams whose boards are read', () => {
+  it('are those of this project, started from any of its checkouts', () => {
+    sh(root, '-c', 'user.name=a', '-c', 'user.email=a@b', 'commit', '--allow-empty', '-qm', 'one');
+    sh(root, 'worktree', 'add', '-q', join(base, 'away'));
+    mkdirSync(join(base, 'other'));
+    sh(join(base, 'other'), 'init', '--quiet');
+    const runs = [['shop-team-01', root], ['shop-team-02', join(base, 'away')], ['other-01', join(base, 'other')]].map(([id, cwd]) => ({ run: id, cwd }));
+    const ports = { ...realPorts(), env: { ...process.env }, runs: { list: () => runs } } as unknown as TeamPorts;
+    expect(projectRuns(root, ports)).toEqual(['shop-team-01', 'shop-team-02']);
+  });
+});

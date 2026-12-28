@@ -509,10 +509,21 @@ describe('Project settings (ADR 0007, step 3)', () => {
     project();
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Project settings']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Read the documents', 'Project settings']);
     expect(asked[0]!.options!.at(-1)).toMatchObject({
       hint: "where rein keeps this project's files: outside the repository, .rein/ tracked",
     });
+  });
+
+  it('writes the documents page when asked, and starts nothing', async () => {
+    project();
+    answers = ['read'];
+    expect(await runInteractive(catalog, 'claude', cwd)).toMatchObject({ read: true, confirmed: false });
+    expect(asked.map((a) => a.message)).toEqual(['Start']);
+    // Not the next default.
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[0]!.initialValue).not.toBe('read');
   });
 
   it('is not remembered as the next default, and Start comes back on it', async () => {

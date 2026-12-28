@@ -15,6 +15,7 @@ import { memoryEn, memoryPt } from './texts/memory.js';
 import { menuEn, menuPt } from './texts/menu.js';
 import { personasEn, personasPt } from './texts/personas.js';
 import { profilesEn, profilesPt } from './texts/profiles.js';
+import { readEn, readPt } from './texts/read.js';
 import { storageEn, storagePt } from './texts/storage.js';
 import { teamErrorsEn, teamErrorsPt } from './texts/team-errors.js';
 import { teamHelpEn, teamHelpPt } from './texts/team-help.js';
@@ -31,6 +32,7 @@ const en = {
   ...launchEn,
   ...accountEn,
   ...profilesEn,
+  ...readEn,
   ...commandErrorsEn,
   ...teamErrorsEn,
   ...helpEn,
@@ -59,6 +61,7 @@ const ptBR: MenuTexts = {
   ...launchPt,
   ...accountPt,
   ...profilesPt,
+  ...readPt,
   ...commandErrorsPt,
   ...teamErrorsPt,
   ...helpPt,

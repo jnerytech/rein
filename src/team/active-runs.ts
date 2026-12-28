@@ -20,6 +20,28 @@ export function activeRuns(root: string, ports: TeamPorts = realPorts()): string
     .map((run) => run.run);
 }
 
+/** The ids of the recorded teams of the project of `cwd`, running or not, started from any of its checkouts. */
+export function projectRuns(cwd: string, ports: TeamPorts = realPorts()): string[] {
+  const { key } = lookupProject(cwd, ports.env);
+  const keys = new Map<string, string | undefined>();
+  const keyOf = (folder: string): string | undefined => {
+    if (!keys.has(folder)) {
+      let found: string | undefined;
+      try {
+        found = lookupProject(folder, ports.env).key;
+      } catch {
+        found = undefined; // A folder that cannot be looked up is no part of this project.
+      }
+      keys.set(folder, found);
+    }
+    return keys.get(folder);
+  };
+  return ports.runs
+    .list()
+    .filter((run) => keyOf(run.cwd) === key)
+    .map((run) => run.run);
+}
+
 /** How many members of run `id` are active (not removed); none when its record is not in this state folder. */
 export function activeMemberCount(id: string, ports: TeamPorts = realPorts()): number {
   try {
