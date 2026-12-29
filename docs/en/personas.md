@@ -40,6 +40,9 @@ personas (developer, gameplay-developer, tester, devops, tech-writer, security, 
 and report what they changed and how they verified it, which makes them good team members. The lead only coordinates (see
 [The lead only coordinates](teams.md#the-lead-only-coordinates)).
 
+One more file, [memory-curator](../../personas/en/memory-curator.md), is no member and no session: rein runs it by
+itself to look after the [project's memory](team-notes.md#the-curator).
+
 Personas are split by way of working, not by subject. The developer covers server-side, UI and
 refactoring work, with a short section for each mode, and the pm writes EARS specs (reading
 [guides/en/ears-specs.md](../../guides/en/ears-specs.md) first) when you ask for specs. The project's own

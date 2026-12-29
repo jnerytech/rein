@@ -16,6 +16,7 @@ import { sh, write } from '../fakes/repo.js';
 
 const NOW = new Date('2026-12-25T12:00:00Z');
 const TOMORROW = new Date('2026-12-26T12:00:00Z');
+const AFTER = new Date('2026-12-27T12:00:00Z');
 
 function review() {
   const p = memoryProject();
@@ -46,6 +47,9 @@ process.stdin.on('end', () => {
       now: NOW,
       auto: true,
       reviewer: () => ({ program, env: process.env }),
+      fixedPrice: () => true,
+      // Of what a review left, on the day after; curator-pass.test.ts has what it does.
+      askCurator: async () => ({ proposals: [], calls: 1 }),
       lock: () => {
         if (held) throw new Error('held');
         held = true;
@@ -176,7 +180,9 @@ describe('a review that runs by itself', () => {
     r.candidates(10);
     r.decide(Array.from({ length: 10 }, (_, i) => ({ id: `fact-${String(i + 1).padStart(2, '0')}`, outcome: 'leave' as const })));
     await r.run();
-    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: false, why: expect.stringContaining('fewer than') });
+    // The curator looks at them once.
+    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: true });
+    expect(await r.run({ now: AFTER })).toMatchObject({ ran: false, why: expect.stringContaining('fewer than') });
   });
 
   it.each<[why: string, options: Partial<ReviewOptions>, said: string]>([
@@ -209,9 +215,10 @@ describe('a review that runs by itself', () => {
     r.candidates(10);
     r.decide(left);
     await r.run();
-    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: false, why: expect.stringContaining('fewer than 10') });
+    await r.run({ now: TOMORROW });
+    expect(await r.run({ now: AFTER })).toMatchObject({ ran: false, why: expect.stringContaining('fewer than 10') });
     for (let i = 1; i <= 10; i++) r.put('inbox', `fact-${String(i).padStart(2, '0')}`, `body ${i}, corrected`, { modified: '2026-12-25T12:00:00.000Z' });
-    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: true });
+    expect(await r.run({ now: AFTER })).toMatchObject({ ran: true });
     expect(r.asked()).toHaveLength(10);
   });
 
@@ -287,7 +294,7 @@ describe('a review that runs by itself', () => {
     const done = await r.run({
       ask: async () => {
         r.put('inbox', 'fact-01', 'CORRECTION', { modified: '2026-12-25T12:00:00.000Z' });
-        return [{ id: 'fact-01', outcome: 'create' }, { id: 'fact-02', outcome: 'create' }, ...discards(3)];
+        return { decisions: [{ id: 'fact-01', outcome: 'create' }, { id: 'fact-02', outcome: 'create' }, ...discards(3)] };
       },
     });
     expect(done).toMatchObject({ plan: { added: ['fact-02'] } });
@@ -309,7 +316,7 @@ describe('a review that runs by itself', () => {
       auto: false,
       ask: async () => {
         r.put('facts', 'tests', 'npm test\nadded by hand');
-        return [{ id: 'node', outcome, fact: 'tests', find: 'npm test', with: 'npm t' }];
+        return { decisions: [{ id: 'node', outcome, fact: 'tests', find: 'npm test', with: 'npm t' }] };
       },
     });
     expect(done).toMatchObject({ plan: { changes: [], left: [{ id: 'node', why: 'it changed during the review' }] } });
@@ -321,7 +328,8 @@ describe('a review that runs by itself', () => {
     const r = review();
     r.candidates(1, { modified: '2026-12-01T12:00:00.000Z' });
     expect(await r.run()).toMatchObject({ plan: { left: [{ id: 'fact-01', why: 'the review said nothing of it' }] } });
-    expect(await r.run({ now: TOMORROW })).toMatchObject({ ran: false });
+    await r.run({ now: TOMORROW });
+    expect(await r.run({ now: AFTER })).toMatchObject({ ran: false });
   });
 
   it('counts no candidate of a member on another program, as it sends none', async () => {

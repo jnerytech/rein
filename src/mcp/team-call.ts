@@ -7,7 +7,8 @@
 import { readFileSync } from 'node:fs';
 import { keepGitPlaces } from '../locations.js';
 import { realPorts, type TeamPorts } from '../team/ports.js';
-import { NoteRefusal, writeNote, type NoteRequest } from '../team/notes.js';
+import { writeNote, type NoteRequest } from '../team/notes.js';
+import { NoteRefusal } from '../memory/written-note.js';
 import { tell, TellRefusal, UseSendMessage } from '../team/tell.js';
 import { refusal, type TeamAnswer } from './team-tools.js';
 import { clean } from './text.js';

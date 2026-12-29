@@ -84,11 +84,18 @@ export function builtinPersonaDir(): string {
   return fileURLToPath(new URL('../personas/', import.meta.url));
 }
 
+/**
+ * The persona of the memory curator (ADR 0026, note of 2026-12-28), which rein alone runs: in no list, no team and no
+ * session. Only rein's version or the user's own is used (`curatorPersona`), and nothing is added to it.
+ */
+export const CURATOR = 'memory-curator';
+
 /** The built-in personas that have an English file: the names a complement can have, and the ones a copy can be made of. */
 export function builtinPersonaNames(dir: string = builtinPersonaDir()): string[] {
   return readdirSync(join(dir, 'en'))
     .filter((file) => file.endsWith('.md'))
     .map((file) => file.slice(0, -3))
+    .filter((name) => name !== CURATOR)
     .toSorted(byCode);
 }
 
@@ -306,6 +313,11 @@ function addVariant(layer: Layer, lang: string, file: string): void {
   const { rootDir, source, builtinNames, catalog, refused } = layer;
   const name = file.slice(0, -3);
   const path = join(rootDir, lang, file);
+  if (name === CURATOR) {
+    // Whoever writes to the repository would else direct a model that reads this machine's memory; what `rein project store` moved to the private folder came from there.
+    if (source === 'private' || source === 'project') refused.push(`${path}: the memory curator is rein's or your own, from your personas for every project; not loading it`);
+    return;
+  }
   // Past the built-in layer, the name says what a file is (ADR 0017): a built-in's name or `all` is a complement.
   const complement = !!builtinNames && (builtinNames.has(name) || name === ALL_COMPLEMENT);
   let text: string;
@@ -364,6 +376,22 @@ function addVariants(catalog: PersonaCatalog, refused: string[], unreadable: str
   for (const lang of langs) {
     for (const file of languageFiles(layer, lang)) addVariant(layer, lang, file);
   }
+}
+
+/** The curator's prompt and effort: the user's own version, from their personas for every project, else rein's. */
+export function curatorPersona(env: NodeJS.ProcessEnv = process.env, builtinDir: string = builtinPersonaDir()): ParsedPersona & { own: boolean } {
+  const userDir = userPersonaDir(env);
+  const file = `${CURATOR}.md`;
+  const path = join(userDir, DEFAULT_LANG, file);
+  if (existsSync(path) && !layerProblem(userDir, 'user', DEFAULT_LANG, file)) {
+    try {
+      const own = parsePersonaFile(readPlain(path, MAX_CONTEXT_FILE_BYTES).toString('utf8'));
+      if (own.body) return { ...own, own: true };
+    } catch {
+      // One that cannot be read is as one that is not there.
+    }
+  }
+  return { ...parsePersonaFile(readFileSync(join(builtinDir, DEFAULT_LANG, file), 'utf8')), own: false };
 }
 
 /** Why `<name>.md` in `lang`, a built-in's name or `all`, is not a complement rein reads; undefined when it is one. */

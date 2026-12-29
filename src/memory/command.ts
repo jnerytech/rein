@@ -17,6 +17,8 @@ import { installMemory, type Left, type MemorySkip, olderScript, setMemoryEveryw
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
 import type { Caller } from '../claude-call.js';
+import { insideSession } from '../connection.js';
+import { placeOf } from '../copies/place.js';
 import { listReviews, undoReview } from './undo.js';
 
 const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>] | install [--all-projects] | uninstall [--all-projects]]';
@@ -24,8 +26,8 @@ const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--al
 /** What a review needs from who runs the command: the lock, and the account and profile to ask as. */
 export interface ReviewPorts {
   lock: ReviewOptions['lock'];
-  /** `close` stops what was started for the call, such as a profile's translator. */
-  reviewer: (profile: { name?: string; noEnv?: boolean }) => Promise<{ reviewer: Caller; close?: () => Promise<void> }>;
+  /** `origin` is the address of the profile, when there is one; `close` stops what was started for the call, such as its translator. */
+  reviewer: (profile: { name?: string; noEnv?: boolean }) => Promise<{ reviewer: Caller; origin?: string; close?: () => Promise<void> }>;
   /** A yes to a line with something personal; undefined with nobody to ask. */
   ask?: (question: string) => boolean;
 }
@@ -129,6 +131,13 @@ function inRepository(command: 'install' | 'uninstall', flags: readonly string[]
     : 'rein installs its memory in no repository by itself. Those that have it keep it: run `rein memory uninstall` in each.';
 }
 
+function switchAuto(on: boolean, everywhere: boolean, { cwd, env }: Context): string {
+  setAutoReview(on, cwd, env, everywhere);
+  const said = `The memory review that runs by itself is ${on ? 'on' : 'off'} ${everywhere ? 'in every project' : 'in this project'}`;
+  if (!on) return `${said}.`;
+  return insideSession(env) ? `${said}. Where the account may be billed by use, a person says so in a terminal.` : `${said}, on any account.`;
+}
+
 async function review(flags: readonly string[], context: Context, ports: ReviewPorts): Promise<string> {
   const { cwd, env, now } = context;
   const everywhere = flags.includes('--all-projects');
@@ -140,11 +149,11 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
   const [flag, ...extra] = rest;
   if (extra.length || (flag !== undefined && !['--auto', '--off', '--on'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw badLine(USAGE);
   if (flag === '--off' || flag === '--on') {
-    setAutoReview(flag === '--on', cwd, env, everywhere);
-    return `The memory review that runs by itself is ${flag === '--on' ? 'on' : 'off'} ${everywhere ? 'in every project' : 'in this project'}.`;
+    return switchAuto(flag === '--on', everywhere, context);
   }
   const auto = flag === '--auto';
   let close: (() => Promise<void>) | undefined;
+  let origin: string | undefined;
   try {
     const { ask } = ports;
     const result = await runReview({
@@ -153,9 +162,10 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
       // Started only when there is something to send, after the run has said that it is due.
       reviewer: async () => {
         const started = await ports.reviewer({ ...(name ? { name } : {}), ...(noEnv ? { noEnv } : {}) });
-        close = started.close;
+        ({ close, origin } = started);
         return started.reviewer;
       },
+      fixedPrice: (reviewer) => placeOf(reviewer, origin).kind === 'account',
       ...(!auto && ask ? { allowPersonal: (id: string, line: number, what: string) => ask(`${id}: line ${line} holds ${what}. Use it anyway?`) } : {}),
     });
     if (!result.ran) return `No memory review: ${result.why}.`;

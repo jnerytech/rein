@@ -10,6 +10,8 @@ export interface ReviewFigures {
   discarded: number;
   left: number;
   undo?: string;
+  /** What its calls cost at list prices, when claude said. */
+  usd?: number;
   uncommitted: boolean;
   /** The user took reviews back, so the line names the switch. */
   switchOff: boolean;
@@ -160,7 +162,7 @@ export const memoryEn = {
       },
     },
     /** The line the next start says of the review that ran by itself. */
-    reviewed: ({ added, changed, replaced, discarded, left, undo, uncommitted, switchOff }: ReviewFigures) => {
+    reviewed: ({ added, changed, replaced, discarded, left, undo, usd, uncommitted, switchOff }: ReviewFigures) => {
       const parts = [
         `${added} ${added === 1 ? 'fact' : 'facts'} added`,
         ...(replaced ? [`${replaced} replaced`] : []),
@@ -169,11 +171,14 @@ export const memoryEn = {
         `${left} left for you`,
       ];
       const held = uncommitted ? '; not committed' : '';
+      const cost = usd ? ` (US$ ${usd.toFixed(2)} at list price)` : '';
       const back = undo ? `. Undo: \`rein memory undo ${undo}\`` : '';
       const off = switchOff ? '. Turn it off: `rein memory review --off`' : '';
-      return `memory review: ${parts.join(', ')}${held}${back}${off}`;
+      return `memory review: ${parts.join(', ')}${held}${cost}${back}${off}`;
     },
     reviewFailed: (why: string) => `memory review failed: ${why}`,
+    /** In place of a run by itself, where the account may be billed by use. */
+    reviewBilled: (count: number) => `${count} ${count === 1 ? 'note of the memory waits' : 'notes of the memory wait'} for a review. Your account may be billed by use, so it does not start by itself. Run it: \`rein memory review\`. By itself from now on: \`rein memory review --on\``,
     /** What the questions take for a yes besides `y` and `yes`, and what they show in brackets. */
     answers: { yes: ['y', 'yes'], hint: 'y/n' },
     /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
@@ -342,7 +347,7 @@ export const memoryPt: typeof memoryEn = {
         return `Em ${day}, ${count} ${count === 1 ? 'fato foi guardado' : 'fatos foram guardados'} pelo \`rein memory\`. Se não foi você, desfaça:${commands}`;
       },
     },
-    reviewed: ({ added, changed, replaced, discarded, left, undo, uncommitted, switchOff }) => {
+    reviewed: ({ added, changed, replaced, discarded, left, undo, usd, uncommitted, switchOff }) => {
       const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
       const parts = [
         counted(added, 'fato adicionado', 'fatos adicionados'),
@@ -352,11 +357,13 @@ export const memoryPt: typeof memoryEn = {
         counted(left, 'deixado para você', 'deixados para você'),
       ];
       const held = uncommitted ? '; sem commit' : '';
+      const cost = usd ? ` (US$ ${usd.toFixed(2).replace('.', ',')} no preço de tabela)` : '';
       const back = undo ? `. Para desfazer: \`rein memory undo ${undo}\`` : '';
       const off = switchOff ? '. Para desligar: `rein memory review --off`' : '';
-      return `revisão da memória: ${parts.join(', ')}${held}${back}${off}`;
+      return `revisão da memória: ${parts.join(', ')}${held}${cost}${back}${off}`;
     },
     reviewFailed: (why) => `a revisão da memória falhou: ${why}`,
+    reviewBilled: (count) => `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} por uma revisão. A sua conta pode ser cobrada por uso, então ela não começa sozinha. Para rodar: \`rein memory review\`. Para rodar sozinha daqui em diante: \`rein memory review --on\``,
     answers: { yes: ['s', 'sim'], hint: 's/n' },
     install: {
       done: 'instalou a memória dele neste repositório, e os arquivos ficam escondidos do git. Para desfazer: `rein memory uninstall`.',

@@ -120,7 +120,7 @@ describe('the server of the tools of a team', () => {
     expect(run.answer(3)!.result!.tools!.map((t) => t.name)).toEqual(['send_message', 'team_status', 'read_board', 'write_note']);
     expect(run.answer(3)!.result!.tools![0]!.inputSchema).toMatchObject({ required: ['to', 'text'], additionalProperties: false });
     expect(run.answer(4)!.error).toEqual({ code: -32601, message: 'Method not found' });
-    expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/team-tools.js']);
+    expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/protocol.js', 'mcp/team-tools.js']);
     expect(run.said).toEqual([]);
   });
 
@@ -132,13 +132,13 @@ describe('the server of the tools of a team', () => {
     expect(run.text(2)).toContain('(no_tool)');
     expect(run.text(3)).toContain(RUN);
     expect([run.answer(4)!.result!.isError, run.answer(5)!.result!.isError]).toEqual([undefined, undefined]);
-    expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/team-tools.js']);
+    expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/protocol.js', 'mcp/team-tools.js']);
   });
 
   it('keeps rein out of its own process when a tool is called', async () => {
     const run = await serve(world().env, [call(1, 'team_status'), call(2, 'read_board', {})]);
     expect(run.text(1)).toContain(RUN);
-    expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/team-tools.js']);
+    expect(run.loaded).toEqual(['mcp/team-server.js', 'mcp/protocol.js', 'mcp/team-tools.js']);
   });
 
   it('offers its newest protocol to a client that asks for one it does not know', async () => {

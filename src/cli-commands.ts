@@ -10,7 +10,7 @@ import { claudeBin } from './claude-bin.js';
 import { forgetGitPlaces, keepGitPlaces } from './locations.js';
 import { menuLanguage } from './menu-language.js';
 import { textsFor } from './menu-texts.js';
-import { complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
+import { complementNames, curatorPersona, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { privatePersonasOf } from './project.js';
 import { printErr, printOut, printWhole, terminalWidth } from './terminal.js';
 import { version } from './version.js';
@@ -31,7 +31,7 @@ async function reviewMemory(argv: string[], lang: string | undefined): Promise<v
       lock: (file) => takeLock(file, () => refused((t) => t.commandErrors.reviewRunning), { timeoutMs: 0, staleMs: 10_000 }),
       reviewer: async (flags) => {
         const profile = await soloProfile(flags, [], 'default', menuLanguage(lang).texts);
-        return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
+        return { reviewer: reviewerFor(profile), ...(profile ? { origin: profile.origin.text } : {}), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
     }),
@@ -54,6 +54,8 @@ async function printList(catalog: PersonaCatalog, lang: string): Promise<void> {
     if (stale.length) marks.set(name, [marks.get(name), ...stale].filter(Boolean).join(' '));
   }
   for (const line of personaList(catalog, lang, marks, width, t.personaDescriptions)) printWhole(line);
+  printOut('');
+  printOut(t.curatorLine(curatorPersona().own));
 }
 
 /** `rein mcp` (ADR 0020). The server and the SDK are loaded here alone, so no other command pays for them. */

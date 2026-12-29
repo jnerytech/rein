@@ -40,6 +40,9 @@ que executam (developer, gameplay-developer, tester, devops, tech-writer, securi
 como verificaram, o que as torna boas membros de equipe. A líder só coordena (veja
 [A líder só coordena](teams.md#a-líder-só-coordena)).
 
+Mais um arquivo, [memory-curator](../../personas/en/memory-curator.md), não é membro nem sessão: o rein o roda sozinho
+para cuidar da [memória do projeto](team-notes.md#o-curador).
+
 As personas são divididas pelo modo de trabalhar, não pelo assunto. O developer cobre trabalho no servidor, na UI e
 refatoração, com uma seção curta para cada modo, e o pm escreve specs EARS (lendo antes
 [guides/en/ears-specs.md](../../guides/en/ears-specs.md)) quando você pede specs. O contexto

@@ -77,6 +77,8 @@ export interface PlanInput {
   passes: (note: Note) => boolean;
   /** The candidates whose check rein could not make: none of them is discarded, as its text was not looked for. */
   unchecked?: ReadonlySet<string>;
+  /** By itself: whether a fact may be replaced with no person, as its own check fails now and no person kept it. */
+  replaceable?: (fact: FactFile) => boolean;
   /** Of a review the user started: their yes to a line with something personal. */
   allowPersonal?: (id: string, line: number, what: string) => boolean;
 }
@@ -149,8 +151,9 @@ export function planReview(input: PlanInput): Plan {
   };
   /** The candidate in place of a fact, which goes to the archive. */
   const replace = (candidate: FactFile, decision: Decision): void => {
-    if (auto) refuse('replacing a fact waits for a review you start', { code: 'change' });
     const old = given(decision.fact);
+    // That the new one passes is not enough: its writer chose both the text and the check.
+    if (auto && !(input.replaceable?.(old) && candidate.note.check && input.passes(candidate.note))) refuse('replacing a fact waits for a review you start', { code: 'change' });
     const name = named(decision.name ?? old.name);
     // The old one leaves its name free for the new one.
     const taken = name === old.name ? name : free(FACTS, name);

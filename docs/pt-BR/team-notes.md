@@ -169,17 +169,43 @@ Uma candidata com o que parece uma chave nunca é enviada. Uma com algo pessoal 
 usuário, o nome da sua conta num caminho, um e-mail, o nome da máquina, um endereço ou host privado) fica de fora, e numa
 revisão que você inicia o rein diz qual linha e por quê, e pergunta. O mesmo vale para o que ela escreve.
 
+### O curador
+
+Antes da revisão, outra chamada olha no código o que está parado: as candidatas que uma revisão deixou, cada uma com o
+motivo, e os fatos a conferir. Ela reescreve com uma fonte e uma conferência que vale, ou propõe descartar. Ela não decide
+nada: a revisão vem logo depois e julga o que ela escreveu.
+
+- **O que ele pode fazer:** buscar e ler os arquivos como o último commit os tem, e escrever propostas. Ele não tem
+  nenhuma ferramenta do próprio Claude Code, nenhuma de rede, nem configurações, hooks, skills ou servidor MCP seus. Um
+  arquivo que pode conter um segredo, um link e uma linha que parece uma chave não são mostrados a ele.
+- **O que é enviado:** no máximo 15 dessas candidatas e fatos, sem as linhas com algo pessoal, uma linha de cada outro
+  fato, e o código que ele olha. Vai para a mesma conta e o mesmo perfil da revisão.
+- **Uma vez:** um texto que ele já recebeu não vai para ele de novo. O que ele deixa é seu.
+- **Limites:** 40 olhadas no código, 15 propostas, 10 minutos e US$ 1,00 no preço de tabela. No próprio projeto do rein,
+  uma execução com 13 itens, com a revisão, levou 80 segundos e uns US$ 0,40; num plano do Claude, conta no seu uso.
+- **A sua versão:** escreva `~/.config/rein/personas/en/memory-curator.md`, um arquivo de persona com o cabeçalho. Ele
+  fica no lugar do texto do rein, com as mesmas ferramentas. Um no repositório, ou na pasta privada do projeto, não é
+  usado, e o rein avisa: quem escreve ali dirigiria um modelo que lê a sua memória. As suas instruções para toda persona
+  (`all.md`) não são somadas a ele.
+
 ### Quando ela roda sozinha
 
 Uma revisão começa em segundo plano quando há 10 candidatas, ou uma com mais de 14 dias; as que uma revisão deixou para
-você não contam mais. O rein olha quando uma sessão
+você não contam mais. Ela também começa quando algo espera pelo curador. O rein olha quando uma sessão
 com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
 uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
-`--print-cmd`, em CI, nem para uma equipe acima do [limite de cota](limits.md#o-limite-de-cota). Nada espera por ela, e o próximo início
-diz em uma linha o que ela fez.
+`--print-cmd`, em CI, nem para uma equipe cujo [limite de cota](limits.md#o-limite-de-cota) já avisa ou foi atingido. Nada espera por ela, e o próximo início
+diz em uma linha o que ela fez e quanto custou no preço de tabela.
 
-Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Mudar um fato, ou
-substituí-lo, espera uma revisão que você inicie. Uma revisão rodada no shell de uma sessão conta como uma: ela
+**Ela só começa sozinha num plano do Claude com preço fixo** (Pro, Max ou Team). Com uma chave de API, um gateway, um
+provedor de nuvem, um login do Claude Console ou do Claude Enterprise, ou um que o rein não distingue, ela pode ser cobrada
+por uso. Aí um início diz, no máximo a cada 14 dias, quantas notas esperam, e você roda `rein memory review`. O
+`rein memory review --on`, digitado no seu terminal, deixa ela começar sozinha ali também. Uma execução custa no máximo
+US$ 1,00 no preço de tabela para o curador, e uns centavos a mais para a revisão.
+
+Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Ela substitui um fato só
+quando a conferência dele não acha mais o texto, a do novo acha, e não foi você que guardou o antigo. Qualquer outra
+mudança num fato espera uma revisão que você inicie, e tirar um fato espera por você. Uma revisão rodada no shell de uma sessão conta como uma: ela
 acrescenta e muda fatos.
 
 **Ninguém confere o que ela acrescenta:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não

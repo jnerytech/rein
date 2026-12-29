@@ -51,7 +51,7 @@ const KNOWN: Record<string, number> = {
   'team/edit.ts': 2,
   'team/hooks-check.ts': 1,
   'team/mail.ts': 2,
-  'team/notes.ts': 39,
+  'team/notes.ts': 32,
   'team/other-programs.ts': 2,
   'team/plan.ts': 1,
   'team/profiles.ts': 2,
@@ -79,6 +79,8 @@ const KNOWN: Record<string, number> = {
   // In no delivery yet.
   'claude-cli.ts': 1,
   'interactive.ts': 1,
+  // What a note has to say, moved from team/notes.ts: a session reads it.
+  'memory/written-note.ts': 7,
   'mcp/tools.ts': 1,
   'profile-write.ts': 2,
   'project-command.ts': 3,

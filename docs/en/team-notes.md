@@ -168,16 +168,40 @@ A candidate that holds what looks like a key is never sent. One with something p
 folder, your account's name in a path, an e-mail address, the machine's name, a private address or host) is left out,
 and in a review you start rein says which line and why, and asks. The same holds for what it writes.
 
+### The curator
+
+Before the review, another call looks in the code at what is stuck: the candidates a review left, each with the reason,
+and the facts that are to check. It rewrites one with a source and a check that holds, or proposes to drop it. It decides
+nothing: the review comes right after it and judges what it wrote.
+
+- **What it can do:** search and read the files as the last commit has them, and write proposals. It has none of Claude
+  Code's own tools, no network tool, and no settings, hooks, skills or MCP server of yours. A file that may hold a
+  secret, a link, and a line that looks like a key are not shown to it.
+- **What is sent:** at most 15 of those candidates and facts, without the lines that hold something personal, one line
+  for each other fact, and the code it looks at. It goes to the same account and profile as the review.
+- **Once:** a text it had is not given to it again. What it leaves is yours.
+- **Limits:** 40 looks at the code, 15 proposals, 10 minutes and US$ 1.00 at list price. On rein's own project a run with
+  13 of them, the review included, took 80 seconds and about US$ 0.40; on a Claude plan it counts in your usage.
+- **Your own version:** write `~/.config/rein/personas/en/memory-curator.md`, a persona file with its header. It takes
+  the place of rein's text, with the same tools. One in the repository, or in the project's private folder, is not used,
+  and rein says so: whoever writes there would direct a model that reads your memory. Your instructions for every
+  persona (`all.md`) are not added to it.
+
 ### When it runs by itself
 
 A review starts in the background when there are 10 candidates, or one older than 14 days; those that a review left for
-you no longer count. rein looks when a session
+you no longer count. It also starts when something waits for the curator. rein looks when a session
 with a persona or a team starts or resumes, and when a team's session writes a candidate. It runs at most once a day
 for a project, a failed attempt included, never two at once, and not with `-p` or `--print-cmd`, in CI, or for a team
-over its [quota limit](limits.md#the-quota-limit). Nothing waits for it, and the next start says in one line what it did.
+whose [quota limit](limits.md#the-quota-limit) warns or is reached. Nothing waits for it, and the next start says in one line what it did and what it cost at list price.
 
-By itself it only adds a fact, discards a candidate or marks one as already known. A change to a fact, or its
-replacement, waits for a review you start. A review run from a session's shell counts as one: it adds and changes facts.
+**It starts by itself only on a Claude plan with a fixed price** (Pro, Max or Team). With an API key, a gateway, a cloud
+provider, a Claude Console or Claude Enterprise login, or one rein cannot tell, it may be billed by use. There a start says,
+at most every 14 days, how many notes wait, and you run `rein memory review`. `rein memory review --on`, typed in your
+terminal, lets it start by itself there too. A run costs at most US$ 1.00 at list price for the curator, and a few cents more for the review.
+
+By itself it only adds a fact, discards a candidate or marks one as already known. It replaces a fact only when the
+fact's own check no longer finds its text, the new one's does, and you did not keep the old one yourself. Any other change to a fact waits for a review you start, and dropping a fact waits for you. A review run from a session's shell counts as one: it adds and changes facts.
 
 **Nobody checks what it adds:** a false candidate can become a fact with no person in between. The reviewer has no
 tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:

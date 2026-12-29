@@ -4,7 +4,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { callArgs, callClaude, type Caller } from '../claude-call.js';
+import { callArgs, callClaude, costOf, type Caller } from '../claude-call.js';
 import { safeRead } from '../fs-util.js';
 import { keyLine, summary } from '../notes.js';
 import type { FactFile } from './facts.js';
@@ -72,15 +72,35 @@ function checked(candidate: FactFile, checks: ReadonlyMap<string, Checked | unde
   return `the text was found in ${check.file} as committed${shown}`;
 }
 
-/** The whole question, as it is sent on standard input. `checks` is `checksOf` these candidates. */
-export function reviewPrompt(candidates: readonly FactFile[], facts: readonly FactFile[], checks: ReadonlyMap<string, Checked | undefined>, who: Personal, guide: string = builtinGuide()): string {
+/** What the curator, which looked in the code, says of a candidate: a fact it is to take the place of, or why to drop it. */
+export type Look = { replaces: string } | { drop: string } | { preference: string };
+
+function lookLine(look: Look | undefined): string[] {
+  if (!look) return [];
+  if ('replaces' in look) return [`a look in the code: written to replace the fact ${look.replaces}, which is to check now`];
+  if ('drop' in look) return [`a look in the code: proposes to discard it: ${look.drop}`];
+  return [`a look in the code: the preference in it waits for the person already, as ${look.preference}`];
+}
+
+/** What a review is asked about. `checks` is `checksOf` the candidates. */
+export interface ReviewAsked {
+  candidates: readonly FactFile[];
+  facts: readonly FactFile[];
+  checks: ReadonlyMap<string, Checked | undefined>;
+  who: Personal;
+  looks?: ReadonlyMap<string, Look>;
+}
+
+/** The whole question, as it is sent on standard input. */
+export function reviewPrompt({ candidates, facts, checks, who, looks }: ReviewAsked, guide: string = builtinGuide()): string {
   // Not guessable by who wrote a candidate, so no text of theirs can close a tag.
   const tag = randomBytes(4).toString('hex');
   const near = related(candidates, facts);
+  for (const look of looks?.values() ?? []) if ('replaces' in look) near.add(look.replaces);
   const whole = facts.filter((fact) => near.has(fact.name)).map((fact) => `<fact-${tag} name="${fact.name}">\n${fact.body}\n</fact-${tag}>`);
   const listed = facts.filter((fact) => !near.has(fact.name)).map((fact) => `- ${fact.name} — ${summary(fact.note)}`);
   const asked = candidates.map((candidate) => {
-    const about = [`source: ${candidate.note.source ?? 'none'}`, `type: ${candidate.note.type ?? 'learning'}`, `check: ${checked(candidate, checks, who)}`];
+    const about = [`source: ${candidate.note.source ?? 'none'}`, `type: ${candidate.note.type ?? 'learning'}`, `check: ${checked(candidate, checks, who)}`, ...lookLine(looks?.get(candidate.name))];
     return `<candidate-${tag} id="${candidate.name}">\n${candidate.note.description}\n${about.join('\n')}\n\n${candidate.body}\n</candidate-${tag}>`;
   });
   return [guide.trim(), '## Facts', ...(whole.length || listed.length ? [...whole, ...listed] : ['None yet.']), '## Candidates', ...asked].join('\n\n');
@@ -110,11 +130,17 @@ export function readAnswer(output: string): Decision[] {
   return decisions.filter(isDecision);
 }
 
+/** What a review answered, and what the call cost at list prices, when claude said. */
+export interface Reviewed {
+  decisions: Decision[];
+  usd?: number;
+}
+
 /** Asks `reviewer` and returns its decisions. */
-export async function askReviewer(reviewer: Caller, prompt: string, timeoutMs: number = REVIEW_TIMEOUT_MS): Promise<Decision[]> {
+export async function askReviewer(reviewer: Caller, prompt: string, timeoutMs: number = REVIEW_TIMEOUT_MS): Promise<Reviewed> {
   const output = await callClaude(reviewer, { args: reviewArgs(reviewer), input: prompt, timeoutMs, maxBytes: MAX_ANSWER_BYTES });
   try {
-    return readAnswer(output);
+    return { decisions: readAnswer(output), usd: costOf(output) };
   } catch {
     throw new Error('claude gave no answer in the format asked for');
   }
