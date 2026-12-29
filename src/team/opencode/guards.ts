@@ -20,7 +20,7 @@ import type { RunMember, TeamRun } from '../../shared/run-record.js';
 import type { Api } from './api.js';
 import { findOpencode, onWindowsDrive } from './binary.js';
 import { acceptedNames, openedFor, projectStateDir, requireConsent } from './consent.js';
-import { canIsolate, isAcceptedWith, isolationReasons, type Reason } from './isolation.js';
+import { canIsolate, isAcceptedWith, isolationReasons, unfinished, type Reason } from './isolation.js';
 import { isolate, type Isolation } from './member-view.js';
 import { memberNetwork, type MemberNetwork } from './network.js';
 import { serveProxy } from './proxy.js';
@@ -479,8 +479,10 @@ export function opencodeGuards(options: MemberGuardOptions): MemberGuards {
       const why = open(env);
       if (why !== undefined) throw new RefusedError(why);
       const reasons = (options.reasons ?? isolationReasons)();
-      if (!isAcceptedWith(run.cwd, reasons, options.env)) {
-        throw new StartRefused(t.unisolatedNeedsTerminal(reasons.map((one) => t.reason[one]).join('; '), options.command), 'not-allowed');
+      // The member is in the run by now: a resume starts it, where the command that added it would add another.
+      const late = unfinished(reasons, options.lang, `rein team resume ${run.run}`);
+      if (late || !isAcceptedWith(run.cwd, reasons, options.env)) {
+        throw new StartRefused(late ?? t.unisolatedNeedsTerminal(reasons.map((one) => t.reason[one]).join('; '), options.command), 'not-allowed');
       }
       // The folder was made for one of the two: a worktree's git is not there inside, and the other repository is only there.
       // With no folder of its own at all, building the view says so.

@@ -3,9 +3,9 @@
  * a person decides, and, where this system can, the view itself made for real.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   acceptUnisolated,
   addedFolders,
@@ -154,6 +154,20 @@ describe.skipIf(WINDOWS)('what only a person decides', () => {
 });
 
 describe('the reasons a system gives less', () => {
+  it('asks and keeps nothing about a trial that ran out of time, which says nothing lasting of the system', () => {
+    const s = setup();
+    const asked: string[] = [];
+    const ask = (question: string): boolean => (asked.push(question), true);
+    const question = { cwd: s.at('work'), env: s.seen, ask, command: 'rein team shop' };
+    expect(() => acceptUnisolated(question, ['timeout'])).toThrow('did not end within 15 seconds. To try again: `rein team shop`');
+    expect(() => acceptUnisolated({ ...question, ask: undefined }, ['timeout'])).toThrow('To try again');
+    expect(asked).toEqual([]);
+    expect(isAcceptedWith(s.at('work'), ['timeout'], s.seen)).toBe(false);
+    // What a system lacks is still asked once and kept.
+    acceptUnisolated(question, ['namespaces']);
+    expect(isAcceptedWith(s.at('work'), ['namespaces'], s.seen)).toBe(true);
+  });
+
   it.skipIf(!CAN_HERE)('does not believe a mount that ends well and leaves everything writable', () => {
     const s = setup();
     mkdirSync(s.at('old'));
@@ -170,6 +184,26 @@ describe('the reasons a system gives less', () => {
     expect(isolationReasons({ platform: 'linux', trial })).toEqual(['network']);
   });
 
+  it.skipIf(!CAN_HERE)('ends a trial that does not end at its limit, and leaves no process of it', async () => {
+    const s = setup();
+    mkdirSync(s.at('old'));
+    // A `mount` that never answers, with a child of its own; the number tells these processes from any other.
+    const seconds = `30.${process.pid}`;
+    writeFileSync(s.at('old', 'mount'), `#!/bin/sh\n/bin/sleep ${seconds} &\nexec /bin/sleep ${seconds}\n`, { mode: 0o755 });
+    const running = () => readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).filter((pid) => {
+      try {
+        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').includes(seconds);
+      } catch {
+        return false;
+      }
+    });
+    const before = Date.now();
+    const reasons = isolationReasons({ platform: 'linux', trial: () => tryNamespaces(`${s.at('old')}:/usr/sbin:/usr/bin:/sbin:/bin`, 1000) });
+    expect(Date.now() - before).toBeLessThan(10_000);
+    expect(reasons).toEqual(['timeout']);
+    await vi.waitFor(() => expect(running()).toEqual([]));
+  });
+
   it('says why a system cannot isolate', () => {
     expect(isolationReasons({ platform: 'darwin' })).toEqual(['platform']);
     const trial = (missing: boolean, said: string) => () => ({ missing, said });
@@ -181,11 +215,12 @@ describe('the reasons a system gives less', () => {
     // Without the program that installs it, or the one that sets up its network.
     expect(isolationReasons({ platform: 'linux', trial: trial(false, 'unshare: failed to execute /usr/bin/perl: No such file or directory') })).toEqual(['sockets']);
     expect(isolationReasons({ platform: 'linux', trial: trial(false, '/bin/sh: 9: ip: not found\nrein-trial: no network of its own') })).toEqual(['network']);
+    expect(isolationReasons({ platform: 'linux', trial: trial(false, 'rein-trial: the trial did not end') })).toEqual(['timeout']);
     expect(isolationReasons({ platform: 'linux', trial: () => undefined })).toEqual([]);
     // A processor rein has no filter for: nothing is tried.
     expect(isolationReasons({ platform: 'linux', arch: 'riscv64', trial: () => undefined })).toEqual(['sockets']);
     expect(canIsolate([])).toBe(true);
-    expect((['platform', 'unshare', 'namespaces', 'network', 'sockets'] as const).map((one) => canIsolate([one]))).toEqual([false, false, false, false, false]);
+    expect((['platform', 'unshare', 'namespaces', 'network', 'sockets', 'timeout'] as const).map((one) => canIsolate([one]))).toEqual([false, false, false, false, false, false]);
   });
 });
 

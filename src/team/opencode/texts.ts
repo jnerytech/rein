@@ -68,11 +68,16 @@ const en = {
     namespaces: 'this Linux does not let a user make namespaces',
     network: 'it cannot be given a network of its own: the `ip` command of iproute2 is missing or cannot set one up',
     sockets: 'the filter of the sockets it opens cannot be installed: it needs `perl`, on a x86-64 or ARM 64 processor',
+    timeout: 'the trial of the isolation did not end within 15 seconds',
   },
   unisolated: (why: string) => `rein cannot hide your logins from this member here (${why}). It could push or publish with them, and reach the services of this machine and of your network, if it tried. Work like that in this project?`,
   unisolatedNeedsTerminal: (why: string, command: string) =>
     `rein cannot hide your logins from this member here (${why}). It could push or publish with them, and reach the services of this machine and of your network, if it tried. Only a person can accept that: run \`${command}\` in a terminal outside any session.`,
   unisolatedDeclined: 'Not accepted. Nothing was changed.',
+  unfinished: (why: string, command?: string) => {
+    const again = command ? `To try again: \`${command}\`` : 'Run the command again.';
+    return `rein cannot tell whether it can hide your logins here: ${why}. ${again}`;
+  },
   refusedLocal: (target: string, address: string) =>
     `rein does not let this member reach ${target}: ${address} is on this machine or on your network. Only the user can open it, by running \`rein opencode allow ${target}\` in a terminal; it then counts once the member is removed and added again.`,
   refusedForGood: (target: string, address: string) => `rein does not let this member reach ${target} (${address}), and nothing opens it.`,
@@ -182,11 +187,16 @@ const ptBR: OpencodeTexts = {
     namespaces: 'este Linux não deixa um usuário criar namespaces',
     network: 'ele não pode ter uma rede própria: o comando `ip` do iproute2 falta ou não consegue montar uma',
     sockets: 'o filtro dos sockets que ele abre não pode ser instalado: precisa do `perl`, num processador x86-64 ou ARM 64',
+    timeout: 'o teste do isolamento não terminou em 15 segundos',
   },
   unisolated: (why) => `o rein não consegue esconder seus logins deste membro aqui (${why}). Ele poderia fazer push ou publicar com eles, e alcançar os serviços desta máquina e da sua rede, se tentasse. Trabalhar assim neste projeto?`,
   unisolatedNeedsTerminal: (why, command) =>
     `o rein não consegue esconder seus logins deste membro aqui (${why}). Ele poderia fazer push ou publicar com eles, e alcançar os serviços desta máquina e da sua rede, se tentasse. Só uma pessoa pode aceitar isso: rode \`${command}\` num terminal fora de qualquer sessão.`,
   unisolatedDeclined: 'Não aceito. Nada mudou.',
+  unfinished: (why, command) => {
+    const again = command ? `Para tentar de novo: \`${command}\`` : 'Rode o comando de novo.';
+    return `o rein não consegue saber se pode esconder os seus logins aqui: ${why}. ${again}`;
+  },
   refusedLocal: (target, address) =>
     `o rein não deixa este membro alcançar ${target}: ${address} é desta máquina ou da sua rede. Só o usuário pode abrir, rodando \`rein opencode allow ${target}\` num terminal; vale depois que o membro for removido e adicionado de novo.`,
   refusedForGood: (target, address) => `o rein não deixa este membro alcançar ${target} (${address}), e nada abre esse endereço.`,

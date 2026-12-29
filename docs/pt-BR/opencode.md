@@ -124,6 +124,9 @@ publicar com os seus logins. Isso precisa do `ip` (do iproute2) e do `perl`, num
 **No macOS, no Windows nativo ou num Linux que não permite o isolamento, o rein só evita enganos.** Ele diz o
 motivo, e o membro só entra depois que você aceitar.
 
+O rein testa o isolamento a cada início. Se esse teste não termina em 15 segundos, o rein não pede que você
+trabalhe sem ele: nada do opencode inicia, e o rein diz como tentar de novo.
+
 **O que ele deixa no trabalho roda com os seus logins quando alguém executa.** Um script, um teste, um hook do git
 ou uma etapa de instalação de um pacote pode conter qualquer coisa, e fora do isolamento nada o segura. Peça a
 um membro Claude que leia a branch dele antes que alguém instale, compile ou teste.
