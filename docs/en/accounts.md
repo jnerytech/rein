@@ -5,6 +5,7 @@
 **On this page**
 
 - [A team's account](#a-teams-account)
+- [A team's prompt cache](#a-teams-prompt-cache)
 - [A solo session](#a-solo-session)
 - [Proxies and certificates](#proxies-and-certificates)
 

@@ -5,6 +5,7 @@
 **Nesta página**
 
 - [A conta de uma equipe](#a-conta-de-uma-equipe)
+- [O cache de prompt de uma equipe](#o-cache-de-prompt-de-uma-equipe)
 - [Uma sessão solo](#uma-sessão-solo)
 - [Proxies e certificados](#proxies-e-certificados)
 
