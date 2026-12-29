@@ -11,6 +11,7 @@ import { refuseContextWrite } from './context-command.js';
 import { tildePath } from './file-place.js';
 import { plain } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
+import { globalConfig } from './own-servers.js';
 import { messageLines, type Message, type Row } from './message.js';
 import { repositoryRoot } from './locations.js';
 import { badLine } from './say.js';
@@ -32,8 +33,6 @@ export interface BringContext {
 const KINDS: readonly string[] = [...NAMED_KINDS, ...COPIED_KINDS];
 /** The texts that become instructions, which a member on another program gets as well (ADR 0036, section 3). */
 const INSTRUCTIONS: ReadonlySet<BringKind> = new Set(['instructions', 'claude-md']);
-/** Named, and not offered: the account's connectors do not reach a session that takes only the servers rein passes. */
-const NOT_BROUGHT: ReadonlySet<BringKind> = new Set(['connectors']);
 /** What brings the person's variables with it. */
 const HOOKED: ReadonlySet<BringKind> = new Set(['hook', 'plugin']);
 const isIn = (thing: Found): boolean => thing.decision !== 'out';
@@ -41,18 +40,16 @@ const isIn = (thing: Found): boolean => thing.decision !== 'out';
 /** What is said of one thing, after its kind and name. `opencode`: the project has a member on it. */
 function said(thing: Found, { bring: t, repoOnly }: MenuTexts, opencode: boolean): string {
   const { state } = t;
-  const counted = thing.kind === 'connectors' ? state.connectors : state.lines;
   const guard = thing.decision === 'new' || thing.decision === 'unanswered' ? state.undecided : state.guard;
   return [
     thing.isGuard ? guard : undefined,
     thing.for === 'everyone' ? state.everyone : undefined,
     thing.runs ? state[thing.runs] : undefined,
-    thing.count === undefined ? undefined : counted(thing.count),
+    thing.count === undefined ? undefined : state.lines(thing.count),
     thing.changed ? state.changed : undefined,
     thing.gone ? state.gone : undefined,
     thing.why ? state.broken(repoOnly.guardWhy[thing.why]) : undefined,
     opencode && INSTRUCTIONS.has(thing.kind) ? state.opencode : undefined,
-    NOT_BROUGHT.has(thing.kind) ? state.staysOut : undefined,
     // The words of whoever wrote it.
     thing.about ? `"${thing.about}"` : undefined,
   ].filter(Boolean).join('; ');
@@ -67,18 +64,32 @@ const row = (texts: MenuTexts, opencode: boolean) => (thing: Found): Row => ({
 const passing = (things: readonly Found[], variables: readonly string[], t: Texts): string[] =>
   variables.length && things.some((thing) => HOOKED.has(thing.kind)) ? [t.variables(variables.map(plain).join(', '))] : [];
 
+/** Whether the account has connectors, which no isolated session gets: it takes only the servers rein passes. */
+function hasConnectors(env: NodeJS.ProcessEnv): boolean {
+  const connected = globalConfig(env).claudeAiMcpEverConnected;
+  return Array.isArray(connected) && connected.length > 0;
+}
+
+/** What the list says of the project and the account beside the things themselves. */
+export interface Around {
+  /** A member on opencode reads the instructions too. */
+  opencode?: boolean;
+  connectors?: boolean;
+}
+
 /** The list: what comes in, what stays out, and how to change it. */
-export function listMessages({ things, variables }: ToBring, project: string, texts: MenuTexts, opencode = false): Message[] {
+export function listMessages({ things, variables }: ToBring, project: string, texts: MenuTexts, { opencode = false, connectors = false }: Around = {}): Message[] {
   const t = texts.bring;
-  if (things.length === 0) return [{ title: t.nothing(project) }];
+  const stays = connectors ? [t.connectors] : [];
+  if (things.length === 0) return [{ title: t.nothing(project), text: stays }];
   const [within, without] = [things.filter(isIn), things.filter((thing) => !isIn(thing))];
   const next = [
-    ...(without.some((thing) => !NOT_BROUGHT.has(thing.kind)) ? [{ say: t.add, commands: ['rein bring add <kind> <name>'] }] : []),
+    ...(without.length ? [{ say: t.add, commands: ['rein bring add <kind> <name>'] }] : []),
     ...(within.length ? [{ say: t.remove, commands: ['rein bring remove <kind> <name>'] }] : []),
   ];
   return [
-    { title: within.length ? t.in(project) : t.nothingIn(project), rows: within.map(row(texts, opencode)), text: passing(within, variables, t), ...(without.length ? {} : { next }) },
-    ...(without.length ? [{ title: t.out, rows: without.map(row(texts, opencode)), next }] : []),
+    { title: within.length ? t.in(project) : t.nothingIn(project), rows: within.map(row(texts, opencode)), text: [...passing(within, variables, t), ...(without.length ? [] : stays)], ...(without.length ? {} : { next }) },
+    ...(without.length ? [{ title: t.out, rows: without.map(row(texts, opencode)), text: stays, next }] : []),
   ];
 }
 
@@ -88,7 +99,6 @@ export function change(word: 'add' | 'remove', thing: Found, found: ToBring, { c
   const { kind, name } = thing;
   // A text comes in by a copy of it, and leaves with it.
   if (!isNamed(kind)) throw refusal(({ bring }) => ({ mark: 'failed', title: bring.copy(kind) }));
-  if (word === 'add' && NOT_BROUGHT.has(kind)) throw refusal(({ bring }) => bring.staysOut(kind, name));
   // A guard with no answer is on, and only an answer says so for good.
   if (word === 'add' && thing.decision === 'in') return t.already(kind, name);
   if (word === 'remove' && !isIn(thing)) return t.notIn(kind, name);
@@ -120,8 +130,8 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
   for (;;) {
     const found = foundFor(cwd, env);
     // The commands to type are not for the menu, where the same is picked.
-    note(lines(listMessages(found, projectOf(cwd), texts, opencode).map(({ next: _, ...shown }) => shown)), t.menu);
-    const named = found.things.filter((thing) => isNamed(thing.kind) && !NOT_BROUGHT.has(thing.kind));
+    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env) }).map(({ next: _, ...shown }) => shown)), t.menu);
+    const named = found.things.filter((thing) => isNamed(thing.kind));
     // A session reads the list, and changes nothing.
     if (named.length === 0 || insideSession(env)) return;
     wordKeyHints(texts, true);
@@ -134,7 +144,7 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
 export function runBring([word, ...rest]: readonly string[], context: BringContext): void {
   const { cwd, env, texts, terminal = false, opencode } = context;
   if (word === undefined) {
-    for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, opencode)) showMessage(message);
+    for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, { opencode, connectors: hasConnectors(env) })) showMessage(message);
     return;
   }
   if (word !== 'add' && word !== 'remove') throw badLine(texts.bring.usage);

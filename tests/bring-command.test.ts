@@ -109,15 +109,13 @@ describe('rein bring', () => {
     expect(list.split('\n').filter((one) => one.includes('postgres'))[0]).not.toContain('opencode');
   });
 
-  it("names the account's connectors as what stays out, and brings none", () => {
-    const { repo, env, run, names } = world();
+  it("says in one line that the account's connectors stay out, only to whoever has some", () => {
+    const { env, run } = world();
+    const line = MENU_TEXTS.en.bring.connectors;
+    expect(run()).not.toContain('claude.ai');
     write(join(env.HOME!, '.claude.json'), JSON.stringify({ claudeAiMcpEverConnected: ['claude.ai One', 'claude.ai Two'] }));
-    const list = run();
-    expect(list).toContain('2 connectors; stays out; a session started with --with-my-setup has it');
-    expect(list.split(MENU_TEXTS.en.bring.out)[0]).not.toContain('connectors');
-    expect(foundFor(repo, env).things.some((thing) => thing.kind === 'connectors')).toBe(true);
-    expect(() => run('add', 'connectors', 'claude.ai')).toThrow('The connectors claude.ai cannot come into an isolated session.');
-    expect(names()).toEqual([]);
+    expect(run().split(line)).toHaveLength(2);
+    expect(() => run('add', 'connectors', 'claude.ai')).toThrow('is no kind of thing to bring');
   });
 
   it('copies no text yet', () => {

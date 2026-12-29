@@ -126,7 +126,7 @@ O menu tem a mesma lista em **Configurações do projeto**, em **O que entra de 
 
 - **Pelo nome:** um hook, um plugin, um servidor MCP seu e um arquivo das suas instruções ao rein para todos os
   projetos. O rein lê o seu a cada início, então uma atualização não se perde.
-- **Os conectores da sua conta do claude.ai** aparecem na lista e ficam de fora. Uma sessão aberta sem o `--repo-only`
+- **Os conectores da sua conta do claude.ai** ficam de fora, e a lista avisa. Uma sessão aberta sem o `--repo-only`
   os tem; ou acrescente o mesmo serviço como servidor MCP, quando ele tiver um.
 - **Uma mudança vale para as sessões que abrirem depois dela.** Uma proteção sobre a qual você não decidiu já está dentro.
 - **Com um hook ou um plugin** passam junto as variáveis do `env` das suas configurações, como com uma proteção. A lista

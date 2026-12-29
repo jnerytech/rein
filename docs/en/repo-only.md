@@ -124,7 +124,7 @@ The menu has the same list in **Project settings**, under **What comes in from o
 
 - **By name:** a hook, a plugin, an MCP server of yours, and a file of your instructions to rein for every project. rein
   reads yours at each start, so an update is not missed.
-- **The connectors of your claude.ai account** are named in the list and stay out. A session started without
+- **The connectors of your claude.ai account** stay out, and the list says so. A session started without
   `--repo-only` has them; or add the same service as an MCP server, where it has one.
 - **A change is for the sessions that start after it.** A guard you have not decided about is in already.
 - **With a hook or a plugin** the variables in the `env` of your settings pass too, as with a guard. The list names them.
