@@ -51,7 +51,9 @@ describe('the offer of the plugin', () => {
     answer = true;
     await offerPlugin(p.env, t);
     await offerPlugin(p.env, t);
-    expect(asked).toEqual([t.setup.plugin.ask(INSTALL_LINE)]);
+    expect(asked).toEqual([t.setup.plugin.ask(INSTALL_LINE, REMOVE_LINE)]);
+    // What is added, where, and how to take it back are all in the question.
+    for (const part of ['/rein:setup', 'your own settings', INSTALL_LINE, REMOVE_LINE]) expect(asked[0]).toContain(part);
     expect(p.ran()).toEqual(['plugin list --json', 'plugin install rein --marketplace jnerytech/rein']);
     expect(said).toEqual([t.setup.plugin.running(INSTALL_LINE), t.setup.plugin.added(REMOVE_LINE)]);
     expect([p.kept(), offersPluginRow(p.env)]).toEqual(['installed', false]);
