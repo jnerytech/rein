@@ -13,7 +13,7 @@ import { requireSessionsForOtherPrograms } from './other-programs.js';
 import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { onOpencode, type ProgramChoice } from './program.js';
 import { teamProfileChoice } from '../project-answers.js';
-import { activeMembers, memberCwd, refuseOlder, refuseProgram, stoppedMessage, type RunGateway, type RunMember, type TeamRun } from './registry.js';
+import { activeMembers, memberCwd, refuseOlder, refuseProgram, type RunGateway, type RunMember, type TeamRun, stoppedError } from './registry.js';
 import { addMemberProfile, checkTeamProfiles, profileNames, recordHosts } from './profiles.js';
 import { alreadyUp, conversationOf } from './resume.js';
 import { catalogTuning, limitError, newMember, NO_TUNING, type TuningOf } from './run-factory.js';
@@ -341,7 +341,7 @@ function startRecorded(run: TeamRun, result: Omit<AddResult, 'resumes'>, unrecor
 
 /** What a new member on opencode needs of the team and the persona, before anything is recorded. */
 export function requireOpencodeMember(run: TeamRun, persona: string, ports: TeamPorts): void {
-  if (run.stoppedAt) throw usage(stoppedMessage(run.run));
+  if (run.stoppedAt) throw stoppedError(run.run);
   // A member's name instead of a persona is refused when it is resolved.
   requireProgramPersona(persona);
   requireSessionsForOtherPrograms(run, ports);
@@ -371,7 +371,7 @@ export function addMember(
   if (opts.program) requireOpencodeMember(ports.runs.read(run.run), target, ports);
   const profile = addProfile(ports.runs.read(run.run), target, opts, new Set(catalog.keys()), ports);
   const { result } = ports.runs.update(run.run, (latest) => {
-    if (latest.stoppedAt) throw usage(stoppedMessage(latest.run));
+    if (latest.stoppedAt) throw stoppedError(latest.run);
     // Again, under the lock: a session may have opened or closed since.
     if (opts.program) requireSessionsForOtherPrograms(latest, ports);
     const added = recordAdd(latest, target, opts, new Set(catalog.keys()), at, { tuningOf, ports, workspaceOf: catalogWorkspace(catalog), profile });

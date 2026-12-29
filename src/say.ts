@@ -4,12 +4,27 @@
  */
 import { RefusedError, UsageError, type Drawn, type Worded } from './errors.js';
 import { MENU_TEXTS, type MenuTexts } from './menu-texts.js';
+import type { Message } from './message.js';
 
 /** A usage error worded from the catalog: its `message` is the English text, and the CLI points at the help. */
 export const usage = (worded: Worded): UsageError => new UsageError(worded(MENU_TEXTS.en), worded);
 
 /** A worded error that the CLI shows as a message in parts, which has no line about the help. */
 export const drawnError = (worded: Worded, drawn: Drawn): UsageError => new UsageError(worded(MENU_TEXTS.en), worded, drawn);
+
+/** The same for a command used right that rein will not carry out. */
+export const drawnRefused = (worded: Worded, drawn: Drawn): RefusedError => new RefusedError(worded(MENU_TEXTS.en), worded, drawn);
+
+/**
+ * A one-line error as a message for a terminal (ADR 0032): its mark in place of `rein:`, and the command it ends with,
+ * or the one that shows the usage when `help` says so, alone on its line.
+ */
+export function errorShown(message: string, help: boolean, texts: MenuTexts): Message {
+  // The command the message ends with: its usage line, or the help it sends to.
+  const [, title, line] = /^(.*?[.?]) (?:Usage:|See(?= rein [a-z ]*--help)|Veja(?= rein [a-z ]*--help)) (.+?)\.?$/.exec(message) ?? [undefined, message, undefined];
+  const next = line ? [{ say: texts.commandErrors.usageSay, commands: [line] }] : help ? [{ say: texts.commandErrors.helpSay, commands: ['rein help all'] }] : [];
+  return { mark: 'failed', title: title!, next };
+}
 
 /** A command written another way than its `Usage:` line: the line is the same in every language, and the hint under it is the user's. */
 export const badLine = (line: string): UsageError => usage(() => line);

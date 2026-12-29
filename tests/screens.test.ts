@@ -4,7 +4,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { messageLines, type Message } from '../src/message.js';
+import { errorShown } from '../src/say.js';
 import { MENU_TEXTS, type MenuTexts } from '../src/menu-texts.js';
+import { RUN_SCHEMA_VERSION } from '../src/shared/run-record.js';
 import { teamFromPersonas } from '../src/team/definition.js';
 import { createRun } from '../src/team/run-factory.js';
 import { showModelCalls } from '../src/team/model-calls.js';
@@ -132,6 +134,14 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
   ['a stop with work that stays', (t) => sweptAt(t)[0]!],
   ['the folders rein did not change', (t) => sweptAt(t)[1]!],
   ['what stays after a team is deleted', (t) => copiesStay(['shop-old-01'], t)],
+  ['a command with only stopped teams', (t) => t.commandErrors.teamStoppedShown('shop-review-01', 2, 'rein team sweep')],
+  ['a command with no team at all', (t) => t.commandErrors.noTeamShown()],
+  ['a resume with only teams that were stopped', (t) => t.commandErrors.stoppedOnlyShown(['shop-review-04', 'shop-review-03', 'shop-review-02', 'shop-review-01'])],
+  ['a one-line error', (t) => errorShown(t.commandErrors.badEffort, true, t)],
+  ['a stopped team that a command would start sessions in', (t) => t.commandErrors.stoppedShown('shop-review-01')],
+  ['a member that was removed', (t) => t.commandErrors.removedShown('developer-01', 'shop-review-01')],
+  ['the warning nobody accepted', (t) => t.commandErrors.bypassShown(join(homedir(), 'shop'), join(homedir(), '.claude'))],
+  ['an error that ends with the usage', (t) => errorShown(t.commandErrors.whichMember('rein team remove <member> [--run <run>]'), true, t)],
 ];
 
 const shape = ({ mark, rows, text, next }: Message) => ({ mark, rows: rows?.length ?? 0, text: text?.length ?? 0, next: next?.map((one) => one.commands.length) ?? [] });
@@ -212,5 +222,47 @@ describe.skipIf(!existsSync(cli))('the refusal of a team of an older rein, from 
   it('is what status says, on stdout', () => {
     const run = refused(['team', 'status', 'shop-old-01'], 5);
     expect([run.status, run.stdout, run.stderr]).toEqual([0, `${screen.replace('rein: ', '')}\n`, '']);
+  });
+});
+
+describe('a one-line error in a terminal', () => {
+  const shownAs = (text: string, help = true): Message => errorShown(text, help, MENU_TEXTS.en);
+
+  it('ends with the usage on a line of its own, or the command that shows it', () => {
+    expect(shownAs('Which member? Usage: rein team remove <member>')).toEqual({
+      mark: 'failed',
+      title: 'Which member?',
+      next: [{ say: 'Usage:', commands: ['rein team remove <member>'] }],
+    });
+    expect(shownAs('--max must be a whole number.')).toEqual({ mark: 'failed', title: '--max must be a whole number.', next: [{ say: 'For usage, run:', commands: ['rein help all'] }] });
+    // A help the message already names is the only one, on its line.
+    expect(shownAs('Unknown option --bogus. See rein team --help.').next).toEqual([{ say: 'Usage:', commands: ['rein team --help'] }]);
+    // A refusal of a command used right points at no help.
+    expect(shownAs('Nothing was changed.', false)).toEqual({ mark: 'failed', title: 'Nothing was changed.', next: [] });
+  });
+
+  it('keeps a text that is only a usage line whole', () => {
+    expect(shownAs('Usage: rein note [<subject>] < <file>. The first line is the description.').title).toBe('Usage: rein note [<subject>] < <file>. The first line is the description.');
+  });
+});
+
+describe.skipIf(!existsSync(cli))('a command with only a stopped team, from the command line', () => {
+  it('gives the command on a line of its own, without a line about the help', () => {
+    const base = tmpDir('rein-screen-');
+    const teams = join(base, 'rein', 'teams');
+    mkdirSync(teams, { recursive: true });
+    const record = { run: 'shop-review-01', team: 'review', schemaVersion: RUN_SCHEMA_VERSION, cwd: base, host: 'tmux', startedAt: '2026-12-01T10:00:00.000Z', stoppedAt: '2026-12-02T10:00:00.000Z', options: { lang: 'en' }, lead: { persona: 'lead', session: 'rein-shop-review-01-lead-01', autocompact: 'off' }, members: [] };
+    writeFileSync(join(teams, 'shop-review-01.json'), JSON.stringify(record));
+    const env = { PATH: process.env.PATH!, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: base, XDG_STATE_HOME: base };
+    const ran = spawnSync(process.execPath, [cli, 'team', 'sweep'], { cwd: base, env, encoding: 'utf8', timeout: 60_000 });
+    expect(ran.stderr.split('\n').filter(Boolean)).toEqual([
+      'rein: No team is running in this folder.',
+      '  Team shop-review-01 is stopped.',
+      '  To run this on the stopped team:',
+      '    rein team sweep --run shop-review-01',
+      '  To bring it back:',
+      '    rein team resume shop-review-01',
+    ]);
+    expect(ran.status).toBe(2);
   });
 });

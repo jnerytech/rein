@@ -3,7 +3,7 @@ import { repositoryRoot } from '../locations.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { memberCwd, refuseProgram, type RunMember, type TeamRun } from './registry.js';
 import { requirePlaces } from './workspace.js';
-import { usage } from '../say.js';
+import { usage, drawnError } from '../say.js';
 import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import type { BypassWarning } from '../claude-settings.js';
@@ -52,7 +52,7 @@ function requireRepoOnly(run: TeamRun, members: readonly RunMember[], ports: Tea
 function bypassOf(profile: RunProfile, cwd: string, folders: readonly string[], ports: TeamPorts, repoOnly?: boolean): Set<BypassWarning> {
   const { dir } = profile;
   const found = ports.bypassWarnings(dir, cwd, folders, repoOnly ? folderEnv(ports.env, profile) : undefined);
-  if (found.has('asks')) throw usage((t) => t.teamErrors.bypassNotAccepted(cwd, dir));
+  if (found.has('asks')) throw drawnError((t) => t.teamErrors.bypassNotAccepted(cwd, dir), (t) => t.commandErrors.bypassShown(cwd, dir));
   return found;
 }
 

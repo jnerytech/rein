@@ -1,4 +1,5 @@
 /** The errors about what is typed on the command line, the quota and the model-call limits, in both languages; `say.ts` makes them. */
+import type { Message } from '../message.js';
 import { MAX_PROGRAM_MODEL, MODEL_PROBLEMS } from '../shared/agent-state.js';
 
 export const commandErrorsEn = {
@@ -56,6 +57,43 @@ export const commandErrorsEn = {
     noQuotaLimit: (run: string): string => `Team ${run} has no quota limit: give one with --limit, such as --limit 5h=80,7d=60.`,
     /** Why a model of another program is not taken. */
     modelProblems: MODEL_PROBLEMS,
+    usageSay: 'Usage:',
+    helpSay: 'For usage, run:',
+    /** `teamNotRunning` as a message; `again` is the command that was run, when it also acts on a stopped team. */
+    teamStoppedShown: (run: string, others: number, again?: string): Message => ({
+      mark: 'failed',
+      title: 'No team is running in this folder.',
+      text: [others ? `Of the ${others + 1} stopped teams here, ${run} is the newest.` : `Team ${run} is stopped.`],
+      next: [
+        ...(again ? [{ say: 'To run this on the stopped team:', commands: [`${again} --run ${run}`] }] : []),
+        { say: 'To bring it back:', commands: [`rein team resume ${run}`] },
+        ...(others ? [{ say: 'To see the others:', commands: ['rein team list'] }] : []),
+      ],
+    }),
+    noTeamShown: (): Message => ({ mark: 'failed', title: 'No team is running in this folder.', next: [{ say: 'To start one:', commands: ['rein team'] }] }),
+    /** `nothingToResume` as a message, when some team here was stopped; `stopped` is newest first. */
+    stoppedOnlyShown: (stopped: readonly string[]): Message => ({
+      mark: 'failed',
+      title: 'No team here is waiting to come back.',
+      text: [`You stopped ${stopped.join(', ')}.`],
+      next: [{ say: stopped.length > 1 ? 'To bring one back:' : 'To bring it back:', commands: stopped.slice(0, 3).map((run) => `rein team resume ${run}`) }],
+    }),
+    stoppedShown: (run: string): Message => ({ mark: 'failed', title: `Team ${run} is stopped.`, next: [{ say: 'Bring it back first:', commands: [`rein team resume ${run}`] }] }),
+    removedShown: (name: string, run: string): Message => ({
+      mark: 'failed',
+      title: `${name} was removed from team ${run}.`,
+      next: [{ say: 'To bring it back:', commands: [`rein team add ${name} --run ${run}`] }],
+    }),
+    bypassShown: (folder: string, claudeDir: string): Message => ({
+      mark: 'failed',
+      title: "Nobody has accepted Claude Code's warning about skipped permission checks yet.",
+      text: [
+        "This team's members run in yolo mode, with every permission check skipped. Members in the background cannot answer the warning, and only a person can.",
+        `Claude Code folder: ${claudeDir}`,
+        'A new team can also start without that mode: with --safe, or with --mode auto if all its models have auto mode, which not every model does.',
+      ],
+      next: [{ say: `In ${folder}, open this once, read the warning, accept it if you agree, exit, and run the command again:`, commands: ['rein --developer'] }],
+    }),
   },
 };
 
@@ -120,5 +158,40 @@ export const commandErrorsPt: typeof commandErrorsEn = {
       emptyPart: 'uma parte dele está vazia ou é "." ou ".."',
       character: 'ele tem um caractere que o rein não aceita',
     },
+    usageSay: 'Uso:',
+    helpSay: 'Para ver o uso, rode:',
+    teamStoppedShown: (run, others, again) => ({
+      mark: 'failed',
+      title: 'Nenhuma equipe rodando nesta pasta.',
+      text: [others ? `Das ${others + 1} equipes paradas daqui, ${run} é a mais nova.` : `A equipe ${run} está parada.`],
+      next: [
+        ...(again ? [{ say: 'Para rodar isto na equipe parada:', commands: [`${again} --run ${run}`] }] : []),
+        { say: 'Para trazê-la de volta:', commands: [`rein team resume ${run}`] },
+        ...(others ? [{ say: 'Para ver as outras:', commands: ['rein team list'] }] : []),
+      ],
+    }),
+    noTeamShown: () => ({ mark: 'failed', title: 'Nenhuma equipe rodando nesta pasta.', next: [{ say: 'Para iniciar uma:', commands: ['rein team'] }] }),
+    stoppedOnlyShown: (stopped) => ({
+      mark: 'failed',
+      title: 'Nenhuma equipe daqui está esperando para voltar.',
+      text: [`Você parou ${stopped.join(', ')}.`],
+      next: [{ say: stopped.length > 1 ? 'Para trazer uma de volta:' : 'Para trazê-la de volta:', commands: stopped.slice(0, 3).map((run) => `rein team resume ${run}`) }],
+    }),
+    stoppedShown: (run) => ({ mark: 'failed', title: `A equipe ${run} está parada.`, next: [{ say: 'Traga-a de volta antes:', commands: [`rein team resume ${run}`] }] }),
+    removedShown: (name, run) => ({
+      mark: 'failed',
+      title: `${name} foi removido da equipe ${run}.`,
+      next: [{ say: 'Para trazer de volta:', commands: [`rein team add ${name} --run ${run}`] }],
+    }),
+    bypassShown: (folder, claudeDir) => ({
+      mark: 'failed',
+      title: 'Ninguém aceitou ainda o aviso do Claude Code sobre pular as checagens de permissão.',
+      text: [
+        'Os membros desta equipe rodam no modo yolo, sem nenhuma checagem de permissão. Membros em segundo plano não podem responder ao aviso, e só uma pessoa pode.',
+        `Pasta do Claude Code: ${claudeDir}`,
+        'Uma equipe nova também pode começar sem esse modo: com --safe, ou com --mode auto se todos os modelos dela tiverem o modo auto, o que nem todo modelo tem.',
+      ],
+      next: [{ say: `Em ${folder}, abra isto uma vez, leia o aviso, aceite se concordar, saia e rode o comando de novo:`, commands: ['rein --developer'] }],
+    }),
   },
 };

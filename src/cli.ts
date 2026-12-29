@@ -99,7 +99,7 @@ async function fail(err: unknown): Promise<never> {
   const { printErr, showMessage } = await import('./terminal.js');
   if (err instanceof UsageError) {
     // What the catalog does not word stays English, with its hint. So does `rein mcp`, whose usage is English only.
-    const [{ saidIn }, { MENU_TEXTS }, { mcpArgv }] = await Promise.all([import('./say.js'), import('./menu-texts.js'), import('./args.js')]);
+    const [{ errorShown, saidIn }, { MENU_TEXTS }, { mcpArgv }] = await Promise.all([import('./say.js'), import('./menu-texts.js'), import('./args.js')]);
     const worded = err.localized && !mcpArgv(process.argv.slice(2));
     const texts = worded ? await menuTexts() : MENU_TEXTS.en;
     // A message in parts says itself what to type, so it has no line about the help.
@@ -108,8 +108,10 @@ async function fail(err: unknown): Promise<never> {
       process.exit(2);
     }
     const message = saidIn(err, texts);
-    const help = err instanceof RefusedError ? '' : `\n${texts.problems.usageHint}`;
-    printErr(`rein: ${message}${help}`);
+    const hinted = !(err instanceof RefusedError);
+    // A pipe keeps the short form, and so does a message of several lines, which has a layout of its own.
+    if (process.stderr.isTTY && !message.includes('\n')) showMessage(errorShown(message, hinted, texts));
+    else printErr(`rein: ${message}${hinted ? `\n${texts.problems.usageHint}` : ''}`);
     process.exit(2);
   }
   if (err instanceof Error) printErr(`rein: ${err.message}`);

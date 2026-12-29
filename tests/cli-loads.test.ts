@@ -57,7 +57,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
       const english = loaded(['team', 'status']);
       expect([run.status, run.files.includes('dist/cli-commands.js')]).toEqual([english.status, false]);
       expect(run.stderr).not.toBe(english.stderr);
-      expect(run.stderr).toContain('Rode "rein help all"');
+      expect(run.stderr).toContain('Para iniciar uma:');
     }
   });
 

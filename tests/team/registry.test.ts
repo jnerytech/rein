@@ -22,6 +22,8 @@ import {
   updateRun,
 } from '../../src/team/registry.js';
 import { tmpDir } from '../fakes/tmp.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
+import type { UsageError } from '../../src/errors.js';
 
 function run(id: string, cwd: string, startedAt: string, stoppedAt: string | null = null): TeamRun {
   return {
@@ -139,6 +141,19 @@ describe('team registry', () => {
     expect(() => resolveRun(undefined, '/repos/imgx', none, dir)).toThrow(
       'Of the 2 stopped teams here, imgx-team-02 is the newest: bring it back with rein team resume imgx-team-02. rein team list shows the others.',
     );
+  });
+
+  it('gives the command that was run when it also acts on a stopped team', () => {
+    const dir = tmpDir('rein-state-');
+    writeRun(run('imgx-team-01', '/repos/imgx', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'), dir);
+    let error: unknown;
+    try {
+      resolveRun(undefined, '/repos/imgx', () => false, dir, false, 'rein team sweep');
+    } catch (err) {
+      error = err;
+    }
+    const commands = (error as UsageError).drawn!(MENU_TEXTS.en).next!.flatMap((next) => next.commands);
+    expect(commands).toEqual(['rein team sweep --run imgx-team-01', 'rein team resume imgx-team-01']);
   });
 
   it('resolves the run to resume', () => {
