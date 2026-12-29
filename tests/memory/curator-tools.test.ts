@@ -48,6 +48,20 @@ describe('find_in_code and read_code', () => {
     expect(w.call('find_in_code', { text: '-e' }).text).toContain('-v.ts:1');
   });
 
+  it('leave out a committed line that holds a value of the project .env', () => {
+    const secret = 'aB3dE5gH7jK9mN2pQ4';
+    const w = world({ 'conf.ts': `const token = '${secret}';\n` });
+    const out = '[a line that holds a project secret was left out]';
+    // Without the values the line shows, so the withholding is the filter, not an accident.
+    expect(w.call('find_in_code', { text: 'token' }).text).toContain(secret);
+    expect(w.call('read_code', { file: 'conf.ts' }).text).toContain(secret);
+    // With the values the server computes from the project, each look tool leaves the line out.
+    for (const text of [callCuratorTool(w.job, 'find_in_code', { text: 'token' }, WHO, [secret]).text, callCuratorTool(w.job, 'read_code', { file: 'conf.ts' }, WHO, [secret]).text]) {
+      expect(text).not.toContain(secret);
+      expect(text).toContain(out);
+    }
+  });
+
   it.runIf(process.platform !== 'win32')('follow no link', () => {
     const w = world({});
     expect(w.call('read_code', { file: 'link.md' })).toMatchObject({ isError: true });

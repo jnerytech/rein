@@ -165,6 +165,14 @@ describe('what is never sent', () => {
     expect(planCopy(store, source(text), 'pt-BR')).toBeUndefined();
   });
 
+  it('a document that holds a value of the project .env, left as a key is, while a common value is sent', () => {
+    const { store } = place();
+    const values = ['aB3dE5gH7jK9mN2pQ4'];
+    expect(notSent(store, source('The shop token is aB3dE5gH7jK9mN2pQ4 here.\n'), 'pt-BR', values)).toBe('key');
+    expect(planCopy(store, source('The shop token is aB3dE5gH7jK9mN2pQ4 here.\n'), 'pt-BR', values)).toBeUndefined();
+    expect(notSent(store, source('The shop runs on localhost here.\n'), 'pt-BR', [])).not.toBe('key');
+  });
+
   it('a piece with no words, which is no piece left in English, and one with code in a quote, which is', async () => {
     const { store, asked, translate } = place();
     const text = '---\nname: a\n---\n## 1.\n\n---\n\n## Part\n\n> ```\n> rm x\n> ```\n\n## Part\n\nThe team works here.\n';

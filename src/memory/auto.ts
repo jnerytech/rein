@@ -16,6 +16,7 @@ import type { Message } from '../message.js';
 import { factRoot, keyLine, notesProblem } from '../notes.js';
 import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { clean } from '../shared/clean-text.js';
+import { holdsEnvValue } from '../secret-env.js';
 import type { CurateAnswer } from '../shared/memory-progress.js';
 import { ignoreState } from '../storage.js';
 import type { ReviewFigures } from '../texts/memory.js';
@@ -426,11 +427,12 @@ function keepReplaces(file: string, folder: string, looks: Pass['looks']): void 
 }
 
 /** The curator's part of a run, before the review: nothing when no item waits for it. */
-async function lookFirst(memory: Memory, who: Personal, { caller, progress, now, ask }: { caller: () => Promise<Caller>; progress: Progress; now: Date; ask?: typeof askCurator }): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
+async function lookFirst(memory: Memory, who: Personal, { caller, progress, now, ask, envValues }: { caller: () => Promise<Caller>; progress: Progress; now: Date; ask?: typeof askCurator; envValues: readonly string[] }): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
   const { folder, key, env, repository } = memory;
   const file = stateFile(key, env);
   const { looked = [] } = readState(file);
-  const items = [...leftItems(memory, leftFacts(folder, key, env), looked), ...factItems(memory, looked, now)].slice(0, MAX_PROPOSALS);
+  // An item whose text holds a value of the project's .env is left out, as a key-bearing one is.
+  const items = [...leftItems(memory, leftFacts(folder, key, env), looked), ...factItems(memory, looked, now)].filter((item) => !holdsEnvValue(item.file.text, envValues)).slice(0, MAX_PROPOSALS);
   if (repository === undefined || !items.length) return { looks: new Map() };
   // The day is taken before the call: a run that dies is not tried again today.
   writeJsonAtomic(file, { ...readState(file), day: now.toISOString().slice(0, 10) });
@@ -440,7 +442,7 @@ async function lookFirst(memory: Memory, who: Personal, { caller, progress, now,
     const { curatorPass } = await import('./curator-pass.js');
     // Before the account, so that one that cannot be used is seen too.
     progress.look(items.length);
-    pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), dir: join(reviewDir(key, env), 'curator'), now, ask, dealt: progress.dealt });
+    pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), dir: join(reviewDir(key, env), 'curator'), now, ask, dealt: progress.dealt, envValues });
   } catch (err) {
     // The review goes on with what is there.
     return { looks: new Map(), failed: (err as Error).message };
@@ -479,6 +481,10 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     if (late) return { ran: false, why: late };
     moveSubjects(folder);
     const who = thisMachine(root);
+    // Before anything is sent, the exact values of the project's .env that the vault withholds from a session.
+    // Loaded only inside a run (it reads the .env), so a plain start stays light.
+    const { envSecretValues } = await import('../egress-secrets.js');
+    const envValues = envSecretValues(cwd);
     // One caller for both calls, made when the first has something to send.
     let caller: Caller | undefined;
     const callerOnce = async (): Promise<Caller> => {
@@ -494,13 +500,13 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       return (options.ask ?? askReviewer)(await callerOnce(), prompt);
     };
     const day = now.toISOString().slice(0, 10);
-    const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, { caller: callerOnce, progress, now, ask: options.askCurator });
+    const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, { caller: callerOnce, progress, now, ask: options.askCurator, envValues });
     keepReplaces(file, folder, looks);
     const state = readState(file);
     const left: Plan['left'] = [];
-    /** What holds a key or something personal is never sent. */
+    /** What holds a key, a value of the project's .env, or something personal is never sent. */
     const sendable = (candidate: FactFile): boolean => {
-      if (keyLine(candidate.text) !== undefined) {
+      if (keyLine(candidate.text) !== undefined || holdsEnvValue(candidate.text, envValues)) {
         left.push({ id: candidate.name, why: 'it holds what looks like a key', code: { code: 'key' } });
         return false;
       }
@@ -520,12 +526,12 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     // The day is taken before the call: a review that dies is not tried again today.
     // Read again: `--off` may have been given while the curator looked.
     writeJsonAtomic(file, { ...readState(file), day });
-    const facts = factsOf(folder, key, env).accepted.filter((fact) => !personalLine(fact.text, who));
+    const facts = factsOf(folder, key, env).accepted.filter((fact) => !personalLine(fact.text, who) && !holdsEnvValue(fact.text, envValues));
     const checks = checksOf(candidates, repository);
     let decisions: Decision[] = [];
     let usd = lookUsd;
     try {
-      const reviewed = candidates.length ? await reviewOnce(reviewPrompt({ candidates, facts, checks, who, looks })) : undefined;
+      const reviewed = candidates.length ? await reviewOnce(reviewPrompt({ candidates, facts, checks, who, looks, envValues })) : undefined;
       decisions = reviewed?.decisions ?? [];
       addCost(file, now, reviewed?.usd);
       usd += reviewed?.usd ?? 0;

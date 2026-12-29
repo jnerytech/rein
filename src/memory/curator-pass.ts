@@ -66,14 +66,16 @@ interface PassAsk {
   ask?: typeof askCurator;
   /** Told how many items have a proposal, while the call goes on. */
   dealt?: (count: number) => void;
+  /** The project's .env values to keep out of the prompt and the tools, as runReview computed them. */
+  envValues: readonly string[];
 }
 
 /** Asks the curator about `items` and writes down what it proposed. */
-export async function curatorPass(memory: Memory & { repository: string }, items: readonly Item[], who: Personal, { caller, dir, now, ask = askCurator, dealt }: PassAsk): Promise<Pass> {
+export async function curatorPass(memory: Memory & { repository: string }, items: readonly Item[], who: Personal, { caller, dir, now, ask = askCurator, dealt, envValues }: PassAsk): Promise<Pass> {
   const { folder, key, env, repository } = memory;
   const accepted = () => factsOf(folder, key, env).accepted;
   const { body, effort } = curatorPersona(env);
-  const run: CuratorRun = await ask(caller, { dir, root: repository, items, facts: accepted(), who, persona: { body, effort }, dealt });
+  const run: CuratorRun = await ask(caller, { dir, root: repository, items, facts: accepted(), who, persona: { body, effort }, dealt, envValues });
   const pass: Pass = { looks: new Map(), looked: [], drops: {}, ...(run.usd === undefined ? {} : { usd: run.usd }) };
   // It never began, as with no login: the items are for the next run.
   if (run.failed && !run.calls) return { ...pass, failed: run.failed };

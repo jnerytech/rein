@@ -405,3 +405,23 @@ describe('what a session loads', () => {
     expect(loaded).not.toMatch(/evil|new\.md/);
   });
 });
+
+describe("the project's .env values never reach the reviewer", () => {
+  it('leaves a candidate that holds one as a key is, keeps it out of an accepted fact, and sends a common value', async () => {
+    const r = review();
+    write(join(r.root, '.env'), 'API_SECRET=aB3dE5gH7jK9mN2pQ4\nHOST=localhost\n');
+    r.put('inbox', 'secret-cand', 'the shop api token is aB3dE5gH7jK9mN2pQ4');
+    r.put('inbox', 'ok-cand', 'the shop api runs on localhost');
+    r.put('facts', 'secret-fact', 'the shop api token aB3dE5gH7jK9mN2pQ4');
+    acceptFacts(r.root, ['secret-fact'], r.env);
+    r.decide([{ id: 'ok-cand', outcome: 'discard' }]);
+    const result = await r.run({ auto: false });
+    // The candidate that holds the .env value is left, as a key is; the common one is still sent.
+    expect(r.asked()).toContain('ok-cand');
+    expect(r.asked()).not.toContain('secret-cand');
+    expect(result).toMatchObject({ plan: { left: expect.arrayContaining([expect.objectContaining({ id: 'secret-cand', code: { code: 'key' } })]) } });
+    // Neither the withheld candidate nor the accepted fact carries the value into what is sent; localhost does.
+    expect(r.sent().prompt).not.toContain('aB3dE5gH7jK9mN2pQ4');
+    expect(r.sent().prompt).toContain('localhost');
+  });
+});

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { callArgs, callClaude, costOf, type Caller } from '../claude-call.js';
 import { removeFile, writeFileAtomic } from '../fs-util.js';
 import { summary } from '../notes.js';
+import { holdsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
 import { committedCheck, personalLines, type Personal } from './checks.js';
 import { itemId, type Item } from './curator-items.js';
@@ -42,19 +43,23 @@ function checkLine({ note }: FactFile, root: string): string {
 }
 
 /** The question, as it is sent on standard input. */
-export function curatorPrompt(items: readonly Item[], facts: readonly FactFile[], root: string, who: Personal, tag: string): string {
+export function curatorPrompt(items: readonly Item[], facts: readonly FactFile[], root: string, who: Personal, tag: string, envValues: readonly string[] = []): string {
   const given = new Set(items.filter((item) => item.kind === 'fact').map((item) => item.file.name));
-  const others = facts.filter((fact) => !given.has(fact.name)).map((fact) => `- ${fact.name} — ${impersonal(summary(fact.note), who)}`);
+  const others = facts
+    .filter((fact) => !given.has(fact.name))
+    .map((fact) => `- ${fact.name} — ${impersonal(summary(fact.note), who)}`)
+    .filter((line) => !holdsEnvValue(line, envValues));
   const asked = items.map((item) => {
     const { file } = item;
     const { note } = file;
+    const check = checkLine(file, root);
     const about = [
       `why you get it: ${item.why}`,
       `description: ${note.description}`,
       `source: ${note.source ?? 'none'}`,
       `type: ${note.type ?? 'learning'}`,
       ...(note.paths ? [`paths: ${note.paths.join(', ')}`] : []),
-      `check: ${checkLine(file, root)}`,
+      `check: ${holdsEnvValue(check, envValues) ? '[a line that holds a project secret was left out]' : check}`,
       '',
       file.body,
     ];
@@ -89,10 +94,12 @@ export interface CuratorAsk {
   persona: { body: string; effort?: string };
   /** Told how many items have a proposal, while the call goes on. */
   dealt?: (count: number) => void;
+  /** The project's .env values to keep out of the prompt; the tools keep them out on their own side. */
+  envValues?: readonly string[];
 }
 
 /** Runs the curator once and returns what it proposed. */
-export async function askCurator(caller: Caller, { dir, root, items, facts, who, persona, dealt }: CuratorAsk): Promise<CuratorRun> {
+export async function askCurator(caller: Caller, { dir, root, items, facts, who, persona, dealt, envValues }: CuratorAsk): Promise<CuratorRun> {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // Not guessable by who wrote an item or a file, so no text of theirs can close a tag.
   const tag = randomBytes(4).toString('hex');
@@ -114,7 +121,7 @@ export async function askCurator(caller: Caller, { dir, root, items, facts, who,
   let output: unknown;
   let failed: string | undefined;
   try {
-    output = await callClaude(caller, { args, input: curatorPrompt(items, facts, root, who, tag), timeoutMs: TIMEOUT_MS, maxBytes: MAX_ANSWER_BYTES });
+    output = await callClaude(caller, { args, input: curatorPrompt(items, facts, root, who, tag, envValues), timeoutMs: TIMEOUT_MS, maxBytes: MAX_ANSWER_BYTES });
   } catch (err) {
     failed = (err as Error).message;
     output = (err as { output?: unknown }).output;
