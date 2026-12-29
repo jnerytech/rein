@@ -87,8 +87,9 @@ rein context decline            # sem preparação pela líder de uma equipe aqu
 `new` aceita quantos nomes quiser (`all` e personas; sem nome vale `all`), e uma sessão escreve um arquivo para cada um, com uma só entrevista. Ele inicia uma sessão da [persona-creator](personas.md#suas-próprias-personas) no modo de instruções do projeto. O rein escolhe o
 arquivo e avisa o Claude: `.rein/personas/en/<persona>.md` num projeto que guarda os arquivos no repositório, o seu arquivo
 privado deste projeto quando os guarda fora (`--repo`, `--project` e `--global` escolhem a camada, como no `edit`). O Claude lê o projeto
-(README, `CLAUDE.md`, estrutura, commits recentes, os arquivos que existem), pergunta o que é específico dele para essa persona,
-mostra um rascunho de até 15 linhas curtas e só escreve depois da sua aprovação. Se o arquivo já existe, mostra antes o que
+(README, `CLAUDE.md`, estrutura, os arquivos que existem) e mede cerca dos últimos 300 commits (o tamanho deles, as áreas que
+mudam, quantas pessoas commitam e com que frequência, como a mudança chega à produção). Pergunta só o que isso não responde,
+cada pergunta com uma sugestão e o fato que a sustenta, mostra um rascunho de até 15 linhas curtas e só escreve depois da sua aprovação. Se o arquivo já existe, mostra antes o que
 muda. `all` vale para todas as personas. A sessão começa em modo `default`, não em yolo, porque lê texto que pode vir de outros e o que escreve vira o prompt das sessões seguintes; `--mode <modo>` muda isso, e o modo escolhido vale (veja "O modo é seu" abaixo). O texto chega às sessões novas; uma equipe em andamento precisa de `rein team refresh`.
 O `rein --list` e o menu marcam uma persona embutida que tem um complemento em qualquer camada: `(+ complemento, N linhas)` no menu, e no `rein --list` também quando a saída não é um terminal; a tabela do `rein --list` num terminal mostra `+complemento N`. As linhas das três camadas são somadas. O git ignora o `.rein/` por
 padrão, então o arquivo fica só na sua máquina até você mandar o git rastrear.

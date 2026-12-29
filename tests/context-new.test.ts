@@ -158,6 +158,7 @@ describe('the creator session', () => {
     ]);
     expect(lines.join('\n')).toContain('one file for each path listed');
     expect(lines.join('\n')).toContain('Interview the user once');
+    expect(lines.join('\n')).toContain('rein refuses these commands in this session, also as a part of a longer one: sed, cp, mv, rm, rmdir, touch, mkdir, ln,');
     // The session's guard allows exactly those files and no other context file.
     const texts = textsFor('en');
     const bin = '/nonexistent/claude';

@@ -85,8 +85,9 @@ rein context decline            # no setup by a team's lead here (--undo offers 
 `new` takes any number of names (`all` and personas; none means `all`), and one session writes one file for each, with one interview. It starts a session of the [persona-creator](personas.md#your-own-personas) in its project-instructions mode. rein picks the
 file and tells Claude: `.rein/personas/en/<persona>.md` in a project that keeps its files in the repository, your
 private file for this project when it keeps them outside (`--repo`, `--project` and `--global` choose the layer, as in `edit`). Claude
-reads the project (README, `CLAUDE.md`, structure, recent commits, the files that exist), asks what is specific to it for that
-persona, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
+reads the project (README, `CLAUDE.md`, structure, the files that exist) and measures the last 300 commits or so (how large
+they are, which areas change, who commits how often, how changes reach production). It asks only what those do not answer, each
+question with a suggestion and the fact behind it, shows a draft of up to 15 short lines and writes it only after you approve. For a file that exists, it shows what
 changes first. `all` is for every persona. The session starts in `default` mode, not yolo, because it reads text that may come from others and what it writes becomes the prompt of later sessions; `--mode <mode>` changes that, and the mode you pick holds (see "The mode is yours" below). The text reaches new sessions; a running team needs `rein team refresh`. `rein --list` and
 the menu mark a built-in persona that has a complement in any layer: `(+ complement, N lines)` in the menu, and in `rein --list` too when its output is not a terminal; the table of `rein --list` in a terminal shows `+complement N`. The lines of the three layers are added up. Git ignores `.rein/` by default, so the file stays
 on your machine until you have git track it.
