@@ -71,7 +71,8 @@ export async function restartLead($: EngineInterface, run: string, leave: string
   // A rein that opened its tmux session by switch-client waits for nothing, and neither does a `tmux attach`.
   const client = place === 'own' && pids.length ? await waitedClient($, pids, isWindows) : undefined
   const isWaited = place === 'own' ? client !== undefined : pids.length > 0
-  if (!isWaited) return place === 'own' ? w.restart.noRein(leave) : w.restart.noReinHere(/^[\w.-]+$/.test(run) ? `rein team resume ${run}` : 'rein team resume')
+  const resume = /^[\w.-]+$/.test(run) ? `rein team resume ${run}` : 'rein team resume'
+  if (!isWaited) return place === 'own' ? w.restart.noRein(leave) : w.restart.noReinHere(resume)
   await $.fs.write(restartRequestPath((await resolvePaths($)).stateDir, run), `${new Date(await $.clock.now()).toISOString()}\n`)
   if (client !== undefined) return (await tmux($, ['detach-client', '-t', client])) === undefined ? w.restart.noRein(leave) : w.restart.asked
   $.clock.after(END_AFTER_MS, () => void $.command.run({ command: 'exit' }))

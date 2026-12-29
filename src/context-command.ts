@@ -7,6 +7,7 @@ import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile } from './context.js';
+import { byCode } from './by-code.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
 import { copyNewFile, safeRead, shellQuote, writeFileAtomic, writeNewFile } from './fs-util.js';
@@ -634,7 +635,7 @@ export function unseenContextChanges(cwd: string, personas: ReadonlySet<string>,
   if (!seen) return [];
   const dirs = new Map(contextDirs(checkoutRoot(cwd), project.key, env));
   const files = [...new Set([...Object.keys(texts).filter((file) => !known(file)), ...Object.keys(seen).filter((file) => !(file in texts))])];
-  return files.sort().flatMap((file) => {
+  return files.toSorted(byCode).flatMap((file) => {
     const [, layer, name] = /^(global|project|repo)\/([a-z0-9-]+)\.md$/.exec(file) ?? [];
     const dir = dirs.get(layer as ContextLayer);
     // A name that is none of rein's is not in a record rein wrote.

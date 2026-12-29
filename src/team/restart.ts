@@ -142,9 +142,11 @@ async function askWhatWaits(asking: Asking, from: RestartFrom): Promise<'restart
 
 /** Waits until Claude Code has closed the lead's conversation. */
 function waitUntilClosed(run: TeamRun, ports: TeamPorts): boolean {
-  for (let waited = 0; ports.claude.liveState(run.lead.session) !== undefined; waited += CLOSE_POLL_MS) {
+  let waited = 0;
+  while (ports.claude.liveState(run.lead.session) !== undefined) {
     if (waited >= CLOSE_TIMEOUT_MS) return false;
     ports.sleep(CLOSE_POLL_MS);
+    waited += CLOSE_POLL_MS;
   }
   return true;
 }
