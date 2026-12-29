@@ -62,15 +62,20 @@ describe('find_in_code and read_code', () => {
     }
   });
 
-  it('refuses a block of committed lines that a project .env value is split across', () => {
+  it('refuses the whole file for a committed .env value split across lines, so no narrow read shows a half', () => {
     const secret = 'aB3dE5gH7jK9mN2pQ4';
     const w = world({ 'wrap.md': `key:\n${secret.slice(0, 9)}\n${secret.slice(9)}\nend\n` });
     // Without the values the wrapped lines show, so the refusal is the filter, not an accident.
     expect(w.call('read_code', { file: 'wrap.md' }).text).toContain(secret.slice(9));
-    // With the values, the range is refused rather than shown with the value reassembled across its lines.
-    const read = callCuratorTool(w.job, 'read_code', { file: 'wrap.md' }, WHO, [secret]);
-    expect(read).toMatchObject({ isError: true });
-    expect(read.text).not.toContain(secret.slice(9));
+    // With the values, every read of the file is refused: the whole range, and each half on its own line. The two
+    // narrow reads that a range-hint would invite give nothing, and the refusal is the same for a missing file.
+    for (const args of [{ file: 'wrap.md' }, { file: 'wrap.md', from: 2, lines: 1 }, { file: 'wrap.md', from: 3, lines: 1 }]) {
+      const read = callCuratorTool(w.job, 'read_code', args, WHO, [secret]);
+      expect(read).toMatchObject({ isError: true });
+      expect(read.text).not.toContain(secret.slice(0, 9));
+      expect(read.text).not.toContain(secret.slice(9));
+      expect(read.text).not.toMatch(/range|narrow|line \d|from/i);
+    }
   });
 
   it.runIf(process.platform !== 'win32')('follow no link', () => {

@@ -112,11 +112,11 @@ const refuse = (why: string): never => {
 };
 
 /**
- * Refuses a block of file lines rein is about to show when a project .env value is split across them: the per-line
- * `seen` check leaves out a value whole on a line, but one broken over lines would reach the model reassembled.
+ * Refuses the found lines when a project .env value is split across them: the per-line `seen` check leaves out a value
+ * whole on a line, but one broken over lines would reach the model reassembled. The message gives no hint of the cause.
  */
 function noSplitSecret(lines: readonly string[], values: readonly string[]): void {
-  if (splitsEnvValue(lines.join('\n'), values)) refuse('A project secret is split across those lines; ask for a narrower range or a longer, more exact text.');
+  if (splitsEnvValue(lines.join('\n'), values)) refuse('Some of what was found rein does not show: it may hold a project secret.');
 }
 
 /** One line of a file as the curator sees it: the key and .env checks are on the whole line, before it is cut. */
@@ -167,13 +167,14 @@ const pathOf = (args: Args, name: string): string => repositoryPath(textOf(args,
 function readCode({ root, tag }: Job, args: Args, values: readonly string[]): string {
   const file = pathOf(args, 'file');
   const text = committedText(root, file);
-  if (text === undefined || text.includes('\0') || hasPrivateKey(text)) return refuse('No committed text file of that name that rein reads: it is not there, is not committed, is a link, is too large, or may hold a secret.');
+  // splitsEnvValue judges the whole file, as hasPrivateKey does: a value broken over lines is refused for the whole
+  // file, so no narrower range can show a half of it. The message gives no hint of how the read was turned down.
+  if (text === undefined || text.includes('\0') || hasPrivateKey(text) || splitsEnvValue(text, values)) return refuse('No committed text file of that name that rein reads: it is not there, is not committed, is a link, is too large, or may hold a secret.');
   const whole = (value: unknown, usual: number): number => (Number.isInteger(value) && (value as number) > 0 ? (value as number) : usual);
   const lines = text.replace(/\n$/, '').split('\n');
   const from = whole(args.from, 1);
   const shown = lines.slice(from - 1, from - 1 + Math.min(MAX_LINES, whole(args.lines, 60)));
   if (!shown.length) return refuse(`The file has ${lines.length} lines.`);
-  noSplitSecret(shown, values);
   const numbered = shown.map((line, i) => `${from + i}: ${seen(line, values)}`);
   return `<code-${tag}>\n${numbered.join('\n')}\n</code-${tag}>\n${lines.length} lines in the file.`;
 }
