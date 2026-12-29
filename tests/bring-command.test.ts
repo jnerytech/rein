@@ -9,6 +9,7 @@ import { contextFolder } from '../src/context.js';
 import { reinConfigDir } from '../src/locations.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
 import { hasOpencodeMember } from '../src/team/opencode-here.js';
+import { type TeamRun, writeRun } from '../src/team/registry.js';
 import { messageLines } from '../src/message.js';
 import { stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
@@ -107,6 +108,17 @@ describe('rein bring', () => {
     const list = run();
     expect(list).toContain(line);
     expect(list.split('\n').filter((one) => one.includes('postgres'))[0]).not.toContain('opencode');
+  });
+
+  it('counts a member on opencode of a team that was started, whose record keeps the program beside its session', () => {
+    const { repo, run } = world();
+    const line = MENU_TEXTS.en.bring.state.opencode;
+    const member = { name: 'dev', persona: 'developer', session: 'shop-team-01-dev', host: { kind: 'tmux' as const, id: 'rein-shop-team-01-dev' }, autocompact: 'off', addedAt: '2026-01-01T00:00:00Z', program: { name: 'opencode' as const, session: 'ses_made_up' } };
+    const record: TeamRun = { run: 'shop-team-01', team: 'team', cwd: repo, startedAt: '2026-01-01T00:00:00Z', lead: { persona: 'lead', autocompact: 'off', session: 'shop-team-01-lead' }, members: [member], options: { lang: 'en', permission: 'yolo' as const, workDir: join(repo, '..', 'work') }, stoppedAt: '2026-01-02T00:00:00Z' };
+    writeRun({ ...record, cwd: join(repo, '..', 'other') });
+    expect(run()).not.toContain(line);
+    writeRun(record);
+    expect(run()).toContain(line);
   });
 
   it("says in one line that the account's connectors stay out, only to whoever has some", () => {
