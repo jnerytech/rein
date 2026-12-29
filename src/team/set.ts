@@ -154,6 +154,7 @@ export const noRestarts = (): Restarts => ({ restarted: [], busy: [], down: [], 
 export function restartForTier(runId: string, members: RunMember[], words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts, done: Restarts): void {
   if (members.length === 0) return;
   if (ports.claudeSupports(SNAPSHOT_FLAG) === undefined) {
+    done.rest = [];
     done.failed.push(words.noClaude(claudeBin(ports.env)));
     return;
   }
