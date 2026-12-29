@@ -214,6 +214,16 @@ export const personalLine = (text: string, who: Personal): { line: number; what:
  */
 export type Stale = { code: 'unchecked'; cause: 'secret' | 'unread' | 'git' } | { code: 'notFound'; file: string } | { code: 'changed' } | { code: 'older'; days: number };
 
+/** What the check of `fact` comes to in `texts`, what git has of the files the checks name: nothing when it holds. */
+function checkFails({ check }: Fact, texts: ReadonlyMap<string, string | null> | undefined): Stale | undefined {
+  if (!check) return undefined;
+  if (SECRET_NAME.test(posix.basename(check.file))) return { code: 'unchecked', cause: 'secret' };
+  if (!texts) return { code: 'unchecked', cause: 'git' };
+  const text = texts.get(check.file);
+  if (text === null) return { code: 'unchecked', cause: 'unread' };
+  return text?.includes(check.text) ? undefined : { code: 'notFound', file: check.file };
+}
+
 /**
  * Why each of `facts` is to check, by name; a fact that is not named holds as far as rein can tell, which does not mean
  * that it is true. `root` is the repository they are about, undefined where there is none.
@@ -233,13 +243,9 @@ export function staleFacts(facts: readonly Fact[], root: string | undefined, now
   for (const fact of facts) {
     const limit = MAX_AGE_DAYS[fact.type ?? 'learning'];
     const at = written(fact);
-    const text = fact.check && texts?.get(fact.check.file);
-    const secret = fact.check !== undefined && SECRET_NAME.test(posix.basename(fact.check.file));
-    if (fact.check && (secret || !texts || text === null)) {
-      const other = texts ? 'unread' : 'git';
-      why.set(fact.name, { code: 'unchecked', cause: secret ? 'secret' : other });
-    } else if (fact.check && !text?.includes(fact.check.text)) {
-      why.set(fact.name, { code: 'notFound', file: fact.check.file });
+    const failed = checkFails(fact, texts);
+    if (failed) {
+      why.set(fact.name, failed);
     } else if (commits?.some((commit) => commit.at > at && commit.files.some((file) => fact.paths?.some((path) => isUnder(path, file, posix))))) {
       why.set(fact.name, { code: 'changed' });
     } else if (limit !== undefined && now.getTime() - at > limit * DAY_MS) {
