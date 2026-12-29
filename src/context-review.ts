@@ -24,7 +24,7 @@ import { checkoutRoot, repositoryRoot } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
 import type { Message } from './message.js';
 import { ALL_COMPLEMENT, complementNames, parsePersonaFile, projectPersonaDir, userPersonaDir } from './personas.js';
-import { refused } from './say.js';
+import { refused, drawnRefused } from './say.js';
 import { contextText } from './shared/context-digest.js';
 import { contextFiles, lookupProject } from './project.js';
 import { contextPrevDir, markContextSeen, refuseContextWrite, type ContextTarget } from './context-command.js';
@@ -207,7 +207,12 @@ export function hasPendingReview(cwd: string, env: NodeJS.ProcessEnv = process.e
  * in `context-prev/`. Refuses to start over a pending review, and a target that is not a regular file.
  */
 export function takeSnapshot(cwd: string, targets: readonly ContextTarget[], env: NodeJS.ProcessEnv = process.env, expected?: ContextSnapshot['expected']): ContextSnapshot {
-  if (hasPendingReview(cwd, env)) throw refused((t) => t.contextErrors.reviewPending);
+  if (hasPendingReview(cwd, env)) {
+    throw drawnRefused(
+      (t) => t.contextErrors.reviewPending,
+      (t) => ({ mark: 'failed', title: t.contextSay.reviewPending, next: [{ say: t.contextSay.reviewFirst, commands: ['rein context review'] }] }),
+    );
+  }
   const dirs = watchedDirs(cwd, env);
   const { tree, truncated } = scan(dirs);
   const snaps: SnapTarget[] = targets.map((target) => {

@@ -271,7 +271,7 @@ describe('openProject', () => {
     expect(readFileSync(file, 'utf8')).toBe('{ broken');
     expect(said).toEqual([
       `rein: ignoring ${file}: not a project record; fix or delete it`,
-      `rein: could not record this project: ${file}: not a project record; fix or delete it`,
+      `rein: Could not record this project: ${file}: not a project record; fix or delete it`,
     ]);
   });
 
@@ -439,13 +439,15 @@ describe('rein context decline', () => {
     const root = repo('shop');
     mkdirSync(join(root, 'src'));
     expect(run(['decline'], join(root, 'src'), env)).toEqual([
-      `rein: a team's lead will not offer to set up ${root}. Take it back with: rein context decline --undo`,
+      `rein: A team's lead will not offer to set up ${root}.`,
+      'To take it back:',
+      '  rein context decline --undo',
     ]);
     expect(keys()).toEqual([key(root)]);
     const declined = { name: 'shop', path: root, remote: 'github.com/acme/shop', setup: 'declined' };
     expect(record(key(root))).toEqual(declined);
 
-    expect(run(['decline', '--undo'], root, env)).toEqual([`rein: a team's lead offers to set up ${root} again, while it has no project context.`]);
+    expect(run(['decline', '--undo'], root, env)).toEqual([`rein: A team's lead offers to set up ${root} again, while it has no project context.`]);
     expect(record(key(root))).toEqual({ name: 'shop', path: root, remote: 'github.com/acme/shop' });
   });
 
@@ -464,7 +466,7 @@ describe('rein context decline', () => {
   it('has nothing to undo, and writes nothing, when the setup was not declined', () => {
     const { env, repo, keys } = sandbox();
     const root = repo('shop');
-    expect(run(['decline', '--undo'], root, env)).toEqual([`rein: the setup of ${root} was not declined; nothing changed.`]);
+    expect(run(['decline', '--undo'], root, env)).toEqual([`rein: The setup of ${root} was not declined; nothing changed.`]);
     expect(keys()).toEqual([]);
   });
 
@@ -530,7 +532,7 @@ describe('rein context edit', () => {
     run(['edit', 'developer', ...flags], { EDITOR: fake('ed', 'echo Rule. >> "$1"') }, join(root, 'src'));
     expect(edited()).toEqual([`ed ${file}`]);
     expect(readFileSync(file, 'utf8')).toBe('Rule.\n');
-    expect(out).toEqual([`rein: editing ${file}`, ...(layer === 'repo' ? [ONLY_HERE] : [])]);
+    expect(out).toEqual([`rein: Editing ${file}`, ...(layer === 'repo' ? [ONLY_HERE] : [])]);
   });
 
   it('leaves what a file has, and takes the flag before the name', () => {
@@ -547,7 +549,7 @@ describe('rein context edit', () => {
     const { out, run, dirs, fake } = contextSandbox();
     write(join(dirs.project, 'developer.md'), 'Old.\n');
     run(['edit', 'developer'], { EDITOR: fake('ed') });
-    expect(out[0]).toBe(`rein: you also have a private file for this project, ${join(dirs.project, 'developer.md')}: edit it with --project.`);
+    expect(out[0]).toBe(`rein: You also have a private file for this project, ${join(dirs.project, 'developer.md')}: edit it with --project.`);
     out.length = 0;
     run(['edit', 'developer', '--project'], { EDITOR: fake('ed') });
     expect(out.join('\n')).not.toContain('also have');
@@ -609,7 +611,7 @@ describe('rein context edit', () => {
     run(['edit', 'all', '--global'], { EDITOR: editor });
     expect(existsSync(join(base, 'config'))).toBe(false);
     expect(existsSync(join(root, '.rein'))).toBe(false);
-    expect(out).toContain(`rein: nothing written, so ${join(dirs.repo, 'all.md')} was removed.`);
+    expect(out).toContain(`rein: Nothing written, so ${join(dirs.repo, 'all.md')} was removed.`);
   });
 
   // Notepad on Windows 11, or `code` without `--wait`: the editor returns and the person is still typing.
@@ -673,7 +675,7 @@ describe('rein context edit', () => {
 
     run(['edit', 'all', '--repo'], { EDITOR: fake('ed') });
     expect(readFileSync(file, 'utf8')).toBe('');
-    expect(out).toEqual([`rein: editing ${file}`, ONLY_HERE]);
+    expect(out).toEqual([`rein: Editing ${file}`, ONLY_HERE]);
   });
 
   it('says so when the editor fails, and still leaves no empty file', () => {
@@ -754,7 +756,7 @@ describe('rein context promote', () => {
     run(['promote', 'developer']);
     expect(existsSync(from)).toBe(false);
     expect(readFileSync(to, 'utf8')).toBe('Run the tests.\n');
-    expect(out).toEqual([`rein: moved ${from} to ${to}.`, ONLY_HERE]);
+    expect(out).toEqual([`rein: Moved ${from} to ${to}.`, ONLY_HERE]);
     expect(loadContext(root, key(root), 'developer', env).files.map((f) => [f.layer, f.path])).toEqual([['repo', to]]);
   });
 
@@ -764,7 +766,7 @@ describe('rein context promote', () => {
     write(join(dirs.project, 'all.md'), 'Mine.\n');
 
     run(['promote', 'all']);
-    expect(out).toEqual([`rein: moved ${join(dirs.project, 'all.md')} to ${join(dirs.repo, 'all.md')}. The repository shares it now: review it before you commit.`]);
+    expect(out).toEqual([`rein: Moved ${join(dirs.project, 'all.md')} to ${join(dirs.repo, 'all.md')}. The repository shares it now: review it before you commit.`]);
     expect(existsSync(join(root, '.rein', '.gitignore'))).toBe(false);
   });
 
@@ -813,7 +815,7 @@ describe('rein context promote', () => {
     run(['promote', 'all', '--replace']);
     expect(existsSync(from)).toBe(false);
     expect(readFileSync(to, 'utf8')).toBe('Approved.\n');
-    expect(out.slice(-2)).toEqual([`rein: moved ${from} to ${to}, replacing the file there.`, ONLY_HERE]);
+    expect(out.slice(-2)).toEqual([`rein: Moved ${from} to ${to}, replacing the file there.`, ONLY_HERE]);
     expect(JSON.parse(readFileSync(join(projects, key(root), 'project.json'), 'utf8')).seenRepo['.rein/personas/en/all.md']).toHaveLength(1);
     // A session that opens now has nothing new to be told about.
     await open(root);
@@ -968,7 +970,7 @@ describe('rein context through links in .rein', () => {
 
 describe('new repository context', () => {
   const notice = (file: string, lines: string, sessions = 'every session') =>
-    `rein: the repository adds project context ${file} (${lines}). It applies to ${sessions} here. Review it before you continue.`;
+    `rein: The repository adds project context ${file} (${lines}). It applies to ${sessions} here. Review it before you continue.`;
 
   it('is announced when new or changed, once, and its hash recorded', async () => {
     const { repo, open, said, record, key } = sandbox();

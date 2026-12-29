@@ -651,9 +651,9 @@ export function movedHint(moved: NonNullable<ProjectLookup['moved']>, texts: Men
  * Where the `name` context file of each layer is for a session in `cwd`, and what to tell the user
  * before using the private one.
  */
-export function contextFiles(cwd: string, name: string, env: NodeJS.ProcessEnv) {
+export function contextFiles(cwd: string, name: string, env: NodeJS.ProcessEnv, texts?: MenuTexts) {
   const { key, moved, warnings } = lookupProject(cwd, env);
   const dirs = contextDirs(checkoutRoot(cwd), key, env);
   const paths = Object.fromEntries(dirs.map(([layer, dir]) => [layer, join(dir, `${name}.md`)])) as Record<ContextLayer, string>;
-  return { paths, notes: moved ? [...warnings, movedHint(moved)] : warnings };
+  return { paths, notes: moved ? [...warnings, movedHint(moved, texts)] : warnings };
 }
