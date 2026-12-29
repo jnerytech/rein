@@ -6,7 +6,7 @@
 import { appendFileSync } from 'node:fs';
 import { safeRead } from '../fs-util.js';
 import { MAX_DESCRIPTION, MAX_NOTE_BYTES, NOTE_NAME, oneLine } from '../notes.js';
-import { holdsEnvValue } from '../secret-env.js';
+import { holdsEnvValue, splitsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
 import { committedCheck, committedLines, committedText, hasPrivateKey, personalLine, repositoryPath, type Personal } from './checks.js';
 import { looksLikeKey, MAX_PROPOSALS } from './curator-items.js';
@@ -111,6 +111,14 @@ const refuse = (why: string): never => {
   throw new Refusal(why);
 };
 
+/**
+ * Refuses a block of file lines rein is about to show when a project .env value is split across them: the per-line
+ * `seen` check leaves out a value whole on a line, but one broken over lines would reach the model reassembled.
+ */
+function noSplitSecret(lines: readonly string[], values: readonly string[]): void {
+  if (splitsEnvValue(lines.join('\n'), values)) refuse('A project secret is split across those lines; ask for a narrower range or a longer, more exact text.');
+}
+
 /** One line of a file as the curator sees it: the key and .env checks are on the whole line, before it is cut. */
 function seen(line: string, values: readonly string[]): string {
   if (looksLikeKey(line)) return '[a line that looks like a key was left out]';
@@ -148,7 +156,9 @@ function findInCode({ root, tag }: Job, args: Args, values: readonly string[]): 
   const found = committedLines(root, text, path) ?? refuse('git did not answer.');
   if (!found.length) return 'No committed file rein reads has that text there.';
   const more = found.length > MAX_FOUND ? `\n${found.length - MAX_FOUND} more: look in one folder, or for a longer text.` : '';
-  const lines = found.slice(0, MAX_FOUND).map((one) => `${clean(one.file)}:${one.line}: ${seen(one.text, values)}`);
+  const shownFound = found.slice(0, MAX_FOUND);
+  noSplitSecret(shownFound.map((one) => one.text), values);
+  const lines = shownFound.map((one) => `${clean(one.file)}:${one.line}: ${seen(one.text, values)}`);
   return `<code-${tag}>\n${lines.join('\n')}\n</code-${tag}>${more}`;
 }
 
@@ -163,6 +173,7 @@ function readCode({ root, tag }: Job, args: Args, values: readonly string[]): st
   const from = whole(args.from, 1);
   const shown = lines.slice(from - 1, from - 1 + Math.min(MAX_LINES, whole(args.lines, 60)));
   if (!shown.length) return refuse(`The file has ${lines.length} lines.`);
+  noSplitSecret(shown, values);
   const numbered = shown.map((line, i) => `${from + i}: ${seen(line, values)}`);
   return `<code-${tag}>\n${numbered.join('\n')}\n</code-${tag}>\n${lines.length} lines in the file.`;
 }

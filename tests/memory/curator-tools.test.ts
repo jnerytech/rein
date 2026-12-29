@@ -62,6 +62,17 @@ describe('find_in_code and read_code', () => {
     }
   });
 
+  it('refuses a block of committed lines that a project .env value is split across', () => {
+    const secret = 'aB3dE5gH7jK9mN2pQ4';
+    const w = world({ 'wrap.md': `key:\n${secret.slice(0, 9)}\n${secret.slice(9)}\nend\n` });
+    // Without the values the wrapped lines show, so the refusal is the filter, not an accident.
+    expect(w.call('read_code', { file: 'wrap.md' }).text).toContain(secret.slice(9));
+    // With the values, the range is refused rather than shown with the value reassembled across its lines.
+    const read = callCuratorTool(w.job, 'read_code', { file: 'wrap.md' }, WHO, [secret]);
+    expect(read).toMatchObject({ isError: true });
+    expect(read.text).not.toContain(secret.slice(9));
+  });
+
   it.runIf(process.platform !== 'win32')('follow no link', () => {
     const w = world({});
     expect(w.call('read_code', { file: 'link.md' })).toMatchObject({ isError: true });
