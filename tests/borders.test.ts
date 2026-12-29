@@ -59,6 +59,7 @@ const FOLDERS: [string, Layer][] = [
   ['team/', 'team'],
   ['mcp/', 'entry'],
   ['memory/', 'project'],
+  ['copies/', 'project'],
   ['read/', 'project'],
   ['setup/', 'team'],
   ['translator/', 'project'],

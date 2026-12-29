@@ -10,6 +10,7 @@ import type { Source } from './collect.js';
 import { escapeHtml } from './html.js';
 import { Lexer, type Token, type Tokens } from './marked.js';
 import type { ReadDocument, ReadLang } from './page.js';
+import { FRONTMATTER, TOO_DEEP } from './markdown.js';
 import { textLang } from './text-lang.js';
 
 /** The character references read as their character; any other name stays as written, which hides nothing. */
@@ -188,11 +189,6 @@ function block(token: Token, page: Page): string {
 function blocks(tokens: readonly Token[], page: Page): string {
   return tokens.map((token) => block(token, page)).join('');
 }
-
-/** The frontmatter rein and ADRs open with: keys and values between two lines of `---`. */
-const FRONTMATTER = /^---\n(?=[A-Za-z_][\w-]*:)([\s\S]*?)\n---[ \t]*(?:\n|$)/;
-/** A line that opens a hundred lists or quotes, one in another: no document does, and the reader takes long over a large one. */
-const TOO_DEEP = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])[ \t])){100}/m;
 
 function rendered(source: Source, id: string, ids: ReadonlyMap<string, string>, lang: ReadLang): ReadDocument {
   const text = source.text.replaceAll('\r\n', '\n');
