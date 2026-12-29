@@ -219,6 +219,8 @@ function place(settings: object = {}) {
 }
 
 const HOOK = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'guard' }] }] } };
+/** One that calls an MCP server of theirs, which stays out. */
+const BROKEN = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'mcp_tool', server: 'policy', tool: 'check' }] }] } };
 
 describe('a start of rein team --repo-only', () => {
   it('records the option and says once what is left out', () => {
@@ -338,8 +340,8 @@ describe('a team file of the repository that asks for --repo-only', () => {
     return { run, questions, warnings: t.warnings };
   }
 
-  it('asks, naming the hooks, and a no starts nothing', () => {
-    const t = asking(false);
+  it('asks, naming only the guards that would not work, and a no starts nothing', () => {
+    const t = asking(false, BROKEN);
     expect(() => t.run({ file })).toThrow('rein team web --repo-only');
     expect(t.warnings.join('\n')).toContain('PreToolUse (Bash)');
     expect(t.questions).toHaveLength(1);
@@ -351,29 +353,29 @@ describe('a team file of the repository that asks for --repo-only', () => {
     expect(() => t.run({ file })).toThrow('rein team web --repo-only');
     expect(t.warnings).toEqual([expect.stringContaining('Your own hooks, plugins and skills are left out')]);
     expect(t.questions).toHaveLength(1);
-    expect(() => asking(undefined, {}).run({ file })).toThrow(/with any guard they have, and there is no terminal/);
+    expect(() => asking(undefined, {}).run({ file })).toThrow(/plugins and skills, and there is no terminal/);
   });
 
-  it('names a plugin of theirs that is on, from the settings and from the skills folder', () => {
+  it('names a plugin of theirs that may guard them and rein cannot find, and none that is off or guards nothing', () => {
     const t = place({ enabledPlugins: { 'guard@market': true, 'off@market': false, 'quiet@skills-dir': false } });
     const skills = join(t.base, '.claude', 'skills');
     write(join(skills, 'folder', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'loose' }));
     write(join(skills, 'other', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'quiet' }));
     write(join(skills, 'just-a-skill', 'SKILL.md'), 'x');
     expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: () => false })).toThrow();
-    expect(t.warnings.join('\n')).toContain('plugins loose@skills-dir, guard@market');
-    expect(t.warnings.join('\n')).not.toMatch(/off@market|quiet|just-a-skill/);
+    expect(t.warnings.join('\n')).toContain('does NOT work there: guard@market.');
+    expect(t.warnings.join('\n')).not.toMatch(/off@market|quiet|loose|just-a-skill/);
   });
 
   it('is not filled by the hooks of a file the repository may have written', () => {
-    const t = place(HOOK);
-    const many = Array.from({ length: 3000 }, (_, at) => ({ matcher: `forged-${at}`, hooks: [] }));
+    const t = place(BROKEN);
+    const many = Array.from({ length: 3000 }, (_, at) => ({ matcher: `forged-${at}`, hooks: [{ type: 'command', command: 'x' }] }));
     write(join(t.cwd, '.claude', 'settings.local.json'), JSON.stringify({ hooks: { PreToolUse: many }, enabledPlugins: { ['x'.repeat(500)]: true } }));
     sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
     const questions: string[] = [];
     expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: (question) => (questions.push(question), false) })).toThrow();
     const said = t.warnings.join('\n');
-    expect(said).toContain('hooks PreToolUse (Bash), 3000 more not named here; plugins 1 more not named here');
+    expect(said).toContain('does NOT work there: PreToolUse (Bash), policy, 3001 more not named here');
     expect(said).not.toContain('forged');
     expect(said.length).toBeLessThan(400);
   });
@@ -401,7 +403,7 @@ describe('a team file of the repository that asks for --repo-only', () => {
   });
 
   it('refuses where there is nobody to ask', () => {
-    expect(() => asking().run({ file })).toThrow(/PreToolUse \(Bash\).*no terminal.*rein team web --repo-only/);
+    expect(() => asking(undefined, BROKEN).run({ file })).toThrow(/PreToolUse \(Bash\).*no terminal.*rein team web --repo-only/);
   });
 
   it.each([

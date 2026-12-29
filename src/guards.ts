@@ -1,0 +1,345 @@
+/**
+ * The person's guards in an isolated session (ADR 0036, section 4): the hooks of theirs that can stop or change an action, and
+ * the plugins with such a hook. They pass by name with what they need, and one that cannot work there is named, never counted as on.
+ */
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { isAccountVar } from './connection.js';
+import { isUnder } from './file-place.js';
+import { safeRead } from './fs-util.js';
+import { physical } from './locations.js';
+import type { OwnFile } from './repo-only.js';
+
+type Json = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The events with no say, by the documentation of 2.1.358 (exit code 2 and decision control). A hook of any other one, new ones too, is a guard. */
+export const NO_SAY = new Set([
+  'SessionStart', 'SubagentStart', 'Setup', 'Notification', 'SessionEnd', 'PostCompact', 'PostModelSwitch', 'InstructionsLoaded',
+  'StopFailure', 'Interrupt', 'CwdChanged', 'DirectoryAdded', 'FileChanged', 'PermissionDenied',
+]);
+/** It changes the screen alone, for instance to hide a key while it is shared: it passes, and is no guard. */
+const SCREEN_EVENT = 'MessageDisplay';
+
+const isGuardEvent = (event: string): boolean => !NO_SAY.has(event) && event !== SCREEN_EVENT;
+
+/** Why a guard does not work in the session. `server`: it calls an MCP server that stays out; `program`: its program is not there. */
+export type BrokenWhy = 'server' | 'program' | 'options' | 'marketplace' | 'missing';
+
+export interface BrokenGuard {
+  name: string;
+  why: BrokenWhy;
+}
+
+export interface Guards {
+  /** What goes in rein's `--settings` for them. */
+  settings: Json;
+  /** Plugins of the person's skills folder: no settings entry turns one on, so each is given as a folder. */
+  folders: string[];
+  /** Those that work, as a line names them. */
+  on: string[];
+  broken: BrokenGuard[];
+  /** Plugins that are on for the person, stay out, and have no guard rein could find: named, so that a miss is seen. */
+  quiet: string[];
+  /** Hooks and plugins of files rein cannot tell about: a repository may have written them, so none passes and none is named. */
+  unsure: number;
+  /** Variables of the person's that the repository sets to something else: its value stands. */
+  repositorySets: string[];
+}
+
+// ---- Hooks ----
+
+interface HookEntry {
+  label: string;
+  hook: Json;
+}
+
+/** The hooks of `hooks` that are guards, each as `Event (matcher)`. */
+function guardEntries(hooks: unknown): HookEntry[] {
+  if (!isRecord(hooks)) return [];
+  return Object.entries(hooks)
+    .filter(([event]) => isGuardEvent(event))
+    .flatMap(([event, groups]) => (Array.isArray(groups) ? (groups as unknown[]) : []).flatMap((group) => {
+      if (!isRecord(group) || !Array.isArray(group.hooks)) return [];
+      const label = typeof group.matcher === 'string' && group.matcher !== '' ? `${event} (${group.matcher})` : event;
+      return (group.hooks as unknown[]).filter(isRecord).map((hook) => ({ label, hook }));
+    }));
+}
+
+const FIRST_WORD = /^\s*(?:"([^"]+)"|'([^']+)'|([^\s;|&<>()]+))/;
+
+/** The program of a hook's command when it is written as a full path and nothing is there. Any other command is the shell's to find. */
+function missingProgram({ type, command }: Json): string | undefined {
+  if (type !== 'command' || typeof command !== 'string') return undefined;
+  const [, double, single, bare] = FIRST_WORD.exec(command) ?? [];
+  const word = (double ?? single ?? bare)?.replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/])/, homedir());
+  if (word === undefined || word.includes('$') || !isAbsolute(word)) return undefined;
+  // Git Bash writes a path of Windows as `/c/x`, which only it can look up.
+  if (process.platform === 'win32' && word.startsWith('/')) return undefined;
+  return existsSync(word) ? undefined : word;
+}
+
+/** The hooks of one file as they pass: not those with no say, nor a call to a server that stays out, which would do nothing. */
+function passedHooks(hooks: Json): Json {
+  const kept = Object.entries(hooks).flatMap(([event, groups]): [string, unknown][] => {
+    if (NO_SAY.has(event) || !Array.isArray(groups)) return [];
+    const some = (groups as unknown[]).flatMap((group) => {
+      if (!isRecord(group) || !Array.isArray(group.hooks)) return [];
+      const own = (group.hooks as unknown[]).filter((hook) => isRecord(hook) && hook.type !== 'mcp_tool');
+      return own.length > 0 ? [{ ...group, hooks: own }] : [];
+    });
+    return some.length > 0 ? [[event, some]] : [];
+  });
+  return Object.fromEntries(kept);
+}
+
+/** Sorts the hooks of one file into those that work and those that do not. */
+function judgeHooks(hooks: unknown, guards: Guards): void {
+  for (const { label, hook } of guardEntries(hooks)) {
+    const program = missingProgram(hook);
+    if (hook.type === 'mcp_tool') guards.broken.push({ name: `${label}, ${String(hook.server)}`, why: 'server' });
+    else if (program !== undefined) guards.broken.push({ name: `${label}, ${program}`, why: 'program' });
+    else guards.on.push(label);
+  }
+}
+
+// ---- Plugins ----
+
+/** The most read of a plugin's file, and of Claude Code's list of what is installed. */
+const MOST_OF_A_FILE = 64 * 1024;
+const MOST_OF_A_LIST = 1024 * 1024;
+const MOST_OF_A_MARKETPLACE = 8 * 1024 * 1024;
+
+function jsonOf(file: string, most = MOST_OF_A_FILE): Json | undefined {
+  try {
+    const read = safeRead(realpathSync(file), most);
+    const value: unknown = 'text' in read ? JSON.parse(read.text.replace(/^\uFEFF/, '')) : undefined;
+    return isRecord(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The plugins Claude Code loads from the person's skills folder, with no entry in any settings, as `<name>@skills-dir` (tried with 2.1.358), each with its folder. */
+export function skillsPlugins(claudeDir: string): Map<string, string> {
+  const skills = join(claudeDir, 'skills');
+  let folders: string[];
+  try {
+    folders = readdirSync(skills);
+  } catch {
+    return new Map();
+  }
+  return new Map(folders.flatMap((folder): [string, string][] => {
+    const manifest = jsonOf(join(skills, folder, '.claude-plugin', 'plugin.json'));
+    if (!manifest) return [];
+    const { name } = manifest;
+    return [[`${typeof name === 'string' && name !== '' ? name : folder}@skills-dir`, join(skills, folder)]];
+  }));
+}
+
+interface PluginHooks {
+  isGuard: boolean;
+  /** A guard of it calls an MCP server: a plugin's servers stay out. */
+  callsServer: boolean;
+  hasOptions: boolean;
+}
+
+/** What rein cannot read may hold a guard. */
+const UNREADABLE: PluginHooks = { isGuard: true, callsServer: false, hasOptions: false };
+
+/** The hook files and objects of a plugin, by its own manifest and by its `entries` in the marketplace; undefined when one cannot be read as what it is. */
+function hookSources(folder: string, manifests: readonly Json[]): Json[] | undefined {
+  const standard = join(folder, 'hooks', 'hooks.json');
+  const declared: unknown[] = manifests.flatMap(({ hooks }) => (hooks === undefined ? [] : [hooks].flat()));
+  const files = [...(existsSync(standard) ? [standard] : []), ...declared];
+  const sources = files.map((source) => {
+    if (typeof source !== 'string') return isRecord(source) ? source : undefined;
+    const file = resolve(folder, source);
+    return isUnder(folder, file) ? jsonOf(file) : undefined;
+  });
+  return sources.every((source) => source !== undefined) ? sources : undefined;
+}
+
+function pluginHooks(folder: string, entries: readonly Json[]): PluginHooks {
+  const file = join(folder, '.claude-plugin', 'plugin.json');
+  const manifest = jsonOf(file) ?? (existsSync(file) ? undefined : {});
+  const sources = manifest && hookSources(folder, [manifest, ...entries]);
+  if (!sources) return UNREADABLE;
+  const hasOptions = isRecord(manifest.userConfig) && Object.keys(manifest.userConfig).length > 0;
+  // `modules`: hooks written as code, which rein does not read.
+  const isCode = sources.some((source) => source.modules !== undefined);
+  const lists = sources.map((source) => source.hooks ?? source);
+  const found = lists.flatMap(guardEntries);
+  return { isGuard: isCode || found.length > 0, callsServer: found.some(({ hook }) => hook.type === 'mcp_tool'), hasOptions };
+}
+
+/** The settings of the files that are surely the person's, the later one over the earlier, for a key that holds entries by name. */
+const entriesOf = (files: readonly OwnFile[], key: string): Json => Object.assign({}, ...files.map(({ settings }) => (isRecord(settings[key]) ? settings[key] : {}))) as Json;
+
+/** Whether two sources of a marketplace are the same, in whatever order their fields are. */
+function sameSource(one: unknown, other: unknown): boolean {
+  if (typeof one !== 'object' || typeof other !== 'object' || one === null || other === null) return one === other;
+  const names = new Set([...Object.keys(one), ...Object.keys(other)]);
+  return [...names].every((name) => sameSource((one as Json)[name], (other as Json)[name]));
+}
+
+/** What Claude Code has in its own files of the plugins and marketplaces, and what the settings say of them. */
+interface PluginWorld {
+  installed: Json;
+  known: Json;
+  own: Json;
+  repository: readonly Json[];
+  /** The folders a plugin installed for a project counts in. */
+  projects: readonly string[];
+  /** The files of the marketplaces read so far, by their place. */
+  files: Map<string, Json | undefined>;
+}
+
+/** The marketplace to pass with a plugin, which pins it to the source the person trusted; undefined when rein cannot tell that the source is theirs. */
+function marketplaceOf(market: string, world: PluginWorld): Json | undefined {
+  const known = isRecord(world.known[market]) ? world.known[market] : undefined;
+  const own = isRecord(world.own[market]) ? world.own[market] : undefined;
+  if (!known) return undefined;
+  if (own) return sameSource(known.source, own.source) ? own : undefined;
+  const isNamedThere = world.repository.some(({ extraKnownMarketplaces: named }) => isRecord(named) && Object.hasOwn(named, market));
+  return isNamedThere || !isRecord(known.source) ? undefined : { source: known.source };
+}
+
+/** The plugin as the marketplace's own file has it, where hooks can be written too; undefined when the file or the entry cannot be read. */
+function marketplaceEntry(plugin: string, market: string, world: PluginWorld): Json | undefined {
+  const known = world.known[market];
+  const place = isRecord(known) ? known.installLocation : undefined;
+  if (typeof place !== 'string') return undefined;
+  if (!world.files.has(place)) world.files.set(place, jsonOf(place.endsWith('.json') ? place : join(place, '.claude-plugin', 'marketplace.json'), MOST_OF_A_MARKETPLACE));
+  const list = world.files.get(place)?.plugins;
+  return (Array.isArray(list) ? (list as unknown[]) : []).filter(isRecord).find(({ name }) => name === plugin);
+}
+
+/** Where the plugin that Claude Code would run is: the marketplace's own folder when that is a folder, else the installed copy. */
+function installedFolder(name: string, market: Json, { installed, projects }: PluginWorld): string | undefined {
+  const list = isRecord(installed.plugins) ? installed.plugins[name] : undefined;
+  const entries = (Array.isArray(list) ? (list as unknown[]) : []).filter(isRecord);
+  const entry = entries.find(({ scope }) => scope === 'user') ?? entries.find(({ projectPath }) => typeof projectPath === 'string' && projects.includes(physical(projectPath)));
+  if (!entry) return undefined;
+  const source = isRecord(market.source) ? market.source : {};
+  const inside = isRecord(entry.entryDeclarations) ? entry.entryDeclarations.relativeSource : undefined;
+  if (source.source === 'directory' && typeof source.path === 'string' && typeof inside === 'string') return join(source.path, inside);
+  return typeof entry.installPath === 'string' ? entry.installPath : undefined;
+}
+
+/** Sorts one plugin, and says whether it comes in. `entries`: what the marketplace says of it; null when that cannot be read, and then it may have a guard. */
+function judgePlugin(name: string, folder: string, guards: Guards, entries: readonly Json[] | null): boolean {
+  if (!existsSync(folder)) {
+    guards.broken.push({ name, why: 'missing' });
+    return false;
+  }
+  const { isGuard, callsServer, hasOptions } = entries ? pluginHooks(folder, entries) : UNREADABLE;
+  if (!isGuard) {
+    guards.quiet.push(name);
+    return false;
+  }
+  // Given as a folder, a plugin has none of the options the person set for it.
+  const isLost = hasOptions && name.endsWith('@skills-dir');
+  if (callsServer) guards.broken.push({ name, why: 'server' });
+  else if (isLost) guards.broken.push({ name, why: 'options' });
+  else guards.on.push(name);
+  return true;
+}
+
+type PluginEntries = Record<'enabledPlugins' | 'pluginConfigs' | 'extraKnownMarketplaces', Json>;
+
+/** Takes one installed plugin into `entries`, or says why it does not work. */
+function judgeInstalled(name: string, configs: Json, world: PluginWorld, guards: Guards, entries: PluginEntries): void {
+  const at = name.lastIndexOf('@');
+  const market = name.slice(at + 1);
+  const source = marketplaceOf(market, world);
+  const folder = source && installedFolder(name, source, world);
+  const entry = marketplaceEntry(name.slice(0, at), market, world);
+  if (folder === undefined) guards.broken.push({ name, why: source ? 'missing' : 'marketplace' });
+  else if (judgePlugin(name, folder, guards, entry ? [entry] : null)) {
+    entries.enabledPlugins[name] = true;
+    entries.extraKnownMarketplaces[market] = source;
+    if (configs[name] !== undefined) entries.pluginConfigs[name] = configs[name];
+  }
+}
+
+function judgePlugins(names: readonly string[], sure: readonly OwnFile[], bySkills: ReadonlyMap<string, string>, world: PluginWorld, guards: Guards): void {
+  const configs = entriesOf(sure, 'pluginConfigs');
+  const entries: PluginEntries = { enabledPlugins: {}, pluginConfigs: {}, extraKnownMarketplaces: {} };
+  for (const name of names) {
+    const ownFolder = bySkills.get(name);
+    if (ownFolder === undefined) judgeInstalled(name, configs, world, guards, entries);
+    else if (judgePlugin(name, ownFolder, guards, [])) guards.folders.push(ownFolder);
+  }
+  for (const [key, value] of Object.entries(entries)) if (Object.keys(value).length > 0) guards.settings[key] = value;
+}
+
+/** The plugins the files turn on. A file in doubt turns none off: what restricts is kept in doubt. `found` are on with no entry. */
+function pluginsOf(files: readonly OwnFile[], found: Iterable<string> = []): string[] {
+  const on = new Map([...found].map((name): [string, boolean] => [name, true]));
+  for (const [name, value] of files.flatMap(({ settings }) => (isRecord(settings.enabledPlugins) ? Object.entries(settings.enabledPlugins) : []))) on.set(name, value !== false);
+  return [...on].filter(([, isOn]) => isOn).map(([name]) => name);
+}
+
+// ---- What they need ----
+
+/** Variables that steer Claude Code or rein: one of them loads plugin folders, which would bring back what stays out (tried). */
+const STEERS = /^(?:CLAUDE|ANTHROPIC|REIN)_/i;
+
+/** The person's variables a guard may read. Where the repository sets one to something else, its value stands. */
+function guardVariables(sure: readonly OwnFile[], repository: readonly Json[], guards: Guards): Json {
+  const kept: Json = {};
+  for (const [name, value] of Object.entries(entriesOf(sure, 'env'))) {
+    if (STEERS.test(name) || isAccountVar(name) || !['string', 'number', 'boolean'].includes(typeof value)) continue;
+    const theirs = repository.flatMap(({ env }) => (isRecord(env) && Object.hasOwn(env, name) ? [env[name]] : []));
+    if (theirs.length === 0) kept[name] = value;
+    else if (theirs.some((one) => String(one) !== String(value))) guards.repositorySets.push(name);
+  }
+  return kept;
+}
+
+export interface GuardWorld {
+  /** The person's settings files in Claude Code's order. */
+  files: readonly OwnFile[];
+  /** The repository's `settings.json` files. */
+  repository: readonly Json[];
+  claudeDir: string;
+  /** The session's folder and its checkout. */
+  projects: readonly string[];
+}
+
+/** The person's guards for one session, with no answer of theirs yet: all that are surely theirs come in. */
+export function guardsOf({ files, repository, claudeDir, projects }: GuardWorld): Guards {
+  const guards: Guards = { settings: {}, folders: [], on: [], broken: [], quiet: [], unsure: 0, repositorySets: [] };
+  const sure = files.filter(({ from }) => from !== 'doubt');
+  const doubt = files.filter(({ from }) => from === 'doubt');
+  // The person turned their hooks off, those of their plugins too: there is nothing to keep on.
+  if (sure.findLast(({ settings }) => settings.disableAllHooks !== undefined)?.settings.disableAllHooks === true) return guards;
+  const bySkills = skillsPlugins(claudeDir);
+  const plugins = pluginsOf(sure, bySkills.keys());
+  guards.unsure = doubt.flatMap(({ settings }) => guardEntries(settings.hooks)).length + pluginsOf(doubt).filter((name) => !plugins.includes(name)).length;
+  const hooks = sure.flatMap(({ settings }) => (isRecord(settings.hooks) ? [settings.hooks] : []));
+  for (const one of hooks) judgeHooks(one, guards);
+  const passed: Json = {};
+  for (const [event, groups] of hooks.flatMap((one) => Object.entries(passedHooks(one)))) passed[event] = [...((passed[event] as unknown[] | undefined) ?? []), ...(groups as unknown[])];
+  if (Object.keys(passed).length > 0) guards.settings.hooks = passed;
+  const lists = join(claudeDir, 'plugins');
+  const world: PluginWorld = {
+    installed: jsonOf(join(lists, 'installed_plugins.json'), MOST_OF_A_LIST) ?? {},
+    known: jsonOf(join(lists, 'known_marketplaces.json'), MOST_OF_A_LIST) ?? {},
+    own: entriesOf(sure, 'extraKnownMarketplaces'),
+    repository: [...repository, ...doubt.map(({ settings }) => settings)],
+    projects: projects.map(physical),
+    files: new Map(),
+  };
+  judgePlugins(plugins, sure, bySkills, world, guards);
+  if (guards.on.length === 0 && guards.broken.length === 0) return guards;
+  const env = guardVariables(sure, repository, guards);
+  if (Object.keys(env).length > 0) guards.settings.env = env;
+  // A repository with `true` would silence them.
+  guards.settings.disableAllHooks = false;
+  guards.on = [...new Set(guards.on)];
+  return guards;
+}

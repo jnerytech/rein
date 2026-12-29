@@ -605,7 +605,8 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }
   sayRepoOnly(repoOnly, options, extras, flag, leftOfRein);
-  return { value: prefix + JSON.stringify(settings), passthrough: taken.passthrough, mcpConfig };
+  const folders = (repoOnly?.pluginFolders ?? []).flatMap((folder) => ['--plugin-dir', folder]);
+  return { value: prefix + JSON.stringify(settings), passthrough: [...folders, ...taken.passthrough], mcpConfig };
 }
 
 /**

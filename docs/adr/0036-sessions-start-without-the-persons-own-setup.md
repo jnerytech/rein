@@ -2,7 +2,7 @@
 id: "0036"
 title: "Sessions start without the person's own setup, and each project has a list of what it brings in"
 status: proposed
-implementation: not-started
+implementation: partial
 date: 2026-12-28
 related: ["0003", "0012", "0021", "0025", "0026", "0028", "0033"]
 supersedes: []
@@ -102,7 +102,7 @@ For each project rein keeps, in its private folder (mode 0600), a list of what c
 
 ### 4. Guards
 
-**What a guard is.** Every hook of the person's, except on the events that Claude Code documents as having no say: `SessionStart`, `SubagentStart`, `Setup`, `Notification`, `SessionEnd`, `PostCompact`, `PostModelSwitch`, `InstructionsLoaded`, `StopFailure`, `Interrupt`, `CwdChanged`, `DirectoryAdded`, `FileChanged`, `MessageDisplay` and `PermissionDenied`. The other events can block or change something: `PreToolUse` and `PermissionRequest`, but also `UserPromptSubmit`, which can stop a prompt with a password in it, and `PostToolUse`, which can take a secret out of an output. An event rein does not know counts as a guard. So does a plugin that has such a hook, or whose hooks rein cannot read. `stoppingHooks` in `src/repo-only.ts` knows only the first two today.
+**What a guard is.** Every hook of the person's, except on the events that Claude Code documents as having no say: `SessionStart`, `SubagentStart`, `Setup`, `Notification`, `SessionEnd`, `PostCompact`, `PostModelSwitch`, `InstructionsLoaded`, `StopFailure`, `Interrupt`, `CwdChanged`, `DirectoryAdded`, `FileChanged`, `MessageDisplay` and `PermissionDenied`. The other events can block or change something: `PreToolUse` and `PermissionRequest`, but also `UserPromptSubmit`, which can stop a prompt with a password in it, and `PostToolUse`, which can take a secret out of an output. An event rein does not know counts as a guard. So does a plugin that has such a hook, in its own files or in its marketplace's, or whose hooks rein cannot read. Each plugin of the person's in which rein finds none is named as left out, so that a miss is seen. The code is `src/guards.ts`.
 
 - **Until the person has answered for a project, their guards come in,** and every start names them. This holds with a terminal and without: a member, a script and `-p` start with the guards on and wait for nobody. After the answer the list decides, and leaving a guard out is a choice made on a screen that names it.
 - **A guard comes with what it needs.** The person's `env` passes too while a guard is in. Three kinds of it do not: the account's variables, which ADR 0028 section 3 handles; every other `CLAUDE_*`, `ANTHROPIC_*` and `REIN_*`, since `CLAUDE_CODE_PLUGIN_DIRS`, for one, brings plugins back; and a name that the repository's settings set too, because what rein passes wins over the repository's, and a value of the person's never loosens one of the repository's (ADR 0028). For the last the start says: "This repository sets NAME, which a guard of yours may read". A guard that says "if the variable is there, check" would else let everything through (security-01 tried one). After the answer, the item in the list names the variables, and only those pass. `--print-cmd`, the log and the run's record show names or a number, never a value.
@@ -112,6 +112,7 @@ For each project rein keeps, in its private folder (mode 0600), a list of what c
 - **A new guard,** added after the answer, comes in and is named, until the person takes it out of the list. The answer covers what was on the screen.
 - A guard may also give text to the model, and ADR 0028 left it out for that. A protection lost weighs more than a text too many.
 - **A plugin with a guard comes in whole,** skills included, without its MCP servers. rein passes it as `enabledPlugins` with its `pluginConfigs`, not as a folder: so it keeps its options, its secret ones and its saved data (tried). A plugin from the person's skills folder has no such entry and goes as a folder, `--plugin-dir`; if it declares options, it is named as not working.
+- **A plugin is pinned to the source the person trusted.** Its entry goes with the person's own marketplace. Where rein cannot tell that the source is theirs, it passes no such plugin and names it as not working.
 - `MessageDisplay` changes only the screen, so its hooks pass as section 1's settings do, for whoever hides a key while sharing the screen. It is not named as a guard.
 
 ### 5. The one screen

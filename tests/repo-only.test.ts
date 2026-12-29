@@ -213,9 +213,10 @@ describe('what a --repo-only session is given of the user\'s files', () => {
     expect(passed.settings).toEqual({ permissions: { allow: ['Read(~/k)'], deny: ['Read(//a/b ?c?/x)'] } });
   });
 
-  it('names the user\'s hooks that could stop an action', () => {
-    const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: [] }, { hooks: [] }], PermissionRequest: [{ matcher: '', hooks: [] }], Stop: [{ hooks: [] }] };
-    expect(passedSettings([user({ hooks })]).stopping.hooks).toEqual(['PreToolUse (Bash)', 'PreToolUse', 'PermissionRequest']);
+  it('passes what only the person sees, from their settings.json and never over the repository', () => {
+    const seen = { theme: 'light', statusLine: { type: 'command', command: 'mine' }, editorMode: 'vim' };
+    expect(passedSettings([user({ ...seen, outputStyle: 'x', language: 'pt' })], [{ theme: 'dark' }])).toMatchObject({ settings: { statusLine: seen.statusLine, editorMode: 'vim' }, leftOut: ['theme', 'outputStyle', 'language'] });
+    expect(passedSettings([local(seen)]).settings).toEqual({});
   });
 
   it.each([

@@ -12,17 +12,15 @@ export const launchEn = {
     unreadableRule: (file: string, rule: string): string => `--repo-only cannot be used: rein cannot tell for sure what ${rule} of ${file} stands for. Correct it, or start without --repo-only.`,
     ownFolder: (folder: string): string => `--repo-only cannot be used here: ${folder} is your own Claude Code folder, so there is no repository to take the context from. Start it in a repository.`,
     team: 'For a team, write --repo-only after team: rein team --repo-only.',
-    guardHooks: (names: string): string => `hooks ${names}`,
-    guardPlugins: (names: string): string => `plugins ${names}`,
     unnamed: (count: number): string => `${count} more not named here`,
     teamAsks: (file: string): string => `The repository asks to start this team without your own setup (--repo-only, in ${file}).`,
-    teamMeans: 'Your own hooks, plugins and skills are left out, with any guard they have.',
-    teamFound: (what: string): string => `Among them, what can stop an action: ${what}.`,
+    teamMeans: 'Your own hooks, plugins and skills are left out. What you have that can stop an action stays on.',
+    teamFound: (what: string): string => `Of yours, this does NOT work there: ${what}.`,
     teamQuestion: 'Start the team that way?',
     teamNotStarted: (command: string): string => `Nothing was started. To start the team that way with no question, run: ${command}`,
     teamNoTerminal: (file: string, what: string, command: string): string => {
-      const found = what === '' ? '' : ` (${what})`;
-      return `${file} asks for --repo-only, which leaves out your own hooks, plugins and skills with any guard they have${found}, and there is no terminal to ask in. To start the team that way, run: ${command}`;
+      const found = what === '' ? '' : ` (not working there: ${what})`;
+      return `${file} asks for --repo-only, which leaves out your own hooks, plugins and skills${found}, and there is no terminal to ask in. To start the team that way, run: ${command}`;
     },
     withSettingSources: '--repo-only and --setting-sources cannot be used together: --repo-only chooses what Claude Code reads.',
     openedWith: 'This session was opened with --repo-only, so it is resumed with it.',
@@ -39,8 +37,18 @@ export const launchEn = {
     leftOut: (what: string): string => `Left out of your settings: ${what}.`,
     variables: (count: number): string => (count === 1 ? '1 environment variable' : `${count} environment variables`),
     hooks: (count: number): string => (count === 1 ? '1 other hook' : `${count} other hooks`),
-    stopping: (hooks: string): string => `These hooks of yours no longer protect you here: ${hooks}.`,
-    stoppingPlugins: (plugins: string): string => `These plugins of yours, with any guard they have, no longer protect you here: ${plugins}.`,
+    guardsOn: (names: string): string => `Yours, and on, since they can stop an action: ${names}.`,
+    guardBroken: (names: string, why: string): string => `Guards of yours that do NOT work here: ${names}. The reason: ${why}.`,
+    guardWhy: {
+      server: 'the MCP server it calls stays out',
+      program: 'that program does not exist',
+      options: 'rein cannot pass the options you gave',
+      marketplace: 'rein cannot tell that it comes from the source you trusted',
+      missing: 'rein does not find that plugin among the installed ones',
+    },
+    quietPlugins: (names: string): string => `Plugins of yours left out, since rein found nothing in them that can stop an action: ${names}.`,
+    guardsUnsure: (count: number): string => (count === 1 ? '1 hook or plugin of a file that may not be yours stays out, even if it guards you.' : `${count} hooks or plugins of files that may not be yours stay out, even if they guard you.`),
+    repositorySets: (names: string): string => `The repository gives another value to a variable a guard of yours may read: ${names}. The repository's stands.`,
     servers: {
       pass: (names: string): string => `MCP servers of the repository that start, as you approved them: ${names}.`,
       unanswered: (names: string): string => `MCP servers of the repository left out, with no yes from you for this definition: ${names}. rein asks when you start or resume at a terminal.`,
@@ -215,17 +223,15 @@ export const launchPt: typeof launchEn = {
     unreadableRule: (file, rule) => `--repo-only não pode ser usado: o rein não tem como saber ao certo o que ${rule} de ${file} quer dizer. Corrija, ou inicie sem --repo-only.`,
     ownFolder: (folder) => `--repo-only não pode ser usado aqui: ${folder} é a sua própria pasta do Claude Code, então não há repositório de onde tirar o contexto. Inicie num repositório.`,
     team: 'Para uma equipe, escreva --repo-only depois de team: rein team --repo-only.',
-    guardHooks: (names) => `os hooks ${names}`,
-    guardPlugins: (names) => `os plugins ${names}`,
     unnamed: (count) => `${count} a mais sem nome aqui`,
     teamAsks: (file) => `O repositório pede para iniciar esta equipe sem a sua configuração pessoal (--repo-only, em ${file}).`,
-    teamMeans: 'Os seus hooks, plugins e skills ficam de fora, com as proteções que tiverem.',
-    teamFound: (what) => `Entre eles, o que pode impedir uma ação: ${what}.`,
+    teamMeans: 'Os seus hooks, plugins e skills ficam de fora. Continua o que é seu e pode barrar uma ação.',
+    teamFound: (what) => `O que é seu e NÃO funciona nela: ${what}.`,
     teamQuestion: 'Iniciar a equipe assim?',
     teamNotStarted: (command) => `Nada foi iniciado. Para iniciar a equipe assim sem a pergunta, rode: ${command}`,
     teamNoTerminal: (file, what, command) => {
-      const found = what === '' ? '' : ` (${what})`;
-      return `${file} pede --repo-only, que deixa de fora os seus hooks, plugins e skills, com as proteções que tiverem${found}, e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`;
+      const found = what === '' ? '' : ` (sem funcionar nela: ${what})`;
+      return `${file} pede --repo-only, que deixa de fora os seus hooks, plugins e skills${found}, e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`;
     },
     withSettingSources: '--repo-only e --setting-sources não podem ser usados juntos: o --repo-only escolhe o que o Claude Code lê.',
     openedWith: 'Esta sessão foi aberta com --repo-only, então é retomada com ele.',
@@ -242,8 +248,18 @@ export const launchPt: typeof launchEn = {
     leftOut: (what) => `Ficam de fora das suas configurações: ${what}.`,
     variables: (count) => (count === 1 ? '1 variável de ambiente' : `${count} variáveis de ambiente`),
     hooks: (count) => (count === 1 ? '1 outro hook' : `${count} outros hooks`),
-    stopping: (hooks) => `Estes seus hooks deixam de proteger você aqui: ${hooks}.`,
-    stoppingPlugins: (plugins) => `Estes seus plugins, com as proteções que tiverem, deixam de proteger você aqui: ${plugins}.`,
+    guardsOn: (names) => `Seus, e ligados, porque podem barrar uma ação: ${names}.`,
+    guardBroken: (names, why) => `Proteção sua que NÃO funciona aqui: ${names}. O motivo: ${why}.`,
+    guardWhy: {
+      server: 'o servidor MCP que ela chama fica de fora',
+      program: 'esse programa não existe',
+      options: 'o rein não consegue passar as opções que você deu',
+      marketplace: 'o rein não tem como saber se vem da origem em que você confiou',
+      missing: 'o rein não encontra esse plugin entre os instalados',
+    },
+    quietPlugins: (names) => `Plugins seus que ficam de fora, porque o rein não achou neles nada que possa barrar uma ação: ${names}.`,
+    guardsUnsure: (count) => (count === 1 ? '1 hook ou plugin de um arquivo que pode não ser seu fica de fora, mesmo que proteja você.' : `${count} hooks ou plugins de arquivos que podem não ser seus ficam de fora, mesmo que protejam você.`),
+    repositorySets: (names) => `O repositório dá outro valor a uma variável que uma proteção sua pode ler: ${names}. Vale o do repositório.`,
     servers: {
       pass: (names) => `Servidores MCP do repositório que iniciam, como você aprovou: ${names}.`,
       unanswered: (names) => `Servidores MCP do repositório de fora, sem um sim seu para esta definição: ${names}. O rein pergunta quando você inicia ou retoma num terminal.`,

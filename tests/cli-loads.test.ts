@@ -45,7 +45,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
     const run = loaded(['team', 'status']);
     expect(run.stderr).toContain('rein: ');
     // The files it needs today, as for `note`.
-    expect(run.files.length).toBeLessThanOrEqual(185);
+    expect(run.files.length).toBeLessThanOrEqual(186);
     for (const not of ['dist/cli-commands.js', 'dist/interactive.js', 'dist/team/menu.js', 'dist/team/index.js', 'dist/profile-command.js', 'dist/team/start.js', 'dist/team/resume.js']) {
       expect(run.files).not.toContain(not);
     }
@@ -65,7 +65,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
     const run = loaded(['--developer'], { REIN_CLAUDE_BIN: fakeProgram(join(tmpDir('rein-loads-claude-'), 'claude'), '#!/usr/bin/env node\n') });
     expect(run.status, run.stderr).toBe(0);
     // The files it needs today, as for `note`.
-    expect(run.files.length).toBeLessThanOrEqual(120);
+    expect(run.files.length).toBeLessThanOrEqual(121);
     // `team/hub.js` is where the hub's folder is.
     expect(run.files.filter((file) => /^dist\/(team|mcp)\/|^node_modules\//.test(file))).toEqual(['dist/team/hub.js']);
     for (const not of ['dist/interactive.js', 'dist/menu-command.js', 'dist/creator-command.js', 'dist/context-session.js', 'dist/profile-command.js', 'dist/prompts.js']) expect(run.files).not.toContain(not);
@@ -106,7 +106,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
   it('rein note loads what writes a note, and no menu, command line or other command', () => {
     const run = loaded(['note'], { REIN_SOLO_PERSONA: 'developer' }, '');
     // The files it needs today; a new one is a reason to look, and then to raise this.
-    expect(run.files.length).toBeLessThanOrEqual(181);
+    expect(run.files.length).toBeLessThanOrEqual(182);
     for (const not of ['dist/cli-commands.js', 'dist/interactive.js', 'dist/team/commands.js', 'dist/team/menu.js', 'dist/team/index.js', 'dist/profile-command.js', 'dist/team/start.js', 'dist/team/resume.js']) {
       expect(run.files).not.toContain(not);
     }

@@ -314,12 +314,12 @@ describe('the review of a setup', () => {
     expect((await review(at, ['later'], { starts })).screens[0]!.labels[0]).toBe(starts ? 'Apply it and open the session' : 'Apply it');
   });
 
-  it('says above the answers what an isolated team leaves out, hooks included', async () => {
+  it('says above the answers what an isolated team leaves out, and the guards that would not work', async () => {
     const at = world();
     draft(at, `${TEAM}isolated: yes\n`);
-    expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).toMatch(/! Your own skills.* hook of yours that stops an action does not run/);
-    write(userSettingsFile(at.env), '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[]}]},"enabledPlugins":{"grd@mk":true}}');
-    expect((await review(at, ['later'])).screens[0]!.lines.join(' ').replaceAll(/\s+/g, ' ')).toMatch(/hooks PreToolUse \(Bash\); plugins grd@mk/);
+    expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).toMatch(/! Your own skills.*Only what can stop an action stays on/);
+    write(userSettingsFile(at.env), '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"mcp_tool","server":"policy"}]}]},"enabledPlugins":{"grd@mk":true}}');
+    expect((await review(at, ['later'])).screens[0]!.lines.join(' ').replaceAll(/\s+/g, ' ')).toMatch(/does NOT work there: PreToolUse \(Bash\), policy, grd@mk\./);
     draft(at, `${TEAM}isolated: no\n`);
     expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).not.toContain('! Your own skills');
   });

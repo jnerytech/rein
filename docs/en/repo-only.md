@@ -37,16 +37,16 @@ rein team <name> --repo-only                           # a saved team
 
 A [team file](teams.md#the-team-file) can ask for it with `"repoOnly": true`.
 
-When the file is the repository's, in `.rein/teams`, rein asks you at each start, because the option also takes your
-protections away:
+When the file is the repository's, in `.rein/teams`, rein asks you at each start, because the option also leaves
+your own setup out:
 
 ```
 ! The repository asks to start this team without your own setup (--repo-only, in
   /home/ana/code/my-shop/.rein/teams/t.json).
 
-  Your own hooks, plugins and skills are left out, with any guard they have.
-  Among them, what can stop an action: hooks PreToolUse (Bash); plugins
-  guard@market.
+  Your own hooks, plugins and skills are left out. What you have that can stop
+  an action stays on.
+  Of yours, this does NOT work there: PreToolUse (Bash), policy.
 Start the team that way?
   Type y and press Enter. Enter alone means no.
 ```
@@ -63,11 +63,12 @@ At the start, and when you resume a team, rein says what stays out:
 
   Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md
   files, and the skills, plugins and connectors of your claude.ai account.
-  Left out of your settings: theme, permissions.additionalDirectories,
-  enabledPlugins, 2 environment variables, 2 other hooks.
-  These hooks of yours no longer protect you here: PreToolUse (Bash).
-  These plugins of yours, with any guard they have, no longer protect you here:
+  Left out of your settings: outputStyle, permissions.additionalDirectories,
+  2 other hooks.
+  Yours, and on, since they can stop an action: PreToolUse (Write),
   guard@market.
+  Guards of yours that do NOT work here: PreToolUse (Bash), policy. The reason:
+  the MCP server it calls stays out.
   MCP servers of the repository that start, as you approved them: "repo-server".
   This does not protect against malicious code: it does not limit what the
   sessions can do.
@@ -77,13 +78,33 @@ At the start, and when you resume a team, rein says what stays out:
 
 | From | Left out |
 |---|---|
-| Your Claude Code folder | `CLAUDE.md`, rules, skills, commands, agents, plugins, output style, hooks, Claude Code's own memory |
+| Your Claude Code folder | `CLAUDE.md`, rules, skills, commands, agents, plugins, output style, hooks, Claude Code's own memory. Your [guards](#your-guards) stay |
 | `~/.claude.json` | Your MCP servers |
 | Folders above the repository | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, rules, `.mcp.json` |
 | The local files of the repository folder | `CLAUDE.local.md`, and `.claude/settings.local.json` except as below |
 | Files outside the repository that its `CLAUDE.md` imports | The imported text, also when you approved the import before |
 | Your claude.ai account | Skills, plugins and connectors, and Claude in Chrome |
 | What you keep in rein | Your [context files](project-context.md), those for this project included, accepted preferences and personas |
+
+## Your guards
+
+A guard is a hook of yours that can stop or change an action, or a plugin with such a hook. Your guards stay on, and the
+start names them.
+
+- **Which hooks count:** those of every event but the ones that only watch, such as `SessionStart` and `Notification`.
+  A plugin whose hooks rein cannot read counts too. It comes in whole, skills included, without its MCP servers. The
+  start also names your plugins in which rein found no guard, which stay out: look at that list once.
+- **What comes with them:** the variables in the `env` of your settings, since a guard may read one. Not those that start
+  with `CLAUDE_`, `ANTHROPIC_` or `REIN_`, and not one that the repository sets too: its value stands, and the start says so.
+- **A guard that cannot work is named, with the reason:** it calls an MCP server of yours, its program is not there, it is a
+  plugin of your skills folder with options, or rein cannot tell that the plugin comes from the source you trusted.
+  For the last, run `claude plugin marketplace add <address>` with your own address, outside the project, and start
+  again.
+- **A repository cannot turn them off** with `disableAllHooks` or `enabledPlugins`. You can, in your own settings files.
+- **What rein cannot see:** a guard that relies on something a `SessionStart` hook of yours did, and a hook in a
+  `settings.local.json` that rein cannot tell is yours. Those stay out, and the start counts them. Where your settings
+  do not say where a marketplace comes from, rein takes the source Claude Code has for it; `claude plugin marketplace
+  add <address>` sets it to yours.
 
 ## What still gets in
 
@@ -103,11 +124,14 @@ repository.
 | `allow`, `deny` and `ask` permission rules | your two settings files |
 | `sandbox` | your two settings files. A single value of your `settings.json` does not loosen one of the repository's |
 | Settings that only restrict, such as `deniedMcpServers` or `disableBypassPermissionsMode` | your two settings files |
+| What only you see, such as `theme`, `statusLine`, `editorMode` and the notifications, and `attribution` | your `settings.json`, when the repository sets none |
+| Your [guards](#your-guards), with the `env` they may read | your two settings files and your plugins |
 | Your answer to the warning about skipped permission checks | your two settings files. rein repeats it and never gives it |
 | Variables that only stop Claude Code from sending data, such as `DISABLE_TELEMETRY` | your two settings files |
 
 The two files are the `settings.json` of your Claude Code folder and the `.claude/settings.local.json` of the project.
-Nothing else of your settings passes, your hooks and `additionalDirectories` included.
+Nothing else of your settings passes, `additionalDirectories` and your other hooks included. Your key bindings work: Claude
+Code reads them by itself.
 
 rein takes a `settings.local.json` as yours when the folder is in a git repository, git does not track the file, and no
 link leads to it. Otherwise it takes only what restricts from it: no `allow` rule and no answer to the warning. An account
@@ -177,10 +201,8 @@ Let the sessions of this project start "repo-server" (the 7 lines above)?
   for the command.
 - **Each member's own copy.** A relative path in a definition counts from the session's folder. A member in its own
   [worktree](worktrees.md) runs the file that its branch has there.
-- **Your own protections.** Your hooks do not run, and your plugins and skills are left out, with any guard they have. The
-  start names the hooks that could stop an action (`PreToolUse`, `PermissionRequest`) and your plugins: at most ten of
-  each, and only a count of those in a `settings.local.json` that rein cannot tell is yours. Your `deny` and `ask` rules
-  still apply. A hook the project needs belongs in the repository.
+- **A guard of yours that the start names as not working.** See [Your guards](#your-guards). Your `deny` and `ask` rules
+  apply all the same. A hook the project needs belongs in the repository.
 - **The session itself.** It can read any file, run programs and reach the network, as its permissions allow. Your
   `~/.claude/CLAUDE.md` is not loaded, but the session can still read the file.
 - **The repository.** Its instructions, hooks and settings apply in full. Use this option to keep your setup out of a

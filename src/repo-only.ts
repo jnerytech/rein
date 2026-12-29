@@ -4,13 +4,13 @@
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:path';
 import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-store.js';
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { isUnder } from './file-place.js';
-import { safeRead } from './fs-util.js';
+import { type Guards, guardsOf, NO_SAY } from './guards.js';
 import { checkoutRoot, physical, reinStateDir, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
@@ -118,17 +118,6 @@ export interface OwnFile {
   from: 'user' | 'local' | 'doubt';
 }
 
-export interface Protections {
-  /** The hooks that could stop an action, as `event (matcher)`, of the files that are surely the user's. */
-  hooks: string[];
-  /** How many more such hooks a file rein cannot tell about has: a repository may have written them, so none is named. */
-  unsureHooks: number;
-  /** The plugins that are on, by those files: what they hold is not read, so each may hold a guard. */
-  plugins: string[];
-  /** As `unsureHooks`, of plugins. */
-  unsurePlugins: number;
-}
-
 export interface Passed {
   /** What goes into rein's `--settings`. */
   settings: Json;
@@ -144,8 +133,6 @@ export interface Passed {
   /** The allow rules left out because, written for their folder, they could open one beside it, and the files they are in. */
   dropped: string[];
   droppedFrom: string[];
-  /** What of the user's could stop an action and no longer does: its hooks, and their plugins, which may hold one. */
-  stopping: Protections;
   /** How many other hooks of the user's are left out. */
   otherHooks: number;
   /** The files rein cannot tell are the user's, when something of them was left out. */
@@ -320,68 +307,10 @@ export function added(all: Json, more: Json): Json {
   return joined;
 }
 
-/** The events of the user's hooks that can stop an action, each with its matcher. */
-function stoppingHooks(hooks: unknown): string[] {
-  if (!isRecord(hooks)) return [];
-  return ['PreToolUse', 'PermissionRequest'].flatMap((event) => {
-    const groups = hooks[event];
-    if (!Array.isArray(groups)) return [];
-    return groups.map((group: unknown) => (isRecord(group) && typeof group.matcher === 'string' && group.matcher !== '' ? `${event} (${group.matcher})` : event));
-  });
-}
-
-/** The plugins the files turn on. A file in doubt turns none off: what restricts is kept in doubt. */
-function pluginsOf(files: readonly OwnFile[], sure: boolean, found: readonly string[] = []): string[] {
-  const on = new Map(found.map((name): [string, boolean] => [name, true]));
-  for (const { settings, from } of files) {
-    if ((from !== 'doubt') !== sure || !isRecord(settings.enabledPlugins)) continue;
-    for (const [name, value] of Object.entries(settings.enabledPlugins)) on.set(name, value !== false);
-  }
-  return [...on].filter(([, enabled]) => enabled).map(([name]) => name);
-}
-
-/** The most read of a plugin's manifest. */
-const MOST_OF_A_MANIFEST = 64 * 1024;
-
-/** The plugins Claude Code loads from the user's skills folder, with no entry in any settings, as `<name>@skills-dir` (tried with 2.1.358). */
-function skillsPlugins(claudeDir: string): string[] {
-  const skills = join(claudeDir, 'skills');
-  try {
-    return readdirSync(skills).flatMap((folder) => {
-      try {
-        // The folder may be a link, as Claude Code follows it; a pipe in the file's place is not waited on.
-        const read = safeRead(realpathSync(join(skills, folder, '.claude-plugin', 'plugin.json')), MOST_OF_A_MANIFEST);
-        if (!('text' in read)) return [];
-        const { name } = JSON.parse(read.text) as { name?: unknown };
-        return [`${typeof name === 'string' && name !== '' ? name : folder}@skills-dir`];
-      } catch {
-        // No plugin, or one Claude Code would not load either.
-        return [];
-      }
-    });
-  } catch {
-    return [];
-  }
-}
-
-/** `found` are the plugins that are on with no entry in a settings file, which only a `false` there turns off. */
-function protectionsOf(files: readonly OwnFile[], found: readonly string[]): Protections {
-  const hooksOf = (sure: boolean): string[] => files.filter((file) => (file.from !== 'doubt') === sure).flatMap((file) => stoppingHooks(file.settings.hooks));
-  const plugins = pluginsOf(files, true, found);
-  const unsurePlugins = pluginsOf(files, false).filter((name) => !plugins.includes(name)).length;
-  return { hooks: hooksOf(true), unsureHooks: hooksOf(false).length, plugins, unsurePlugins };
-}
-
-/** The hooks and the plugins of `stopping` as a line names them; neither when there are none. */
-const namedProtections = (t: MenuTexts, stopping: Protections): { hooks?: string; plugins?: string } => ({
-  hooks: namedSome(t, stopping.hooks, stopping.unsureHooks),
-  plugins: namedSome(t, stopping.plugins, stopping.unsurePlugins),
-});
-
-/** How many hooks the user has for the events that stop nothing. */
+/** How many hooks the user has for the events with no say: they stay out. */
 function otherHooks(hooks: unknown): number {
   if (!isRecord(hooks)) return 0;
-  return Object.entries(hooks).reduce((sum, [event, groups]) => (event === 'PreToolUse' || event === 'PermissionRequest' || !Array.isArray(groups) ? sum : sum + groups.length), 0);
+  return Object.entries(hooks).reduce((sum, [event, groups]) => (NO_SAY.has(event) && Array.isArray(groups) ? sum + groups.length : sum), 0);
 }
 
 type Leave = (key: string) => void;
@@ -420,6 +349,14 @@ function envOf(source: OwnFile, env: Json, around: Around, leave: Leave): Json {
   return Object.fromEntries(kept);
 }
 
+/** The settings that change only what the person sees (ADR 0036, section 1): theirs pass where the repository says nothing. */
+const SEEN_ONLY = new Set([
+  'theme', 'statusLine', 'editorMode', 'viewMode', 'verbose', 'prefersReducedMotion', 'spinnerTipsEnabled', 'spinnerVerbs', 'preferredNotifChannel',
+  'inputNeededNotifEnabled', 'agentPushNotifEnabled', 'awaySummaryEnabled', 'attribution',
+]);
+/** Those of them whose value is a name of Claude Code's, so no key can be written in one. */
+const PLAIN_NAMES = new Set(['theme', 'editorMode', 'viewMode', 'preferredNotifChannel']);
+
 /** The names by which one file sets an account: never their values. A model's name says nothing of another account. */
 function accountOf({ settings }: OwnFile): string[] {
   const env = isRecord(settings.env) ? Object.keys(settings.env) : [];
@@ -437,6 +374,7 @@ function passesKey(source: OwnFile, key: string, value: unknown, around: Around)
     return source.from === 'user' && userPasses(around, [key], value);
   }
   if (source.from === 'user' && CONNECTION_KEYS.has(key)) return true;
+  if (SEEN_ONLY.has(key)) return source.from === 'user' && userPasses(around, [key], value);
   // The answer the user gave to Claude Code's warning about skipped checks: repeated, never given.
   if (key === 'skipDangerousModePermissionPrompt') return sure && value === true;
   // With no list, every address and every variable of a hook's own is allowed: a file in doubt may give the first one, and adds to none.
@@ -472,9 +410,9 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
  * `files` are in Claude Code's order, the later one over the earlier: the user's, then the local ones. `repository` holds the
  * repository's `settings.json` files, which Claude Code reads itself. Stops the start on a rule it cannot rewrite with certainty.
  */
-export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = [], found: readonly string[] = []): Passed {
+export function passedSettings(files: readonly OwnFile[], repository: readonly Json[] = []): Passed {
   const otherAccount = [...new Set(files.filter((file) => file.from !== 'user').flatMap(accountOf))];
-  const result: Passed = { settings: {}, leftOut: [], unsureLeftOut: new Set(), otherAccount, dropped: [], droppedFrom: [], stopping: protectionsOf(files, found), otherHooks: 0, doubted: [] };
+  const result: Passed = { settings: {}, leftOut: [], unsureLeftOut: new Set(), otherAccount, dropped: [], droppedFrom: [], otherHooks: 0, doubted: [] };
   const around: Around = {
     repository,
     listed: new Set(ALLOWLISTS.filter((key) => files.some((file) => file.from !== 'doubt' && Array.isArray(file.settings[key])))),
@@ -527,20 +465,28 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
 const shownName = (name: string): string => name.replaceAll(/\p{C}/gu, '?');
 
 /** The lines that say which of the user's settings were left out: variables and hooks by number, other keys by name. */
-function leftOutLines({ leftOut, unsureLeftOut, stopping, otherHooks: others }: Passed, t: MenuTexts): string[] {
-  const { hooks, plugins } = namedProtections(t, stopping);
-  const settingsKeys = leftOut.filter((key) => !key.startsWith('env.') && key !== 'hooks');
+function leftOutLines({ leftOut, unsureLeftOut, otherHooks: others }: Passed, guards: Guards, t: MenuTexts): string[] {
+  const passes = (key: string): boolean => isRecord(guards.settings.env) && Object.hasOwn(guards.settings.env, key.slice('env.'.length));
+  const settingsKeys = leftOut.filter((key) => !key.startsWith('env.') && key !== 'hooks' && !(key in guards.settings));
   const named = namedSome(t, settingsKeys.filter((key) => !unsureLeftOut.has(key)), settingsKeys.filter((key) => unsureLeftOut.has(key)).length);
-  const variables = leftOut.filter((key) => key.startsWith('env.')).length;
+  const variables = leftOut.filter((key) => key.startsWith('env.') && !passes(key)).length;
   const keys = [
     ...(named === undefined ? [] : [named]),
     ...(variables > 0 ? [t.repoOnly.variables(variables)] : []),
     ...(others > 0 ? [t.repoOnly.hooks(others)] : []),
   ];
+  return keys.length > 0 ? [t.repoOnly.leftOut(keys.join(', '))] : [];
+}
+
+/** What the start says of the person's guards: those that are on, those that do not work and why, and what the repository changes for them. */
+function guardLines({ on, broken, quiet, unsure, repositorySets }: Guards, t: MenuTexts): string[] {
+  const names = namedSome(t, on);
   return [
-    ...(keys.length > 0 ? [t.repoOnly.leftOut(keys.join(', '))] : []),
-    ...(hooks === undefined ? [] : [t.repoOnly.stopping(hooks)]),
-    ...(plugins === undefined ? [] : [t.repoOnly.stoppingPlugins(plugins)]),
+    ...(names === undefined ? [] : [t.repoOnly.guardsOn(names)]),
+    ...[...Map.groupBy(broken, ({ why }) => why)].map(([why, some]) => t.repoOnly.guardBroken(namedSome(t, some.map(({ name }) => name))!, t.repoOnly.guardWhy[why])),
+    ...(quiet.length > 0 ? [t.repoOnly.quietPlugins(namedSome(t, quiet)!)] : []),
+    ...(unsure > 0 ? [t.repoOnly.guardsUnsure(unsure)] : []),
+    ...(repositorySets.length > 0 ? [t.repoOnly.repositorySets(namedSome(t, repositorySets)!)] : []),
   ];
 }
 
@@ -589,8 +535,10 @@ export interface RepoOnlySession {
   ofTheUser: boolean;
   /** Whether a `settings.local.json`, which the session does not read, runs rein's memory script. */
   memoryHook: boolean;
-  /** The user's hooks and plugins that could stop an action and no longer apply, as a line names them. */
-  stopping: (t: MenuTexts) => { hooks?: string; plugins?: string };
+  /** The person's guards that do not work in the session, as a line names them; undefined with none. */
+  brokenGuards: (t: MenuTexts) => string | undefined;
+  /** Plugin folders of the person's to give the session, for the guards in them. */
+  pluginFolders: string[];
   /** The repository's MCP servers, as `.mcp.json` was read this once: those in state `pass` are the ones to pass. */
   servers: JudgedServer[];
   /** The lines of the servers that do not start, for a member whose folder is not its team's. */
@@ -603,7 +551,8 @@ export interface RepoOnlySession {
 export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): RepoOnlySession {
   const read = sessionFiles(cwd, env);
   const { checkout, files, repository, memoryHook } = read;
-  const passed = passedSettings(files, repository, skillsPlugins(claudeConfigDir(env)));
+  const passed = passedSettings(files, repository);
+  const guards = guardsOf({ files, repository, claudeDir: claudeConfigDir(env), projects: [cwd, checkout] });
   const company = existsSync(companyMcp);
   const servers = judgedServers(cwd, env, read, company);
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
@@ -612,7 +561,8 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
     attention(
       t.repoOnly.title,
       t.repoOnly.only,
-      ...leftOutLines(passed, t),
+      ...leftOutLines(passed, guards, t),
+      ...guardLines(guards, t),
       ...(passed.doubted.length > 0 ? [t.repoOnly.doubted(passed.doubted.map(shownName).join(', '))] : []),
       ...serverLines(t, company, servers),
       ...(passed.otherAccount.length > 0 ? [t.repoOnly.otherAccount(passed.otherAccount.map(shownName).join(', '))] : []),
@@ -621,7 +571,10 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
       t.repoOnly.noSandbox,
     );
-  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: (t) => namedProtections(t, passed.stopping), servers, leftOutServers, said };
+  const settings = added(passed.settings, guards.settings);
+  const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, guards.broken.map(({ name }) => name), guards.unsure);
+  const ofTheUser = holdsText(Object.fromEntries(Object.entries(settings).filter(([key]) => !PLAIN_NAMES.has(key))));
+  return { settings: added(settings, keepOut), ofTheUser, memoryHook, brokenGuards, pluginFolders: guards.folders, servers, leftOutServers, said };
 }
 
 /**

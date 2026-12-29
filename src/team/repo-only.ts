@@ -61,19 +61,16 @@ export function bypassUnderRepoOnly(claudeDir: string, cwd: string, folder: stri
 }
 
 /**
- * A team file of the repository that asks for `--repo-only` leaves the user's hooks, plugins and skills out, guards among
- * them, with nothing typed: the user answers for that at each start, whatever rein finds of theirs, since a guard can be
- * where rein does not look (ADR 0028, section 1). Nothing is kept.
+ * A team file of the repository that asks for `--repo-only` leaves the user's plugins, skills and other hooks out with nothing
+ * typed: the user answers for that at each start. Their guards stay on (ADR 0036, section 4), but one can be where rein does
+ * not look (ADR 0028, section 1). Nothing is kept.
  */
 export function allowRepoOnly(def: TeamDef, from: { team: string; file?: string; typed?: boolean }, cwd: string, ports: TeamPorts): void {
   const { file, team, typed } = from;
   if (!def.repoOnly || typed || file === undefined) return;
   const [session] = sessionsIn(ports, teamFolder(ports.env), [cwd]);
   const t = textsFor(def.lang ?? DEFAULT_LANG);
-  const what = (texts: MenuTexts): string => {
-    const { hooks, plugins } = session!.stopping(texts);
-    return [...(hooks === undefined ? [] : [texts.repoOnly.guardHooks(hooks)]), ...(plugins === undefined ? [] : [texts.repoOnly.guardPlugins(plugins)])].join('; ');
-  };
+  const what = (texts: MenuTexts): string => session!.brokenGuards(texts) ?? '';
   const shown = plain(file);
   const command = `rein team ${plain(team)} --repo-only`;
   if (!ports.ask) throw refused((texts) => texts.repoOnly.teamNoTerminal(shown, what(texts), command));

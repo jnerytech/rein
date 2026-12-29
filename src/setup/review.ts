@@ -109,15 +109,14 @@ function repositoryPersonas({ team, single, lang = DEFAULT_LANG }: SetupPlan, ca
   });
 }
 
-/** The person's hooks and plugins that an isolated team leaves out and that could stop an action, named as the start of such a team does. */
-function guardsLeftOut({ cwd, env }: PlanWorld, texts: MenuTexts): string {
+/** The person's guards that do not work in an isolated team, named as the start of such a team does. */
+function brokenGuards({ cwd, env }: PlanWorld, texts: MenuTexts): string | undefined {
   try {
-    const { hooks, plugins } = repoOnlySession(cwd, env).stopping(texts);
-    return [...(hooks === undefined ? [] : [texts.repoOnly.guardHooks(hooks)]), ...(plugins === undefined ? [] : [texts.repoOnly.guardPlugins(plugins)])].join('; ');
+    return repoOnlySession(cwd, env).brokenGuards(texts);
   } catch (err) {
     // A folder or a rule that such a team cannot start with: the start says it, and starts nothing.
     if (!(err instanceof UsageError)) throw err;
-    return '';
+    return undefined;
   }
 }
 
@@ -132,8 +131,8 @@ function powerLines({ plan, files, team, storage }: Preview, texts: MenuTexts, w
   const theirs = repositoryPersonas(plan, catalog);
   if (theirs.length) lines.push(t.ofRepository(theirs.join(', '), theirs.length));
   if (plan.team?.def.repoOnly) {
-    const guards = guardsLeftOut(world, texts);
-    lines.push(t.leavesOut, ...(guards === '' ? [] : [texts.repoOnly.teamFound(guards)]));
+    const broken = brokenGuards(world, texts);
+    lines.push(t.leavesOut, ...(broken === undefined ? [] : [texts.repoOnly.teamFound(broken)]));
   }
   if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
   if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));

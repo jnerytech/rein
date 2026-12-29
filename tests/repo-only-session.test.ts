@@ -226,7 +226,7 @@ describe('the settings of a --repo-only session', () => {
 });
 
 describe('what the start of a --repo-only session says', () => {
-  const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: [] }], Stop: [{ hooks: [] }] };
+  const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'guard' }] }], SessionStart: [{ hooks: [] }] };
   const user = { env: { MY_TOKEN: KEY }, hooks, outputStyle: 'x' };
   const servers = (...names: string[]) => ({ mcpServers: Object.fromEntries(names.map((name) => [name, { command: 'x' }])) });
 
@@ -238,8 +238,8 @@ describe('what the start of a --repo-only session says', () => {
     expect(said.split('\n').filter(Boolean)).toEqual([
       'rein: Your own setup is left out (--repo-only).',
       expect.stringContaining('  Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md files'),
-      '  Left out of your settings: outputStyle, 1 environment variable, 1 other hook.',
-      '  These hooks of yours no longer protect you here: PreToolUse (Bash).',
+      '  Left out of your settings: outputStyle, 1 other hook.',
+      '  Yours, and on, since they can stop an action: PreToolUse (Bash).',
       '  MCP servers of the repository left out, with no yes from you for this definition: "deeper", "tools", "odd\\u001b[2J". rein asks when you start or resume at a terminal.',
       '  Kept, as you typed them: --add-dir.',
       expect.stringContaining('  This does not protect against malicious code'),
@@ -273,8 +273,8 @@ describe('what the start of a --repo-only session says', () => {
     const { repo } = world(user);
     const { said } = started(repo, ['--pt']);
     expect(said).toContain('A sua configuração pessoal fica de fora (--repo-only).');
-    expect(said).toContain('Ficam de fora das suas configurações: outputStyle, 1 variável de ambiente, 1 outro hook.');
-    expect(said).toContain('Estes seus hooks deixam de proteger você aqui: PreToolUse (Bash).');
+    expect(said).toContain('Ficam de fora das suas configurações: outputStyle, 1 outro hook.');
+    expect(said).toContain('Seus, e ligados, porque podem barrar uma ação: PreToolUse (Bash).');
   });
 
   it('says that a company\'s file decides the servers, where there is one', () => {
