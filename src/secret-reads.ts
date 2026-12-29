@@ -35,7 +35,10 @@ const COPIES = words('cp mv ln install rsync scp tar zip 7z curl wget copy move 
 const DESTINATION_LAST = words('cp mv ln install rsync scp copy move copy-item move-item cpi mi');
 /** Programs that write over the files they are given, unless told to add to them. */
 const WRITES = words('tee set-content out-file sc');
-const WRAPPERS = words('sudo command builtin exec time nohup nice xargs env stdbuf timeout do then else');
+const WRAPPERS = words('sudo command builtin exec time nohup nice xargs env stdbuf timeout if elif while until do then else ! {');
+/** Options of a search that take the next word, and of `jq` that take the next two. */
+const TAKES_ONE = words('-A -B -C -m -g -t -T --context --max-count');
+const TAKES_TWO = words('--arg --argjson --slurpfile --rawfile --argfile');
 const GIT_SHOWS = words('show diff grep cat-file hash-object blame log');
 const SHELLS = /^(?:sh|bash|zsh|dash|pwsh|powershell)$/;
 const RUNS_CODE = /^(?:node|bun|deno|python[\d.]*|ruby|perl|php|sh|bash|zsh|dash|pwsh|powershell)$/;
@@ -58,27 +61,46 @@ interface Token {
   operator?: string;
 }
 
-/** The text between the quote at `from` and the one that closes it, and where that one is. */
-function quoted(command: string, from: number, escape: string): [string, number] {
+/**
+ * The text between the quote at `from` and the one that closes it, where that one is, and what of a double-quoted text
+ * a shell still runs: its `$(…)` and backticks, but not an escaped one.
+ */
+function quoted(command: string, from: number, escape: string): { text: string; closed: number; run: string[] } {
   const quote = command[from]!;
   let text = '';
+  let live = '';
   let i = from + 1;
   for (; i < command.length && command[i] !== quote; i++) {
-    if (quote === '"' && command[i] === escape && i + 1 < command.length) i++;
+    const escaped = quote === '"' && command[i] === escape && i + 1 < command.length;
+    if (escaped) i++;
     text += command[i]!;
+    live += escaped ? ' ' : command[i]!;
   }
-  return [text, i];
+  const run = quote === '"' ? [...live.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)].map((found) => found[1] ?? found[2]!) : [];
+  return { text, closed: i, run };
 }
 
-/** The words of `command`, quotes taken out, and its operators one character at a time; a line break is `;`. */
-function tokens(command: string, escape: string): Token[] {
+/** Where the line that holds `from` ends, before its line break. */
+function lastOfLine(text: string, from: number): number {
+  const at = text.indexOf('\n', from);
+  return at < 0 ? text.length : at - 1;
+}
+
+/** Whether what was read is no word but a part of the mark `c`: the `$` of `$(`, the number of `2>`. */
+const partOfMark = (c: string, word: string | undefined): boolean => (c === '(' && word === '$') || ((c === '>' || c === '<') && /^\d$/.test(word ?? ''));
+
+/**
+ * The words of `command`, quotes and comments taken out, and its operators one character at a time; a line break is `;`.
+ * What runs inside quotes is left in `run`.
+ */
+function tokens(command: string, escape: string, run: string[]): Token[] {
   const found: Token[] = [];
   let word: string | undefined;
   const add = (text: string): void => {
     word = (word ?? '') + text;
   };
-  const end = (): void => {
-    if (word !== undefined) found.push({ text: word });
+  const end = (drop = false): void => {
+    if (word !== undefined && !drop) found.push({ text: word });
     word = undefined;
   };
   // A line that goes on is one line.
@@ -86,16 +108,16 @@ function tokens(command: string, escape: string): Token[] {
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!;
     if (c === '"' || c === "'") {
-      const [text, closed] = quoted(line, i, escape);
-      add(text);
-      i = closed;
+      const inside = quoted(line, i, escape);
+      add(inside.text);
+      run.push(...inside.run);
+      i = inside.closed;
     } else if (c === escape) add(line[++i] ?? '');
+    // To the end of the line: an apostrophe in a comment opens no quote.
+    else if (c === '#' && word === undefined) i = lastOfLine(line, i);
     else if (c === '\n' || '|;&()<>`'.includes(c)) {
-      // `$(`, and the number of `2>`, are no words.
-      const part = (c === '(' && word === '$') || ((c === '>' || c === '<') && /^\d$/.test(word ?? ''));
-      if (part) word = undefined;
-      end();
-      found.push({ operator: c === '\n' ? ';' : c });
+      end(partOfMark(c, word));
+      found.push({ operator: c.replace('\n', ';') });
     } else if (/\s/.test(c)) end();
     else add(c);
   }
@@ -149,7 +171,8 @@ function withoutHeredocs(command: string): string {
       continue;
     }
     kept.push(line);
-    if (/\b(?:sh|bash|zsh|dash|ssh|pwsh|powershell)\b/.test(line)) continue;
+    // A shell by its own name, not the end of `setup.sh`.
+    if (line.trimStart().startsWith('#') || /(?<![\w.-])(?:sh|bash|zsh|dash|ssh|pwsh|powershell)(?![\w.-])/.test(line)) continue;
     for (const [, quote, end] of line.matchAll(/(?<!<)<<-?\s*(["']?)([A-Za-z_]\w*)\1/g)) waiting.push({ end: end!, expands: !quote });
   }
   return kept.join('\n');
@@ -191,20 +214,44 @@ function inCode(program: string, args: readonly string[]): Hit[] {
   return named ? [{ word: '.env' }] : [];
 }
 
+/** Where the word a search or a filter looks for is, so that it is not taken for a file; -1 when an option gives it. */
+function patternAt(program: string, args: readonly string[]): number {
+  const filter = program === 'jq' || program === 'yq';
+  if (!filter && args.some((arg) => /^(?:-e|-f|--regexp|--file)/.test(arg))) return -1;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (TAKES_TWO.has(arg)) i += 2;
+    else if (TAKES_ONE.has(arg)) i++;
+    else if (!arg.startsWith('-') && !(program === 'yq' && /^(?:e|ea|eval|eval-all)$/.test(arg))) return i;
+  }
+  return -1;
+}
+
+const withoutPattern = (program: string, args: readonly string[]): string[] => {
+  const pattern = patternAt(program, args);
+  return args.filter((_, i) => i !== pattern);
+};
+
+/** The files a git command shows: not what `git grep` or `git log` looks for. */
+function gitHits(args: readonly string[]): Hit[] {
+  let at = 0;
+  while (args[at]?.startsWith('-')) at += args[at] === '-C' || args[at] === '-c' ? 2 : 1;
+  const sub = args[at] ?? '';
+  if (!GIT_SHOWS.has(sub)) return [];
+  const rest = args.slice(at + 1);
+  if (sub === 'grep') return hits(withoutPattern('grep', rest));
+  const looksFor = /^(?:--grep|--author|-S|-G)/;
+  return hits(rest.filter((arg, i) => !looksFor.test(arg) && !/^(?:--grep|--author|-S|-G)$/.test(rest[i - 1] ?? '')));
+}
+
 function segmentHits({ words: list, over, from }: Segment): Hit[] {
   const { program, args } = programOf(list);
   const found = [...hits(from), ...written(over)];
   if (program === 'eval') return [...found, ...commandHits(args.join(' '))];
-  if (program === 'git') {
-    const sub = args.find((arg) => !arg.startsWith('-'));
-    return sub !== undefined && GIT_SHOWS.has(sub) ? [...found, ...hits(args)] : found;
-  }
+  if (program === 'git') return [...found, ...gitHits(args)];
   if (COPIES.has(program)) return [...found, ...copies(program, args)];
   if (WRITES.has(program)) return [...found, ...(args.some((arg) => /^(?:-a|--append|-append)$/i.test(arg)) ? [] : written(args))];
-  if (READS.has(program)) {
-    const pattern = PATTERN_FIRST.test(program) && !args.some((arg) => /^(?:-e|-f|--regexp|--file)/.test(arg)) ? args.findIndex((arg) => !arg.startsWith('-')) : -1;
-    return [...found, ...hits(args.filter((_, i) => i !== pattern))];
-  }
+  if (READS.has(program)) return [...found, ...hits(PATTERN_FIRST.test(program) ? withoutPattern(program, args) : args)];
   return [...found, ...inCode(program, args)];
 }
 
@@ -216,8 +263,8 @@ function asksFor(before: Segment | undefined, word: string): boolean {
 
 /** The files of passwords a command would read or write over. `shell`: PowerShell's backslash is part of a path. */
 export function commandHits(command: string, shell = 'bash'): Hit[] {
-  // `$(…)` inside quotes still runs.
-  const inside = [...command.matchAll(/"((?:[^"\\]|\\.)*)"/g)].flatMap(([, quoted]) => [...quoted!.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)].flatMap((found) => commandHits(found[1] ?? found[2]!, shell)));
-  const list = segments(tokens(withoutHeredocs(command), /^(?:pwsh|powershell)$/i.test(shell) ? '`' : BACKSLASH));
+  const run: string[] = [];
+  const list = segments(tokens(withoutHeredocs(command), /^(?:pwsh|powershell)$/i.test(shell) ? '`' : BACKSLASH, run));
+  const inside = run.flatMap((one) => commandHits(one, shell));
   return [...inside, ...list.flatMap((segment, i) => segmentHits(segment).filter((hit) => !(hit.onto && segment.otherwise && asksFor(list[i - 1], hit.word))))];
 }
