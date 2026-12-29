@@ -70,6 +70,7 @@ const EN = {
   updated: (age: string): string => `updated ${age}`,
   more: (n: number): string => `+${n} more`,
   contextOutOfDate: 'context out of date',
+  otherModels: (names: string): string => `not the chosen model: ${names} (/model there)`,
   states: {
     busy: 'busy', idle: 'idle', starting: 'starting', waiting: 'waiting', error: 'error', stuck: 'stuck', exited: 'exited',
     stopped: 'stopped', removed: 'removed', unknown: '?',
@@ -191,6 +192,7 @@ const PT: Words = {
   updated: age => `atualizado há ${age}`,
   more: n => (n === 1 ? '+1 outro' : `+${n} outros`),
   contextOutOfDate: 'contexto desatualizado',
+  otherModels: names => `não é o modelo escolhido: ${names} (/model lá)`,
   states: {
     busy: 'ocupado', idle: 'ocioso', starting: 'iniciando', waiting: 'esperando', error: 'erro', stuck: 'travado', exited: 'saiu',
     stopped: 'parado', removed: 'removido', unknown: '?',

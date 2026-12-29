@@ -6,6 +6,7 @@ import {
   bar,
   COMPACT_WARN,
   CONTEXT_MARK,
+  MODEL_MARK,
   fmtDuration,
   fmtK,
   fmtTokens,
@@ -241,7 +242,9 @@ function columns(now: number, w: Words): Column[] {
       cap: 12,
       cell: row => {
         if (!row.model) return { text: '—' }
-        return { text: shortModel(row.program ? row.model.slice(row.model.indexOf('/') + 1) : row.model) }
+        const name = shortModel(row.program ? row.model.slice(row.model.indexOf('/') + 1) : row.model)
+        if (!row.otherModel) return { text: name }
+        return { text: `${name} ${MODEL_MARK}`, ...(row.otherModel.byHand ? {} : { color: 'warning' }) }
       },
     },
     { id: 'effort', header: w.hEffort, align: 'left', cap: 6, cell: row => ({ text: row.effort ?? '—', dim: true }) },

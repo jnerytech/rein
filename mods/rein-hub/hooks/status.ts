@@ -20,6 +20,8 @@ export function statusOf(s: HubSnapshot): HubStatus | undefined {
       state: row.state === 'unknown' && row.rawStatus === 'waiting' ? 'waiting' : row.state,
       stateSince: row.stateSince,
       model: row.model,
+      chosenModel: row.otherModel?.chosen,
+      byHand: row.otherModel?.byHand,
       effort: row.effort,
       branch: row.branch,
       contextTokens: row.contextTokens,

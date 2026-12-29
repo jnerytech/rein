@@ -4,7 +4,7 @@ import type { EngineInterface, Register, RenderViewport, Timer } from 'claude-co
 import type { HubRow, HubSnapshot } from '../types'
 import { newHub, resolvePaths, takeSnapshot } from './data'
 import type { Hub } from './data'
-import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, isOwnLogin, liveCount, modelWindow, removedCount, totalCostText } from './format'
+import { activeCount, CONTEXT_MARK, compactGap, estimateCompactAt, fmtDuration, isOwnLogin, liveCount, MODEL_MARK, modelWindow, removedCount, totalCostText } from './format'
 import { fitBand, limitParts, modelLines, modelTable, orderRows, table, topLines } from './table'
 import type { Segment } from './table'
 import { registerSolo, soloBandRow, soloStart, soloTurnComplete } from './solo'
@@ -12,6 +12,7 @@ import { callsLine } from './calls'
 import { quotaLine } from './quota'
 import { deliverMail, newMailroom } from './mail'
 import type { Mailroom } from './mail'
+import { tellModels } from './models'
 import { writeStatus } from './status'
 import { asHint, isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
@@ -32,7 +33,7 @@ const OPEN_ROWS = 30
 
 // Change the tag when HubSnapshot changes: a value an earlier version stored
 // outlives a reload and is declined instead of drawn wrong.
-const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-7' })
+const snapshot = atom({ plugin: 'rein-hub', key: 'snapshot' } as const, null, { shape: 'snapshot-8' })
 const clock = atom({ plugin: 'rein-hub', key: 'clock' } as const, 0, { shape: 'clock-1' })
 /** What /team last asked for: the table or the one line. Null until then, when the terminal's size decides. */
 const isTableOpen = atom({ plugin: 'rein-hub', key: 'isTableOpen' } as const, null as boolean | null)
@@ -198,6 +199,7 @@ async function post($: EngineInterface, ctx: Ctx): Promise<void> {
     // Beside the mail and not before it: a message to the lead may take long to enter.
     await Promise.all([
       tellWaits($, stateDir, run, { rows: s.rows, over: s.waits ?? [] }, ctx.mail),
+      tellModels($, stateDir, run, s.rows, ctx.mail),
       deliverMail($, stateDir, run, s.rows, ctx.mail),
     ])
   } catch (err) {
@@ -387,6 +389,7 @@ function openTable(
   // Never a silent cut: the totals that did not fit say so, as the members do.
   const noTotals = totals > 0 && !fitted.hasModels ? `${w.totalsHidden} · ` : ''
   const isOutOfDate = shownRows(s).some(r => r.isContextOutOfDate)
+  const otherModels = shownRows(s).filter(r => r.otherModel && !r.otherModel.byHand).map(r => r.name)
   return (
     // With no frame, the blank line above is what parts the table from the conversation.
     <Box flexDirection="column" marginTop={fitted.hasGaps ? 1 : 0}>
@@ -407,6 +410,7 @@ function openTable(
           {more && <Text color="warning">{more}</Text>}
           {noTotals && <Text color="warning">{noTotals}</Text>}
           {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
+          {otherModels.length > 0 && <Text color="warning">{`${MODEL_MARK} ${w.otherModels(otherModels.join(', '))} · `}</Text>}
           <Text dimColor>{`${w.updated(fmtDuration(Math.max(0, now - s.at)))}${asHint(team)}`}</Text>
         </Text>
       </Box>

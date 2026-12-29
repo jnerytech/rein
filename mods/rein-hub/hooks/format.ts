@@ -145,6 +145,12 @@ export type Tally = {
   costUnknown?: boolean
   contextTokens?: number
   model?: string
+  /** When `model` last answered. */
+  modelAt?: number
+  /** A flagged message moved the session to another model. */
+  moved?: { from: string; to: string }
+  /** A `/model` of the person's since, and the model that answered first after it. */
+  hand?: { model?: string }
   lastTool?: string
   lastToolAt?: number
   lastTurnMs?: number
@@ -222,12 +228,44 @@ type Entry = {
   timestamp?: string
   uuid?: string
   compactMetadata?: { trigger?: string }
+  /** Of a `model_refusal_fallback`. */
+  originalModel?: unknown
+  fallbackModel?: unknown
+  scope?: string
+  /** A system entry's text; a message's is in `message`. */
+  content?: unknown
   message?: {
     id?: string
     model?: string
     usage?: Usage
-    content?: ReadonlyArray<{ type?: string; name?: string }>
+    content?: ReadonlyArray<{ type?: string; name?: string }> | string
   }
+}
+
+/** What Claude Code writes when `/model` changes the model. */
+const MODEL_SET = '<local-command-stdout>Set model to'
+
+/** What a command of Claude Code answered: typed with its argument it is a user entry, from its menu a system one. */
+function commandOutput(e: Entry): unknown {
+  if (e.type === 'user') return e.message?.content
+  return e.type === 'system' && e.subtype === 'local_command' ? e.content : undefined
+}
+
+/** A flag that moves the session for good, or a `/model` of the person's: the later one holds. */
+function addModelSwitch(t: Tally, e: Entry): void {
+  if (e.isSidechain) return
+  if (e.type === 'system' && e.subtype === 'model_refusal_fallback') {
+    const { originalModel: from, fallbackModel: to } = e
+    if (typeof from !== 'string' || typeof to !== 'string' || (e.scope !== undefined && e.scope !== 'session')) return
+    t.moved = { from, to }
+    delete t.hand
+    return
+  }
+  // Only the command's own output starts with it: a message that quotes it is wrapped or begins otherwise.
+  const said = commandOutput(e)
+  if (typeof said !== 'string' || !said.startsWith(MODEL_SET)) return
+  t.hand = {}
+  delete t.moved
 }
 
 /** The entry of a transcript line that says something of a session; undefined for the rest, most lines. */
@@ -236,7 +274,8 @@ function entryOf(line: string, isMain: boolean): Entry | undefined {
   const isAssistant = line.includes('"type":"assistant"')
   const isTurn = isMain && line.includes('"turn_duration"')
   const isBoundary = isMain && line.includes('"compact_boundary"')
-  if (!isAssistant && !isTurn && !isBoundary) return undefined
+  const isModel = isMain && (line.includes('"model_refusal_fallback"') || line.includes(MODEL_SET))
+  if (!isAssistant && !isTurn && !isBoundary && !isModel) return undefined
   try {
     return JSON.parse(line) as Entry
   } catch {
@@ -272,7 +311,7 @@ function addUsage(t: Tally, e: Entry, model: string, u: Usage): void {
 
 /** The tools a response called. */
 function addTools(t: Tally, content: NonNullable<Entry['message']>['content'], at: number): void {
-  for (const block of content ?? []) {
+  for (const block of Array.isArray(content) ? content : []) {
     if (block.type === 'tool_use' && block.name) {
       t.tools += 1
       t.lastTool = block.name
@@ -293,6 +332,9 @@ function addResponse(t: Tally, e: Entry, isMain: boolean, at: number): void {
     t.contextTokens =
       (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
     t.model = model
+    if (!Number.isNaN(at)) t.modelAt = at
+    // The first answer after a `/model` is from the model the person chose.
+    if (t.hand) t.hand.model ??= model
     t.outs[m.id ?? e.uuid ?? String(Object.keys(t.outs).length)] = u.output_tokens ?? 0
   }
   addTools(t, m.content, at)
@@ -309,7 +351,10 @@ export function addLine(t: Tally, line: string, isMain = true): void {
   const at = e.timestamp ? Date.parse(e.timestamp) : Number.NaN
   if (isMain && !Number.isNaN(at) && (t.firstAt === undefined || at < t.firstAt)) t.firstAt = at
   if (e.type === 'assistant') addResponse(t, e, isMain, at)
-  else if (isMain) addSystem(t, e, at)
+  else if (isMain) {
+    addSystem(t, e, at)
+    addModelSwitch(t, e)
+  }
 }
 
 // ---------------------------------------------------------------- liveness
@@ -417,6 +462,8 @@ export function stateTone(state: MemberState): string | undefined {
 
 /** Beside the name of a member whose project context is out of date; the table's last line says so. */
 export const CONTEXT_MARK = '!'
+/** A session that answers with another model than the one chosen for it. */
+export const MODEL_MARK = '≠'
 
 export const STATE_MARK: Record<MemberState, string> = {
   busy: '●',

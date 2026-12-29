@@ -50,6 +50,9 @@ export interface HubStatusSession {
   model?: string;
   /** The session runs a model in no form that is shown. */
   modelHidden?: true;
+  /** `model` is not the one the session was to run, which is this; `byHand`: the person typed `/model`. */
+  chosenModel?: string;
+  byHand?: true;
   effort?: string;
   branch?: string;
   /** Tokens in the context window, and its size. */
@@ -78,6 +81,12 @@ const named = (value: unknown, pattern: RegExp): value is string => typeof value
 const within = (value: unknown, max: number): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max;
 const count = (value: unknown, max: number): value is number => within(value, max) && Number.isInteger(value);
 
+/** A change of model is said only with both names in a known form. */
+function modelChange(input: Fields): Pick<HubStatusSession, 'chosenModel' | 'byHand'> {
+  if (!named(input.chosenModel, MODEL_NAME) || !named(input.model, MODEL_NAME)) return {};
+  return { chosenModel: input.chosenModel, ...(input.byHand === true ? { byHand: true as const } : {}) };
+}
+
 function parseSession(input: unknown): HubStatusSession | undefined {
   if (!isObject(input) || !named(input.name, MEMBER_NAME)) return undefined;
   const state = STATES.find((one) => one === input.state);
@@ -88,6 +97,7 @@ function parseSession(input: unknown): HubStatusSession | undefined {
     ...(within(input.stateSince, MAX_TIME) ? { stateSince: input.stateSince } : {}),
     ...(named(input.model, MODEL_NAME) ? { model: input.model } : {}),
     ...((typeof input.model === 'string' && input.model !== '' && !MODEL_NAME.test(input.model)) || input.modelHidden === true ? { modelHidden: true as const } : {}),
+    ...modelChange(input),
     ...(named(input.effort, EFFORT_NAME) ? { effort: input.effort } : {}),
     ...(named(input.branch, BRANCH_NAME) ? { branch: input.branch } : {}),
     ...(count(input.contextTokens, MAX_TOKENS) ? { contextTokens: input.contextTokens } : {}),

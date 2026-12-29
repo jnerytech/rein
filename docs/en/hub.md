@@ -148,6 +148,15 @@ rein cannot say what the question is. A member that waits for a model provider o
 lead closed, nobody is told, and no message is sent while the [quota](limits.md#the-quota-limit) has the team stopped. The
 two minutes are fixed, and the line goes with the hub (`REIN_HUB=off`).
 
+## When a session runs on another model
+
+Claude Code can move a session to another model by itself, for instance after a message is flagged, and keeps it there
+until `/model` is typed in that session. Such a row has `≠` beside its model, the line under the table names it, the lead
+is told once, to tell you, and `rein team status` says it with the way back. A session where you typed `/model` yourself has
+the `≠` alone. rein never changes the model. The model is compared with the one rein started the session with: an alias such
+as `opus` stands for its family, so within a family only a switch that Claude Code recorded shows. On a gateway, whose model
+names are its own, only the recorded switches show too.
+
 ## `/pause`
 
 In the lead's session, `/pause` stops the team where it can go on later, and `/pause --share` also prepares a handoff
