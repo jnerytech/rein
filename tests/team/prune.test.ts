@@ -196,7 +196,7 @@ describe('rein team prune', () => {
     await prune({ runs: [], all: false, yes: false, dryRun: false }, { cwd: CWD, interactive: true, ports, texts: MENU_TEXTS['pt-BR'] });
 
     const [picker, confirmation] = asked;
-    expect(picker!.message).toBe('Execuções a apagar (espaço marca, enter confirma)');
+    expect(picker!.message).toBe('Equipes a apagar (espaço marca, enter confirma)');
     expect(picker!.options!.map((o) => o.hint)).toEqual(['2 membros', '2 membros', 'antes, rein team stop imgx-live-01']);
     expect(confirmation!.message).toContain('\nApagar esta equipe?');
     expect(ports.info).toEqual(['Equipe imgx-old-01 apagada.', expect.stringMatching(/^As notas da equipe e as cópias de segurança ficam\.\n[^]*\n    git for-each-ref refs\/rein\/paused\/imgx-old-01\n/)]);

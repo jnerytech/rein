@@ -397,12 +397,12 @@ Sem o nome de uma run, o rein lista as runs desta pasta (as de todas as pastas c
 ativa para a mais recente, e você marca com Espaço as que quer apagar:
 
 ```text
-◆  Team runs to delete (space selects, enter confirms)
+◆  Teams to delete (space selects, enter confirms)
 │  ◻ proj-team-01 · stopped · 9 d ago (1 member)
 │  ◻ proj-team-02 · running · 1 d ago (rein team stop proj-team-02 first)
 ```
 
-Em português, o título é `Execuções a apagar (espaço marca, enter confirma)` e as linhas saem como
+Em português, o título é `Equipes a apagar (espaço marca, enter confirma)` e as linhas saem como
 `proj-team-01 · parada · há 9 d (1 membro)`.
 
 Cada linha mostra a run, o estado dela (`parada`, `retomável` ou `rodando`) e o tempo desde que ela
