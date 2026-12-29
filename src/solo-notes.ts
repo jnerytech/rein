@@ -97,7 +97,7 @@ export function notedNames(cwd: string, persona: string, env: NodeJS.ProcessEnv 
     });
 }
 
-/** What gives a plain session of `--repo-only` the project's facts, in place of the entry rein wrote in `settings.local.json` (ADR 0028, section 3). */
+/** What gives an isolated session with no persona the project's facts, in place of the entry rein wrote in `settings.local.json` (ADR 0028, section 3). */
 export const memorySettings = (cwd: string, hook: string = fileURLToPath(new URL('./hooks/memory-start.js', import.meta.url))): object => ({
   hooks: { SessionStart: [{ hooks: [scriptHook([hook, cwd])] }] },
 });

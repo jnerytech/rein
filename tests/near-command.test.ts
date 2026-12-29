@@ -260,7 +260,7 @@ describe('a suggested command and the options typed with the mistyped one', () =
     [['--safe', 'tema'], 'rein --safe -- tema'],
     [['tema', '--safe'], 'rein --safe -- tema'],
     [['--mode', 'plan', 'tema', 'status'], "rein --mode plan -- 'tema status'"],
-    [['--pt', '--repo-only', '--print-cmd', 'staus'], 'rein --pt --repo-only --print-cmd -- staus'],
+    [['--pt', '--with-my-setup', '--print-cmd', 'staus'], 'rein --pt --with-my-setup --print-cmd -- staus'],
     [['--lang=es', 'menu'], 'rein --lang es -- menu'],
     [['--profile', 'work', '--no-env', '--safe', 'tema'], 'rein --safe --profile work --no-env -- tema'],
     [['help', 'me'], "rein -- 'help me'"],
@@ -291,7 +291,7 @@ describe('a suggested command and the options typed with the mistyped one', () =
   });
 
   it('keeps the other options of rein typed after `help`', () => {
-    expect(request(['help', 'me', '--repo-only'])).toBe("rein --repo-only -- 'help me'");
+    expect(request(['help', 'me', '--with-my-setup'])).toBe("rein --with-my-setup -- 'help me'");
     expect(request(['help', 'me', '--print-cmd'])).toBe("rein --print-cmd -- 'help me'");
     expect(request(['help', 'me', '--architect'])).toBe("rein --architect -- 'help me'");
   });

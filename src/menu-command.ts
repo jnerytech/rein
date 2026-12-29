@@ -22,7 +22,7 @@ import { complementNames, type PersonaCatalog } from './personas.js';
 import { readCommand } from './read-command.js';
 import { openSessionProject } from './session-project.js';
 import { askRepositoryServers, isolatedPersonas } from './repo-only.js';
-import { checkSoloProject, choseOwnSetup, keepRepoOnly, noteRepoOnly, resumeById, sayNewer, soloProfile } from './solo-command.js';
+import { checkSoloProject, choseOwnSetup, isolate, keepRepoOnly, noteRepoOnly, resumeById, sayNewer, soloProfile } from './solo-command.js';
 import { openSetupSession, openWaitingSetup } from './setup-command.js';
 import { soloSession } from './solo-notes.js';
 import { carryOutChoice } from './team/index.js';
@@ -30,11 +30,15 @@ import { runTeamMenu } from './team/menu.js';
 import { printErr, printOut } from './terminal.js';
 
 /**
- * A saved session opened from the menu keeps `--repo-only` (ADR 0028): turns it on where the session had it. Gives the
+ * Whether the session the menu opens is isolated (ADR 0036): a new one by the project, a saved one as it began. Gives the
  * conversation it goes on with, and the personas such a session has.
  */
-function keptRepoOnly(options: LaunchOptions, catalog: PersonaCatalog, listed: string, texts: MenuTexts): { resumed?: { id?: string; dir: string }; personas: PersonaCatalog } {
-  if (options.session === 'new') return { personas: catalog };
+function keptRepoOnly(options: LaunchOptions, catalog: PersonaCatalog, listed: string, isCreator: boolean, texts: MenuTexts): { resumed?: { id?: string; dir: string }; personas: PersonaCatalog } {
+  if (options.session === 'new') {
+    // A session that writes instructions reads the person's settings and none of the repository's (ADR 0017).
+    if (!isCreator) isolate(options, { isPlain: options.persona === undefined }, texts);
+    return { personas: options.repoOnly ? isolatedPersonas(catalog, options.persona) : catalog };
+  }
   if (options.session === 'continue') {
     // The one claude would continue, in the folder the profile gave it, asked for by its id from here on.
     const id = continuedConversation(claudeConfigDir(), process.cwd(), false);
@@ -59,7 +63,7 @@ async function openChosen(result: InteractiveResult, parsed: ActionOf<'interacti
   const listed = claudeConfigDir();
   const profile = await soloProfile(parsed.profile ?? result.profile, result.options.passthrough, result.options.permission, texts);
   const options = { ...result.options, profile };
-  const kept = keptRepoOnly(options, catalog, listed, texts);
+  const kept = keptRepoOnly(options, catalog, listed, Boolean(contextNew ?? personaNew), texts);
   const { resumed } = kept;
   const opencode = async (): Promise<boolean> => (await import('./team/opencode-here.js')).hasOpencodeMember(process.cwd());
   const personas = (await choseOwnSetup(options, resumed !== undefined, opencode)) ? catalog : kept.personas;

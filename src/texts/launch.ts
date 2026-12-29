@@ -7,37 +7,40 @@ import { MAX_RESUMES_LIMIT, MAX_USD, MAX_WAIT_HOURS_LIMIT, QUOTA_PROBLEMS, QUOTA
 const WINDOWS_PT = QUOTA_WINDOWS.join(' e ');
 
 export const launchEn = {
-  /** `--repo-only` (ADR 0028). */
+  /** Whether a start is isolated (ADR 0036, section 2). */
+  isolation: {
+    withMenu: '--with-my-setup and --interactive cannot be used together: start with rein --with-my-setup and a persona.',
+    team: 'For a team, write --with-my-setup after team: rein team <name> --with-my-setup.',
+    resumesIsolated: 'This session was opened without your own setup, so it cannot be resumed with it. Leave out --with-my-setup, or start a new session.',
+    asItBegan: 'This session was opened with your own setup, so it is resumed that way.',
+    ownFolder: 'This folder has your own Claude Code folder, so the session starts with your own setup.',
+    fileSaysNo: 'The team\'s file has "repoOnly": false, which no longer brings your own setup in. Take the field out, or start the team with your setup: rein team <name> --with-my-setup.',
+  },
+  /** What an isolated session says (ADR 0028). */
   repoOnly: {
-    unreadableRule: (file: string, rule: string): string => `--repo-only cannot be used: rein cannot tell for sure what ${rule} of ${file} stands for. Correct it, or start without --repo-only.`,
-    ownFolder: (folder: string): string => `--repo-only cannot be used here: ${folder} is your own Claude Code folder, so there is no repository to take the context from. Start it in a repository.`,
-    team: 'For a team, write --repo-only after team: rein team --repo-only.',
+    unreadableRule: (file: string, rule: string): string => `rein cannot tell for sure what ${rule} of ${file} stands for, so it cannot pass it to a session without your own setup. Correct it, or start a new session or team with --with-my-setup.`,
+    tooMany: (folder: string): string => `This session cannot start without your own setup: ${folder} has more files than rein can check for links to your setup. Make it smaller, or start a new session or team with --with-my-setup.`,
+    ownLink: (file: string): string => `This session cannot start without your own setup: ${file} leads by a link into your own Claude Code or rein folder, so what you keep there would come in. Take the link away, or start a new session or team with --with-my-setup.`,
+    ownFolder: (folder: string): string => `This session cannot start without your own setup: ${folder} is your own Claude Code folder, so there is no repository to take the context from. Start it in a repository, or start a new session or team with --with-my-setup.`,
     unnamed: (count: number): string => `${count} more not named here`,
-    teamAsks: (file: string): string => `The repository asks to start this team without your own setup (--repo-only, in ${file}).`,
-    teamMeans: 'Your own hooks, plugins and skills are left out. What you have that can stop an action stays on.',
     teamFound: (what: string): string => `Of yours, this does NOT work there: ${what}.`,
-    teamQuestion: 'Start the team that way?',
-    teamNotStarted: (command: string): string => `Nothing was started. To start the team that way with no question, run: ${command}`,
-    teamNoTerminal: (file: string, what: string, command: string): string => {
-      const found = what === '' ? '' : ` (not working there: ${what})`;
-      return `${file} asks for --repo-only, which leaves out your own hooks, plugins and skills${found}, and there is no terminal to ask in. To start the team that way, run: ${command}`;
-    },
-    withSettingSources: '--repo-only and --setting-sources cannot be used together: --repo-only chooses what Claude Code reads.',
-    openedWith: 'This session was opened with --repo-only, so it is resumed with it.',
-    cannotTell: 'rein cannot tell whether the session you resume was opened with --repo-only. If it was, add --repo-only to the line.',
+    withSettingSources: '--setting-sources cannot be used here: rein chooses what Claude Code reads, so that your own setup stays out. To choose it yourself, add --with-my-setup.',
+    openedWith: 'This session was opened without your own setup, so it is resumed that way.',
+    cannotTell: 'rein cannot tell how the session you resume was opened, so it is resumed with your own setup. To resume it as it began, name it: rein --resume <id>.',
+    cannotRead: 'rein cannot read its record of how this session was opened, so it is resumed with your own setup.',
     backgroundId: 'with --bg, Claude Code chooses the session id, and rein did not find it',
-    notRecorded: (why: string): string => `rein could not record that this session runs with --repo-only, so a resume will not know it (${why}). Add --repo-only when you resume it.`,
-    withMenu: '--repo-only and --interactive cannot be used together: start with rein --repo-only, with a persona or with --plain.',
-    noBackground: (flag: string): string => `${flag} cannot be used here: with --repo-only, what rein passes of your settings and of the repository's MCP servers goes in a private file, which rein deletes when the session ends.`,
+    notRecorded: (why: string): string => `rein could not record that this session runs without your own setup, so a resume will not know it (${why}).`,
+    noBackground: (flag: string): string => `${flag} cannot be used here: what rein passes of your settings and of the repository's MCP servers goes in a private file, which rein deletes when the session ends. With --with-my-setup there is no such file.`,
     noBackgroundBypass: {
-      title: (flag: string): string => `${flag} cannot be used here with the permission checks off: with --repo-only, Claude Code does not read your own settings, where your yes to that warning is.`,
+      title: (flag: string): string => `${flag} cannot be used here with the permission checks off: Claude Code does not read your own settings, where your yes to that warning is.`,
       waits: 'In the background nobody is there to answer: when the session asks something, it waits until you open it with claude attach.',
       safe: 'To be asked before it edits a file or runs a command:',
       acceptEdits: 'To let it edit files without asking, and be asked about the rest:',
       unisolated: 'To keep the checks off, with your own setup:',
-      noLine: 'Start with --safe or --mode acceptEdits in their place, or without --repo-only.',
+      noLine: 'Start with --safe or --mode acceptEdits in their place, or add --with-my-setup.',
     },
-    title: 'Your own setup is left out (--repo-only).',
+    title: 'Your own setup is left out.',
+    waysOn: 'If something you need is missing: rein bring chooses what comes into this project, and --with-my-setup starts with all of your setup.',
     only: 'Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md files, and the skills, plugins and connectors of your claude.ai account.',
     noSandbox: 'This does not protect against malicious code: it does not limit what the sessions can do.',
     serversOut: (member: string): string => `Some MCP servers of the repository do not start for ${member}.`,
@@ -91,7 +94,7 @@ export const launchEn = {
     contextFiles: (count: number): string => (count === 1 ? '1 context file for every project' : `${count} context files for every project`),
     personas: (count: number): string => (count === 1 ? '1 persona' : `${count} personas`),
     userPersona: (name: string, path: string, lang: string): string => `This repository's team asks for the persona "${name}", which is yours (${path}). A repository does not choose what of yours comes in: start a team of your own with it, or copy the file to .rein/personas/${lang}/.`,
-    askedPersona: (name: string, path: string, command: string): string => `The persona "${name}" is the person's own (${path}), and this team runs with --repo-only: only they bring it in. In a terminal of theirs: ${command}`,
+    askedPersona: (name: string, path: string, command: string): string => `The persona "${name}" is the person's own (${path}), and this team runs without their own setup: only they bring it in. In a terminal of theirs: ${command}`,
   },
   newerVersion: (latest: string, installed: string): string => `rein ${latest} is out (you have ${installed}). To update: npm install -g @jnerytech/rein@latest`,
   /** `rein mcp config` (ADR 0020, section 2): everything it says besides what is pasted. */
@@ -204,7 +207,6 @@ export const launchEn = {
     badPermission: (permission: string): string => `Invalid permission "${permission}".`,
     badTier: (tier: string): string => `Invalid tier "${tier}". Use low, medium or high.`,
     badWorktrees: 'The team\'s "worktrees" must be true or false.',
-    badRepoOnly: 'The team\'s "repoOnly" must be true or false.',
     badQuota: (what: string): string => `The team's "quota" is not usable: ${what}`,
     quota: QUOTA_PROBLEMS,
     modelCalls: MODEL_CALL_PROBLEMS,
@@ -235,36 +237,38 @@ export const launchEn = {
 };
 
 export const launchPt: typeof launchEn = {
+  isolation: {
+    withMenu: '--with-my-setup e --interactive não podem ser usados juntos: inicie com rein --with-my-setup e uma persona.',
+    team: 'Para uma equipe, escreva --with-my-setup depois de team: rein team <nome> --with-my-setup.',
+    resumesIsolated: 'Esta sessão foi aberta sem a sua configuração pessoal, então não pode ser retomada com ela. Tire --with-my-setup, ou inicie uma sessão nova.',
+    asItBegan: 'Esta sessão foi aberta com a sua configuração pessoal, então é retomada assim.',
+    ownFolder: 'Esta pasta tem a sua própria pasta do Claude Code, então a sessão inicia com a sua configuração pessoal.',
+    fileSaysNo: 'O arquivo da equipe tem "repoOnly": false, que não traz mais a sua configuração pessoal. Tire o campo, ou inicie a equipe com a sua configuração: rein team <nome> --with-my-setup.',
+  },
   repoOnly: {
-    unreadableRule: (file, rule) => `--repo-only não pode ser usado: o rein não tem como saber ao certo o que ${rule} de ${file} quer dizer. Corrija, ou inicie sem --repo-only.`,
-    ownFolder: (folder) => `--repo-only não pode ser usado aqui: ${folder} é a sua própria pasta do Claude Code, então não há repositório de onde tirar o contexto. Inicie num repositório.`,
-    team: 'Para uma equipe, escreva --repo-only depois de team: rein team --repo-only.',
+    unreadableRule: (file, rule) => `O rein não tem como saber ao certo o que ${rule} de ${file} quer dizer, então não pode passar a regra a uma sessão sem a sua configuração pessoal. Corrija, ou inicie uma sessão ou equipe nova com --with-my-setup.`,
+    tooMany: (folder) => `Esta sessão não pode iniciar sem a sua configuração pessoal: ${folder} tem mais arquivos do que o rein consegue verificar em busca de links para a sua configuração. Diminua essa pasta, ou inicie uma sessão ou equipe nova com --with-my-setup.`,
+    ownLink: (file) => `Esta sessão não pode iniciar sem a sua configuração pessoal: ${file} leva por um link à sua própria pasta do Claude Code ou do rein, então o que você guarda lá entraria. Tire o link, ou inicie uma sessão ou equipe nova com --with-my-setup.`,
+    ownFolder: (folder) => `Esta sessão não pode iniciar sem a sua configuração pessoal: ${folder} é a sua própria pasta do Claude Code, então não há repositório de onde tirar o contexto. Inicie num repositório, ou inicie uma sessão ou equipe nova com --with-my-setup.`,
     unnamed: (count) => `${count} a mais sem nome aqui`,
-    teamAsks: (file) => `O repositório pede para iniciar esta equipe sem a sua configuração pessoal (--repo-only, em ${file}).`,
-    teamMeans: 'Os seus hooks, plugins e skills ficam de fora. Continua o que é seu e pode barrar uma ação.',
     teamFound: (what) => `O que é seu e NÃO funciona nela: ${what}.`,
-    teamQuestion: 'Iniciar a equipe assim?',
-    teamNotStarted: (command) => `Nada foi iniciado. Para iniciar a equipe assim sem a pergunta, rode: ${command}`,
-    teamNoTerminal: (file, what, command) => {
-      const found = what === '' ? '' : ` (sem funcionar nela: ${what})`;
-      return `${file} pede --repo-only, que deixa de fora os seus hooks, plugins e skills${found}, e não há um terminal para perguntar. Para iniciar a equipe assim, rode: ${command}`;
-    },
-    withSettingSources: '--repo-only e --setting-sources não podem ser usados juntos: o --repo-only escolhe o que o Claude Code lê.',
-    openedWith: 'Esta sessão foi aberta com --repo-only, então é retomada com ele.',
-    cannotTell: 'O rein não sabe se a sessão retomada foi aberta com --repo-only. Se foi, acrescente --repo-only à linha.',
+    withSettingSources: '--setting-sources não pode ser usado aqui: o rein escolhe o que o Claude Code lê, para a sua configuração pessoal ficar de fora. Para escolher você, acrescente --with-my-setup.',
+    openedWith: 'Esta sessão foi aberta sem a sua configuração pessoal, então é retomada assim.',
+    cannotTell: 'O rein não sabe como a sessão retomada foi aberta, então ela é retomada com a sua configuração pessoal. Para retomar como ela começou, diga qual é: rein --resume <id>.',
+    cannotRead: 'O rein não consegue ler o registro de como esta sessão foi aberta, então ela é retomada com a sua configuração pessoal.',
     backgroundId: 'com --bg, o Claude Code escolhe o id da sessão, e o rein não o encontrou',
-    notRecorded: (why) => `O rein não conseguiu registrar que esta sessão roda com --repo-only, então uma retomada não vai saber (${why}). Acrescente --repo-only ao retomar.`,
-    withMenu: '--repo-only e --interactive não podem ser usados juntos: inicie com rein --repo-only, com uma persona ou com --plain.',
-    noBackground: (flag) => `${flag} não pode ser usado aqui: com --repo-only, o que o rein passa das suas configurações e dos servidores MCP do repositório vai num arquivo privado, que o rein apaga quando a sessão termina.`,
+    notRecorded: (why) => `O rein não conseguiu registrar que esta sessão roda sem a sua configuração pessoal, então uma retomada não vai saber (${why}).`,
+    noBackground: (flag) => `${flag} não pode ser usado aqui: o que o rein passa das suas configurações e dos servidores MCP do repositório vai num arquivo privado, que o rein apaga quando a sessão termina. Com --with-my-setup não há esse arquivo.`,
     noBackgroundBypass: {
-      title: (flag) => `${flag} não pode ser usado aqui sem as verificações de permissão: com --repo-only, o Claude Code não lê as suas configurações, onde fica o seu sim a esse aviso.`,
+      title: (flag) => `${flag} não pode ser usado aqui sem as verificações de permissão: o Claude Code não lê as suas configurações, onde fica o seu sim a esse aviso.`,
       waits: 'Em segundo plano não há ninguém para responder: quando a sessão pergunta algo, ela espera até você abri-la com claude attach.',
       safe: 'Para ela perguntar antes de editar um arquivo ou rodar um comando:',
       acceptEdits: 'Para ela editar arquivos sem perguntar e perguntar sobre o resto:',
       unisolated: 'Para manter sem as verificações, com a sua própria configuração:',
-      noLine: 'Comece com --safe ou --mode acceptEdits no lugar delas, ou sem --repo-only.',
+      noLine: 'Comece com --safe ou --mode acceptEdits no lugar delas, ou acrescente --with-my-setup.',
     },
-    title: 'A sua configuração pessoal fica de fora (--repo-only).',
+    title: 'A sua configuração pessoal fica de fora.',
+    waysOn: 'Se faltar algo de que você precisa: rein bring escolhe o que entra neste projeto, e --with-my-setup inicia com toda a sua configuração.',
     only: 'Ficam de fora: suas skills, comandos, agentes, plugins, servidores MCP e arquivos CLAUDE.md, e as skills, plugins e conectores da sua conta do claude.ai.',
     noSandbox: 'Isto não protege contra código malicioso: não limita o que as sessões podem fazer.',
     serversOut: (member) => `Alguns servidores MCP do repositório não iniciam para ${member}.`,
@@ -318,7 +322,7 @@ export const launchPt: typeof launchEn = {
     contextFiles: (count) => (count === 1 ? '1 arquivo de contexto para todos os projetos' : `${count} arquivos de contexto para todos os projetos`),
     personas: (count) => (count === 1 ? '1 persona' : `${count} personas`),
     userPersona: (name, path, lang) => `a equipe deste repositório pede a persona "${name}", que é sua (${path}). Um repositório não escolhe o que é seu e entra: inicie uma equipe sua com ela, ou copie o arquivo para .rein/personas/${lang}/.`,
-    askedPersona: (name, path, command) => `a persona "${name}" é da pessoa (${path}), e esta equipe roda com --repo-only: só ela a traz. Num terminal dela: ${command}`,
+    askedPersona: (name, path, command) => `a persona "${name}" é da pessoa (${path}), e esta equipe roda sem a configuração pessoal dela: só ela a traz. Num terminal dela: ${command}`,
   },
   newerVersion: (latest: string, installed: string): string => `O rein ${latest} saiu (você tem o ${installed}). Para atualizar: npm install -g @jnerytech/rein@latest`,
   mcpConfig: {
@@ -422,7 +426,6 @@ export const launchPt: typeof launchEn = {
     badPermission: (permission) => `Permissão inválida "${permission}".`,
     badTier: (tier) => `Tier inválido "${tier}". Use low, medium ou high.`,
     badWorktrees: 'O campo "worktrees" da equipe deve ser true ou false.',
-    badRepoOnly: 'O campo "repoOnly" da equipe deve ser true ou false.',
     badQuota: (what: string): string => `O campo "quota" da equipe não serve: ${what}`,
     quota: {
       limitText: (window, text) => {

@@ -171,7 +171,7 @@ function guardSettings(run: TeamRun, member: string, env: NodeJS.ProcessEnv, pla
 
 /** Whether the project's own settings set a status line, which `--settings` replaces while the limit is on. */
 export function projectHasStatusLine(cwd: string, repoOnly = false): boolean {
-  // A session of `--repo-only` reads no `settings.local.json` (ADR 0028).
+  // An isolated session reads no `settings.local.json` (ADR 0028).
   return (repoOnly ? ['settings.json'] : ['settings.json', 'settings.local.json']).some((name) => {
     const read = safeRead(join(cwd, '.claude', name), 256 * 1024);
     if (!('text' in read)) return false;

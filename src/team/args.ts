@@ -45,8 +45,8 @@ export interface StartArgs {
   recruitAutocompact?: string;
   /** `--no-worktrees`: the members share the folder (ADR 0005, section 8). */
   noWorktrees?: boolean;
-  /** `--repo-only`: every session takes its context from the repository alone (ADR 0028). */
-  repoOnly?: boolean;
+  /** `--with-my-setup`: the team's sessions have the person's own setup (ADR 0036, section 2). */
+  withMySetup?: boolean;
   /** `--profile <name>`, `--no-env` and `--profiles persona=a,member=b`: the `.env` profile of the team and of its members (ADR 0018, item 8). */
   profile?: ProfileFlags;
   /** `--quota`, with `--quota-margins` and `--quota-resume`: the team's quota limit (ADR 0013). */
@@ -359,7 +359,7 @@ const START_SWITCHES = new Map<string, (start: StartArgs) => void>([
   ['--user', (start) => (start.user = true)],
   ['--print-cmd', (start) => (start.printCmd = true)],
   ['--no-worktrees', (start) => (start.noWorktrees = true)],
-  ['--repo-only', (start) => (start.repoOnly = true)],
+  ['--with-my-setup', (start) => (start.withMySetup = true)],
   ['--dynamic', (start) => (start.dynamic = true)],
 ]);
 

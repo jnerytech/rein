@@ -92,7 +92,7 @@ describe('askInClaude', () => {
     writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ apiKeyHelper: 'echo key' }));
     ports.bypass = 'asks';
     await expect(askInClaude(YOLO, cwd, 'en', ports, deps())).rejects.toThrow('settings.local.json sets its own gateway, credential');
-    // With --repo-only Claude Code does not read that file.
+    // In an isolated session Claude Code does not read that file.
     await askInClaude({ ...YOLO, repoOnly: true }, cwd, 'en', ports, deps());
     expect([questions.length, opened.length]).toEqual([1, 1]);
   });

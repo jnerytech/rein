@@ -101,7 +101,7 @@ export interface CreateRunOptions {
   workspaceOf?: WorkspaceOf;
   /** What was settled for its members on another program (ADR 0021, step 2c). */
   programs?: { ownRepository: boolean };
-  /** The personas of the user's own that a team of `--repo-only` has. */
+  /** The personas of the user's own that an isolated team has. */
   ownPersonas?: string[];
   /** The `.env` profiles the team and its members start with (ADR 0018, item 8); absent: none. */
   profiles?: TeamProfiles;

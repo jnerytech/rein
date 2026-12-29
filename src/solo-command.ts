@@ -20,6 +20,7 @@ import type { PersonaCatalog } from './personas.js';
 import { profileLines, soloHooks, startProfileSession, withTranslator, type ProfileFlags, type ProfileSession } from './profile-session.js';
 import { savedProfile } from './project-answers.js';
 import { checkSessionProject, describeSessionProject } from './project-connection.js';
+import { whyNotIsolated } from './isolation.js';
 import { askRepositoryServers, isolatedPersonas, recordedRepoOnly, recordRepoOnly } from './repo-only.js';
 import { claudeConfigDir, latestOrNewSession, lineage, resumedByClaude, resumeMode, timeAgo } from './session-name.js';
 import { refused } from './say.js';
@@ -128,23 +129,44 @@ interface Resumed {
 }
 
 /**
- * A resumed conversation keeps `--repo-only` when it, or one it came from, was opened with it: turns it on and says so. True
- * when this turned it on. Where rein cannot tell, it says that.
+ * Whether a new session starts without the person's own setup (ADR 0036, section 2): sets it in `options`, and says why it does not
+ * where the person did not choose that.
  */
-export function keepRepoOnly(options: LaunchOptions, resumed: Resumed, texts: MenuTexts): boolean {
-  if (options.repoOnly) return false;
+export function isolate(options: LaunchOptions, asked: { withMySetup?: boolean; isPlain: boolean }, texts: MenuTexts): void {
+  const why = whyNotIsolated({ cwd: process.cwd(), env: process.env, ...asked });
+  if (why === 'own-folder') printErrWhole(`rein: ${texts.isolation.ownFolder}`);
+  if (why !== undefined) return;
+  refuseSettingSources(options);
+  options.repoOnly = true;
+}
+
+/** rein chooses what Claude Code reads in an isolated session. */
+function refuseSettingSources({ passthrough }: LaunchOptions): void {
+  if (forwardsFlag(passthrough, '--setting-sources')) throw refused((t) => t.repoOnly.withSettingSources);
+}
+
+/**
+ * A resumed conversation goes on as it began: isolated when it, or one it came from, was opened that way, and else with the person's
+ * own setup, which is in it already. Says which. True when it is isolated. Where rein cannot tell, it has their setup, and says so.
+ */
+export function keepRepoOnly(options: LaunchOptions, resumed: Resumed, texts: MenuTexts, withMySetup = false): boolean {
   let opened = recordedRepoOnly(resumed.dir, resumed.id === undefined ? undefined : lineage(process.cwd(), resumed.id, resumed.dir));
-  // In claude's own list nothing is known of the one picked: it is said only where some session here had it.
+  // In claude's own list nothing is known of the one picked: it is said only where some session here was isolated.
   if (resumed.id === undefined && opened) opened = undefined;
-  if (opened === undefined) printErrWhole(`rein: ${texts.repoOnly.cannotTell}`);
+  if (opened && withMySetup) throw refused((t) => t.isolation.resumesIsolated);
+  if (withMySetup) return false;
+  // With their setup: a conversation from before isolation was the default must not lose its tools half way.
+  if (opened === undefined) printErrWhole(`rein: ${resumed.id === undefined ? texts.repoOnly.cannotTell : texts.repoOnly.cannotRead}`);
+  // One with nothing of rein's is Claude Code as the person has it.
+  else if (!opened && options.persona !== undefined) printErrWhole(`rein: ${texts.isolation.asItBegan}`);
   if (!opened) return false;
-  if (forwardsFlag(options.passthrough, '--setting-sources')) throw refused((t) => t.repoOnly.withSettingSources);
+  refuseSettingSources(options);
   printErrWhole(`rein: ${texts.repoOnly.openedWith}`);
   options.repoOnly = true;
   return true;
 }
 
-/** Records a `--repo-only` conversation in claude's folder `claudeDir`; a record that fails is said. */
+/** Records an isolated conversation in claude's folder `claudeDir`; a record that fails is said. */
 function record(claudeDir: string, id: string, texts: MenuTexts): void {
   try {
     recordRepoOnly(claudeDir, id);
@@ -153,7 +175,7 @@ function record(claudeDir: string, id: string, texts: MenuTexts): void {
   }
 }
 
-/** What a `--repo-only` start does once claude left it in the background: records the conversations its job names. */
+/** What an isolated start does once claude left it in the background: records the conversations its job names. */
 function detachedRecord({ repoOnly }: LaunchOptions, texts: MenuTexts): LaunchHooks['onDetached'] {
   if (!repoOnly) return undefined;
   return (claudeDir, sessions) => {
@@ -163,7 +185,7 @@ function detachedRecord({ repoOnly }: LaunchOptions, texts: MenuTexts): LaunchHo
 }
 
 /**
- * Records the conversation a `--repo-only` start opens or goes on with, and names a new one so that it can be. A record that
+ * Records the conversation an isolated start opens or goes on with, and names a new one so that it can be. A record that
  * fails is said, and the session starts.
  */
 export function noteRepoOnly(options: LaunchOptions, resumed: Resumed | undefined, texts: MenuTexts): void {
@@ -173,7 +195,7 @@ export function noteRepoOnly(options: LaunchOptions, resumed: Resumed | undefine
   // Under `--bg`, claude chooses the id and ignores one it is given: it is recorded once claude said it (`detachedRecord`).
   if (opensOne && forwardsFlag(passthrough, '--bg', '--background')) return;
   let id = flagValue(passthrough, '--session-id');
-  if (id === undefined && opensOne) id = options.sessionId = randomUUID();
+  if (id === undefined && opensOne) id = options.sessionId ??= randomUUID();
   id ??= resumed?.id;
   if (id === undefined) return;
   record(opensOne || !resumed ? claudeConfigDir() : resumed.dir, id, texts);
@@ -192,7 +214,7 @@ export function resumeById(options: LaunchOptions, id: string, rest: string[]): 
 }
 
 /**
- * The conversation a start goes on with, after the profile: keeps its `--repo-only`, and the mode of one that claude's own
+ * The conversation a start goes on with, after the profile: keeps it isolated or not, and the mode of one that claude's own
  * flags name, which is in the folder of the profile. Auto mode found there is checked now.
  */
 async function keepResumed(parsed: ActionOf<'launch'>, lastDir: string, texts: MenuTexts): Promise<Resumed | undefined> {
@@ -203,7 +225,7 @@ async function keepResumed(parsed: ActionOf<'launch'>, lastDir: string, texts: M
   const resumed = { id: named.id, dir: last ? lastDir : claudeConfigDir() };
   if ('rest' in named && named.rest) resumeById(options, named.id!, named.rest);
   if (!last && keepMode(parsed, resumed, resumed.dir, texts) === 'auto') await checkSoloAuto(parsed.profile ?? {}, options.passthrough, texts, parsed.printCmd);
-  keepRepoOnly(options, resumed, texts);
+  keepRepoOnly(options, resumed, texts, parsed.withMySetup);
   return resumed;
 }
 
@@ -232,8 +254,7 @@ function sayCutShort({ first, args }: NonNullable<ActionOf<'launch'>['cut']>, te
 }
 
 export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCatalog, bin: string, opencode?: () => Promise<boolean>): Promise<void> {
-  const { repoOnly, persona } = parsed.options;
-  let catalog = repoOnly ? isolatedPersonas(all, persona) : all;
+  const { persona } = parsed.options;
   // Before a profile gives claude a folder of its own.
   const lastDir = claudeConfigDir();
   if (parsed.last) resumeLast(parsed.options);
@@ -243,9 +264,8 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   const profile = await soloProfile(parsed.profile, parsed.options.passthrough, parsed.options.permission, texts, parsed.printCmd);
   parsed.options.profile = profile;
   const resumed = await keepResumed(parsed, lastDir, texts);
-  // Turned on by the conversation that is resumed.
-  if (parsed.options.repoOnly !== repoOnly) catalog = isolatedPersonas(all, persona);
-  catalog = await catalogAfterScreen(parsed, resumed !== undefined, catalog, all, opencode);
+  if (!resumed) isolate(parsed.options, { withMySetup: parsed.withMySetup, isPlain: persona === undefined }, texts);
+  const catalog = await catalogAfterScreen(parsed, resumed !== undefined, parsed.options.repoOnly ? isolatedPersonas(all, persona) : all, all, opencode);
   const note = checkSoloProject(parsed.options.passthrough, texts, parsed.printCmd, parsed.options.repoOnly);
   if (note) printWhole(comment(note));
   // Only a session with a persona has project context; --print-cmd records nothing about the project.

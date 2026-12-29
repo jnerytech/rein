@@ -363,7 +363,7 @@ export function endLike(end: SessionEnd): void {
 /** The longest system prompt rein builds: what one argument can carry on Linux, where the text still is one beside a user's file. */
 const MAX_PROMPT_BYTES = 128 * 1024 - 1;
 
-/** What `--repo-only` leaves out of what the user keeps in rein, by number (ADR 0036, section 1). */
+/** What an isolated session leaves out of what the user keeps in rein, by number (ADR 0036, section 1). */
 interface ReinOwn {
   context: number;
 }
@@ -448,7 +448,7 @@ export interface PrepareExtras {
    * sessions pass false: their run records the values resolved when the member was created.
    */
   personaTuning?: boolean;
-  /** The arguments as the user typed them, when rein has added its own to `options.passthrough`: `--repo-only` names those of theirs. */
+  /** The arguments as the user typed them, when rein has added its own to `options.passthrough`: an isolated start names those of theirs. */
   typed?: string[];
   /** The arguments rein itself was given, for a command a refusal suggests. */
   line?: readonly string[];
@@ -526,7 +526,7 @@ function folderOf(file: string): string {
   }
 }
 
-/** The flags of the user's that add something from outside the repository, which `--repo-only` keeps and names. */
+/** The flags of the user's that add something from outside the repository, which an isolated session keeps and names. */
 function typedAdditions(typed: string[]): string[] {
   const end = typed.indexOf('--');
   const flags = (end === -1 ? typed : typed.slice(0, end)).map((arg) => arg.split('=')[0]!);
@@ -544,23 +544,20 @@ function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | 
   return what.length > 0 ? [line(what.join(', '))] : [];
 }
 
-/** `message` with `more` before its last sentence, which says what `--repo-only` is not. */
-const withMore = (message: Message, more: readonly string[]): Message => ({ ...message, text: [...message.text!.slice(0, -1), ...more, message.text!.at(-1)!] });
-
-/** What the start of a team with `--repo-only` says of its folder `cwd`; its sessions say none of it (ADR 0028, section 7). */
+/** What the start of an isolated team says of its folder `cwd`, if anything; its sessions say none of it (ADR 0028, section 7). */
 export function repoOnlyTeamMessage(
   session: RepoOnlySession,
   cwd: string,
   lang: string,
   team: { personas: readonly string[]; userPersonas: number },
   env: NodeJS.ProcessEnv,
-): Message {
+): Message | undefined {
   const texts = textsFor(lang);
   const own = reinOwn(cwd, lookupProject(cwd, env).key, team.personas, env);
-  return withMore(session.said(texts, []), reinOwnLines(texts, { ...own, personas: team.userPersonas }));
+  return session.said(texts, [], undefined, reinOwnLines(texts, { ...own, personas: team.userPersonas }));
 }
 
-/** What the start of a `--repo-only` session says (ADR 0028, section 7). */
+/** What the start of an isolated session says (ADR 0028, section 7). */
 function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptions, extras: PrepareExtras, flag: object | undefined, own: (ReinOwn & { personas: number }) | undefined): void {
   if (!repoOnly) return;
   const texts = textsFor(options.lang);
@@ -572,9 +569,9 @@ function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptio
   }
   const typed = extras.typed ?? options.passthrough;
   const resumed = resumesConversation(options) ? [texts.repoOnly.resumed] : [];
-  const said = repoOnly.said(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined);
+  const said = repoOnly.said(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined, reinOwnLines(texts, own), resumed);
   // On stderr, since it is an attention message: stdout is for the answer of a `-p` session.
-  showMessage(withMore(said, [...reinOwnLines(texts, own), ...resumed]));
+  if (said) showMessage(said);
 }
 
 /** Whether the session starts in the background, where rein keeps its files (`background-files.ts`). `--tmux` is not such a start. */
@@ -583,9 +580,9 @@ function startsDetached(args: string[]): boolean {
 }
 
 /**
- * The mark of a `--settings` value that goes in a file: the one built from the user's file, or one of `--repo-only` with a secret
- * or anything of the user's. rein deletes the file when the session ends, and a session sent to the background reads it again
- * (ADR 0012, section 10), so there is none then, but for a `--repo-only` session that starts with `--bg`, whose files stay.
+ * The mark of a `--settings` value that goes in a file: the one built from the user's file, or an isolated one with a secret
+ * or anything of the user's, and on Windows any isolated one, for its length. rein deletes the file when the session ends, and a session sent to the background reads it again
+ * (ADR 0012, section 10), so there is none then, but for an isolated session that starts with `--bg`, whose files stay.
  */
 function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object, ofTheUser: boolean): string {
   const detach = detachFlag(options.passthrough);
@@ -596,14 +593,16 @@ function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object,
   if (options.repoOnly !== true) return '';
   // A background start always has its file: it is how rein finds the conversation after (`onDetached`).
   if (startsDetached(options.passthrough)) return SETTINGS_PRIVATE_PREFIX;
-  if (!ofTheUser && !holdsSecret(JSON.stringify(settings))) return '';
+  const isPrivate = ofTheUser || holdsSecret(JSON.stringify(settings));
+  // Windows takes 32,767 characters: the rules of an isolated session, each with a path, can pass that.
+  if (!isPrivate && (process.platform !== 'win32' || detach)) return '';
   if (detach) throw refused((t) => t.repoOnly.noBackground(detach));
   return SETTINGS_PRIVATE_PREFIX;
 }
 
 /**
  * Claude Code takes a yes to its warning about skipped permission checks, for a background session, from the settings it
- * reads, and under `--repo-only` it reads none of the user's: said before anything starts, with the way on.
+ * reads, and in an isolated session it reads none of the user's: said before anything starts, with the way on.
  */
 function refuseDetachedBypass(options: LaunchOptions, settings: { permissions?: unknown }, cwd: string, env: NodeJS.ProcessEnv, line: readonly string[]): void {
   if (options.repoOnly !== true || !startsDetached(options.passthrough)) return;
@@ -625,8 +624,8 @@ function detachedBypass(texts: MenuTexts['repoOnly']['noBackgroundBypass'], flag
     ? [
         { say: texts.safe, args: typedAgain(line, { add: ['--safe'] }) },
         { say: texts.acceptEdits, args: typedAgain(line, { add: ['--mode', 'acceptEdits'] }) },
-        // A resumed conversation that was isolated stays so without the option.
-        { say: texts.unisolated, args: resumes ? undefined : typedAgain(line, { drop: '--repo-only' }) },
+        // A resumed conversation that was isolated stays so.
+        { say: texts.unisolated, args: resumes ? undefined : typedAgain(line, { more: ['--with-my-setup'] }) },
       ]
     : [];
   const next = ways.flatMap(({ say, args }) => (args ? [{ say, commands: [formatCommand('rein', args, undefined, undefined, terminalShell())] }] : []));
@@ -728,7 +727,7 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   const given = mergeSettings(extras.settings ?? mergeSettings(flag, extras.solo), facts);
   const extra = guarded(mergeSettings(given, personaSettings(options.persona, extras.cwd ?? process.cwd(), env)), options, env);
   const joined = joinSettings(fixedSettings(connection, user, flag, userSettingsFile(env), profile?.mode === 'token' || profile?.mode === 'translator'), flag, extra as Record<string, unknown> | undefined, profile?.forced);
-  // Under rein's values and the typed ones: what Claude Code no longer reads of the user's settings under `--repo-only`.
+  // Under rein's values and the typed ones: what Claude Code no longer reads of the user's settings in an isolated session.
   const settings = withGuardKept(repoOnly ? added(repoOnly.settings, joined) : joined, options, extras, env);
   // `token` mode: the token goes in the environment of `claude` only, so a typed `env.ANTHROPIC_AUTH_TOKEN` must not take its place.
   if (profile?.mode === 'token' || profile?.mode === 'translator') delete (settings.env as Record<string, unknown>).ANTHROPIC_AUTH_TOKEN;

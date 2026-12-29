@@ -14,6 +14,7 @@ import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
 import { resolveVariant } from '../personas.js';
 import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
 import { shown } from '../project.js';
+import { whyNotIsolated } from '../isolation.js';
 import { repoOnlySession } from '../repo-only.js';
 import { checkoutRoot } from '../locations.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
@@ -64,8 +65,11 @@ const sessionLines = (t: Texts, texts: MenuTexts): Lines<PlannedSession> => ({
 
 const permissionLine = (mode: PlannedSession['permission'], texts: MenuTexts): string => `${mode}: ${texts.session.permissionHints[mode]}`;
 
+/** What a team started here gets, whatever the plan's own `isolated` says: no plan decides it (ADR 0036, section 2). */
+const startsIsolated = ({ cwd, env }: PlanWorld): boolean => whyNotIsolated({ cwd, env }) === undefined;
+
 /** The lines of the plan, name and value. */
-function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts): string[] {
+function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts, world: PlanWorld): string[] {
   const rows: [string, string][] = [];
   const { fields } = t;
   if (plan.team) {
@@ -78,7 +82,7 @@ function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts): string[] {
       [fields.tier, line.tier(def.tier)],
       [fields.permission, line.permission(def.permission)],
       [fields.worktrees, line.worktrees(def.worktrees)],
-      [fields.isolated, line.repoOnly(def.repoOnly)],
+      [fields.isolated, line.repoOnly(startsIsolated(world))],
       [fields.limit, line.quota(def.quota)],
     );
   }
@@ -131,9 +135,10 @@ function powerLines({ plan, files, team, storage }: Preview, texts: MenuTexts, w
   if (acts) lines.push(acts);
   const theirs = repositoryPersonas(plan, catalog);
   if (theirs.length) lines.push(t.ofRepository(theirs.join(', '), theirs.length));
-  if (plan.team?.def.repoOnly) {
+  if (plan.team && startsIsolated(world)) {
+    // That the rest stays out is the usual case, and in the lines above.
     const broken = brokenGuards(world, texts);
-    lines.push(t.leavesOut, ...(broken === undefined ? [] : [texts.repoOnly.teamFound(broken)]));
+    if (broken !== undefined) lines.push(texts.repoOnly.teamFound(broken));
   }
   if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
   if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));
@@ -193,7 +198,7 @@ function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld
   const lines = [
     ...wrapped(t.title(project)),
     '',
-    ...fieldLines(preview, t, texts),
+    ...fieldLines(preview, t, texts, world),
     ...files.flatMap((file) => file.lines),
     ...(files.some((file) => file.isFlagged) ? ['', ...wrapped(t.flagged)] : []),
   ];

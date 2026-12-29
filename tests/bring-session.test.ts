@@ -31,7 +31,7 @@ function world(settings: object = {}, files: Record<string, unknown> = {}) {
   put('.claude/settings.json', settings);
   for (const [path, value] of Object.entries(files)) put(path, value);
   const session = (company = NO_COMPANY) => repoOnlySession(repo, env, company);
-  const said = () => session().said(MENU_TEXTS.en, []).text!.join('\n');
+  const said = () => session().said(MENU_TEXTS.en, [])!.text!.join('\n');
   const hooks = () => Object.keys((session().settings.hooks ?? {}) as object);
   return { home, repo, env, put, session, said, hooks, found: () => foundFor(repo, env), answer: (...picks: Thing[]) => foundFor(repo, env).answer(picks) };
 }

@@ -30,7 +30,7 @@ export const TYPED_OFF: HooksOff = { whose: 'person', file: '--settings' };
 export interface HooksSession {
   cwd: string;
   env: NodeJS.ProcessEnv;
-  /** `--repo-only`: of the settings files only the repository's own are read. */
+  /** An isolated session: of the settings files only the repository's own are read. */
   repoOnly?: boolean;
   /** What the person typed for claude, for a `--setting-sources` in it. */
   passthrough?: readonly string[];

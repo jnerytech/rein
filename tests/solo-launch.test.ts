@@ -1,4 +1,5 @@
 /** Each way of starting a session with a persona gives it what a single session gets of the notes (ADR 0024). */
+import { setProjectIsolated } from '../src/isolation.js';
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -207,7 +208,7 @@ describe('a resumed session is not looser than it was opened', () => {
   });
 });
 
-describe('a session opened with --repo-only is resumed with it', () => {
+describe('a session is resumed as it was opened, isolated or not', () => {
   const before = { cwd: process.cwd(), argv: process.argv, tty: [process.stdin.isTTY, process.stdout.isTTY] as const };
   afterEach(() => {
     process.chdir(before.cwd);
@@ -219,8 +220,10 @@ describe('a session opened with --repo-only is resumed with it', () => {
     guided.length = 0;
   });
 
-  const OPENED = 'was opened with --repo-only, so it is resumed with it';
-  const CANNOT = 'cannot tell whether the session you resume';
+  const OPENED = 'was opened without your own setup, so it is resumed that way';
+  const BEGAN = 'was opened with your own setup, so it is resumed that way';
+  const CANNOT = 'cannot tell how the session you resume was opened';
+  const WITH = '--with-my-setup';
 
   /** A scratch repository beside the folders of rein and of claude. */
   const scratch = () => {
@@ -265,7 +268,7 @@ describe('a session opened with --repo-only is resumed with it', () => {
     ['--resume with its id', ['--resume', 'ID']],
   ])('turns it on again with %s', async (_how, argv) => {
     const { transcripts } = scratch();
-    const opened = await start(['--architect', '--repo-only']);
+    const opened = await start(['--architect']);
     expect([opened.sources, opened.said.includes(OPENED)]).toEqual(['project', false]);
     save(transcripts, opened.id!);
     const resumed = await start(argv.map((arg) => (arg === 'ID' ? opened.id! : arg)));
@@ -278,7 +281,7 @@ describe('a session opened with --repo-only is resumed with it', () => {
     ['"continue"', () => ({ session: 'continue' })],
   ])('turns it on from the menu too, with %s', async (_how, chosen) => {
     const { transcripts } = scratch();
-    const opened = await start(['--architect', '--repo-only']);
+    const opened = await start(['--architect']);
     save(transcripts, opened.id!);
     menu.options = { ...NEW_SESSION, ...chosen(opened.id!) };
     [process.stdin.isTTY, process.stdout.isTTY] = [true, true];
@@ -290,7 +293,7 @@ describe('a session opened with --repo-only is resumed with it', () => {
 
   it('turns it on from another worktree of the repository, where claude resumes it by its id too', async () => {
     const { base, transcripts } = scratch();
-    const opened = await start(['--architect', '--repo-only']);
+    const opened = await start(['--architect']);
     save(transcripts, opened.id!);
     const root = process.cwd();
     sh(root, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '--quiet', '--allow-empty', '-m', 'one');
@@ -303,7 +306,7 @@ describe('a session opened with --repo-only is resumed with it', () => {
 
   it('keeps it for the conversation a `/clear` started, and names the one a fork makes', async () => {
     const { transcripts } = scratch();
-    const opened = await start(['--architect', '--repo-only']);
+    const opened = await start(['--architect']);
     save(transcripts, opened.id!);
     const cleared = '0b6a1f9e-1111-4222-8333-944455556666';
     save(transcripts, cleared, { type: 'assistant', session_id: opened.id });
@@ -320,7 +323,7 @@ describe('a session opened with --repo-only is resumed with it', () => {
   it('records an id of the user\'s own, and names no other', async () => {
     const { transcripts } = scratch();
     const own = '7c0e7f51-1111-4222-8333-944455556666';
-    const opened = await start(['--architect', '--repo-only', '--session-id', own]);
+    const opened = await start(['--architect', '--session-id', own]);
     expect(opened.args.filter((arg) => arg === '--session-id')).toHaveLength(1);
     save(transcripts, own);
     expect((await start(['--resume', own])).said).toContain(OPENED);
@@ -329,7 +332,7 @@ describe('a session opened with --repo-only is resumed with it', () => {
   it('names none under --bg, where claude chooses it, and records the one claude chose', async () => {
     const { base, transcripts } = scratch();
     detached.length = 0;
-    const opened = await start(['--architect', '--repo-only', '--bg', '--safe']);
+    const opened = await start(['--architect', '--bg', '--safe']);
     expect([opened.id, opened.said.includes('session id')]).toEqual([undefined, false]);
     const chosen = '7c0e7f51-1111-4222-8333-944455556666';
     detached.at(-1)!(join(base, 'claude-folder'), [chosen]);
@@ -340,34 +343,66 @@ describe('a session opened with --repo-only is resumed with it', () => {
   it('says that a resume will not know, where claude left no name of the background session', async () => {
     const { base } = scratch();
     detached.length = 0;
-    await start(['--architect', '--repo-only', '--bg', '--safe']);
+    await start(['--architect', '--bg', '--safe']);
     const said: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((text) => void said.push(String(text)));
     detached.at(-1)!(join(base, 'claude-folder'), []);
     expect(said.join(' ').replaceAll(/\s+/g, ' ')).toContain('Claude Code chooses the session id, and rein did not find it');
   });
 
-  it('records nothing of a background session opened without it', async () => {
+  it('records nothing of a background session opened with the person\'s setup', async () => {
     scratch();
     detached.length = 0;
-    await start(['--architect', '--bg']);
+    await start(['--architect', WITH, '--bg']);
     expect(detached).toEqual([undefined]);
   });
 
-  it('leaves a session opened without it as it was', async () => {
+  it('goes on with the person\'s setup where it began with it, and says so', async () => {
     const { transcripts } = scratch();
-    const opened = await start(['--architect']);
-    expect(opened.id).toBeUndefined();
+    const opened = await start(['--architect', WITH]);
+    expect([opened.id, opened.sources]).toEqual([undefined, undefined]);
     save(transcripts, '7c0e7f51-1111-4222-8333-944455556666');
     const resumed = await start(['--architect', '--last']);
-    expect([resumed.sources, resumed.said.includes(OPENED), resumed.said.includes(CANNOT)]).toEqual([undefined, false, false]);
+    expect([resumed.sources, resumed.said.includes(OPENED), resumed.said.includes(CANNOT), resumed.said.includes(BEGAN)]).toEqual([undefined, false, false, true]);
+  });
+
+  it('refuses to add the person\'s setup to one that began without it', async () => {
+    const { transcripts } = scratch();
+    const opened = await start(['--architect']);
+    save(transcripts, opened.id!);
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    started.length = 0;
+    process.argv = ['node', 'rein', WITH, '--resume', opened.id!];
+    const said: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((text) => void said.push(String(text)));
+    vi.resetModules();
+    await import('../src/cli.js');
+    await vi.waitFor(() => expect(said.join(' ').replaceAll(/\s+/g, ' ')).toContain('opened without your own setup, so it cannot be resumed with it'), { timeout: 10_000 });
+    expect(started).toEqual([]);
+    exit.mockRestore();
+  });
+
+  it('follows what the project\'s settings say, for a new one', async () => {
+    scratch();
+    expect(setProjectIsolated(process.cwd(), process.env, false)).toBe(true);
+    expect((await start(['--architect'])).sources).toBeUndefined();
+    // A session does not make that choice for the person.
+    expect(setProjectIsolated(process.cwd(), { ...process.env, CLAUDECODE: '1' }, true)).toBe(false);
+    expect(setProjectIsolated(process.cwd(), process.env, true)).toBe(true);
+    expect((await start(['--architect'])).sources).toBe('project');
+  });
+
+  it('leaves a plain one as Claude Code is', async () => {
+    scratch();
+    expect((await start(['--plain'])).sources).toBeUndefined();
   });
 
   it('says that it cannot tell for one picked in the list of claude, only where a session had it', async () => {
     scratch();
     expect((await start(['--resume'])).said).not.toContain(CANNOT);
-    await start(['--architect', '--repo-only']);
-    const picked = await start(['--resume']);
+    await start(['--architect']);
+    // With the person's setup, as a conversation from before has it: none loses its tools half way.
+    const picked = await start(['--architect', '--resume']);
     expect([picked.sources, picked.said.includes(CANNOT)]).toEqual([undefined, true]);
   });
 
@@ -375,11 +410,11 @@ describe('a session opened with --repo-only is resumed with it', () => {
     const { base, transcripts } = scratch();
     mkdirSync(join(base, 'state', 'rein'), { recursive: true });
     writeFileSync(join(base, 'state', 'rein', 'repo-only'), 'not a folder');
-    const opened = await start(['--architect', '--repo-only']);
-    expect(opened.said).toContain('could not record that this session runs with --repo-only');
+    const opened = await start(['--architect']);
+    expect(opened.said).toContain('could not record that this session runs without your own setup');
     expect(opened.sources).toBe('project');
     save(transcripts, opened.id!);
-    expect((await start(['--architect', '--last'])).said).toContain(CANNOT);
+    expect((await start(['--architect', '--last'])).said).toContain('cannot read its record of how this session was opened');
   });
 });
 

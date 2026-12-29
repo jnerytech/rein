@@ -19,7 +19,7 @@ const shown = (path: string): string => (WINDOWS ? resolve(path).replaceAll('\\'
 const user = (settings: object, folder = '/home/u/.claude'): OwnFile => ({ file: `${folder}/settings.json`, settings: settings as Record<string, unknown>, folder, from: 'user' });
 const local = (settings: object, from: 'local' | 'doubt' = 'local', folder = '/repo'): OwnFile => ({ file: `${folder}/${LOCAL}`, settings: settings as Record<string, unknown>, folder, from });
 
-describe('the memory files a --repo-only session does not read', () => {
+describe('the memory files an isolated session does not read', () => {
   it('keeps out what is not in the checkout, and names the folders above it and the Claude Code folder', () => {
     const top = tmpDir('rein-excl-');
     const checkout = join(top, 'work', 'repo');
@@ -61,7 +61,7 @@ describe('the memory files a --repo-only session does not read', () => {
   });
 });
 
-describe('what a --repo-only session is given of the user\'s files', () => {
+describe('what an isolated session is given of the user\'s files', () => {
   it('passes what reaches the model from the user\'s settings.json alone, and names the rest', () => {
     const env = { ANTHROPIC_BASE_URL: 'https://g', ANTHROPIC_API_KEY: 'sk-fake', CLAUDE_CODE_USE_BEDROCK: '1', AWS_REGION: 'r', ANTHROPIC_MODEL: 'm', HTTPS_PROXY: 'p', NO_PROXY: 'n', NODE_EXTRA_CA_CERTS: 'c', MY_TOKEN: 'x', DISABLE_AUTOUPDATER: '1' };
     const settings = { apiKeyHelper: 'h', model: 'opus', awsAuthRefresh: 'a', env, outputStyle: 'o', hooks: { Stop: [] }, enabledPlugins: {}, enableAllProjectMcpServers: true, enabledMcpjsonServers: ['a'] };

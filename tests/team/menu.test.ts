@@ -1204,30 +1204,6 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
   const projectFile = () => join(projectTeams(), 'mine.json');
   const inProject = () => JSON.parse(readFileSync(projectFile(), 'utf8'));
 
-  it('turns isolation on as the user\'s own choice, says so before Launch, and saves it', async () => {
-    saveTeamFile(projectTeams(), 'mine', team);
-    answers = ['saved', 'mine', 'repoOnly', true, 'launch', 'saveStart'];
-    expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { repoOnly: true }, repoOnlyChosen: true });
-    expect(inProject()).toEqual({ ...team, repoOnly: true });
-    expect(unfold(notes.join('\n'))).toContain('Isolated: yes. Your own skills, plugins,');
-    const again = asked.filter((a) => a.message === 'Launch?').at(-1)!;
-    expect(again.options!.find((o) => o.value === 'repoOnly')!.hint).toBe('on: only what this repository gives');
-  });
-
-  it('leaves the question to the start for a team file that asks for it, and takes it out when turned off', async () => {
-    saveTeamFile(projectTeams(), 'mine', { ...team, repoOnly: true });
-    answers = ['saved', 'mine', 'repoOnly', false, 'repoOnly', true, 'launch'];
-    const result = await runTeamMenu(catalog, cwd);
-    expect(result).toMatchObject({ confirmed: true, def: { repoOnly: true } });
-    expect(result).not.toHaveProperty('repoOnlyChosen');
-    expect(unfold(notes[0]!)).toContain('Isolated: yes.');
-    expect(question()).toBeUndefined();
-
-    answers = ['saved', 'mine', 'repoOnly', false, 'launch', 'saveStart'];
-    expect(await runTeamMenu(catalog, cwd)).not.toHaveProperty('def.repoOnly');
-    expect(inProject()).toEqual(team);
-  });
-
   it('saves worktrees turned back on over a file that has them off', async () => {
     saveTeamFile(userTeams(), 'mine', { ...team, worktrees: false });
     answers = ['saved', 'mine', 'worktrees', true, 'launch', 'saveStart'];

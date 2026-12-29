@@ -314,7 +314,7 @@ describe('persona names', () => {
   it('refuses the names of the flags rein reads or passes to claude, but not `lead`', () => {
     const dir = root();
     const flags = [
-      ...['help', 'interactive', 'lang', 'last', 'list', 'mode', 'no-env', 'persona', 'plain', 'print-cmd', 'profile', 'pt', 'repo-only', 'safe', 'version'],
+      ...['help', 'interactive', 'lang', 'last', 'list', 'mode', 'no-env', 'persona', 'plain', 'print-cmd', 'profile', 'pt', 'safe', 'version', 'with-my-setup'],
       ...['autocompact', 'continue', 'effort', 'model', 'name', 'print', 'rc', 'remote-control', 'resume', 'setting-sources', 'settings'],
     ];
     for (const name of [...flags, 'lead']) write(dir, 'en', name, 'body');

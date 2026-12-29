@@ -45,7 +45,7 @@ describe.skipIf(!existsSync(cli))('what a command loads', () => {
     const run = loaded(['team', 'status']);
     expect(run.stderr).toContain('rein: ');
     // The files it needs today, as for `note`.
-    expect(run.files.length).toBeLessThanOrEqual(200);
+    expect(run.files.length).toBeLessThanOrEqual(202);
     for (const not of ['dist/cli-commands.js', 'dist/interactive.js', 'dist/team/menu.js', 'dist/team/index.js', 'dist/profile-command.js', 'dist/team/start.js', 'dist/team/resume.js']) {
       expect(run.files).not.toContain(not);
     }

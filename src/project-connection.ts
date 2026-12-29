@@ -141,7 +141,7 @@ export function inspectProject({ cwd, connection, user, flag, env, team, network
   let found: ProjectFile[];
   try {
     found = projectFiles(cwd)
-      // Under `--repo-only` Claude Code reads no `settings.local.json`, and rein passes nothing of an account from one (ADR 0028).
+      // In an isolated session Claude Code reads no `settings.local.json`, and rein passes nothing of an account from one (ADR 0028).
       .filter((file) => !(repoOnly && file.local))
       .map((file) => inspectFile(file, connection, user, flag, env, team, recorded))
       .filter((file): file is ProjectFile => file !== undefined);
@@ -233,7 +233,7 @@ export interface ProjectCheck {
   unasked?: (file: string) => LocalizedError;
   /** Where the lines before the question go. */
   say: (line: string) => void;
-  /** The session is one of `--repo-only`. */
+  /** The session is isolated. */
   repoOnly?: boolean;
 }
 

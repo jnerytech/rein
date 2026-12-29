@@ -71,8 +71,10 @@ describe('the git processes of a command', () => {
   });
 
   // The stand-in for claude is a shell script.
-  // One of them is the log's: whether git tracks `.rein/logs` (ADR 0035).
-  it.skipIf(process.platform === 'win32')('are at most 14 to open a session where rein already installed its memory and there is no note', () => {
+  // One of them is the log's: whether git tracks `.rein/logs` (ADR 0035). Six ask whether the repository may have written
+  // `settings.local.json`, which decides what an isolated session takes from it (ADR 0028, section 3).
+  // One asks for the links that git tracks among what a session loads (ADR 0036, section 2).
+  it.skipIf(process.platform === 'win32')('are at most 21 to open a session where rein already installed its memory and there is no note', () => {
     const w = world();
     const claude = join(w.base, 'claude');
     writeFileSync(claude, '#!/bin/sh\n[ "$1" = --version ] && echo "2.1.358 (Claude Code)"\nexit 0\n');
@@ -84,7 +86,7 @@ describe('the git processes of a command', () => {
     expect(readdirSync(projects).map((key) => existsSync(join(projects, key, 'memory-install.json')))).toEqual([true]);
     rmSync(w.env.GIT_LOG!);
     const asked = start();
-    expect(asked.length).toBeLessThanOrEqual(14);
+    expect(asked.length).toBeLessThanOrEqual(21);
     expect(places(asked)).toEqual([...new Set(places(asked))]);
 
     // Notes of sessions and the two indexes are no fact, so they ask git nothing more.

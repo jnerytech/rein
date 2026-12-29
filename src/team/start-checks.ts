@@ -43,7 +43,7 @@ function claudeFolders(run: TeamRun, members: readonly RunMember[], ports: TeamP
   });
 }
 
-/** With `--repo-only`, what a session of the run could not be given stops here: a home folder, a rule of the user's. */
+/** Isolated, what a session of the run could not be given stops here: a home folder, a rule of the user's. */
 function requireRepoOnly(run: TeamRun, members: readonly RunMember[], ports: TeamPorts): void {
   if (run.options.repoOnly) sessionsIn(ports, run.options.profile ?? teamFolder(ports.env), [run.cwd, ...claudeFolders(run, members, ports)]);
 }
@@ -64,7 +64,7 @@ function bypassOf(profile: RunProfile, cwd: string, folders: readonly string[], 
 export function requireNoQuestionsYet(def: TeamDef, cwd: string, ports: TeamPorts = realPorts()): void {
   // First: with no Claude Code, what to run in it is no help.
   ports.requireClaude();
-  // For a lead alone too: with `--repo-only` it may be one that cannot start here.
+  // For a lead alone too: isolated it may be one that cannot start here.
   if (def.repoOnly) sessionsIn(ports, teamFolder(ports.env), [cwd]);
   if (def.members.length === 0) return;
   requireTrusted(cwd, ports);

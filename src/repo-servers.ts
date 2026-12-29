@@ -1,5 +1,5 @@
 /**
- * The MCP servers of the repository under `--repo-only` (ADR 0028, section 4). Claude Code is told to read none
+ * The MCP servers of the repository in an isolated session (ADR 0028, section 4). Claude Code is told to read none
  * (`--strict-mcp-config`), and rein passes those whose whole definition the user said yes to. The answer is asked for by the
  * folder a team or a session starts in, checked by each session's own, and kept in rein's state folder, outside the repository.
  */
@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { MCP_PRIVATE_PREFIX, RESERVED_SERVER } from './command.js';
 import { isAccountVar, NETWORK_ENV, PROVIDER_ENV } from './connection.js';
-import { isUnder } from './file-place.js';
+import { isUnder, upFrom } from './file-place.js';
 import { readRegular, writeFileAtomic } from './fs-util.js';
 import { physical, reinStateDir } from './locations.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -32,12 +32,6 @@ export type ServerState = 'pass' | 'unanswered' | 'refused' | 'account' | 'tooLo
 
 export interface JudgedServer extends RepoServer {
   state: ServerState;
-}
-
-/** `folder` and the folders above it. */
-function upFrom(folder: string): string[] {
-  const above = dirname(folder);
-  return above === folder ? [folder] : [folder, ...upFrom(above)];
 }
 
 /** Far above any `.mcp.json` a person writes. */

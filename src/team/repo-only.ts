@@ -4,7 +4,7 @@ import { bypassWarning, type BypassWarning } from '../claude-settings.js';
 import { claudeConfigDir } from '../claude-store.js';
 import { repoOnlyTeamMessage } from '../launch.js';
 import { insideSession } from '../connection.js';
-import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import { projectFiles } from '../project-connection.js';
 import { recordRepoOnly, repoOnlySession, type RepoOnlySession } from '../repo-only.js';
@@ -14,11 +14,12 @@ import { refused } from '../say.js';
 import { DEFAULT_LANG } from '../options.js';
 import { teamFolder, folderEnv } from './account.js';
 import type { TeamDef } from './definition.js';
+import { whyNotIsolated } from '../isolation.js';
 import type { TeamPorts } from './ports.js';
 import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from '../personas.js';
 import { memberCwd, type TeamRun } from './registry.js';
 
-/** The personas of `names` that are only the user's: those a session of `--repo-only` has when they chose them. */
+/** The personas of `names` that are only the user's: those an isolated session has when they chose them. */
 const onlyTheUsers = (names: readonly string[], catalog: PersonaCatalog): string[] => {
   const kept = withoutUserPersonas(catalog);
   return [...new Set(names)].filter((name) => catalog.has(name) && !kept.has(name));
@@ -27,7 +28,7 @@ const onlyTheUsers = (names: readonly string[], catalog: PersonaCatalog): string
 /** Every persona a team's definition names, those it may recruit included. */
 const namedIn = (def: TeamDef): string[] => [...def.members.map((m) => m.persona), ...(def.dynamic?.allow ?? [])];
 
-/** The personas a run has: with `--repo-only`, rein's, this project's, and those of the user's that they chose (ADR 0036, section 1). */
+/** The personas a run has: isolated, rein's, this project's, and those of the user's that they chose (ADR 0036, section 1). */
 export const catalogFor = (run: Pick<TeamRun, 'options'>, catalog: PersonaCatalog): PersonaCatalog =>
   run.options.repoOnly ? withoutUserPersonas(catalog, new Set(run.options.ownPersonas)) : catalog;
 
@@ -74,7 +75,7 @@ export function ownPersonasOf(def: TeamDef, catalog: PersonaCatalog): string[] |
 }
 
 /**
- * What a session of `--repo-only` in each of `folders` gets, read with the team's Claude Code folder. Stops where one
+ * What an isolated session in each of `folders` gets, read with the team's Claude Code folder. Stops where one
  * cannot be given it: the home folder, a rule of the user's that rein cannot rewrite.
  */
 export function sessionsIn(ports: Pick<TeamPorts, 'env' | 'managedMcp'>, profile: RunProfile, folders: readonly string[]): RepoOnlySession[] {
@@ -83,7 +84,7 @@ export function sessionsIn(ports: Pick<TeamPorts, 'env' | 'managedMcp'>, profile
 }
 
 /**
- * The warning about skipped permission checks for a session of `--repo-only` in `folder`: of the user's files it has what
+ * The warning about skipped permission checks for an isolated session in `folder`: of the user's files it has what
  * rein passes and no more, so an acceptance that came with the repository does not count.
  */
 export function bypassUnderRepoOnly(claudeDir: string, cwd: string, folder: string, env: NodeJS.ProcessEnv): BypassWarning {
@@ -93,26 +94,19 @@ export function bypassUnderRepoOnly(claudeDir: string, cwd: string, folder: stri
   return bypassWarning(claudeDir, projectFiles(cwd).filter((file) => !file.local), undefined, false);
 }
 
-/**
- * A team file of the repository that asks for `--repo-only` leaves the user's plugins, skills and other hooks out with nothing
- * typed: the user answers for that at each start. Their guards stay on (ADR 0036, section 4), but one can be where rein does
- * not look (ADR 0028, section 1). Nothing is kept.
- */
-export function allowRepoOnly(def: TeamDef, from: { team: string; file?: string; typed?: boolean }, cwd: string, ports: TeamPorts): void {
-  const { file, team, typed } = from;
-  if (!def.repoOnly || typed || file === undefined) return;
-  const [session] = sessionsIn(ports, teamFolder(ports.env), [cwd]);
-  const t = textsFor(def.lang ?? DEFAULT_LANG);
-  const what = (texts: MenuTexts): string => session!.brokenGuards(texts) ?? '';
-  const shown = plain(file);
-  const command = `rein team ${plain(team)} --repo-only`;
-  if (!ports.ask) throw refused((texts) => texts.repoOnly.teamNoTerminal(shown, what(texts), command));
-  ports.out.show(attention(t.repoOnly.teamAsks(shown), t.repoOnly.teamMeans, ...(what(t) === '' ? [] : [t.repoOnly.teamFound(what(t))])));
-  if (!ports.ask(t.repoOnly.teamQuestion, t.connection.answerHint, t.connection.yesAnswers)) throw refused((t) => t.repoOnly.teamNotStarted(command));
+/** `def` for a start in `cwd`: isolated unless the person said otherwise (ADR 0036, section 2). Says why it is not where they did not choose that. */
+export function isolatedDef(def: TeamDef, withMySetup: boolean | undefined, cwd: string, ports: Pick<TeamPorts, 'env' | 'out'>): TeamDef {
+  const why = whyNotIsolated({ cwd, env: folderEnv(ports.env, teamFolder(ports.env)), withMySetup });
+  if (why === 'own-folder') ports.out.show(attention(textsFor(def.lang ?? DEFAULT_LANG).isolation.ownFolder));
+  // `true` is what it gets anyway. A file cannot bring the person's setup in, whoever wrote it.
+  if (why === undefined && def.repoOnly === false) ports.out.show(attention(textsFor(def.lang ?? DEFAULT_LANG).isolation.fileSaysNo));
+  const started = { ...def, repoOnly: true };
+  if (why !== undefined) delete (started as TeamDef).repoOnly;
+  return started;
 }
 
 /**
- * Records the conversation a session of a `--repo-only` team goes on with, or names the one it opens, so that a resume of
+ * Records the conversation a session of an isolated team goes on with, or names the one it opens, so that a resume of
  * it outside the team keeps the option. Gives the id a new session is started with. A record that fails is said, and the
  * session starts.
  */
@@ -127,13 +121,14 @@ export function noteTeamSession(run: TeamRun, resumeId: string | undefined, port
   return resumeId === undefined ? id : undefined;
 }
 
-/** What the command that starts a team's sessions says of `--repo-only`, once. `catalog` is the run's. */
+/** What the command that starts a team's sessions says of its isolation, once. `catalog` is the run's. */
 export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: TeamPorts): void {
   if (!run.options.repoOnly) return;
   const profile = run.options.profile ?? teamFolder(ports.env);
   const [session] = sessionsIn(ports, profile, [run.cwd]);
   const team = { personas: personasOf(run), userPersonas: catalog.userLeftOut ?? 0 };
-  ports.out.show(repoOnlyTeamMessage(session!, run.cwd, run.options.lang, team, folderEnv(ports.env, profile)));
+  const said = repoOnlyTeamMessage(session!, run.cwd, run.options.lang, team, folderEnv(ports.env, profile));
+  if (said) ports.out.show(said);
 }
 
 /**

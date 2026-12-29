@@ -62,3 +62,9 @@ export function insideHome(file: string, home?: string): boolean {
 export function unprotectedPlace(file: string): boolean {
   return !checksModes() && !insideHome(file);
 }
+
+/** `folder` and each one above it, the nearest first. */
+export function upFrom(folder: string): string[] {
+  const above = nodePath.dirname(folder);
+  return above === folder ? [folder] : [folder, ...upFrom(above)];
+}

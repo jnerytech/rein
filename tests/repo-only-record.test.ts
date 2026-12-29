@@ -1,4 +1,4 @@
-/** Which conversations `--repo-only` was used for is kept outside the repository, one file each (ADR 0028). */
+/** Which conversations were isolated is kept outside the repository, one file each (ADR 0028). */
 import { mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,7 +24,7 @@ vi.mock('node:fs', async (original) => {
 
 const [OLD, SAVED, NEW] = ['1', '2', '3'].map((n) => `${n.repeat(8)}-1111-4222-8333-944455556666`) as [string, string, string];
 
-describe('the record of the conversations opened with --repo-only', () => {
+describe('the record of the isolated conversations', () => {
   const setup = () => {
     const base = tmpDir('rein-record-');
     const claudeDir = join(base, 'claude');

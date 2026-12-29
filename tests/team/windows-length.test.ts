@@ -98,19 +98,12 @@ describe.runIf(process.platform === 'linux')('the command line of a team on Wind
     ['isolated', ISOLATED, 'jose', 120, MOST],
     ['isolated, with a gateway profile', { ...ISOLATED, ...GATEWAY }, 'jose', 120, MOST],
     ['isolated, with an accent in the folders', ISOLATED, 'José', 120, MOST],
-    ['isolated, with paths of 200 characters, which passes 24,000 and stays under 32,000', ISOLATED, 'jose', 200, 32_000],
+    ['isolated, with an accent in the folders and paths of 200 characters', ISOLATED, 'José', 200, MOST],
   ])('%s', (_what, definition, home, pathLength, most) => {
     for (const { length, paths } of Object.values(world(home, definition, pathLength))) {
       // A form rein comes to write paths in must not leave them as short as a test's.
       expect(paths).toBeGreaterThan(30);
       expect(length).toBeLessThanOrEqual(most);
     }
-  });
-
-  // Too long for Windows today: an accent in the folders adds about half to the rules. Once it fits, this goes red:
-  // then it is one more row above. Only the length is asserted, so that nothing else keeps it failing.
-  it.fails('isolated, with an accent in the folders and paths of 200 characters, stays under 32,000', () => {
-    const { member } = world('José', ISOLATED, 200);
-    expect(member.length).toBeLessThanOrEqual(32_000);
   });
 });

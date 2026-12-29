@@ -52,6 +52,15 @@ it('opens Claude Code with the skill running, in the language of the menu, askin
   expect(offerPlan).toHaveBeenCalledWith(expect.objectContaining({ starts: true, changes: true }));
 });
 
+it("does not say that the person typed what rein passes", async () => {
+  write(join(process.env.CLAUDE_CONFIG_DIR!, 'CLAUDE.md'), 'x');
+  reviews('later');
+  await open();
+  const said = vi.mocked(console.error).mock.calls.flat().join('\n');
+  expect(said).toContain('Your own setup is left out.');
+  expect(said).not.toContain('--plugin-dir');
+});
+
 it('names no language to answer in where the person chose none', async () => {
   reviews('later');
   await open();
@@ -95,10 +104,10 @@ it('says that nothing was drafted, and asks nothing after a session that failed'
   expect(exit).toHaveBeenCalledWith(3);
 });
 
-it.each([true, false])('starts the team of a plan that was applied, with the yes to isolate it given in the review: %s', async (repoOnly) => {
-  offerPlan.mockResolvedValueOnce({ kind: 'applied', plan: { schemaVersion: 1, team: { name: 'app-build', def: { members: [], repoOnly } } } } as unknown as Reviewed);
+it('starts the team of a plan that was applied', async () => {
+  offerPlan.mockResolvedValueOnce({ kind: 'applied', plan: { schemaVersion: 1, team: { name: 'app-build', def: { members: [] } } } } as unknown as Reviewed);
   await open();
-  expect(carryOutChoice.mock.calls[0]![0]).toMatchObject({ kind: 'start', name: 'app-build', repoOnlyChosen: repoOnly });
+  expect(carryOutChoice.mock.calls[0]![0]).toMatchObject({ kind: 'start', name: 'app-build' });
 });
 
 it.each([

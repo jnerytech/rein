@@ -1,4 +1,5 @@
 /** The person's yes to a setup, and what it writes (ADR 0033, section 4). */
+import { setProjectIsolated } from '../../src/isolation.js';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -341,14 +342,18 @@ describe('the review of a setup', () => {
     expect((await review(at, ['later'], { starts })).screens[0]!.labels[0]).toBe(starts ? 'Apply it and open the session' : 'Apply it');
   });
 
-  it('says above the answers what an isolated team leaves out, and the guards that would not work', async () => {
+  it('says what the team will really get, whatever the plan says, and above the answers the guards that would not work', async () => {
     const at = world();
-    draft(at, `${TEAM}isolated: yes\n`);
-    expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).toMatch(/! Your own skills.*Only what can stop an action stays on/);
-    write(userSettingsFile(at.env), '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"mcp_tool","server":"policy"}]}]},"enabledPlugins":{"grd@mk":true}}');
-    expect((await review(at, ['later'])).screens[0]!.lines.join(' ').replaceAll(/\s+/g, ' ')).toMatch(/does NOT work there: PreToolUse \(Bash\), policy, grd@mk\./);
+    const shown = async () => (await review(at, ['later'])).screens[0]!.lines.join(' ').replaceAll(/\s+/g, ' ');
+    // A plan does not decide it; the person's choice for the project does.
     draft(at, `${TEAM}isolated: no\n`);
-    expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).not.toContain('! Your own skills');
+    expect(await shown()).toContain('yes: only what this repository gives');
+    expect(await shown()).not.toContain('does NOT work there');
+    write(userSettingsFile(at.env), '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"mcp_tool","server":"policy"}]}]},"enabledPlugins":{"grd@mk":true}}');
+    expect(await shown()).toMatch(/does NOT work there: PreToolUse \(Bash\), policy, grd@mk\./);
+    expect(setProjectIsolated(at.cwd, at.env, false)).toBe(true);
+    expect(await shown()).toContain('no: your own skills');
+    expect(await shown()).not.toContain('does NOT work there');
   });
 
   it('has a line in both languages for every field of a team and of a session', async () => {

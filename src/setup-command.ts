@@ -12,13 +12,18 @@ import { languageName } from './lang.js';
 import { endLike, prepare, runSession } from './launch.js';
 import { noteOwnPrompt } from './memory/history-record.js';
 import { menuLanguage, type MenuLanguage } from './menu-language.js';
+import { terminalAsk } from './ask-sync.js';
+import { claudeConfigDir } from './claude-store.js';
+import type { MenuTexts } from './menu-texts.js';
 import { DEFAULT_LANG, type LaunchOptions } from './options.js';
+import { dropTypedInput } from './typed-input.js';
 import type { PersonaCatalog } from './personas.js';
 import { soloHooks, type ProfileFlags } from './profile-session.js';
 import { runSetup, SETUP_SESSION_ENV } from './setup/command.js';
 import { canAnswer, offerPlan, projectCatalog } from './setup/offer.js';
 import { MAX_PLAN_BYTES, type SetupPlan } from './setup/plan.js';
-import { checkSoloProject, launchCommand, soloProfile } from './solo-command.js';
+import { askRepositoryServers } from './repo-only.js';
+import { checkSoloProject, isolate, launchCommand, noteRepoOnly, soloProfile } from './solo-command.js';
 import { exportForHub, withSoloHub } from './solo-hub.js';
 import { activeRuns } from './team/active-runs.js';
 import { findTeam } from './team/definition.js';
@@ -37,8 +42,7 @@ async function startPlanned({ team, single, lang: planned }: SetupPlan, bin: str
   if (team) {
     const saved = findTeam(team.name);
     const projectFile = saved?.source === 'project' ? saved.path : undefined;
-    // The person read "Isolated" in the review, and said yes to it.
-    await carryOutChoice({ kind: 'start', def: team.def, name: team.name, confirmed: true, projectFile, repoOnlyChosen: team.def.repoOnly, ...(profile ? { profile } : {}) }, catalog, lang);
+    await carryOutChoice({ kind: 'start', def: { ...team.def, repoOnly: undefined }, name: team.name, confirmed: true, projectFile, ...(profile ? { profile } : {}) }, catalog, lang);
     return true;
   }
   if (!single) return false;
@@ -71,6 +75,15 @@ async function finish(reviewed: Awaited<ReturnType<typeof offerPlan>>, bin: stri
  */
 const SAVES_DRAFT = '--allowedTools=Bash(rein setup save:*)';
 
+/** The setup's session is as any of the project, with the person's guards (ADR 0036, section 6); not the plain one it would seem with no persona. */
+async function isolateSetup(options: LaunchOptions, texts: MenuTexts): Promise<void> {
+  isolate(options, { isPlain: false }, texts);
+  // Each time: the session before may have changed the project's settings.
+  checkSoloProject([], texts, false, options.repoOnly);
+  if (options.repoOnly) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: options.lang, drop: dropTypedInput });
+  noteRepoOnly(options, options.session === 'resume' ? { id: options.resumeId!, dir: claudeConfigDir() } : undefined, texts);
+}
+
 /**
  * The setup with Claude, in this terminal (ADR 0033, section 1): a session with the skill running, and its draft shown as
  * soon as it ends. "Change it" opens the same conversation again.
@@ -84,12 +97,11 @@ export async function openSetupSession(language: MenuLanguage, catalog: PersonaC
   const first = language.given ? `/rein:setup Answer in ${languageName(lang)}.` : '/rein:setup';
   for (let isAgain = false; ; isAgain = true) {
     const profile = await soloProfile(flags, [], permission, texts);
-    // Each time: the session before may have changed the project's settings.
-    checkSoloProject([], texts);
     const prompt = isAgain ? 'The person read the plan in rein and wants to change it. Ask what to change, then draft and save it again.' : first;
     noteOwnPrompt(prompt, process.cwd());
     const options: LaunchOptions = { lang, permission, session: isAgain ? 'resume' : 'new', ...(isAgain ? { resumeId: id } : { sessionId: id }), profile, passthrough: [...setupSkillArgs(), ...creatorModeFlags(permission), SAVES_DRAFT, prompt] };
-    const args = prepare(catalog, withSoloHub(options), { solo: logSettings(process.cwd()), debugLog: { who: 'setup', session: id } });
+    await isolateSetup(options, texts);
+    const args = prepare(catalog, withSoloHub(options), { solo: logSettings(process.cwd()), debugLog: { who: 'setup', session: id }, typed: [] });
     exportForHub(args, lang);
     const hooks = soloHooks(profile);
     const end = await runSession(bin, args, { ...hooks, env: { ...hooks.env, [SETUP_SESSION_ENV]: '1' } });

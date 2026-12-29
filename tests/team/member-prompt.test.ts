@@ -54,7 +54,7 @@ function setup(extra: Partial<TeamRun['options']> = {}) {
 
 describe('the prompt of a member on opencode', () => {
   // ADR 0036, section 1.
-  it('takes the context files of this project in a team of --repo-only', () => {
+  it('takes the context files of this project in an isolated team', () => {
     const t = setup({ repoOnly: true });
     t.context('global', 'MARK-GLOBAL');
     t.context('project', 'MARK-PRIVATE');

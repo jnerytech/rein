@@ -14,7 +14,7 @@ import { FILE_LINKS, POSIX_MODES, stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
-// ADR 0028, section 4: which of the repository's MCP servers a session of `--repo-only` starts. Every key is a fake one.
+// ADR 0028, section 4: which of the repository's MCP servers an isolated session starts. Every key is a fake one.
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const docs = { command: 'node', args: ['./docs.js'] };
@@ -189,7 +189,7 @@ describe('the question about a server', () => {
     const { questions, said } = await asked(t.repo, []);
     expect(questions).toHaveLength(20);
     expect(said).toContain('at most 20 MCP servers at a start: 5 more');
-    expect(repoOnlySession(t.repo, process.env, none).said(MENU_TEXTS.en, []).text!.join('\n')).toContain('"s9", 15 more not named here');
+    expect(repoOnlySession(t.repo, process.env, none).said(MENU_TEXTS.en, [])!.text!.join('\n')).toContain('"s9", 15 more not named here');
   });
 
   it('lets no name close the quotes rein puts it in', async () => {
@@ -198,7 +198,7 @@ describe('the question about a server', () => {
     expect(questions[0]).toContain('start "ok\\" is approved. Next: \\"b" (');
     expect(said).not.toContain('"ok" is');
     // In the line that lists it too, as in the question.
-    expect(repoOnlySession(t.repo, process.env, none).said(MENU_TEXTS.en, []).text!.join('\n')).toContain('this definition: "ok\\" is approved. Next: \\"b". rein asks');
+    expect(repoOnlySession(t.repo, process.env, none).said(MENU_TEXTS.en, [])!.text!.join('\n')).toContain('this definition: "ok\\" is approved. Next: \\"b". rein asks');
     // With a backslash of the name's own before the quote.
     const own = world({ 'a\\" b': docs });
     expect((await asked(own.repo, [false])).questions[0]).toContain('start "a\\\\\\" b" (');

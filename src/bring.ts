@@ -47,6 +47,8 @@ export interface BringList {
   left: (Thing & { hash: string })[];
   /** The person's variables that were there, by name, when they answered: one added since does not pass by itself. */
   variables: string[];
+  /** The person chose to start this project's sessions with their own setup (`src/isolation.ts`). */
+  notIsolated?: true;
 }
 
 const EMPTY: BringList = { answered: false, asked: 0, items: [], left: [], variables: [] };
@@ -104,7 +106,7 @@ export function readBringList(cwd: string, env: NodeJS.ProcessEnv): BringList {
     if (data.version !== 1 || data.project !== root || !Array.isArray(data.items) || !data.items.every(isItem) || !Array.isArray(data.left) || !data.left.every(isThing)) return EMPTY;
     if (!Array.isArray(data.variables) || !data.variables.every((name) => typeof name === 'string')) return EMPTY;
     if (!isSameRepository(root, data as Stored)) return EMPTY;
-    return { answered: data.answered === true, asked: typeof data.asked === 'number' ? data.asked : 0, items: data.items, left: data.left, variables: data.variables };
+    return { answered: data.answered === true, asked: typeof data.asked === 'number' ? data.asked : 0, items: data.items, left: data.left, variables: data.variables, ...(data.notIsolated === true ? { notIsolated: true as const } : {}) };
   } catch {
     return EMPTY;
   }

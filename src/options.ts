@@ -189,7 +189,7 @@ export interface LaunchOptions {
   session: SessionMode;
   /** With `session: 'resume'`, the session to resume; without it claude shows its picker. */
   resumeId?: string;
-  /** The id a new conversation gets, where rein has to know it: one with `--repo-only`, so that a resume keeps it. */
+  /** The id a new conversation gets, where rein has to know it: an isolated one, so that a resume keeps it. */
   sessionId?: string;
   /** Session name chosen by the user; when undefined rein derives one. */
   name?: string;
@@ -205,7 +205,7 @@ export interface LaunchOptions {
    * persona and team text of this launch never reach the model.
    */
   refreshPrompt?: boolean;
-  /** `--repo-only`: the session takes its context from its repository alone (ADR 0028). */
+  /** Isolated: the session takes its context from its repository alone (ADR 0028). */
   repoOnly?: boolean;
   /** A `--mcp-config` of rein's own: a team's sessions get the server of the team's tools (ADR 0022). */
   mcpConfig?: string;

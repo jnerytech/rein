@@ -46,12 +46,6 @@ export interface Found extends Thing {
   gone: boolean;
 }
 
-/** Whether the account has connectors, which no isolated session gets: it takes only the servers rein passes. */
-export function hasConnectors(env: NodeJS.ProcessEnv): boolean {
-  const connected = globalConfig(env).claudeAiMcpEverConnected;
-  return Array.isArray(connected) && connected.length > 0;
-}
-
 export interface ToBring {
   answered: boolean;
   /** How many times the first-start screen was left with no answer. */

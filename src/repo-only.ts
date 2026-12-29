@@ -1,8 +1,9 @@
 /**
- * What a session that takes its context from its repository alone (`--repo-only`, ADR 0028) is given. Claude Code then reads
+ * What a session that takes its context from its repository alone (an isolated one, ADR 0028) is given. Claude Code then reads
  * the repository's settings only (`--setting-sources project`), so rein passes what a session needs of the user's two settings
  * files, by a closed list of keys, and names what it leaves. What restricts is kept in doubt, what permits is dropped in doubt.
  */
+import { linkToOwnSetup } from './project-links.js';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep, win32 } from 'node:path';
@@ -11,14 +12,14 @@ import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-stor
 import { anchorSettings, managedMcpFile, managedSettingsFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { contextFolder } from './context.js';
-import { isUnder } from './file-place.js';
+import { isUnder, upFrom } from './file-place.js';
 import { type BrokenGuard, type Guards, guardsOf, NO_SAY, type OwnThing, variableNames, withoutReinPlugin } from './guards.js';
 import { checkoutRoot, physical, reinConfigDir, reinStateDir, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
 import { attention, type Message } from './message.js';
-import { ownServers, whyNoStart } from './own-servers.js';
+import { hasConnectors, ownServers, whyNoStart } from './own-servers.js';
 import { withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles, type Ask } from './project-connection.js';
 import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type RepoServer, type ServerRules, type ServerState } from './repo-servers.js';
@@ -30,12 +31,6 @@ const isRecord = (value: unknown): value is Json => typeof value === 'object' &&
 
 /** A path as `claudeMdExcludes` takes it: these characters would be read as a pattern, and a backslash does not stop that (tried with 2.1.358). */
 const asPattern = (path: string): string => (process.platform === 'win32' ? path.replaceAll(win32.sep, '/') : path).replaceAll(/[()[\]{}]/g, '?');
-
-/** `folder` and the folders above it. */
-function upFrom(folder: string): string[] {
-  const above = dirname(folder);
-  return above === folder ? [folder] : [folder, ...upFrom(above)];
-}
 
 /**
  * The `claudeMdExcludes` of a session in `checkout` (ADR 0028, section 2). The first pattern keeps out every memory file that
@@ -110,7 +105,7 @@ export function surelyOwn(root: string, file: string, env: NodeJS.ProcessEnv): b
   return !inGit(dirname(file), basename(file), env) && !inGit(root, relative(root, file).split(sep).join('/'), env);
 }
 
-/** A settings file of the user's, as a session of `--repo-only` reads it. */
+/** A settings file of the user's, as an isolated session reads it. */
 export interface OwnFile {
   /** Its path, for messages. */
   file: string;
@@ -409,7 +404,7 @@ function passedOf(source: OwnFile, around: Around, result: Passed): Json {
 }
 
 /**
- * The settings of the user's files that a session of `--repo-only` is given, with what was left out (ADR 0028, section 3).
+ * The settings of the user's files that an isolated session is given, with what was left out (ADR 0028, section 3).
  * `files` are in Claude Code's order, the later one over the earlier: the user's, then the local ones. `repository` holds the
  * repository's `settings.json` files, which Claude Code reads itself. Stops the start on a rule it cannot rewrite with certainty.
  */
@@ -433,15 +428,22 @@ export function passedSettings(files: readonly OwnFile[], repository: readonly J
   return result;
 }
 
-/** What a session of `--repo-only` in `cwd` reads of the user's files, and the repository's `settings.json` files. */
+/** The `.claude/` of `cwd` or its checkout when it is the person's own Claude Code folder, as in their home: Claude Code would read it as the project's. */
+export function ownClaudeFolder(cwd: string, env: NodeJS.ProcessEnv): string | undefined {
+  const claudeDir = physical(claudeConfigDir(env));
+  return [cwd, checkoutRoot(cwd)].map((folder) => join(folder, '.claude')).find((folder) => physical(folder) === claudeDir);
+}
+
+/** What an isolated session in `cwd` reads of the user's files, and the repository's `settings.json` files. */
 function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; files: OwnFile[]; repository: Json[]; memoryHook: boolean } {
   const checkout = checkoutRoot(cwd);
   const claudeDir = claudeConfigDir(env);
-  // In the home folder the "repository's" `.claude/` is the user's own, which Claude Code would read as the project's.
-  const own = [cwd, checkout].map((folder) => join(folder, '.claude')).find((folder) => physical(folder) === physical(claudeDir));
+  const own = ownClaudeFolder(cwd, env);
   if (own !== undefined) {
     throw refused((t) => t.repoOnly.ownFolder(shownName(own)));
   }
+  const link = linkToOwnSetup(cwd, checkout, env);
+  if (link !== undefined) throw refused((t) => (link.why === 'link' ? t.repoOnly.ownLink(shownName(link.path)) : t.repoOnly.tooMany(shownName(link.path))));
   const project = projectFiles(cwd);
   const files: OwnFile[] = [];
   let memoryHook = false;
@@ -560,8 +562,30 @@ export interface RepoOnlySession {
   ownServers: RepoServer[];
   /** The lines of the servers that do not start, for a member whose folder is not its team's. */
   leftOutServers: (t: MenuTexts) => string[];
-  /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
-  said: (t: MenuTexts, typed: readonly string[], flag?: Json) => Message;
+  /**
+   * What the start says, in the user's language; undefined where nothing of the person's stays out and nothing needs them. `flag` is
+   * the `--settings` they typed, `typed` the other flags of theirs that add something, `ofRein` what rein has of theirs that stays
+   * out, and `more` what is said only beside the rest.
+   */
+  said: (t: MenuTexts, typed: readonly string[], flag?: Json, ofRein?: readonly string[], more?: readonly string[]) => Message | undefined;
+}
+
+/** What the person writes for Claude Code in folders of their own. */
+const OWN_FOLDERS = ['skills', 'commands', 'agents', 'rules', 'output-styles'];
+
+/** Whether the person has something that no settings file names: a text, a server, a connector. In doubt, yes. */
+function hasOwnSetup(cwd: string, env: NodeJS.ProcessEnv): boolean {
+  const claudeDir = claudeConfigDir(env);
+  try {
+    return (
+      existsSync(join(claudeDir, 'CLAUDE.md')) ||
+      OWN_FOLDERS.map((name) => join(claudeDir, name)).some((folder) => existsSync(folder) && readdirSync(folder).length > 0) ||
+      ownServers(cwd, env).size > 0 ||
+      hasConnectors(env)
+    );
+  } catch {
+    return true;
+  }
 }
 
 /** The person's hooks and plugins, as a session in `cwd` would find them. Throws as a start does, for a file that is not JSON or a folder where isolation cannot be. */
@@ -673,7 +697,7 @@ function broughtBy(list: BringList, things: readonly OwnThing[], servers: Sessio
   };
 }
 
-/** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
+/** What an isolated session in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
 export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp: string = managedMcpFile()): RepoOnlySession {
   const read = sessionFiles(cwd, env);
   const { checkout, files, repository, memoryHook } = read;
@@ -686,10 +710,8 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const servers = sorted.repository;
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
-  const said = (t: MenuTexts, typed: readonly string[], flag: Json = {}): Message =>
-    attention(
-      t.repoOnly.title,
-      t.repoOnly.only,
+  const said: RepoOnlySession['said'] = (t, typed, flag = {}, ofRein = [], more = []) => {
+    const lines = [
       ...leftOutLines(passed, guards, t),
       ...guardLines(guards, t),
       ...broughtLines(brought, sorted.replaced, t),
@@ -699,8 +721,10 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...(passed.dropped.length > 0 ? [t.connection.allowLeftOut(passed.droppedFrom.map(shownName).join(', '), passed.dropped.map(shownName).join(', '))] : []),
       ...(typed.length > 0 ? [t.repoOnly.typed(typed.join(', '))] : []),
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
-      t.repoOnly.noSandbox,
-    );
+    ];
+    if (lines.length === 0 && ofRein.length === 0 && !hasOwnSetup(cwd, env)) return undefined;
+    return attention(t.repoOnly.title, t.repoOnly.only, ...lines, t.repoOnly.waysOn, ...ofRein, ...more, t.repoOnly.noSandbox);
+  };
   const settings = added(passed.settings, guards.settings);
   const brokenGuards = (t: MenuTexts): string | undefined => namedSome(t, guards.broken.map(({ name }) => name), guards.unsure);
   const ofTheUser = holdsText(Object.fromEntries(Object.entries(settings).filter(([key]) => !PLAIN_NAMES.has(key))));
@@ -718,11 +742,11 @@ export async function askRepositoryServers(cwd: string, who: Pick<AskAbout, 'env
   await askServers(cwd, servers, { env, ask, drop, texts: textsFor(lang ?? DEFAULT_LANG), width: process.stdout.columns || 80 });
 }
 
-/** The personas a session of `--repo-only` has (ADR 0036, section 1): rein's, this project's, and the one of the user's that they chose by its name. */
+/** The personas an isolated session has (ADR 0036, section 1): rein's, this project's, and the one of the user's that they chose by its name. */
 export const isolatedPersonas = (catalog: PersonaCatalog, chosen: string | undefined): PersonaCatalog => withoutUserPersonas(catalog, new Set(chosen === undefined ? [] : [chosen]));
 
 /**
- * The conversations opened with `--repo-only`, so that a resume keeps it. One empty file per conversation in rein's state
+ * The conversations opened isolated, so that a resume keeps it. One empty file per conversation in rein's state
  * folder, by claude's folder at its real path, which is what a team keeps: a repository cannot take one back, and two
  * sessions that start at once write over nothing.
  */
@@ -739,7 +763,7 @@ function forgetGone(folder: string, claudeDir: string): void {
   }
 }
 
-/** Records that conversation `id` of claude's folder `claudeDir` runs with `--repo-only`. Throws where it cannot. */
+/** Records that conversation `id` of claude's folder `claudeDir` is isolated. Throws where it cannot. */
 export function recordRepoOnly(claudeDir: string, id: string, env: NodeJS.ProcessEnv = process.env): void {
   if (!CONVERSATION_ID.test(id)) return;
   const folder = recordFolder(claudeDir, env);

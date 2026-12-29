@@ -224,11 +224,12 @@ describe('the project of a session whose prompt is built', () => {
 });
 
 describe('the guard of .env (ADR 0037)', () => {
+  const ISOLATED = 'isolated';
   afterEach(() => vi.restoreAllMocks());
 
   it.each<[string, object, string[], false | true | undefined, boolean, object?]>([
     ["is kept on against the repository's setting", {}, ['--developer'], false, false],
-    ['is kept on in an isolated session too', {}, ['--developer', '--repo-only'], false, false],
+    ['is kept on in an isolated session too', {}, ['--developer', ISOLATED], false, false],
     ["is off, and said to be, where the repository's own hooks would start", { hooks: { Stop: [] } }, ['--developer'], undefined, true],
     ['is kept on where no file turns it off yet', {}, ['--developer'], false, false, {}],
     ['is kept on there with hooks of its own too, which run already', { hooks: { Stop: [] } }, ['--developer'], false, false, {}],
@@ -239,9 +240,9 @@ describe('the guard of .env (ADR 0037)', () => {
     const cwd = tmpDir('rein-guarded-');
     write(join(cwd, '.claude', 'settings.json'), JSON.stringify({ ...off, ...more }));
     const env = { XDG_CONFIG_HOME: tmpDir('rein-guarded-config-'), CLAUDE_CONFIG_DIR: tmpDir('rein-guarded-claude-') };
-    const parsed = parseArgs(argv, new Set(personas.keys()).add('developer'), {});
+    const parsed = parseArgs(argv.filter((arg) => arg !== ISOLATED), new Set(personas.keys()).add('developer'), {});
     if (parsed.action !== 'launch') throw new Error('not a launch');
-    const args = prepare(loadPersonas(builtinPersonaDir(), '/nonexistent'), parsed.options, { cwd, env });
+    const args = prepare(loadPersonas(builtinPersonaDir(), '/nonexistent'), { ...parsed.options, repoOnly: argv.includes(ISOLATED) }, { cwd, env });
     const settings = flag(args, '--settings').join('');
     expect((JSON.parse(settings.slice(settings.indexOf('{'))) as { disableAllHooks?: boolean }).disableAllHooks).toBe(expected);
     expect(said.mock.calls.flat().join(' ').includes('only partly guarded')).toBe(isSaid);

@@ -69,7 +69,7 @@ import { offerSetup, offerUpdate, type OfferDeps } from './context-offer.js';
 import { refused, usage } from '../say.js';
 import { offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
 import { sayHooksOff } from './hooks-check.js';
-import { allowRepoOnly, sayLeftOutServers, teamCatalog } from './repo-only.js';
+import { isolatedDef, sayLeftOutServers, teamCatalog } from './repo-only.js';
 import { askRepositoryServers } from '../repo-only.js';
 import { restartLead, restartWaits } from './restart.js';
 
@@ -137,7 +137,6 @@ function withOverrides(def: TeamDef, args: StartArgs): TeamDef {
   if (args.autocompact) next.autocompact = args.autocompact;
   if (args.permission) next.permission = args.permission;
   if (args.noWorktrees) next.worktrees = false;
-  if (args.repoOnly) next.repoOnly = true;
   if (args.quota) next.quota = args.quota;
   if (args.modelCalls) next.modelCalls = args.modelCalls;
   if (args.dynamic) next.dynamic = withRecruitOverrides(next.dynamic, args);
@@ -180,7 +179,7 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   if (!args.printCmd && !args.team) requireClaude();
   const asked = namedTeam(args);
   const { projectFile } = asked;
-  const def = withOverrides(asked.def, args);
+  const def = isolatedDef(withOverrides(asked.def, args), args.withMySetup, process.cwd(), realPorts());
   const all = catalog;
   catalog = teamCatalog(def, catalog, projectFile);
   // A team that would not start stops here, before anything is saved or installed; startTeam prints the warnings.
@@ -192,7 +191,6 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
     if (ended) return endLike(ended);
     requireNoQuestionsYet(def, process.cwd());
     checkAutoStart(def, { team: args.team ?? args.save ?? args.name ?? '', cwd: process.cwd(), profile: args.profile }, realPorts());
-    allowRepoOnly(def, { team: args.team ?? '', file: projectFile, typed: args.repoOnly }, process.cwd(), realPorts());
     ({ def: starting, catalog } = await afterFirstStart(def, def.lang, catalog, all));
   }
   // Before the team is saved, or anything of it is made: a no leaves nothing behind.
@@ -310,19 +308,19 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     resumeTeam(result.run, catalog, { programs, ...(result.tier ? { change: { tier: result.tier } } : {}) });
   } else if (result.kind === 'start' && result.confirmed) {
     const all = catalog;
-    catalog = teamCatalog(result.def, catalog, result.projectFile);
-    const left = await askInClaude(result.def, process.cwd(), result.def.lang ?? lang);
+    const asked = isolatedDef(result.def, undefined, process.cwd(), realPorts());
+    catalog = teamCatalog(asked, catalog, result.projectFile);
+    const left = await askInClaude(asked, process.cwd(), asked.lang ?? lang);
     if (left) return endLike(left);
-    requireNoQuestionsYet(result.def, process.cwd());
-    checkAutoStart(result.def, { team: result.name, cwd: process.cwd(), profile: result.profile }, realPorts());
-    allowRepoOnly(result.def, { team: result.name, file: result.projectFile, typed: result.repoOnlyChosen }, process.cwd(), realPorts());
-    const after = await afterFirstStart(result.def, result.def.lang ?? lang, catalog, all);
+    requireNoQuestionsYet(asked, process.cwd());
+    checkAutoStart(asked, { team: result.name, cwd: process.cwd(), profile: result.profile }, realPorts());
+    const after = await afterFirstStart(asked, asked.lang ?? lang, catalog, all);
     const { def } = after;
     catalog = after.catalog;
     const programs = await prepareProgramStart(def, { team: result.name, cwd: process.cwd(), projectFile: result.projectFile }, realPorts());
-    await openSessionProject(process.cwd(), catalog, result.def.lang ?? lang, { repoOnly: def.repoOnly });
-    await askAboutServers(def.repoOnly, process.cwd(), result.def.lang ?? lang);
-    const ended = await offerSetup(teamPersonas(result.def), offerDeps(catalog, result.def.lang ?? lang, startingProfile(result.name, result.profile, result.def.lang ?? lang), result.def.lang !== undefined));
+    await openSessionProject(process.cwd(), catalog, asked.lang ?? lang, { repoOnly: def.repoOnly });
+    await askAboutServers(def.repoOnly, process.cwd(), asked.lang ?? lang);
+    const ended = await offerSetup(teamPersonas(asked), offerDeps(catalog, asked.lang ?? lang, startingProfile(result.name, result.profile, asked.lang ?? lang), asked.lang !== undefined));
     if (ended) return endLike(ended);
     startTeam(def, result.name, catalog, { lang, projectFile: result.projectFile, profile: result.profile, programs });
   }

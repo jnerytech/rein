@@ -67,3 +67,9 @@ export function ownServers(cwd: string, env: NodeJS.ProcessEnv, config: Json = g
   const servers = places.flatMap(({ mcpServers }) => (isRecord(mcpServers) ? Object.entries(mcpServers) : []));
   return new Map(servers.filter(([name]) => !RESERVED_SERVER.test(name)));
 }
+
+/** Whether the account has connectors, which no isolated session gets: it takes only the servers rein passes. */
+export function hasConnectors(env: NodeJS.ProcessEnv): boolean {
+  const connected = globalConfig(env).claudeAiMcpEverConnected;
+  return Array.isArray(connected) && connected.length > 0;
+}

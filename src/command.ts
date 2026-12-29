@@ -187,7 +187,7 @@ function permissionArgs({ permission, passthrough }: LaunchOptions): string[] {
 }
 
 /**
- * Where Claude Code takes settings and MCP servers from under `--repo-only` (ADR 0028, section 2). With a company's file of MCP
+ * Where Claude Code takes settings and MCP servers from in an isolated session (ADR 0028, section 2). With a company's file of MCP
  * servers it takes no option about them, and that file decides.
  */
 function repoOnlyArgs({ repoOnly }: LaunchOptions, companyMcp: boolean): string[] {

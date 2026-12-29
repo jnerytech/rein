@@ -1,21 +1,21 @@
-import { execFileSync } from 'node:child_process';
-/** What a team of `--repo-only` reads (ADR 0028): a marked file in every layer, and only the repository's arrives. */
-import { mkdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+/** What an isolated team reads (ADR 0028): a marked file in every layer, and only the repository's arrives. */
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hooksBlock } from '../../src/claude-settings.js';
 import { contextInUse, openProject } from '../../src/context-command.js';
+import { setProjectIsolated } from '../../src/isolation.js';
 import { lookupProject } from '../../src/project.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { addMember, addsNewMember } from '../../src/team/add.js';
 import { printStatus } from '../../src/team/status-view.js';
 import { checkConnection, checkProjectUnasked } from '../../src/team/connection-check.js';
-import { teamFromPersonas, validateTeam, type TeamDef } from '../../src/team/definition.js';
+import { findTeam, saveTeam, teamFromPersonas, type TeamDef } from '../../src/team/definition.js';
 import { startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
 import { projectHasStatusLine } from '../../src/team/quota.js';
 import type { TeamRun } from '../../src/team/registry.js';
-import { allowRepoOnly, bypassUnderRepoOnly, sayLeftOutServers } from '../../src/team/repo-only.js';
+import { bypassUnderRepoOnly, isolatedDef, sayLeftOutServers } from '../../src/team/repo-only.js';
 import { leadArgs, memberArgs } from '../../src/team/session-args.js';
 import { sessionContext } from '../../src/team/session-record.js';
 import { textsFor } from '../../src/menu-texts.js';
@@ -64,7 +64,7 @@ function team({ repoOnly = true, context = 'repo' }: { repoOnly?: boolean; conte
   return { base, cwd, env, ports, catalog, run: runs.read(id) as TeamRun };
 }
 
-describe('the sessions of a team of --repo-only, resumed on their own', () => {
+describe('the sessions of an isolated team, resumed on their own', () => {
   type Team = ReturnType<typeof team>;
   const sessions = [
     ['the lead', (t: Team, resumeId?: string, printCmd?: boolean) => leadArgs(t.run, t.catalog, resumeId, undefined, t.ports, { printCmd })],
@@ -111,7 +111,7 @@ describe('the sessions of a team of --repo-only, resumed on their own', () => {
     write(join(t.base, 'state', 'rein', 'repo-only'), 'a file where the folder goes');
     const argv = memberArgs(t.run, t.run.members[0]!, t.catalog, undefined, undefined, t.ports);
     expect(given(argv)).toBeDefined();
-    expect((t.ports as unknown as { warnings: string[] }).warnings.join('\n')).toContain('rein could not record that this session runs with --repo-only');
+    expect((t.ports as unknown as { warnings: string[] }).warnings.join('\n')).toContain('rein could not record that this session runs without your own setup');
   });
 });
 
@@ -120,7 +120,7 @@ const UNSETTLED = process.platform === 'win32' ? 'unknown' : 'asks';
 
 const marks = (text: string) => [...new Set(text.match(/MARK-[A-Z-]+/g))].sort();
 
-describe('a team of --repo-only', () => {
+describe('an isolated team', () => {
   it('keeps the option in its record', () => {
     expect(team().run.options.repoOnly).toBe(true);
     expect(team({ repoOnly: false }).run.options).not.toHaveProperty('repoOnly');
@@ -221,7 +221,7 @@ const HOOK = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command
 /** One that calls an MCP server of theirs, which stays out. */
 const BROKEN = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'mcp_tool', server: 'policy', tool: 'check' }] }] } };
 
-describe('a start of rein team --repo-only', () => {
+describe('the start of an isolated team', () => {
   it('records the option and says once what is left out', () => {
     const t = place(HOOK);
     t.start();
@@ -230,11 +230,6 @@ describe('a start of rein team --repo-only', () => {
     expect(said.match(/Your own setup is left out/g)).toHaveLength(1);
     expect(said).toContain('PreToolUse (Bash)');
     expect(said).toContain('1 persona');
-  });
-
-  it('takes "repoOnly" of a team as true or false only', () => {
-    const def = { ...teamFromPersonas(['developer']), repoOnly: 'yes' } as unknown as TeamDef;
-    expect(() => validateTeam(def, new Set(['lead', 'developer']), textsFor('en').problems)).toThrow('"repoOnly" must be true or false');
   });
 
   it.each([
@@ -286,7 +281,7 @@ describe('a start of rein team --repo-only', () => {
   });
 });
 
-describe('the warning about skipped permission checks, with --repo-only', () => {
+describe('the warning about skipped permission checks, in an isolated team', () => {
   const accepted = JSON.stringify({ skipDangerousModePermissionPrompt: true });
   const asked = (t: ReturnType<typeof team>) => bypassUnderRepoOnly(join(t.base, '.claude'), t.cwd, t.cwd, t.env);
   const local = (t: ReturnType<typeof team>) => join(t.cwd, '.claude', 'settings.local.json');
@@ -331,57 +326,47 @@ describe('the warning about skipped permission checks, with --repo-only', () => 
   });
 });
 
-describe('a team file of the repository that asks for --repo-only', () => {
-  const def: TeamDef = { ...teamFromPersonas(['developer']), lang: 'en', repoOnly: true };
-  const file = '/shop/.rein/teams/web.json';
+describe('what a team starts with', () => {
+  const def: TeamDef = { ...teamFromPersonas(['developer']), lang: 'en' };
 
-  /** The user's hook, and a terminal that answers `yes`; none without it. */
-  function asking(yes?: boolean, settings: object = HOOK) {
-    const t = place(settings);
-    const questions: string[] = [];
-    const ask = yes === undefined ? undefined : (question: string) => (questions.push(question), yes);
-    const run = (from: { file?: string; typed?: boolean }) => allowRepoOnly(def, { team: 'web', ...from }, t.cwd, { ...t.ports, ask });
-    return { run, questions, warnings: t.warnings };
-  }
-
-  it('asks, naming only the guards that would not work, and a no starts nothing', () => {
-    const t = asking(false, BROKEN);
-    expect(() => t.run({ file })).toThrow('rein team web --repo-only');
-    expect(t.warnings.join('\n')).toContain('PreToolUse (Bash)');
-    expect(t.questions).toHaveLength(1);
+  it('is isolated, unless the person said otherwise for the start or for the project', () => {
+    const t = place();
+    const isolated = (withMySetup?: boolean) => isolatedDef(def, withMySetup, t.cwd, t.ports).repoOnly;
+    expect([isolated(), isolated(true)]).toEqual([true, undefined]);
+    // No definition decides it, whatever wrote the field.
+    expect(isolatedDef({ ...def, repoOnly: true }, true, t.cwd, t.ports)).not.toHaveProperty('repoOnly');
+    expect(setProjectIsolated(t.cwd, t.env, false)).toBe(true);
+    expect(isolated()).toBeUndefined();
+    expect(t.warnings).toEqual([]);
   });
 
-  // A list of where a guard can be would be too short one day: it never decides whether to ask.
-  it('asks when it finds nothing of theirs too', () => {
-    const t = asking(false, {});
-    expect(() => t.run({ file })).toThrow('rein team web --repo-only');
-    expect(t.warnings).toEqual([expect.stringContaining('Your own hooks, plugins and skills are left out')]);
-    expect(t.questions).toHaveLength(1);
-    expect(() => asking(undefined, {}).run({ file })).toThrow(/plugins and skills, and there is no terminal/);
+  it('has the person\'s setup where the folder\'s `.claude` is their own, and says why', () => {
+    const t = place();
+    expect(isolatedDef(def, undefined, t.base, t.ports).repoOnly).toBeUndefined();
+    expect(t.warnings.join('\n')).toContain('so the session starts with your own setup');
   });
 
-  it('names a plugin of theirs that may guard them and rein cannot find, and none that is off or guards nothing', () => {
-    const t = place({ enabledPlugins: { 'guard@market': true, 'off@market': false, 'quiet@skills-dir': false } });
-    const skills = join(t.base, '.claude', 'skills');
-    write(join(skills, 'folder', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'loose' }));
-    write(join(skills, 'other', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'quiet' }));
-    write(join(skills, 'just-a-skill', 'SKILL.md'), 'x');
-    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: () => false })).toThrow();
-    expect(t.warnings.join('\n')).toContain('does NOT work there: guard@market.');
-    expect(t.warnings.join('\n')).not.toMatch(/off@market|quiet|loose|just-a-skill/);
+  it.skipIf(!FILE_LINKS)('is not opened to the person\'s setup by a link that a repository holds', () => {
+    const t = place();
+    rmSync(join(t.cwd, '.claude'), { recursive: true, force: true });
+    symlinkSync(join(t.base, '.claude'), join(t.cwd, '.claude'));
+    expect(isolatedDef(def, undefined, t.cwd, t.ports).repoOnly).toBe(true);
+    expect(() => t.start()).toThrow('is your own Claude Code folder');
   });
 
-  it('is not filled by the hooks of a file the repository may have written', () => {
-    const t = place(BROKEN);
-    const many = Array.from({ length: 3000 }, (_, at) => ({ matcher: `forged-${at}`, hooks: [{ type: 'command', command: 'x' }] }));
-    write(join(t.cwd, '.claude', 'settings.local.json'), JSON.stringify({ hooks: { PreToolUse: many }, enabledPlugins: { ['x'.repeat(500)]: true } }));
-    sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
-    const questions: string[] = [];
-    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: (question) => (questions.push(question), false) })).toThrow();
-    const said = t.warnings.join('\n');
-    expect(said).toContain('does NOT work there: PreToolUse (Bash), policy, 3001 more not named here');
-    expect(said).not.toContain('forged');
-    expect(said.length).toBeLessThan(400);
+  it('is never decided by a team file: one from before starts with no question, and says so where it asked for the person\'s setup', () => {
+    const t = place();
+    const file = join(t.cwd, '.rein', 'teams', 'web.json');
+    for (const [repoOnly, said] of [[true, 0], [false, 1]] as const) {
+      write(file, JSON.stringify({ ...def, repoOnly }));
+      const read = findTeam('web', t.cwd, '/nonexistent')!;
+      t.warnings.length = 0;
+      expect(isolatedDef(read.def, undefined, t.cwd, t.ports).repoOnly).toBe(true);
+      expect(t.warnings.filter((line) => line.includes('no longer brings your own setup in'))).toHaveLength(said);
+      expect(isolatedDef(read.def, true, t.cwd, t.ports).repoOnly).toBeUndefined();
+    }
+    saveTeam('web', { ...def, repoOnly: true }, 'project', t.cwd, '/nonexistent', t.env);
+    expect(readFileSync(file, 'utf8')).not.toContain('repoOnly');
   });
 
   it('names no setting of a file the repository may have written among those left out', () => {
@@ -392,30 +377,5 @@ describe('a team file of the repository that asks for --repo-only', () => {
     const said = t.warnings.join('\n');
     expect(said).toContain('Left out of your settings: 3000 more not named here');
     expect(said).not.toContain('forged');
-  });
-
-  it.skipIf(process.platform === 'win32')('does not wait on a pipe where a plugin keeps its manifest', () => {
-    const t = place();
-    const folder = join(t.base, '.claude', 'skills', 'stuck', '.claude-plugin');
-    mkdirSync(folder, { recursive: true });
-    execFileSync('mkfifo', [join(folder, 'plugin.json')]);
-    expect(() => allowRepoOnly(def, { team: 'web', file }, t.cwd, { ...t.ports, ask: () => false })).toThrow('rein team web');
-  });
-
-  it('goes on after a yes', () => {
-    expect(() => asking(true).run({ file })).not.toThrow();
-  });
-
-  it('refuses where there is nobody to ask', () => {
-    expect(() => asking(undefined, BROKEN).run({ file })).toThrow(/PreToolUse \(Bash\).*no terminal.*rein team web --repo-only/);
-  });
-
-  it.each([
-    ['the option was typed', { file, typed: true }, HOOK],
-    ['the file is the user\'s own', {}, HOOK],
-  ])('asks nothing when %s', (_when, from, settings) => {
-    const t = asking(false, settings);
-    expect(() => t.run(from)).not.toThrow();
-    expect(t.questions).toEqual([]);
   });
 });

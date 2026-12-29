@@ -35,7 +35,7 @@ export type ParsedArgs =
   | { action: 'setup'; argv: string[]; lang?: string }
   /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
   | { action: 'opencode'; argv: string[]; lang?: string }
-  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; modeTyped?: true; profile?: ProfileFlags; cut?: CutShort };
+  | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; modeTyped?: true; withMySetup?: true; profile?: ProfileFlags; cut?: CutShort };
 
 /** Reads `--flag value` or `--flag=value`; returns the value and how many extra tokens were used. */
 export function takeValue(argv: string[], index: number, flag: string): { value: string; used: number } {
@@ -358,7 +358,7 @@ interface LaunchFlags {
   last: boolean;
   list: boolean;
   interactive: boolean;
-  repoOnly: boolean;
+  withMySetup: boolean;
   passthrough: string[];
 }
 
@@ -413,8 +413,8 @@ function takeLaunchSwitch(token: string, flags: LaunchFlags, personaNames: Reado
     case '--pt':
       flags.lang = 'pt-BR';
       break;
-    case '--repo-only':
-      flags.repoOnly = true;
+    case '--with-my-setup':
+      flags.withMySetup = true;
       break;
     default:
       if (token.startsWith('--') && personaNames.has(token.slice(2))) setPersona(flags, token.slice(2));
@@ -422,20 +422,17 @@ function takeLaunchSwitch(token: string, flags: LaunchFlags, personaNames: Reado
   }
 }
 
-/** Stops at what `--repo-only` cannot be used with (ADR 0028). */
-function refuseRepoOnly({ repoOnly, interactive, persona, passthrough }: LaunchFlags): void {
-  if (!repoOnly) return;
-  if (interactive) throw usage((t) => t.repoOnly.withMenu);
-  // `rein --repo-only team` would open a session with "team" as its prompt.
-  if (!persona && passthrough[0] === 'team') throw usage((t) => t.repoOnly.team);
-  const end = passthrough.indexOf('--');
-  const claudes = end === -1 ? passthrough : passthrough.slice(0, end);
-  if (claudes.some((arg) => arg.split('=')[0] === '--setting-sources')) throw usage((t) => t.repoOnly.withSettingSources);
+/** Stops where `--with-my-setup` would do nothing, or not what it says (ADR 0036, section 2). */
+function refuseWithMySetup({ withMySetup, interactive, persona, passthrough }: LaunchFlags): void {
+  if (!withMySetup) return;
+  if (interactive) throw usage((t) => t.isolation.withMenu);
+  // `rein --with-my-setup team` would open a session with "team" as its prompt.
+  if (!persona && passthrough[0] === 'team') throw usage((t) => t.isolation.team);
 }
 
 /** The flags of a launch, or the help or version the arguments ask for before `--`. */
 function readLaunchFlags(argv: string[], personaNames: ReadonlySet<string>): LaunchFlags | { action: 'help' | 'version' } {
-  const flags: LaunchFlags = { permission: 'yolo', printCmd: false, last: false, list: false, interactive: false, repoOnly: false, passthrough: [] };
+  const flags: LaunchFlags = { permission: 'yolo', printCmd: false, last: false, list: false, interactive: false, withMySetup: false, passthrough: [] };
   for (let i = 0; i < argv.length; i++) {
     const token = argv[i] ?? '';
 
@@ -474,10 +471,10 @@ function parseCommand(
 
   const flags = readLaunchFlags(argv, personaNames);
   if ('action' in flags) return flags;
-  const { persona, permission, printCmd, last, passthrough, repoOnly } = flags;
+  const { persona, permission, printCmd, last, passthrough, withMySetup } = flags;
   const language = launchLanguage(flags.lang, env);
   if (flags.list) return { action: 'list', lang: language.lang };
-  refuseRepoOnly(flags);
+  refuseWithMySetup(flags);
   if (flags.interactive) return { action: 'interactive', ...(flags.lang ? { lang: flags.lang } : {}) };
   if (!persona) refuseMistyped({ words: passthrough, argv, flags, profile }, personaNames, builtins);
   if (last && !persona) throw usage((t) => t.commandErrors.lastNeedsPersona);
@@ -489,7 +486,8 @@ function parseCommand(
     printCmd,
     last,
     modeTyped: flags.modeTyped,
-    options: { persona, ...language, permission, session: 'new', passthrough: joined, ...(repoOnly ? { repoOnly } : {}) },
+    ...(withMySetup ? { withMySetup: true } : {}),
+    options: { persona, ...language, permission, session: 'new', passthrough: joined },
     // The arguments to give rein for the whole of the request to arrive.
     ...(cut ? { cut: cut.args ? { first: cut.first, args: [...typedOptions(flags, profile), ...cut.args] } : cut } : {}),
   };
@@ -613,16 +611,15 @@ function withoutMode(options: readonly string[]): string[] {
 
 /**
  * The start as it was typed, `argv`, changed so that it can be pasted after rein refused it: with `add` in place of every flag
- * that sets the permission mode, or without rein's `drop`. Undefined where the line may hold a key or has `--settings`, whose
- * value a printed command hides, and where there is no `drop` to take out.
+ * that sets the permission mode, or with `more` before the rest. Undefined where the line may hold a key or has `--settings`,
+ * whose value a printed command hides.
  */
-export function typedAgain(argv: readonly string[], { add, drop }: { add?: readonly string[]; drop?: string }): string[] | undefined {
+export function typedAgain(argv: readonly string[], { add, more = [] }: { add?: readonly string[]; more?: readonly string[] }): string[] | undefined {
   const dashes = argv.indexOf('--');
   const end = dashes === -1 ? argv.length : dashes;
   const options = argv.slice(0, end);
   if (mayHoldKey(argv) || options.some((arg) => splitOption(arg)[0] === '--settings')) return undefined;
-  if (drop !== undefined && !options.includes(drop)) return undefined;
-  return [...(add ?? []), ...(add ? withoutMode(options) : options).filter((arg) => arg !== drop), ...argv.slice(end)];
+  return [...(add ?? []), ...more, ...(add ? withoutMode(options) : options), ...argv.slice(end)];
 }
 
 /** Whether what is typed after `rein` may hold a key, with the values of `--profile` and `--lang`, which a line writes back. */
@@ -664,7 +661,7 @@ function cutShort(args: readonly string[], profile: ProfileFlags, lang: string |
 interface Typed {
   words: readonly string[];
   argv: readonly string[];
-  flags: Pick<LaunchFlags, 'lang' | 'permission'> & Partial<Pick<LaunchFlags, 'printCmd' | 'repoOnly' | 'persona' | 'last'>>;
+  flags: Pick<LaunchFlags, 'lang' | 'permission'> & Partial<Pick<LaunchFlags, 'printCmd' | 'withMySetup' | 'persona' | 'last'>>;
   profile: ProfileFlags;
 }
 
@@ -708,7 +705,7 @@ function typedOptions(flags: Typed['flags'], profile: ProfileFlags): string[] {
   return [
     ...languageFlags(flags.lang),
     ...permissionFlags(flags.permission),
-    ...(flags.repoOnly ? ['--repo-only'] : []),
+    ...(flags.withMySetup ? ['--with-my-setup'] : []),
     ...(flags.printCmd ? ['--print-cmd'] : []),
     ...(flags.persona === undefined ? [] : [`--${flags.persona}`]),
     ...(flags.last ? ['--last'] : []),

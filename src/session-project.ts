@@ -19,7 +19,7 @@ export interface OpenedSession {
   account?: ReviewAccount;
   /** A session that only writes context or personas. */
   guided?: boolean;
-  /** `--repo-only` (ADR 0028). */
+  /** An isolated session (ADR 0028). */
   repoOnly?: boolean;
 }
 

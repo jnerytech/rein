@@ -6,7 +6,8 @@
 import { homedir } from 'node:os';
 import { insideSession } from './connection.js';
 import { COPIED_KINDS, bringDir, isNamed, NAMED_KINDS, type BringKind } from './bring.js';
-import { foundFor, hasConnectors, type Found, type ToBring } from './bring-found.js';
+import { foundFor, type Found, type ToBring } from './bring-found.js';
+import { hasConnectors } from './own-servers.js';
 import { refuseContextWrite } from './context-command.js';
 import { tildePath } from './file-place.js';
 import { plain } from './fs-util.js';

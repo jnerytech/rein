@@ -199,7 +199,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
       return signedIn;
     },
     bypassWarnings: (claudeDir, cwd, folders, repoOnly) => {
-      // Sessions of `--repo-only` read the user's files through what rein passes, in that environment.
+      // Isolated sessions read the user's files through what rein passes, in that environment.
       if (repoOnly) return new Set([...new Set(folders)].map((folder) => bypassUnderRepoOnly(claudeDir, cwd, folder, repoOnly)));
       const shared = projectFiles(cwd);
       // A worktree may hold a copy of its own.

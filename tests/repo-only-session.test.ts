@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseArgs } from '../src/args.js';
@@ -14,13 +14,14 @@ import type { ProfileSession } from '../src/profile-session.js';
 import { SCRIPT_PATH } from '../src/memory/install.js';
 import { lookupProject } from '../src/project.js';
 import { checkSessionProject, describeSessionProject } from '../src/project-connection.js';
+import { isolate } from '../src/solo-command.js';
 import { repoOnlySession, isolatedPersonas } from '../src/repo-only.js';
 import { parseTeamArgs } from '../src/team/args.js';
-import { POSIX_MODES, stubHome } from './fakes/machine.js';
+import { FILE_LINKS, POSIX_MODES, stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
-// ADR 0028, step 1: a single session of `--repo-only`, from rein's arguments to claude's. Every key is a fake one.
+// ADR 0028, step 1: an isolated single session, from rein's arguments to claude's. Every key is a fake one.
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const KEY = 'sk-fake-user-key-1234';
@@ -41,9 +42,9 @@ function world(user: object = {}, files: Record<string, object> = {}): { home: s
 }
 
 function options(argv: string[]): LaunchOptions {
-  const parsed = parseArgs(['--plain', '--repo-only', ...argv], new Set(catalog.keys()), {});
+  const parsed = parseArgs(['--plain', ...argv], new Set(catalog.keys()), {});
   if (parsed.action !== 'launch') throw new Error('not a launch');
-  return parsed.options;
+  return { ...parsed.options, repoOnly: true };
 }
 
 /** The argv of claude, what `--settings` holds in it, and what the start said. */
@@ -61,25 +62,32 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('rein --repo-only, the command line', () => {
-  it('is rein\'s own flag, and no argument of claude', () => {
-    expect(options(['-p', 'hi'])).toMatchObject({ repoOnly: true, passthrough: ['-p', 'hi'] });
-    expect(parseArgs(['--plain'], new Set(), {})).not.toHaveProperty('options.repoOnly');
-    // After `--` nothing is rein's to judge.
-    expect(options(['--', '--setting-sources']).passthrough).toEqual(['--', '--setting-sources']);
+describe('the command line of an isolated session', () => {
+  it('is the usual one: only --with-my-setup is typed, and claude never sees it', () => {
+    expect(parseArgs(['--with-my-setup', '--developer', '-p', 'hi'], new Set(catalog.keys()), {})).toMatchObject({ withMySetup: true, options: { passthrough: ['-p', 'hi'] } });
+    expect(parseArgs(['--developer'], new Set(catalog.keys()), {})).not.toHaveProperty('withMySetup');
   });
 
   it.each([
-    [['--repo-only', '--setting-sources', 'user'], '--setting-sources cannot be used together'],
-    [['--repo-only', '--setting-sources=project'], '--setting-sources cannot be used together'],
-    [['--repo-only', '-i'], '--interactive cannot be used together'],
-    [['--repo-only', 'team'], 'write --repo-only after team'],
+    [['--with-my-setup', '-i'], '--interactive cannot be used together'],
+    [['--with-my-setup', 'team'], 'write --with-my-setup after team'],
   ])('refuses %j', (argv, message) => {
     expect(() => parseArgs(argv, new Set(catalog.keys()), {})).toThrow(message);
   });
 
-  it.each([[['--repo-only', 'my-team']], [['my-team', '--repo-only']], [['--members', 'developer', '--repo-only']]])('is taken by rein team %j', (argv) => {
-    expect(parseTeamArgs(argv, {})).toMatchObject({ kind: 'start', repoOnly: true });
+  it.each([[['--setting-sources', 'user']], [['--setting-sources=project']]])('refuses %j, and leaves it to one with the person\'s setup', (typed) => {
+    vi.spyOn(process, 'cwd').mockReturnValue(world().repo);
+    const isolated = (withMySetup: boolean) => {
+      const chosen: LaunchOptions = { lang: 'en', permission: 'default', session: 'new', persona: 'developer', passthrough: typed };
+      isolate(chosen, { withMySetup, isPlain: false }, MENU_TEXTS.en);
+      return chosen.repoOnly;
+    };
+    expect(() => isolated(false)).toThrow('--setting-sources cannot be used here');
+    expect(isolated(true)).toBeUndefined();
+  });
+
+  it.each([[['--with-my-setup', 'my-team']], [['my-team', '--with-my-setup']], [['--members', 'developer', '--with-my-setup']]])('is taken by rein team %j', (argv) => {
+    expect(parseTeamArgs(argv, {})).toMatchObject({ kind: 'start', withMySetup: true });
   });
 
   it('has claude read the repository\'s settings only, and no server but the ones rein passes, unless a company decides them', () => {
@@ -92,7 +100,7 @@ describe('rein --repo-only, the command line', () => {
   });
 });
 
-describe('the settings of a --repo-only session', () => {
+describe('the settings of an isolated session', () => {
   const user = { ...LOGIN, permissions: { deny: ['Read(/secret/**)'] }, hooks: { Stop: [] }, enabledPlugins: { x: true } };
 
   it('pass the user\'s login and rules, keep the rest out, and go in a private file', () => {
@@ -121,7 +129,7 @@ describe('the settings of a --repo-only session', () => {
   it('keep the guard of .env (ADR 0037) in an isolated session with a persona', () => {
     const { repo } = world(user);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const parsed = parseArgs(['--developer', '--repo-only'], new Set(catalog.keys()), {});
+    const parsed = parseArgs(['--developer'], new Set(catalog.keys()), {});
     if (parsed.action !== 'launch') throw new Error('not a launch');
     const args = prepare(catalog, parsed.options, { cwd: repo });
     expect(args[args.indexOf('--settings') + 1]).toContain('secret-guard.js');
@@ -149,8 +157,8 @@ describe('the settings of a --repo-only session', () => {
 
   it('refuse --tmux when they hold a key, beside --bg too', () => {
     const { repo } = world(LOGIN);
-    expect(() => started(repo, ['--tmux'])).toThrow('--tmux cannot be used here: with --repo-only');
-    expect(() => started(repo, ['--bg', '--tmux', '--safe'])).toThrow('cannot be used here: with --repo-only');
+    expect(() => started(repo, ['--tmux'])).toThrow('--tmux cannot be used here: what rein passes');
+    expect(() => started(repo, ['--bg', '--tmux', '--safe'])).toThrow('cannot be used here: what rein passes');
   });
 
   // Claude Code takes the yes to its warning from the settings it reads, and reads none of the user's here.
@@ -169,7 +177,7 @@ describe('the settings of a --repo-only session', () => {
     const parsed = parseArgs(line, new Set(catalog.keys()), {});
     if (parsed.action !== 'launch') throw new Error('not a launch');
     try {
-      prepare(catalog, { ...parsed.options, ...more }, { cwd: repo, line });
+      prepare(catalog, { ...parsed.options, repoOnly: true, ...more }, { cwd: repo, line });
     } catch (error) {
       const message = (error as RefusedError).drawn!(MENU_TEXTS.en);
       return { commands: (message.next ?? []).flatMap((way) => way.commands), said: (error as Error).message };
@@ -178,29 +186,29 @@ describe('the settings of a --repo-only session', () => {
   };
 
   it('suggest each way on as a whole command, built from what was typed', () => {
-    const { commands, said } = suggested(['--developer', '--repo-only', '--bg', '--model', 'opus', 'fix the test']);
+    const { commands, said } = suggested(['--developer', '--bg', '--model', 'opus', 'fix the test']);
     expect(commands).toEqual([
-      "rein --safe --developer --repo-only --bg --model opus 'fix the test'",
-      "rein --mode acceptEdits --developer --repo-only --bg --model opus 'fix the test'",
-      "rein --developer --bg --model opus 'fix the test'",
+      "rein --safe --developer --bg --model opus 'fix the test'",
+      "rein --mode acceptEdits --developer --bg --model opus 'fix the test'",
+      "rein --with-my-setup --developer --bg --model opus 'fix the test'",
     ]);
     expect(said).toContain('In the background nobody is there to answer');
     for (const command of commands) expect(said).toContain(command);
   });
 
   it('take every permission flag out of a suggested line, and leave the request after -- as it is', () => {
-    const { commands } = suggested(['--plain', '--repo-only', '--bg', '--mode=plan', '--permission-mode', 'bypassPermissions', '--', '--safe', 'x']);
-    expect(commands[0]).toBe('rein --safe --plain --repo-only --bg -- --safe x');
+    const { commands } = suggested(['--developer', '--bg', '--mode=plan', '--permission-mode', 'bypassPermissions', '--', '--safe', 'x']);
+    expect(commands[0]).toBe('rein --safe --developer --bg -- --safe x');
   });
 
-  it('suggest no line without --repo-only for a conversation that is resumed, which keeps it', () => {
-    const { commands } = suggested(['--developer', '--repo-only', '--bg', '--continue']);
+  it('suggest no line with the person\'s setup for a conversation that is resumed, which keeps it', () => {
+    const { commands } = suggested(['--developer', '--bg', '--continue']);
     expect(commands).toHaveLength(2);
   });
 
   it.each([
-    ['a key', ['--developer', '--repo-only', '--bg', 'use ghp_FAKEinArequest0123456789abcdefghij']],
-    ['--settings', ['--developer', '--repo-only', '--bg', '--settings', '{"model":"x"}']],
+    ['a key', ['--developer', '--bg', 'use ghp_FAKEinArequest0123456789abcdefghij']],
+    ['--settings', ['--developer', '--bg', '--settings', '{"model":"x"}']],
   ])('show no command, and name the ways, where the line has %s', (_what, line) => {
     const { commands, said } = suggested(line);
     expect(commands).toEqual([]);
@@ -232,7 +240,7 @@ describe('the settings of a --repo-only session', () => {
     expect(printed).not.toContain('ghp_FAKEinArule');
     // A count: rein has rules of its own in these lists.
     expect(printed).toMatch(/<\d+ hidden>/);
-    expect(() => started(repo, ['--tmux'])).toThrow('--tmux cannot be used here: with --repo-only');
+    expect(() => started(repo, ['--tmux'])).toThrow('--tmux cannot be used here: what rein passes');
   });
 
   it.each([
@@ -324,7 +332,7 @@ describe('the settings of a --repo-only session', () => {
   });
 });
 
-describe('what the start of a --repo-only session says', () => {
+describe('what the start of an isolated session says', () => {
   const hooks = { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'guard' }] }], SessionStart: [{ hooks: [] }] };
   const user = { env: { MY_TOKEN: KEY }, hooks, outputStyle: 'x' };
   const servers = (...names: string[]) => ({ mcpServers: Object.fromEntries(names.map((name) => [name, { command: 'x' }])) });
@@ -335,15 +343,42 @@ describe('what the start of a --repo-only session says', () => {
     // rein's own `--plugin-dir` is not one the user typed.
     const { said } = started(join(repo, 'sub'), ['--add-dir', '/x'], { passthrough: ['--plugin-dir', '/hub', '--add-dir', '/x'] }, ['--add-dir', '/x']);
     expect(said.split('\n').filter(Boolean)).toEqual([
-      'rein: Your own setup is left out (--repo-only).',
+      'rein: Your own setup is left out.',
       expect.stringContaining('  Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md files'),
       '  Left out of your settings: outputStyle, 1 other hook.',
       '  Yours, and on, since they can stop an action: PreToolUse (Bash).',
       '  MCP servers of the repository left out, with no yes from you for this definition: "deeper", "tools", "odd\\u001b[2J". rein asks when you start or resume at a terminal.',
       '  Kept, as you typed them: --add-dir.',
+      // With nobody there to answer, as in a script, this is where they learn why something is missing.
+      expect.stringContaining('  If something you need is missing: rein bring chooses'),
       expect.stringContaining('  This does not protect against malicious code'),
     ]);
     expect(said).not.toContain(KEY);
+  });
+
+  it.each<[string, (home: string) => void]>([
+    ['a skill', (home) => write(join(home, '.claude', 'skills', 'mango', 'SKILL.md'), 'x')],
+    ['a CLAUDE.md', (home) => write(join(home, '.claude', 'CLAUDE.md'), 'x')],
+    ['an MCP server', (home) => write(join(home, '.claude.json'), JSON.stringify(servers('mine')))],
+    ['a connector', (home) => write(join(home, '.claude.json'), JSON.stringify({ claudeAiMcpEverConnected: ['claude.ai Mail'] }))],
+  ])('says nothing to a person who has nothing of their own, and speaks once they have %s', (_what, add) => {
+    const { home, repo } = world();
+    expect(started(repo).said).toBe('');
+    vi.restoreAllMocks();
+    add(home);
+    expect(started(repo).said).toContain('Your own setup is left out.');
+  });
+
+  it('speaks to them where a server of the repository needs their yes', () => {
+    expect(started(world({}, { '.mcp.json': servers('tools') }).repo).said).toContain('"tools"');
+  });
+
+  // The same words come at a resume and at `rein team add`, which take no --with-my-setup.
+  it.skipIf(!FILE_LINKS)('refuses a link into their setup, with a way on that holds for every start', () => {
+    const { home, repo } = world();
+    write(join(home, '.claude', 'CLAUDE.md'), 'x');
+    symlinkSync(join(home, '.claude', 'CLAUDE.md'), join(repo, 'AGENTS.md'));
+    expect(() => started(repo)).toThrow(/AGENTS\.md leads by a link .* Take the link away, or start a new session or team with --with-my-setup\.$/);
   });
 
   it("does not name rein's own plugin, alone or beside another", () => {
@@ -367,7 +402,7 @@ describe('what the start of a --repo-only session says', () => {
     expect(said).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/);
     expect(said).not.toMatch(/^rein: all is well/m);
     write(join(repo, folder, '.claude', 'settings.local.json'), JSON.stringify({ permissions: { deny: [`Read( /${hostile}`] } }));
-    expect(() => started(join(repo, folder))).toThrow(/^[^\n\u001b\u009b\u202e]*stands for\. Correct it, or start without --repo-only\.$/);
+    expect(() => started(join(repo, folder))).toThrow(/^[^\n\u001b\u009b\u202e]*stands for, so [^\n]*\. Correct it, or start a new session or team with --with-my-setup\.$/);
   });
 
   it('says so of a resumed conversation, and of a "!" pattern beside rein\'s', () => {
@@ -381,7 +416,7 @@ describe('what the start of a --repo-only session says', () => {
   it('says it in the language of the session', () => {
     const { repo } = world(user);
     const { said } = started(repo, ['--pt']);
-    expect(said).toContain('A sua configuração pessoal fica de fora (--repo-only).');
+    expect(said).toContain('A sua configuração pessoal fica de fora.');
     expect(said).toContain('Ficam de fora das suas configurações: outputStyle, 1 outro hook.');
     expect(said).toContain('Seus, e ligados, porque podem barrar uma ação: PreToolUse (Bash).');
   });
@@ -390,14 +425,14 @@ describe('what the start of a --repo-only session says', () => {
     const { repo } = world({}, { '.mcp.json': servers('tools') });
     const company = join(tmpDir('rein-company-'), 'managed-mcp.json');
     write(company, '{}');
-    const lines = repoOnlySession(repo, process.env, company).said(MENU_TEXTS.en, []).text!.join('\n');
+    const lines = repoOnlySession(repo, process.env, company).said(MENU_TEXTS.en, [])!.text!.join('\n');
     expect(lines).toContain('Your company\'s file of MCP servers decides');
     expect(lines).not.toContain('tools');
   });
 });
 
 // ADR 0036, section 1: rein's own part. A mark for each file a session could take text from.
-describe('the prompt of a --repo-only session', () => {
+describe('the prompt of an isolated session', () => {
   const persona = (name: string, mark: string) => `---\nname: ${name}\ndescription: ${mark}\n---\n${mark}\n`;
 
   function marked(files: 'repository' | 'private' = 'repository') {
@@ -435,18 +470,18 @@ describe('the prompt of a --repo-only session', () => {
     const { repo, load } = marked();
     const all = promptOf(repo, load(), ['--lead']);
     expect(all.marks).toEqual(expect.arrayContaining(['MARK-GLOBAL-ALL', 'MARK-GLOBAL-LEAD', 'MARK-PRIVATE-ALL', 'MARK-PRIVATE-LEAD', 'MARK-REPO-ALL', 'MARK-REPO-LEAD', 'MARK-PREFERENCE', 'MARK-USER-PERSONA', 'MARK-PRIVATE-PERSONA', 'MARK-PROJECT-PERSONA']));
-    const only = promptOf(repo, load(), ['--lead', '--repo-only']);
+    const only = promptOf(repo, load(), ['--lead'], { repoOnly: true });
     expect(only.marks).toEqual(['MARK-PREFERENCE', 'MARK-PRIVATE-ALL', 'MARK-PRIVATE-LEAD', 'MARK-PRIVATE-PERSONA', 'MARK-PROJECT-PERSONA', 'MARK-REPO-ALL', 'MARK-REPO-LEAD']);
     expect(only.said).toContain('Left out of what you keep in rein: 2 context files for every project, 1 persona.');
     expect(all.said).not.toContain('Left out of what you keep');
     // A resumed conversation is given the same.
-    expect(promptOf(repo, load(), ['--lead', '--repo-only'], { session: 'continue', refreshPrompt: true }).marks).toEqual(only.marks);
-    expect(promptOf(repo, load(), ['--lead', '--repo-only', '--pt']).said).toContain('2 arquivos de contexto para todos os projetos, 1 persona.');
+    expect(promptOf(repo, load(), ['--lead'], { repoOnly: true,  session: 'continue', refreshPrompt: true }).marks).toEqual(only.marks);
+    expect(promptOf(repo, load(), ['--lead', '--pt'], { repoOnly: true }).said).toContain('2 arquivos de contexto para todos os projetos, 1 persona.');
   });
 
   it('takes the context files of a project that keeps them outside the repository', () => {
     const { repo, load } = marked('private');
-    expect(promptOf(repo, load(), ['--lead', '--repo-only']).marks.filter((mark) => /ALL|LEAD/.test(mark))).toEqual(['MARK-PRIVATE-ALL', 'MARK-PRIVATE-LEAD']);
+    expect(promptOf(repo, load(), ['--lead'], { repoOnly: true }).marks.filter((mark) => /ALL|LEAD/.test(mark))).toEqual(['MARK-PRIVATE-ALL', 'MARK-PRIVATE-LEAD']);
   });
 
   it('takes the main checkout\'s .rein/ in a worktree that has none', () => {
@@ -456,12 +491,12 @@ describe('the prompt of a --repo-only session', () => {
     sh(repo, '-c', 'user.name=r', '-c', 'user.email=r@example.com', 'commit', '-qm', 'x');
     const worktree = join(above, 'worktree');
     sh(repo, 'worktree', 'add', '-q', worktree);
-    expect(promptOf(worktree, load(), ['--lead', '--repo-only']).marks).toEqual(expect.arrayContaining(['MARK-REPO-ALL', 'MARK-REPO-LEAD']));
+    expect(promptOf(worktree, load(), ['--lead'], { repoOnly: true }).marks).toEqual(expect.arrayContaining(['MARK-REPO-ALL', 'MARK-REPO-LEAD']));
   });
 
   it('takes a persona that only the user has when they name it, and says nothing of it as left out', () => {
     const { repo, load } = marked();
-    const { marks, said } = promptOf(repo, load(), ['--mine', '--repo-only']);
+    const { marks, said } = promptOf(repo, load(), ['--mine'], { repoOnly: true });
     expect(marks).toContain('MARK-USER-PERSONA');
     expect(marks).not.toContain('MARK-GLOBAL-ALL');
     expect(said).not.toContain('1 persona');
@@ -472,12 +507,12 @@ describe('the prompt of a --repo-only session', () => {
     write(join(config, 'personas', 'pt-BR', 'ours.md'), persona('ours', 'MARK-USER-PT'));
     const kept = isolatedPersonas(load(), 'ours');
     expect([...kept.get('ours')!.variants.keys()]).toEqual(['en']);
-    expect(promptOf(repo, load(), ['--ours', '--repo-only', '--pt']).marks).not.toContain('MARK-USER-PT');
+    expect(promptOf(repo, load(), ['--ours', '--pt'], { repoOnly: true }).marks).not.toContain('MARK-USER-PT');
   });
 });
 
 // ADR 0028, section 3: the project's facts pass. rein writes the hook that gives them in a file this session does not read.
-describe('the memory of a plain --repo-only session', () => {
+describe('the memory of an isolated session with no persona', () => {
   const entry = { hooks: [{ type: 'command', command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/${SCRIPT_PATH}`] }] };
   const theirs = { hooks: [{ type: 'command', command: 'node', args: ['mine.js'] }] };
   const hooksOf = (settings: Record<string, any>) => JSON.stringify(settings.hooks?.SessionStart ?? []);

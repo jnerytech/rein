@@ -52,9 +52,9 @@ export const OPTION_NAMES: readonly string[] = [
   '--max-resumes', '--max-wait-hours', '--members', '--mode', '--model', '--name', '--new', '--no-env',
   '--no-worktrees', '--off', '--only', '--permission-mode', '--persona', '--plain', '--plugin-url', '--print',
   '--print-cmd', '--profile', '--profiles', '--program', '--project', '--pt', '--quota', '--quota-margins',
-  '--quota-resume', '--recruit-autocompact', '--recruit-effort', '--recruit-model', '--refreshed', '--repo-only',
+  '--quota-resume', '--recruit-autocompact', '--recruit-effort', '--recruit-model', '--refreshed',
   '--restarted', '--resume', '--resumed', '--revived', '--run', '--safe', '--save', '--setting-sources', '--settings',
-  '--system-prompt', '--tier', '--user', '--version', '--worktrees', '--yes', '--translate', '--no-translate',
+  '--system-prompt', '--tier', '--user', '--version', '--with-my-setup', '--worktrees', '--yes', '--translate', '--no-translate',
 ];
 
 /** A name from rein's catalogue of texts, such as `contextErrors.link`; `say.ts` makes sure it is one. */

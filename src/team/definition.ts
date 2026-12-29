@@ -65,7 +65,7 @@ export interface TeamDef {
   permission?: PermissionMode;
   /** `false`: every member shares the folder, with no git worktrees (ADR 0005, section 8). Default: worktrees in a git repository. */
   worktrees?: boolean;
-  /** `true`: every session takes its context from the repository alone (ADR 0028). */
+  /** Whether the run is isolated, set at its start (ADR 0036, section 2). A file from before may have it, and does not decide. */
   repoOnly?: boolean;
   /** A quota limit for the team (ADR 0013): the same object `options.quota` of the run holds. */
   quota?: QuotaOptions;
@@ -249,7 +249,6 @@ function checkSettings(def: TeamDef, texts: MenuTexts['problems']): void {
   }
   if (def.tier !== undefined && !isTier(def.tier)) throw new UsageError(texts.badTier(def.tier));
   if (def.worktrees !== undefined && typeof def.worktrees !== 'boolean') throw new UsageError(texts.badWorktrees);
-  if (def.repoOnly !== undefined && typeof def.repoOnly !== 'boolean') throw usage((t) => t.problems.badRepoOnly);
   checkLimits(def, texts);
 }
 
@@ -449,6 +448,7 @@ export function saveTeam(
     assertReinLayerPath(dir, `${name}.json`);
     ignoreReinDir(dirname(dirname(dir)), env);
   }
-  writeJsonAtomic(path, def);
+  // JSON leaves an undefined field out.
+  writeJsonAtomic(path, { ...def, repoOnly: undefined });
   return path;
 }
