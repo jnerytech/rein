@@ -73,7 +73,8 @@ describe.each(LANGS)('team workflow block in a %s team', (lang) => {
     const text = teamWorkflow(makeRun(lang));
     for (const field of ['Task', 'Verify by', 'Integrate by']) expect(text).toContain(`**${field}**`);
     expect(text).toMatch(/integrate `<task>` at `<id>`, approved/);
-    expect(text).toMatch(/findings sent, N blocking/);
+    expect(text).toMatch(/ending your turn, not sleeping/);
+    expect(text).toMatch(/Do not reply only to say a message arrived/);
     for (const role of ['Architect', 'Researcher', 'Security', 'Tester', 'Debugger', 'Tech-writer']) expect(text).toContain(`**${role}`);
   });
 });
