@@ -6,6 +6,7 @@
 import { lstatSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { removeFile, writeFileAtomic } from '../fs-util.js';
+import { clean } from '../shared/clean-text.js';
 import { keyLine, MAX_NOTE_BYTES, NOTE_NAME, noteText, oneLine, type Note } from '../notes.js';
 import { factHash, recordAccepted } from './accepted.js';
 import { ARCHIVE, FACTS, writeFactIndex, type FactFile } from './facts.js';
@@ -34,7 +35,20 @@ export interface Change {
   path: string;
   before: string | null;
   after: string | null;
+  /** The candidate it came of, in a plan. */
+  of?: string;
 }
+
+/** Why a candidate stays for the person, as the question about it says it in their language (`rein memory`). */
+export type Why =
+  | { code: 'key' | 'personal' | 'discard' | 'change' | 'silent' | 'long' | 'unfit' | 'twice' }
+  | { code: 'known'; fact: string }
+  | { code: 'unchecked'; file: string }
+  /** The review's own words, or the program of the member that wrote it. */
+  | { code: 'said'; words: string }
+  | { code: 'program'; program: string }
+  /** Left before reasons were kept. */
+  | { code: 'old' };
 
 export interface Plan {
   changes: Change[];
@@ -43,8 +57,8 @@ export interface Plan {
   replaced: string[];
   discarded: string[];
   known: string[];
-  /** The candidates that stay, and why. */
-  left: { id: string; why: string }[];
+  /** The candidates that stay, and why: `why` in words of the review's report, `code` for the question to the person. */
+  left: { id: string; why: string; code?: Why }[];
   /** The candidates that were dealt with. */
   closed: string[];
 }
@@ -69,10 +83,23 @@ export interface PlanInput {
 
 const isFactName = (name: string): boolean => NOTE_NAME.test(name) && !name.includes('_') && name.length <= 80;
 
-class Refused extends Error {}
-const refuse = (why: string): never => {
-  throw new Refused(why);
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly code: Why,
+  ) {
+    super(message);
+  }
+}
+const refuse = (why: string, code?: Why): never => {
+  throw new Refused(why, code ?? { code: 'unfit' });
 };
+
+/** The review's words about one candidate: the model's go to a terminal, and are steered by the text they are about. */
+function wordsOf(reason: string | undefined): string {
+  const words = oneLine(clean(reason ?? '')).slice(0, 200);
+  return keyLine(words) === undefined ? words : '';
+}
 
 /** Works out the files a review changes; writes nothing. */
 export function planReview(input: PlanInput): Plan {
@@ -87,7 +114,7 @@ export function planReview(input: PlanInput): Plan {
   const given = (name: string | undefined): FactFile => {
     const fact = name === undefined ? undefined : facts.get(name);
     if (!fact) return refuse('the review names a fact it was not given');
-    return planned(`${FACTS}/${fact.name}.md`) ? refuse('the fact was already changed by this review') : fact;
+    return planned(`${FACTS}/${fact.name}.md`) ? refuse('the fact was already changed by this review', { code: 'twice' }) : fact;
   };
   const named = (name: string): string => (isFactName(name) ? name : refuse('the review gave a bad name'));
   const verified = (note: Note, was: string | undefined): { verified?: string } => {
@@ -97,10 +124,10 @@ export function planReview(input: PlanInput): Plan {
   /** The text of a fact's file, unless it holds what rein does not write. */
   const fileOf = (id: string, note: Note, body: string): string => {
     const text = noteText(note, body);
-    if (Buffer.byteLength(body) > MAX_NOTE_BYTES) refuse('the text would be too long');
-    if (keyLine(text) !== undefined) refuse('it holds what looks like a key');
+    if (Buffer.byteLength(body) > MAX_NOTE_BYTES) refuse('the text would be too long', { code: 'long' });
+    if (keyLine(text) !== undefined) refuse('it holds what looks like a key', { code: 'key' });
     const personal = personalLine(text, who);
-    if (personal && (auto || !input.allowPersonal?.(id, personal.line, personal.what))) refuse(`line ${personal.line} holds ${personal.what}`);
+    if (personal && (auto || !input.allowPersonal?.(id, personal.line, personal.what))) refuse(`line ${personal.line} holds ${personal.what}`, { code: 'personal' });
     return text;
   };
   /** A candidate as a new fact's note: its own text, author and source. */
@@ -111,7 +138,7 @@ export function planReview(input: PlanInput): Plan {
 
   /** One piece of a fact's text, replaced by the candidate's. */
   const merge = (id: string, decision: Decision): void => {
-    if (auto) refuse('a change to a fact waits for a review you start');
+    if (auto) refuse('a change to a fact waits for a review you start', { code: 'change' });
     const fact = given(decision.fact);
     const { find, with: put = '' } = decision;
     if (!find || fact.body.split(find).length !== 2) refuse('the piece to replace is not once in the fact');
@@ -122,7 +149,7 @@ export function planReview(input: PlanInput): Plan {
   };
   /** The candidate in place of a fact, which goes to the archive. */
   const replace = (candidate: FactFile, decision: Decision): void => {
-    if (auto) refuse('replacing a fact waits for a review you start');
+    if (auto) refuse('replacing a fact waits for a review you start', { code: 'change' });
     const old = given(decision.fact);
     const name = named(decision.name ?? old.name);
     // The old one leaves its name free for the new one.
@@ -136,20 +163,21 @@ export function planReview(input: PlanInput): Plan {
 
   const decide = (candidate: FactFile, decision: Decision): void => {
     const id = candidate.name;
-    if (auto && candidate.note.program) refuse(`a member on ${candidate.note.program} wrote it`);
+    if (auto && candidate.note.program) refuse(`a member on ${candidate.note.program} wrote it`, { code: 'program', program: candidate.note.program });
     switch (decision.outcome) {
       case 'discard':
-        if (input.unchecked?.has(id)) refuse(`rein could not check ${candidate.note.check!.file}`);
+        if (input.unchecked?.has(id)) refuse(`rein could not check ${candidate.note.check!.file}`, { code: 'unchecked', file: candidate.note.check!.file });
         plan.discarded.push(id);
         break;
       case 'known':
         given(decision.fact);
         plan.known.push(id);
         break;
-      case 'leave':
-        // The model's words go to a terminal.
-        refuse(oneLine(decision.reason ?? '').slice(0, 200) || 'the review leaves it for you');
+      case 'leave': {
+        const words = wordsOf(decision.reason);
+        refuse(words || 'the review leaves it for you', words ? { code: 'said', words } : { code: 'silent' });
         break;
+      }
       case 'create': {
         const name = free(FACTS, named(decision.name ?? candidate.note.name));
         plan.changes.push({ path: `${FACTS}/${name}.md`, before: null, after: created(candidate, name) });
@@ -172,15 +200,17 @@ export function planReview(input: PlanInput): Plan {
     // An id rein did not send, or a second word on one: nothing to do with it.
     if (!candidate || seen.has(candidate.name)) continue;
     seen.add(candidate.name);
+    const from = plan.changes.length;
     try {
       decide(candidate, decision);
+      for (const change of plan.changes.slice(from)) change.of = candidate.name;
     } catch (err) {
       if (!(err instanceof Refused)) throw err;
-      plan.left.push({ id: candidate.name, why: err.message });
+      plan.left.push({ id: candidate.name, why: err.message, code: err.code });
     }
   }
   // One with no word on it is left too: an old one would otherwise be asked about every day.
-  for (const candidate of input.candidates) if (!seen.has(candidate.name)) plan.left.push({ id: candidate.name, why: 'the review said nothing of it' });
+  for (const candidate of input.candidates) if (!seen.has(candidate.name)) plan.left.push({ id: candidate.name, why: 'the review said nothing of it', code: { code: 'silent' } });
   return plan;
 }
 

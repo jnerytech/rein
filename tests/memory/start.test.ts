@@ -5,11 +5,12 @@ import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
+import { reviewDir } from '../../src/memory/accepted.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
 import { type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { lookupProject } from '../../src/project.js';
+import { lookupProject, notesFolder } from '../../src/project.js';
 import { systemPrompt } from '../fakes/prompt.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -36,7 +37,10 @@ function project() {
       out: (line) => said.push(line),
       ask: async (question) => (asked.push(question), other),
       askPreference: async ({ preference, replaced, index, total }) => (asked.push(`${index}/${total} ${preference.rule}${replaced === undefined ? '' : ` <- ${replaced}`}`), answer),
-      askFacts: async (question) => (asked.push(question), other),
+      askFacts: async ({ facts }) => (asked.push(facts.map((fact) => fact.name).join()), other),
+      askAgain: async () => other,
+      askJudge: async () => 'later',
+      show: async () => {},
     };
     return { io, said, asked };
   };
@@ -47,6 +51,19 @@ function project() {
 const names = (dir: string, state: 'waiting' | 'accepted') => listPreferences(dir, state).map((one) => one.name);
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('what a start says of facts kept by hand', () => {
+  it('gives each command that undoes them a line of its own', async () => {
+    const p = project();
+    write(join(notesFolder({ cwd: p.cwd, options: {} }, p.env), 'facts', 'a.md'), 'a\n');
+    write(join(reviewDir(p.key, p.env), 'state.json'), JSON.stringify({ kept: { day: '2026-12-27', count: 2, undo: ['2026-12-27-2', '2026-12-27'] } }));
+    const t = p.terminal('no');
+    await startMemory(p.cwd, p.env, TEXTS, [], t.io);
+    expect(t.said).toContain('    rein memory undo 2026-12-27-2');
+    expect(t.said).toContain('    rein memory undo 2026-12-27');
+    expect(t.said.filter((line) => line.includes('\n'))).toEqual([]);
+  });
+});
 
 describe("Claude Code's memory", () => {
   it('is off in a session with a persona, and stays in rein --plain', () => {
@@ -221,7 +238,7 @@ describe("a preference of the user's", () => {
 
 describe('the question on a terminal', () => {
   /** What the terminal's question gets from a line typed after it is drawn, and how the question was drawn. */
-  async function answer(lang: 'en' | 'pt-BR', typed: string, which: 'ask' | 'askFacts' = 'ask') {
+  async function answer(lang: 'en' | 'pt-BR', typed: string) {
     const input = new PassThrough();
     let drawn = '';
     vi.spyOn(process, 'stdin', 'get').mockReturnValue(input as unknown as typeof process.stdin);
@@ -231,7 +248,7 @@ describe('the question on a terminal', () => {
       return true;
     });
     try {
-      return { got: await terminalMemoryIo(MENU_TEXTS[lang].memory)[which]('Keep?'), drawn };
+      return { got: await terminalMemoryIo(MENU_TEXTS[lang].memory).ask('Keep?'), drawn };
     } finally {
       vi.restoreAllMocks();
     }
@@ -242,12 +259,10 @@ describe('the question on a terminal', () => {
     ['en', 'y', 'yes'], ['en', 's', 'later'], ['en', 'n', 'no'],
   ] as const)('in %s takes "%s" as %s', async (lang, typed, got) => {
     expect((await answer(lang, typed)).got).toBe(got);
-    expect((await answer(lang, typed, 'askFacts')).got).toBe(got);
   });
 
   it('shows the letters of the language', async () => {
     expect((await answer('en', 'n')).drawn).toBe('Keep? [y/n] ');
     expect((await answer('pt-BR', 'n')).drawn).toBe('Keep? [s/n] ');
-    expect((await answer('pt-BR', 't', 'askFacts'))).toEqual({ got: 'tell', drawn: 'Keep? [s/t/n] ' });
   });
 });

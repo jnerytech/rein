@@ -10,6 +10,7 @@ import { git, runGit } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { keyLine, notesProblem, oneLine, summary } from '../notes.js';
 import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
+import { clean } from '../shared/clean-text.js';
 import { factHash, readAccepted, recordAccepted, reviewDir } from './accepted.js';
 import { thisMachine } from './checks.js';
 import { FACTS, filesOfFacts, writeFactIndex, type FactFile } from './facts.js';
@@ -18,11 +19,35 @@ import { type Answer, LATER_DAYS } from './preferences.js';
 /** `tell`: yes, and from now on load what changes and only say so. */
 export type FactsAnswer = Answer | 'tell';
 
+/** A name from git or from a file, as a line of rein's says it: what shows of it, cut short and between quotes. */
+export function named(text: string): string {
+  const chars = [...clean(text).replaceAll(/\s+/g, ' ').replaceAll('"', "'")];
+  return `"${chars.slice(0, 40).join('')}${chars.length > 40 ? '…' : ''}"`;
+}
+
+/** One fact as the question lists it: what rein says of it, and what its file says, quoted. */
+export interface AskedFact {
+  name: string;
+  /** New, or changed since the user's yes. */
+  changed: boolean;
+  /** Who committed it, or changed it here; the author its file names. Cleaned and quoted. */
+  from: string;
+  summary: string;
+  /** Characters of the file that do not show. */
+  hidden: number;
+}
+
+/** The facts to ask about, and the folder their files are in. */
+export interface FactsAsked {
+  facts: readonly AskedFact[];
+  folder: string;
+}
+
 export interface AskFacts {
   texts: MenuTexts['memory'];
   say(line: string): void;
   /** Left out: nobody to ask. */
-  ask?: (question: string) => Promise<FactsAnswer>;
+  ask?: (asked: FactsAsked) => Promise<FactsAnswer>;
   /** `rein memory`: the user came to answer, so what was said no to or left for later is asked too. */
   all?: boolean;
   now?: Date;
@@ -53,11 +78,11 @@ function readAnswers(key: string, env: NodeJS.ProcessEnv): Answers {
  * With "only tell me" on, offers in `rein memory` to ask again before what is new or changed loads. What loaded already
  * stays accepted. True when the user cancelled.
  */
-export async function offerAsking(cwd: string, env: NodeJS.ProcessEnv, io: Pick<AskFacts, 'texts' | 'say'> & { ask?: (question: string) => Promise<Answer> }): Promise<boolean> {
+export async function offerAsking(cwd: string, env: NodeJS.ProcessEnv, io: Pick<AskFacts, 'texts' | 'say'> & { ask?: () => Promise<Answer> }): Promise<boolean> {
   const { key } = lookupProject(cwd, env);
   const { tell, ...rest } = readAnswers(key, env);
   if (!tell || !io.ask) return false;
-  const answer = await io.ask(io.texts.facts.stopTelling);
+  const answer = await io.ask();
   if (answer === 'yes') {
     writeJsonAtomic(answersFile(key, env), rest);
     io.say(io.texts.facts.asking);
@@ -69,12 +94,12 @@ export async function offerAsking(cwd: string, env: NodeJS.ProcessEnv, io: Pick<
 function origin(folder: string, fact: FactFile, texts: MenuTexts['memory']['facts']): string {
   const path = `${FACTS}/${fact.name}.md`;
   const committer = oneLine(git(folder, '-c', 'log.showSignature=false', 'log', '-1', '--format=%an', '--', path));
-  if (!committer) return texts.local(oneLine(fact.note.author ?? '?'));
+  if (!committer) return texts.local(named(fact.note.author ?? '?'));
   // Not `git status`, which runs the `clean` filter a repository's config names. By hash, with no filter: standard input
   // with no `--path` gets none. As the file is, or with the line ends a checkout may have given it.
   const committed = git(folder, 'rev-parse', `HEAD:./${path}`);
   const same = (text: string): boolean => runGit(folder, ['hash-object', '--stdin'], { input: text }).out.trim() === committed;
-  return same(fact.text) || same(fact.text.replaceAll('\r\n', '\n')) ? texts.committed(committer) : texts.edited(committer);
+  return same(fact.text) || same(fact.text.replaceAll('\r\n', '\n')) ? texts.committed(named(committer)) : texts.edited(named(committer));
 }
 
 /** What was answered of a fact's text as it is now. */
@@ -151,7 +176,16 @@ export async function askFacts(cwd: string, env: NodeJS.ProcessEnv, io: AskFacts
     if (open.length) io.say(texts.waiting(open.length));
     return false;
   }
-  const lines = due.map((fact) => texts.line({ name: fact.name, about: oneLine(summary(fact.note)), from: origin(folder, fact, texts), changed: accepted.has(fact.name) }));
-  const answer = await io.ask(texts.question(lines, join(folder, FACTS)));
+  const facts = due.map((fact) => {
+    const unix = fact.text.replaceAll('\r\n', '\n');
+    return {
+      name: fact.name,
+      changed: accepted.has(fact.name),
+      from: origin(folder, fact, texts),
+      summary: oneLine(clean(summary(fact.note))),
+      hidden: [...unix].length - [...clean(unix)].length,
+    };
+  });
+  const answer = await io.ask({ facts, folder: join(folder, FACTS) });
   return takeAnswer(answer, due, { file: answersFile(key, env), answers, accept, now, io });
 }

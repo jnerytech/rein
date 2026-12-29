@@ -188,32 +188,62 @@ rein memory review --off --all-projects
 rein memory review --on
 ```
 
+### What a review leaves for you
+
+A review leaves a candidate for you when it cannot or may not decide it: something personal, a change or a replacement
+of a fact in a review that runs by itself, a member on another program, a reason of its own. `rein memory` in your
+terminal shows each one, after the preferences, and asks:
+
+| Answer | What happens |
+| --- | --- |
+| **Keep** | rein writes exactly the file it showed; later sessions read it. It gives no permission. |
+| **Discard** | No session loads it. The candidate stays 90 days in `inbox/done/`, inside the memory folder. |
+| **Decide later** | It waits. The choice starts here, so Enter alone keeps nothing. |
+
+Every line that comes from a file or from the model starts with `> `, or `>! ` when it holds something personal; no
+line of rein's own does. A text too tall for the terminal is printed above the question. What is kept is the text
+without the characters that do not show, and rein says how many it took out. A candidate that holds what looks like a
+key shows nothing of its file: **Delete** removes the file at once. A candidate too long to be a fact can only be
+discarded or left.
+
+Esc and Ctrl+D leave the rest for later, and Ctrl+C does too and ends the command; what you had answered is written.
+All that one run keeps is one entry of `rein memory undo`. What you kept or discarded does not return to this list,
+not even after an undo. If a file changed while its question was open, or a review is running, that answer is not
+applied and rein says so.
+
+A start never asks about these. It says how many wait, with a review's message and then at most every 14 days, and
+once after you kept some, with the command that undoes it. rein gives no session, option or tool a way to answer, and
+refuses inside a session it recognises. A session with a shell could still open a terminal and answer, or write the
+files itself: this keeps order, it is not a wall.
+
 ### Which facts load
 
 **A fact loads on this machine only once rein wrote it here or you said yes to it.** One that came with git, was written
 by hand or changed since waits. At the start of a session with a persona or of a team (in the lead's terminal, before
-the members open), and with `rein memory`, rein lists those that wait, with who committed them, and asks once:
+the members open), and with `rein memory`, rein lists those that wait, each with where it comes from and its summary,
+and asks once. Choose with the arrows:
 
 | Answer | What happens |
 | --- | --- |
-| `y` | They load. |
-| `t` | They load, and from then on a new or changed fact of this project loads too; a line at the start names it. |
-| `n` | They do not load. No start asks again about that text; `rein memory` does. |
-| Enter or Esc | They wait: a start asks again after 14 days. Ctrl+C also cancels the start. |
+| **Load them** | They load. |
+| **Load them, and from now on only tell me what changed** | They load, and from then on a new or changed fact of this project loads too; a line at the start names it. |
+| **Do not load them** | No start asks again about that text; `rein memory` does. |
+| **Decide later** | They wait: a start asks again after 14 days. The choice starts here; Esc and Ctrl+D take it, and Ctrl+C also cancels the start. |
 
-After `t`, what you refused or left waiting still does not load. To go back to being asked, run `rein memory` in your
-terminal and answer `y` to its question; what loaded already stays accepted. A yes covers the whole file of a fact as it
-was shown. A fact that holds what looks like a key never loads. To stop loading one you accepted, delete its file.
+With "only tell me" on, what you refused or left waiting still does not load. To go back to being asked, run
+`rein memory` in your terminal and choose **Yes, ask me** in its question; what loaded already stays accepted. A yes
+covers the whole file of a fact as it was when the question showed. A fact that holds what looks like a key never loads.
+To stop loading one you accepted, delete its file.
 
 From inside a session rein takes no yes to a fact that waits; a [review](#the-review) run there still adds and changes
-facts, as one you start. With `-p`, or with no terminal to ask in, only what `t` covers loads. For what
+facts, as one you start. With `-p`, or with no terminal to ask in, only what "only tell me" covers loads. For what
 waits, one line says how many facts there are.
 
 ### Commands
 
 | Command | What it does |
 | --- | --- |
-| `rein memory` | Asks about the preferences and the facts that wait |
+| `rein memory` | Asks about the preferences, what a review left for you and the facts that wait |
 | `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
 | `rein memory review` | Runs a review now |
 | `rein memory review --off` or `--on` | Switches the review that runs by itself; `--all-projects` for every project |
