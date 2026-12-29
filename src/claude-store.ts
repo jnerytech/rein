@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { dirname, join, sep, win32 } from 'node:path';
-import { openPlain, readRegular } from './fs-util.js';
+import { openPlain, readRegular, safeRead as readPlain } from './fs-util.js';
 import { home, realRoot, repositoryRoot, comparable } from './locations.js';
 import { customTitles, encodeProjectDir, isStoppedStat, parseProcStart } from './shared/claude-paths.js';
 
@@ -116,6 +116,15 @@ function trustKey(folder: string): string {
 /** Claude Code's global config, where folder trust is recorded. */
 export function claudeGlobalConfigPath(env: NodeJS.ProcessEnv = process.env): string {
   return env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(home(), '.claude.json');
+}
+
+/** The global file of Claude Code also keeps a history, and can be large. */
+const MAX_CONFIG_BYTES = 32 * 1024 * 1024;
+
+/** What that file says of who is signed in; empty when rein cannot read it. */
+export function claudeAccount(env: NodeJS.ProcessEnv): { oauthAccount?: Record<string, unknown>; primaryApiKey?: unknown } {
+  const read = readPlain(claudeGlobalConfigPath(env), MAX_CONFIG_BYTES);
+  return JSON.parse('text' in read ? read.text : '{}') as ReturnType<typeof claudeAccount>;
 }
 
 function safeRead(path: string): string | undefined {
@@ -353,7 +362,7 @@ function modeNear(path: string, from: 'start' | 'end'): string | undefined {
 export const CONVERSATION_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 /** The folder claude keeps the transcripts of `cwd` in. */
-const transcriptFolder = (claudeDir: string, cwd: string): string => join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
+export const transcriptFolder = (claudeDir: string, cwd: string): string => join(claudeDir, 'projects', encodeProjectDir(claudeFolder(cwd)));
 
 /**
  * Every transcript of the conversation `id`, in whichever folder: claude resumes one by its id from another worktree of the

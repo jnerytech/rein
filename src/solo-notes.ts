@@ -15,6 +15,7 @@ import { isProject, lookupProject, projectKeyDir, projectPaths } from './project
 import { sessionBase } from './session-name.js';
 import { REIN_DIR } from './storage.js';
 import { absoluteRulePath, compactionHooks, scriptHook } from './claude-settings.js';
+import { historyHooks } from './memory/history-record.js';
 
 /** The persona rein started a single session with: without it, a session outside a team writes no note. */
 export const SOLO_PERSONA_ENV = 'REIN_SOLO_PERSONA';
@@ -69,7 +70,9 @@ export function soloSession(
   if (!persona || !isProject(cwd)) return undefined;
   const folder = projectPaths(cwd, process.env, () => {}).memory;
   const compaction = compactionHooks();
-  const hooks = { ...compaction, SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO, lookupProject(cwd).key])] }, ...compaction.SessionStart] };
+  const { key } = lookupProject(cwd);
+  const history = historyHooks(key);
+  const hooks = { ...compaction, ...history, SessionStart: [{ hooks: [scriptHook([hook, folder, SOLO, key])] }, ...compaction.SessionStart, ...history.SessionStart] };
   const settings = { env: { [SOLO_PERSONA_ENV]: persona, [SOLO_FOLDER_ENV]: cwd, [SOLO_LANG_ENV]: lang }, hooks };
   if (notesProblem(folder)) return { solo: settings };
   const texts = persona === LEAD_PERSONA ? ['solo-notes'] : ['solo-notes', 'solo-notes-write'];

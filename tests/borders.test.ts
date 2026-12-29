@@ -71,7 +71,7 @@ const FOLDERS: [string, Layer][] = [
 ];
 const ALONE = ['hooks/api-key.ts', 'hooks/env-key.ts', 'hooks/lead-guard.ts', 'update-check.ts'];
 /** Programs Claude Code calls that read the project's notes or its state: they are of the project's layer. */
-const WITH_PROJECT = ['hooks/compaction.ts', 'hooks/memory-start.ts', 'hooks/notes-index.ts', 'hooks/secret-guard.ts'];
+const WITH_PROJECT = ['hooks/compaction.ts', 'hooks/history-record.ts', 'hooks/memory-start.ts', 'hooks/notes-index.ts', 'hooks/secret-guard.ts'];
 
 function layerOf(file: string): Layer | undefined {
   if (ALONE.includes(file)) return 'alone';

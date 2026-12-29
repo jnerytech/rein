@@ -20,6 +20,7 @@ import { RefusedError } from './errors.js';
 import type { PersonaTarget } from './persona-new.js';
 import { personaCopyItems, personaCopyLaunch, personaCopySession, personaEnglishPath, type PersonaCopyRequest } from './persona-copy.js';
 import { declineSetup, prepareContextFile, type ContextTarget } from './context-command.js';
+import { noteOwnPrompt } from './memory/history-record.js';
 import { copyItems, englishAt, finishCopies, watchCopies } from './prompt-copy.js';
 import { soloHooks, withTranslator, type ProfileSession } from './profile-session.js';
 import { saidIn } from './say.js';
@@ -103,6 +104,9 @@ export function openGuided<T>(opening: GuidedOpening, run: (args: string[], hook
   const { bin, catalog, options, guard, unguarded, refreshPrompt, userFlags } = opening;
   for (const line of guard?.notes ?? []) printErr(line);
   const opened = withSoloHub(withNotices(options, guard));
+  // A creator session's last argument is rein's own prompt; the menu's ordinary session has the person's words, if any.
+  const prompt = guard ? opened.passthrough.at(-1) : undefined;
+  if (prompt !== undefined) noteOwnPrompt(prompt, process.cwd());
   const session = guard ? opened : withSetupSkill(opened);
   const logs = logSettings(process.cwd());
   const extras = guard ? { settings: mergeSettings(guard.settings, logs) } : { ...unguarded, solo: mergeSettings(unguarded?.solo, logs) };

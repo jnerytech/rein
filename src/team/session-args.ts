@@ -34,6 +34,7 @@ import { realPorts, type TeamPorts } from './ports.js';
 import { meterSettings } from './quota.js';
 import { modelCallsSettings } from './model-calls.js';
 import type { ProfileSession } from '../profile-session.js';
+import { historyHooks, noteOwnPrompt } from '../memory/history-record.js';
 import { fileArgs, profileFilesOf, sessionOf, type ProfileFiles } from './profiles.js';
 import { boardPath, memberCwd, refuseProgram, specsPath, type RunMember, type TeamRun } from './registry.js';
 import { noteTeamSession } from './repo-only.js';
@@ -181,7 +182,8 @@ export function teamNotes(
 ): { folder?: string; settings: object } {
   const folder = notesFolder(run, ports.env);
   const { key } = lookupProject(run.cwd, ports.env);
-  const hooks = { SessionStart: [{ hooks: [scriptHook([hook, folder, 'team', key], { node, platform: ports.platform })] }] };
+  const history = historyHooks(key, { node, platform: ports.platform });
+  const hooks = { ...history, SessionStart: [{ hooks: [scriptHook([hook, folder, 'team', key], { node, platform: ports.platform })] }, ...history.SessionStart] };
   if (notesProblem(folder)) return { settings: { hooks } };
   return { folder, settings: { hooks, permissions: { allow: [`Read(${absoluteRulePath(folder)}/**)`], deny: denyRules('Edit', folder, '/**') } } };
 }
@@ -215,10 +217,16 @@ export function memberArgs(
   const tools = toolsOfSession(run, ports);
   const sessionId = profile.printCmd ? undefined : noteTeamSession(run, id, ports);
   const options = { ...memberLaunchOptions(run, member, id, event), sessionId, mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, member, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  // What rein says to a member as a prompt carries the person's mark in its conversation, and is not theirs.
+  const own = (prompts: string[]): string[] => {
+    if (!profile.printCmd) for (const prompt of prompts) noteOwnPrompt(prompt, run.cwd, ports.env);
+    return prompts;
+  };
+  own(options.passthrough);
   // A refreshed member is told which context files its new prompt took.
   const passthrough =
     event && 'refreshed' in event
-      ? (files: string[]) => memberLaunchOptions(run, member, id, { ...event, files }).passthrough
+      ? (files: string[]) => own(memberLaunchOptions(run, member, id, { ...event, files }).passthrough)
       : undefined;
   const board = boardPath(run, ports.env);
   const notes = teamNotes(run, ports);

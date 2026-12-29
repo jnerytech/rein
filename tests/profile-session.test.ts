@@ -204,7 +204,7 @@ describe('the settings a profile session carries', () => {
     w.user(profile(URL_A, KEY, MODELS));
     const session = w.start()!;
     expect(profileSettings({ name: 'env', file: w.userFile, source: 'user', url: URL_A, hasKey: true, models: { opus: 'x' }, keyMode: 'token', api: 'anthropic', problems: [] }, 'helper-command', ['Read(//a)'])).toEqual({
-      env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_DEFAULT_OPUS_MODEL: 'x', ANTHROPIC_DEFAULT_SONNET_MODEL: 'x', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'x', CLAUDE_CODE_DISABLE_AGENT_VIEW: '1' },
+      env: { ANTHROPIC_BASE_URL: URL_A, ANTHROPIC_DEFAULT_OPUS_MODEL: 'x', ANTHROPIC_DEFAULT_SONNET_MODEL: 'x', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'x', CLAUDE_CODE_DISABLE_AGENT_VIEW: '1', REIN_SESSION_PROFILE: JSON.stringify(['env', new URL(URL_A).origin]) },
       apiKeyHelper: '',
       permissions: { deny: ['Read(//a)'] },
       disableAgentView: true,

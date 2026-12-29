@@ -41,14 +41,15 @@ describe('a single session with a persona', () => {
     const folder = join(p.root, '.rein', 'memory');
     expect(soloSession('architect', 'en', p.web, '/rein/notes-index.js')!.solo).toMatchObject({
       env: { REIN_SOLO_PERSONA: 'architect', REIN_SOLO_FOLDER: p.web, REIN_SOLO_LANG: 'en' },
-      hooks: { SessionStart: [{ hooks: [{ type: 'command' }] }, { matcher: 'compact' }] },
+      // The record of who has seen the conversation (ADR 0026) is at its start, after each answer and at its end.
+      hooks: { SessionStart: [{ hooks: [{ type: 'command' }] }, { matcher: 'compact' }, { hooks: [{ type: 'command' }] }], Stop: [{ hooks: [{ async: true }] }], SessionEnd: [{ hooks: [{ type: 'command' }] }] },
       permissions: { allow: [expect.stringContaining('.rein/memory/**')] },
     });
     const settings = soloSession('architect', 'en', p.web, '/rein/notes-index.js')!.solo as { hooks: { SessionStart: { hooks: { command: string; args?: string[] }[] }[] } };
     const [hook] = settings.hooks.SessionStart[0]!.hooks;
     expect([hook!.command, ...(hook!.args ?? [])].join(' ')).toContain(`${folder} solo ${lookupProject(p.web).key}`);
     // What it keeps through a compaction (ADR 0030): the state is that of the folder it is in by then.
-    expect(soloSession('lead', 'en', p.web)!.solo).toMatchObject({ hooks: { PreCompact: [{ hooks: [expect.anything()] }], SessionStart: [expect.anything(), { matcher: 'compact' }] } });
+    expect(soloSession('lead', 'en', p.web)!.solo).toMatchObject({ hooks: { PreCompact: [{ hooks: [expect.anything()] }], SessionStart: [expect.anything(), { matcher: 'compact' }, expect.anything()] } });
     // A folder rein would not read: the hook says why, and nothing may be read with no question.
     const { appendix } = soloSession('architect', 'en', p.web)!;
     expect(appendix).toContain(`keep notes in ${folder}, with their index in ${join(folder, 'MEMORY.md')}`);
@@ -75,7 +76,7 @@ describe('a single session with a persona', () => {
     const settings = settingsOf(args);
     expect(settings).toMatchObject({ model: 'opus', env: { MINE: '1', REIN_SOLO_PERSONA: 'architect' } });
     expect(settings.permissions!.allow).toEqual(['Read(//x/**)', expect.stringContaining('.rein/memory/**')]);
-    expect((settings.hooks as { SessionStart: object[] }).SessionStart).toHaveLength(3);
+    expect((settings.hooks as { SessionStart: object[] }).SessionStart).toHaveLength(4);
     expect(args.join('\n')).toContain('## Project notes');
   });
 

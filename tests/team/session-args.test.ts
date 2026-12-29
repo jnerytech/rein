@@ -4,6 +4,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isAccountVar } from '../../src/connection.js';
+import { ownPrompts, promptHash } from '../../src/memory/history-record.js';
 import { saveTranslation } from '../../src/project-answers.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { recordLogin } from '../../src/team/opencode/consent.js';
@@ -50,6 +51,30 @@ describe('forwardedEnv', () => {
 
   it('names the empty ones for the member to remove', () => {
     expect(Object.keys(emptyForwarded({ REIN_LANG: 'en', PATH: '/bin', XDG_CONFIG_HOME: '' }))).toEqual(FORWARDED_ENV.filter((name) => name !== 'REIN_LANG' && name !== 'PATH'));
+  });
+});
+
+// ADR 0026, note of 2026-12-28: a prompt given to a session carries the person's mark in its conversation.
+describe('the prompts rein writes for a member', () => {
+  it('are kept as rein\'s own, at the start and at a resume, and not by --print-cmd', () => {
+    const base = realpathSync(tmpDir('rein-team-own-'));
+    const cwd = join(base, 'shop');
+    mkdirSync(cwd);
+    const env: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base };
+    const { runs, sessions } = realPorts(env);
+    const ports: TeamPorts = { ...fakePorts(new Date('2026-12-29T12:00:00Z'), env), runs, sessions };
+    const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+    startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd }, ports);
+    const run = runs.read('shop-team-01');
+    const kept = () => ownPrompts(lookupProject(run.cwd, env).key, env);
+    // A kickoff at a start, a notice at a resume.
+    for (const [id, event] of [[undefined, undefined], ['abc-123', {}]] as const) {
+      const before = kept().size;
+      const shown = memberArgs(run, run.members[0]!, catalog, id, event, ports, { printCmd: true }).at(-1)!;
+      expect([id, kept().size]).toEqual([id, before]);
+      const prompt = memberArgs(run, run.members[0]!, catalog, id, event, ports).at(-1)!;
+      expect([id, prompt, kept().has(promptHash(prompt))]).toEqual([id, shown, true]);
+    }
   });
 });
 

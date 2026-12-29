@@ -9,7 +9,7 @@ import { existsSync, lstatSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { LocalizedError } from './errors.js';
 import { detachFlag, NO_BACKGROUND_ENV } from './command.js';
-import { envKeyCommand, hostOf, PROVIDER_SWITCHES, readSettingsFile, readUserSettings, resolveConnection, settingsEnv, switchedOn, takeSettingsFlag, userSettingsFile, ADDRESS_VAR } from './connection.js';
+import { envKeyCommand, hostOf, PROVIDER_SWITCHES, readSettingsFile, readUserSettings, resolveConnection, settingsEnv, switchedOn, takeSettingsFlag, userSettingsFile, ADDRESS_VAR, SESSION_PROFILE_ENV } from './connection.js';
 import { accountLabel, nameAndHost, type AccountKind } from './shared/run-record.js';
 import { projectFiles } from './project-connection.js';
 import { choiceFile, chooseProfile, describeNote, FAMILIES, parseKeyName, readEnvProfiles, type EnvProfiles, type Family, type Note, type Origin, type Profile, type ProfileSource } from './env-profile.js';
@@ -74,6 +74,11 @@ const STREAM_IDLE_TIMEOUT_MS = '900000';
  */
 const boundToStart = (profile: Profile): boolean => profile.keyMode === 'token' || profile.api === 'openai';
 
+/** Empty where there is none to tell. */
+function originOf(url: string | undefined): string {
+  return url && URL.canParse(url) ? new URL(url).origin : '';
+}
+
 /** The `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` variable of a family. */
 const familyVar = (family: Family): string => `ANTHROPIC_DEFAULT_${family.toUpperCase()}_MODEL`;
 
@@ -101,7 +106,8 @@ export function profileDenies(root: string, userFile: string, keyFiles: readonly
 export function profileSettings(profile: Profile, helper: string, denies: readonly string[]): Json {
   const openai = profile.api === 'openai';
   // An `openai` profile's address is the translator's, and it is known only when the translator starts (`withTranslator`).
-  const env: Record<string, string> = { [ADDRESS_VAR]: openai ? TRANSLATOR_ADDRESS : (profile.url ?? '') };
+  // What the session's own hooks tell the gateway by: with a translator the address alone is this machine's.
+  const env: Record<string, string> = { [ADDRESS_VAR]: openai ? TRANSLATOR_ADDRESS : (profile.url ?? ''), [SESSION_PROFILE_ENV]: JSON.stringify([profile.name, originOf(profile.url)]) };
   if (openai) env.CLAUDE_STREAM_IDLE_TIMEOUT_MS = STREAM_IDLE_TIMEOUT_MS;
   const named = FAMILIES.filter((family) => profile.models[family]);
   const fallback = profile.models[defaultFamily(profile) ?? 'opus'];

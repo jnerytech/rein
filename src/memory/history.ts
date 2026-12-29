@@ -3,7 +3,6 @@
  * with no model. Only from the stretches of a conversation that the account of the run has seen, after the person was
  * told, and with what holds a key or says something of them taken out before anything leaves.
  */
-import { createHash } from 'node:crypto';
 import { lstatSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { conversationTurns, type Turn, type Turns } from '../claude-store.js';
@@ -11,6 +10,7 @@ import { holdsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
 import { personalLines, type Personal } from './checks.js';
 import { looksLikeKey } from './curator-items.js';
+import { promptHash } from './history-record.js';
 
 /** The most one run reads, the answers around the messages included. */
 export const MAX_CHARS = 60_000;
@@ -71,8 +71,6 @@ export interface ChoiceOptions {
   envValues: readonly string[];
   most?: number;
 }
-
-export const promptHash = (text: string): string => createHash('sha256').update(text.replaceAll(/\s+/g, ' ').trim()).digest('hex');
 
 // What Claude Code puts in a message that the person did not write: what they pasted, and what a program adds.
 const PASTED = /<pasted_content id="([^"]*)">[\s\S]*?(?:<\/pasted_content id="\1">|$)/g;

@@ -5,7 +5,8 @@
 import { appendFileSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AFTER_CHARS, BEFORE_CHARS, chooseWords, ownWords, promptHash, type ChoiceOptions, type Conversation, type Span } from '../../src/memory/history.js';
+import { AFTER_CHARS, BEFORE_CHARS, chooseWords, ownWords, type ChoiceOptions, type Conversation, type Span } from '../../src/memory/history.js';
+import { promptHash } from '../../src/memory/history-record.js';
 import { WINDOWS } from '../fakes/machine.js';
 import { tmpDir } from '../fakes/tmp.js';
 

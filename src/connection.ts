@@ -16,6 +16,9 @@ export const ADDRESS_VAR = 'ANTHROPIC_BASE_URL';
 /** The variables that hold a credential: a session leaves the ones the user has alone, and fixes the others as empty (ADR 0012, section 10). */
 export const CREDENTIAL_ENV = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS'];
 
+/** In the settings of a session with a profile: the profile's name and the origin of its gateway, as a JSON pair. */
+export const SESSION_PROFILE_ENV = 'REIN_SESSION_PROFILE';
+
 /** The proxies of a session, in both cases: Claude Code reads the lower-case ones too, so fixing only one case does not stop the other. */
 export const PROXY_ENV = ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'];
 /** The certificate variables of a session: a project that sets them can make a false certificate pass, or show its own to a proxy. */

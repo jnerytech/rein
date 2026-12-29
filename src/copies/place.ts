@@ -5,9 +5,8 @@
  */
 import { createHash } from 'node:crypto';
 import type { Caller } from '../claude-call.js';
-import { claudeGlobalConfigPath } from '../claude-store.js';
+import { claudeAccount } from '../claude-store.js';
 import { ADDRESS_VAR, cloudAddresses, hostOf, PROVIDER_SWITCHES, switchedOn } from '../connection.js';
-import { safeRead } from '../fs-util.js';
 
 export interface TextPlace {
   /** `account`: a claude.ai account rein can name; `login`: one it cannot name, or cannot tell from one that is billed by use; `key`: an API key at Anthropic; `host`: somebody else's address. */
@@ -18,8 +17,6 @@ export interface TextPlace {
   id: string;
 }
 
-/** The global file of Claude Code also keeps a history, and can be large. */
-const MAX_CONFIG_BYTES = 32 * 1024 * 1024;
 
 const ACCOUNT = 'claude.ai';
 const CONSOLE = 'Claude Console';
@@ -29,8 +26,7 @@ const PLANS: ReadonlySet<unknown> = new Set(['claude_pro', 'claude_max', 'claude
 /** The account `claude` is signed in with, by the file it keeps: a plan of claude.ai, or the Console, which bills by use. */
 function signedIn(env: NodeJS.ProcessEnv): TextPlace {
   try {
-    const read = safeRead(claudeGlobalConfigPath(env), MAX_CONFIG_BYTES);
-    const { oauthAccount, primaryApiKey } = JSON.parse('text' in read ? read.text : '{}') as { oauthAccount?: Record<string, unknown>; primaryApiKey?: unknown };
+    const { oauthAccount, primaryApiKey } = claudeAccount(env);
     // The key that a login of the Console leaves.
     if (primaryApiKey) return { kind: 'key', name: CONSOLE, id: `key ${CONSOLE}` };
     const { emailAddress, accountUuid, organizationUuid, organizationType } = oauthAccount ?? {};
