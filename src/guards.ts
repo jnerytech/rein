@@ -27,7 +27,7 @@ const isGuardEvent = (event: string): boolean => !NO_SAY.has(event) && event !==
 
 /** rein's plugin as Claude Code names it once installed (ADR 0033), and the marketplace it comes from. */
 export const REIN_PLUGIN = 'rein@jnerytech';
-const REIN_MARKET = 'jnerytech';
+export const REIN_MARKET = 'jnerytech';
 
 /**
  * The person's `settings` without rein's own plugin: it is no choice of theirs to name, since rein gives its skill to a session by
