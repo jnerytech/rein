@@ -350,7 +350,7 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
 - **Instalar o /rein:setup no Claude Code**: na primeira vez que o menu abre, o rein pergunta uma única vez se deve
   instalar o plugin dele no seu Claude Code, para o `/rein:setup` funcionar em todo projeto. Um sim roda
   `claude plugin install rein --marketplace jnerytech/rein`, que precisa do Claude Code 2.1.292 ou mais novo. Depois de
-  um não, esta linha faz isso. Para tirar o plugin, veja [Remover o rein](#remover-o-rein).
+  um não, ou depois de você tirar o plugin, esta linha faz isso. Para tirar o plugin, veja [Remover o rein](#remover-o-rein).
 - **Persona**: uma sessão do Claude Code. O menu pergunta então a persona (ou **Nenhuma** para o Claude
   Code puro), [em que idioma o Claude responde](#idioma-das-respostas), as permissões, o modelo, o effort, a
   sessão e, para uma sessão de persona nova, o nome dela. Para modelo e effort, `padrão (persona: opus)`

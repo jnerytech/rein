@@ -1,11 +1,14 @@
 /**
  * The offer to put `/rein:setup` in the person's own Claude Code (ADR 0033, "From npm to the plugin"): one yes or no the
- * first time the menu opens, and a row of its first screen for whoever said no. rein runs `claude plugin install` only
+ * first time the menu opens, and a row of its first screen for whoever said no or took the plugin out. rein runs `claude plugin install` only
  * then, says the command first, and never does it from npm's install, a pipe, CI or a session.
  */
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { claudeBin, claudeProgram } from '../claude-bin.js';
+import { claudeConfigDir } from '../claude-store.js';
 import { confirm, say } from '../clack.js';
 import { insideSession } from '../connection.js';
 import { MenuCancelled } from '../errors.js';
@@ -41,10 +44,20 @@ function keep(env: NodeJS.ProcessEnv, setupPlugin: 'installed' | 'declined'): vo
   writeJsonAtomic(userConfigFile(env), { ...readUserConfig(env), setupPlugin });
 }
 
-/** Whether the start screen offers the plugin: it was asked for and is not there. */
+/**
+ * Whether Claude Code's list of installed plugins is there and rein's is not in it: the person took it out. Read as a file,
+ * since asking `claude` takes too long for a screen that is drawn again and again. A disabled plugin stays in the list.
+ */
+function takenOut(env: NodeJS.ProcessEnv): boolean {
+  const { plugins } = JSON.parse(readFileSync(join(claudeConfigDir(env), 'plugins', 'installed_plugins.json'), 'utf8')) as { plugins?: unknown };
+  return typeof plugins === 'object' && plugins !== null && !Object.hasOwn(plugins, REIN_PLUGIN);
+}
+
+/** Whether the start screen offers the plugin: it was asked for and is not there. A list that cannot be read says nothing. */
 export function offersPluginRow(env: NodeJS.ProcessEnv): boolean {
   try {
-    return answered(env) === 'declined';
+    const kept = answered(env);
+    return kept === 'declined' || (kept === 'installed' && takenOut(env));
   } catch {
     return false;
   }

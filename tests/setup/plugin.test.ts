@@ -85,6 +85,26 @@ describe('the offer of the plugin', () => {
     expect([asked.length, p.kept(), offersPluginRow(p.env)]).toEqual([0, 'installed', false]);
   });
 
+  it('brings the row back once the person takes the plugin out, and asks nothing', async () => {
+    const p = person({ listed: ['rein@jnerytech'] });
+    const claudeDir = join(p.home, 'claude-config');
+    const env = { ...p.env, CLAUDE_CONFIG_DIR: claudeDir };
+    const list = join(claudeDir, 'plugins', 'installed_plugins.json');
+    await offerPlugin(env, t);
+    // No list yet, or one rein cannot read, says nothing.
+    expect(offersPluginRow(env)).toBe(false);
+    mkdirSync(join(claudeDir, 'plugins'), { recursive: true });
+    for (const text of ['{ broken', '{}', '{"version":2,"plugins":{"rein@jnerytech":[{"scope":"user"}]}}']) {
+      writeFileSync(list, text);
+      expect(offersPluginRow(env), text).toBe(false);
+    }
+    // What Claude Code leaves after `claude plugin uninstall`.
+    writeFileSync(list, '{"version":2,"plugins":{}}');
+    expect(offersPluginRow(env)).toBe(true);
+    await offerPlugin(env, t);
+    expect([asked.length, p.kept()]).toEqual([0, 'installed']);
+  });
+
   it.each([{ CI: '1' }, { CLAUDECODE: '1' }, { REIN_TEAM_RUN: 'a-team-01' }])('asks and runs nothing with %j', async (variables) => {
     const p = person();
     answer = true;
