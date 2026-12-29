@@ -8,7 +8,7 @@ import { timeAgo } from '../session-name.js';
 import { findTeam } from './definition.js';
 import { hostMissing } from './host.js';
 import { availableHost } from './member-row.js';
-import { isDown, isLeadUp, isOlder, isResumable, isRunActive, memberState } from './run-state.js';
+import { isDown, isLeadUp, isOlder, isOpenInClaude, isResumable, isRunActive, memberState } from './run-state.js';
 import { isLeadThere, leadSessionId } from './lead-place.js';
 import { closeMemberSession } from './member-session.js';
 import { RUN_ENV } from './session-args.js';
@@ -176,16 +176,52 @@ interface Stopped {
   stopped: number;
   lead: ReturnType<typeof stopLead>;
   left: boolean;
+  /** The members whose sessions run where this terminal does not find them: the team is not stopped. */
+  elsewhere: readonly string[];
+}
+
+/** A process that is ending is still there for a moment. */
+const ENDING_MS = 2000;
+const ENDING_POLL_MS = 200;
+
+/** Whether the session of `member`, which no tmux server that rein asked has, runs all the same. Claude Code knows nothing of another program, whose processes `endLeftoverServers` ends. */
+function runsElsewhere(run: TeamRun, member: RunMember, ports: TeamPorts): boolean {
+  if (member.program !== undefined) return false;
+  for (let slept = 0; slept < ENDING_MS; slept += ENDING_POLL_MS) {
+    if (!isOpenInClaude(run, member.session, ports)) return false;
+    ports.sleep(ENDING_POLL_MS);
+  }
+  return isOpenInClaude(run, member.session, ports);
+}
+
+/** The team goes on as running: some of its sessions do, and only `rein team stop` where they are can end them. */
+function goesOn(run: TeamRun, ports: TeamPorts): void {
+  if ((run as { newer?: true }).newer) return;
+  try {
+    ports.runs.update(run.run, (r) => {
+      r.stoppedAt = null;
+    });
+  } catch (err) {
+    if (!(err instanceof RunBusyError) && !heldByWindows(err, ports.platform)) throw err;
+  }
 }
 
 /** The command that brings a stopped team back, unless its record is of a newer rein, which this one cannot open. */
 const resumeNext = (run: TeamRun & { readonly newer?: true }) => (run.newer ? [] : [{ say: textsFor(run.options.lang).stopTeam.resume, commands: [`rein team resume ${run.run}`] }]);
 
 /** The result of a stop: the sessions, then what became of the folders (spec output-texts, screen 1). */
-function showStopped(run: TeamRun, { stopped, lead, left }: Stopped, entries: readonly SweepEntry[], ports: TeamPorts): void {
+function showStopped(run: TeamRun, { stopped, lead, left, elsewhere }: Stopped, entries: readonly SweepEntry[], ports: TeamPorts): void {
   const texts = textsFor(run.options.lang);
   const t = texts.stopTeam;
   const said = swept(entries, texts);
+  if (elsewhere.length > 0) {
+    // A lead that is open where rein does not find it is one more that goes on.
+    const names = [...(lead === 'open' ? ['lead'] : []), ...elsewhere];
+    const ended = stopped > 0 ? [t.stopped(stopped, run.run)] : [];
+    const text = [...ended, ...(lead === 'stopped' ? [t.leadStopped] : []), t.elsewhere(run.cwd)];
+    ports.out.show({ mark: 'attention', title: t.goesOn(run.run, names.join(', ')), text, next: [{ say: t.stopThere, commands: [`rein team stop ${run.run}`] }] });
+    return;
+  }
   if (lead === 'open') {
     // With a member left running, the team is not stopped but for its lead: only what was stopped is said.
     const title = left ? t.stopped(stopped, run.run) : t.butLead(run.run, stopped);
@@ -199,9 +235,34 @@ function showStopped(run: TeamRun, { stopped, lead, left }: Stopped, entries: re
   showSwept(ports, { mark: 'done', title, next: up }, said, resumeNext(run));
 }
 
+/** Closes the members' sessions: how many, whether one was left alone, and those that run where rein does not find them. */
+function closeMembers(run: TeamRun, ports: TeamPorts): Omit<Stopped, 'lead'> {
+  let stopped = 0;
+  let left = false;
+  const elsewhere: string[] = [];
+  for (const m of run.members) {
+    const host = availableHost(m, ports);
+    if (!host) {
+      ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.notStopped(m.name, hostMissing(m.host.kind))}`);
+      left = true;
+      continue;
+    }
+    const closed = closeMemberSession(run.run, m.name, m.host.id, host);
+    if (closed === 'closed') {
+      stopped++;
+      logSession(run, m, 'stop', 'tmux', ports.env);
+    } else if (closed === 'other') {
+      ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
+      left = true;
+    } else if (runsElsewhere(run, m, ports)) elsewhere.push(m.name);
+  }
+  return { stopped, left, elsewhere };
+}
+
 /**
  * Marks the run stopped and stops its members' host sessions, then its lead's (`stopLead`); the count is the members'. A record written by a newer rein is
- * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work.
+ * not changed (this rein cannot write it back), but its sessions are still killed: a stop must work. A team with a member that runs
+ * where rein does not find it is not marked: it goes on, and that is said.
  */
 export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPorts = realPorts()): number {
   refuseOlder(run);
@@ -221,32 +282,16 @@ export function stopRun(run: TeamRun & { readonly newer?: true }, ports: TeamPor
       ports.out.warn(`rein: ${texts.stopTeam.notMarked(saidIn(err, texts).replace(/\.?$/, '.'), run.run)}`);
     }
   }
-  let stopped = 0;
-  let left = false;
-  for (const m of latest.members) {
-    const host = availableHost(m, ports);
-    if (!host) {
-      ports.out.warn(`rein: ${textsFor(run.options.lang).removeMember.notStopped(m.name, hostMissing(m.host.kind))}`);
-      left = true;
-      continue;
-    }
-    const closed = closeMemberSession(latest.run, m.name, m.host.id, host);
-    if (closed === 'closed') {
-      stopped++;
-      logSession(latest, m, 'stop', 'tmux', ports.env);
-    } else if (closed === 'other') {
-      ports.out.warn(`rein: ${textsFor(latest.options.lang).leadTmux.memberLeftAlone(m.name, m.host.id)}`);
-      left = true;
-    }
-  }
+  const { stopped, left, elsewhere } = closeMembers(latest, ports);
   const lead = stopLead(latest, ports);
+  if (elsewhere.length > 0) goesOn(latest, ports);
   let entries: SweepEntry[] = [];
   try {
     // Sessions first, worktrees after: a folder is not pulled from under a running session (ADR 0005, S5).
-    if (!run.newer) entries = sweepRun(run.run, ports, { leaving: true, quiet: true });
+    if (!run.newer && elsewhere.length === 0) entries = sweepRun(run.run, ports, { leaving: true, quiet: true });
   } finally {
     // What was stopped is said also when the folders could not be looked at.
-    showStopped(run, { stopped, lead, left }, entries, ports);
+    showStopped(run, { stopped, lead, left, elsewhere }, entries, ports);
   }
   return stopped;
 }
@@ -355,7 +400,11 @@ export function removeMember(
       const host = availableHost(member, ports);
       const t = textsFor(run.options.lang);
       if (!host) ports.out.warn(`rein: ${t.removeMember.notStopped(member.name, t.teamErrors.noHost(member.host.kind))}`);
-      else if (closeMemberSession(run.run, member.name, id, host) === 'other') ports.out.warn(`rein: ${textsFor(run.options.lang).leadTmux.memberLeftAlone(member.name, id)}`);
+      else {
+        const closed = closeMemberSession(run.run, member.name, id, host);
+        if (closed === 'other') ports.out.warn(`rein: ${t.leadTmux.memberLeftAlone(member.name, id)}`);
+        else if (closed === 'absent' && runsElsewhere(run, member, ports)) ports.out.warn(`rein: ${t.removeMember.elsewhere(member.name)}`);
+      }
     });
   // The record is read again right before the kill: a member brought back since is no longer the one removed here.
   if (runs.read(run.run).members.find((m) => m.name === member.name)?.removedAt !== member.removedAt) {

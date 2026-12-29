@@ -8,6 +8,11 @@ export const teamEndEn = {
       const who = [...(lead ? ['the lead'] : []), ...(members ? [`${members} member${members === 1 ? '' : 's'}`] : [])];
       return who.length ? `Team ${run} is stopped: ${who.join(' and ')}.` : `Team ${run} is stopped.`;
     },
+    /** Sessions of it run where rein does not find them. */
+    goesOn: (run: string, names: string): string => `Team ${run} is NOT stopped: still running: ${names}.`,
+    elsewhere: (folder: string): string => `rein did not find their sessions in the tmux of this terminal: they are in another tmux server, or in a terminal, where they were opened (folder ${folder}).`,
+    stopThere: 'To stop them, type this in the terminal or the tmux where the team was started:',
+    leadStopped: 'The lead is stopped.',
     /** Some of it was left running, which is said too. */
     stopped: (count: number, run: string): string => `Stopped ${count} member session${count === 1 ? '' : 's'} of team ${run}.`,
     leadStillUp: 'The lead is still running in tmux. End it from your own terminal:',
@@ -17,7 +22,7 @@ export const teamEndEn = {
       const counted = members ? `: ${ended}` : '';
       return `Team ${run} is stopped, except for its lead${counted}.`;
     },
-    leadOpen: (folder: string): string => `The lead is still open. It runs outside rein's tmux sessions, so rein does not close it: it is in the terminal, or the pane of your own tmux, where you started it (folder ${folder}).`,
+    leadOpen: (folder: string): string => `The lead is still open. It runs outside rein's tmux sessions, so rein does not close it: it is in the terminal, the pane of your own tmux or another tmux server, where you started it (folder ${folder}).`,
     leadClose: 'To end it, type this in the lead:',
     already: (run: string): string => `Team ${run} is already stopped.`,
     resume: 'To resume this team, with its conversations:',
@@ -174,6 +179,7 @@ export const teamEndEn = {
   },
   /** What `rein team remove` says of the member and its session. */
   removeMember: {
+    elsewhere: (member: string): string => `The session of ${member} is still running: rein did not find it in the tmux of this terminal. It is in another tmux server, or in a terminal, where it was opened: close it there.`,
     wasRunning: (member: string, run: string): string => `${member} had been removed from team ${run}, and its session was still running: stopped.`,
     removed: (member: string, run: string): string => `Removed ${member} from team ${run}.`,
     alreadyRemoved: (member: string, run: string): string => `${member} had already been removed from team ${run}.`,
@@ -190,6 +196,10 @@ export const teamEndPt: typeof teamEndEn = {
       const who = [...(lead ? ['a líder'] : []), ...(members ? [members === 1 ? '1 membro' : `${members} membros`] : [])];
       return who.length ? `A equipe ${run} foi encerrada: ${who.join(' e ')}.` : `A equipe ${run} foi encerrada.`;
     },
+    goesOn: (run, names) => `A equipe ${run} NÃO foi encerrada: ainda rodando: ${names}.`,
+    elsewhere: (folder) => `O rein não encontrou as sessões deles no tmux deste terminal: estão em outro servidor tmux, ou num terminal, onde foram abertas (pasta ${folder}).`,
+    stopThere: 'Para encerrá-los, digite isto no terminal ou no tmux em que a equipe foi iniciada:',
+    leadStopped: 'A líder foi encerrada.',
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
     leadStillUp: 'A líder continua rodando no tmux. Encerre-a no seu próprio terminal:',
     butLead: (run, members) => {
@@ -197,7 +207,7 @@ export const teamEndPt: typeof teamEndEn = {
       const counted = members ? `: ${ended}` : '';
       return `A equipe ${run} foi encerrada, menos a líder${counted}.`;
     },
-    leadOpen: (folder) => `A líder continua aberta. Ela roda fora das sessões tmux do rein, então o rein não a fecha: está no terminal, ou no painel do seu tmux, onde você a abriu (pasta ${folder}).`,
+    leadOpen: (folder) => `A líder continua aberta. Ela roda fora das sessões tmux do rein, então o rein não a fecha: está no terminal, no painel do seu tmux ou em outro servidor tmux, onde você a abriu (pasta ${folder}).`,
     leadClose: 'Para encerrá-la, digite isto na líder:',
     already: (run) => `A equipe ${run} já está parada.`,
     resume: 'Para retomar esta equipe, com as conversas:',
@@ -343,6 +353,7 @@ export const teamEndPt: typeof teamEndEn = {
     nothingDeleted: 'Nada foi apagado.',
   },
   removeMember: {
+    elsewhere: (member) => `A sessão de ${member} continua rodando: o rein não a encontrou no tmux deste terminal. Ela está em outro servidor tmux, ou num terminal, onde foi aberta: feche-a lá.`,
     wasRunning: (member, run) => `${member} já tinha sido removido da equipe ${run}, e a sessão dele ainda rodava: parada.`,
     removed: (member, run) => `${member} removido da equipe ${run}.`,
     alreadyRemoved: (member, run) => `${member} já tinha sido removido da equipe ${run}.`,

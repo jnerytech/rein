@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionHost } from '../../src/team/host.js';
 import { FakeHost } from '../fakes/fake-host.js';
@@ -552,6 +552,80 @@ describe.skipIf(!TMUX || !hasTmux())('TmuxHost for the lead of a team, on its ow
     expect(window).toContain('remain-on-exit on');
     expect(window).toContain('allow-passthrough on');
     expect(keys).toBe('on');
+  });
+
+  describe('with the command typed on another tmux server', () => {
+    const file = () => join(reinStateDir(), 'tmux', id);
+    /** This terminal is a pane of the second server. */
+    const moveToOther = () => {
+      // tmux makes this folder only for its default server.
+      mkdirSync(dirname(terminals), { recursive: true, mode: 0o700 });
+      terminal('other', 'true');
+      process.env.TMUX = `${terminals},1,0`;
+    };
+    const has = (path: string) => spawnSync('tmux', ['-S', path, 'has-session', '-t', `=${id}`]).status === 0;
+
+    it('finds the session where it was started, starts it again there, and ends it', () => {
+      const host = new TmuxHost();
+      host.start(id, sleeps());
+      expect(readFileSync(file(), 'utf8')).toBe(`${socket}\n`);
+      expect(statSync(file()).mode & 0o777).toBe(0o600);
+      moveToOther();
+      expect(host.probe(id)).toBe('running');
+      expect(host.start(id, sleeps())).toBe('exists');
+      expect(host.startCommands(id)?.join()).toContain('sleep');
+      expect(host.attachHint(id)).toBe(`tmux -S ${socket} attach -t ${id}`);
+      expect(host.stopMine(id, () => false)).toBe('other');
+      expect(host.stopMine(id, () => true)).toBe('closed');
+      expect([has(socket), has(terminals)]).toEqual([false, false]);
+    });
+
+    it('works the other way round: started inside a server of the person\'s, ended from outside of tmux', () => {
+      moveToOther();
+      const host = new TmuxHost();
+      host.start(id, sleeps());
+      expect([has(socket), has(terminals)]).toEqual([false, true]);
+      delete process.env.TMUX;
+      expect(host.probe(id)).toBe('running');
+      expect(host.stopMine(id, () => true)).toBe('closed');
+      expect(has(terminals)).toBe(false);
+    });
+
+    it('starts on the server of the terminal once the one it was on is gone', () => {
+      const host = new TmuxHost();
+      host.start(id, sleeps());
+      moveToOther();
+      tmux('kill-server');
+      rmSync(socket, { force: true });
+      expect(host.probe(id)).toBe('absent');
+      expect(host.start(id, sleeps())).toBe('started');
+      expect(has(terminals)).toBe(true);
+      expect(readFileSync(file(), 'utf8')).toBe(`${terminals}\n`);
+    });
+
+    it('asks no server that a changed file names, unless it is a socket and no link', () => {
+      const host = new TmuxHost();
+      host.start(id, sleeps());
+      moveToOther();
+      const link = join(base, 'link');
+      symlinkSync(socket, link);
+      writeFileSync(join(base, 'plain'), '');
+      for (const path of [link, join(base, 'plain'), join(base, 'gone'), 'relative', `${socket}\n${terminals}`, '']) {
+        writeFileSync(file(), path);
+        expect(host.probe(id), path).toBe('absent');
+        expect(host.attachHint(id)).toBe(`tmux attach -t ${id}`);
+      }
+      expect(has(socket)).toBe(true);
+    });
+
+    it('does not know the server of a session that an earlier rein started', () => {
+      const host = new TmuxHost();
+      host.start(id, sleeps());
+      host.forget(id);
+      moveToOther();
+      expect(host.probe(id)).toBe('absent');
+      expect(has(socket)).toBe(true);
+    });
   });
 
   it('stopIfExited on a lead that runs leaves its pane as it is', () => {

@@ -91,6 +91,8 @@ export interface SessionHost {
    * caller can tell a nameless session from a doubtful read.
    */
   startCommands?(id: string): string[] | undefined;
+  /** Deletes what the host keeps of a session outside of it, once its team is deleted. */
+  forget?(id: string): void;
   /** One line telling a person (or the lead) how to open it, e.g. `tmux attach -t rein-x`. */
   attachHint(id: string): string;
   /** The commands `start` runs, for --print-cmd. Must be exactly what start executes. */

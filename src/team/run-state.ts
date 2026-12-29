@@ -3,7 +3,10 @@
  * the commands, the plans of a start and a resume, and the agent tools.
  */
 import type { HostProbe } from '../shared/host-probe.js';
+import { claudeConfigDir, fsClaudeStore } from '../claude-store.js';
+import { physical } from '../locations.js';
 import { deriveMemberState } from '../shared/member-state.js';
+import { folderEnv } from './account.js';
 import { isLeadSession, leadSessionId } from './lead-place.js';
 import { readsAsOwn } from './member-session.js';
 import { availableHost } from './member-row.js';
@@ -12,6 +15,16 @@ import { activeMembers, type ReadRun, type RunMember, type TeamRun } from './reg
 
 /** What a command that asks about many sessions read once (`ClaudeStore.liveStates`): session name to Claude's status. */
 export type LiveStates = ReadonlyMap<string, string>;
+
+/**
+ * Whether Claude Code has `session` of `run` open, whatever tmux says: asked in this terminal's Claude Code folder, and in the
+ * team's where that is another one.
+ */
+export function isOpenInClaude(run: TeamRun, session: string, ports: TeamPorts, states?: LiveStates): boolean {
+  if (liveOf(ports, session, states) !== undefined) return true;
+  const { profile } = run.options;
+  return profile !== undefined && physical(profile.dir) !== physical(claudeConfigDir(ports.env)) && fsClaudeStore(folderEnv(ports.env, profile)).liveState(session) !== undefined;
+}
 
 /** Claude's status for `session`: from `live` when the command read the sessions once, else asked now. */
 function liveOf(ports: TeamPorts, session: string, live?: LiveStates): string | undefined {
@@ -81,6 +94,8 @@ export function isRunActive(run: TeamRun, ports: TeamPorts = realPorts(), states
   return (
     isLeadUp(run, ports, states) ||
     // A member in a host this rein cannot ask counts as up: it may well be.
-    activeMembers(run).some((m) => availableHost(m, ports)?.probe(m.host.id) !== 'absent')
+    activeMembers(run).some((m) => availableHost(m, ports)?.probe(m.host.id) !== 'absent') ||
+    // One on a tmux server that this terminal does not find is up all the same.
+    activeMembers(run).some((m) => isOpenInClaude(run, m.session, ports, states))
   );
 }

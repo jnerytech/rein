@@ -5,7 +5,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { isatty } from 'node:tty';
 import { ended, isOutOfTime, timeLeft } from '../deadline.js';
 import { insideSession, isAccountVar, NETWORK_ENV } from '../connection.js';
-import { plain } from '../fs-util.js';
+import { plain, shellQuote } from '../fs-util.js';
 import { home, reinStateDir } from '../locations.js';
 import { terminalProfileNames } from '../profile-session.js';
 import { programPath } from '../program-path.js';
@@ -39,11 +39,28 @@ export function startFolder(cwd: string): string {
   return garbled(cwd) ? reinStateDir() : cwd;
 }
 
+/** The socket of the tmux server the calls below ask; undefined: the one a plain `tmux` uses. Set only while `onServer` runs. */
+let server: string | undefined;
+
+/** Runs `work`, which does not wait for anything, with every tmux call of it asked of the server at `socket`. */
+export function onServer<T>(socket: string | undefined, work: () => T): T {
+  const before = server;
+  server = socket;
+  try {
+    return work();
+  } finally {
+    server = before;
+  }
+}
+
+/** What names the server at `socket` in a tmux command line. */
+export const serverArgs = (socket: string | undefined): string[] => (socket === undefined ? [] : ['-S', socket]);
+
 /** Whether `tmux <args>` ends well. No tmux is a no: asking about a session, or ending one, never stops a command of rein. */
 function tmuxSays(args: string[]): boolean {
   const program = programPath('tmux');
   if (program === undefined) return false;
-  const run = spawnSync(program, args, { stdio: 'ignore', timeout: timeLeft(), killSignal: 'SIGKILL' });
+  const run = spawnSync(program, [...serverArgs(server), ...args], { stdio: 'ignore', timeout: timeLeft(), killSignal: 'SIGKILL' });
   // No answer in time says nothing of a session: it is not reported as gone.
   ended(run.error);
   if (isOutOfTime()) throw new Error('tmux did not answer in time');
@@ -60,7 +77,7 @@ export function execTmux(args: string[], cwd?: string, from: NodeJS.ProcessEnv =
   // `TMUX_TMPDIR` would name another socket folder from there than from the other calls.
   const socketDir = env.TMUX_TMPDIR ? { TMUX_TMPDIR: resolve(env.TMUX_TMPDIR) } : {};
   const where = cwd === undefined ? { env } : { cwd, env: { ...env, ...socketDir, PWD: cwd } };
-  return execFileSync(tmuxProgram(env), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeLeft(), killSignal: 'SIGKILL', ...where });
+  return execFileSync(tmuxProgram(env), [...serverArgs(server), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: timeLeft(), killSignal: 'SIGKILL', ...where });
 }
 
 export function hasTmux(): boolean {
@@ -394,15 +411,15 @@ export function attachSession(name: string, env: NodeJS.ProcessEnv = process.env
   const program = tmuxProgram(env);
   const target = ['-t', `=${name}`];
   // With no terminal to compare, `TMUX` is taken at its word.
-  if (env.TMUX && (device === undefined || isOwnPane(env, device))) return spawnSync(program, ['switch-client', ...target], { stdio: 'inherit', env }).status ?? 1;
+  if (server === undefined && env.TMUX && (device === undefined || isOwnPane(env, device))) return spawnSync(program, ['switch-client', ...target], { stdio: 'inherit', env }).status ?? 1;
   const { TMUX: inherited, ...outside } = env;
   delete outside.TMUX_PANE;
   // The same server still: `$TMUX` is the socket, then two numbers.
-  const server = inherited ? ['-S', inherited.replace(/,[^,]*,[^,]*$/, '')] : [];
+  const from = serverArgs(server ?? inherited?.replace(/,[^,]*,[^,]*$/, ''));
   let colours = hasTrueColour(env) ? ['-T', 'RGB'] : [];
   let client: NodeJS.ProcessEnv = outside;
   for (;;) {
-    const run = spawnSync(program, [...server, ...colours, 'attach-session', ...target], { env: client, stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' });
+    const run = spawnSync(program, [...from, ...colours, 'attach-session', ...target], { env: client, stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' });
     const said = run.stderr ?? '';
     // A tmux from before 3.2 has no `-T`.
     if (run.status !== 0 && colours.length && /unknown option|^usage:/m.test(said)) colours = [];
@@ -455,6 +472,6 @@ export function paneStartCommands(name: string): string[] | undefined {
   }
 }
 
-export function attachCommand(name: string): string {
-  return `tmux attach -t ${name}`;
+export function attachCommand(name: string, socket?: string): string {
+  return ['tmux', ...serverArgs(socket).map(shellQuote), 'attach', '-t', name].join(' ');
 }

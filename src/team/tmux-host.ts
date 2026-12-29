@@ -14,6 +14,7 @@ import {
   killSessionArgs,
   newDetachedSession,
   newSessionArgs,
+  onServer,
   paneStartCommands,
   sessionPanes,
   releaseClients,
@@ -21,11 +22,16 @@ import {
   requireEnterable,
   requireTmux,
   screenTail,
+  serverArgs,
   startFolder,
   terminalDevice,
 } from './tmux.js';
 import { sendText, type SendRefusal } from './tmux-send.js';
+import { forgetServer, noteServer, serverOf } from './tmux-server.js';
 import { requirePassable } from './tmux-text.js';
+
+/** Asks the server that session `id` was started on, also from a terminal that is on another. */
+const there = <T>(id: string, work: () => T): T => onServer(serverOf(id), work);
 
 /** Member sessions in detached tmux sessions; the tmux session name is the id. */
 export class TmuxHost implements SessionHost {
@@ -42,23 +48,31 @@ export class TmuxHost implements SessionHost {
     requireEnterable(cwd);
   }
 
-  /** tmux refuses a second session with the same name ("duplicate session"): that is the lock. */
+  /**
+   * tmux refuses a second session with the same name ("duplicate session"): that is the lock, and why a session that
+   * starts again does so on the server it was on, while that one is there.
+   */
   start(id: string, spec: HostSpec): 'started' | 'exists' {
-    return newDetachedSession(id, spec.cwd, spec.argv, spec.env, spec.view) ? 'started' : 'exists';
+    const server = serverOf(id);
+    if (!onServer(server, () => newDetachedSession(id, spec.cwd, spec.argv, spec.env, spec.view))) return 'exists';
+    noteServer(id, server);
+    return 'started';
   }
 
   probe(id: string): HostProbe {
-    if (!hasSession(id)) return 'absent';
-    return isPaneDead(id) ? 'exited' : 'running';
+    return there(id, () => {
+      if (!hasSession(id)) return 'absent';
+      return isPaneDead(id) ? 'exited' : 'running';
+    });
   }
 
   stop(id: string): boolean {
-    return killSession(id);
+    return there(id, () => killSession(id));
   }
 
   /** One tmux command: kill-session only while `#{pane_dead}` (see `killIfDeadArgs`). */
   stopIfExited(id: string): boolean {
-    return killSessionIfDead(id);
+    return there(id, () => killSessionIfDead(id));
   }
 
   /**
@@ -68,6 +82,10 @@ export class TmuxHost implements SessionHost {
    * proof it is the member. Ending by `$n` means a session started again under the name is never ended.
    */
   stopMine(id: string, mine: (command: string) => boolean): SessionClose {
+    return there(id, () => this.#stopMine(id, mine));
+  }
+
+  #stopMine(id: string, mine: (command: string) => boolean): SessionClose {
     const panes = sessionPanes(id);
     // tmux is there but its panes could not be read (the server could not be forked, or it timed out): the session
     // may well be there, so leave it ('other') rather than report it gone.
@@ -83,11 +101,11 @@ export class TmuxHost implements SessionHost {
 
   /** Types the text after the checks of `sendText` (an empty input box, an editor mode that is not vim). */
   send(id: string, text: string): 'sent' | SendRefusal {
-    return sendText(id, text);
+    return there(id, () => sendText(id, text));
   }
 
   attach(id: string): number {
-    return attachSession(id);
+    return there(id, () => attachSession(id));
   }
 
   isThisPane(env: NodeJS.ProcessEnv, device = terminalDevice()): boolean {
@@ -95,19 +113,23 @@ export class TmuxHost implements SessionHost {
   }
 
   release(id: string): void {
-    releaseClients(id);
+    there(id, () => releaseClients(id));
   }
 
   lastLines(id: string): string[] {
-    return screenTail(id);
+    return there(id, () => screenTail(id));
   }
 
   startCommands(id: string): string[] | undefined {
-    return paneStartCommands(id);
+    return there(id, () => paneStartCommands(id));
   }
 
   attachHint(id: string): string {
-    return attachCommand(id);
+    return attachCommand(id, serverOf(id));
+  }
+
+  forget(id: string): void {
+    forgetServer(id);
   }
 
   /**
@@ -115,11 +137,12 @@ export class TmuxHost implements SessionHost {
    * With a view, one command that holds both. With no tmux server up, it also starts one from rein's state folder first.
    */
   describeStart(id: string, spec: HostSpec): HostCommand[] {
-    const session = { argv: ['tmux', ...newSessionArgs(id, spec.argv, spec.env, spec.view)], cwd: startFolder(spec.cwd) };
-    return spec.view ? [session] : [session, { argv: ['tmux', ...remainOnExitArgs(id)] }];
+    const tmux = ['tmux', ...serverArgs(serverOf(id))];
+    const session = { argv: [...tmux, ...newSessionArgs(id, spec.argv, spec.env, spec.view)], cwd: startFolder(spec.cwd) };
+    return spec.view ? [session] : [session, { argv: [...tmux, ...remainOnExitArgs(id)] }];
   }
 
   describeStop(id: string): string[][] {
-    return [['tmux', ...killSessionArgs(id)]];
+    return [['tmux', ...serverArgs(serverOf(id)), ...killSessionArgs(id)]];
   }
 }

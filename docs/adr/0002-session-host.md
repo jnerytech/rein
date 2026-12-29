@@ -95,3 +95,18 @@ without touching the domain code. Without tmux there are no teams at all.
 ## Note (2026-12-26)
 
 The `tmux` mirror is gone, and `hostOf` with it: `host` is required, and readers use `member.host` (ADR 0008).
+
+## Note (2026-12-29): which tmux server
+
+A user can have more than one tmux server (`-L`, `-S`, `TMUX_TMPDIR`), and a command asks the one of the terminal it is typed in. Until
+0.65.0, `rein team stop` typed in another one found no session, counted each as ended, and said that the team was stopped while it went on.
+
+- **`TmuxHost` writes down the socket of the server it starts a session on,** one file for each session in rein's state folder
+  (`src/team/tmux-server.ts`), and asks that server from then on, whatever terminal the command is typed in. A session that starts again
+  does so there while the socket is there, else on the terminal's. `rein team prune` deletes the file with the team.
+- **In the host, not in the run's record:** every use of a session goes through the host by the session's name, so no command has to know
+  of servers, and a member that starts again elsewhere has its place right without a second write to the record.
+- **The path is not trusted:** it is used only when it is a socket, no link, and the user's own. What closes a member or a lead is still the command its pane was started with.
+- **Alive and not found is not stopped:** where a session is not found and Claude Code has it open, asked also in the team's own Claude
+  Code folder, the team stays marked as running, `rein team stop` says who goes on and where to type it, and ends with 1. This is what a team started before this note gets. rein does not look for its server: it would be a guess.
+- **A lead alone** that is not found is said to be open, as before (ADR 0027, section 4), and the team is marked stopped: rein cannot tell one in a terminal from one on another server.

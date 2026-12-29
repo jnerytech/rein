@@ -293,6 +293,7 @@ function keepOrCloseDead(run: TeamRun, ports: TeamPorts, closed: string[], notCl
     if (probe(m) === 'exited') close(memberHost(m, ports), m.host.id);
   }
   if (lead === 'exited') close(ports.host, leadSessionId(run.run));
+  if (notClosed.length === 0) for (const id of [leadSessionId(run.run), ...run.members.map((m) => m.host.id)]) ports.host.forget?.(id);
   return false;
 }
 

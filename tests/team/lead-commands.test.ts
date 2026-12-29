@@ -3,7 +3,7 @@ import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { alreadyStopped, attachMember, isAlreadyStopped, resumeHint, runningHere, stopRun } from '../../src/team/commands.js';
+import { alreadyStopped, attachMember, isAlreadyStopped, removeMember, resumeHint, runningHere, stopRun } from '../../src/team/commands.js';
 import { printList, printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
@@ -119,6 +119,60 @@ describe('the way back to the lead that rein prints', () => {
         next: [{ say: 'To start it again:', commands: [`rein team resume ${f.id}`] }],
       });
     }
+  });
+});
+
+describe('stop from a terminal that does not find a session that runs', () => {
+  /** The team as a terminal on another tmux server sees it: its host has none of the sessions, and Claude Code has the member open. */
+  const elsewhere = () => {
+    const f = fixture();
+    f.ports.host.sessions.clear();
+    f.ports.claude.live.set(f.run().members[0]!.session, 'idle');
+    return f;
+  };
+
+  it('leaves the team running, says who goes on and where to stop it, and touches no worktree', () => {
+    const f = elsewhere();
+    expect(isRunActive(f.run(), f.ports)).toBe(true);
+    expect(stopRun(f.run(), f.ports)).toBe(0);
+    expect(f.run().stoppedAt).toBeNull();
+    expect(said(f.ports)).toContain(`Team ${f.id} is NOT stopped: still running: tester-01.`);
+    expect(said(f.ports)).toContain(`rein team stop ${f.id}`);
+    expect(said(f.ports)).not.toContain('is stopped');
+    expect(runningHere(f.cwd, f.ports).map((run) => run.run)).toEqual([f.id]);
+  });
+
+  it('names a lead that is open too, and what it did stop', () => {
+    const f = fixture();
+    f.ports.host.sessions.delete(f.lead);
+    f.ports.host.sessions.delete(f.member);
+    const { lead, members } = f.run();
+    f.ports.claude.live.set(lead.session, 'busy');
+    f.ports.claude.live.set(members[0]!.session, 'busy');
+    stopRun(f.run(), f.ports);
+    expect(said(f.ports)).toContain('still running: lead, tester-01.');
+  });
+
+  it('puts right a team that an earlier rein marked as stopped', () => {
+    const f = elsewhere();
+    f.ports.runs.update(f.id, (run) => void (run.stoppedAt = NOW.toISOString()));
+    expect(isAlreadyStopped(f.run(), f.ports)).toBe(false);
+    stopRun(f.run(), f.ports);
+    expect(f.run().stoppedAt).toBeNull();
+  });
+
+  it('counts a session that ends a moment later as ended', () => {
+    const f = elsewhere();
+    f.ports.sleep = () => f.ports.claude.live.clear();
+    stopRun(f.run(), f.ports);
+    expect(f.run().stoppedAt).not.toBeNull();
+    expect(said(f.ports)).toContain(`Team ${f.id} is stopped`);
+  });
+
+  it('is not silent about a removed member that goes on', () => {
+    const f = elsewhere();
+    removeMember(f.run(), 'tester-01', undefined, undefined, undefined, f.ports);
+    expect(said(f.ports)).toContain('The session of tester-01 is still running');
   });
 });
 
