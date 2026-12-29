@@ -511,6 +511,12 @@ interface Decided {
   outcome: Outcome;
 }
 
+/** Marks what the person kept as seen; one left removed is forgotten, and one that cannot be used stays as it was. */
+function markKept(target: NonNullable<Item['target']>, left: ReturnType<typeof entryAt>, io: ReviewIo, cwd: string, env: NodeJS.ProcessEnv): void {
+  const text = left?.kind === 'file' ? contextText(left.text) : undefined;
+  if (left === undefined || text !== undefined) markContextSeen(cwd, [{ layer: target.layer, name: target.name, text }], env, io.out);
+}
+
 /**
  * Decides one item: checks it, shows it, asks, and keeps or restores. The hash of what was shown is checked again before
  * the file is marked as seen.
@@ -528,11 +534,7 @@ async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd:
       io.out(texts.changedWhileReading);
       continue;
     }
-    if (item.target) {
-      // One removed and left removed is forgotten.
-      const text = again?.kind === 'file' ? contextText(again.text) : undefined;
-      if (again === undefined || text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
-    }
+    if (item.target) markKept(item.target, again, io, cwd, env);
     return again === undefined ? 'leftRemoved' : 'kept';
   }
   io.out(texts.changedAgain);
