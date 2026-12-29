@@ -11,6 +11,8 @@ import { showSwept, swept } from '../../src/team/sweep-view.js';
 
 const RUN = 'shop-review-01';
 const FOLDER = join(homedir(), 'shop', '.rein', 'worktrees', RUN);
+/** The folder as a terminal shows it, with `\\` on Windows. */
+const SHOWN = join('~', 'shop', '.rein', 'worktrees', RUN);
 
 const entry = (member: string, holds: Holding | undefined, more: Partial<SweepEntry> = {}): SweepEntry => ({
   member,
@@ -60,7 +62,7 @@ describe('the end of a team with work that stays', () => {
     devops-01       commit 9f8e7d6, on branch release-2
     tech-writer-01  commit 5c4d3e2, on no branch
 
-  Their folders are in ~/shop/.rein/worktrees/shop-review-01
+  Their folders are in ${SHOWN}
 
   To merge the commits into main, run this while on main (changed files stay in
   their folders):
@@ -88,7 +90,7 @@ describe('the end of a team with work that stays', () => {
     devops-01       commit 9f8e7d6, na branch release-2
     tech-writer-01  commit 5c4d3e2, em nenhuma branch
 
-  As pastas deles ficam em ~/shop/.rein/worktrees/shop-review-01
+  As pastas deles ficam em ${SHOWN}
 
   Para fazer merge dos commits, rode estando em main (arquivos alterados ficam
   nas pastas):
@@ -113,7 +115,7 @@ describe('the end of a team with work that stays', () => {
     const text = piped([warning!]);
     for (const name of ['developer-01', 'developer-02', 'devops-01', 'tech-writer-01']) {
       // The columns are aligned, so the gap after a branch is as wide as the longest one needs.
-      expect(text).toMatch(new RegExp(`rein/${RUN}/${name} +${join(FOLDER, name)}\n`));
+      expect(text).toMatch(new RegExp(`rein/${RUN}/${name} +${RegExp.escape(join(FOLDER, name))}\n`));
     }
     expect(text).toContain(`Their folders are in ${FOLDER}`);
   });
