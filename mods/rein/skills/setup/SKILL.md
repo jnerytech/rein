@@ -19,7 +19,7 @@ For what is `old` or `missing`, one thing at a time:
 - With a row, run `bash "${CLAUDE_SKILL_DIR}/scripts/install.sh" --show <row>`. It prints the command and what it changes. Ask with `AskUserQuestion`, both in the question, and on a yes run the same line without `--show`.
 - When two things name the same row, one run is for both. `libatomic` comes before Node.
 - When it says the command needs `sudo`, give the person the line for a terminal of theirs.
-- To update a rein that is there, look at `runningTeams` first: with one running, say which, and that the person stops it before (`rein team stop`).
+- To update a rein that is there, look at `runningTeams` first, or run `rein team list` where that rein has no `rein setup`: with one running, say which, and that the person stops it before (`rein team stop`).
 - With `-` as the row, tell them what the remark says and wait.
 - Never write an install command yourself, and run nothing piped from the network.
 
