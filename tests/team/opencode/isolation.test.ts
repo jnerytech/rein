@@ -208,7 +208,8 @@ describe.skipIf(!CAN)('the view made for real', () => {
   function inside(s: ReturnType<typeof setup>, script: string, options: ViewOptions = s.options()) {
     const view = memberView(options);
     const command = jailCommand(view.plan, { cwd: s.at('work'), bin: '/bin/sh', args: ['-c', script], path: view.env.PATH!, detached: true, ids: { uid: process.getuid!(), gid: process.getgid!() } });
-    const done = spawnSync(command.file, command.args, { env: view.env, encoding: 'utf8', timeout: 30_000 });
+    // `unshare --fork` ignores SIGTERM: without SIGKILL the limit does not hold, and vitest cannot stop a blocked call.
+    const done = spawnSync(command.file, command.args, { env: view.env, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     return { out: done.stdout, err: done.stderr, status: done.status, lines: done.stdout.split('\n').filter(Boolean) };
   }
 
@@ -271,7 +272,7 @@ describe.skipIf(!CAN)('the view made for real', () => {
     const command = jailCommand(view.plan, { cwd: s.at('work'), bin: '/bin/sh', args: ['-c', script], path: view.env.PATH!, detached: true, ids: { uid: process.getuid!(), gid: process.getgid!() } });
     // The mount under the folder is made in a namespace of the test's own, before the view is made in it.
     const around = ['--user', '--map-root-user', '--mount', '/bin/sh', '-c', 'mount -t tmpfs none "$0" && echo host > "$0/file" && exec "$@"', s.at('outer', 'under it'), command.file, ...command.args];
-    const done = spawnSync('/usr/bin/unshare', around, { env: view.env, encoding: 'utf8', timeout: 30_000 });
+    const done = spawnSync('/usr/bin/unshare', around, { env: view.env, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     expect(done.stdout.split('\n').filter(Boolean)).toEqual(['host', 'refused']);
   });
 

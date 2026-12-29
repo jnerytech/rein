@@ -75,7 +75,8 @@ function setup(name = 'project') {
     const env = memberEnvironment({ cwd: project, env: seen, provider: 'fake', folders: [] });
     const view = isolate({ env, seen, state, settings: settingsDir(seen), screen: screenFolder(project, seen), bin: process.execPath, member: { run, member } });
     const command = view.wrap('/bin/sh', ['-c', `set -e\n${script}`], { cwd: folder, detached: true });
-    const done = spawnSync(command.file, command.args, { env: view.env, encoding: 'utf8', timeout: 60_000 });
+    // `unshare --fork` ignores SIGTERM: without SIGKILL the limit does not hold, and vitest cannot stop a blocked call.
+    const done = spawnSync(command.file, command.args, { env: view.env, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' });
     if (done.status !== 0) throw new Error(`${done.stdout}${done.stderr}`);
     return done.stdout.trim();
   };

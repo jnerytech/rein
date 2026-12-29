@@ -272,7 +272,8 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
     const view = isolate(request);
     writeFileSync(request.env.OPENCODE_DB!, 'own');
     const command = view.wrap('/bin/sh', ['-c', `cat "${request.env.OPENCODE_DB}"; echo; grep -r FALSE-KEY "${projectStateDir(s.folder, s.seen)}" 2>/dev/null || echo none`], { cwd: s.folder, detached: true });
-    const done = spawnSync(command.file, command.args, { env: view.env, encoding: 'utf8', timeout: 30_000 });
+    // `unshare --fork` ignores SIGTERM: without SIGKILL the limit does not hold, and vitest cannot stop a blocked call.
+    const done = spawnSync(command.file, command.args, { env: view.env, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     expect(done.stdout.split('\n').filter(Boolean)).toEqual(['own', 'none']);
   });
 
@@ -289,7 +290,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
     const script = `cat ${s.teams}/${RUN}/board.md; test -w "$OPENCODE_DB_FOLDER" && echo db; test -r "$GIT_CONFIG_GLOBAL" && echo git; test -d "$OPENCODE_CONFIG_DIR" && echo settings`;
     for (const cwd of [s.folder, request.screen]) {
       const command = view.wrap('/bin/sh', ['-c', script], { cwd, detached: true });
-      const done = spawnSync(command.file, command.args, { env: { ...view.env, OPENCODE_DB_FOLDER: dirname(view.env.OPENCODE_DB!) }, encoding: 'utf8', timeout: 30_000 });
+      const done = spawnSync(command.file, command.args, { env: { ...view.env, OPENCODE_DB_FOLDER: dirname(view.env.OPENCODE_DB!) }, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
       expect(done.stderr).toBe('');
       expect(done.stdout.split('\n').filter(Boolean)).toEqual(['BOARD', 'db', 'git', 'settings']);
     }
@@ -344,13 +345,13 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       expect(asked.every((path) => path.endsWith(encodeURIComponent(folder)))).toBe(true);
       const inside = (script: string) => {
         const command = settings.isolation!.wrap('/bin/sh', ['-c', script], { cwd: folder, detached: true });
-        return spawnSync(command.file, command.args, { env: settings.env, encoding: 'utf8', timeout: 30_000 }).stdout;
+        return spawnSync(command.file, command.args, { env: settings.env, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' }).stdout;
       };
       expect(inside('git rev-parse --abbrev-ref HEAD; git status --porcelain')).toBe(`rein/${RUN}/dev-01\n`);
       // Every process is under the filter of sockets, the first one too, and no open file of rein's passes to any.
       const held = openSync(s.at('held'), 'w');
       const looked = settings.isolation!.wrap('/bin/sh', ['-c', 'grep -h ^Seccomp: /proc/1/status /proc/self/status; [ -e /proc/self/fd/3 ] || echo closed'], { cwd: folder, detached: true });
-      expect(spawnSync(looked.file, looked.args, { env: settings.env, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe', held] }).stdout).toBe('Seccomp:\t2\nSeccomp:\t2\nclosed\n');
+      expect(spawnSync(looked.file, looked.args, { env: settings.env, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe', held] }).stdout).toBe('Seccomp:\t2\nSeccomp:\t2\nclosed\n');
       closeSync(held);
       // It writes through its channel: of the run it sees no mail, its own or another's.
       const mail = join(stateDir(s.seen), RUN, 'mail');
@@ -413,7 +414,7 @@ describe.skipIf(WINDOWS)('the view of a member', () => {
       git config --file ${s.at('system', 'gitconfig')} --list
     `;
     const command = view.wrap('/bin/sh', ['-c', script], { cwd: s.folder, detached: true });
-    const done = spawnSync(command.file, command.args, { env: { ...view.env, GIT_DIR: '/nonexistent' }, encoding: 'utf8', timeout: 30_000 });
+    const done = spawnSync(command.file, command.args, { env: { ...view.env, GIT_DIR: '/nonexistent' }, encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
     expect(done.stdout.split('\n').filter(Boolean)).toEqual([
       '{"first":true}',
       `${s.teams}/${RUN} ${s.teams}/${RUN}.json`,
