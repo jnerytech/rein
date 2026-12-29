@@ -338,6 +338,8 @@ export function resolveRun(
   isActive: (run: TeamRun) => boolean,
   dir: string = stateDir(),
   orLatest = false,
+  /** The command being run, when it also acts on a stopped team: the refusal then gives it with `--run`. */
+  again?: string,
 ): TeamRun {
   if (id) return readRun(id, dir);
   const here = runsHere(cwd, dir);
@@ -347,7 +349,10 @@ export function resolveRun(
     if (orLatest && here[0]) return here[0];
     // One of another version of rein cannot be resumed: it is not offered.
     const [newest, ...rest] = here.filter((run) => !(run as ReadRun).older && !(run as ReadRun).newer);
-    throw usage((t) => (newest ? t.teamErrors.teamNotRunning(newest.run, rest.length) : t.teamErrors.noRunningTeam));
+    throw drawnError(
+      (t) => (newest ? t.teamErrors.teamNotRunning(newest.run, rest.length) : t.teamErrors.noRunningTeam),
+      (t) => (newest ? t.commandErrors.teamStoppedShown(newest.run, rest.length, again) : t.commandErrors.noTeamShown()),
+    );
   }
   throw new AmbiguousRunError(active);
 }
@@ -365,7 +370,11 @@ export function resolveResumableRun(
   fromEnv?: string,
 ): TeamRun {
   if (id) return readRun(id, dir);
-  const nothing = (stopped: string[]): UsageError => usage((t) => t.teamErrors.nothingToResume(stopped));
+  const nothing = (stopped: string[]): UsageError => {
+    const worded: Worded = (t) => t.teamErrors.nothingToResume(stopped);
+    // One sentence stays as it is; with a team to bring back, the command takes a line of its own.
+    return stopped.length ? drawnError(worded, (t) => t.commandErrors.stoppedOnlyShown(stopped)) : usage(worded);
+  };
   if (fromEnv) {
     // A stop is an intent to end the team; only naming it reopens it.
     const own = readRun(fromEnv, dir);

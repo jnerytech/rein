@@ -132,7 +132,7 @@ export function resolveResumable(
 
 /** The run a subcommand means; `orLatest` falls back to this folder's latest run (for status). */
 export function resolveActiveRun(id: string | undefined, orLatest = false, cwd: string = process.cwd(), naming: RunNaming = SHOWING): TeamRun {
-  return resolveRun(fullRunName(id, cwd, naming, (r) => naming.stopped === true || isRunActive(r)), cwd, (r) => isRunActive(r), undefined, orLatest);
+  return resolveRun(fullRunName(id, cwd, naming, (r) => naming.stopped === true || isRunActive(r)), cwd, (r) => isRunActive(r), undefined, orLatest, naming.stopped ? naming.command : undefined);
 }
 
 /**
