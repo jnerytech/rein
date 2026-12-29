@@ -40,8 +40,8 @@ on a demo project, with a scripted model, so their token and cost figures are ex
 > **Yolo by default.** rein starts Claude Code with `--dangerously-skip-permissions`, so Claude runs commands and edits
 > files without asking. For approval prompts use `--safe` or `--mode <mode>`, or your own `--permission-mode`
 > ([Permission modes](docs/en/usage.md#permission-modes); `auto` asks little and keeps a check). Prefer yolo in
-> repositories you trust. The first time on a machine, Claude Code asks you to accept this mode: accept it in a session
-> on its own, such as `rein --developer`, before your first team, because members cannot answer that question.
+> repositories you trust. The first time, Claude Code asks whether you trust the folder and to accept this mode, and both
+> questions start on **No, exit**. Accept the mode in a session on its own, such as `rein --developer`, before your first team, because members cannot answer that question.
 
 ## Requirements and updates
 
@@ -51,8 +51,8 @@ native Windows, a guided session needs v2.1.295 or later (see [Edit and manage t
 
 - **Update:** `npm install -g @jnerytech/rein@latest`. This always moves to the latest version, including
   across `0.x` minor releases (`0.1` → `0.2`), which `npm update -g` may skip. rein says when there is a [newer version](docs/en/usage.md#new-versions). With nvm, install again after switching Node versions.
-- **Remove:** stop your teams, run `rein memory uninstall` in your projects, then `npm uninstall -g @jnerytech/rein`
-  ([Remove rein](docs/en/usage.md#remove-rein)).
+- **Remove:** stop your teams, run `rein memory uninstall` in your projects, then `npm uninstall -g @jnerytech/rein`,
+  and take out the plugin if you added it ([Remove rein](docs/en/usage.md#remove-rein)).
 - **Native Windows:** rein looks its programs up on your `PATH` only, never in the folder you start it in. One step
   comes before rein: in `cmd.exe`, npm's launcher looks for `node` in the current folder first. In Windows
   PowerShell it does not. In a folder you do not trust, use PowerShell, or set

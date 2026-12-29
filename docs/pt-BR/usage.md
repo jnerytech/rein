@@ -488,7 +488,9 @@ Tire o rein dos seus projetos antes de desinstalar o pacote, porque os comandos 
    Ele apaga a chave salva e as conversas desses membros.
 4. Se você adicionou o rein a [outro programa de IA](mcp.md), tire-o de lá: `claude mcp remove --scope user rein`,
    ou a entrada `rein` na configuração do Claude Desktop.
-5. Rode `npm uninstall -g @jnerytech/rein`.
+5. Se você instalou o plugin do rein no Claude Code, rode `claude plugin uninstall rein@jnerytech`, e depois
+   `claude plugin marketplace remove jnerytech` para tirar também a origem dele.
+6. Rode `npm uninstall -g @jnerytech/rein`.
 
 Isto fica. O rein não apaga, então olhe dentro antes de apagar algo à mão:
 

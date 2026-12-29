@@ -110,6 +110,7 @@ await seen(lang === 'pt-BR' ? /reviewer-01\s+ocioso/ : /reviewer-01\s+idle/, { s
 await type(words.request, { enter: false });
 keep('team-3-request');
 const header = screen().split('\n').find((line) => line.includes('Claude Code'));
+if (!header) throw new Error('docs-images: Claude Code\'s first line is not on the screen before the request');
 press('Enter');
 await seen(lang === 'pt-BR' ? /developer-01\s+ocupado/ : /developer-01\s+busy/, { settle: 9000 });
 keep('team-4-working');

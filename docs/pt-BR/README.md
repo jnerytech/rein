@@ -41,8 +41,8 @@ projeto de demonstração, com um modelo roteirizado; por isso os números de to
 > **Yolo por padrão.** O rein inicia o Claude Code com `--dangerously-skip-permissions`, então o Claude roda comandos e
 > edita arquivos sem perguntar. Para pedidos de aprovação, use `--safe` ou `--mode <mode>`, ou o seu `--permission-mode`
 > ([Modos de permissão](usage.md#modos-de-permissão); o `auto` pergunta pouco e mantém uma checagem). Prefira o yolo em
-> repositórios em que você confia. Na primeira vez numa máquina, o Claude Code pede que você aceite esse modo: aceite numa
-> sessão sozinha, como `rein --developer`, antes da primeira equipe, porque os membros não têm como responder a isso.
+> repositórios em que você confia. Na primeira vez, o Claude Code pergunta se você confia na pasta e pede que aceite esse modo, e as
+> duas perguntas começam em **No, exit**. Aceite o modo numa sessão sozinha, como `rein --developer`, antes da primeira equipe, porque os membros não têm como responder a isso.
 
 ## Requisitos e atualização
 
@@ -53,7 +53,7 @@ No Windows nativo, uma sessão guiada precisa da v2.1.295 ou mais nova (veja [Ed
 - **Atualizar:** `npm install -g @jnerytech/rein@latest`. Isso sempre leva à versão mais recente, inclusive
   entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular. O rein avisa quando há uma [versão nova](usage.md#versões-novas). Com nvm, instale de novo depois de trocar de versão do Node.
 - **Remover:** pare as suas equipes, rode `rein memory uninstall` nos projetos e então `npm uninstall -g @jnerytech/rein`
-  ([Remover o rein](usage.md#remover-o-rein)).
+  e tire o plugin, se você o instalou ([Remover o rein](usage.md#remover-o-rein)).
 - **Windows nativo:** o rein procura os programas dele só no seu `PATH`, nunca na pasta em que é iniciado. Antes do
   rein, no `cmd.exe`, o lançador do npm procura o `node` na pasta atual; o PowerShell não. Numa pasta em que você não
   confia, use o PowerShell, ou defina `NoDefaultCurrentDirectoryInExePath=1` para a sua conta do Windows.
