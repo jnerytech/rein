@@ -43,6 +43,12 @@ describe('a yes or no question', () => {
     expect(() => answer('')).toThrow(MenuCancelled);
   });
 
+  it('says how to answer on a line of its own', () => {
+    typed = 'y\n';
+    terminalAsk()!('Go on?', 'Type y and press Enter. Enter alone means no.', ['y']);
+    expect(process.stdout.write).toHaveBeenCalledWith('Go on?\n  Type y and press Enter. Enter alone means no. ');
+  });
+
   it('only waits where there is no yes to give', () => {
     expect(answer('', [])).toBe(false);
   });

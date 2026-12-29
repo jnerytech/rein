@@ -33,7 +33,7 @@ describe('the consent for a provider', () => {
     expect(s.asked[0]).toContain('will send to nvidia (integrate.api.nvidia.com)');
     expect(s.asked[0]).toContain('private notes included');
     expect(s.asked[0]).toContain('Read them first: https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf.');
-    expect(s.asked[0]).toContain('[y/N]');
+    expect(s.asked[0]).toContain('[Type y and press Enter. Enter alone means no.]');
     expect(s.file.startsWith(s.env.XDG_STATE_HOME!)).toBe(true);
     expect(JSON.parse(readFileSync(s.file, 'utf8')).providers).toMatchObject([{ provider: 'nvidia', host: 'integrate.api.nvidia.com' }]);
     // Another address, or another project, asks again.
@@ -47,7 +47,7 @@ describe('the consent for a provider', () => {
     askConsent({ ...s.question, provider: 'openai', hosts: ['api.openai.com'], lang: 'pt-BR' });
     expect(s.asked[0]).toContain('vão enviar para openai (api.openai.com)');
     expect(s.asked[0]).toContain('Leia os termos dele antes.');
-    expect(s.asked[0]).toContain('[s/N]');
+    expect(s.asked[0]).toContain('[Digite s e aperte Enter. Só Enter quer dizer não.]');
     expect(s.asked[0]).not.toContain('http');
   });
 

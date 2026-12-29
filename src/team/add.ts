@@ -23,6 +23,7 @@ import { requireCanStart } from './start-checks.js';
 import { ALL_WORKTREES, catalogWorkspace, memberWorktree, repoRootOf, requirePlaces, requireWorktreeStillThere, runWorktreesDir, undoWorktree, type WorkspaceOf } from './workspace.js';
 import { saidIn, usage } from '../say.js';
 import { textsFor as rosterTexts } from '../menu-texts.js';
+import { attention } from '../message.js';
 import { comment } from '../terminal.js';
 import { catalogFor } from './repo-only.js';
 
@@ -332,7 +333,7 @@ function startRecorded(run: TeamRun, result: Omit<AddResult, 'resumes'>, unrecor
       unrecord();
     } catch (undoErr) {
       const texts = rosterTexts(run.options.lang);
-      ports.out.warn(`rein: ${texts.addMember.staysRecorded(result.member.name, run.run, saidIn(undoErr, texts))}`);
+      ports.out.show(attention(texts.addMember.staysRecorded(result.member.name, run.run, saidIn(undoErr, texts))));
     }
     throw err;
   }

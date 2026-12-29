@@ -5,6 +5,7 @@ import { memberCwd, refuseProgram, type RunMember, type TeamRun } from './regist
 import { requirePlaces } from './workspace.js';
 import { usage } from '../say.js';
 import { textsFor } from '../menu-texts.js';
+import { attention } from '../message.js';
 import type { BypassWarning } from '../claude-settings.js';
 import type { RunProfile } from '../shared/run-record.js';
 import { folderEnv, teamFolder } from './account.js';
@@ -31,7 +32,7 @@ function requireBypassAccepted(run: TeamRun, members: readonly RunMember[], port
   const folders = claudeFolders(run, members, ports);
   if (folders.length === 0) return;
   const found = bypassOf(run.options.profile ?? teamFolder(ports.env), run.cwd, folders, ports, run.options.repoOnly);
-  if (warn && found.has('unknown')) ports.out.warn(`rein: ${textsFor(run.options.lang).teamErrors.bypassUnknown(run.cwd)}`);
+  if (warn && found.has('unknown')) ports.out.show(attention(textsFor(run.options.lang).teamErrors.bypassUnknown(run.cwd)));
 }
 
 /** Where the Claude Code members work: a worktree that is not made yet will be a checkout of the team's folder. */

@@ -32,7 +32,7 @@ and a build in one session never picks up another's changes.
   not have it, and names the file to write; rein copies it into the worktrees made from then on. Some folders
   [get no copies](#ignored-files-and-folders-that-cannot-protect-them).
 - **Uncommitted changes** in your checkout when the team starts are not in the worktrees. rein warns:
-  `rein: uncommitted changes in <folder> are not in members' worktrees`.
+  `Your uncommitted changes in <folder> are not in the members' folders.`
 - **Trust.** Claude Code trusts a worktree of a trusted repository, so one `claude` run at the repository's
   root is enough (see the [requirements](teams.md#requirements-and-limits)).
 - **Off.** `rein team --no-worktrees`, `"worktrees": false` in a saved team, or the menu (**Git

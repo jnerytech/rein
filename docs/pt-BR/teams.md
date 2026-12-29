@@ -48,15 +48,30 @@ rein team list                             # equipes salvas, em execução e ret
 rein team prune                            # escolha runs antigas desta pasta para apagar (só arquivos do rein; as conversas do Claude Code ficam)
 ```
 
-Ao iniciar, o rein mostra o nome da sessão de cada membro e o comando que o abre, e então abre a líder. O
-`rein team status` termina com esse comando para um dos membros, nunca para um sem sessão. Ele termina em `--run <execução>` quando o
+Ao iniciar, o rein diz quem está na equipe, onde os membros trabalham e o que digitar depois, e então abre a líder. O
+`rein team status` dá o comando que abre a sessão de um dos membros, nunca para um sem sessão. Ele termina em `--run <execução>` quando o
 comando curto não chegaria a esta equipe: de outra pasta, ou com outra equipe rodando aqui.
 
 ```text
-◇  Team imgx-design-review-01: 2 members started in the background (yolo):
+✓ Team imgx-review-01 started, with 2 members in the background.
 
-   architect-01   session imgx-design-review-01-architect-01   rein team attach architect-01
-   reviewer-01    session imgx-design-review-01-reviewer-01    rein team attach reviewer-01
+    architect-01
+    developer-01
+
+  Each member that writes code works in its own folder (git worktree) under
+  ~/imgx/.rein/worktrees/imgx-review-01, made from main.
+  The team acts without asking you first (yolo mode).
+
+  To check on the team, from another terminal:
+    rein team status
+
+  To have every new member work in the team's folder:
+    rein team set --no-worktrees --run imgx-review-01
+
+  To stop the team:
+    rein team stop imgx-review-01
+
+  Opening the lead…
 ```
 
 A partir daí a líder trabalha para você: aqui ela relata uma mudança que o reviewer verificou, com o
@@ -478,14 +493,14 @@ Team imgx-review-01 in ~/imgx
     reviewer-01   idle  opus·medium
 
   2 members. Cost tier: medium.
-  Members that write code each work in a folder of their own (git worktree), made
-  from main, in ~/imgx/.rein/worktrees/imgx-review-01.
+  Each member that writes code works in its own folder (git worktree) under
+  ~/imgx/.rein/worktrees/imgx-review-01, made from main.
   Model calls in one turn: warning at 100, stop at 200.
 
   To open a member's session:
     rein team attach developer-01
 
-  To have all new members work in the folder of the team:
+  To have every new member work in the team's folder:
     rein team set --no-worktrees --run imgx-review-01
 ```
 

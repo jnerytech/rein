@@ -14,7 +14,6 @@ import { DEFAULT_LANG } from '../options.js';
 import { isIgnored } from '../storage.js';
 import { checkAutoStart } from './auto-check.js';
 import { checkOpencodeRefresh, checkOpencodeResume, prepareOpencodeMember, prepareOpencodeRevival } from './add-opencode.js';
-import { textsFor as opencodeTexts } from './opencode/texts.js';
 import {
   attachMember,
   finishRemovals,
@@ -35,13 +34,13 @@ import { randomTeamName, takenTeamNames } from './random-name.js';
 import { AmbiguousRunError, findMember, refuseOlder, type TeamRun } from './registry.js';
 import { defaultTeamSource, findTeam, RESERVED_TEAM_NAMES, saveTeam, teamFromPersonas, validateTeam, type TeamDef, type TeamSource } from './definition.js';
 import { teamCommandHelp, teamHelpText } from './help.js';
-import { addsNewMember, describeAdd, type AddResult } from './add.js';
+import { addsNewMember, describeAdd } from './add.js';
+import { addedMessage } from './start-view.js';
 import { askNewMemberProfile, clackScreen } from '../profile-menu.js';
 import { addMember, resumeTeam, RUN_ENV, runMemberSession, startTeam } from './launch.js';
 import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';
 import type { MemberEvent } from './member.js';
-import { attachCommands, openMember } from './open-command.js';
 import { realPorts } from './ports.js';
 import { requireNoQuestionsYet } from './start-checks.js';
 import { prepareProgramStart } from './start-opencode.js';
@@ -54,7 +53,6 @@ import { setQuota, showQuota } from './quota.js';
 import { setModelCalls, showModelCalls } from './model-calls.js';
 import { setTeam } from './set.js';
 import { editTeam } from './edit.js';
-import { timeAgo } from '../session-name.js';
 import { endLike } from '../launch.js';
 import { guidedContextSession } from '../context-session.js';
 import type { ProfileSession } from '../profile-session.js';
@@ -305,24 +303,6 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
   await carryOutChoice(await runTeamMenu(catalog, process.cwd(), { language }), catalog, language.lang);
 }
 
-/** What `rein team add` did, before the line that says how to open the member. */
-function sayAdded(run: TeamRun, { member, revived, removedAt, resumes }: AddResult): void {
-  const texts = textsFor(run.options.lang);
-  const t = texts.addMember;
-  if (!revived) {
-    printOut(t.added(member.name, member.persona, run.run));
-    const how = member.program === undefined ? t.messageIt(run.lead.session) : opencodeTexts(run.options.lang).added(run.lead.session, member.name);
-    printOut(t.session(member.session, how));
-  } else {
-    const since = removedAt ? t.removedAgo(timeAgo(new Date(removedAt), new Date(), texts.ago)) : '';
-    printOut(t.broughtBack(member.name, member.persona, run.run, resumes ? t.resuming(since) : t.asNew));
-    // Nothing is sent to one on another program that has its conversation: it waits.
-    let next = resumes ? t.saysBack(run.lead.session) : t.introduces(run.lead.session);
-    if (resumes && member.program !== undefined) next = t.waits;
-    printOut(t.session(member.session, next));
-  }
-}
-
 async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): Promise<void> {
   const run = await pickResumable(args.run);
   if (!args.printCmd) {
@@ -363,10 +343,8 @@ async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise
     ? await prepareOpencodeMember(run, args.target, { ...opts, program: opts.program }, catalog, realPorts())
     : await prepareOpencodeRevival(run, args.target, opts, catalog, realPorts());
   const added = addMember(run, args.target, { ...opts, ...prepared }, catalog);
-  sayAdded(run, added);
+  realPorts().out.show(addedMessage(run, added, realPorts()));
   sayLeftOutServers(run, added.member, realPorts());
-  const opened = openMember(added.member, attachCommands(run, realPorts()), realPorts(), run.options.lang);
-  if (opened !== undefined) printOut(textsFor(run.options.lang).addMember.openIt(opened));
 }
 
 async function copyCommand(args: ArgsOf<'copy'>): Promise<void> {

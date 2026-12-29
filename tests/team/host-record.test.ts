@@ -83,7 +83,7 @@ describe('host in the run record', () => {
     printList(new Set(['tester']), cwd, ports);
 
     const [, , resumable, older] = ports.info.map((text) => text.split('\n'));
-    expect(resumable![0]).toBe('Teams of this folder that are down and can come back');
+    expect(resumable![0]).toBe('Teams of this folder that are down and can be resumed');
     expect(resumable![2]).toMatch(new RegExp(`^    ${current.run}  started .*rein team resume ${current.run}$`));
     expect(older![0]).toBe('Teams of this folder from an older rein');
     expect(older![2]).toMatch(new RegExp(`^    ${raw.run}  started `));

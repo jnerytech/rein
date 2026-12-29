@@ -201,7 +201,7 @@ describe('rein team set --worktrees', () => {
         '',
         '  developer-01 keeps its own folder until it leaves the team.',
         '',
-        '  The lead still has its old instructions. Tell it now, or type /exit in it and run:',
+        '  The lead still has its old instructions. Tell it what changed, or type /exit in it and run:',
         `    rein team resume ${RUN}`,
       ].join('\n'),
     ]);
@@ -212,7 +212,7 @@ describe('rein team set --worktrees', () => {
 
     t.fake.info.length = 0;
     printStatus(t.run(), t.ports);
-    expect(linesOf(t.fake.info)).toContain('  worktrees: 1 (base main) · new members share the folder');
+    expect(linesOf(t.fake.info)).toContain('  worktrees: 1 (base main) · new members share the team\'s folder');
     stopRun(t.run(), t.ports);
     expect(t.fake.info.join('\n')).toContain('developer-01: removed its worktree and branch (merged)');
   });
@@ -239,7 +239,7 @@ describe('rein team set --worktrees', () => {
     const t = team({ ...teamFromPersonas(['developer']), worktrees: false }, { repo: true });
     t.set({ worktrees: true });
     expect(t.run().options.worktrees).toEqual({ base: 'main', dir: expect.any(String), mount: expect.any(String) });
-    expect(t.fake.info[0]).toContain(`From now on, new members of team ${RUN} that write code get their own folder (worktree), made from main.\n\n  Current members stay where they are.\n`);
+    expect(t.fake.info[0]).toContain(`From now on, new members of team ${RUN} that write code get their own folder (git worktree), made from main.\n\n  Current members stay where they are.\n`);
     expect(t.member('developer-01').worktree).toBeUndefined();
     t.add('tester');
     expect(t.member('tester-01').worktree!.branch).toBe(`rein/${RUN}/tester-01`);
@@ -347,7 +347,7 @@ describe('rein team set --max', () => {
     t.inSession();
     t.set({ max: 2 });
     expect(t.run().members.filter((m) => !m.removedAt)).toHaveLength(3);
-    expect(said(t)).toContain('3 members are active, over the new limit of 2. Nobody is removed, and nobody new comes in until the team is under it.');
+    expect(said(t)).toContain('3 members are active, over the new limit of 2. Nobody is removed, and nobody is added until there are fewer than 2.');
     expect(() => t.add('security')).toThrow(`Team ${RUN} has 3 active members, more than its limit of 2.`);
     removeMember(t.run(), 'tester-01', undefined, {}, undefined, t.ports);
     expect(() => t.add('security')).toThrow('already has 2 active members (its limit)');

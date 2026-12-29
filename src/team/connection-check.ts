@@ -6,6 +6,7 @@
  */
 import { LocalizedError } from '../errors.js';
 import { textsFor } from '../menu-texts.js';
+import { attention } from '../message.js';
 import { checkSessionProject, describeSessionProject } from '../project-connection.js';
 import { checkFolder, teamFolder } from './account.js';
 import type { TeamPorts } from './ports.js';
@@ -14,7 +15,7 @@ import type { TeamRun } from './registry.js';
 /** Stops, or asks once, before a session starts in `cwd`; `lang` is the team's. */
 export function checkConnection(ports: TeamPorts, cwd: string, lang: string, network?: Record<string, string>, repoOnly?: boolean): void {
   checkFolder(teamFolder(ports.env), undefined);
-  checkSessionProject({ cwd, env: ports.env, team: true, network, repoOnly, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.warn(`rein: ${line}`) });
+  checkSessionProject({ cwd, env: ports.env, team: true, network, repoOnly, texts: textsFor(lang), ask: ports.ask, say: (line) => ports.out.show(attention(line)) });
 }
 
 /**
@@ -32,7 +33,7 @@ export function checkProjectUnasked(run: TeamRun, cwd: string, ports: TeamPorts)
     texts: textsFor(run.options.lang),
     unasked: (file) =>
       new LocalizedError(`${file} sets its own gateway, credential, proxy or certificate, and a session of a team asks nothing: run "rein team resume ${run.run}" in your own terminal.`, (t) => t.connection.projectSession(file, run.run)),
-    say: (line) => ports.out.warn(`rein: ${line}`),
+    say: (line) => ports.out.show(attention(line)),
   });
 }
 

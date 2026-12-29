@@ -31,6 +31,7 @@ import {
 } from '../connection.js';
 import { home, realRoot } from '../locations.js';
 import { textsFor, type AccountSource, type MenuTexts } from '../menu-texts.js';
+import { attention } from '../message.js';
 import { acceptAccount, acceptedAccounts } from '../project-answers.js';
 import type { AccountMark, RunProfile } from '../shared/run-record.js';
 import type { TeamPorts } from './ports.js';
@@ -412,7 +413,7 @@ function changedNetwork(ports: TeamPorts, run: TeamRun, now: Record<string, stri
   const before = run.options.network!;
   const part = (network: Record<string, string>, proxies: boolean): string => JSON.stringify(Object.entries(network).filter(([name]) => PROXY_ENV.includes(name) === proxies));
   for (const [kind, proxies] of [['proxy', true], ['certificates', false]] as const) {
-    if (part(before, proxies) !== part(now, proxies)) ports.out.warn(`rein: ${t.networkChanged(kind, networkSummary(before, proxies, t), networkSummary(now, proxies, t))}`);
+    if (part(before, proxies) !== part(now, proxies)) ports.out.show(attention(t.networkChanged(kind, networkSummary(before, proxies, t), networkSummary(now, proxies, t))));
   }
   if (JSON.stringify(before) === JSON.stringify(now)) return { run };
   return { run: { ...run, options: { ...run.options, network: now } }, network: now };
@@ -441,12 +442,12 @@ export function checkTeamAccount(ports: TeamPorts, start: TeamStart): {
   const folder = start.run?.options.profile ?? terminal;
   const account = checkFolder(folder, (dir) => ports.signedIn(dir));
   const { names, models } = start.kind === 'other' ? { names: [], models: [] } : exportedAccount(env, folder);
-  if (models.length && !start.dry) ports.out.warn(`rein: ${t.modelsRemoved(models)}`);
+  if (models.length && !start.dry) ports.out.show(attention(t.modelsRemoved(models)));
 
   const holds = names.length > 0 && kept(start.cwd, env, folder, account, names);
   const fromTerminal = takenNetwork(ports, start, folder, inside);
   if (names.length && start.kind === 'new' && inside) failExported('inside', `A new team started inside a session does not go on with ${names.join(', ')}.`, names, folder);
-  if (holds && !start.dry) ports.out.warn(`rein: ${t.accountKept(folderLabel(folder), t.account(account.host, account.source), names)}`);
+  if (holds && !start.dry) ports.out.show(attention(t.accountKept(folderLabel(folder), t.account(account.host, account.source), names)));
   // Before the exported account, whose "yes" is kept at once: a "no" here must leave nothing written.
   const accepted = checkAccountKept(ports, start, folder, account.mark);
   askAccount(ports, start, { folder, account, names, holds, inside });

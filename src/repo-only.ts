@@ -15,6 +15,7 @@ import { checkoutRoot, physical, reinStateDir, repositoryRoot, runGit } from './
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
 import { textsFor, type MenuTexts } from './menu-texts.js';
+import { attention, type Message } from './message.js';
 import { resolveVariant, withoutUserPersonas, type PersonaCatalog } from './personas.js';
 import { projectFiles, type Ask } from './project-connection.js';
 import { type AskAbout, askServers, type JudgedServer, judgeServers, keptAnswers, namedServers, namedSome, readRepositoryServers, type ServerRules, type ServerState } from './repo-servers.js';
@@ -595,7 +596,7 @@ export interface RepoOnlySession {
   /** The lines of the servers that do not start, for a member whose folder is not its team's. */
   leftOutServers: (t: MenuTexts) => string[];
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
-  lines: (t: MenuTexts, typed: readonly string[], flag?: Json) => string[];
+  said: (t: MenuTexts, typed: readonly string[], flag?: Json) => Message;
 }
 
 /** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */
@@ -607,8 +608,9 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
   const servers = judgedServers(cwd, env, read, company);
   const keepOut = { autoMemoryEnabled: false, disableClaudeAiConnectors: true, claudeMdExcludes: claudeMdExcludes(checkout, claudeConfigDir(env)) };
   const leftOutServers = (t: MenuTexts): string[] => (company ? [] : serverLines(t, false, servers.filter((server) => server.state !== 'pass')));
-  const lines = (t: MenuTexts, typed: readonly string[], flag: Json = {}): string[] => {
-    return [
+  const said = (t: MenuTexts, typed: readonly string[], flag: Json = {}): Message =>
+    attention(
+      t.repoOnly.title,
       t.repoOnly.only,
       ...leftOutLines(passed, t),
       ...(passed.doubted.length > 0 ? [t.repoOnly.doubted(passed.doubted.map(shownName).join(', '))] : []),
@@ -617,9 +619,9 @@ export function repoOnlySession(cwd: string, env: NodeJS.ProcessEnv, companyMcp:
       ...(passed.dropped.length > 0 ? [t.connection.allowLeftOut(passed.droppedFrom.map(shownName).join(', '), passed.dropped.map(shownName).join(', '))] : []),
       ...(typed.length > 0 ? [t.repoOnly.typed(typed.join(', '))] : []),
       ...([...repository, flag].some(hasNegation) ? [t.repoOnly.negation] : []),
-    ];
-  };
-  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: (t) => namedProtections(t, passed.stopping), servers, leftOutServers, lines };
+      t.repoOnly.noSandbox,
+    );
+  return { settings: added(passed.settings, keepOut), ofTheUser: holdsText(passed.settings), memoryHook, stopping: (t) => namedProtections(t, passed.stopping), servers, leftOutServers, said };
 }
 
 /**

@@ -56,6 +56,9 @@ function wordsFor(words: Words, width: number | undefined): string {
 
 const length = (text: string): number => [...text].length;
 
+/** A warning of one sentence, and what it means. */
+export const attention = (title: Words, ...text: Words[]): Message => ({ mark: 'attention', title, text });
+
 /** Whether the message says something is wrong: its stream is stderr. */
 export const isProblem = (message: Message): boolean => message.mark === 'attention' || message.mark === 'failed';
 

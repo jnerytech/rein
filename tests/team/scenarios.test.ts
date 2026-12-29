@@ -14,7 +14,7 @@ import { reinConfigDir } from '../../src/locations.js';
 import { lookupProject } from '../../src/project.js';
 import { leadSettings } from '../../src/team/lead-settings.js';
 import { memberArgs } from '../../src/team/session-args.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { systemPrompt } from '../fakes/prompt.js';
@@ -91,7 +91,7 @@ describe('scenarios', () => {
     expect(ports.host.starts.map((s) => s.id)).toEqual(['rein-imgx-team-01-tester-01', 'rein-imgx-team-01-reviewer-01']);
     expect(ports.host.starts[0]!.spec.argv.slice(-4)).toEqual(['team', 'member', 'imgx-team-01', 'tester-01']);
     expect(ports.host.starts[0]!.spec.cwd).toBe(CWD);
-    expect(ports.info).toContain('   Status: rein team status · Stop: rein team stop imgx-team-01\n');
+    expect(linesOf(ports.info)).toEqual(expect.arrayContaining(['Team imgx-team-01 started, with 2 members in the background.', '    rein team status', '    rein team stop imgx-team-01', '  Opening the lead…']));
     // With `--run`: the team's folder is not the one these tests run in.
     expect(ports.info.some((l) => l.includes('rein team attach reviewer-01 --run imgx-team-01'))).toBe(true);
 
@@ -165,17 +165,17 @@ describe('scenarios', () => {
     };
     const repo = tmpDir('rein-detached-');
     mkdirSync(join(repo, '.git'));
-    expect(started(repo, false)).toEqual([`rein: ${texts.change.noWorktrees.detached(repo)} ${texts.place.shared(repo)}`]);
+    expect(started(repo, false)).toEqual([`rein: ${texts.place.shared(repo)}\n\n  ${texts.change.noWorktrees.detached(repo)}`]);
     // git says nothing of a repository that is there, as for one of another user.
     const refused = fakePorts(NOW);
     refused.git = () => ({ ok: false, out: '', err: 'detected dubious ownership' });
     startTeam({ ...teamFromPersonas(['developer']), lang }, 'team', catalog, { cwd: repo }, refused);
-    expect(refused.warnings).toContain(`rein: ${texts.place.gitRefused(repo)} ${texts.place.shared(repo)}`);
+    expect(refused.warnings).toContain(`rein: ${texts.place.shared(repo)}\n\n  ${texts.place.gitRefused(repo)}`);
     // A dry run says it too: its commands leave the worktrees out.
     const printed = fakePorts(NOW);
     printed.git = () => ({ ok: false, out: '', err: '' });
     startTeam({ ...teamFromPersonas(['developer']), lang }, 'team', catalog, { cwd: repo, printCmd: true }, printed);
-    expect(printed.warnings).toContain(`rein: ${texts.place.gitRefused(repo)} ${texts.place.shared(repo)}`);
+    expect(printed.warnings).toContain(`rein: ${texts.place.shared(repo)}\n\n  ${texts.place.gitRefused(repo)}`);
     expect(printed.info.some((line) => line.includes('worktree add'))).toBe(false);
     // No repository, nothing to miss.
     const plainFolder = tmpDir('rein-nogit-');
@@ -365,7 +365,12 @@ describe('scenarios', () => {
     expect(ports.host.starts.map((s) => s.id)).toEqual([exited!.host.id, never!.host.id]);
     expect(ports.host.probe(exited!.host.id)).toBe('running');
     expect(ports.host.sessions.get(live!.host.id)!.spec.argv).toEqual(fakeMemberArgv(run.run, live!.name));
-    expect(ports.info[0]).toBe('\n◇  Team imgx-team-01: kept tester-01 · resumed reviewer-01 · started fresh developer-01\n');
+    expect(linesOf(ports.info)).toEqual(expect.arrayContaining([
+      'Team imgx-team-01 is running again.',
+      expect.stringMatching(/^ {4}tester-01 +was already running /),
+      expect.stringMatching(/^ {4}reviewer-01 +continues its conversation /),
+      expect.stringMatching(/^ {4}developer-01 +starts a new conversation /),
+    ]));
     expect(ports.runs.read(run.run)).toMatchObject({ stoppedAt: null, resumedAt: LATER.toISOString() });
     expect(ports.chdirs).toEqual([CWD]);
     expect(ports.execs).toHaveLength(1);
@@ -452,11 +457,11 @@ describe('scenarios', () => {
     startTeam(def, 'team', catalog, { cwd: CWD }, ports);
 
     const said = ports.info.join('\n');
-    expect(said).toMatch(/Equipe \S+: 1 membro iniciado em segundo plano \(yolo\):/);
-    expect(said).toMatch(/reviewer-01 +sessão /);
-    expect(said).toContain('Abra um membro em outro terminal');
-    expect(said).toMatch(/Situação: rein team status · Parar: rein team stop \S+/);
-    expect(said).toContain('Iniciando a líder…');
+    expect(said).toMatch(/A equipe \S+ começou, com 1 membro em segundo plano\./);
+    expect(said).toMatch(/reviewer-01 +\S+-reviewer-01 +rein team attach reviewer-01/);
+    expect(said).toContain('Todos os membros trabalham em ');
+    expect(said).toMatch(/Para encerrar a equipe:\n {4}rein team stop \S+/);
+    expect(said).toContain('Abrindo a líder…');
     expect(said).not.toMatch(/started|Starting|Stop:/);
 
     ports.execs[0]!.hooks!.onExit!({ code: 0 });
@@ -482,9 +487,10 @@ describe('scenarios', () => {
     resumeTeam(run, catalog, { interactive: true }, ports);
 
     expect(ports.host.starts.map((s) => s.id)).toEqual(members.map((m) => m.host.id));
-    expect(ports.info[0]).toBe(
-      '\n◇  Equipe app-dynamic-01: retomados: architect-01 · iniciados do zero: developer-01, reviewer-01, tech-writer-01, persona-creator-01, developer-02, developer-03\n',
-    );
+    const said = linesOf(ports.info);
+    expect(said).toContain('A equipe app-dynamic-01 está rodando de novo.');
+    expect(said.filter((line) => line.includes('continua a conversa')).map((line) => line.trim().split(' ')[0])).toEqual(['architect-01']);
+    expect(said.filter((line) => line.includes('começa uma conversa nova'))).toHaveLength(6);
     const [lead] = ports.execs;
     expect(argAfter(lead!.args, '--resume')).toBe('conv-lead');
     expect(lead!.hooks?.env).toEqual({ REIN_TEAM_RUN: 'app-dynamic-01', ...hubFoldersOf(ports.env) });

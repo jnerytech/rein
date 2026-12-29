@@ -84,12 +84,12 @@ export function rememberLimit(ports: Pick<TeamPorts, 'env' | 'now'>): void {
  * Anthropic API key. Undefined once a limit was ever set here, and for any other account: a gateway or a cloud provider has no
  * plan to measure and may have other prices, and a profile or a token does not say what it is paid by.
  */
-export function limitHint(run: TeamRun, env: NodeJS.ProcessEnv): string | undefined {
+export function limitHint(run: TeamRun, env: NodeJS.ProcessEnv): { say: string; commands: string[] } | undefined {
   if (run.options.quota !== undefined || existsSync(limitSetFile(env))) return undefined;
   const words = textsFor(run.options.lang).quota;
   const account = sessionAccount(run, run.options.gateway);
-  if (account === 'claude.ai') return words.howToLimit;
-  return account === accountLabel({ host: '', source: 'apiKeyHelper' }) ? words.howToLimitUsd : undefined;
+  if (account === 'claude.ai') return { say: words.howToLimit, commands: ['rein team quota --limit 5h=80'] };
+  return account === accountLabel({ host: '', source: 'apiKeyHelper' }) ? { say: words.howToLimitUsd, commands: ['rein team quota --limit usd=20'] } : undefined;
 }
 
 /** Where the meter keeps its calibration samples: in rein's state folder, numbers only. */

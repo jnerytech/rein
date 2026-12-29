@@ -17,7 +17,7 @@ import { fsRunStore, runDir, stateDir, type TeamRun } from '../../src/team/regis
 import { resumeTeam } from '../../src/team/resume.js';
 import { planStart, startTeam } from '../../src/team/start.js';
 import { TmuxHost } from '../../src/team/tmux-host.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { fakeMemberArgv } from '../fakes/fake-host.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { TMUX } from '../fakes/machine.js';
@@ -172,7 +172,12 @@ describe('a plan run and described', () => {
     resumeTeam(run, catalog, { interactive: true }, ports);
     expect(stops).toBe(0);
     expect(ports.host.starts.map((s) => s.id)).toEqual(['rein-imgx-team-01-developer-01']);
-    expect(ports.info[0]).toBe('\n◇  Team imgx-team-01: kept tester-01, reviewer-01 · started fresh developer-01\n');
+    expect(linesOf(ports.info)).toEqual(expect.arrayContaining([
+      'Team imgx-team-01 is running again.',
+      expect.stringMatching(/^ {4}tester-01 +was already running +imgx-team-01-tester-01 /),
+      expect.stringMatching(/^ {4}reviewer-01 +was already running /),
+      expect.stringMatching(/^ {4}developer-01 +starts a new conversation /),
+    ]));
   });
 });
 

@@ -37,7 +37,8 @@ import {
 import { loopbackNoProxy } from './profile-session.js';
 import { ignoreReinDir, lookupProject, projectPaths } from './project.js';
 import { refused, saidIn } from './say.js';
-import { printErr, shownPath } from './terminal.js';
+import { attention, type Message } from './message.js';
+import { printErr, showMessage, shownPath } from './terminal.js';
 import { SOLO_SESSION_ENV } from './notes.js';
 import { suggestSessionName } from './session-name.js';
 import { listPreferences, preferencesBlock, preferencesDir } from './memory/preferences.js';
@@ -508,17 +509,20 @@ function reinOwnLines(texts: MenuTexts, own: (ReinOwn & { personas: number }) | 
   return what.length > 0 ? [line(what.join(', '))] : [];
 }
 
+/** `message` with `more` before its last sentence, which says what `--repo-only` is not. */
+const withMore = (message: Message, more: readonly string[]): Message => ({ ...message, text: [...message.text!.slice(0, -1), ...more, message.text!.at(-1)!] });
+
 /** What the start of a team with `--repo-only` says of its folder `cwd`; its sessions say none of it (ADR 0028, section 7). */
-export function repoOnlyTeamLines(
+export function repoOnlyTeamMessage(
   session: RepoOnlySession,
   cwd: string,
   lang: string,
   team: { personas: readonly string[]; userPersonas: number },
   env: NodeJS.ProcessEnv,
-): string[] {
+): Message {
   const texts = textsFor(lang);
   const own = reinOwn(checkoutRoot(cwd), lookupProject(cwd, env).key, team.personas, env);
-  return [...session.lines(texts, []), ...reinOwnLines(texts, { ...own, personas: team.userPersonas })];
+  return withMore(session.said(texts, []), reinOwnLines(texts, { ...own, personas: team.userPersonas }));
 }
 
 /** What the start of a `--repo-only` session says (ADR 0028, section 7). */
@@ -527,13 +531,15 @@ function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptio
   const texts = textsFor(options.lang);
   // A team's lines are its command's, said of the team's folder; the servers that stay out of a worktree of another are said here.
   if (extras.connection?.team) {
-    if (extras.teamFolder !== undefined && extras.cwd !== extras.teamFolder) for (const line of repoOnly.leftOutServers(texts)) printErr(`rein: ${line}`);
+    const servers = extras.teamFolder !== undefined && extras.cwd !== extras.teamFolder ? repoOnly.leftOutServers(texts) : [];
+    if (servers.length) showMessage(attention(texts.repoOnly.serversOutHere, ...servers));
     return;
   }
   const typed = extras.typed ?? options.passthrough;
   const resumed = resumesConversation(options) ? [texts.repoOnly.resumed] : [];
-  const lines = repoOnly.lines(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined);
-  for (const line of [...lines, ...reinOwnLines(texts, own), ...resumed]) printErr(`rein: ${line}`);
+  const said = repoOnly.said(texts, typedAdditions(typed), flag as Record<string, unknown> | undefined);
+  // On stderr, since it is an attention message: stdout is for the answer of a `-p` session.
+  showMessage(withMore(said, [...reinOwnLines(texts, own), ...resumed]));
 }
 
 /**

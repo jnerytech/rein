@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { messageLines, type Message, type View } from '../src/message.js';
+import { drawsUnicode } from '../src/terminal.js';
 
 const terminal = (width: number, more: Partial<View> = {}): View => ({ width, colour: false, unicode: true, ...more });
 const PIPE: View = { width: undefined, colour: true, unicode: true };
@@ -136,4 +137,16 @@ it('shows a control character of a name as ?, in every part, and keeps its own c
     expect(text).toContain('a?[2J??b');
   }
   expect(messageLines(said, terminal(80, { colour: true })).join('\n')).toContain('\u001b[31m✗');
+});
+
+it.each([
+  ['linux', { TERM: 'xterm' }, true],
+  ['linux', { TERM: 'linux' }, false],
+  ['darwin', {}, true],
+  ['win32', {}, false],
+  ['win32', { WT_SESSION: '1' }, true],
+  ['win32', { TERM_PROGRAM: 'vscode' }, true],
+  ['win32', { TERM: 'xterm-256color' }, true],
+] as const)('draws the marks as letters where the terminal has no Unicode: %s %o', (platform, env, draws) => {
+  expect(drawsUnicode(env, platform)).toBe(draws);
 });

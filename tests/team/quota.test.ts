@@ -181,7 +181,7 @@ describe('a team with a ceiling in dollars', () => {
 describe('the start', () => {
   it('says the limits in force before a session opens, from a team file too', () => {
     const t = team(withLimit({ limits: { '5h': 80, '7d': 60 } }));
-    expect(t.fake.info.filter((l) => l.startsWith('rein: quota limit'))).toEqual(['rein: quota limit 5h 80%, 7d 60%; margins 10,5,2; resume auto.']);
+    expect(t.fake.info.filter((l) => l.startsWith('Quota limit'))).toEqual(['Quota limit 5h 80%, 7d 60%; margins 10,5,2; resume auto.']);
     expect(t.run().options.quota).toEqual({ limits: { '5h': 80, '7d': 60 } });
   });
 
@@ -196,15 +196,15 @@ describe('the start', () => {
     const ports: TeamPorts = { ...fake, runs, sessions };
     startTeam({ ...withLimit({ limits: { '5h': 80 }, margins: [10, 5, 2] }), lang: 'pt-BR' }, 'team', catalog, { cwd }, ports);
     expect(quotaNotes(runs.read(RUN))).toEqual([
-      'rein: limite de cota 5h 80%; margens 10,5,2; retomada auto.',
-      'rein: a linha de status do próprio projeto fica desligada enquanto o limite de cota estiver ligado.',
+      'Limite de cota 5h 80%; margens 10,5,2; retomada auto.',
+      'A linha de status do próprio projeto fica desligada enquanto o limite de cota estiver ligado.',
     ]);
-    expect(fake.info).toContain('rein: limite de cota 5h 80%; margens 10,5,2; retomada auto.');
+    expect(linesOf(fake.info)).toContain('Limite de cota 5h 80%; margens 10,5,2; retomada auto.');
   });
 
   it('says nothing about a quota when there is none, once a limit was set before', () => {
     const before = team(withLimit({ limits: { '5h': 80 } }));
-    expect(team(teamFromPersonas(['developer']), { env: { XDG_STATE_HOME: before.env.XDG_STATE_HOME } }).fake.info.join('\n')).not.toMatch(/quota/i);
+    expect(team(teamFromPersonas(['developer']), { env: { XDG_STATE_HOME: before.env.XDG_STATE_HOME } }).fake.info.join('\n')).not.toMatch(/quota limit|--limit/i);
   });
 
   it('refuses a team file with a quota that cannot be a limit', () => {
@@ -331,7 +331,7 @@ describe('showing the quota', () => {
     t.fake.info.length = 0;
     showQuota(t.run(), t.ports);
     expect(linesOf(t.fake.info)).toContain('    5h  no reading yet  limit 80%  not measured yet');
-    expect(t.fake.info.join('\n')).toContain('Steps of 5h: warning at 70%, checkpoint at 75%, stop at 78%.');
+    expect(t.fake.info.join('\n')).toContain('Levels for 5h: warning at 70%, checkpoint at 75%, stop at 78%.');
     expect(t.fake.info.join('\n')).toContain('No session has written a reading yet');
 
     t.meter('lead', { at: NOW.getTime(), fiveHour: { pct: 71, resetsAt: LATER }, sevenDay: { pct: 20, resetsAt: LATER } });
@@ -391,8 +391,8 @@ describe('the limit in dollars', () => {
   it('starts from a team file with no window, and says that nothing is counted on a claude.ai plan', () => {
     const t = capped();
     expect(t.run().options.quota).toEqual({ limits: {}, usd: 20 });
-    expect(t.fake.info).toContain('rein: quota limit $20; margins 10,5,2.');
-    expect(t.fake.info.join('\n')).toContain('nothing is counted on a claude.ai plan');
+    expect(linesOf(t.fake.info)).toContain('Quota limit $20; margins 10,5,2.');
+    expect(t.fake.info.join('\n')).toContain('Nothing is counted on a claude.ai plan');
     expect(t.fake.info.join('\n')).not.toContain('list prices');
   });
 
@@ -514,7 +514,7 @@ describe('the limit in dollars', () => {
     showQuota(t.run(), t.ports);
     const said = t.fake.info.join('\n');
     expect(said).toContain('    dollars  $0 spent  limit $20  within the limit');
-    expect(said).toContain('  Steps of dollars: warning at $18, checkpoint at $19, stop at $19.60.');
+    expect(said).toContain('  Levels for dollars: warning at $18, checkpoint at $19, stop at $19.60.');
     expect(said).toContain('  Not in the sum: developer-01: on a claude.ai plan.');
     expect(said).toContain('  Not in the sum: lead: not measured yet');
     expect(said).not.toContain('No session has written a reading yet');
@@ -638,27 +638,27 @@ describe('--continue', () => {
 });
 
 describe('the line on how to set a limit', () => {
-  const HINT = 'This team can use your whole plan. Limit it: rein team quota --limit 5h=80';
-  const said = (t: ReturnType<typeof team>) => t.fake.info.filter((line) => line.includes('--limit 5h=80'));
+  const HINT = { say: 'This team can use up your whole plan. To set a limit:', commands: ['rein team quota --limit 5h=80'] };
+  const said = (t: ReturnType<typeof team>) => linesOf(t.fake.info).filter((_line, i, lines) => lines[i + 1]?.includes('--limit 5h=80'));
   /** The run as if its lead ran in `account`. */
   const inAccount = (t: ReturnType<typeof team>, account: string | undefined) => ({ ...t.run(), options: { ...t.run().options, account } });
 
   it('is said once at the start of a team on a claude.ai plan, in its language', () => {
-    expect(said(team(teamFromPersonas(['developer'])))).toEqual([`   ${HINT}`]);
-    expect(said(team({ ...teamFromPersonas(['developer']), lang: 'pt-BR' }))).toEqual(['   A equipe pode gastar seu plano todo. Limite: rein team quota --limit 5h=80']);
+    expect(said(team(teamFromPersonas(['developer'])))).toEqual([`  ${HINT.say}`]);
+    expect(said(team({ ...teamFromPersonas(['developer']), lang: 'pt-BR' }))).toEqual(['  Esta equipe pode gastar todo o seu plano. Para pôr um limite:']);
   });
 
   it('is not said of an account that has no plan, nor of a record that does not say', () => {
     const t = team(teamFromPersonas(['developer']));
-    expect(limitHint(inAccount(t, 'claude.ai'), t.env)).toBe(HINT);
+    expect(limitHint(inAccount(t, 'claude.ai'), t.env)).toEqual(HINT);
     for (const account of ['Anthropic token', 'cloud provider', 'gateway api.acme.test:443', undefined]) expect(limitHint(inAccount(t, account), t.env)).toBeUndefined();
   });
 
   it('suggests a limit in dollars to a lead on an Anthropic API key, and to no profile', () => {
     const t = team(teamFromPersonas(['developer']));
     const paid = inAccount(t, 'Anthropic API key');
-    expect(limitHint(paid, t.env)).toBe('This team spends on your API key. Limit it: rein team quota --limit usd=20');
-    expect(limitHint({ ...paid, options: { ...paid.options, lang: 'pt-BR' } }, t.env)).toBe('A equipe gasta na sua chave de API. Limite: rein team quota --limit usd=20');
+    expect(limitHint(paid, t.env)).toEqual({ say: 'This team spends on your API key. To set a limit:', commands: ['rein team quota --limit usd=20'] });
+    expect(limitHint({ ...paid, options: { ...paid.options, lang: 'pt-BR' } }, t.env)).toEqual({ say: 'Esta equipe gasta na sua chave de API. Para pôr um limite:', commands: ['rein team quota --limit usd=20'] });
     expect(limitHint({ ...paid, options: { ...paid.options, gateway: 'work' } }, t.env)).toBeUndefined();
     setQuota(t.run(), changeOf('--limit usd=20'), t.ports);
     setQuota(t.run(), { off: true }, t.ports);
@@ -680,6 +680,6 @@ describe('the line on how to set a limit', () => {
   it('turning off a limit that was never there does not count as setting one', () => {
     const t = team(teamFromPersonas(['developer']));
     setQuota(t.run(), { off: true }, t.ports);
-    expect(limitHint(t.run(), t.env)).toBe(HINT);
+    expect(limitHint(t.run(), t.env)).toEqual(HINT);
   });
 });

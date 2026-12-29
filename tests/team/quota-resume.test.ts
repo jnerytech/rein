@@ -417,7 +417,7 @@ describe('bringing members back', () => {
     const why = t.run().members[0]!.program!.heldBack!;
     expect(told[0]).toContain(why);
     printStatus(t.run(), t.ports);
-    expect(t.fake.info.join('\n')).toContain(`not brought back: ${why}`);
+    expect(t.fake.info.join('\n')).toContain(`not resumed: ${why}`);
     expect(teamView(t.run(), t.ports).sessions.find((one) => one.name === other!.name)).toMatchObject({ name: other!.name, heldBack: why });
     expect(told[0]).toContain(`started the members that were closed: ${rest.map((m) => m.name).join(', ')}.`);
   });

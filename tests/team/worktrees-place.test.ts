@@ -60,8 +60,7 @@ function fixture(project = 'shop'): Fixture {
   const ports = fakePorts(NOW, env);
   ports.git = realGit(env);
   Object.assign(ports, { runs: fsRunStore({ dir: stateDir(env) }) });
-  const warnings: string[] = [];
-  ports.out.warn = (line: string) => warnings.push(line);
+  const { warnings } = ports;
   return { base, repo, env, ports, chosen: join(base, 'chosen'), warnings };
 }
 
@@ -525,7 +524,7 @@ describe.skipIf(WINDOWS)('the place "repo"', () => {
 // A worktree has only what git tracks: the start of a team says when that leaves the `.env` behind.
 describe.skipIf(WINDOWS)('a .env that members will miss', () => {
   const list = (f: Fixture): string => join(f.repo, '.worktreeinclude');
-  const told = (f: Fixture): string[] => f.ports.info.filter((line) => line.includes('.env'));
+  const told = (f: Fixture): string[] => linesOf(f.ports.info).filter((line) => line.includes('.env'));
   function withEnv(ignored = '.env\n'): Fixture {
     const f = fixture();
     write(join(f.repo, '.gitignore'), ignored);
@@ -539,7 +538,7 @@ describe.skipIf(WINDOWS)('a .env that members will miss', () => {
     const f = withEnv();
     write(join(f.repo, '.env'), 'TOKEN=fake-value\n');
     start(f);
-    expect(told(f)).toEqual([`   Members' worktrees will not have the .env that git ignores here. For rein to copy it into new worktrees, where their folder can keep it private, write the line .env in ${list(f)}`]);
+    expect(told(f)).toEqual([`  The members' folders will not have your .env, which git ignores. To have rein copy it to new ones, where their folder can keep it private, write the line .env in ${list(f)}.`]);
     expect([...f.ports.info, ...f.warnings].join('\n')).not.toContain('fake-value');
     expect(existsSync(list(f))).toBe(false);
     expect(existsSync(join(worktreeOf(f), '.env'))).toBe(false);
@@ -583,7 +582,7 @@ describe.skipIf(WINDOWS)('a .env that members will miss', () => {
     const f = withEnv();
     write(join(f.repo, 'sub', '.env'), 'A=1\n');
     startTeam({ ...teamFromPersonas(['developer']), lang: 'pt-BR' }, 'team', catalog, { cwd: join(f.repo, 'sub') }, f.ports);
-    expect(told(f)).toEqual([expect.stringMatching(/^ {3}As worktrees dos membros não terão o \.env/)]);
+    expect(told(f)).toEqual([expect.stringMatching(/^ {2}As pastas dos membros não terão o seu \.env/)]);
     expect(told(f)[0]).toContain(list(f));
   });
 
@@ -695,7 +694,7 @@ describe.skipIf(WINDOWS)('the folder of the worktrees', () => {
     choose(f, f.chosen);
     start(f);
     const folder = join(f.chosen, 'shop-team-01');
-    expect(f.ports.info.join('\n')).toContain(`Worktrees in ${folder}`);
+    expect(f.ports.info.join('\n')).toContain(`under ${folder}, made from main.`);
     f.ports.info.length = 0;
     printStatus(theRun(f), f.ports);
     expect(linesOf(f.ports.info)).toContain(`  worktrees folder: ${folder}`);

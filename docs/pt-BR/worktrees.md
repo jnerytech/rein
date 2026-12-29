@@ -31,7 +31,7 @@ e um build numa sessão nunca pegue as mudanças de outra.
   membros não o terão, e cita o arquivo a escrever; o rein o copia para as worktrees criadas dali em diante. Algumas pastas
   [não recebem cópias](#arquivos-ignorados-e-pastas-que-não-os-protegem).
 - **Mudanças não commitadas** no seu checkout quando a equipe começa não vão para as worktrees. O rein avisa:
-  `rein: as mudanças não commitadas em <pasta> não estão nas worktrees dos membros`.
+  `As suas mudanças sem commit em <pasta> não estão nas pastas dos membros.`
 - **Confiança.** O Claude Code confia numa worktree de um repositório confiável, então basta rodar um `claude` na
   raiz do repositório (veja os [requisitos](teams.md#requisitos-e-limites)).
 - **Desligar.** `rein team --no-worktrees`, `"worktrees": false` numa equipe salva, ou o menu (**Worktrees

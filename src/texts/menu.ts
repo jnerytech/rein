@@ -82,7 +82,7 @@ export const menuEn = {
     ownSettings: (folder: string, file: string, keys: string): string =>
       `${folder}: its own settings file ${file} sets ${keys}, so rein runs no git there and keeps it. rein accepts there what git sparse-checkout writes, and what your checkout's own settings have with the same value. Make the file match that, or move the folder away, then run the command again.`,
     gitRefused: (cwd: string): string => `git does not answer for ${cwd} as for a repository (git status there says why).`,
-    shared: (cwd: string): string => `No member gets a worktree: they all change the files of ${cwd} itself.`,
+    shared: (cwd: string): string => `No member gets a folder of its own: they all work in ${cwd}.`,
     badFolder: (folder: string): string => `the run record names ${folder} as the folder of the worktrees, which is not one rein makes for this run`,
     garbled: (value: string): string =>
       `tmux on Windows garbles accented letters and other alphabets, so a team member cannot start with ${value}. Use folders whose names have no such letters, or run rein in WSL.`,
@@ -233,7 +233,7 @@ export const menuPt: typeof menuEn = {
     ownSettings: (folder, file, keys) =>
       `${folder}: o arquivo de configuração próprio ${file} define ${keys}, então o rein não roda git ali e mantém a pasta. O rein aceita ali o que o git sparse-checkout grava e o que a configuração própria do seu checkout tem com o mesmo valor. Deixe o arquivo assim, ou mova a pasta para outro lugar, e rode o comando de novo.`,
     gitRefused: (cwd) => `O git não reconhece ${cwd} como um repositório (git status ali diz o motivo).`,
-    shared: (cwd) => `Nenhum membro ganha worktree: todos mexem nos arquivos do próprio ${cwd}.`,
+    shared: (cwd) => `Nenhum membro ganha uma pasta própria: todos trabalham em ${cwd}.`,
     badFolder: (folder) => `o registro da run aponta ${folder} como a pasta das worktrees, e o rein não cria essa pasta para esta run`,
     garbled: (value) =>
       `O tmux no Windows estraga letras com acento e de outros alfabetos, então um membro da equipe não consegue abrir com ${value}. Use pastas sem essas letras no nome, ou rode o rein no WSL.`,

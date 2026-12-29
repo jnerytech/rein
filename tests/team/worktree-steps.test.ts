@@ -190,7 +190,7 @@ describe('start', () => {
     const f = fixture();
     writeFileSync(join(f.repo, 'a.txt'), 'changed');
     start(f, { ...teamFromPersonas(['developer']), lang: 'pt-BR' });
-    expect(f.ports.warnings).toContain(`rein: as mudanças não commitadas em ${f.repo} não estão nas worktrees dos membros`);
+    expect(f.ports.warnings).toContain(`rein: As suas mudanças sem commit em ${f.repo} não estão nas pastas dos membros.`);
   });
 
   it("warns once that uncommitted changes are not in the worktrees, and not when there are none", () => {
@@ -200,7 +200,7 @@ describe('start', () => {
     const g = fixture();
     writeFileSync(join(g.repo, 'a.txt'), 'changed');
     start(g, teamFromPersonas(['developer', 'developer']));
-    expect(g.ports.warnings.filter((w) => w.includes('uncommitted'))).toEqual([`rein: uncommitted changes in ${g.repo} are not in members' worktrees`]);
+    expect(g.ports.warnings.filter((w) => w.includes('uncommitted'))).toEqual([`rein: Your uncommitted changes in ${g.repo} are not in the members' folders.`]);
   });
 
   it("does not warn about rein's own files in a project that shows .rein/ to git", () => {

@@ -64,7 +64,7 @@ export const accountEn = {
     projectDeclined: 'Stopped, as you answered no. Take the setting out of the project, or move it to your Claude Code folder.',
     projectSession: (file: string, run: string): string =>
       `${file} sets its own gateway, credential, proxy or certificate, which rein does not use, and rein has to ask whether to go on without it. A session of a team asks nothing, so this one did not start: run "rein team resume ${run}" in your own terminal and answer there.`,
-    answerHint: 'y/N',
+    answerHint: 'Type y and press Enter. Enter alone means no.',
     yesAnswers: ['y', 'yes'],
     onlyInEnvironment: (name: string): string =>
       `This session has ${name} in its environment, and neither --settings nor the settings.json of your Claude Code folder sets it: the value may be the project's. Run rein in a terminal outside this session (and outside that tmux server), or put it in the settings.json of your Claude Code folder.`,
@@ -222,7 +222,7 @@ export const accountPt: typeof accountEn = {
     projectDeclined: 'Parei, como você respondeu não. Tire a configuração do projeto, ou mova-a para a pasta do Claude Code.',
     projectSession: (file, run) =>
       `${file} define um gateway, credencial, proxy ou certificado próprios, que o rein não usa, e o rein precisa perguntar se segue sem isso. Uma sessão de equipe não pergunta nada, então esta não abriu: rode "rein team resume ${run}" no seu terminal e responda lá.`,
-    answerHint: 's/N',
+    answerHint: 'Digite s e aperte Enter. Só Enter quer dizer não.',
     yesAnswers: ['s', 'sim'],
     onlyInEnvironment: (name) =>
       `O ambiente desta sessão tem ${name}, e nem o --settings nem o settings.json da sua pasta do Claude Code o definem: o valor pode ser do projeto. Rode o rein num terminal fora desta sessão (e fora desse servidor do tmux), ou ponha o valor no settings.json da sua pasta do Claude Code.`,

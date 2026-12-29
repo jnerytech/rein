@@ -10,7 +10,6 @@ import {
   listTeams,
   memberNameFor,
   numberMembers,
-  projectTeamNotice,
   suggestTeamNames,
   saveTeam,
   teamFromPersonas,
@@ -284,12 +283,6 @@ describe('team definitions', () => {
     expect(listTeams(repo, join(root, 'user'), personas)[0]!.error).toBeUndefined();
   });
 
-  it('says a project team comes from the repository and in which mode it runs', () => {
-    expect(projectTeamNotice('/r/.rein/teams/x.json', teamFromPersonas(['tester']))).toBe(
-      'using project team /r/.rein/teams/x.json; the repository defines it, and its Claude Code sessions run in yolo mode, with every permission check skipped.',
-    );
-    expect(projectTeamNotice('/r/.rein/teams/x.json', { ...teamFromPersonas(['tester']), permission: 'plan' })).toMatch(/run in plan mode\.$/);
-  });
 
   it('rejects reserved or invalid team names', () => {
     const dir = tmpDir('rein-teams-');

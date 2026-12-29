@@ -19,7 +19,6 @@ import { fsRunStore, readRun, stateDir, type RunMember, type TeamRun } from './r
 import { isContextOutOfDate, readSessionRecord, sessionContext, writeSessionRecord } from './session-record.js';
 import { TmuxHost } from './tmux-host.js';
 import { printErr, printOut, showMessage, terminalWidth } from '../terminal.js';
-import { unicodeOr } from '../clack.js';
 import type { Message } from '../message.js';
 import { noticeText, type Notice } from './closing-notice.js';
 import type { Machine } from '../place-rules.js';
@@ -147,7 +146,7 @@ export function realPorts(env: NodeJS.ProcessEnv = process.env): TeamPorts {
     out: {
       info: (line) => printOut(line),
       warn: (line) => printErr(line),
-      show: (message) => showMessage(message, unicodeOr('y', 'n') === 'y', env),
+      show: (message) => showMessage(message, env),
       // `console.log` and not `printOut`: fitting would break a command in two.
       notice: (notice) => console.log(noticeText(notice, terminalWidth(process.stdout, env), env)),
     },

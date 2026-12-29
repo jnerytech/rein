@@ -36,7 +36,8 @@ function readLine(fd: number): string | undefined {
 export function terminalAsk(): Ask | undefined {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return undefined;
   return (question, hint, yes) => {
-    process.stdout.write(`${visible(question)} [${hint}] `);
+    // A hint that is a sentence goes on a line of its own.
+    process.stdout.write(hint.includes(' ') ? `${visible(question)}\n  ${visible(hint)} ` : `${visible(question)} [${hint}] `);
     const line = readLine(0);
     // A question with no "yes" only waits for the person, and goes on.
     if (line === undefined && yes.length > 0) throw new InputClosed();

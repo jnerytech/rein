@@ -7,6 +7,7 @@ import { addressRoute, noticeOf, profileRoute, settingsAddress, type AutoNotice 
 import { readSettingsFile } from '../connection.js';
 import { chooseProfile, readEnvProfiles, type EnvProfiles } from '../env-profile.js';
 import { textsFor } from '../menu-texts.js';
+import { attention } from '../message.js';
 import { DEFAULT_LANG } from '../options.js';
 import { savedProfile, teamProfileChoice } from '../project-answers.js';
 import { refused } from '../say.js';
@@ -42,7 +43,7 @@ function tell(notice: AutoNotice | undefined, lang: string, printCmd: boolean, p
   const text = notice.text(texts);
   if (printCmd) ports.out.info(comment(notice.refused ? texts.connection.willStop(text) : text));
   else if (notice.refused) throw refused(notice.text);
-  else ports.out.warn(`rein: ${text}`);
+  else ports.out.show(attention(text));
 }
 
 /** Says it before the first question of a start, or refuses the start. */
@@ -77,5 +78,5 @@ export function sayAutoResume(run: TeamRun, printCmd: boolean, ports: TeamPorts)
   if (!notice) return;
   const text = notice.resumed(textsFor(run.options.lang));
   if (printCmd) ports.out.info(comment(text));
-  else ports.out.warn(`rein: ${text}`);
+  else ports.out.show(attention(text));
 }

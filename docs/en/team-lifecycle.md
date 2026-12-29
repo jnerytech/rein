@@ -178,15 +178,20 @@ How `add` reads its argument:
 The output says what happened:
 
 ```text
-Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its conversation (removed 2 h ago).
-  session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-lead-01 it is back)
-  open it: rein team attach reviewer-01
+✓ reviewer-01 is back in team imgx-review-01.
+
+  It continues its conversation. It was removed 2 h ago.
+  It will tell the lead that it is back.
+  It works in ~/imgx.
+
+  To open its session:
+    rein team attach reviewer-01
 ```
 
 The member's first new message is a one-time notice: it was brought back (with the removal time in
 UTC), the team may have changed, its current teammates are in its system prompt, and it must not
 continue earlier work on its own. It introduces itself to the lead and waits for a task. A
-member that never saved a conversation comes back `as a new session` and introduces itself like a new
+member that never saved a conversation starts a new one and introduces itself like a new
 member. A later `rein team resume` does not repeat the notice.
 
 In a dynamic team, a member brought back counts toward `--max` again (`add` refuses it at the limit)
@@ -334,19 +339,19 @@ resuming it marks it as running again. `rein team stop` ends with that command, 
 stopped teams of the folder, under **Teams of this folder that were stopped**, with the command that brings one back.
 A stopped team takes no new session otherwise: `rein team add` and `rein team refresh` say `Team <run> is stopped: bring it back with rein team resume <run> first.`, and a `resume` that a `stop` interrupts starts no further member. A `rein team add` that fails leaves the team's record as it was.
 
-In an interactive terminal, `resume` opens a lead that runs in tmux, or starts a lead that is closed. Otherwise it brings back the members that are down, names them (`resumed: x, y · started
-fresh: z`, or `no member needed reviving`) and leaves the lead alone:
+In an interactive terminal, `resume` opens a lead that runs in tmux, or starts a lead that is closed. Otherwise it brings back the members that are down, says of each
+whether it continues its conversation, starts a new one or was already running, and leaves the lead alone:
 
 - If the lead is open in another terminal, `resume` says so.
 - A lead that runs in tmux is never started twice. Outside a terminal, `resume` prints `rein team attach lead --run <run>`.
-- Outside a terminal (for example, from a member's Bash), it prints `Open it in a terminal with: rein
-  team resume <run>`.
+- Outside a terminal (for example, from a member's Bash), it says that the lead is not open and prints
+  `rein team resume <run>`.
 
 Both cases exit with code 0. Running `resume` again when everything is up changes nothing.
 
 rein shows where resuming is possible: `rein team status` gives `rein team resume <run>` when something is down,
 `rein team list` marks running teams whose lead is closed and lists teams with nothing
-up (after a reboot, for example) under **Teams of this folder that are down and can come back**, and the [team menu](teams.md#teams) (`rein team`, or
+up (after a reboot, for example) under **Teams of this folder that are down and can be resumed**, and the [team menu](teams.md#teams) (`rein team`, or
 **Team** in `rein`) offers **Resume a team** first. tmux and a trusted folder are needed only when a member
 has to start.
 

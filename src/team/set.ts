@@ -139,28 +139,8 @@ export function switchWorktrees(run: TeamRun, on: boolean, ports: TeamPorts): vo
   run.options.worktrees = { base: base.base, ...place };
 }
 
-/**
- * Restarts the members a tier change reached and says which. Returns the ones that are down, so they
- * take it when they start, and why others could not restart.
- */
-export function restartRetuned(
-  runId: string,
-  members: RunMember[],
-  words: MenuTexts['change'],
-  catalog: PersonaCatalog,
-  ports: TeamPorts,
-): { down: string[]; failed: string[] } {
-  const done = noRestarts();
-  restartForTier(runId, members, words, catalog, ports, done);
-  const { restarted, busy, down, failed, rest } = done;
-  if (restarted.length) ports.out.info(words.restarted(restarted.join(', ')));
-  if (busy.length) ports.out.info(words.busy(`rein team refresh ${busy.join(' ')}`, busy.join(', ')));
-  if (rest.length) failed.push(words.notTried(rest.join(', ')));
-  return { down, failed };
-}
-
 /** The members a tier change reached, by what became of each; `failed` says why, and `rest` were not reached. */
-interface Restarts {
+export interface Restarts {
   restarted: string[];
   busy: string[];
   down: string[];
@@ -168,10 +148,10 @@ interface Restarts {
   rest: string[];
 }
 
-const noRestarts = (): Restarts => ({ restarted: [], busy: [], down: [], failed: [], rest: [] });
+export const noRestarts = (): Restarts => ({ restarted: [], busy: [], down: [], failed: [], rest: [] });
 
-/** `restartRetuned` without a word of it: `done` is written as each member is reached, so it holds also when something unexpected ends this. */
-function restartForTier(runId: string, members: RunMember[], words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts, done: Restarts): void {
+/** Restarts the members a tier change reached, without a word of it: `done` is written as each member is reached, so it holds also when something unexpected ends this. */
+export function restartForTier(runId: string, members: RunMember[], words: MenuTexts['change'], catalog: PersonaCatalog, ports: TeamPorts, done: Restarts): void {
   if (members.length === 0) return;
   if (ports.claudeSupports(SNAPSHOT_FLAG) === undefined) {
     done.failed.push(words.noClaude(claudeBin(ports.env)));
@@ -227,7 +207,7 @@ export function setTeam(run: TeamRun, change: TeamSetting, catalog: PersonaCatal
     isCutShort = false;
   } finally {
     // Also when something unexpected ends the restarts: the record has the change, and these were restarted.
-    ports.out.show(setMessage(latest, { tier, worktrees: change.worktrees, max, isCutShort, isLeadUp: isLeadUp(latest, ports) }, texts.teamSet));
+    ports.out.show(setMessage(latest, { tier, worktrees: change.worktrees, max, isCutShort, lead: isLeadUp(latest, ports) ? 'up' : 'down' }, texts.teamSet));
     const warning = max && raisedLimitWarning(max.was, max.now, texts.problems);
     if (warning) ports.out.show({ mark: 'attention', title: warning });
   }
@@ -244,18 +224,19 @@ function checkRestarts(run: TeamRun, ports: TeamPorts): void {
   for (const member of activeMembers(run)) if (mayReadFolder(run, member, ports)) checkConnection(ports, memberCwd(run, member), run.options.lang, run.options.network, run.options.repoOnly);
 }
 
-/** What a `rein team set` did, for its message. */
+/** What `rein team set`, or a resume with a change, did to the team, for its message. */
 export interface SetDone {
   tier?: { tier: Tier; retuned: Retuned; restarts: Restarts };
   worktrees?: boolean;
   max?: { now: number; was: number };
   /** Something unexpected ended the restarts: no refusal follows that names the members not restarted. */
   isCutShort?: boolean;
-  isLeadUp: boolean;
+  /** Absent at a resume that opens it: nothing is left to do about it. */
+  lead?: 'up' | 'down';
 }
 
 /** What `rein team set` shows: each thing that changed, what it means for who is in the team, and what is left to do. */
-export function setMessage(run: TeamRun, { tier, worktrees, max, isCutShort, isLeadUp }: SetDone, t: MenuTexts['teamSet']): Message {
+export function setMessage(run: TeamRun, { tier, worktrees, max, isCutShort, lead }: SetDone, t: MenuTexts['teamSet']): Message {
   const changed: Words[] = [];
   if (tier) changed.push(t.tier(run.run, tier.tier, tier.retuned.was));
   if (worktrees === false) changed.push(withPath((cwd) => t.worktreesOff(run.run, cwd), run.cwd));
@@ -263,12 +244,12 @@ export function setMessage(run: TeamRun, { tier, worktrees, max, isCutShort, isL
   if (max) changed.push(t.max(run.run, max.now, max.was));
   const [title = '', ...others] = changed;
   const leadUp = tier?.retuned.lead ? t.leadTier : t.leadKeeps;
-  const lead = { say: isLeadUp ? leadUp : t.leadDown, commands: [`rein team resume ${run.run}`] };
+  const leadNext = lead ? [{ say: lead === 'up' ? leadUp : t.leadDown, commands: [`rein team resume ${run.run}`] }] : [];
   return {
     mark: 'done',
     title,
     text: [...others, ...(tier ? tierText(run, tier, t) : []), ...(tier && isCutShort ? cutShortText(tier.restarts, t) : []), ...foldersText(run, worktrees, t), ...limitText(run, max?.now, t)],
-    next: [...(tier ? busyNext(run, tier.restarts.busy, t) : []), lead],
+    next: [...(tier ? busyNext(run, tier.restarts.busy, t) : []), ...leadNext],
   };
 }
 

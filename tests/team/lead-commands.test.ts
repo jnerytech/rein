@@ -145,7 +145,7 @@ describe('stop', () => {
     printList(undefined, f.cwd, f.ports);
     const list = f.ports.info.find((text) => text.startsWith('Teams of this folder that were stopped'))!;
     expect([...list.matchAll(/^    shop-team-.*rein team resume (\S+)/gm)].map((m) => m[1])).toEqual(['shop-team-07', 'shop-team-06', 'shop-team-05', 'shop-team-04', 'shop-team-03']);
-    expect(list).toContain('+2 older\n\n  To bring one back, for example:\n    rein team resume shop-team-07');
+    expect(list).toContain('+2 older\n\n  To resume one, for example:\n    rein team resume shop-team-07');
     f.ports.info.length = 0;
     printList(undefined, f.cwd, f.ports, MENU_TEXTS['pt-BR']);
     expect(said(f.ports)).toMatch(/Equipes desta pasta que foram paradas\n\n    shop-team-07  iniciada .*\(equipe: /);

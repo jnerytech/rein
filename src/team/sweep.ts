@@ -394,6 +394,11 @@ function sayEntry(e: SweepEntry, base: string, run: TeamRun, ports: TeamPorts): 
   else ports.out.info(line);
 }
 
+/** What a quiet sweep did, an entry each. */
+export function saySwept(run: TeamRun, entries: readonly SweepEntry[], ports: TeamPorts): void {
+  for (const e of entries) sayEntry(e, run.options.worktrees?.base ?? '', run, ports);
+}
+
 /** What a sweep with `goneLater` left unsaid, for the worktrees that are still gone. */
 export function sayStillGone(run: TeamRun, entries: SweepEntry[], ports: TeamPorts): void {
   // The base is only named in the line of a worktree that was reset or left unchanged.

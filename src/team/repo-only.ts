@@ -6,8 +6,9 @@ import { claudeConfigDir } from '../claude-store.js';
 import { contextFolder } from '../context.js';
 import { projectPaths } from '../project.js';
 import { REIN_DIR } from '../storage.js';
-import { repoOnlyTeamLines } from '../launch.js';
+import { repoOnlyTeamMessage } from '../launch.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { attention } from '../message.js';
 import { projectFiles } from '../project-connection.js';
 import { recordRepoOnly, repoOnlySession, repositoryPersonas, type RepoOnlySession } from '../repo-only.js';
 import type { RunMember, RunProfile } from '../shared/run-record.js';
@@ -76,8 +77,7 @@ export function allowRepoOnly(def: TeamDef, from: { team: string; file?: string;
   const shown = plain(file);
   const command = `rein team ${plain(team)} --repo-only`;
   if (!ports.ask) throw refused((texts) => texts.repoOnly.teamNoTerminal(shown, what(texts), command));
-  ports.out.warn(`rein: ${t.repoOnly.teamAsks(shown)}`);
-  if (what(t) !== '') ports.out.warn(`rein: ${t.repoOnly.teamFound(what(t))}`);
+  ports.out.show(attention(t.repoOnly.teamAsks(shown), t.repoOnly.teamMeans, ...(what(t) === '' ? [] : [t.repoOnly.teamFound(what(t))])));
   if (!ports.ask(t.repoOnly.teamQuestion, t.connection.answerHint, t.connection.yesAnswers)) throw refused((t) => t.repoOnly.teamNotStarted(command));
 }
 
@@ -92,7 +92,7 @@ export function noteTeamSession(run: TeamRun, resumeId: string | undefined, port
   try {
     recordRepoOnly(run.options.profile?.dir ?? claudeConfigDir(ports.env), id, ports.env);
   } catch (error) {
-    ports.out.warn(`rein: ${textsFor(run.options.lang).repoOnly.notRecorded(error instanceof Error ? error.message : String(error))}`);
+    ports.out.show(attention(textsFor(run.options.lang).repoOnly.notRecorded(error instanceof Error ? error.message : String(error))));
   }
   return resumeId === undefined ? id : undefined;
 }
@@ -103,7 +103,7 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
   const profile = run.options.profile ?? teamFolder(ports.env);
   const [session] = sessionsIn(ports, profile, [run.cwd]);
   const team = { personas: personasOf(run), userPersonas: catalog.userLeftOut ?? 0 };
-  for (const line of repoOnlyTeamLines(session!, run.cwd, run.options.lang, team, folderEnv(ports.env, profile))) ports.out.warn(`rein: ${line}`);
+  ports.out.show(repoOnlyTeamMessage(session!, run.cwd, run.options.lang, team, folderEnv(ports.env, profile)));
 }
 
 /**
@@ -113,7 +113,9 @@ export function sayRepoOnlyTeam(run: TeamRun, catalog: PersonaCatalog, ports: Te
 export function sayLeftOutServers(run: TeamRun, member: RunMember, ports: TeamPorts): void {
   if (!run.options.repoOnly || member.program !== undefined) return;
   const [session] = sessionsIn(ports, run.options.profile ?? teamFolder(ports.env), [memberCwd(run, member)]);
-  for (const line of session!.leftOutServers(textsFor(run.options.lang))) ports.out.warn(`rein: ${line}`);
+  const t = textsFor(run.options.lang);
+  const servers = session!.leftOutServers(t);
+  if (servers.length) ports.out.show(attention(t.repoOnly.serversOut(member.name), ...servers));
 }
 
 /**

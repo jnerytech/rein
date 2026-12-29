@@ -1896,7 +1896,7 @@ describe('private context where git sees .rein/', () => {
     const ask = (_question: string, hint: string, yes: readonly string[]) => (hints.push(hint), yes.includes('sim'));
     const pt = textsFor('pt-BR');
     runProject(['store', 'repo'], { ...NO_RUNS, texts: pt.storage, terminal: { ask, words: pt.connection } }, p.root, p.env, () => {});
-    expect([hints, p.inRepo('all')]).toEqual([['s/N'], true]);
+    expect([hints, p.inRepo('all')]).toEqual([['Digite s e aperte Enter. Só Enter quer dizer não.'], true]);
   });
 
   it('names every file of the context folders the next commit takes, a persona of the user\'s too', () => {

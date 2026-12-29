@@ -178,18 +178,20 @@ Como o `add` lê o argumento:
 A saída diz o que aconteceu:
 
 ```text
-Brought back reviewer-01 (reviewer) to team imgx-review-01, resuming its conversation (removed 2 h ago).
-  session: imgx-review-01-reviewer-01  (it will tell imgx-review-01-lead-01 it is back)
-  open it: rein team attach reviewer-01
-```
+✓ reviewer-01 is back in team imgx-review-01.
 
-Numa equipe em português, as três linhas saem assim: `reviewer-01 (reviewer) voltou à equipe imgx-review-01,
-retomando a conversa dele (removido há 2 h).`, `sessão: …  (ele vai avisar … de que voltou)` e `para abrir: …`.
+  It continues its conversation. It was removed 2 h ago.
+  It will tell the lead that it is back.
+  It works in ~/imgx.
+
+  To open its session:
+    rein team attach reviewer-01
+```
 
 A primeira mensagem nova do membro é um aviso único: ele foi trazido de volta (com a hora da remoção em
 UTC), a equipe pode ter mudado, os colegas atuais dele estão no prompt de sistema, e ele não deve
 retomar sozinho o trabalho anterior. Ele se apresenta à líder e espera uma tarefa. Um
-membro que nunca salvou uma conversa volta `as a new session` e se apresenta como um novo
+membro que nunca salvou uma conversa começa uma nova e se apresenta como um novo
 membro. Um `rein team resume` posterior não repete o aviso.
 
 Numa equipe dinâmica, um membro trazido de volta conta de novo para o `--max` (o `add` o recusa no limite),
@@ -340,18 +342,19 @@ cinco equipes paradas da pasta, em **Equipes desta pasta que foram paradas**, co
 Fora isso, uma equipe parada não aceita nenhuma sessão nova: o `rein team add` e o `rein team refresh` dizem `A equipe <run> está parada: traga-a de volta antes, com rein team resume <run>.`, e um `resume` interrompido por um `stop` não inicia mais nenhum membro. Um `rein team add` que falha deixa o registro da equipe como estava.
 
 Num terminal interativo, o `resume` abre a líder que roda no tmux, ou inicia a líder que está fechada.
-Do contrário, ele traz de volta os membros parados, nomeia-os (`resumed: x, y · started
-fresh: z`, ou `nenhum membro precisou voltar`) e deixa a líder em paz:
+Do contrário, ele traz de volta os membros parados, diz de cada um se
+continua a conversa, começa uma nova ou já estava rodando, e deixa a líder em paz:
 
 - Se a líder está aberta em outro terminal, o `resume` avisa.
 - Uma líder que roda no tmux nunca é iniciada duas vezes. Fora de um terminal, o `resume` imprime `rein team attach lead --run <run>`.
-- Fora de um terminal (por exemplo, no Bash de um membro), ele imprime `Abra-a em um terminal com: rein team resume <run>`.
+- Fora de um terminal (por exemplo, no Bash de um membro), ele diz que a líder não está aberta e imprime
+  `rein team resume <run>`.
 
 Os dois casos terminam com o código 0. Rodar o `resume` de novo quando tudo está ativo não muda nada.
 
 O rein mostra onde dá para retomar: o `rein team status` dá o `rein team resume <run>` quando algo está parado,
 o `rein team list` marca as equipes em execução cuja líder está fechada e lista as equipes sem nada
-ativo (depois de uma reinicialização, por exemplo) em **Equipes desta pasta que caíram e podem voltar**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
+ativo (depois de uma reinicialização, por exemplo) em **Equipes desta pasta que caíram e podem ser retomadas**, e o [menu de equipe](teams.md#equipes) (`rein team`, ou
 **Equipe** no `rein`) oferece **Retomar uma equipe** primeiro. O tmux e uma pasta confiável são necessários só quando um membro
 precisa iniciar.
 

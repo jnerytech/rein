@@ -235,12 +235,14 @@ describe('what the start of a --repo-only session says', () => {
     write(join(above, '.mcp.json'), JSON.stringify(servers('outside')));
     // rein's own `--plugin-dir` is not one the user typed.
     const { said } = started(join(repo, 'sub'), ['--add-dir', '/x'], { passthrough: ['--plugin-dir', '/hub', '--add-dir', '/x'] }, ['--add-dir', '/x']);
-    expect(said.split('\n')).toEqual([
-      expect.stringContaining('Only this repository (--repo-only)'),
-      'rein: left out of your settings: outputStyle, 1 environment variable, 1 other hook',
-      'rein: these hooks of yours no longer protect you here: PreToolUse (Bash)',
-      'rein: MCP servers of the repository left out, with no yes from you for this definition: "deeper", "tools", "odd\\u001b[2J". rein asks when you start or resume at a terminal.',
-      'rein: kept, as you typed them: --add-dir',
+    expect(said.split('\n').filter(Boolean)).toEqual([
+      'rein: Your own setup is left out (--repo-only).',
+      expect.stringContaining('  Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md files'),
+      '  Left out of your settings: outputStyle, 1 environment variable, 1 other hook.',
+      '  These hooks of yours no longer protect you here: PreToolUse (Bash).',
+      '  MCP servers of the repository left out, with no yes from you for this definition: "deeper", "tools", "odd\\u001b[2J". rein asks when you start or resume at a terminal.',
+      '  Kept, as you typed them: --add-dir.',
+      expect.stringContaining('  This is not a security sandbox'),
     ]);
     expect(said).not.toContain(KEY);
   });
@@ -263,24 +265,24 @@ describe('what the start of a --repo-only session says', () => {
     const { repo } = world({}, { '.claude/settings.json': { claudeMdExcludes: ['!/a/**'] } });
     const { said } = started(repo, ['--continue']);
     expect(said).toContain('a pattern that starts with "!"');
-    expect(said).toContain('this conversation is resumed');
+    expect(said).toContain('This conversation is resumed');
     expect(started(repo).said).not.toContain('resumed');
   });
 
   it('says it in the language of the session', () => {
     const { repo } = world(user);
     const { said } = started(repo, ['--pt']);
-    expect(said).toContain('Só este repositório (--repo-only)');
-    expect(said).toContain('deixado de fora das suas configurações: outputStyle, 1 variável de ambiente, 1 outro hook');
-    expect(said).toContain('estes hooks seus deixam de proteger você aqui: PreToolUse (Bash)');
+    expect(said).toContain('A sua configuração pessoal fica de fora (--repo-only).');
+    expect(said).toContain('Fica de fora das suas configurações: outputStyle, 1 variável de ambiente, 1 outro hook.');
+    expect(said).toContain('Estes seus hooks não protegem você aqui: PreToolUse (Bash).');
   });
 
   it('says that a company\'s file decides the servers, where there is one', () => {
     const { repo } = world({}, { '.mcp.json': servers('tools') });
     const company = join(tmpDir('rein-company-'), 'managed-mcp.json');
     write(company, '{}');
-    const lines = repoOnlySession(repo, process.env, company).lines(MENU_TEXTS.en, []).join('\n');
-    expect(lines).toContain('your company\'s file of MCP servers decides');
+    const lines = repoOnlySession(repo, process.env, company).said(MENU_TEXTS.en, []).text!.join('\n');
+    expect(lines).toContain('Your company\'s file of MCP servers decides');
     expect(lines).not.toContain('tools');
   });
 });
@@ -326,8 +328,8 @@ describe('the prompt of a --repo-only session', () => {
     expect(all.marks).toEqual(expect.arrayContaining(['MARK-GLOBAL-ALL', 'MARK-GLOBAL-LEAD', 'MARK-PRIVATE-ALL', 'MARK-PRIVATE-LEAD', 'MARK-REPO-ALL', 'MARK-REPO-LEAD', 'MARK-PREFERENCE', 'MARK-USER-PERSONA', 'MARK-PRIVATE-PERSONA', 'MARK-PROJECT-PERSONA']));
     const only = promptOf(repo, load(), ['--lead', '--repo-only']);
     expect(only.marks).toEqual(['MARK-PROJECT-PERSONA', 'MARK-REPO-ALL', 'MARK-REPO-LEAD']);
-    expect(only.said).toContain('rein: left out of what you keep in rein: 4 context files, 1 accepted preference, 2 personas');
-    expect(all.said).not.toContain('left out of what you keep');
+    expect(only.said).toContain('Left out of what you keep in rein: 4 context files, 1 accepted preference, 2 personas');
+    expect(all.said).not.toContain('Left out of what you keep');
     // A resumed conversation is given the same.
     expect(promptOf(repo, load(), ['--lead', '--repo-only'], { session: 'continue', refreshPrompt: true }).marks).toEqual(only.marks);
     expect(promptOf(repo, load(), ['--lead', '--repo-only', '--pt']).said).toContain('4 arquivos de contexto, 1 preferência aceita, 2 personas');

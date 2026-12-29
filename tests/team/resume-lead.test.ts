@@ -45,7 +45,7 @@ describe('rein team resume of a lead that was open when rein planned', () => {
     const args = fake.execs.at(-1)!.args;
     expect(args[args.indexOf('--resume') + 1]).toBe('conversation-of-lead');
     expect(args.includes('--system-prompt-snapshot')).toBe(refreshes);
-    expect(fake.info.join('\n')).toContain('Resuming the lead');
+    expect(fake.info.join('\n')).toContain('Opening the lead…');
     expect(fake.warnings.filter((w) => w.includes('cannot refresh the system prompt'))).toHaveLength(refreshes ? 0 : 1);
   });
 });

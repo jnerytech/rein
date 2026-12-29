@@ -38,10 +38,14 @@ When the file is the repository's, in `.rein/teams`, rein asks you at each start
 protections away:
 
 ```
-rein: /home/ana/code/my-shop/.rein/teams/t.json asks for --repo-only: your own hooks, plugins and skills are
-      left out, with any guard they have.
-rein: among them, what can stop an action: hooks PreToolUse (Bash); plugins guard@market
-Start the team that way? [y/N]
+! The repository asks to start this team without your own setup (--repo-only, in
+  /home/ana/code/my-shop/.rein/teams/t.json).
+
+  Your own hooks, plugins and skills are left out, with any guard they have.
+  Among them, what can stop an action: hooks PreToolUse (Bash); plugins
+  guard@market.
+Start the team that way?
+  Type y and press Enter. Enter alone means no.
 ```
 
 Enter alone is a no, and then nothing starts. With no terminal to ask in, rein refuses. To start without the question, type
@@ -52,14 +56,18 @@ the option yourself: `rein team <name> --repo-only`.
 At the start, and when you resume a team, rein says what stays out:
 
 ```
-rein: Only this repository (--repo-only): left out are your own skills, commands, agents, plugins, MCP servers
-      and CLAUDE.md files, and the skills, plugins and connectors of your claude.ai account. This is not a
-      security sandbox.
-rein: left out of your settings: theme, permissions.additionalDirectories, enabledPlugins, 2 environment
-      variables, 2 other hooks
-rein: these hooks of yours no longer protect you here: PreToolUse (Bash)
-rein: these plugins of yours, with any guard they have, no longer protect you here: guard@market
-rein: MCP servers of the repository that start, as you approved them: "repo-server"
+! Your own setup is left out (--repo-only).
+
+  Left out: your skills, commands, agents, plugins, MCP servers and CLAUDE.md
+  files, and the skills, plugins and connectors of your claude.ai account.
+  Left out of your settings: theme, permissions.additionalDirectories,
+  enabledPlugins, 2 environment variables, 2 other hooks.
+  These hooks of yours no longer protect you here: PreToolUse (Bash).
+  These plugins of yours, with any guard they have, no longer protect you here:
+  guard@market.
+  MCP servers of the repository that start, as you approved them: "repo-server".
+  This is not a security sandbox: it changes what the sessions are told, not
+  what they can do.
 ```
 
 ## What stays out
@@ -136,7 +144,8 @@ rein: the repository's .mcp.json has an MCP server you have not said yes to: "re
 rein: What it runs can read what the session can, your account's key or token included.
 rein: A yes covers this definition, not what its command runs or what its address answers: a change there asks
       nothing.
-Let the sessions of this project start "repo-server" (the 7 lines above)? [y/N]
+Let the sessions of this project start "repo-server" (the 7 lines above)?
+  Type y and press Enter. Enter alone means no.
 ```
 
 1. Read the definition. It says what runs. For a server at an address, rein also names the variables that it sends there,

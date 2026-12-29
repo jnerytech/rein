@@ -23,7 +23,7 @@ import type { LaunchOptions } from '../../src/options.js';
 import { recordedRepoOnly } from '../../src/repo-only.js';
 import { keepRepoOnly } from '../../src/solo-command.js';
 import { FILE_LINKS, stubHome } from '../fakes/machine.js';
-import { fakePorts } from '../fakes/ports.js';
+import { fakePorts, inPipe } from '../fakes/ports.js';
 import { systemPrompt } from '../fakes/prompt.js';
 import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -226,7 +226,7 @@ describe('a start of rein team --repo-only', () => {
     t.start();
     expect(t.ports.runs.list().map((run) => run.options.repoOnly)).toEqual([true]);
     const said = t.warnings.join('\n');
-    expect(said.match(/Only this repository/g)).toHaveLength(1);
+    expect(said.match(/Your own setup is left out/g)).toHaveLength(1);
     expect(said).toContain('PreToolUse (Bash)');
     expect(said).toContain('1 persona');
   });
@@ -264,7 +264,7 @@ describe('a start of rein team --repo-only', () => {
     const t = team();
     write(join(t.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { docs: { command: 'node' } } }));
     const said: string[] = [];
-    const ports: TeamPorts = { ...t.ports, out: { ...t.ports.out, warn: (line) => said.push(line) } };
+    const ports: TeamPorts = { ...t.ports, out: { ...t.ports.out, show: (message) => said.push(inPipe(message.title)!, ...message.text!.map((text) => inPipe(text)!)) } };
     const { member } = addMember(t.run, 'ours', {}, t.catalog, undefined, ports);
     sayLeftOutServers(t.run, member, ports);
     expect(said.join('\n')).toContain('left out, with no yes from you for this definition: "docs".');
@@ -349,7 +349,7 @@ describe('a team file of the repository that asks for --repo-only', () => {
   it('asks when it finds nothing of theirs too', () => {
     const t = asking(false, {});
     expect(() => t.run({ file })).toThrow('rein team web --repo-only');
-    expect(t.warnings).toEqual([expect.stringContaining('your own hooks, plugins and skills are left out')]);
+    expect(t.warnings).toEqual([expect.stringContaining('Your own hooks, plugins and skills are left out')]);
     expect(t.questions).toHaveLength(1);
     expect(() => asking(undefined, {}).run({ file })).toThrow(/with any guard they have, and there is no terminal/);
   });
@@ -384,7 +384,7 @@ describe('a team file of the repository that asks for --repo-only', () => {
     sh(t.cwd, 'add', '-f', '.claude/settings.local.json');
     t.start();
     const said = t.warnings.join('\n');
-    expect(said).toContain('left out of your settings: 3000 more not named here');
+    expect(said).toContain('Left out of your settings: 3000 more not named here');
     expect(said).not.toContain('forged');
   });
 

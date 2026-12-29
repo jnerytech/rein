@@ -81,8 +81,8 @@ export type Step =
    * `takes`: the run whose board this update marks as used again (`takeBoard`).
    */
   | { kind: 'update-run'; run: string; describe: string; change: (run: TeamRun) => void; takes?: TeamRun }
-  /** Lines for the person running rein; not a command, so --print-cmd leaves them out. */
-  | { kind: 'say'; lines: string[] }
+  /** What the person running rein is told at this point; not a command, so --print-cmd leaves it out. */
+  | { kind: 'say'; say: () => void }
   /** Runs the lead in this terminal, with the run id in its environment. */
   | {
       kind: 'exec-lead';
@@ -446,7 +446,7 @@ function runStep(step: Step, plan: Plan, progress: Progress, ports: TeamPorts): 
       startSession(step, plan, progress, ports);
       break;
     case 'say':
-      for (const line of step.lines) ports.out.info(line);
+      step.say();
       break;
     case 'exec-lead':
       execLead(step, progress, ports);

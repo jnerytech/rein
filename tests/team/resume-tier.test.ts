@@ -7,7 +7,8 @@ import { parseTeamArgs } from '../../src/team/args.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
 import { realPorts, type TeamPorts } from '../../src/team/ports.js';
-import { fakePorts, type FakePorts } from '../fakes/ports.js';
+import { RunBusyError } from '../../src/team/registry.js';
+import { fakePorts, type FakePorts, linesOf } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import type { TeamChange } from '../../src/team/set.js';
 
@@ -76,7 +77,7 @@ describe('rein team resume --tier', () => {
     const now = t.tuning();
     expect(now).not.toEqual(was);
     expect(t.run().options.tier).toBe('low');
-    expect(t.fake.info).toContain(`Team ${RUN}: tier low (was medium).`);
+    expect(linesOf(t.fake.info)).toContain(`Team ${RUN} now uses cost tier low (it was medium).`);
     // The lead opened with what the record now says.
     expect(modelOf(t.fake.execs.at(-1)!.args)).toBe(now.lead);
     // The members are started from the record, which already holds the new tier.
@@ -88,7 +89,20 @@ describe('rein team resume --tier', () => {
     t.resume({ tier: 'low' });
     const restarted = t.fake.host.starts.map((s) => s.id);
     expect(restarted).toContain(t.run().members.find((m) => m.name === 'developer-01')!.host!.id);
-    expect(t.fake.info).toContain('Restarted with the new tier: developer-01.');
+    expect(linesOf(t.fake.info)).toContain('  Restarted with the new tier: developer-01.');
+  });
+
+  it('says what it did, folders too, when something unexpected ends the restarts of those that stayed up', () => {
+    const t = team(['developer-01']);
+    const { update } = t.ports.runs;
+    t.ports.runs.update = (id, change) => {
+      if (t.fake.info.join('\n').includes('running again')) throw new RunBusyError('busy');
+      return update(id, change);
+    };
+    expect(() => t.resume({ tier: 'low' })).toThrow('busy');
+    expect(linesOf(t.fake.info)).toContain(`Team ${RUN} now uses cost tier low (it was medium).`);
+    expect(linesOf(t.fake.info)).toContain('  Not known to have the new tier: developer-01. See how they are with rein team status.');
+    expect(t.fake.execs).toEqual([]);
   });
 
   it('with no change asked, writes and says nothing about a tier', () => {

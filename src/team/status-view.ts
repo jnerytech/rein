@@ -2,7 +2,7 @@
 import { menuLanguage } from '../menu-language.js';
 import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
 import type { Message, Words } from '../message.js';
-import { homePath, withPath } from '../terminal.js';
+import { withPath } from '../terminal.js';
 import { localDate, timeAgo } from '../session-name.js';
 import { DEFAULT_TIER } from '../options.js';
 import { tuningCell } from '../personas.js';
@@ -19,7 +19,8 @@ import { quotaStatus } from './quota.js';
 import { modelCallsText } from './model-calls.js';
 import { silentWatchers } from './quota-watch.js';
 import { realPorts, type TeamPorts } from './ports.js';
-import { placeState, runWorktreesDir, whyUnavailable, worktreeBase } from './workspace.js';
+import { placeState, whyUnavailable } from './workspace.js';
+import { folderOf, workplaceOf } from './workplace.js';
 import { activeMembers, listRuns, runsHere, type RunMember, type TeamRun } from './registry.js';
 import { withMail } from './commands.js';
 
@@ -46,48 +47,20 @@ const stateCell = (state: string, words: Readonly<Record<string, string>>): Word
 /** A fact of the pipe's form as a sentence of its own in a terminal. */
 const asSentence = (text: string): Words => ({ shown: `${text.charAt(0).toUpperCase()}${text.slice(1)}.`, piped: text });
 
-/** Where the run's members work, and how new ones would work the other way. */
-interface Workplace {
-  text: Words[];
-  next: Next;
-}
-
-function workplaceOf(run: TeamRun, ports: TeamPorts): Workplace {
-  const texts = textsFor(run.options.lang);
-  const w = texts.workplace;
-  const change = (say: string, flag: string): Next => [{ say, commands: [`rein team set ${flag} --run ${run.run}`] }];
-  const soon = activeMembers(run).length === 0;
+/** Where the run's members work. A pipe gets how many folders of their own there are, their base and their place. */
+function workplaceText(run: TeamRun, said: Words, ports: TeamPorts): Words[] {
   const { worktrees } = run.options;
-  if (!worktrees) {
-    // Not offered where the folder cannot have them.
-    const canHave = !('reason' in worktreeBase(run.cwd, true, ports.git));
-    return { text: [withPath((cwd) => w.together(cwd, soon), run.cwd)], next: canHave ? change(w.toApart, '--worktrees') : [] };
-  }
-  const t = texts.teamStatus;
-  const isShared = worktrees.newMembers === false;
+  if (!worktrees) return [said];
+  const t = textsFor(run.options.lang).teamStatus;
   const places = run.members.flatMap((m) => (m.worktree ? [{ name: m.name, ...placeState(run, m.worktree.root, ports) }] : []));
   const count = places.filter((p) => p.state === 'there').length;
   const away = places.flatMap((p) => (p.state === 'unavailable' ? [`${p.name} (${whyUnavailable(p, t)})`] : [])).join(', ');
-  const piped = `${t.worktrees(count, worktrees.base)}${isShared ? t.newShare : ''}${away ? t.unavailable(away) : ''}`;
   const where = folderOf(run, ports);
-  return {
-    text: [
-      { shown: isShared ? w.mixed(homePath(run.cwd), where.shown) : w.apart(where.shown, worktrees.base, soon), piped },
-      { shown: where.wrong ?? '', piped: t.folder(where.wrong ?? where.path) },
-      { shown: away ? t.foldersAway(away) : '', piped: '' },
-    ],
-    next: isShared ? change(w.toApart, '--worktrees') : change(w.toTogether, '--no-worktrees'),
-  };
-}
-
-/** The run's folder of worktrees; `wrong`, when its record names none rein would use, says why. */
-function folderOf(run: TeamRun, ports: TeamPorts): { path: string; shown: string; wrong?: string } {
-  try {
-    const path = runWorktreesDir(run, ports.env);
-    return { path, shown: homePath(path) };
-  } catch (err) {
-    return { path: '?', shown: '?', wrong: (err as Error).message };
-  }
+  return [
+    { shown: typeof said === 'string' ? said : said.shown, piped: `${t.worktrees(count, worktrees.base)}${worktrees.newMembers === false ? t.newShare : ''}${away ? t.unavailable(away) : ''}` },
+    { shown: where.wrong ?? '', piped: t.folder(where.wrong ?? where.path) },
+    { shown: away ? t.foldersAway(away) : '', piped: '' },
+  ];
 }
 
 /** What `status` says of the run as a whole, under its sessions. */
@@ -169,7 +142,7 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
       ...members.map(({ member, cells, attach }) => row(member, cells, attach)),
     ],
     text: [
-      ...runText(run, workplace.text, ports),
+      ...runText(run, workplaceText(run, workplace.said, ports), ports),
       ...members.flatMap(({ member, heldBack }) => (heldBack === undefined ? [] : [t.heldBack(member.name, heldBack)])),
       ...unopened.map(({ member, attach }) => ({ shown: `${member.name}: ${attach!}`, piped: '' })),
     ],

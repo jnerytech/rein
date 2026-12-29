@@ -129,17 +129,24 @@ export function printErrWhole(text: string): void {
 /** Whether this process has shown a message, so that the next one is set apart from it. */
 let hasShown = false;
 
+/** Whether the terminal draws Unicode, as clack tells it for the menus: this file does not load clack, which a single session has no use for. */
+export function drawsUnicode(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): boolean {
+  if (platform !== 'win32') return env.TERM !== 'linux';
+  if (env.CI || env.WT_SESSION || env.TERMINUS_SUBLIME || env.ConEmuTask === '{cmd::Cmder}') return true;
+  return ['Terminus-Sublime', 'vscode'].includes(env.TERM_PROGRAM ?? '') || ['xterm-256color', 'alacritty'].includes(env.TERM ?? '') || env.TERMINAL_EMULATOR === 'JetBrains-JediTerm';
+}
+
 /**
  * A message on its stream (ADR 0032), laid out for the terminal, or as it is for a pipe. Not through `printOut`, which
- * would take the colour out. `unicode`: what clack's `unicodeOr` says, which this file does not load.
+ * would take the colour out.
  */
-export function showMessage(message: Message, unicode: boolean, env: NodeJS.ProcessEnv = process.env): void {
+export function showMessage(message: Message, env: NodeJS.ProcessEnv = process.env): void {
   const stream = isProblem(message) ? process.stderr : process.stdout;
   const print = isProblem(message) ? console.error : console.log;
   const width = terminalWidth(stream, env);
   // Off with NO_COLOR or TERM=dumb, which `styleText` knows when it is given the stream.
   const colour = width !== undefined && styleText('red', 'x', { stream }) !== 'x';
-  print([...(hasShown ? [''] : []), ...messageLines(message, { width, colour, unicode })].join('\n'));
+  print([...(hasShown ? [''] : []), ...messageLines(message, { width, colour, unicode: drawsUnicode(env) })].join('\n'));
   hasShown = true;
 }
 

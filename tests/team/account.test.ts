@@ -354,7 +354,7 @@ describe('an account the terminal exports, for a new team', () => {
     const calls: { hint: string; yes: readonly string[] }[] = [];
     f.ports.ask = (_question, hint, yes) => (calls.push({ hint, yes }), false);
     expect(() => start(f)).toThrow();
-    expect(calls).toEqual([{ hint: 'y/N', yes: ['y', 'yes'] }]);
+    expect(calls).toEqual([{ hint: 'Type y and press Enter. Enter alone means no.', yes: ['y', 'yes'] }]);
   });
 
   it('a no starts nothing and records nothing, and shows the three ways out without a value', () => {

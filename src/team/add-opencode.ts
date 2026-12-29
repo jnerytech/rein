@@ -5,6 +5,7 @@
  */
 import { plain } from '../fs-util.js';
 import { textsFor as menuTexts } from '../menu-texts.js';
+import { attention } from '../message.js';
 import type { PersonaCatalog } from '../personas.js';
 import { ownRepositoryFor, requireOpencodeMember, resolveAddTarget, type AddOptions } from './add.js';
 import { allowProvider, type AllowOptions } from './opencode/allow.js';
@@ -50,9 +51,9 @@ export async function prepareOpencodeMember(
   const missing = reasons();
   const isolated = ownRepositoryFor(latest, target, missing);
   const { permission, lang } = latest.options;
-  if (permission !== 'yolo') ports.out.warn(`rein: ${menuTexts(lang).summary.modeNotOpencode(permission)}`);
+  if (permission !== 'yolo') ports.out.show(attention(menuTexts(lang).summary.modeNotOpencode(permission)));
   await askFor(latest, model, command, missing, ports, allow);
-  if (target === 'devops') ports.out.warn(`rein: ${textsFor(latest.options.lang).devopsWarning}`);
+  if (target === 'devops') ports.out.show(attention(textsFor(latest.options.lang).devopsWarning));
   return { ownRepository: isolated };
 }
 

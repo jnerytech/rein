@@ -5,33 +5,33 @@ import { findProjectRoot } from '../locations.js';
 import { claudeBin } from '../launch.js';
 import { saidIn } from '../say.js';
 import { opensInTmux, printedSource } from './lead-open.js';
-import { plain } from '../fs-util.js';
+import { attention } from '../message.js';
 import { textsFor } from '../menu-texts.js';
 import { DEFAULT_LANG } from '../options.js';
 import type { PersonaCatalog } from '../personas.js';
 import type { ProfileSession } from '../profile-session.js';
-import { numberMembers, projectTeamNotice, validateTeam, type TeamDef } from './definition.js';
+import { numberMembers, validateTeam, type TeamDef } from './definition.js';
 import { profileFilesOf, sessionOf, startProfiles, type ProfileFlags } from './profiles.js';
 import { checkTeamAccount, describeTeamAccount } from './account.js';
 import { describeAutoStart } from './auto-check.js';
 import { stopExitedLead, viewOfMember } from './lead-place.js';
 import { accountLabel } from '../shared/run-record.js';
 import type { ResumeNote } from './member.js';
-import { attachCommands, openMember } from './open-command.js';
 import { realPorts, type TeamPorts } from './ports.js';
 import { teamReview } from './review.js';
 import { hasUncommittedWork } from '../memory/install.js';
-import { comment } from '../terminal.js';
+import { comment, withPath } from '../terminal.js';
+import { startedMessage } from './start-view.js';
 import { refuseHooksOff } from './hooks-check.js';
-import { limitHint, meterSettings, nodeMissing, quotaNotes, rememberLimit } from './quota.js';
-import { boardNote, BoardTakenError } from './project-board.js';
-import { activeMembers, memberCwd, type TeamRun } from './registry.js';
+import { meterSettings, nodeMissing, quotaNotes, rememberLimit } from './quota.js';
+import { BoardTakenError } from './project-board.js';
+import { memberCwd, type TeamRun } from './registry.js';
 import { requireCanStart } from './start-checks.js';
 import { ClaimTakenError, leadExec, leadOpen, describePlan, programShows, runPlan, type Plan, type Step } from './plan.js';
 import { catalogTuning, createRun } from './run-factory.js';
 import { programMembers, settleProgramStart, type ProgramStart } from './start-opencode.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
-import { catalogWorkspace, envIncludeToWrite, missingWorktrees, worktreeBase } from './workspace.js';
+import { catalogWorkspace, missingWorktrees, worktreeBase } from './workspace.js';
 import { leadArgs, forwardedEnv, memberArgs, memberCommand, sessionResumeId, takesNewPrompt } from './session-args.js';
 import { hubPluginArgs } from './hub.js';
 import { sayRepoOnlyTeam, teamCatalog } from './repo-only.js';
@@ -62,27 +62,19 @@ function warnNoWorktrees(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, po
   if (!('reason' in base) || base.reason === 'off') return;
   if (base.reason === 'not-git' && !existsSync(join(findProjectRoot(run.cwd), '.git'))) return;
   const texts = textsFor(lang);
-  const why = base.reason === 'not-git' ? texts.place.gitRefused(run.cwd) : texts.change.noWorktrees[base.reason](run.cwd);
-  ports.out.warn(`rein: ${why} ${texts.place.shared(run.cwd)}`);
+  const why = base.reason === 'not-git' ? texts.place.gitRefused : texts.change.noWorktrees[base.reason];
+  ports.out.show(attention(withPath(texts.place.shared, run.cwd), withPath(why, run.cwd)));
 }
 
 /** Says once that uncommitted work of the main checkout is not in the members' worktrees; rein's own files are none. */
 function warnUncommitted(run: TeamRun, ports: TeamPorts): void {
   if (!missingWorktrees(run, run.members).length) return;
-  if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.warn(`rein: ${textsFor(run.options.lang).teamStart.uncommitted(run.cwd)}`);
+  if (hasUncommittedWork(run.cwd, ports.git, ports.env)) ports.out.show(attention(withPath(textsFor(run.options.lang).teamStart.uncommitted, run.cwd)));
 }
 
-/** `starting`: said before the members start, so each gets its command; else one with no session gets none. */
-export function printMembers(run: TeamRun, ports: TeamPorts = realPorts(), starting = false): void {
-  const members = activeMembers(run);
-  const nameWidth = Math.max(...members.map((m) => m.name.length));
-  const sessionWidth = Math.max(...members.map((m) => m.session.length));
-  const { lang } = run.options;
-  const { session } = textsFor(lang).launch;
-  const command = attachCommands(run, ports);
-  for (const m of members) {
-    ports.out.info(`   ${m.name.padEnd(nameWidth)}   ${session} ${m.session.padEnd(sessionWidth)}   ${(starting ? command(m.name) : (openMember(m, command, ports, lang) ?? ''))}`.trimEnd());
-  }
+/** The last line before the lead takes this terminal. */
+export function sayOpening(run: TeamRun, ports: TeamPorts): void {
+  ports.out.info(`\n  ${textsFor(run.options.lang).leadTmux.opening}\n`);
 }
 
 /**
@@ -109,41 +101,13 @@ export function planStart(run: TeamRun, catalog: PersonaCatalog, ports: TeamPort
       { kind: 'claim', run },
       ...worktrees,
       ...sessions,
-      { kind: 'say', lines: startSummary(run, ports) },
+      { kind: 'say', say: () => {
+        ports.out.show(startedMessage(run, ports));
+        sayOpening(run, ports);
+      } },
       leadStep(run, catalog, bin, undefined, undefined, ports, { printCmd, label: `${run.lead.persona} persona + team`, inTmux: inTmux ? { first: true } : undefined }),
     ],
   };
-}
-
-/** Said of a team that makes worktrees, now or when its lead recruits: what `envIncludeToWrite` found. */
-function envMissed(run: TeamRun, ports: TeamPorts): string | undefined {
-  const hasWorktrees = run.options.worktrees && (Boolean(run.options.dynamic) || run.members.some((m) => m.worktree));
-  return hasWorktrees ? envIncludeToWrite(run.cwd, ports.git) : undefined;
-}
-
-function startSummary(run: TeamRun, ports: TeamPorts): string[] {
-  const lines: string[] = [];
-  const info = { ...ports, out: { ...ports.out, info: (line: string) => lines.push(line) } };
-  const t = textsFor(run.options.lang).launch;
-  const mode = t.mode(run.options.permission);
-  const dynamic = run.options.dynamic;
-  if (run.members.length) {
-    lines.push(`\n◇  ${t.membersStarted(run.run, run.members.length, mode)}\n`);
-    printMembers(run, info, true);
-    lines.push(`\n   ${t.openMember}`);
-  } else {
-    lines.push(`\n◇  ${t.noMembersYet(run.run, mode)}\n`);
-  }
-  if (dynamic) lines.push(`   ${t.dynamic(dynamic.max)}`);
-  if (run.options.worktrees?.dir) lines.push(`   ${t.worktreesFolder(plain(run.options.worktrees.dir))}`);
-  const envList = envMissed(run, ports);
-  if (envList) lines.push(`   ${t.envNotCopied(plain(envList))}`);
-  const note = boardNote(run, ports);
-  if (note) lines.push(`   ${note}`);
-  const hint = limitHint(run, ports.env);
-  if (hint) lines.push(`   ${hint}`);
-  lines.push(`   ${t.statusAndStop(run.run)}\n`, `└  ${t.startingLead}\n`);
-  return lines;
 }
 
 /**
@@ -157,18 +121,18 @@ export function warnNoHost(run: TeamRun, ports: TeamPorts): void {
   } catch (err) {
     // A host that says why, in the user's language, is quoted; anything else is a missing tmux.
     const texts = textsFor(run.options.lang);
-    ports.out.warn(`rein: ${err instanceof UsageError && err.localized ? saidIn(err, texts) : texts.launch.noTmux}`);
+    ports.out.show(attention(err instanceof UsageError && err.localized ? saidIn(err, texts) : texts.launch.noTmux));
   }
 }
 
 /** What is said of the team's definition before anything else. */
 function warnDefinition(def: TeamDef, catalog: PersonaCatalog, projectFile: string | undefined, ports: TeamPorts): void {
   const texts = textsFor(def.lang ?? DEFAULT_LANG);
-  for (const warning of validateTeam(def, new Set(catalog.keys()), texts.problems)) ports.out.warn(`rein: ${warning}`);
+  for (const warning of validateTeam(def, new Set(catalog.keys()), texts.problems)) ports.out.show(attention(warning));
   if (!projectFile) return;
-  ports.out.warn(`rein: ${projectTeamNotice(projectFile, def)}`);
+  ports.out.show(attention(texts.teamStart.projectTeam(projectFile), texts.teamStart.projectTeamMode(def.permission ?? 'yolo')));
   // A team file is committed: a profile name never goes there, so one that is there is not used.
-  if ('profile' in def) ports.out.warn(`rein: ${texts.profileSession.teamFileProfile(projectFile)}`);
+  if ('profile' in def) ports.out.show(attention(texts.profileSession.teamFileProfile(projectFile)));
 }
 
 /** The members a profile can be for: a gateway profile is Claude Code's. */
@@ -205,7 +169,8 @@ function warnNewTeam(run: TeamRun, def: TeamDef, catalog: PersonaCatalog, ports:
   warnUncommitted(run, ports);
   sayRepoOnlyTeam(run, catalog, ports);
   // The limits that count, before a session opens: a saved team's file may have set them.
-  for (const line of quotaNotes(run)) ports.out.info(line);
+  const [limit, ...notes] = quotaNotes(run);
+  if (limit !== undefined) ports.out.show({ title: limit, text: notes });
   if (run.options.quota) rememberLimit(ports);
   if (run.members.length === 0) warnNoHost(run, ports);
 }
@@ -258,7 +223,7 @@ export function startTeam(def: TeamDef, team: string, catalog: PersonaCatalog, o
 
   // The profiles are read and checked once, with the first-use question, before any record or session is made (ADR 0018, item 8).
   const profiles = startProfiles(team, claudeMembers(def), cwd, opts.profile ?? {}, ports, textsFor(lang));
-  for (const line of profiles.lines) out.warn(`rein: ${line}`);
+  for (const line of profiles.lines) out.show(attention(line));
 
   // The limit's hooks need hooks on: a setting that turns them off stops the start, before any record is made (ADR 0013).
   refuseHooksOff(def.quota !== undefined, cwd, lang, ports.env);

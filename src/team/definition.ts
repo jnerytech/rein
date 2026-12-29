@@ -7,8 +7,8 @@ import { projectReinDir, reinConfigDir } from '../locations.js';
 import { ignoreReinDir, projectStorage } from '../project.js';
 import { assertReinLayerPath, inWorkTree } from '../storage.js';
 import { plain, writeJsonAtomic } from '../fs-util.js';
-import { MENU_TEXTS, textsFor, type MenuTexts } from '../menu-texts.js';
-import { DEFAULT_LANG, isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
+import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
+import { isPermissionMode, isTier, type PermissionMode, type Tier } from '../options.js';
 import { nextSessionName } from '../session-name.js';
 import { isShownProgramModel, programModelProblem } from '../shared/agent-state.js';
 import { EFFORT_NAME } from '../shared/hub-status.js';
@@ -429,14 +429,6 @@ export function findTeam(name: string, cwd: string = process.cwd(), userDir: str
   const team = listTeams(cwd, userDir).find((t) => t.name === name);
   if (team?.error) throw new UsageError(team.error);
   return team;
-}
-
-/**
- * The notice `rein team` prints when the definition comes from the project's `.rein/teams`: the
- * repository chose its personas and settings, and every session runs in `def`'s permission mode.
- */
-export function projectTeamNotice(path: string, def: TeamDef): string {
-  return textsFor(def.lang ?? DEFAULT_LANG).teamStart.projectTeam(path, def.permission ?? 'yolo');
 }
 
 /** Writes a team definition atomically and returns its path. */

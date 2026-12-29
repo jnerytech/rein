@@ -5,6 +5,7 @@ import { isBelow, isUnder } from '../file-place.js';
 import { plain } from '../fs-util.js';
 import { checkoutRoot, contextRoot, physical, realRoot, sameFolder, onDiskName } from '../locations.js';
 import { textsFor, type MenuTexts } from '../menu-texts.js';
+import { attention } from '../message.js';
 import { personaWorkspace, type PersonaCatalog, type Workspace } from '../personas.js';
 import { defaultRunFolder, worktreesChoice } from '../project-worktrees.js';
 import { ignoreWorktrees } from '../storage.js';
@@ -219,7 +220,7 @@ function warnOnce(ports: TeamPorts, lines: readonly string[]): void {
   for (const line of lines) {
     if (said.has(line)) continue;
     said.add(line);
-    ports.out.warn(`rein: ${line}`);
+    ports.out.show(attention(line));
   }
 }
 
@@ -483,7 +484,7 @@ export function keepWorktreesIgnored(run: TeamRun, ports: TeamPorts): void {
     if (!isBelow(place, runWorktreesDir(run, ports.env)) || !existsSync(place)) return;
     if (!repoPlaceRefusal(repo, textsFor(run.options.lang).place)) ignoreWorktrees(place);
   } catch (err) {
-    ports.out.warn(`rein: ${run.run}: ${(err as Error).message}`);
+    ports.out.show(attention(`${run.run}: ${(err as Error).message}`));
   }
 }
 
@@ -548,8 +549,8 @@ function warnOfFiles(run: TeamRun, member: string, { copied, skipped }: { copied
   const texts = textsFor(run.options.lang).place;
   const where: [folder: string, why: string] = [plain(at.folder), at.windowsDrive ? texts.onWindowsDrive : texts.keepsNoModes];
   const named = (files: string[]): string => files.map(plain).join(', ');
-  if (skipped.length) ports.out.warn(`rein: ${texts.ignoredSkipped(member, named(skipped), ...where)}`);
-  if (at.exposed && copied.length) ports.out.warn(`rein: ${texts.ignoredExposed(member, named(copied), ...where)}`);
+  if (skipped.length) ports.out.show(attention(texts.ignoredSkipped(member, named(skipped), ...where)));
+  if (at.exposed && copied.length) ports.out.show(attention(texts.ignoredExposed(member, named(copied), ...where)));
 }
 
 /** Drops what git still lists of a worktree whose folder was deleted by hand, so it can be made again. */
@@ -615,13 +616,13 @@ export function removeRunFolder(run: TeamRun, ports: TeamPorts): void {
     const dir = runWorktreesDir(run, ports.env);
     const link = [dir, worktreesDir(run.run, ports.env)].find((at) => lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink());
     if (link !== undefined) {
-      ports.out.warn(`rein: ${run.run}: ${textsFor(run.options.lang).place.linkKept(plain(link))}`);
+      ports.out.show(attention(`${run.run}: ${textsFor(run.options.lang).place.linkKept(plain(link))}`));
       return;
     }
     rmdirSync(dir);
   } catch (err) {
     // Not there, or not empty (a worktree is kept in it), there is nothing to say.
-    if (err instanceof WorktreeError) ports.out.warn(`rein: ${run.run}: ${err.message}`);
+    if (err instanceof WorktreeError) ports.out.show(attention(`${run.run}: ${err.message}`));
   }
 }
 
@@ -633,7 +634,7 @@ export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts):
   const spec = worktreeSpec(run, member, ports);
   if (!spec) return;
   const words = textsFor(run.options.lang).sweep;
-  const kept = (why: string): void => ports.out.warn(`rein: ${words.undoKept(member.name, spec.path, spec.branch, why)}`);
+  const kept = (why: string): void => ports.out.show(attention(words.undoKept(member.name, spec.path, spec.branch, why)));
   if (placeState(run, spec.path, ports).state === 'unavailable') {
     kept(words.undoFolderGone);
     return;
@@ -646,16 +647,16 @@ export function undoWorktree(run: TeamRun, member: RunMember, ports: TeamPorts):
   try {
     const result = remove(ports.git, spec);
     if (result.removed) {
-      if (result.warning) ports.out.warn(`rein: ${member.name}: ${result.warning}`);
+      if (result.warning) ports.out.show(attention(`${member.name}: ${result.warning}`));
       // The run's worktrees folder goes with its last worktree, so the run id is free again (ADR 0005, B2).
       removeRunFolder(run, ports);
     } else if ('error' in result) {
-      ports.out.warn(`rein: ${words.undoKeptFolder(member.name, spec.path, result.error)}`);
+      ports.out.show(attention(words.undoKeptFolder(member.name, spec.path, result.error)));
     } else {
       kept(words.undoHoldsWork(result.state.kind));
     }
   } catch (err) {
-    ports.out.warn(`rein: ${words.undoFailed(member.name, spec.path, (err as Error).message)}`);
+    ports.out.show(attention(words.undoFailed(member.name, spec.path, (err as Error).message)));
   }
 }
 

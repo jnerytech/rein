@@ -10,6 +10,7 @@ import { showModelCalls } from '../src/team/model-calls.js';
 import { showQuota } from '../src/team/quota.js';
 import { refreshedMessage } from '../src/team/refresh.js';
 import { setMessage } from '../src/team/set.js';
+import { addedMessage, resumedMessage, startedMessage } from '../src/team/start-view.js';
 import { statusMessage } from '../src/team/status-view.js';
 import type { TeamPorts } from '../src/team/ports.js';
 import type { TeamRun } from '../src/team/registry.js';
@@ -72,12 +73,12 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
     delete run.options.worktrees;
     return statusMessage(run, ports);
   }],
-  ['rein team set --no-worktrees', (t) => setMessage(team(t).run, { worktrees: false, isLeadUp: true }, t.teamSet)],
+  ['rein team set --no-worktrees', (t) => setMessage(team(t).run, { worktrees: false, lead: 'up' }, t.teamSet)],
   ['rein team set with a tier, a limit and busy members', (t) => {
     const { run } = team(t);
     const retuned = { was: 'medium' as const, members: [], lead: true, removed: [], unchanged: false, allPinned: false, missing: ['reviewer-01'] };
     const restarts = { restarted: ['reviewer-01'], busy: ['developer-01'], down: ['tester-01'], failed: [], rest: [] };
-    return setMessage(run, { tier: { tier: 'low', retuned, restarts }, worktrees: true, max: { now: 2, was: 8 }, isLeadUp: true }, t.teamSet);
+    return setMessage(run, { tier: { tier: 'low', retuned, restarts }, worktrees: true, max: { now: 2, was: 8 }, lead: 'up' }, t.teamSet);
   }],
   ['rein team refresh', (t) => refreshedMessage('shop-review-01', [
     { name: 'developer-01', outcome: { kind: 'restarted', done: t.refresh.sameConversation } },
@@ -87,6 +88,17 @@ const SCREENS: [string, (texts: MenuTexts) => Message][] = [
   ['rein team quota', (t) => shown(t, showQuota)],
   ['rein team quota without a limit', (t) => shown(t, (run, ports) => showQuota({ ...run, options: { ...run.options, quota: undefined } }, ports))],
   ['rein team calls', (t) => shown(t, showModelCalls)],
+  ['the start of a team', (t) => startedMessage(team(t).run, team(t).ports)],
+  ['the start of a lead alone', (t) => startedMessage({ ...team(t).run, members: [] }, team(t).ports)],
+  ['rein team resume', (t) => {
+    const { run, ports } = team(t);
+    const place = { path: '/srv/shop/.rein/worktrees/shop-review-01/x', branch: 'rein/x', leaving: false } as const;
+    const swept = [{ ...place, member: 'developer-01', outcome: 'kept', work: t.sweep.commits(3, 'main') }, { ...place, member: 'reviewer-01', outcome: 'reset' }] as const;
+    return resumedMessage(run, { kept: [], resumed: ['developer-01', 'reviewer-01'], fresh: ['tester-01'], swept, hasLead: true }, ports);
+  }],
+  ['rein team resume, with a member left down', (t) => resumedMessage(team(t).run, { kept: ['developer-01'], resumed: [], fresh: ['reviewer-01'], swept: [], hasLead: true, quota: t.quota.atLevel(t.quota.levels.warn) }, team(t).ports)],
+  ['rein team add', (t) => addedMessage(team(t).run, { member: team(t).run.members[0]!, revived: false, resumes: false }, team(t).ports)],
+  ['rein team add of a member that was removed', (t) => addedMessage(team(t).run, { member: team(t).run.members[1]!, revived: true, removedAt: '2026-12-28T10:00:00Z', resumes: true }, team(t).ports)],
 ];
 
 const shape = ({ mark, rows, text, next }: Message) => ({ mark, rows: rows?.length ?? 0, text: text?.length ?? 0, next: next?.map((one) => one.commands.length) ?? [] });
@@ -117,13 +129,13 @@ it('says in status where members work, whatever the team has, and offers worktre
     change(run);
     return messageLines(statusMessage(run, ports), { width: 80, colour: false, unicode: true }).join(' ').replaceAll(/\s+/g, ' ');
   };
-  expect(said(() => {})).toMatch(/Members that write code each work in a folder of their own \(git worktree\), made from main, in \S+shop-review-01\. .*rein team set --no-worktrees --run shop-review-01/);
-  expect(said((run) => void (run.options.worktrees = { base: 'main', newMembers: false }))).toMatch(/New members work in \/srv\/shop\. The ones with a folder of their own .* keep it\. .*rein team set --worktrees --run shop-review-01/);
+  expect(said(() => {})).toMatch(/Each member that writes code works in its own folder \(git worktree\) under \S+shop-review-01, made from main\. .*rein team set --no-worktrees --run shop-review-01/);
+  expect(said((run) => void (run.options.worktrees = { base: 'main', newMembers: false }))).toMatch(/New members work in \/srv\/shop\. Members that already have their own folder .* keep it\. .*rein team set --worktrees --run shop-review-01/);
   const none = (run: TeamRun): void => void delete run.options.worktrees;
   expect(said(none)).toContain('All members work in /srv/shop.');
   // The fake git says the folder is in no repository.
   expect(said(none)).not.toContain('--worktrees');
-  expect(said((run) => void (run.members = []))).toContain('Members that write code will each work in a folder of their own');
+  expect(said((run) => void (run.members = []))).toContain('Each member that writes code will work in its own folder');
 });
 
 const cli = join(import.meta.dirname, '..', 'dist', 'cli.js');

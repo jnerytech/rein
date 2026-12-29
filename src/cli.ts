@@ -66,8 +66,7 @@ async function fail(err: unknown): Promise<never> {
     const texts = worded ? await menuTexts() : MENU_TEXTS.en;
     // A message in parts says itself what to type, so it has no line about the help.
     if (worded && err.drawn) {
-      const { unicodeOr } = await import('./clack.js');
-      showMessage(err.drawn(texts), unicodeOr('y', 'n') === 'y');
+      showMessage(err.drawn(texts));
       process.exit(2);
     }
     const message = saidIn(err, texts);
