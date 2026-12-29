@@ -1,7 +1,7 @@
 /** The person's guards in an isolated session (ADR 0036, section 4): what passes, what is named as not working, what stays out. */
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { guardsOf } from '../src/guards.js';
+import { guardsOf, withoutReinPlugin } from '../src/guards.js';
 import type { OwnFile } from '../src/repo-only.js';
 import { write } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
@@ -52,6 +52,21 @@ describe('the hooks', () => {
     const on = file({ hooks: { PreToolUse: command() } });
     expect(of([on, file({ disableAllHooks: true }, 'local')]).settings).toEqual({});
     expect(of([on, file({ disableAllHooks: true }, 'doubt')]).on).toHaveLength(1);
+  });
+});
+
+describe("rein's own plugin", () => {
+  const mine = { source: { source: 'github', repo: 'jnerytech/rein' } };
+
+  it('is taken out of the settings, with its marketplace when nothing else comes from it', () => {
+    expect(withoutReinPlugin({ model: 'x', enabledPlugins: { 'rein@jnerytech': true }, extraKnownMarketplaces: { jnerytech: mine } })).toEqual({ model: 'x' });
+    expect(withoutReinPlugin({ enabledPlugins: { 'rein@jnerytech': true, 'a@b': true }, extraKnownMarketplaces: { jnerytech: mine, b: {} } })).toEqual({ enabledPlugins: { 'a@b': true }, extraKnownMarketplaces: { b: {} } });
+    const beside = { enabledPlugins: { 'other@jnerytech': true }, extraKnownMarketplaces: { jnerytech: mine } };
+    expect(withoutReinPlugin({ ...beside, enabledPlugins: { ...beside.enabledPlugins, 'rein@jnerytech': true } })).toEqual(beside);
+  });
+
+  it('leaves settings that do not have it as they are', () => {
+    for (const settings of [{}, { enabledPlugins: 'x' }, { enabledPlugins: { 'a@b': true }, extraKnownMarketplaces: { jnerytech: mine } }]) expect(withoutReinPlugin(settings as Record<string, unknown>)).toBe(settings);
   });
 });
 

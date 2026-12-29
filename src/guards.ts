@@ -25,6 +25,29 @@ const SCREEN_EVENT = 'MessageDisplay';
 
 const isGuardEvent = (event: string): boolean => !NO_SAY.has(event) && event !== SCREEN_EVENT;
 
+/** rein's plugin as Claude Code names it once installed (ADR 0033), and the marketplace it comes from. */
+export const REIN_PLUGIN = 'rein@jnerytech';
+const REIN_MARKET = 'jnerytech';
+
+/**
+ * The person's `settings` without rein's own plugin: it is no choice of theirs to name, since rein gives its skill to a session by
+ * itself (ADR 0036, section 4). Its marketplace stays when another plugin comes from it.
+ */
+export function withoutReinPlugin(settings: Json): Json {
+  const { enabledPlugins: plugins, extraKnownMarketplaces: markets } = settings;
+  if (!isRecord(plugins) || !Object.hasOwn(plugins, REIN_PLUGIN)) return settings;
+  const others = Object.entries(plugins).filter(([name]) => name !== REIN_PLUGIN);
+  const rest = { ...settings };
+  if (others.length > 0) rest.enabledPlugins = Object.fromEntries(others);
+  else delete rest.enabledPlugins;
+  if (isRecord(markets) && !others.some(([name]) => name.endsWith(`@${REIN_MARKET}`))) {
+    const sources = Object.entries(markets).filter(([name]) => name !== REIN_MARKET);
+    if (sources.length > 0) rest.extraKnownMarketplaces = Object.fromEntries(sources);
+    else delete rest.extraKnownMarketplaces;
+  }
+  return rest;
+}
+
 /** Why a guard does not work in the session. `server`: it calls an MCP server that stays out; `program`: its program is not there. */
 export type BrokenWhy = 'server' | 'program' | 'options' | 'marketplace' | 'missing';
 

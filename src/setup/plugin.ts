@@ -10,15 +10,15 @@ import { confirm, say } from '../clack.js';
 import { insideSession } from '../connection.js';
 import { MenuCancelled } from '../errors.js';
 import { writeJsonAtomic } from '../fs-util.js';
+import { REIN_PLUGIN } from '../guards.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { askStep } from '../prompts.js';
 import { dropTypedInput } from '../typed-input.js';
 import { readUserConfig, userConfigFile } from '../worktrees-choice.js';
 
-const ID = 'rein@jnerytech';
 const INSTALL = ['plugin', 'install', 'rein', '--marketplace', 'jnerytech/rein'];
 export const INSTALL_LINE = `claude ${INSTALL.join(' ')}`;
-export const REMOVE_LINE = `claude plugin uninstall ${ID}`;
+export const REMOVE_LINE = `claude plugin uninstall ${REIN_PLUGIN}`;
 
 /** Runs the person's `claude` from their home folder, so that no setting of a project has a say in what is added. */
 function claude(env: NodeJS.ProcessEnv, args: string[], timeout: number): { ok: boolean; out: string } {
@@ -65,7 +65,7 @@ export async function offerPlugin(env: NodeJS.ProcessEnv, t: MenuTexts): Promise
     // No `claude`, or one too old to say what it has: asked another time.
     const list = claude(env, ['plugin', 'list', '--json'], 20_000);
     if (!list.ok) return;
-    if ((JSON.parse(list.out) as { id?: unknown }[]).some((plugin) => plugin.id === ID)) return keep(env, 'installed');
+    if ((JSON.parse(list.out) as { id?: unknown }[]).some((plugin) => plugin.id === REIN_PLUGIN)) return keep(env, 'installed');
     // Kept before the question, so that leaving at it does not bring it back.
     keep(env, 'declined');
     // A key typed before the question was shown answers nothing.

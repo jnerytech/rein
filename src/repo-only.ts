@@ -10,7 +10,7 @@ import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-stor
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { isUnder } from './file-place.js';
-import { type Guards, guardsOf, NO_SAY } from './guards.js';
+import { type Guards, guardsOf, NO_SAY, withoutReinPlugin } from './guards.js';
 import { checkoutRoot, physical, reinStateDir, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
@@ -449,7 +449,7 @@ function sessionFiles(cwd: string, env: NodeJS.ProcessEnv): { checkout: string; 
     // rein's own entry there is no hook of the user's: the session gets the facts from rein itself.
     const without = source === 'user' ? undefined : withoutMemoryEntry(settings, env);
     memoryHook ||= without !== undefined;
-    files.push({ file, settings: without ?? settings, folder, from: source });
+    files.push({ file, settings: withoutReinPlugin(without ?? settings), folder, from: source });
   };
   read(userSettingsFile(env), claudeDir, () => 'user');
   // Claude Code's order: the file of the session's folder is the last, so it stands over the others.
