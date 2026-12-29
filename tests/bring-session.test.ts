@@ -155,7 +155,10 @@ describe('hooks', () => {
     const greet = join(tmpDir('rein-no-such-'), 'greet');
     const { answer, said, session } = world({ hooks: { SessionStart: hook(`"${greet}"`) } }, { '.claude.json': { mcpServers: { db: { command: `${greet}-db` } } } });
     answer({ kind: 'hook', name: `SessionStart (Bash): ${greet}` }, { kind: 'server', name: 'db' });
-    expect(said()).toContain(`they do NOT work here: SessionStart (Bash): ${greet}, db. The reason: that program does not exist.`);
+    // A line shows 60 characters of a name and no more, and a temporary path alone can be longer.
+    const name = `SessionStart (Bash): ${greet}`;
+    const shown = name.length > 60 ? `${name.slice(0, 60)}…` : name;
+    expect(said()).toContain(`they do NOT work here: ${shown}, db. The reason: that program does not exist.`);
     expect(said()).not.toContain('From your own setup');
     expect(session().ownServers).toEqual([]);
   });
