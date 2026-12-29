@@ -538,10 +538,11 @@ the result verified and reports back. It can bring in a specialist with `rein te
 needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
 As members report, the lead tells you what changed in a task (ready, verified, integrated, blocked) in one
 short block that is always the same: who and task, status, what changed, evidence, next step, and what it needs from
-you. It does not pass on a bare acknowledgement. To hear less, tell the lead, or ask for silence in the
-[project context](project-context.md). It then speaks only when it needs a decision or approval, when you ask how it is
-going (a compact table, one row per active task), when a request is finished (a closing summary) and when something
-blocks or is risky.
+you. Each message of a member is a turn in your chat, so for one that changes nothing for you, such as a bare
+acknowledgement, the lead writes one short line that says who and what. To hear less, tell the lead, or ask for silence
+in the [project context](project-context.md). A member's message then gets only that line, and the lead says more when
+it needs a decision or approval, when you ask how it is going (a compact table, one row per active task), when a request
+is finished (a closing summary) and when something blocks or is risky.
 
 The lead holds the gates, and the inner loop runs between the members, so the lead gets outcomes, not
 relays. The team's text for this is `blocks/<lang>/team-workflow.md`; it goes into the lead's prompt and
