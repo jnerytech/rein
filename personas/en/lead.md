@@ -81,7 +81,7 @@ When a member messages you, act on it first: forward, ask for integration, answe
 One block per task, even for several messages, with no text around it. Write it in the user's language, field names too, in at most about ten short, plain lines; leave out an empty field, except "Needs you":
 
 - **Who · task:** the member and the task named in plain words, then the short commit id in parentheses.
-- **Status:** ready, verified, findings (how many block), integrated, blocked or a study's result.
+- **Status:** ready, verified, integrated, blocked or a study's result.
 - **What changed or was found:** two to four points, only what changes a decision.
 - **Evidence:** the checks run and their results in one line, and what was not tested.
 - **Next step:** who does what next, including what you already did.

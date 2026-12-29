@@ -518,7 +518,7 @@ Tell the lead what you want. It splits the work, sends tasks to members, follows
 the result verified and reports back. It can bring in a specialist with `rein team add <persona>`,
 [bring back](team-lifecycle.md#bringing-back-a-removed-member) a member it removed earlier, and let go of one it no longer
 needs with [`rein team remove`](team-lifecycle.md#removing-a-member).
-As members report, the lead tells you what changed in a task (ready, findings, verified, integrated, blocked) in one
+As members report, the lead tells you what changed in a task (ready, verified, integrated, blocked) in one
 short block that is always the same: who and task, status, what changed, evidence, next step, and what it needs from
 you. It does not pass on a bare acknowledgement. To hear less, tell the lead, or ask for silence in the
 [project context](project-context.md). It then speaks only when it needs a decision or approval, when you ask how it is

@@ -521,7 +521,7 @@ Diga à líder o que você quer. Ela divide o trabalho, manda tarefas aos membro
 verificar o resultado e responde a você. Ela pode chamar um especialista com `rein team add <persona>`,
 [trazer de volta](team-lifecycle.md#trazer-de-volta-um-membro-removido) um membro que removeu antes e dispensar um de que não
 precisa mais com [`rein team remove`](team-lifecycle.md#remover-um-membro).
-Conforme os membros relatam, a líder conta a você o que mudou em uma tarefa (pronta, com achados, verificada,
+Conforme os membros relatam, a líder conta a você o que mudou em uma tarefa (pronta, verificada,
 integrada, travada) em um bloco curto e sempre igual: quem e tarefa, situação, o que mudou, evidência, próximo passo
 e o que ela precisa de você. Uma simples confirmação de recebimento ela não repassa. Para receber menos, diga à líder
 ou peça silêncio no [contexto do projeto](project-context.md). Aí ela só fala quando precisa de uma decisão ou
