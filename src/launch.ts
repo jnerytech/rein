@@ -5,8 +5,10 @@ import { dirname, join } from 'node:path';
 import { unknownPersona } from './args.js';
 import { LocalizedError } from './errors.js';
 import { readBlock, replyInstruction } from './blocks.js';
+import { backgroundFilesDir, backgroundSessions, removeGoneBackgroundFiles } from './background-files.js';
 import { claudeProgram } from './claude-bin.js';
-import { buildClaudeArgs, detachFlag, forwardsFlag, MCP_PRIVATE_PREFIX, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession } from './command.js';
+import { claudeConfigDir } from './claude-store.js';
+import { buildClaudeArgs, detachFlag, forwardsFlag, modeOf, MCP_PRIVATE_PREFIX, NO_BACKGROUND_ENV, PROMPT_FILE_PREFIX, resumesConversation, shouldNameSession } from './command.js';
 import {
   ADDRESS_VAR,
   type ConnectionContext,
@@ -49,7 +51,7 @@ import { preferencesBlock } from './memory/preferences.js';
 import { envDenyRules, hooksOff, hooksOffMessage, TYPED_OFF } from './hooks-off.js';
 import { secretsNote, secretsOn } from './secret-switch.js';
 import { memorySettings, notedNames, SOLO_FOLDER_ENV, SOLO_LANG_ENV, SOLO_PERSONA_ENV } from './solo-notes.js';
-import { anchorSettings, managedMcpFile, mergeSettings, personaSettings, secretSettings } from './claude-settings.js';
+import { anchorSettings, bypassWarning, managedMcpFile, mergeSettings, personaSettings, secretSettings } from './claude-settings.js';
 import { added, repoOnlySession, type RepoOnlySession } from './repo-only.js';
 import { withRepositoryServers } from './repo-servers.js';
 import { prepareSelfIgnored, REIN_DIR } from './storage.js';
@@ -62,6 +64,8 @@ export interface LaunchHooks {
   env?: Record<string, string | undefined>;
   /** Runs after claude exits, before rein exits with its code. */
   onExit?: (end: SessionEnd) => void;
+  /** Runs after a claude that left its session in the background, with the conversations its job has of this start's files. */
+  onDetached?: (claudeDir: string, sessions: string[]) => void;
   /** Asked once everything of the session was stopped: true when this process goes on, so rein does not end as claude did. */
   follow?: () => boolean;
   /** Runs when claude never ran: `before` failed or was cut short, a session file could not be written, or it could not be started. */
@@ -131,10 +135,11 @@ export function removeStaleSessionFiles(dir: string): void {
 /**
  * Writes the value of `flag` that starts with `prefix` to a file of mode 600, since it may hold a key or private text and an argument
  * is visible to other processes. Returns the arguments with the file's path, and the file to delete when the session ends.
+ * With `kept`, `dir` holds files that outlive their session (`background-files.ts`).
  */
-function intoFile(args: string[], dir: string, flag: string, prefixes: readonly string[], extension: string): { args: string[]; file?: string } {
+function intoFile(args: string[], dir: string, flag: string, prefixes: readonly string[], extension: string, kept = false): { args: string[]; file?: string } {
   // Every start deletes what killed processes left, whether or not this one writes a file.
-  removeStaleSessionFiles(dir);
+  if (!kept) removeStaleSessionFiles(dir);
   const at = args.findIndex((arg, i) => args[i - 1] === flag && prefixes.some((prefix) => arg.startsWith(prefix)));
   if (at === -1) return { args };
   const prefix = prefixes.find((one) => args[at]!.startsWith(one))!;
@@ -151,13 +156,13 @@ function intoFile(args: string[], dir: string, flag: string, prefixes: readonly 
 }
 
 /** A `--settings` value marked to go in a file (`SETTINGS_FILE_PREFIX`, `SETTINGS_PRIVATE_PREFIX`), in one: it may hold a key. */
-export function withSettingsFile(args: string[], dir: string): { args: string[]; file?: string } {
-  return intoFile(args, dir, '--settings', [SETTINGS_FILE_PREFIX, SETTINGS_PRIVATE_PREFIX], 'json');
+export function withSettingsFile(args: string[], dir: string, kept?: boolean): { args: string[]; file?: string } {
+  return intoFile(args, dir, '--settings', [SETTINGS_FILE_PREFIX, SETTINGS_PRIVATE_PREFIX], 'json', kept);
 }
 
 /** A marked `--mcp-config` (`MCP_PRIVATE_PREFIX`), in a file: a definition of the repository's may hold a key. */
-export function withMcpFile(args: string[], dir: string): { args: string[]; file?: string } {
-  return intoFile(args, dir, '--mcp-config', [MCP_PRIVATE_PREFIX], 'json');
+export function withMcpFile(args: string[], dir: string, kept?: boolean): { args: string[]; file?: string } {
+  return intoFile(args, dir, '--mcp-config', [MCP_PRIVATE_PREFIX], 'json', kept);
 }
 
 /**
@@ -245,15 +250,19 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     const removeFiles = (): void => {
       for (const file of files) rmSync(file, { force: true });
     };
+    // A session that starts in the background reads its files again after rein has ended (`background-files.ts`).
+    const detached = startsDetached(args);
+    const claudeDir = claudeConfigDir(env);
     let child: ChildProcess;
     try {
-      const settings = withSettingsFile(args, settingsFilesDir());
+      removeGoneBackgroundFiles(claudeDir);
+      const settings = withSettingsFile(args, detached ? backgroundFilesDir(claudeDir, 'settings') : settingsFilesDir(), detached);
       if (settings.file) {
         files.push(settings.file);
-        // A background session would read the file again after rein has deleted it (see `prepare`).
-        env[NO_BACKGROUND_ENV] = '1';
+        // One sent to the background later would read the file after rein has deleted it (see `prepare`).
+        if (!detached) env[NO_BACKGROUND_ENV] = '1';
       }
-      const servers = withMcpFile(settings.args, mcpFilesDir());
+      const servers = withMcpFile(settings.args, detached ? backgroundFilesDir(claudeDir, 'mcp-files') : mcpFilesDir(), detached);
       if (servers.file) files.push(servers.file);
       const prompt = withPromptFile(servers.args, promptFilesDir());
       if (prompt.file) files.push(prompt.file);
@@ -270,7 +279,14 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     // claude reads the prompt file as it starts; it stays until claude ends, as the settings file does.
     const cleanUp = (): void => {
       if (timer) clearInterval(timer);
-      removeFiles();
+      if (!detached) removeFiles();
+    };
+    // Where claude did not leave the session running, the files go unless a job took them all the same.
+    const settleDetached = (left: boolean): void => {
+      if (!detached) return;
+      const sessions = files.length > 0 ? backgroundSessions(claudeDir, files) : [];
+      if (left) hooks.onDetached?.(claudeDir, sessions);
+      else if (sessions.length === 0) removeFiles();
     };
     const timer = hooks.tick ? setInterval(hooks.tick, TICK_MS) : undefined;
     timer?.unref();
@@ -303,6 +319,8 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
     child.on('error', (err: NodeJS.ErrnoException) => {
       release();
       cleanUp();
+      // An error of a claude that did start says nothing of what it left.
+      if (child.pid === undefined) settleDetached(false);
       if (err.code === 'ENOENT') {
         printErr(`rein: ${textsFor(env.REIN_LANG || DEFAULT_LANG).claudeBin.notFound(bin)}`);
       } else {
@@ -316,6 +334,7 @@ function runClaude(bin: string, args: string[], hooks: LaunchHooks): Promise<Ses
       // Without taking them off, the signal rein raises on itself would be passed on to nobody, and rein would not end as claude did.
       release();
       cleanUp();
+      settleDetached(code === 0);
       const end: SessionEnd = signal ? { signal } : { code: code ?? 0 };
       hooks.onExit?.(end);
       finish(end);
@@ -554,18 +573,43 @@ function sayRepoOnly(repoOnly: RepoOnlySession | undefined, options: LaunchOptio
   showMessage(withMore(said, [...reinOwnLines(texts, own), ...resumed]));
 }
 
+/** Whether the session starts in the background, where rein keeps its files (`background-files.ts`). `--tmux` is not such a start. */
+function startsDetached(args: string[]): boolean {
+  return forwardsFlag(args, '--bg', '--background') && !forwardsFlag(args, '--tmux');
+}
+
 /**
- * The mark of a `--settings` value that goes in a file, with no background session then: the one built from the user's file, or one
- * of `--repo-only` with a secret or anything of the user's. rein deletes the file when the session ends, and a detached session reads it again (ADR 0012, section 10).
+ * The mark of a `--settings` value that goes in a file: the one built from the user's file, or one of `--repo-only` with a secret
+ * or anything of the user's. rein deletes the file when the session ends, and a session sent to the background reads it again
+ * (ADR 0012, section 10), so there is none then, but for a `--repo-only` session that starts with `--bg`, whose files stay.
  */
 function filePrefix(options: LaunchOptions, fromFile: boolean, settings: object, ofTheUser: boolean): string {
-  const hidden = options.repoOnly === true && (ofTheUser || holdsSecret(JSON.stringify(settings)));
-  let prefix = hidden ? SETTINGS_PRIVATE_PREFIX : '';
-  if (fromFile) prefix = SETTINGS_FILE_PREFIX;
-  const detach = prefix ? detachFlag(options.passthrough) : undefined;
-  if (!detach) return prefix;
-  if (fromFile) throw new LocalizedError(`${detach} cannot be used with --settings <file>.`, (t) => t.connection.fileNoBackground(detach));
-  throw refused((t) => t.repoOnly.noBackground(detach));
+  const detach = detachFlag(options.passthrough);
+  if (fromFile) {
+    if (detach) throw new LocalizedError(`${detach} cannot be used with --settings <file>.`, (t) => t.connection.fileNoBackground(detach));
+    return SETTINGS_FILE_PREFIX;
+  }
+  if (options.repoOnly !== true) return '';
+  // A background start always has its file: it is how rein finds the conversation after (`onDetached`).
+  if (startsDetached(options.passthrough)) return SETTINGS_PRIVATE_PREFIX;
+  if (!ofTheUser && !holdsSecret(JSON.stringify(settings))) return '';
+  if (detach) throw refused((t) => t.repoOnly.noBackground(detach));
+  return SETTINGS_PRIVATE_PREFIX;
+}
+
+/**
+ * Claude Code takes a yes to its warning about skipped permission checks, for a background session, from the settings it
+ * reads, and under `--repo-only` it reads none of the user's: said before anything starts, with the way on.
+ */
+function refuseDetachedBypass(options: LaunchOptions, settings: { permissions?: unknown }, cwd: string, env: NodeJS.ProcessEnv): void {
+  if (options.repoOnly !== true || !startsDetached(options.passthrough)) return;
+  const mode = modeOf(options.permission, options.passthrough);
+  if (mode !== 'yolo' && mode !== 'bypassPermissions') return;
+  const passed = settings.permissions as { disableBypassPermissionsMode?: unknown } | undefined;
+  const project = projectFiles(cwd).filter((file) => !file.local);
+  if (passed?.disableBypassPermissionsMode === 'disable' || bypassWarning(claudeConfigDir(env), project, undefined, false) !== 'asks') return;
+  const flag = detachFlag(options.passthrough)!;
+  throw refused((t) => t.repoOnly.noBackgroundBypass(flag));
 }
 
 /**
@@ -665,8 +709,9 @@ function sessionSettings(options: LaunchOptions, extras: PrepareExtras, leftOfRe
   const mcpConfig = withRepositoryServers(options.mcpConfig, repoOnly?.servers ?? []);
   // A server's definition may hold a key too, and its file is deleted as the settings' is.
   const prefix = filePrefix(options, fromFile, settings, repoOnly?.ofTheUser === true || mcpConfig !== options.mcpConfig);
+  refuseDetachedBypass(options, settings, extras.cwd ?? process.cwd(), env);
   // Over the user's own values: `/bg` and agent view would detach the session all the same.
-  if (prefix) {
+  if (prefix && !startsDetached(options.passthrough)) {
     settings.disableAgentView = true;
     (settings.env as Record<string, unknown>)[NO_BACKGROUND_ENV] = '1';
   }

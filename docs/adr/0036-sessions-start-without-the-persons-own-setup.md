@@ -72,7 +72,7 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 - **It is fixed at the start.** The run's record keeps it (`options.repoOnly`, whose name stays inside the code), and resume, add, restart and the automatic resume follow it. A record without it goes on as it began. `--with-my-setup` at the resume of an isolated conversation is refused. A conversation that rein did not record as isolated is resumed as it began too, and one line says so: what came from outside is in it already.
 - **Where isolation cannot be:** in a folder whose `.claude/` is the person's own Claude Code folder, the session starts not isolated and says why.
 - **A permission rule that rein cannot rewrite** still stops the start and names the rule, with `--with-my-setup` as the way on. It is rare, and the other choice is a protection that matches nothing.
-- **`--bg` is tried before the default flips.** Whatever is a string of the person's goes in the private file that rein deletes at the end, and a session in the background cannot use it. That is no longer only a saved rule: a status line, a guard or its variables are enough, so it would be most people. While isolation is an option, the refusal says what blocks it and how to go on: "--bg does not work with --repo-only while things of your own pass in a private file. Leave --repo-only out, or start a team: its sessions run in the background". For the default, step 7 tries a file for each such session, deleted by a later start of rein once the session is gone.
+- **`--bg` works in an isolated session** (step 7; trials below). What is a string of the person's still goes in a private file. For a `--bg` start the file stays, in rein's state folder with mode 0600, while a job of Claude Code names it: Claude Code reads it again each time it starts the session over, and does not start the session where it is gone. A later start of rein deletes the files that no job names (`src/background-files.ts`). The job also tells the conversation's id, which is recorded as isolated. One thing stays refused: a start with the permission checks off, which is a persona's default. Claude Code takes the yes to its warning from the settings it reads, and an isolated session reads none of the person's. The text names `--safe` and `--mode acceptEdits`. `--tmux` stays refused, and `/bg` stays off in a session whose files rein deletes.
 
 ### 3. The list: `rein bring`
 
@@ -202,7 +202,7 @@ Each step has both languages, ships alone (8 and 9 go together) and changes noth
 4. **Copies** *(security)*. For the person and for everyone: `src/bring-copy.ts`. One check for keys, `keyLine` of `src/notes.ts`, and for everyone also the values of the project's `.env` (ADR 0037). *Verify:* a key in a copy; every value of `env` and `headers` turned into a variable; a link in a folder; over 5 MB; a file that is there already.
 5. **`rein bring` and the menu's list.** `src/bring-command.ts`, `src/args.ts`, `src/interactive.ts`, `src/texts/bring.ts`, help, docs. The list alone needs step 2; `add`, `edit` and `remove` need step 4. *Verify:* the editor closed with no change; refused inside a session; 80 and 50 columns.
 6. **The one screen.** `src/bring-screen.ts`, `src/session-project.ts`, `src/team/index.ts`. Needs steps 2 to 5: its rows bring copies, and it names `rein bring`. *Verify:* each answer; Enter alone; Esc three times; nothing to bring; a member, a script and `-p`; a name written by the repository; the order of the questions of a first start.
-7. **`--bg`** *(security)*, as section 2 says. It needs a trial first, and can start at any time. If it fails, `--bg` stays refused in an isolated session, with a text that names `--with-my-setup`, and the default goes on (the lead, 2026-12-29).
+7. **`--bg`** *(security)*, as section 2 says. Done: the trial held, so it is not refused, but for the permission checks off.
 8. **The default** *(security)*, once 1 to 7 are in: `--with-my-setup`, the project's choice, the end of `--repo-only`. The setup's session becomes isolated too (today it is not). `src/args.ts`, `src/solo-command.ts`, `src/menu-command.ts`, `src/setup-command.ts`, `src/team/{repo-only,definition,refresh,resume,menu}.ts`, `mods/rein-hub/`; `rein --plain` stays out by one condition in one place, so that it can change. The docs, `isolation.md` in place of `repo-only.md`, go with it. *Verify:* a team and a conversation from before go on as they were; a folder that is the person's own; the check before a release, with a marked guard of each kind.
 9. **The setup's part `bring`.** Needs steps 2, 4 and 6. `src/setup/{facts,plan,plan-text,review,apply}.ts`, the skill. *Verify:* a plan that names what does not exist, or a thing of the repository's; a guard left out is a line above the answers; the screen does not come after the plan's yes.
 
@@ -232,10 +232,26 @@ Steps 8 and 9 go together because a default without the setup's part asks twice.
 
 Not tried: a copied skill of the account's, which step 4 tries; macOS, Windows, a real account; `viewMode`, `verbose` and the other settings of section 1 one by one; a guard in a plugin of the skills folder; an `mcp_tool` guard with its server brought.
 
+### Trials of step 7
+
+2026-12-29, Claude Code 2.1.358 on Linux, a throwaway home, a fake model. The session got what rein passes to an isolated one of a persona. The person had a guard (`PreToolUse`), a skill, a `CLAUDE.md` and an MCP server; the repository had `disableAllHooks: true` and a `.env`. One run each.
+
+| Tried | Result |
+|---|---|
+| `claude --bg` with `--setting-sources project --no-chrome --strict-mcp-config`, `--settings`, `--mcp-config` and `--plugin-dir` | In the first turn, and after `claude stop` and `claude respawn`: the person's guard and rein's password hook both stopped their tool; no skill, `CLAUDE.md` or MCP server of the person's |
+| The job's state file | Keeps the flags, the paths of the two files among them |
+| The settings file, or the MCP file, deleted before a restart | The session does not start ("Settings file not found"), and sends no request; with the file back it starts |
+| `--dangerously-skip-permissions`, with the yes in the person's settings and passed in `--settings` | `--bg` is refused: "requires accepting the disclaimer first". Without `--setting-sources project` it runs |
+| The same with `bypassPermissionsModeAccepted` in `.claude.json`, as older Claude Code kept it | Started once; after a restart the mode is ignored and the session asks |
+| `--permission-mode acceptEdits` | Runs, and waits at a permission prompt for who attaches |
+
+Not tried: macOS, Windows, a real account, `--mode auto`, a restart by Claude Code's own idle timer.
+
 ### Accepted by the lead
 
 On 2026-12-29, under the user's delegation: the rule of section 1, with the instructions for every project out and named on the screen; `rein --plain` as Claude Code is, for now; guards on with no answer; two releases. The user said "always isolated" and has not seen these four points.
 
 ## Open questions
 
+- `--bg` with the permission checks off is a persona's default, so once isolation is the default `rein --<persona> --bg` is refused until the person types `--safe` or `--mode`, or `--with-my-setup`. Is that acceptable, or does such a start take a mode that asks, and say so? (the lead)
 - Does `rein --plain`, and "None" in the menu, stay as Claude Code is? The user said "always". Proposed answer: yes, since it is the name for Claude Code with nothing of rein's. (the user; the lead keeps it as it is until they answer)

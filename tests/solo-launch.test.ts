@@ -9,12 +9,14 @@ import { sh } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 
 const started = vi.hoisted(() => [] as string[][]);
+/** What each launch was to run after a claude left in the background. */
+const detached = vi.hoisted(() => [] as (((claudeDir: string, sessions: string[]) => void) | undefined)[]);
 /** The `guided` argument each session's opening was given. */
 const guided = vi.hoisted(() => [] as unknown[]);
 /** What the menu chooses. */
 const menu = vi.hoisted(() => ({ options: {} as Record<string, unknown> }));
 const NEW_SESSION = { persona: 'architect', session: 'new', permission: 'default', lang: 'en', passthrough: [] };
-vi.mock('../src/launch.js', async (original) => ({ ...(await original<object>()), launch: (_bin: string, args: string[]) => void started.push(args) }));
+vi.mock('../src/launch.js', async (original) => ({ ...(await original<object>()), launch: (_bin: string, args: string[], hooks?: { onDetached?: (claudeDir: string, sessions: string[]) => void }) => void (started.push(args), detached.push(hooks?.onDetached)) }));
 vi.mock('../src/session-project.js', async (original) => ({
   ...(await original<object>()),
   openSessionProject: async (...args: unknown[]) => void guided.push((args[3] as { guided?: boolean }).guided ?? false),
@@ -324,10 +326,32 @@ describe('a session opened with --repo-only is resumed with it', () => {
     expect((await start(['--resume', own])).said).toContain(OPENED);
   });
 
-  it('names none under --bg, where claude chooses it, and says that a resume will not know', async () => {
+  it('names none under --bg, where claude chooses it, and records the one claude chose', async () => {
+    const { base, transcripts } = scratch();
+    detached.length = 0;
+    const opened = await start(['--architect', '--repo-only', '--bg', '--safe']);
+    expect([opened.id, opened.said.includes('session id')]).toEqual([undefined, false]);
+    const chosen = '7c0e7f51-1111-4222-8333-944455556666';
+    detached.at(-1)!(join(base, 'claude-folder'), [chosen]);
+    save(transcripts, chosen);
+    expect((await start(['--resume', chosen])).said).toContain(OPENED);
+  });
+
+  it('says that a resume will not know, where claude left no name of the background session', async () => {
+    const { base } = scratch();
+    detached.length = 0;
+    await start(['--architect', '--repo-only', '--bg', '--safe']);
+    const said: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((text) => void said.push(String(text)));
+    detached.at(-1)!(join(base, 'claude-folder'), []);
+    expect(said.join(' ').replaceAll(/\s+/g, ' ')).toContain('Claude Code chooses the session id, and rein did not find it');
+  });
+
+  it('records nothing of a background session opened without it', async () => {
     scratch();
-    const opened = await start(['--architect', '--repo-only', '--bg']);
-    expect([opened.id, opened.said.includes('Claude Code chooses the session id')]).toEqual([undefined, true]);
+    detached.length = 0;
+    await start(['--architect', '--bg']);
+    expect(detached).toEqual([undefined]);
   });
 
   it('leaves a session opened without it as it was', async () => {

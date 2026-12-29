@@ -215,6 +215,26 @@ Let the sessions of this project start "repo-server" (the 7 lines above)?
   whole (over 100 lines or 8 KB), and a server named like rein's own.
 - `--print-cmd` shows the names of the servers only.
 
+## In the background
+
+```sh
+rein --repo-only --developer --bg --safe
+```
+
+A single session started with `--bg` is isolated as any other, with your guards and the check for passwords of `.env`.
+Claude Code keeps it running on its own; open it with the `claude attach <id>` line that it prints.
+
+- **The permission checks stay on.** Start with `--safe` or `--mode acceptEdits`. A persona skips the checks by default,
+  and Claude Code takes your yes to that only from your own settings, which an isolated session does not read.
+- **The private files stay after the start.** What rein passes of your settings and of the repository's MCP servers is in
+  files of rein's state folder (`~/.local/state/rein/background/`), which only you can read and which can hold keys.
+  Claude Code reads them each time it starts the session again. A later start of rein deletes them once the session is
+  gone from Claude Code, for one after `claude rm <id>`. Until rein runs again, they stay.
+- **A session never starts without them.** If a file is gone, Claude Code refuses to start the session again.
+- **A resume keeps it.** rein finds the new session in Claude Code and records it as isolated. Where it cannot, it says so.
+
+`--tmux` and `/bg` do not work with those files.
+
 ## What it does not protect
 
 - **The script behind a server you approved.** A yes covers the definition, such as `node ./tools/server.mjs`, not what is
@@ -242,7 +262,8 @@ not tried.
 | A rule or a path of your settings that rein cannot tell the meaning of | Correct it in the file that rein names |
 | A persona of yours that the repository's team names, or that a session asks for | Start a team of your own with it, or run the `rein team add` line that rein shows. Or copy its file to `.rein/personas/<lang>/` |
 | `--interactive` or `--setting-sources` | Leave that flag out |
-| `--bg`, `--background` or `--tmux` | Leave the flag out. It happens when rein passes a server, or any text of your settings, in a temporary file that it deletes when the session ends |
+| `--bg` or `--background` with the permission checks off | Start with `--safe` or `--mode acceptEdits`, or leave `--repo-only` out. See [In the background](#in-the-background) |
+| `--tmux` | Leave the flag out. It happens when rein passes a server, or any text of your settings, in a temporary file that it deletes when the session ends |
 
 Two more cases do not stop the start:
 

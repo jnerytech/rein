@@ -126,15 +126,46 @@ describe('the settings of a --repo-only session', () => {
     expect(args[args.indexOf('--settings') + 1]).toContain('secret-guard.js');
   });
 
-  it('leave a session with nothing to hide as it is, which may go to the background', () => {
+  it('leave a session with nothing to hide as it is, with no file', () => {
     const { repo } = world({ enabledPlugins: { x: true } });
-    const { value } = started(repo, ['--bg']);
-    expect(value.startsWith('{')).toBe(true);
+    expect(started(repo).value.startsWith('{')).toBe(true);
+    expect(started(repo, ['--tmux']).value.startsWith('{')).toBe(true);
   });
 
-  it.each(['--bg', '--background', '--tmux'])('refuse %s when they hold a key', (flag) => {
+  // `background-files.ts` keeps the files of a `--bg` start, and finds its conversation by them.
+  it.each([
+    ['nothing to hide', {}],
+    ['a key', LOGIN],
+  ])('go in a file under --bg, with %s, and leave the background open', (_with, user) => {
+    const { repo } = world(user);
+    for (const flag of ['--bg', '--background']) {
+      const { value, settings } = started(repo, [flag, '--safe']);
+      expect(value.startsWith(SETTINGS_PRIVATE_PREFIX)).toBe(true);
+      expect(settings.disableAgentView).toBeUndefined();
+      expect(settings.env?.CLAUDE_CODE_DISABLE_AGENT_VIEW).toBeUndefined();
+    }
+  });
+
+  it('refuse --tmux when they hold a key, beside --bg too', () => {
     const { repo } = world(LOGIN);
-    expect(() => started(repo, [flag])).toThrow(`${flag} cannot be used here: with --repo-only`);
+    expect(() => started(repo, ['--tmux'])).toThrow('--tmux cannot be used here: with --repo-only');
+    expect(() => started(repo, ['--bg', '--tmux', '--safe'])).toThrow('cannot be used here: with --repo-only');
+  });
+
+  // Claude Code takes the yes to its warning from the settings it reads, and reads none of the user's here.
+  it.each([
+    [['--bg']],
+    [['--background']],
+    [['--bg', '--mode', 'acceptEdits', '--dangerously-skip-permissions']],
+  ])('refuse %j with the permission checks off, even with the warning accepted', (argv) => {
+    const { repo } = world({ skipDangerousModePermissionPrompt: true });
+    expect(() => started(repo, argv)).toThrow(`${argv[0]} cannot be used here with the permission checks off`);
+  });
+
+  it('start in the background with the checks off where there is no such mode', () => {
+    const off = { permissions: { disableBypassPermissionsMode: 'disable' } };
+    expect(() => started(world(off).repo, ['--bg'])).not.toThrow();
+    expect(() => started(world({}, { '.claude/settings.json': off }).repo, ['--bg'])).not.toThrow();
   });
 
   // A rule saved by "don't ask again" is the whole command, key and all.
@@ -155,7 +186,7 @@ describe('the settings of a --repo-only session', () => {
     expect(printed).not.toContain('ghp_FAKEinArule');
     // A count: rein has rules of its own in these lists.
     expect(printed).toMatch(/<\d+ hidden>/);
-    expect(() => started(repo, ['--bg'])).toThrow('--bg cannot be used here: with --repo-only');
+    expect(() => started(repo, ['--tmux'])).toThrow('--tmux cannot be used here: with --repo-only');
   });
 
   it.each([
@@ -187,9 +218,9 @@ describe('the settings of a --repo-only session', () => {
   it.each([
     { skipDangerousModePermissionPrompt: true },
     { skipDangerousModePermissionPrompt: true, sandbox: { enabled: true }, cleanupPeriodDays: 3 },
-  ])('leave %j, which can hold no key, on the command line and able to go to the background', (settings) => {
+  ])('leave %j, which can hold no key, on the command line', (settings) => {
     const { repo } = world(settings);
-    expect(started(repo, ['--bg']).value.startsWith('{')).toBe(true);
+    expect(started(repo, ['--tmux']).value.startsWith('{')).toBe(true);
   });
 
   it.each([

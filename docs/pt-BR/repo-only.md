@@ -221,6 +221,29 @@ Let the sessions of this project start "repo-server" (the 7 lines above)?
   inteira (mais de 100 linhas ou 8 KB) e um servidor com nome igual ao do próprio rein.
 - O `--print-cmd` mostra só os nomes dos servidores.
 
+## Em segundo plano
+
+```sh
+rein --repo-only --developer --bg --safe
+```
+
+Uma sessão avulsa iniciada com `--bg` é isolada como qualquer outra, com as suas proteções e a verificação das senhas do
+`.env`. O Claude Code a mantém rodando sozinho; abra com a linha `claude attach <id>` que ele imprime.
+
+- **As verificações de permissão ficam ligadas.** Inicie com `--safe` ou `--mode acceptEdits`. Uma persona pula as
+  verificações por padrão, e o Claude Code só aceita o seu sim para isso nas suas próprias configurações, que uma sessão
+  isolada não lê.
+- **Os arquivos privados ficam depois do início.** O que o rein passa das suas configurações e dos servidores MCP do
+  repositório fica em arquivos da pasta de estado do rein (`~/.local/state/rein/background/`), que só você lê e que podem
+  ter chaves. O Claude Code os lê cada vez que inicia a sessão de novo. Um início posterior do rein os apaga quando a
+  sessão não está mais no Claude Code, por exemplo depois de `claude rm <id>`. Enquanto o rein não rodar de novo, eles
+  ficam.
+- **Uma sessão nunca inicia sem eles.** Se um arquivo sumir, o Claude Code se recusa a iniciar a sessão de novo.
+- **Retomar mantém o isolamento.** O rein encontra a sessão nova no Claude Code e a registra como isolada. Quando não
+  consegue, ele diz.
+
+`--tmux` e `/bg` não funcionam com esses arquivos.
+
 ## O que ela não protege
 
 - **O script por trás de um servidor que você aprovou.** O sim vale para a definição, como `node ./tools/server.mjs`, não
@@ -248,7 +271,8 @@ nuvem não foram testados.
 | Uma regra ou um caminho das suas configurações que o rein não sabe o que quer dizer | Corrija no arquivo que o rein nomeia |
 | Uma persona sua que a equipe do repositório nomeia, ou que uma sessão pede | Inicie uma equipe sua com ela, ou rode a linha de `rein team add` que o rein mostra. Ou copie o arquivo para `.rein/personas/<lang>/` |
 | `--interactive` ou `--setting-sources` | Tire essa opção |
-| `--bg`, `--background` ou `--tmux` | Tire a opção. Isso acontece quando o rein passa um servidor, ou um texto das suas configurações, num arquivo temporário que ele apaga quando a sessão termina |
+| `--bg` ou `--background` sem as verificações de permissão | Inicie com `--safe` ou `--mode acceptEdits`, ou tire o `--repo-only`. Veja [Em segundo plano](#em-segundo-plano) |
+| `--tmux` | Tire a opção. Isso acontece quando o rein passa um servidor, ou um texto das suas configurações, num arquivo temporário que ele apaga quando a sessão termina |
 
 Dois outros casos não impedem o início:
 
