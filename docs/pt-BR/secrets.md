@@ -70,6 +70,9 @@ Escreva o nome de uma senha, não o valor. O rein para uma mensagem antes de ela
 - o `@` anexaria o `.env` a ela;
 - ela traz um segredo dos seus arquivos `.env`. O rein diz o nome, e a mensagem não é enviada.
 
+O rein também pede ao Claude Code que não guarde cópia da mensagem que ele para, e numa sessão em que você digita não fica
+nenhuma. O `claude -p` ainda a escreve no registro da sessão, na sua máquina.
+
 Nem todo valor é procurado, para que uma mensagem possa dizer `development` ou `localhost`. São procurados, a partir de 8
 caracteres:
 

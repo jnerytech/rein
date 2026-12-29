@@ -235,7 +235,8 @@ describe('the hook as Claude Code runs it', () => {
     expect(tool.stderr).toContain('    rein secret list\n');
     const prompt = run(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: 'see @.env', cwd: root }));
     expect(prompt.status).toBe(0);
-    expect(JSON.parse(prompt.stdout)).toMatchObject({ decision: 'block', reason: expect.stringContaining('.env was not sent') });
+    // The flag keeps the stopped message out of Claude Code's record of the session.
+    expect(JSON.parse(prompt.stdout)).toMatchObject({ decision: 'block', reason: expect.stringContaining('.env was not sent'), hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true } });
     expect(`${tool.stderr}${prompt.stdout}`).not.toContain(PASSWORD);
   });
 

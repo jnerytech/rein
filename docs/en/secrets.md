@@ -68,6 +68,9 @@ Write the name of a password, not its value. rein stops a message before it is s
 - `@` would attach `.env` to it;
 - it holds a secret of your `.env` files. rein names it, and the message is not sent.
 
+rein also asks Claude Code to keep no copy of a message it stops, and in a session you type in there is none.
+`claude -p` still writes it to the session's record on your machine.
+
 Not every value is searched for, so that a message can say `development` or `localhost`. These are, from 8 characters:
 
 - the password inside an address, such as `postgres://user:password@host`, unless it is one plain word;
