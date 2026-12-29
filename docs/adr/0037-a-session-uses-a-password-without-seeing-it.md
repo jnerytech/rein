@@ -7,7 +7,7 @@ date: 2026-12-29
 related: ["0009", "0012", "0032", "0036"]
 supersedes: []
 superseded-by: null
-refs: [src/hooks/secret-guard.ts, src/secret-reads.ts, src/secret-env.ts, src/secret-mask.ts, src/secret-run.ts, src/secret-command.ts, src/secret-switch.ts, src/hooks-off.ts, src/launch.ts]
+refs: [src/hooks/secret-guard.ts, src/secret-reads.ts, src/secret-glob.ts, src/secret-env.ts, src/secret-mask.ts, src/secret-run.ts, src/secret-command.ts, src/secret-switch.ts, src/hooks-off.ts, src/launch.ts]
 ---
 # ADR 0037: A session uses a password of .env without seeing it
 
@@ -51,7 +51,7 @@ The files are those of the main project folder, from a worktree too: `.env`, the
 
 `src/hooks/secret-guard.ts`, in every session rein starts with a persona: single, lead, member, isolated (ADR 0036). Not in `rein --plain`.
 
-- **Before a tool runs.** Refused: Read, Edit, NotebookEdit and Grep that name `.env` or `.env.<anything>`, and Write over one that has values; in Bash, PowerShell and Monitor, the programs that print a file, `<`, `source`, copies from it, `git show|diff|grep|log|blame` on it, and `node -e`, `python -c` or `sh -c` whose text names it. A copy or `>` onto a `.env` that has values is refused too, because it loses them. Not a file of passwords: a name with `example`, `sample`, `template`, `dist`, `defaults` or `schema`, and a file git tracks. A program the hook does not know passes.
+- **Before a tool runs.** Refused: Read, Edit, NotebookEdit and Grep that name `.env` or `.env.<anything>`, and Write over one that has values; in Bash, PowerShell and Monitor, the programs that print a file, `<`, `source`, copies from it, `git show|diff|grep|log|blame` on it, and `node -e`, `python -c` or `sh -c` whose text names it. A copy or `>` onto a `.env` that has values is refused too, because it loses them. Not a file of passwords: a name with `example`, `sample`, `template`, `dist`, `defaults` or `schema`, and a file git tracks. A program the hook does not know passes. A pattern in a command (`*`, `?`, `[…]`, `{a,b}`) is compared with the files of the folder it is read in, by the rules of bash or PowerShell; a quoted one is text in bash. Where it matches nothing, or too much to follow, the word itself is judged.
 - **Before a message is sent.** Refused: `@` with such a file, and a message that holds a secret of the project's files. The answer names the secret, never its value. The hook also sets `suppressOriginalPrompt`: without it Claude Code writes the stopped message into the session's record on the machine (tried with 2.1.358: with it, an interactive session keeps no copy; `claude -p` still keeps one).
 - **On any failure the hook lets through,** on purpose: it keeps accidents away, and a broken one must not stop all work. A later reader should not turn this into failing closed without changing the promise.
 
@@ -94,9 +94,10 @@ The guard adds little over starting Node: on a loaded ARM machine, about 70 ms i
 | `cat`, `grep`, `sed`, `base64`, `source`, `$(<.env)`, `python -c "open('.env')"` | refused |
 | `rein secret run X -- printenv X`, or through `base64` | hidden |
 | `rein secret run X -- sh -c 'echo $X \| rev'`, or cut in pieces | **leaks** |
-| a script that opens the file, a name built in parts, `cp .e?v x` | **leaks** |
+| `cp .e?v x`, `cat .[e]nv`, `cat .{env,x}` | refused |
+| a script that opens the file, a name built in parts | **leaks** |
 
-Also not stopped: a program that prints its own settings (`docker compose config`) or sends them elsewhere; a search of a whole folder that does not name the file and does not skip what git ignores (`grep -r` in a plain shell, `rg -uu`, `find . -name .env | xargs cat`), `cat .e*`, a program written in a here-document; a password typed in the chat that is not in `.env` yet; `ps` by the same user while a command runs; a member on opencode, which has no hook. A password a session read once was sent to the provider: change it.
+Also not stopped: a program that prints its own settings (`docker compose config`) or sends them elsewhere; a search of a whole folder that does not name the file and does not skip what git ignores (`grep -r` in a plain shell, `rg -uu`, `find . -name .env | xargs cat`), a program written in a here-document; a password typed in the chat that is not in `.env` yet; `ps` by the same user while a command runs; a member on opencode, which has no hook. A password a session read once was sent to the provider: change it.
 
 ## Implementation plan
 

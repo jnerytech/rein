@@ -59,6 +59,7 @@ por cima dos valores:
 
 - `cat .env`, `grep KEY .env`, `source .env`, `cp .env /tmp/x`, `git show HEAD:.env`, `node -e` ou `python -c` que o
   citam;
+- um padrão que alcança um `.env` da pasta, como `cat .e?v`, `cat .[e]nv` ou `cat .*`;
 - `cp .env.example .env` ou `> .env` quando o `.env` já tem valores, que seriam perdidos.
 
 A recusa manda a sessão usar o `rein secret`. O trabalho comum segue: `npm run dev`,
@@ -139,13 +140,16 @@ os do repositório também.
 | `cat`, `grep`, `sed`, `base64`, `source`, `$(<.env)`, `python -c "open('.env')"` | recusado |
 | `rein secret run X -- printenv X`, ou passando por `base64` | escondido |
 | `rein secret run X -- sh -c 'echo $X \| rev'`, ou cortado em pedaços | **vaza** |
-| um script que abre o arquivo, um nome montado em partes, `cp .e?v x` | **vaza** |
+| `cp .e?v x`, `cat .[e]nv`, `cat .{env,x}` | recusado |
+| um script que abre o arquivo, um nome montado em partes | **vaza** |
 
 Também não impede:
 
 - um programa que imprime a própria configuração (`docker compose config`) ou a envia para fora;
 - uma busca numa pasta inteira que lê o `.env` sem citá-lo e não pula o que o git ignora (`grep -r` num shell comum,
-  `rg -uu`, `find . -name .env | xargs cat`), `cat .e*` e um programa escrito num here-document;
+  `rg -uu`, `find . -name .env | xargs cat`) e um programa escrito num here-document;
+- o comando que você passa ao `rein secret run`: ele recebe o valor real e pode enviá-lo para qualquer lugar, então um
+  `curl` para outro endereço passa. Passe ao `run` só comandos em que você confia com o valor;
 - uma senha digitada no chat antes de estar no `.env`;
 - outros programas do seu usuário, que podem ver o ambiente de um comando enquanto ele roda;
 - um membro no [opencode](opencode.md): ele recebe a mesma orientação, e nenhum hook recusa;

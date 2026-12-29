@@ -1,6 +1,7 @@
 /**
  * Which `.env` files a tool call of a session would read or write over (ADR 0037). It reads a command as far as
- * accidents go: a program it does not know passes, and so does a name built in parts. Imports nothing.
+ * accidents go: a program it does not know passes, and so does a name built in parts. A pattern is handed on for the
+ * hook to compare with the folder (secret-glob.ts). Imports nothing.
  */
 
 /** A part of a name that says the file holds no secret. */
@@ -19,6 +20,62 @@ export interface Hit {
   word: string;
   /** The command writes over the file without reading it: it matters only where the file has values. */
   onto?: true;
+  /** The shell takes the word for a pattern: the folder says which files it names. */
+  pattern?: true;
+  /** Where a `cd` before it went, for a pattern. */
+  from?: string;
+}
+
+/** Whether the last part of `pattern` could match a `.env`. Bash's `*` and `?` match no leading dot, PowerShell's do. */
+export function couldName(pattern: string, powershell: boolean): boolean {
+  const last = pattern.split(powershell ? /[/\\]/ : '/').at(-1)!;
+  if (!powershell && !last.startsWith('.')) return false;
+  const wild = last.search(/[*?[]/);
+  const before = (wild < 0 ? last : last.slice(0, wild)).toLowerCase();
+  return '.env'.startsWith(before) || before.startsWith('.env');
+}
+
+/** The most words one with braces may stand for, and the longest one that is taken apart. */
+const MOST_BRACED = 64;
+const LONGEST_BRACED = 1024;
+
+/** The first `{a,b}` of `word`: where it opens and closes, and what stands between its commas. */
+function firstBraces(word: string): { open: number; close: number; choices: string[] } | undefined {
+  for (let open = word.indexOf('{'); open >= 0; open = word.indexOf('{', open + 1)) {
+    const commas: number[] = [];
+    for (let i = open + 1, depth = 0; i < word.length; i++) {
+      if (word[i] === '{') depth++;
+      else if (word[i] === ',' && depth === 0) commas.push(i);
+      else if (word[i] === '}' && depth-- === 0) {
+        if (commas.length === 0) break;
+        const ends = [open, ...commas, i];
+        return { open, close: i, choices: ends.slice(1).map((end, at) => word.slice(ends[at]! + 1, end)) };
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The words that `word` stands for once bash opens its braces, in bash's order. */
+function braced(word: string): string[] {
+  if (word.length > LONGEST_BRACED) return [word];
+  const done: string[] = [];
+  // The next one to open is the last.
+  const open = [word];
+  while (open.length > 0 && done.length + open.length <= MOST_BRACED) {
+    const one = open.pop()!;
+    const found = firstBraces(one);
+    if (!found) done.push(one);
+    else open.push(...found.choices.map((choice) => one.slice(0, found.open) + choice + one.slice(found.close + 1)).reverse());
+  }
+  return [...done, ...open.reverse()];
+}
+
+/** How the words of one command are read. */
+interface Reading {
+  /** The words with a `*`, `?` or `[` that the shell acts on. */
+  live: ReadonlySet<string>;
+  powershell: boolean;
 }
 
 const BACKSLASH = '\u005C';
@@ -41,6 +98,7 @@ const TAKES_ONE = words('-A -B -C -m -g -t -T --context --max-count');
 const TAKES_TWO = words('--arg --argjson --slurpfile --rawfile --argfile');
 const GIT_SHOWS = words('show diff grep cat-file hash-object blame log');
 const SHELLS = /^(?:sh|bash|zsh|dash|pwsh|powershell)$/;
+const CHANGES_FOLDER = words('cd pushd chdir sl set-location push-location');
 const RUNS_CODE = /^(?:node|bun|deno|python[\d.]*|ruby|perl|php|sh|bash|zsh|dash|pwsh|powershell)$/;
 const CODE_FLAG = /^(?:-[a-z]*c|-e|-p|-pe|-ne|--eval|--print|-r|-command)$/i;
 /** `.env` named in the text of a program. */
@@ -91,17 +149,26 @@ const partOfMark = (c: string, word: string | undefined): boolean => (c === '(' 
 
 /**
  * The words of `command`, quotes and comments taken out, and its operators one character at a time; a line break is `;`.
- * What runs inside quotes is left in `run`.
+ * What runs inside quotes is left in `run`, and the words that are patterns in `live`: bash leaves a quoted `*` alone,
+ * and PowerShell does not.
  */
-function tokens(command: string, escape: string, run: string[]): Token[] {
+function tokens(command: string, escape: string, run: string[], live: Set<string>): Token[] {
   const found: Token[] = [];
   let word: string | undefined;
+  let pattern = false;
   const add = (text: string): void => {
     word = (word ?? '') + text;
   };
   const end = (drop = false): void => {
-    if (word !== undefined && !drop) found.push({ text: word });
+    if (word !== undefined && !drop) {
+      // Bash opens braces before a program sees its arguments: `cp .env{,.bak}` is two of them.
+      for (const one of pattern && escape === BACKSLASH ? braced(word) : [word]) {
+        found.push({ text: one });
+        if (pattern && /[*?[]/.test(one)) live.add(one);
+      }
+    }
     word = undefined;
+    pattern = false;
   };
   // A line that goes on is one line.
   const line = command.replaceAll(`${escape}\n`, '');
@@ -110,6 +177,7 @@ function tokens(command: string, escape: string, run: string[]): Token[] {
     if (c === '"' || c === "'") {
       const inside = quoted(line, i, escape);
       add(inside.text);
+      pattern ||= escape !== BACKSLASH && /[*?[]/.test(inside.text);
       run.push(...inside.run);
       i = inside.closed;
     } else if (c === escape) add(line[++i] ?? '');
@@ -119,7 +187,10 @@ function tokens(command: string, escape: string, run: string[]): Token[] {
       end(partOfMark(c, word));
       found.push({ operator: c.replace('\n', ';') });
     } else if (/\s/.test(c)) end();
-    else add(c);
+    else {
+      add(c);
+      pattern ||= '*?[{'.includes(c);
+    }
   }
   end();
   return found;
@@ -186,8 +257,14 @@ function programOf(list: readonly string[]): { program: string; args: string[] }
   return { program: program.replace(/\.exe$/, ''), args: list.slice(i + 1) };
 }
 
-const hits = (list: readonly string[]): Hit[] => list.filter(isEnvFile).map((word) => ({ word }));
-const written = (list: readonly string[]): Hit[] => list.filter(isEnvFile).map((word) => ({ word, onto: true }));
+/** What one word names: itself, or for a pattern what may match in a folder. */
+function named(word: string, { live, powershell }: Reading): Hit[] {
+  if (live.has(word) && (isEnvFile(word) || couldName(word, powershell))) return [{ word, pattern: true }];
+  return isEnvFile(word) ? [{ word }] : [];
+}
+
+const hits = (list: readonly string[], how: Reading): Hit[] => list.flatMap((word) => named(word, how));
+const written = (list: readonly string[], how: Reading): Hit[] => hits(list, how).map((hit) => ({ ...hit, onto: true }));
 
 /** `args` without what an option of `tar`, `zip` or `rsync` leaves out of the copy. */
 function copied(args: readonly string[]): string[] {
@@ -195,13 +272,13 @@ function copied(args: readonly string[]): string[] {
   return args.filter((arg, i) => !arg.startsWith('--exclude') && !left.has(args[i - 1]?.toLowerCase() ?? ''));
 }
 
-function copies(program: string, args: readonly string[]): Hit[] {
+function copies(program: string, args: readonly string[], how: Reading): Hit[] {
   const list = copied(args);
-  if (!DESTINATION_LAST.has(program)) return hits(list);
+  if (!DESTINATION_LAST.has(program)) return hits(list, how);
   const plain = list.filter((arg) => !arg.startsWith('-'));
   const keeps = list.some((arg) => arg === '--no-clobber' || /^-[a-zA-Z]*n/.test(arg));
   const forced = program !== 'ln' || list.some((arg) => arg === '--force' || /^-[a-zA-Z]*f/.test(arg));
-  return [...hits(plain.slice(0, -1)), ...(plain.length < 2 || keeps || !forced ? [] : written(plain.slice(-1)))];
+  return [...hits(plain.slice(0, -1), how), ...(plain.length < 2 || keeps || !forced ? [] : written(plain.slice(-1), how))];
 }
 
 /** A program given text to run: a shell's is read as a command, another's is searched for the name. */
@@ -233,25 +310,32 @@ const withoutPattern = (program: string, args: readonly string[]): string[] => {
 };
 
 /** The files a git command shows: not what `git grep` or `git log` looks for. */
-function gitHits(args: readonly string[]): Hit[] {
+function gitHits(args: readonly string[], how: Reading): Hit[] {
   let at = 0;
   while (args[at]?.startsWith('-')) at += args[at] === '-C' || args[at] === '-c' ? 2 : 1;
   const sub = args[at] ?? '';
   if (!GIT_SHOWS.has(sub)) return [];
   const rest = args.slice(at + 1);
-  if (sub === 'grep') return hits(withoutPattern('grep', rest));
+  if (sub === 'grep') return hits(withoutPattern('grep', rest), how);
   const looksFor = /^(?:--grep|--author|-S|-G)/;
-  return hits(rest.filter((arg, i) => !looksFor.test(arg) && !/^(?:--grep|--author|-S|-G)$/.test(rest[i - 1] ?? '')));
+  const files = rest.filter((arg, i) => !looksFor.test(arg) && !/^(?:--grep|--author|-S|-G)$/.test(rest[i - 1] ?? ''));
+  return hits(files, how);
 }
 
-function segmentHits({ words: list, over, from }: Segment): Hit[] {
+/** The arguments a search or a filter reads: not the text it looks for, however PowerShell is told of it. */
+function read(program: string, args: readonly string[], { powershell }: Reading): readonly string[] {
+  const files = PATTERN_FIRST.test(program) ? withoutPattern(program, args) : args;
+  return powershell ? files.filter((arg) => !/^-(?:pattern|exclude)$/i.test(args[args.indexOf(arg) - 1] ?? '')) : files;
+}
+
+function segmentHits({ words: list, over, from }: Segment, how: Reading): Hit[] {
   const { program, args } = programOf(list);
-  const found = [...hits(from), ...written(over)];
+  const found = [...hits(from, how), ...written(over, how)];
   if (program === 'eval') return [...found, ...commandHits(args.join(' '))];
-  if (program === 'git') return [...found, ...gitHits(args)];
-  if (COPIES.has(program)) return [...found, ...copies(program, args)];
-  if (WRITES.has(program)) return [...found, ...(args.some((arg) => /^(?:-a|--append|-append)$/i.test(arg)) ? [] : written(args))];
-  if (READS.has(program)) return [...found, ...hits(PATTERN_FIRST.test(program) ? withoutPattern(program, args) : args)];
+  if (program === 'git') return [...found, ...gitHits(args, how)];
+  if (COPIES.has(program)) return [...found, ...copies(program, args, how)];
+  if (WRITES.has(program)) return [...found, ...(args.some((arg) => /^(?:-a|--append|-append)$/i.test(arg)) ? [] : written(args, how))];
+  if (READS.has(program)) return [...found, ...hits(read(program, args, how), how)];
   return [...found, ...inCode(program, args)];
 }
 
@@ -261,10 +345,29 @@ function asksFor(before: Segment | undefined, word: string): boolean {
   return (program === '[' || program === '[[' || program === 'test') && args.some((arg, i) => (arg === '-f' || arg === '-e' || arg === '-s') && args[i + 1] === word);
 }
 
+/** Where the folder is after `segment`: only a `cd` to a written name is followed. */
+function movedTo({ words: list }: Segment, before: string | undefined): string | undefined {
+  const { program, args } = programOf(list);
+  if (!CHANGES_FOLDER.has(program)) return before;
+  const to = args.find((arg) => !arg.startsWith('-'));
+  if (to === undefined) return before;
+  return before === undefined || /^(?:[/~]|[a-z]:)/i.test(to) ? to : `${before}/${to}`;
+}
+
 /** The files of passwords a command would read or write over. `shell`: PowerShell's backslash is part of a path. */
 export function commandHits(command: string, shell = 'bash'): Hit[] {
   const run: string[] = [];
-  const list = segments(tokens(withoutHeredocs(command), /^(?:pwsh|powershell)$/i.test(shell) ? '`' : BACKSLASH, run));
-  const inside = run.flatMap((one) => commandHits(one, shell));
-  return [...inside, ...list.flatMap((segment, i) => segmentHits(segment).filter((hit) => !(hit.onto && segment.otherwise && asksFor(list[i - 1], hit.word))))];
+  const live = new Set<string>();
+  const powershell = /^(?:pwsh|powershell)$/i.test(shell);
+  const list = segments(tokens(withoutHeredocs(command), powershell ? '`' : BACKSLASH, run, live));
+  const found = run.flatMap((one) => commandHits(one, shell));
+  let folder: string | undefined;
+  for (const [i, segment] of list.entries()) {
+    for (const hit of segmentHits(segment, { live, powershell })) {
+      if (hit.onto && segment.otherwise && asksFor(list[i - 1], hit.word)) continue;
+      found.push(hit.pattern && folder !== undefined ? { ...hit, from: folder } : hit);
+    }
+    folder = movedTo(segment, folder);
+  }
+  return found;
 }

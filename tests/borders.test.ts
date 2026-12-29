@@ -52,7 +52,7 @@ const ROOT: Partial<Record<Layer, string[]>> = {
     'project-storage',
     'project-worktrees', 'prompt-copy', 'repo-only', 'repo-servers', 'report', 'report-claude', 'secret-command', 'secret-entries', 'secret-file', 'secret-run', 'secret-switch', 'session-name', 'session-project', 'solo-notes', 'storage', 'templates', 'worktrees-choice',
   ],
-  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'secret-env', 'secret-mask', 'secret-reads', 'spend-file', 'stop-keys', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
+  base: ['answer-language', 'args', 'by-code', 'clack', 'command-words', 'context-flags', 'context-view', 'deadline', 'dotenv-file', 'errors', 'file-place', 'fs-util', 'git-port', 'git-status', 'lang', 'locations', 'log', 'member-folder', 'menu-language', 'menu-texts', 'message', 'near-command', 'options', 'program-lookup', 'program-path', 'prompts', 'question-screen', 'quota-marks', 'rein-path', 'run-paths', 'say', 'secret-env', 'secret-glob', 'secret-mask', 'secret-reads', 'spend-file', 'stop-keys', 'terminal', 'text-lines', 'typed-input', 'version', 'wrap'],
 };
 const FOLDERS: [string, Layer][] = [
   ['team/opencode/', 'opencode'],

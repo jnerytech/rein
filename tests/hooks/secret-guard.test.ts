@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { promptRefusal, toolRefusal } from '../../src/hooks/secret-guard.js';
+import { matched } from '../../src/secret-glob.js';
 import { commandHits, isEnvFile } from '../../src/secret-reads.js';
 import { GIT_ENV, sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
@@ -93,6 +94,84 @@ describe('what a command reads or writes over', () => {
     expect(commandHits('Get-Content .\\.env', 'powershell')).toEqual([{ word: '.\\.env' }]);
     expect(commandHits('Copy-Item .env.example .env', 'powershell')).toEqual([{ word: '.env', onto: true }]);
     expect(commandHits('type .env', 'powershell')).toEqual([{ word: '.env' }]);
+  });
+});
+
+describe('a pattern that reaches .env', () => {
+  /** A project with a `.env`, an example of it and a few other files. */
+  function filled(env: string | null = `DB_PASSWORD=${PASSWORD}\n`): string {
+    const root = project(env);
+    for (const name of ['.env.example', '.eslintrc', 'README.md', 'src/x.ts', 'src/[id]/page.tsx']) write(join(root, name), 'x\n');
+    write(join(root, 'apps', 'web', '.env.local'), `A=${PASSWORD}\n`);
+    return root;
+  }
+
+  it.each([
+    'cat .e?v', 'cp .e?v x', 'cat .env*', 'cat .[e]nv', 'cat .*', 'cat .e*', 'head -1 ./.e??', 'cat .[!x]nv', 'cat .[a-f]nv', 'cat .e[[:alpha:]]v', 'cat .{env,foo}', 'cat .e{n,}v', 'cat .{x,e{nv,yz}}', 'cat .env{,.local}', 'cp .env{,.bak}', 'cp .env{.example,}', 'cp .{env,x} /tmp/',
+    'base64 < .e?v', 'source .e?v', 'grep KEY .e*', 'tar cf - .e?v', 'bash -c "cat .e?v"', 'echo "$(cat .e?v)"', 'cat apps/*/.env*', 'cat apps/w?b/.e*', 'cd apps/web && cat .e*', 'cd apps; cd web; cat .env.loc??',
+    'cat "apps/web"/.e*', 'cat \\.e?v', 'git diff --no-index /dev/null .e?v', 'sudo cat .e?v',
+  ])('refuses %s', async (command) => {
+    const why = await bash(filled(), command);
+    expect(why, command).toContain('rein secret run <NAME> -- <command>');
+    expect(why).not.toContain(PASSWORD);
+  });
+
+  it.each([
+    'cat *.md', 'cat *', 'cat src/*', 'cp -r src/* dist/', 'grep "a.*b" src/x.ts', 'grep -e ".*" src/x.ts', 'grep -rn -e ".*" src', "tr '.*' x", 'cat ".e?v"', "cat '.env*.example'", 'cat .e\\?v', 'ls .e*', 'git add .*',
+    'cat .env.ex*', 'cat .esl*', 'cat .e?w', 'cat [.]env', 'cat .E?V', 'cat src/[id]/page.tsx', 'sed "s/.*//" src/x.ts', 'grep .* src/x.ts', 'find . -name .e* -print', 'cat apps/*/package.json', 'cat src/*/.e*', 'cat .{eslintrc,editorconfig}',
+    'cp src/*.{ts,js} out/', 'cp README.md{,.bak}', 'echo ${PATH,,} .e', 'find . -exec ls {} +', 'tar czf a.tgz --exclude=.e* .', 'cd src && cat .*', 'cat nowhere/.e?v', 'echo .e*',
+  ])('lets through %s', async (command) => {
+    expect(await bash(filled(), command), command).toBeUndefined();
+  });
+
+  it('goes by the files that are there', async () => {
+    const root = filled(null);
+    expect(await bash(root, 'cat .env*')).toBeUndefined();
+    expect(await bash(root, 'cat .e?v')).toBeUndefined();
+    // Nothing matches: the word itself still names .env, as for a file of a folder the hook does not know.
+    expect(await bash(project(null), 'cat .env*')).toBeDefined();
+    mkdirSync(join(root, '.env'));
+    expect(await bash(root, 'cat .e?v')).toBeUndefined();
+  });
+
+  it('asks git about no name with a `*`, which git would take for a pattern of its own', async () => {
+    const root = filled();
+    sh(root, 'add', '-f', '.env.example');
+    expect(await bash(root, "cat '.env*'")).toBeDefined();
+    expect(await toolRefusal({ tool_name: 'Grep', tool_input: { glob: '.env*' }, cwd: root })).toBeDefined();
+    expect(await bash(root, 'cat .env.ex*')).toBeUndefined();
+  });
+
+  it('leaves alone what git tracks, and writes over a file that has no values', async () => {
+    const root = filled();
+    expect(await bash(root, 'cp x .e?v')).toContain('lose them');
+    expect(await bash(filled('DB_PASSWORD=\n'), 'cp x .e?v')).toBeUndefined();
+    sh(root, 'add', '-f', '.env');
+    expect(await bash(root, 'cat .e?v')).toBeUndefined();
+  });
+
+  it('counts after a `*` only the files that are there', () => {
+    const root = filled();
+    expect(matched('*/.env', false, (folder, name) => resolve(folder, name), root)).toEqual([]);
+    expect(matched('apps/*/.env.local', false, (folder, name) => resolve(folder, name), root)).toEqual([join(root, 'apps', 'web', '.env.local')]);
+  });
+
+  it('follows the rules of PowerShell there', async () => {
+    const root = filled();
+    const powershell = (command: string) => toolRefusal({ tool_name: 'PowerShell', tool_input: { command }, cwd: root });
+    for (const command of ['Get-Content *', 'gc *env', 'gc ".e?v"', 'type .E?V', 'gc apps\\web\\*', 'Copy-Item .e* x']) expect(await powershell(command), command).toBeDefined();
+    for (const command of ['Get-Content *.md', 'gc src\\*', "Select-String -Path src\\x.ts -Pattern '.*'", 'gci *']) expect(await powershell(command), command).toBeUndefined();
+  });
+
+  it('matches a long pattern in little time, and gives up in a folder of very many names', async () => {
+    const root = filled();
+    write(join(root, `.${'a'.repeat(200)}`), 'x\n');
+    const from = performance.now();
+    await bash(root, `cat .${'*a'.repeat(120)}b`);
+    await bash(root, `cat .${'*'.repeat(100_000)}`);
+    commandHits(`cat .${'{a,b}'.repeat(5000)}`);
+    commandHits(`cat .${'{'.repeat(100_000)}`);
+    expect(performance.now() - from).toBeLessThan(3000);
   });
 });
 

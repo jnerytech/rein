@@ -10,6 +10,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Message } from '../message.js';
 import { parseEnv, soughtIn } from '../secret-env.js';
+import { matched } from '../secret-glob.js';
 import { commandHits, isEnvFile, type Hit } from '../secret-reads.js';
 
 /** What a file of a command, an address or a key holds, when asked: a bigger one is not looked into. */
@@ -49,16 +50,33 @@ async function tracked(file: string): Promise<boolean> {
   return runGit(dirname(file), ['ls-files', '--error-unmatch', '--', basename(file)], { timeout: 3000 }).status === 0;
 }
 
+/** Whether reading `file`, or writing over it, is refused. A folder of that name, such as a Python environment, is not. */
+async function guarded(file: string, onto: boolean): Promise<boolean> {
+  if (statSync(file, { throwIfNoEntry: false })?.isDirectory()) return false;
+  if (onto && !parseEnv(textOf(file)).some(({ value }) => value !== '')) return false;
+  // Git takes a `*` for a pattern of its own, so it is not asked about a name that has one.
+  return /[*?[]/.test(basename(file)) || !(await tracked(file));
+}
+
+/** What the files a pattern matches say of it, or undefined when it matches none. */
+async function patternRefused({ word, onto, from }: Hit, cwd: string, powershell: boolean): Promise<boolean | undefined> {
+  const files = matched(word, powershell, at, from === undefined ? cwd : at(cwd, from));
+  if (files.length === 0) return undefined;
+  for (const file of files) if (isEnvFile(basename(file)) && (await guarded(file, onto === true))) return true;
+  return false;
+}
+
 /** The first hit that is refused: `onto` only where there are values to lose. */
-async function refusedHit(hits: readonly Hit[], cwd: string): Promise<Hit | undefined> {
+async function refusedHit(hits: readonly Hit[], cwd: string, powershell: boolean): Promise<Hit | undefined> {
   for (const hit of hits) {
+    const byFiles = hit.pattern ? await patternRefused(hit, cwd, powershell) : undefined;
+    if (byFiles === true) return hit;
+    if (byFiles === false) continue;
     // Past what stands before the path: an option (`--env-file=`, `-F file=`), `@`, or `HEAD:` and `host:`.
     const word = hit.word.replace(/^(?:[\w-]+=|@|[\w.-]{2,}:)+/, '');
-    const file = at(cwd, word);
-    // A folder of that name, such as a Python environment, is no file of passwords.
-    if (statSync(file, { throwIfNoEntry: false })?.isDirectory()) continue;
-    if (hit.onto && !parseEnv(textOf(file)).some(({ value }) => value !== '')) continue;
-    if (/[*?[]/.test(word) || !(await tracked(file))) return hit;
+    // A pattern that matches nothing here may stand for a file elsewhere: the word says so, or it goes.
+    if (hit.pattern && !isEnvFile(word)) continue;
+    if (await guarded(at(cwd, word), hit.onto === true)) return hit;
   }
   return undefined;
 }
@@ -82,7 +100,7 @@ async function written(message: Message): Promise<string> {
 
 /** Why the tool call is refused, or undefined when it may run. */
 export async function toolRefusal(input: HookInput): Promise<string | undefined> {
-  const hit = await refusedHit(toolHits(input), input.cwd ?? process.cwd());
+  const hit = await refusedHit(toolHits(input), input.cwd ?? process.cwd(), input.tool_name === 'PowerShell');
   return hit ? written(refusal(hit.onto === true)) : undefined;
 }
 

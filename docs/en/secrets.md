@@ -57,6 +57,7 @@ script of your project, Node's `--env-file-if-exists=.env` does not fail when th
 Its file tools and commands are refused when they would read `.env` or `.env.<anything>`, or write over its values:
 
 - `cat .env`, `grep KEY .env`, `source .env`, `cp .env /tmp/x`, `git show HEAD:.env`, `node -e` or `python -c` naming it;
+- a pattern that reaches a `.env` of the folder, such as `cat .e?v`, `cat .[e]nv` or `cat .*`;
 - `cp .env.example .env` or `> .env` when `.env` already has values, which would lose them.
 
 The refusal tells the session to use `rein secret`. Ordinary work goes on: `npm run dev`,
@@ -135,13 +136,16 @@ repository too.
 | `cat`, `grep`, `sed`, `base64`, `source`, `$(<.env)`, `python -c "open('.env')"` | refused |
 | `rein secret run X -- printenv X`, or through `base64` | hidden |
 | `rein secret run X -- sh -c 'echo $X \| rev'`, or cut in pieces | **leaks** |
-| a script that opens the file, a name built in parts, `cp .e?v x` | **leaks** |
+| `cp .e?v x`, `cat .[e]nv`, `cat .{env,x}` | refused |
+| a script that opens the file, a name built in parts | **leaks** |
 
 Also not stopped:
 
 - a program that prints its own settings (`docker compose config`) or sends them elsewhere;
 - a search of a whole folder that reads `.env` without naming it and does not skip what git ignores (`grep -r` in a
-  plain shell, `rg -uu`, `find . -name .env | xargs cat`), `cat .e*`, and a program written in a here-document;
+  plain shell, `rg -uu`, `find . -name .env | xargs cat`), and a program written in a here-document;
+- the command you give `rein secret run`: it gets the real value and can send it anywhere, so a `curl` to another
+  address goes through. Give `run` only commands you trust with the value;
 - a password typed in the chat before it is in `.env`;
 - other programs of your user, which can see a command's environment while it runs;
 - a team member on [opencode](opencode.md): it is told the same, and no hook refuses;
