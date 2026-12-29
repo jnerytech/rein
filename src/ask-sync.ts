@@ -42,9 +42,11 @@ export function terminalAsk(): Ask | undefined {
     const asked = Date.now();
     const line = readLine(0);
     const given = yes.includes((line ?? '').toLowerCase());
-    logEvent('question', { how: 'yesno', answer: line === undefined && yes.length > 0 ? 'closed' : given ? 'yes' : 'no', ms: Date.now() - asked });
+    const closed = line === undefined && yes.length > 0;
+    const said = given ? 'yes' : 'no';
+    logEvent('question', { how: 'yesno', answer: closed ? 'closed' : said, ms: Date.now() - asked });
     // A question with no "yes" only waits for the person, and goes on.
-    if (line === undefined && yes.length > 0) throw new InputClosed();
+    if (closed) throw new InputClosed();
     return given;
   };
 }

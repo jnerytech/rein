@@ -138,7 +138,10 @@ function refuseRunning(root: string, activeRuns: StorageOptions['activeRuns'], e
   const running = activeRuns(root).filter((run) => run !== env.REIN_TEAM_RUN);
   if (running.length === 0) return;
   const names = running.join(', ');
-  const worded = (x: StorageTexts): string => `${x.running(names, running.length, running.map((run) => x.stop(run)).join(` ${x.and} `))} ${x.nothingChanged}`;
+  const worded = (x: StorageTexts): string => {
+    const stops = running.map((run) => x.stop(run)).join(` ${x.and} `);
+    return `${x.running(names, running.length, stops)} ${x.nothingChanged}`;
+  };
   throw new RefusedError(worded(t), ({ storage: x }) => worded(x), ({ storage: x }) => ({
     mark: 'failed',
     title: x.runningTitle(names, running.length),

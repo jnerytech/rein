@@ -22,8 +22,8 @@ export const drawnRefused = (worded: Worded, drawn: Drawn): RefusedError => new 
 export function errorShown(message: string, help: boolean, texts: MenuTexts): Message {
   // The command the message ends with: its usage line, or the help it sends to.
   const [, title, line] = /^(.*?[.?]) (?:Usage:|See(?= rein [a-z ]*--help)|Veja(?= rein [a-z ]*--help)) (.+?)\.?$/.exec(message) ?? [undefined, message, undefined];
-  const next = line ? [{ say: texts.commandErrors.usageSay, commands: [line] }] : help ? [{ say: texts.commandErrors.helpSay, commands: ['rein help all'] }] : [];
-  return { mark: 'failed', title: title!, next };
+  if (line) return { mark: 'failed', title: title!, next: [{ say: texts.commandErrors.usageSay, commands: [line] }] };
+  return { mark: 'failed', title: title!, next: help ? [{ say: texts.commandErrors.helpSay, commands: ['rein help all'] }] : [] };
 }
 
 /** A command written another way than its `Usage:` line: the line is the same in every language, and the hint under it is the user's. */

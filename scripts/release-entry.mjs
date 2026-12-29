@@ -1,9 +1,9 @@
 /**
  * Keeps rein's plugin at the version of the package (ADR 0033): the version in `mods/rein`, which Claude Code updates a
- * plugin by, and the tag the marketplace installs from. `npm version` runs it. `pin` writes the commit of that tag beside
- * it, once the tag is there. `check <tag>` is what the release workflow asks before it publishes.
+ * plugin by, and the tag the marketplace installs from. `npm version` runs it. `pin <commit>` writes the commit of that
+ * tag beside it, once the tag is there; the caller asks git for it, so this file starts no program. `check <tag>` is what
+ * the release workflow asks before it publishes.
  */
-import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -21,7 +21,7 @@ const { version } = read('package.json');
 const plugin = read(PLUGIN);
 const market = read(MARKET);
 const { source } = market.plugins[0];
-const [word, tag] = process.argv.slice(2);
+const [word, given] = process.argv.slice(2);
 
 if (word === undefined) {
   plugin.version = version;
@@ -32,16 +32,17 @@ if (word === undefined) {
   write(MARKET, market);
 } else if (word === 'pin') {
   if (source.ref !== `v${version}`) fail(`${MARKET} installs ${source.ref}, and the package is at ${version}`);
-  source.sha = execFileSync('git', ['-C', root, 'rev-parse', '--verify', `refs/tags/${source.ref}^{commit}`], { encoding: 'utf8' }).trim();
+  if (!/^[0-9a-f]{40}$/.test(given ?? '')) fail(`pin takes the commit of ${source.ref}: git rev-parse --verify "refs/tags/${source.ref}^{commit}"`);
+  source.sha = given;
   write(MARKET, market);
 } else if (word === 'check') {
   const wrong = [
-    `v${version}` !== tag && `package.json is at ${version}`,
+    `v${version}` !== given && `package.json is at ${version}`,
     plugin.version !== version && `${PLUGIN} is at ${plugin.version}`,
-    source.ref !== tag && `${MARKET} installs ${source.ref}`,
+    source.ref !== given && `${MARKET} installs ${source.ref}`,
     source.sha !== undefined && `${MARKET} names a commit, which would be installed in place of the tag`,
   ].filter(Boolean);
-  if (wrong.length) fail(`not ready for ${tag}: ${wrong.join('; ')}`);
+  if (wrong.length) fail(`not ready for ${given}: ${wrong.join('; ')}`);
 } else {
-  fail('usage: release-entry.mjs [pin | check <tag>]');
+  fail('usage: release-entry.mjs [pin <commit> | check <tag>]');
 }

@@ -17,7 +17,10 @@ export const logEn = {
     kept: (days: number, megabytes: number): string => `Kept ${days} days, at most ${megabytes} MB in all.`,
     written: 'rein wrote the report to:',
     days: (days: string): string => `Days: ${days}`,
-    lines: (count: number, kinds: string): string => `${count} ${count === 1 ? 'line' : 'lines'} of the log${kinds ? `: ${kinds}` : ''}`,
+    lines: (count: number, kinds: string): string => {
+      const listed = kinds ? `: ${kinds}` : '';
+      return `${count} ${count === 1 ? 'line' : 'lines'} of the log${listed}`;
+    },
     dropped: (count: number): string => `${count} left out: not what rein writes.`,
     claudeTaken: (lines: number, sessions: number): string => `Of Claude Code's debug logs: ${lines} known lines of ${sessions} sessions, with no text of theirs.`,
     read: 'Read it before you send it. rein sent nothing.',
@@ -43,7 +46,10 @@ export const logPt: typeof logEn = {
     kept: (days, megabytes) => `Guardado por ${days} dias, no máximo ${megabytes} MB ao todo.`,
     written: 'O rein gravou o relatório em:',
     days: (days) => `Dias: ${days}`,
-    lines: (count, kinds) => `${count} ${count === 1 ? 'linha' : 'linhas'} do log${kinds ? `: ${kinds}` : ''}`,
+    lines: (count, kinds) => {
+      const listed = kinds ? `: ${kinds}` : '';
+      return `${count} ${count === 1 ? 'linha' : 'linhas'} do log${listed}`;
+    },
     dropped: (count) => `${count} ficaram de fora: não são o que o rein escreve.`,
     claudeTaken: (lines, sessions) => `Dos logs de depuração do Claude Code: ${lines} linhas conhecidas de ${sessions} sessões, sem o texto delas.`,
     read: 'Leia antes de enviar. O rein não enviou nada.',
