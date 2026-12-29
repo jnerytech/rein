@@ -57,7 +57,7 @@ language. The README on npm links the pictures on the `main` branch, so a new on
 
 GitHub Actions runs `typecheck`, `build` and `test` on every push to `main` and on every pull request
 (`.github/workflows/ci.yml`), on Linux and on Windows, with Node 26.15, the oldest version `engines` allows. With
-nvm, `nvm use` picks the Node line from `.nvmrc`. On Windows the test files are split over four jobs, each with its
+nvm, `nvm use` picks the Node line from `.nvmrc`. On Windows the test files are split over eight jobs, each with its
 own `typecheck` and `build`.
 
 The hub has a job of its own, on Linux and on Windows: it installs the Claude Code version that the workflow names and

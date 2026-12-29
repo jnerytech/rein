@@ -58,7 +58,7 @@ no npm aponta para as imagens da branch `main`, então uma nova só aparece lá 
 O GitHub Actions roda `typecheck`, `build` e `test` a cada push na `main` e em todo pull request
 (`.github/workflows/ci.yml`), no Linux e no Windows, com o Node 26.15, a versão mais antiga que o `engines` permite. Com
 o nvm, o `nvm use` escolhe a linha do Node a partir do `.nvmrc`. No Windows os arquivos de teste são divididos em
-quatro jobs, cada um com o seu `typecheck` e o seu `build`.
+oito jobs, cada um com o seu `typecheck` e o seu `build`.
 
 O hub tem um job próprio, no Linux e no Windows: ele instala a versão do Claude Code que o workflow nomeia e roda o
 `test:hub`, sem conta; no Linux também confere os tipos do hub. Uma versão nova passa pelo mesmo, no Linux, antes de ser
