@@ -235,6 +235,8 @@ describe('a one-line error in a terminal', () => {
       next: [{ say: 'Usage:', commands: ['rein team remove <member>'] }],
     });
     expect(shownAs('--max must be a whole number.')).toEqual({ mark: 'failed', title: '--max must be a whole number.', next: [{ say: 'For usage, run:', commands: ['rein help all'] }] });
+    // A help the message already names is the only one, on its line.
+    expect(shownAs('Unknown option --bogus. See rein team --help.').next).toEqual([{ say: 'Usage:', commands: ['rein team --help'] }]);
     // A refusal of a command used right points at no help.
     expect(shownAs('Nothing was changed.', false)).toEqual({ mark: 'failed', title: 'Nothing was changed.', next: [] });
   });
