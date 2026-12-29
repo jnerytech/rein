@@ -54,7 +54,7 @@ async function openChosen(result: InteractiveResult, parsed: ActionOf<'interacti
   if (personaNew) refuseContextWrite('persona new', process.env, true);
   requireClaude();
   if (contextNew) await finishPendingReview(complementNames(), texts);
-  for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
+  for (const target of contextNew ?? []) for (const line of prepareContextFile(process.cwd(), target, process.env, texts)) printErr(line);
   if (personaNew) for (const line of preparePersonaDir(personaNew)) printErr(line);
   // The folder the menu listed the saved sessions from.
   const listed = claudeConfigDir();

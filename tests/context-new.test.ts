@@ -114,6 +114,16 @@ describe('prepareContextFile', () => {
   });
 });
 
+describe('what preparing a file says', () => {
+  it('is in the language asked for', () => {
+    const { repo, env } = sandbox();
+    const lines = prepareContextFile(repo, contextTarget(repo, 'developer', undefined, env), env, textsFor('pt-BR')).join('\n');
+    expect(lines).toContain('rein: Instruções do repositório: ');
+    expect(lines).toContain('o git ignora o .rein/');
+    expect(lines).not.toMatch(/repo layer|git ignores/);
+  });
+});
+
 describe('the creator session', () => {
   it('opens the persona-creator with the mode, the persona and the path, and no other text', () => {
     const { repo, env } = sandbox();

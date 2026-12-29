@@ -10,12 +10,12 @@ import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextF
 import { byCode } from './by-code.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
-import { copyNewFile, safeRead, shellQuote, writeFileAtomic, writeNewFile } from './fs-util.js';
+import { copyNewFile, plain, safeRead, shellQuote, writeFileAtomic, writeNewFile } from './fs-util.js';
 import { MENU_TEXTS, type MenuTexts, textsFor } from './menu-texts.js';
 import { DEFAULT_LANG } from './options.js';
 import { contextCopyMarks, markLabel } from './prompt-copy.js';
-import { badLine, refused, saidIn } from './say.js';
-import { printErr, printOut, shownPath } from './terminal.js';
+import { badLine, refused, saidIn, drawnRefused } from './say.js';
+import { asRein, printErr, printOut, shownPath } from './terminal.js';
 import { assertReinPath, inWorkTree, isIgnored, REIN_DIR } from './storage.js';
 import {
   isProject,
@@ -50,19 +50,19 @@ function openEditor(path: string, env: NodeJS.ProcessEnv): void {
 }
 
 /** Writes a project record, or says why not: that must not keep the user from what they came to do. */
-function trySave(write: () => void, warn: (line: string) => void): boolean {
+function trySave(write: () => void, warn: (line: string) => void, texts: MenuTexts = MENU_TEXTS.en): boolean {
   try {
     write();
     return true;
   } catch (err) {
-    warn(`rein: could not record this project: ${(err as Error).message}`);
+    warn(asRein(texts.contextSay.notRecorded((err as Error).message)));
     return false;
   }
 }
 
 /** Records the folder of a project under its key. */
 function recordProject({ root, key, recorded }: ProjectLookup, env: NodeJS.ProcessEnv, texts: MenuTexts, warn: (line: string) => void): boolean {
-  const saved = trySave(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }), warn);
+  const saved = trySave(() => writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root) }), warn, texts);
   if (!recorded && !git(root, 'rev-parse', '--git-dir')) {
     warn(texts.launch.notInGit(root, `rein context link ${shellQuote(key)}`));
   }
@@ -139,8 +139,8 @@ function assertNoLinkAt(path: string, layer: ContextLayer): void {
 }
 
 /** After an edit that left a file: says when only this machine has it, or records the project whose private folder holds it. */
-function keepEdited(cwd: string, layer: ContextLayer, path: string, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
-  if (layer === 'repo' && isIgnored(path)) out(EN_STORAGE_TEXTS.onlyHere);
+function keepEdited(cwd: string, layer: ContextLayer, path: string, env: NodeJS.ProcessEnv, out: (line: string) => void, texts: MenuTexts): void {
+  if (layer === 'repo' && isIgnored(path)) out(asRein(texts.storage.onlyHere, process.stdout));
   if (layer !== 'project') return;
   // So the file is still found if the folder moves. A project that seems to have moved is left
   // unrecorded, or no session would ask about it again.
@@ -148,12 +148,14 @@ function keepEdited(cwd: string, layer: ContextLayer, path: string, env: NodeJS.
   if (!project.moved) recordProject(project, env, textsFor(env.REIN_LANG ?? DEFAULT_LANG), out);
 }
 
-function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, done?: EditorDone): void {
-  const { paths, notes } = contextFiles(cwd, name, env);
+function editContext(cwd: string, name: string, chosen: ContextLayer | undefined, env: NodeJS.ProcessEnv, out: (line: string) => void, texts: MenuTexts, done?: EditorDone): void {
+  const t = texts.contextSay;
+  const said = (line: string): void => out(asRein(line, process.stdout));
+  const { paths, notes } = contextFiles(cwd, name, env, texts);
   const layer = chosen ?? defaultContextLayer(cwd, env);
   // The default moved to the repository's folder: a private file at the old place is still read, so say where it is.
   if (chosen === undefined && layer === 'repo' && statSync(paths.project, { throwIfNoEntry: false })?.isFile()) {
-    out(`rein: you also have a private file for this project, ${paths.project}: edit it with --project.`);
+    said(t.alsoPrivate(paths.project));
   }
   if (layer === 'project') notes.forEach(out);
   const path = paths[layer];
@@ -162,7 +164,7 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
   const created = createFile(path);
   const root = repoRootOf(path);
   const ignore = layer === 'repo' && ignoreReinDir(root, env) ? join(root, REIN_DIR, '.gitignore') : undefined;
-  out(`rein: editing ${shownPath(path, checkoutRoot(cwd), process.stderr)}`);
+  said(t.editing(shownPath(path, checkoutRoot(cwd), process.stderr)));
   // Set while the editor may still have the file open: rein removes nothing then.
   let open = false;
   try {
@@ -178,8 +180,8 @@ function editContext(cwd: string, name: string, chosen: ContextLayer | undefined
     }
   } finally {
     // An edit that wrote nothing leaves nothing, which would otherwise block a later `promote`.
-    if (created && !open && discardEmpty(path, madeDir, ignore)) out(`rein: nothing written, so ${path} was removed.`);
-    else keepEdited(cwd, layer, path, env, out);
+    if (created && !open && discardEmpty(path, madeDir, ignore)) said(t.removed(path));
+    else keepEdited(cwd, layer, path, env, out, texts);
     // This text came from the user's own hand: it is not a change made outside rein.
     markEdited(cwd, layer, name, path, env, out);
   }
@@ -214,18 +216,20 @@ export function contextTarget(cwd: string, name: string, layer: ContextLayer | u
 }
 
 /** Makes the target's folder ready, and git ignores `.rein/` until the user chooses; returns the lines to tell. */
-export function prepareContextFile(cwd: string, target: ContextTarget, env: NodeJS.ProcessEnv = process.env): string[] {
+export function prepareContextFile(cwd: string, target: ContextTarget, env: NodeJS.ProcessEnv = process.env, texts: MenuTexts = MENU_TEXTS.en): string[] {
   const { path, layer } = target;
-  const out = [...target.notes];
+  const t = texts.contextSay;
+  // The notes of the target were worded in English when it was made: said again in the person's language.
+  const out = target.notes.length ? [...contextFiles(cwd, basename(path, '.md'), env, texts).notes] : [];
   assertNoLinkAt(path, layer);
   mkdirSync(dirname(path), { recursive: true });
   if (layer === 'repo') ignoreReinDir(repoRootOf(path), env);
   if (layer === 'project') {
     const project = lookupProject(cwd, env);
-    if (!project.moved) recordProject(project, env, textsFor(env.REIN_LANG ?? DEFAULT_LANG), (line) => out.push(line));
+    if (!project.moved) recordProject(project, env, texts, (line) => out.push(line));
   }
-  out.push(`rein: ${path} (${layer} layer${target.exists ? ', exists' : ''})`);
-  if (layer === 'repo' && isIgnored(path)) out.push('rein: git ignores .rein/, so this stays on this machine until you have git track it.');
+  out.push(asRein(`${t.layers[layer]}: ${path}${target.exists ? ` (${t.exists})` : ''}`));
+  if (layer === 'repo' && isIgnored(path)) out.push(asRein(t.staysHere));
   return out;
 }
 
@@ -255,13 +259,13 @@ export function personaContextLines(cwd: string, personas: ReadonlySet<string>, 
  * `replace` it goes to the main checkout's `.rein/personas/en/` and takes the place of the file there, and
  * its content counts as seen: the user approved that text before it came here (ADR 0007, section 5).
  */
-function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
-  const { paths, notes } = contextFiles(cwd, name, env);
+function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void, texts: MenuTexts): void {
+  const { paths, notes } = contextFiles(cwd, name, env, texts);
   notes.forEach(out);
   const { project: from } = paths;
   if (!statSync(from, { throwIfNoEntry: false })?.isFile()) throw refused((t) => t.contextErrors.promoteNone(from));
   if (replace) {
-    replaceContext(cwd, name, from, env, out);
+    replaceContext(cwd, name, from, env, out, texts);
     return;
   }
   const to = paths.repo;
@@ -278,15 +282,15 @@ function promoteContext(cwd: string, name: string, replace: boolean, env: NodeJS
   unlinkSync(from);
   markContextSeen(cwd, [{ layer: 'project', name }], env, out);
   markEdited(cwd, 'repo', name, to, env, out);
-  sayMoved(`rein: moved ${from} to ${to}.`, to, out);
+  sayMoved(texts.contextSay.moved(from, to), to, out, texts);
 }
 
 /** After a file went into the repository's `.rein/`: what that means for git. */
-function sayMoved(moved: string, to: string, out: (line: string) => void): void {
-  if (!isIgnored(to)) out(`${moved} The repository shares it now: review it before you commit.`);
+function sayMoved(moved: string, to: string, out: (line: string) => void, texts: MenuTexts): void {
+  if (!isIgnored(to)) out(asRein(`${moved} ${texts.contextSay.shared}`, process.stdout));
   else {
-    out(moved);
-    out(EN_STORAGE_TEXTS.onlyHere);
+    out(asRein(moved, process.stdout));
+    out(asRein(texts.storage.onlyHere, process.stdout));
   }
 }
 
@@ -300,7 +304,7 @@ function repoContextFile(name: string): string {
   return [REIN_DIR, ...CONTEXT_SEGMENTS, `${name}.md`].join('/');
 }
 
-function replaceContext(cwd: string, name: string, from: string, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+function replaceContext(cwd: string, name: string, from: string, env: NodeJS.ProcessEnv, out: (line: string) => void, texts: MenuTexts): void {
   const project = lookupProject(cwd, env);
   const file = repoContextFile(name);
   const to = join(project.root, file);
@@ -314,7 +318,7 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
   if (text !== undefined) markContextSeen(cwd, [{ layer: 'repo', name, text }], env, out);
   unlinkSync(from);
   markContextSeen(cwd, [{ layer: 'project', name }], env, out);
-  sayMoved(`rein: moved ${from} to ${to}, replacing the file there.`, to, out);
+  sayMoved(texts.contextSay.replaced(from, to), to, out, texts);
 }
 
 /** Remembers that the person chose another row of the menu than the setup with Claude (ADR 0033): it no longer starts there. */
@@ -335,18 +339,32 @@ export const setupPassed = (cwd: string, env: NodeJS.ProcessEnv = process.env): 
  * Records that the user does not want the lead to set this project up, or takes that back (`undo`).
  * A project that seems to have moved is refused: recording it would end the question about the move.
  */
-export function declineSetup(cwd: string, undo: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void): void {
+export function declineSetup(cwd: string, undo: boolean, env: NodeJS.ProcessEnv, out: (line: string) => void, texts: MenuTexts = MENU_TEXTS.en): void {
+  const t = texts.contextSay;
+  const said = (line: string): void => out(asRein(line, process.stdout));
   const { root, key, moved, warnings } = lookupProject(cwd, env);
   warnings.forEach(out);
-  if (moved) throw refused((t) => t.contextErrors.nothing(movedHint(moved, t)));
+  if (moved) {
+    throw drawnRefused(
+      (x) => x.contextErrors.nothing(movedHint(moved, x)),
+      (x) => ({
+        mark: 'failed',
+        title: x.contextSay.looksMoved(plain(moved.path)),
+        text: [x.contextSay.nothingChanged],
+        next: [{ say: x.contextSay.keepContext, commands: [`rein context link ${shellQuote(moved.key)}`] }],
+      }),
+    );
+  }
   if (!undo) {
     writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root), setup: 'declined' });
-    out(`rein: a team's lead will not offer to set up ${root}. Take it back with: rein context decline --undo`);
+    said(t.declined(root));
+    out(t.takeBack);
+    out('  rein context decline --undo');
   } else if (readRecord(recordFile(env, key))?.setup === 'declined') {
     writeRecord(env, key, { setup: undefined });
-    out(`rein: a team's lead offers to set up ${root} again, while it has no project context.`);
+    said(t.offersAgain(root));
   } else {
-    out(`rein: the setup of ${root} was not declined; nothing changed.`);
+    said(t.notDeclined(root));
   }
 }
 
@@ -518,20 +536,20 @@ export function runContext(
   }
   if (!rest.length && command === 'edit' && named && flags.length <= 1) {
     const layer = (['repo', 'global', 'project'] as const).find((name) => flags[0] === `--${name}`);
-    editContext(cwd, fileName(argument, personas), layer, env, out, done);
+    editContext(cwd, fileName(argument, personas), layer, env, out, texts, done);
     return;
   }
   if (!rest.length && command === 'promote' && named && flags.length <= 1) {
-    promoteContext(cwd, fileName(argument, personas), flags.length === 1, env, out);
+    promoteContext(cwd, fileName(argument, personas), flags.length === 1, env, out, texts);
     return;
   }
   if (command === 'decline' && argument === undefined && flags.length <= 1) {
-    declineSetup(cwd, flags.length === 1, env, out);
+    declineSetup(cwd, flags.length === 1, env, out, texts);
     return;
   }
   if (!rest.length && command === 'link' && argument !== undefined) {
     const root = linkProject(cwd, argument, env);
-    out(`rein: ${root} now uses the private context of ${argument}.`);
+    out(asRein(texts.contextSay.linked(root, argument), process.stdout));
     return;
   }
   throw badLine(
@@ -722,6 +740,7 @@ function announceRepoContext(
   checkout: string,
   personas: ReadonlySet<string>,
   seen: ProjectRecord['seenRepo'],
+  texts: MenuTexts,
   warn: (line: string) => void,
 ): Record<string, string[]> {
   const news: Record<string, string[]> = {};
@@ -740,8 +759,7 @@ function announceRepoContext(
     const known = [seen?.[file] ?? []].flat();
     if (known.includes(hash)) continue;
     news[file] = [...known, hash];
-    const sessions = name === 'all' ? 'every session' : `every ${name} session`;
-    warn(`rein: the repository adds project context ${file} (${linesLabel(lineCount(text))}). It applies to ${sessions} here. Review it before you continue.`);
+    warn(asRein(texts.contextSay.repoAdds(file, texts.contextStatus.lines(lineCount(text)), name === 'all' ? undefined : name)));
   }
   return news;
 }
@@ -781,7 +799,7 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
     }
     // A key given here was just written, so its record reads.
     const seen = record === undefined ? undefined : readRecord(recordFile(env, record))?.seenRepo;
-    const news = announceRepoContext(checkoutRoot(cwd), personas, seen, warn);
+    const news = announceRepoContext(checkoutRoot(cwd), personas, seen, texts, warn);
     if (record && Object.keys(news).length) trySave(() => writeRecord(env, record, { seenRepo: { ...seen, ...news } }), warn);
     // After the notice of new repository files: a file of any layer that changed outside rein.
     try {

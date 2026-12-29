@@ -23,6 +23,31 @@ export const contextEn = {
   contextEdit: {
     finished: 'rein: press Enter when you have saved the file and closed the editor.',
   },
+  /** What the commands that write or move a context file say (spec output-texts, step D). */
+  contextSay: {
+    alsoPrivate: (path: string): string => `You also have a private file for this project, ${path}: edit it with --project.`,
+    editing: (path: string): string => `Editing ${path}`,
+    removed: (path: string): string => `Nothing written, so ${path} was removed.`,
+    moved: (from: string, to: string): string => `Moved ${from} to ${to}.`,
+    replaced: (from: string, to: string): string => `Moved ${from} to ${to}, replacing the file there.`,
+    shared: 'The repository shares it now: review it before you commit.',
+    declined: (root: string): string => `A team's lead will not offer to set up ${root}.`,
+    takeBack: 'To take it back:',
+    offersAgain: (root: string): string => `A team's lead offers to set up ${root} again, while it has no project context.`,
+    notDeclined: (root: string): string => `The setup of ${root} was not declined; nothing changed.`,
+    linked: (root: string, key: string): string => `${root} now uses the private context of ${key}.`,
+    layers: { repo: 'Instructions of the repository', project: 'Your instructions for this project', global: 'Your instructions for every project' },
+    exists: 'already there',
+    staysHere: 'git ignores .rein/, so this stays on this machine until you have git track it.',
+    notRecorded: (why: string): string => `Could not record this project: ${why}`,
+    repoAdds: (file: string, lines: string, persona: string | undefined): string =>
+      `The repository adds project context ${file} (${lines}). It applies to ${persona === undefined ? 'every session' : `every ${persona} session`} here. Review it before you continue.`,
+    looksMoved: (path: string): string => `This looks like the project formerly at ${path}.`,
+    keepContext: 'To keep its context:',
+    nothingChanged: 'Nothing changed.',
+    reviewPending: 'A review of an earlier session is pending.',
+    reviewFirst: 'Run this first. Nothing changed.',
+  },
   contextReview: {
     /** Which file of how many, and what the session did to it. */
     title: (index: number, total: number, state: 'new' | 'changed' | 'removed', outside: boolean, path: string): string =>
@@ -154,6 +179,30 @@ export const contextPt: typeof contextEn = {
   },
   contextEdit: {
     finished: 'rein: aperte Enter quando tiver salvado o arquivo e fechado o editor.',
+  },
+  contextSay: {
+    alsoPrivate: (path) => `Há também um arquivo privado deste projeto, ${path}: edite com --project.`,
+    editing: (path) => `Editando ${path}`,
+    removed: (path) => `Nada foi escrito, então ${path} foi apagado.`,
+    moved: (from, to) => `${from} foi movido para ${to}.`,
+    replaced: (from, to) => `${from} foi movido para ${to}, no lugar do arquivo que estava lá.`,
+    shared: 'O repositório passa a compartilhar o arquivo: revise antes de commitar.',
+    declined: (root) => `A líder de uma equipe não vai mais oferecer a configuração de ${root}.`,
+    takeBack: 'Para voltar atrás:',
+    offersAgain: (root) => `A líder de uma equipe volta a oferecer a configuração de ${root}, enquanto o projeto não tiver contexto.`,
+    notDeclined: (root) => `A configuração de ${root} não tinha sido recusada; nada mudou.`,
+    linked: (root, key) => `${root} passa a usar o contexto privado de ${key}.`,
+    layers: { repo: 'Instruções do repositório', project: 'Suas instruções para este projeto', global: 'Suas instruções para todo projeto' },
+    exists: 'já existe',
+    staysHere: 'o git ignora o .rein/, então isto fica só nesta máquina até o git passar a versionar a pasta.',
+    notRecorded: (why) => `Não foi possível registrar este projeto: ${why}`,
+    repoAdds: (file, lines, persona) =>
+      `O repositório acrescenta o contexto de projeto ${file} (${lines}). Ele vale para ${persona === undefined ? 'toda sessão' : `toda sessão de ${persona}`} aqui. Revise antes de continuar.`,
+    looksMoved: (path) => `Este parece ser o projeto que ficava em ${path}.`,
+    keepContext: 'Para manter o contexto dele:',
+    nothingChanged: 'Nada mudou.',
+    reviewPending: 'A revisão de uma sessão anterior está pendente.',
+    reviewFirst: 'Rode isto antes. Nada mudou.',
   },
   contextReview: {
     title: (index: number, total: number, state: 'new' | 'changed' | 'removed', outside: boolean, path: string): string => {

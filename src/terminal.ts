@@ -27,6 +27,12 @@ export function terminalWidth(stream: TextStream = process.stdout, env: NodeJS.P
   return stream.columns || (Number.isInteger(fromEnv) && fromEnv > 0 ? fromEnv : 80);
 }
 
+/** A line rein says of itself: named `rein: ` in a pipe, and not in a terminal, where the person just typed `rein` (ADR 0032). */
+export function asRein(line: string, stream: TextStream = process.stderr): string {
+  const bare = line.replace(/^rein: /, '');
+  return stream.isTTY ? bare : `rein: ${bare}`;
+}
+
 /** The text cut to `width` characters, with `…` where it was cut. */
 export function truncate(text: string, width: number): string {
   const chars = [...text];

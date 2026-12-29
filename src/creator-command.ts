@@ -60,7 +60,7 @@ export async function contextCommand(parsed: ActionOf<'context'>, catalog: Perso
     await finishPendingReview(complementNames(), menuLanguage(parsed.lang).texts);
     const request = parseContextNew(parsed.argv.slice(1), complementNames());
     const { options, targets, copies } = contextNewLaunch(request, new Set(catalog.keys()), parsed.lang ?? (process.env.REIN_LANG || undefined), process.cwd(), process.env, maintainerOffer(process.cwd(), catalog, request.permission));
-    for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
+    for (const target of targets) for (const line of prepareContextFile(process.cwd(), target, process.env, menuLanguage(parsed.lang).texts)) printErr(line);
     await launchCreator(options, catalog, bin, parsed.lang, { context: targets, copies }, parsed.profile);
     return;
   }

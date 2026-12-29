@@ -175,7 +175,7 @@ export async function guidedContextSession(names: string[], catalog: PersonaCata
   try {
     const maintainer = maintainerOffer(process.cwd(), catalog);
     const { options, targets, copies } = contextNewLaunch({ names }, new Set(catalog.keys()), chosen ? lang : undefined, process.cwd(), process.env, maintainer);
-    for (const target of targets) for (const line of prepareContextFile(process.cwd(), target)) printErr(line);
+    for (const target of targets) for (const line of prepareContextFile(process.cwd(), target, process.env, texts)) printErr(line);
     const guard = contextNewSession(targets, personas, bin, texts, { permission: options.permission, copies, maintainer });
     // `runSession` stops the translator as soon as claude ends, before the review; this covers a start that failed before it.
     return await openGuided({ bin, catalog, options: { ...options, profile }, guard, refreshPrompt: true, userFlags: undefined }, (args, hooks) =>
