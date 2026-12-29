@@ -328,6 +328,10 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
   delete it or decide later. Nothing is set up before your yes. In a project with no instructions yet this row is the
   first one, and the menu starts on it until you choose another; elsewhere it comes after **Team**. The skill is also
   there in the lead of a team and in a session with a persona: type `/rein:setup`.
+- **Add /rein:setup to Claude Code**: the first time the menu opens, rein asks once whether to add its plugin to your
+  own Claude Code, so that `/rein:setup` works in every project. A yes runs
+  `claude plugin install rein --marketplace jnerytech/rein`, which needs Claude Code 2.1.292 or later. After a no, this
+  row does it. To remove the plugin, run `claude plugin uninstall rein@jnerytech`.
 - **Persona**: one Claude Code session. The menu then asks for the persona (or **None** for plain
   Claude Code), [what language Claude answers in](#answer-language), permissions, model, effort, the
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
@@ -489,7 +493,9 @@ Take rein out of your projects before you uninstall the package, since the comma
    the saved key and the conversations of those members.
 4. If you added rein to [another AI program](mcp.md), take it out there: `claude mcp remove --scope user rein`, or the
    `rein` entry in Claude Desktop's configuration.
-5. Run `npm uninstall -g @jnerytech/rein`.
+5. If you added rein's plugin to Claude Code, run `claude plugin uninstall rein@jnerytech`, then
+   `claude plugin marketplace remove jnerytech` to take out its source too.
+6. Run `npm uninstall -g @jnerytech/rein`.
 
 These stay. rein does not delete them, so look inside before you delete one by hand:
 

@@ -11,67 +11,70 @@ quem você conversa, que planeja e delega, e **membros** em segundo plano, cada 
 developer ou reviewer. Um developer trabalha na própria git worktree, então ninguém mexe nos arquivos do outro. Ou inicie uma
 sessão só, com uma persona.
 
+## Comece aqui
+
+Com o [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) 2.1.275 ou mais novo, com o login feito, abra-o no seu projeto e digite:
+
+```text
+/plugin install rein --marketplace jnerytech/rein
+/rein:setup
+```
+
+A primeira linha pergunta se deve adicionar a origem do plugin (`y`) e onde instalar (Enter instala para você). Depois o Claude:
+
+1. olha o que a sua máquina tem e oferece instalar o que falta, com um sim para cada coisa;
+2. lê o projeto e o histórico dele, e faz algumas perguntas, cada uma com uma sugestão;
+3. escreve com você o rascunho da configuração. Digite `/exit`, depois `rein`: ele mostra o plano, e nada muda até você confirmar.
+
+Com o npm, se preferir, rode `rein`: ele oferece uma vez adicionar o `/rein:setup` ao Claude Code, e num projeto ainda sem instruções a primeira linha do menu o configura.
+
+```sh
+npm install -g @jnerytech/rein
+rein
+```
+
 ![A líder delegou uma tarefa ao developer: uma linha acima do prompt conta os membros da equipe, os ocupados e o custo](../images/team-delegated.pt-BR.svg)
 
 A linha acima do prompt da líder é o [hub do rein](hub.md); o `/team` alterna entre esta linha e uma tabela com todas as sessões. As imagens desta página são o programa de verdade num
 projeto de demonstração, com um modelo roteirizado; por isso os números de tokens e de custo são exemplos.
 
-```sh
-rein --architect          # persona architect, sem pedidos de permissão, chamada <folder>-architect-01
-rein --reviewer --pt      # o reviewer, respondendo a você em português do Brasil
-rein --architect --last   # retoma a última sessão de architect desta pasta
-rein                      # menu interativo: uma sessão de persona ou uma equipe
-rein team --members architect,reviewer   # uma líder aqui, dois membros em segundo plano
-```
+> **Yolo por padrão.** O rein inicia o Claude Code com `--dangerously-skip-permissions`, então o Claude roda comandos e
+> edita arquivos sem perguntar. Para pedidos de aprovação, use `--safe` ou `--mode <mode>`, ou o seu `--permission-mode`
+> ([Modos de permissão](usage.md#modos-de-permissão); o `auto` pergunta pouco e mantém uma checagem). Prefira o yolo em
+> repositórios em que você confia. Na primeira vez, o Claude Code pergunta se você confia na pasta e pede que aceite esse modo, e as
+> duas perguntas começam em **No, exit**. Aceite o modo numa sessão sozinha, como `rein --developer`, antes da primeira equipe, porque os membros não têm como responder a isso.
 
-> **Yolo por padrão.** O rein inicia o Claude Code com `--dangerously-skip-permissions`, então o Claude roda
-> comandos e edita arquivos sem perguntar. Use `--safe` ou `--mode <mode>` (ou escolha outro modo no
-> menu) quando quiser pedidos de aprovação, e prefira o yolo em repositórios em que você confia. `--mode auto` pergunta pouco e mantém uma checagem: veja [Modos de permissão](usage.md#modos-de-permissão).
-> Um `--permission-mode <mode>` ou `--dangerously-skip-permissions` que você repassa ao claude substitui a escolha do próprio rein.
-> Na primeira vez numa máquina, o Claude Code pede que você aceite esse modo. Aceite numa sessão sozinha, como
-> `rein --developer`, antes da primeira equipe: os membros rodam em segundo plano e não têm como responder a essa pergunta.
+## Requisitos e atualização
 
-## Instalação
+O rein precisa do Node.js 26.15+ e do `claude` v2.1.221 ou mais novo no seu `PATH`, com o login feito: ele passa
+`--autocompact`. Com um Claude Code mais antigo, defina `REIN_AUTOCOMPACT=off` (veja [Uso](usage.md#janela-de-contexto-compactação-em-400k)).
+No Windows nativo, uma sessão guiada precisa da v2.1.295 ou mais nova (veja [Editar e gerenciar os arquivos](project-context.md#editar-e-gerenciar-os-arquivos)).
 
-Exige Node.js 26.15+ e a [CLI `claude`](https://docs.claude.com/en/docs/claude-code/setup) v2.1.221 ou mais nova
-no seu `PATH`, com o login feito: o rein passa `--autocompact`, que precisa dessa versão. Com um Claude Code mais antigo, defina
-`REIN_AUTOCOMPACT=off` (veja [Uso](usage.md#janela-de-contexto-compactação-em-400k)). No Windows nativo, uma sessão
-guiada precisa da v2.1.295 ou mais nova (veja [Editar e gerenciar os arquivos](project-context.md#editar-e-gerenciar-os-arquivos)).
-
-```sh
-npm install -g @jnerytech/rein
-rein --version
-```
-
-- **Windows nativo:** o rein procura os programas dele só no seu `PATH`, nunca na pasta em que é iniciado. Um
-  passo vem antes do rein: no `cmd.exe`, o lançador do npm procura o `node` primeiro na pasta atual. No Windows
-  PowerShell, não. Numa pasta em que você não confia, use o PowerShell, ou defina
-  `NoDefaultCurrentDirectoryInExePath=1` para a sua conta do Windows.
 - **Atualizar:** `npm install -g @jnerytech/rein@latest`. Isso sempre leva à versão mais recente, inclusive
-  entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular. O rein avisa quando há uma [versão nova](usage.md#versões-novas).
+  entre versões menores `0.x` (`0.1` → `0.2`), que o `npm update -g` pode pular. O rein avisa quando há uma [versão nova](usage.md#versões-novas). Com nvm, instale de novo depois de trocar de versão do Node.
 - **Remover:** pare as suas equipes, rode `rein memory uninstall` nos projetos e então `npm uninstall -g @jnerytech/rein`
-  ([Remover o rein](usage.md#remover-o-rein)).
-- **nvm:** os pacotes globais pertencem à versão ativa do Node. Instale de novo depois de trocar de versão.
+  e tire o plugin, se você o instalou ([Remover o rein](usage.md#remover-o-rein)).
+- **Windows nativo:** o rein procura os programas dele só no seu `PATH`, nunca na pasta em que é iniciado. Antes do
+  rein, no `cmd.exe`, o lançador do npm procura o `node` na pasta atual; o PowerShell não. Numa pasta em que você não
+  confia, use o PowerShell, ou defina `NoDefaultCurrentDirectoryInExePath=1` para a sua conta do Windows.
 
 ## Primeiros passos
 
-1. Vá para um projeto e rode `rein`. O menu pergunta o que iniciar: uma sessão de persona, uma equipe ou as configurações do projeto.
-   Sem `--pt`, o menu sai em inglês: use `--pt` nos comandos (`rein --pt`) ou defina `REIN_LANG=pt-BR`. Na primeira vez,
-   o Claude Code pode perguntar se você confia na pasta e se aceita o yolo: nas duas, vá de **No, exit** até **Yes**.
+```sh
+rein                      # menu; em português com --pt ou REIN_LANG=pt-BR
+rein --architect          # o architect, chamado <folder>-architect-01
+rein --reviewer --pt      # o reviewer, respondendo a você em português do Brasil
+rein team --members developer,reviewer   # uma líder aqui, dois membros em segundo plano
+```
 
-   ![O menu inicial do rein, perguntando o que iniciar](../images/menu.pt-BR.svg)
+![O menu inicial do rein, com a linha que configura o projeto com o Claude selecionada](../images/menu.pt-BR.svg)
 
-   Num repositório git, a primeira sessão também instala no projeto a memória do rein: um hook em
-   `.claude/settings.local.json`, duas skills em `.claude/skills/` e uma pasta `.rein/`, tudo escondido do git. O
-   `rein memory uninstall` tira o hook e as skills (veja [Notas de equipe](team-notes.md#os-arquivos-da-memória-no-seu-repositório)).
-2. Ou pule o menu: `rein --developer` inicia uma sessão de developer, e `rein --list` lista todas as personas.
-3. Para trabalhar com várias personas ao mesmo tempo, instale o [tmux](https://github.com/tmux/tmux/wiki) e rode
-   `rein team --members developer,reviewer`. O terminal vira a líder, e os membros rodam em segundo
-   plano. `/leave` na líder, `Ctrl+B` e depois `D`, ou fechar o terminal, deixa a líder rodando: `rein team attach lead` volta para
-   ela. O `/exit` encerra só a líder; o `rein team stop` encerra a equipe. Depois de parar ou de reiniciar a máquina,
-   `rein team resume <name>` a traz de volta (`rein team list` mostra os nomes). Mais em [Equipes](teams.md#onde-a-líder-roda).
-4. Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.
-5. Para deixar a sua configuração fora de um projeto, acrescente `--repo-only` ([o que faz e não faz](repo-only.md)).
+- Num repositório git, a primeira sessão também instala no projeto a memória do rein, escondida do git: um hook, duas
+  skills e o `.rein/`. O `rein memory uninstall` tira ([Notas de equipe](team-notes.md#os-arquivos-da-memória-no-seu-repositório)).
+- Uma equipe precisa do [tmux](https://github.com/tmux/tmux/wiki). O `/leave` na líder a deixa rodando, o `/exit`
+  encerra só a líder, o `rein team stop` a equipe, e o `rein team resume <name>` a traz de volta ([Equipes](teams.md#onde-a-líder-roda)).
+- Qualquer outra coisa que você digitar vai para o `claude`: `rein --debugger --model opus "why does the build fail?"`.
+- Para deixar a sua configuração fora de um projeto, acrescente `--repo-only` ([o que faz e não faz](repo-only.md)).
 
 ## Como uma equipe funciona
 
@@ -85,10 +88,7 @@ com os arquivos que o git acompanha: sem `.env` e sem dependências instaladas. 
 
 ![Diagrama: a líder manda uma tarefa ao developer, o reviewer confere o commit e o devops faz o merge](../images/how-a-team-works.pt-BR.svg)
 
-A qualquer momento, de outro terminal, `rein team status` lista as sessões e como abrir cada uma, e
-`rein team attach developer-01` coloca você no terminal de um membro.
-
-![rein team status, com a líder, o developer-01 e o reviewer-01](../images/team-status.pt-BR.svg)
+A qualquer momento, de outro terminal, `rein team status` lista as sessões e como abrir cada uma, e `rein team attach developer-01` coloca você no terminal de um membro.
 
 ## Personas
 

@@ -74,6 +74,8 @@ comando curto não chegaria a esta equipe: de outra pasta, ou com outra equipe r
   Opening the lead…
 ```
 
+![rein team status, com a líder, o developer-01 e o reviewer-01](../images/team-status.pt-BR.svg)
+
 A partir daí a líder trabalha para você: aqui ela relata uma mudança que o reviewer verificou, com o
 [hub do rein](hub.md) acima do prompt.
 

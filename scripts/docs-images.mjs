@@ -7,7 +7,8 @@
  * The screens are the real program's. For each language a team of rein runs with a real Claude Code, a real tmux and
  * a scripted model (docs-images/model.mjs), inside a bubblewrap sandbox with no network and none of your files: its
  * home is /home/ana, its project acme-shop. So nothing of the machine that runs this can reach an image. No account
- * is used. Linux only, with bwrap, tmux, git and `claude` on the PATH. --keep leaves the captured screens behind, and
+ * is used. rein's logs are off there: Claude Code's line about its debug log would push the top of a screen away.
+ * Linux only, with bwrap, tmux, git and `claude` on the PATH. --keep leaves the captured screens behind, and
  * DOCS_IMAGES_LANG=en makes one language only.
  */
 import { spawnSync } from 'node:child_process';
@@ -64,6 +65,9 @@ function prepare(work) {
   put('etc/group', `ana:x:${process.getgid()}:\n`);
   put('etc/hosts', '127.0.0.1 localhost demo api.acme.test\n');
   put('bin/rein', '#!/bin/sh\nexec /opt/node/bin/node /opt/rein/dist/cli.js "$@"\n', 0o755);
+  // rein asks once to add its plugin to Claude Code: the pictures show the menu of who has it.
+  mkdirSync(join(work, 'home/.config/rein'), { recursive: true });
+  put('home/.config/rein/config.json', JSON.stringify({ setupPlugin: 'installed' }));
   put('home/.gitconfig', '[user]\n\tname = Ana\n\temail = ana@example.com\n[init]\n\tdefaultBranch = main\n');
   const env = { ANTHROPIC_BASE_URL: 'http://api.acme.test:8080', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' };
   put('home/.claude/settings.json', JSON.stringify({ apiKeyHelper: 'echo demo-key', env, theme: 'dark', skipDangerousModePermissionPrompt: true }));
@@ -84,7 +88,7 @@ function play(work, lang) {
     ...bind(node, '/opt/node'), ...bind(onPath('claude'), '/opt/bin/claude'), ...bind(join(work, 'bin'), '/opt/wrap'),
     ...bind(ROOT, '/opt/rein'), '--bind', join(work, 'out'), '/out',
     '--clearenv',
-    ...Object.entries({ HOME: '/home/ana', USER: 'ana', SHELL: '/bin/bash', LANG: 'C.UTF-8', TERM: 'xterm-256color', COLORTERM: 'truecolor', REIN_UPDATE_NOTICE: 'off', PATH: '/opt/wrap:/opt/bin:/opt/node/bin:/usr/bin' }).flatMap(([name, value]) => ['--setenv', name, value]),
+    ...Object.entries({ HOME: '/home/ana', USER: 'ana', SHELL: '/bin/bash', LANG: 'C.UTF-8', TERM: 'xterm-256color', COLORTERM: 'truecolor', REIN_UPDATE_NOTICE: 'off', REIN_LOG: '0', PATH: '/opt/wrap:/opt/bin:/opt/node/bin:/usr/bin' }).flatMap(([name, value]) => ['--setenv', name, value]),
     '--chdir', '/home/ana/code/acme-shop',
     '/opt/node/bin/node', '/opt/rein/scripts/docs-images/drive.mjs', lang,
   ];

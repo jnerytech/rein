@@ -335,6 +335,10 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
   conversa abre de novo), apagar ou decidir depois. Nada é configurado antes do seu sim. Num projeto ainda sem
   instruções esta linha é a primeira, e o menu começa nela até você escolher outra; nos demais ela vem depois de
   **Equipe**. A skill também existe na líder de uma equipe e numa sessão com persona: digite `/rein:setup`.
+- **Instalar o /rein:setup no Claude Code**: na primeira vez que o menu abre, o rein pergunta uma única vez se deve
+  instalar o plugin dele no seu Claude Code, para o `/rein:setup` funcionar em todo projeto. Um sim roda
+  `claude plugin install rein --marketplace jnerytech/rein`, que precisa do Claude Code 2.1.292 ou mais novo. Depois de
+  um não, esta linha faz isso. Para remover o plugin, rode `claude plugin uninstall rein@jnerytech`.
 - **Persona**: uma sessão do Claude Code. O menu pergunta então a persona (ou **Nenhuma** para o Claude
   Code puro), [em que idioma o Claude responde](#idioma-das-respostas), as permissões, o modelo, o effort, a
   sessão e, para uma sessão de persona nova, o nome dela. Para modelo e effort, `padrão (persona: opus)`
@@ -497,7 +501,9 @@ Tire o rein dos seus projetos antes de desinstalar o pacote, porque os comandos 
    Ele apaga a chave salva e as conversas desses membros.
 4. Se você adicionou o rein a [outro programa de IA](mcp.md), tire-o de lá: `claude mcp remove --scope user rein`,
    ou a entrada `rein` na configuração do Claude Desktop.
-5. Rode `npm uninstall -g @jnerytech/rein`.
+5. Se você instalou o plugin do rein no Claude Code, rode `claude plugin uninstall rein@jnerytech`, e depois
+   `claude plugin marketplace remove jnerytech` para tirar também a origem dele.
+6. Rode `npm uninstall -g @jnerytech/rein`.
 
 Isto fica. O rein não apaga, então olhe dentro antes de apagar algo à mão:
 
