@@ -205,6 +205,16 @@ describe('the first start of an isolated project', () => {
     expect(existsSync(join(bringDir(repo, env), 'mine', 'skills', 'notes', 'SKILL.md'))).toBe(true);
   });
 
+  it('says that sessions still get what is unmarked in the list and stays in the repository', async () => {
+    const { names, repo, env, start, printed } = world({ skill: true });
+    expect(draftFor(repo, env, { kind: 'skill', name: 'notes' }, 'everyone').write()).toBeUndefined();
+    const { asked } = await oneByOne(start, [' ', ENTER], [DOWN, ENTER]);
+    await asked;
+    expect(printed()).toContain('sessions still get it from');
+    expect(names()).toEqual([]);
+    expect(existsSync(join(repo, '.claude', 'skills', 'notes', 'SKILL.md'))).toBe(true);
+  });
+
   it('takes a copy away that is unmarked in the list', async () => {
     const { names, repo, env, start } = world({ skill: true });
     draftFor(repo, env, { kind: 'skill', name: 'notes' }, 'me').write();

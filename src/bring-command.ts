@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { insideSession } from './connection.js';
 import { isProjectIsolated } from './isolation.js';
 import { COPIED_KINDS, bringDir, isNamed, NAMED_KINDS, type BringKind } from './bring.js';
-import { copyPath, removeCopy } from './bring-copy.js';
+import { takeCopy } from './bring-copy.js';
 import { bringCopy, editCopy, FOR_EVERYONE } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
@@ -109,12 +109,9 @@ function takeOut(thing: Found, found: ToBring, { cwd, env, texts }: BringContext
   const t = texts.bring;
   const { kind, name } = thing;
   if (!isIn(thing)) return t.notIn(kind, name);
-  // A copy, or a server written into the repository: what sessions read it from, and may go on reading.
-  const copied = !isNamed(kind) || thing.for === 'everyone';
-  const file = copied && thing.for !== undefined ? copyPath(cwd, env, thing, thing.for) : undefined;
-  const gone = !isNamed(kind) && removeCopy(cwd, env, thing);
+  const stays = takeCopy(cwd, env, thing);
   if (!found.remove(thing)) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
-  const said = file === undefined || gone ? t.removed(kind, name) : t.stillThere(kind, name, plain(tildePath(file, homedir())));
+  const said = stays === undefined ? t.removed(kind, name) : t.stillThere(kind, name, plain(tildePath(stays, homedir())));
   return { ...said, text: thing.isGuard ? [t.unprotected] : [] };
 }
 

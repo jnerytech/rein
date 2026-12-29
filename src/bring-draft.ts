@@ -5,7 +5,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { type BroughtItem, bringDir, type BringKind } from './bring.js';
+import { type BroughtItem, bringDir, type BringKind, isNamed } from './bring.js';
 import { copyPath, type CopyDraft, type CopyRefusal, draftFor } from './bring-copy.js';
 import type { Found } from './bring-found.js';
 import { openEditor } from './context-command.js';
@@ -16,6 +16,7 @@ import type { MenuTexts } from './menu-texts.js';
 import type { Message } from './message.js';
 import { askOnScreen, type Part, quoted, roomLeft, wrapped } from './question-screen.js';
 import { refusal } from './secret-file.js';
+import { showMessage } from './terminal.js';
 
 export interface DraftContext {
   cwd: string;
@@ -111,7 +112,7 @@ function draftParts(thing: Found, who: For, draft: CopyDraft, text: string, text
     t.to(shownPath(draft.to)),
     block(files, t.above(files.length)),
     ...(everyone ? [t.everyone] : []),
-    ...(draft.dropped.length ? [t.dropped(draft.dropped.map(plain).join(', '))] : []),
+    ...(draft.dropped.length ? [(everyone ? t.dropped : t.droppedMine)(draft.dropped.map(plain).join(', '))] : []),
     ...(draft.left.length ? [t.left(draft.left.map(plain).join(', '))] : []),
     ...(draft.variables.length ? [t.variables(draft.variables.map(plain).join(', '))] : []),
     ...(personal.length ? [t.personal, block(personal, t.above(personal.length))] : []),
@@ -155,13 +156,8 @@ function written(thing: Found, who: For, to: string, t: Words): Message {
   return { mark: 'done', title: t.written(kind, plain(name)), text, next: [{ say: t.editLater, commands: [`rein bring edit ${kind} ${typed}`] }] };
 }
 
-/**
- * Shows what bringing `thing` for `who` would write, and writes it on a yes. Gives what to say of it; throws where rein does not write
- * it, and `MenuCancelled` on Ctrl+C.
- */
-export async function bringCopy(thing: Found, who: For, context: DraftContext): Promise<Message> {
-  const { cwd, env, texts } = context;
-  const t = texts.bring.draft;
+/** The draft of bringing `thing` for `who`; throws where rein would not write it. */
+function draftToShow(thing: Found, who: For, { cwd, env }: DraftContext): CopyDraft {
   const draft = draftFor(cwd, env, thing, who);
   const { refused } = draft;
   // A copy of rein's own is there: the words for what others put in that place would be wrong.
@@ -170,14 +166,27 @@ export async function bringCopy(thing: Found, who: For, context: DraftContext): 
     throw refusal(({ bring }) => ({ mark: 'failed', title: bring.draft.nothingWritten, text: [bring.draft.broughtAlready(shownPath(refused.file))] }));
   }
   if (refused) refuse(refused);
+  return draft;
+}
+
+/**
+ * Shows what bringing `thing` for `who` would write, and writes it on a yes. Gives what to say of it; throws where rein does not write
+ * it, and `MenuCancelled` on Ctrl+C.
+ */
+export async function bringCopy(thing: Found, who: For, context: DraftContext): Promise<Message> {
+  const { texts } = context;
+  const t = texts.bring.draft;
+  const draft = draftToShow(thing, who, context);
   let text: string | undefined;
+  let refusedText = false;
+  // A copy of the person's own is what they asked for, and `remove` takes it out; what goes to everyone, or deletes a file, takes a choice.
+  const first = who === 'me' && draft.dropped.length === 0 ? 'yes' : 'no';
   for (;;) {
     const answer = await askOnScreen<'yes' | 'edit' | 'no'>({
       about: 'bring',
       parts: draftParts(thing, who, draft, text ?? draft.text, texts),
       options: [{ value: 'yes', label: t.yes }, { value: 'edit', label: t.edit }, { value: 'no', label: t.no }],
-      // What goes to everyone takes a choice; a copy of the person's own is what they asked for, and `remove` takes it out.
-      initialValue: who === 'me' ? 'yes' : 'no',
+      initialValue: refusedText ? 'edit' : first,
       keys: { ...texts.keys, back: t.escape },
     });
     if (answer === 'cancel') throw new MenuCancelled();
@@ -186,9 +195,12 @@ export async function bringCopy(thing: Found, who: For, context: DraftContext): 
       continue;
     }
     if (answer !== 'yes') return { title: t.nothingWritten };
-    const refused = draft.write(text);
-    if (refused) refuse(refused, true);
-    return written(thing, who, draft.to, t);
+    const wrong = draft.write(text);
+    if (!wrong) return written(thing, who, draft.to, t);
+    if (text === undefined) refuse(wrong, true);
+    // What they wrote in their editor is not thrown away: the reason, and the question again with their text.
+    showMessage({ mark: 'failed', title: t.nothingWritten, text: [refusedWords(wrong, texts.bring, true)] });
+    refusedText = true;
   }
 }
 
@@ -197,7 +209,7 @@ export function editCopy(thing: Found, { cwd, env, texts }: DraftContext): Messa
   const t = texts.bring.draft;
   const file = thing.for === undefined ? undefined : copyPath(cwd, env, thing, thing.for);
   // A program, and rein's instructions, are read from where the person has them.
-  if (file === undefined) return { title: thing.from ? t.readFromThere(thing.kind, shownPath(thing.from)) : t.noCopy(thing.kind, plain(thing.name)) };
+  if (file === undefined) return { title: thing.from && isNamed(thing.kind) ? t.readFromThere(thing.kind, shownPath(thing.from)) : t.noCopy(thing.kind, plain(thing.name)) };
   openEditor(file, env);
   return { mark: 'done', title: t.edited(shownPath(file)) };
 }

@@ -7,7 +7,7 @@ import { readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { bringDir, isNamed, type BringKind } from './bring.js';
-import { draftFor, removeCopy } from './bring-copy.js';
+import { draftFor, takeCopy } from './bring-copy.js';
 import { refusedWords } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
@@ -262,13 +262,14 @@ function copy(thing: Found, { cwd, env, texts }: Due): void {
   if (draft.left.length) said(t.draft.left(draft.left.map(plain).join(', ')));
 }
 
-/** A text comes in by its copy, and one that was unmarked goes with it. */
+/** A text comes in by its copy, and one that was unmarked goes with it. What rein cannot take away is said. */
 function copyMarked(picks: readonly Found[], kept: readonly Found[], due: Due): void {
   const isText = (thing: Found): boolean => !isNamed(thing.kind);
   for (const thing of picks.filter((one) => isText(one) && one.decision !== 'in')) copy(thing, due);
-  for (const thing of kept.filter((one) => isText(one) && !picks.includes(one))) {
-    removeCopy(due.cwd, due.env, thing);
-    saidKept(due.found.remove(thing), due);
+  // The answer leaves what is in for everyone, so an unmarked server of the repository is taken off here too.
+  for (const thing of kept.filter((one) => !picks.includes(one) && (isText(one) || one.for === 'everyone'))) {
+    const stays = takeCopy(due.cwd, due.env, thing);
+    if (saidKept(due.found.remove(thing), due) && stays !== undefined) showMessage(due.texts.bring.stillThere(thing.kind, plain(thing.name), plain(tildePath(stays, homedir()))));
   }
 }
 

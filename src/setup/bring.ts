@@ -49,7 +49,7 @@ export interface BringPreview {
   list: string;
 }
 
-const KINDS: readonly string[] = [...NAMED_KINDS, ...COPIED_KINDS];
+const KINDS: ReadonlySet<string> = new Set([...NAMED_KINDS, ...COPIED_KINDS]);
 const FIELDS: ReadonlySet<string> = new Set(['kind', 'name', 'for', 'why']);
 const MOST_THINGS = 200;
 const LONGEST_REASON = 200;
@@ -79,7 +79,7 @@ function ofThePerson({ cwd, env }: Pick<PlanWorld, 'cwd' | 'env'>): ToBring | un
 }
 
 function problemOf(one: unknown, found: ToBring, seen: readonly PlannedBring[]): string | undefined {
-  if (!isObject(one) || typeof one.name !== 'string' || typeof one.why !== 'string' || !KINDS.includes(one.kind as string) || Object.keys(one).some((field) => !FIELDS.has(field))) return LINE;
+  if (!isObject(one) || typeof one.name !== 'string' || typeof one.why !== 'string' || !KINDS.has(one.kind as string) || Object.keys(one).some((field) => !FIELDS.has(field))) return LINE;
   const { why } = one;
   const thing = { kind: one.kind as BringKind, name: one.name };
   const said = `${thing.kind} ${quoted(thing.name)}`;

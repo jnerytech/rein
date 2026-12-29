@@ -135,12 +135,15 @@ function filesOf(sections: PlanText['sections'], layer: PlannedContext['layer'],
   const context: PlannedContext[] = [];
   let maintainer: PlannedText | undefined;
   let bring: unknown[] | undefined;
+  const once = (had: unknown, name: string): void => {
+    if (had) say(name, 'It is there twice.');
+  };
   for (const { name, text } of sections) {
     if (name === 'bring') {
-      if (bring) say(name, 'It is there twice.');
+      once(bring, name);
       bring = bringOf(text, say);
     } else if (name === `persona ${MAINTAINER}`) {
-      if (maintainer) say(name, 'It is there twice.');
+      once(maintainer, name);
       maintainer = { text, base: baseOf(maintainerPath(world, layer)) };
     } else if (/^persona\b/.test(name)) say(name, `The only persona a plan writes is ${MAINTAINER}. For another: rein persona new.`);
     // A name that is none is the check's to refuse, before it is any part of a path.

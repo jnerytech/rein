@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, st
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bringDir, readBringList, type Thing } from '../src/bring.js';
-import { draftFor, removeCopy } from '../src/bring-copy.js';
+import { draftFor, takeCopy } from '../src/bring-copy.js';
 import { foundFor } from '../src/bring-found.js';
 import { projectPrivateDir } from '../src/project.js';
 import { repoOnlySession } from '../src/repo-only.js';
@@ -85,10 +85,10 @@ describe('a copy for the person alone', () => {
   it('goes away with its entry, and only there', () => {
     const { draft, mine, repo, env } = world();
     draft(SKILL, 'me').write();
-    expect(removeCopy(repo, env, SKILL)).toBe(true);
+    expect(takeCopy(repo, env, { ...SKILL, for: 'me' })).toBeUndefined();
     expect(existsSync(join(mine, 'skills/mango'))).toBe(false);
     draft(SKILL).write();
-    expect(removeCopy(repo, env, SKILL)).toBe(false);
+    expect(takeCopy(repo, env, { ...SKILL, for: 'everyone' })).toBe(join(repo, '.claude/skills/mango/SKILL.md'));
     expect(existsSync(join(repo, '.claude/skills/mango/SKILL.md'))).toBe(true);
   });
 

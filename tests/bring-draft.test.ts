@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bringDir, readBringList } from '../src/bring.js';
 import { runBring } from '../src/bring-command.js';
+import { contextFolder } from '../src/context.js';
 import { MenuCancelled } from '../src/errors.js';
 import { MENU_TEXTS } from '../src/menu-texts.js';
+import { projectPrivateDir } from '../src/project.js';
 import { stubHome } from './fakes/machine.js';
 import { sh, write } from './fakes/repo.js';
 import { terminal } from './fakes/terminal.js';
@@ -131,6 +133,42 @@ describe('bringing a copy', () => {
     expect(readdirSync(bringDir(repo, env)).filter((name) => name.startsWith('edit-'))).toEqual([]);
   });
 
+  it('for the person alone, names a file of theirs that bringing it again deletes, and waits for a choice', async () => {
+    const { run, mine, home } = world();
+    await run(['add', 'skill', 'notes'], ENTER);
+    write(join(mine, 'skills/notes/extra.md'), 'Mine.\n');
+    write(join(home, '.claude/skills/notes/SKILL.md'), `${SKILL}One more.\n`);
+    const { screen, said } = await run(['add', 'skill', 'notes'], ENTER);
+    expect(screen.replace(/[│\s]/g, '')).toContain('filesthattheoriginaldoesnot,andtheyaredeleted:extra.md.');
+    expect(said).toContain('Nothing was written.');
+    expect(existsSync(join(mine, 'skills/notes/extra.md'))).toBe(true);
+    await run(['add', 'skill', 'notes'], UP, UP, ENTER);
+    expect(existsSync(join(mine, 'skills/notes/extra.md'))).toBe(false);
+  });
+
+  it('keeps what was written in the editor when rein does not take it, and asks again', async () => {
+    const { repo, env, inRepo } = world();
+    vi.stubEnv('VISUAL', `sed -i "s/Do it./ghp_${'a'.repeat(36)}/"`);
+    const { screen, type } = terminal();
+    let over = false;
+    const done = runBring(['add', 'skill', 'notes', '--everyone'], { cwd: repo, env, texts: MENU_TEXTS.en, terminal: true }).finally(() => void (over = true));
+    // Up to "Edit it first". On the question that comes again, down to "Write it", which is refused.
+    await type(UP, ENTER);
+    await vi.waitFor(() => expect(screen()).toContain('ghp_'));
+    // What was typed before the question is up is thrown away.
+    await new Promise((up) => setTimeout(up, 250));
+    await type(DOWN, ENTER);
+    await vi.waitFor(() => expect([...vi.mocked(console.log).mock.calls, ...vi.mocked(console.error).mock.calls].join('\n')).toContain('holds a key'));
+    expect(over).toBe(false);
+    const again = setInterval(() => process.stdin.push(ESC), 100);
+    try {
+      await done;
+    } finally {
+      clearInterval(again);
+    }
+    expect(existsSync(inRepo)).toBe(false);
+  });
+
   it('for everyone, names what goes with the private copy', async () => {
     const { run, mine } = world();
     await run(['add', 'skill', 'notes'], ENTER);
@@ -163,7 +201,9 @@ describe('bringing a copy', () => {
     const removed = (await run(['remove', 'claude-md', name])).said;
     expect(removed).toContain('is off the list, and sessions still get it from');
     expect(removed).not.toContain('do not have it');
-    expect(bringDir(repo, env)).toBeTruthy();
+    // Brought again, the text that stayed is not put in twice.
+    await run(['add', 'claude-md', name], ENTER);
+    expect(readFileSync(join(contextFolder(projectPrivateDir(repo, env)), 'all.md'), 'utf8').split('Answer briefly.')).toHaveLength(2);
   });
 
   it('says that sessions still get what stays in the repository', async () => {
@@ -174,7 +214,7 @@ describe('bringing a copy', () => {
 
   it('edits the copy that a session takes', async () => {
     const { run, mine } = world();
-    expect((await run(['edit', 'skill', 'notes'])).said).toContain('rein reads the skill from where you have it');
+    expect((await run(['edit', 'skill', 'notes'])).said).toContain('There is no copy of the skill notes to edit.');
     await run(['add', 'skill', 'notes'], ENTER);
     vi.stubEnv('VISUAL', 'sed -i "s/Do it./Done./"');
     expect((await run(['edit', 'skill', 'notes'])).said).toContain('Edited:');

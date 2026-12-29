@@ -1,12 +1,13 @@
 /**
  * Copies of the person's own texts into a project (ADR 0036, section 3), for them alone or in the repository, where everyone sees
  * them. A draft says what would be written and writes nothing. It holds what it read, so what the person saw is what is written. In the
- * repository a key, or a value of the project's `.env`, refuses the copy; no check finds every secret, so the person sees it all first.
+ * repository a key, or a value of the project's `.env`, refuses the copy; no check finds every secret, so the person is shown the main
+ * text and the list of the other files first.
  */
 import { randomUUID } from 'node:crypto';
 import { type Dirent, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import { bringDir, type BringKind, type BroughtItem, isSame, readBringList, type Thing, writeBringList } from './bring.js';
+import { bringDir, type BringKind, type BroughtItem, isNamed, isSame, readBringList, type Thing, writeBringList } from './bring.js';
 import { foundFor } from './bring-found.js';
 import { byCode } from './by-code.js';
 import { contextFolder, readContextFile } from './context.js';
@@ -216,7 +217,11 @@ function claudeTarget(thing: Thing, who: BroughtItem['for'], cwd: string, env: N
 function instructionsTarget(who: BroughtItem['for'], cwd: string, env: NodeJS.ProcessEnv): Target {
   const root = who === 'me' ? projectPrivateDir(cwd, env) : checkoutRoot(cwd);
   const to = join(contextFolder(who === 'me' ? root : join(root, '.rein')), 'all.md');
-  const joined = ([piece]: readonly Piece[]): string => `${[readContextFile(to), piece!.data.toString('utf8').trim()].filter(Boolean).join('\n\n')}\n`;
+  const joined = ([piece]: readonly Piece[]): string => {
+    const [had, text] = [readContextFile(to), piece!.data.toString('utf8').trim()];
+    // Taken off the list and brought again: the text is still there, and is not put in twice.
+    return `${[had, had?.includes(text) ? '' : text].filter(Boolean).join('\n\n')}\n`;
+  };
   return {
     root,
     to,
@@ -352,7 +357,8 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
   return {
     to: shown.to,
     files: source.pieces.map(({ path, data }) => ({ path, bytes: data.length, ...([undefined, data.toString('utf8')].includes(there.get(path)) ? {} : { replaces: true as const }) })),
-    dropped: who === 'everyone' ? editedPrivate(cwd, env, thing, source.pieces) : [],
+    // A copy for the person alone is written over: what they added to theirs would go with nothing said.
+    dropped: editedPrivate(cwd, env, thing, source.pieces).filter((path) => who === 'everyone' || source.pieces.every((piece) => piece.path !== path)),
     text: main ? textOf(main) : '',
     before: shown.before,
     left: [...source.left, ...(thing.kind === 'agent' && who === 'me' && main ? ignoredFields(textOf(main)) : [])],
@@ -417,9 +423,15 @@ function wrongServer(name: string, text: string): CopyRefusal | undefined {
   return hasValues(name, edited) ? { why: 'key', file: '.mcp.json' } : undefined;
 }
 
-/** Takes the copy of `thing` away, when it is for the person alone and in a place of its own. False where it stays: in the repository, or in the project's instructions. */
-export function removeCopy(cwd: string, env: NodeJS.ProcessEnv, thing: Thing): boolean {
-  return readBringList(cwd, env).items.some((one) => isSame(one, thing) && one.for === 'me') && dropPrivate(cwd, env, thing);
+/**
+ * Takes the copy of `thing` away, when it is for the person alone and in a place of its own. Gives the file of one that stays, in
+ * the repository or in the project's instructions, where sessions go on reading it.
+ */
+export function takeCopy(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { for?: BroughtItem['for'] }): string | undefined {
+  const copied = !isNamed(thing.kind) || thing.for === 'everyone';
+  const file = copied && thing.for !== undefined ? copyPath(cwd, env, thing, thing.for) : undefined;
+  const gone = readBringList(cwd, env).items.some((one) => isSame(one, thing) && one.for === 'me') && dropPrivate(cwd, env, thing);
+  return gone ? undefined : file;
 }
 
 function dropPrivate(cwd: string, env: NodeJS.ProcessEnv, thing: Thing): boolean {
