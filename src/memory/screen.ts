@@ -113,7 +113,7 @@ function fitted(parts: readonly Part[], answers: number): string[] {
     shown[i] = part.above;
   }
   // Printed in the order the question has them.
-  for (const part of parts) if (typeof part !== 'string' && moved.has(part.lines)) process.stderr.write(`${part.lines.join('\n')}\n`);
+  for (const part of parts) if (typeof part !== 'string' && moved.has(part.lines)) process.stderr.write(`${visible(part.lines.join('\n'))}\n`);
   return shown.flatMap((part) => (typeof part === 'string' ? [part] : part.lines));
 }
 
