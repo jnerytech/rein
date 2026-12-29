@@ -192,7 +192,7 @@ Sessions already running keep what they started with.
 > trust, check it or use `--safe`.
 
 The first time you open a session or start a team where `all.md` or a persona's file in `.rein/personas/en/` has
-content rein has not shown you, it says so (`the repository adds project context …`) and remembers it in
+content rein has not shown you, it says so (`The repository adds project context …`) and remembers it in
 `project.json`, so switching between worktrees does not repeat it. It does not stop the session.
 
 With [`--repo-only`](repo-only.md), a session gets the context files of the repository alone, and none of yours.

@@ -194,7 +194,7 @@ As sessões que já estão rodando mantêm o que tinham ao começar.
 > não confia, confira-o ou use `--safe`.
 
 Na primeira vez que você abre uma sessão ou inicia uma equipe em que o `all.md` ou o arquivo de uma persona em `.rein/personas/en/` tem
-conteúdo que o rein ainda não mostrou a você, ele avisa (`the repository adds project context …`) e registra isso no
+conteúdo que o rein ainda não mostrou a você, ele avisa (`O repositório acrescenta o contexto de projeto …`) e registra isso no
 `project.json`, então trocar de worktree não repete o aviso. Ele não interrompe a sessão.
 
 Com [`--repo-only`](repo-only.md), uma sessão recebe só os arquivos de contexto do repositório, e nenhum seu.
