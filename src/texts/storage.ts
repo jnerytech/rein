@@ -25,6 +25,8 @@ export const storageEn = {
     },
     /** The specs and the board, each as a state too (Enter switches). */
     specsState: (tracked: boolean): string => `Specs in git: ${tracked ? 'yes' : 'no'}`,
+    logState: (on: boolean, kilobytes: number): string => `rein's log: ${on ? 'on' : 'off'} for every project, ${kilobytes} KB in this one`,
+    claudeLogState: (on: boolean, kilobytes: number): string => `Claude Code's debug log: ${on ? 'on' : 'off'} for every project, ${kilobytes} KB in this one`,
     boardState: { run: 'Board: one per team', project: 'Board: one per project' },
     /** Where the worktrees of new teams go (Enter changes this project's choice). */
     worktreesState: (place: string, source: string): string => `Worktrees: ${place} (${source})`,
@@ -157,6 +159,8 @@ export const storagePt: typeof storageEn = {
       'ignored-tracked': 'Git ignora .rein/: sim (só nesta máquina), mas há arquivos ainda rastreados',
     },
     specsState: (tracked: boolean): string => `Specs no git: ${tracked ? 'sim' : 'não'}`,
+    logState: (on, kilobytes) => `Log do rein: ${on ? 'ligado' : 'desligado'} em todos os projetos, ${kilobytes} KB neste`,
+    claudeLogState: (on, kilobytes) => `Log de depuração do Claude Code: ${on ? 'ligado' : 'desligado'} em todos os projetos, ${kilobytes} KB neste`,
     boardState: { run: 'Board: um por equipe', project: 'Board: um por projeto' },
     worktreesState: (place, source) => `Pasta das worktrees: ${place} (${source})`,
     worktreesAsk: 'Onde ficam as worktrees das equipes novas deste projeto?',

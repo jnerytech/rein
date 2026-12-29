@@ -3,6 +3,8 @@
  * session has before it: its profile, the project's files and the notice of a newer rein. It is what most starts pay for, so
  * nothing of a team, of the menus or of the creators is imported here (tests/cli-loads.test.ts counts the files).
  */
+import { mergeSettings } from './claude-settings.js';
+import { logSettings } from './log-place.js';
 import { randomUUID } from 'node:crypto';
 import { languageFlag } from './args.js';
 import { terminalAsk } from './ask-sync.js';
@@ -220,7 +222,13 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   if (parsed.options.persona && !parsed.printCmd) await openSessionProject(process.cwd(), catalog, parsed.options.lang, { passthrough: parsed.options.passthrough, account: { profile: parsed.options.profile?.name }, repoOnly: parsed.options.repoOnly });
   if (parsed.options.repoOnly && !parsed.printCmd) await askRepositoryServers(process.cwd(), { env: process.env, ask: terminalAsk(), lang: parsed.options.lang, drop: dropTypedInput });
   if (!parsed.printCmd) noteRepoOnly(parsed.options, resumed, texts);
-  const extras = { ...soloSession(parsed.options.persona, parsed.options.lang), typed: parsed.options.passthrough };
+  const notes = soloSession(parsed.options.persona, parsed.options.lang);
+  const extras = {
+    ...notes,
+    solo: mergeSettings(notes?.solo, logSettings(process.cwd())),
+    debugLog: parsed.printCmd ? undefined : { who: parsed.options.persona ?? 'session', session: resumed?.id },
+    typed: parsed.options.passthrough,
+  };
   const args = prepare(catalog, withPromptRefresh(withSetupSkill(withSoloHub(parsed.options)), bin), extras);
   // Said on the error output, so that what `-p` prints into a pipe stays claude's alone, and whole, so that it pastes.
   if (parsed.cut) sayCutShort(parsed.cut, texts);

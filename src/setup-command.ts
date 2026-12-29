@@ -2,6 +2,7 @@
  * `rein setup` (ADR 0033): what a session runs to draft a setup, and, alone in a terminal, the person's yes to it with what
  * the yes starts. The menus of `rein` and `rein team` show a setup that waits through here too.
  */
+import { logSettings } from './log-place.js';
 import { randomUUID } from 'node:crypto';
 import type { ActionOf } from './args.js';
 import { requireClaude } from './claude-bin.js';
@@ -74,7 +75,7 @@ export async function openSetupSession(language: MenuLanguage, catalog: PersonaC
     checkSoloProject([], texts);
     const prompt = isAgain ? 'The person read the plan in rein and wants to change it. Ask what to change, then draft and save it again.' : `/rein:setup Answer in ${languageName(lang)}.`;
     const options: LaunchOptions = { lang, permission, session: isAgain ? 'resume' : 'new', ...(isAgain ? { resumeId: id } : { sessionId: id }), profile, passthrough: [...setupSkillArgs(), ...creatorModeFlags(permission), prompt] };
-    const args = prepare(catalog, withSoloHub(options));
+    const args = prepare(catalog, withSoloHub(options), { solo: logSettings(process.cwd()), debugLog: { who: 'setup', session: id } });
     exportForHub(args, lang);
     const hooks = soloHooks(profile);
     const end = await runSession(bin, args, { ...hooks, env: { ...hooks.env, [SETUP_SESSION_ENV]: '1' } });

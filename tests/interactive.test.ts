@@ -599,6 +599,27 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect(hasEscHint(screen)).toBe(true);
   });
 
+  it('shows each log with its state and size, and switches the one chosen', async () => {
+    // `REIN_LOG=0` in the environment of the tests would hide the two items (tests/setup-env.ts).
+    const kept = process.env.REIN_LOG;
+    delete process.env.REIN_LOG;
+    try {
+      project();
+      answers = around('claudeLog', 'claudeLog');
+      await runInteractive(catalog, 'claude', cwd);
+      const items = asked.filter((a) => a.message === 'Project settings').map((a) => a.options!.map((o) => o.label!).filter((label) => / log: /.test(label)));
+      expect(items[0]).toEqual([
+        expect.stringMatching(/^rein's log: on for every project, \d+ KB in this one$/),
+        expect.stringMatching(/^Claude Code's debug log: on for every project, \d+ KB in this one$/),
+      ]);
+      expect(items[1]![1]).toContain(': off ');
+      expect(items[1]![0]).toContain(': on ');
+      expect(items[2]![1]).toContain(': on ');
+    } finally {
+      process.env.REIN_LOG = kept;
+    }
+  });
+
   it.skipIf(WINDOWS)('Worktrees sets this project\'s folder, shows it with its source, and takes it back', async () => {
     execFileSync('git', ['init', '-q'], { cwd });
     project();

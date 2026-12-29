@@ -179,7 +179,7 @@ let places: Map<string, string> | undefined;
  * ends or hands over, such as `rein note` and the start of a session. git is slow to start on Windows.
  */
 export function keepGitPlaces(): void {
-  places = new Map();
+  places ??= new Map();
 }
 
 /** What a long-lived process calls before it goes on: a repository changes meanwhile. */

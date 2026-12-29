@@ -44,6 +44,8 @@ async function startLog(): Promise<void> {
     }
   }
   log.logRun(process.argv.slice(2));
+  // A team's server of rein lives as long as its session: old debug logs go while a team runs for days.
+  if (process.argv[2] === 'mcp') setInterval(() => log.tidyClaudeLogs(log.logsDir()), 60 * 60 * 1000).unref();
 }
 
 async function main(): Promise<void> {
@@ -53,12 +55,13 @@ async function main(): Promise<void> {
     console.log(version());
     return;
   }
+  // The log's place asks git where the repository is, and the command asks the same: once for both. Not in a team's
+  // server, which lives on.
+  if (command !== 'mcp') keepGitPlaces();
   // The log of this run (ADR 0035). Not for `--version`, above, which loads nothing more.
   await startLog();
   // `rein note` is run by sessions, many times: it needs no persona, menu or other command.
   if (command === 'note' && !rest.includes('-h') && !rest.includes('--help')) {
-    // It asks git where the repository is once, as the start of a session does.
-    keepGitPlaces();
     const { runNote } = await import('./team/note-command.js');
     await runNote(rest);
     return;

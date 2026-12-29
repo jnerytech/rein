@@ -146,8 +146,8 @@ export async function runCommand(entry: string): Promise<void> {
       const { REPORT_DAYS, runLog, runReport } = await import('./report.js');
       const { texts } = menuLanguage(parsed.lang);
       const context = { cwd: process.cwd(), env: process.env, texts: texts.log, out: printOut };
-      if (parsed.action === 'report') runReport(parsed.days ?? REPORT_DAYS, context);
-      else runLog(parsed.word, context);
+      if (parsed.action === 'report') runReport(parsed.days ?? REPORT_DAYS, context, parsed.claude);
+      else runLog(parsed.word, context, parsed.which);
       return;
     }
     case 'team':
