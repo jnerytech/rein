@@ -4,6 +4,7 @@ import type { On } from 'claude-code'
 import { memoryLine } from '../hooks/memory'
 import { wordsFor } from '../hooks/words'
 import { parseMemoryProgress, type MemoryProgress } from '../shared/memory-progress.js'
+import { slashed } from './slashed'
 
 const NOW = Date.parse('2026-12-29T19:00:00.000Z')
 const FILE = '/home/u/.config/rein/projects/shop-1/review/progress.json'
@@ -51,7 +52,7 @@ function world(on: On, w: World = {}) {
     return { value: { command: e.name } }
   })
   on('fs.stat', (_, e) => {
-    if (w.file === undefined || e.path !== FILE) throw new Error('ENOENT')
+    if (w.file === undefined || slashed(e.path) !== FILE) throw new Error('ENOENT')
     return { value: { kind: 'file', size: w.file.length, mtimeMs: NOW, isLink: w.isLink === true, version: 1 } }
   })
   on('fs.read', () => ({ value: w.file ?? '' }))
