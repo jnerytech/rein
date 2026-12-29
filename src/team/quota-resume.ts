@@ -52,7 +52,7 @@ export function reviveMembers(runId: string, ports: TeamPorts, tell: (message: s
   }
   const names = down.map((p) => p.member.name).join(', ');
   try {
-    const catalog = catalogFor(run, loadPersonas(undefined, undefined, projectPersonaDir(), privatePersonasOf(process.cwd())));
+    const catalog = catalogFor(run, loadPersonas(undefined, undefined, projectPersonaDir(run.cwd), privatePersonasOf(run.cwd)));
     checkPersonas(run, catalog);
     // No terminal to answer in: a question that would be asked fails here instead.
     checkTeamAccount({ ...ports, ask: undefined }, { kind: 'resume', cwd: run.cwd, lang: run.options.lang, run });

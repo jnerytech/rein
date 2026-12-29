@@ -159,6 +159,8 @@ is skipped with a warning, so a committed link cannot put a private file into a 
     A change reaches a worktree when it is merged and the worktree is reset.
   - When ignored, a worktree has no `.rein/context/`, so the repository layer is read from `<mainRoot>`
     instead. That needs one change in `contextDirs`.
+  - A team's member is the exception, for its context and its project personas: they are read from the folder the team
+    was started in, never from the member's worktree, whose copy may be old or edited by the member (2026-12-29).
 - **Project personas and saved teams** (review B1), the same rule:
   - When tracked, `.rein/personas` and `.rein/teams` come from the session's checkout, as today.
   - When `.rein/` is not in the checkout (ignored, so missing from a worktree), they come from

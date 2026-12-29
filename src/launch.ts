@@ -368,14 +368,16 @@ function withProjectContext(
   const env = extras.env ?? process.env;
   const preferences = preferencesBlock(key, env);
   const cwd = extras.cwd ?? process.cwd();
-  const { files, warnings } = loadContext(checkoutRoot(cwd), key, persona, extras.env, textsFor(lang).problems.repoFile, repoOnly);
+  // A team's member reads the project's folder, not its worktree's copy: what the person saw, which the member does not write.
+  const project = extras.teamFolder ?? cwd;
+  const { files, warnings } = loadContext(checkoutRoot(project), key, persona, extras.env, textsFor(lang).problems.repoFile, repoOnly);
   for (const warning of warnings) printErr(`rein: ${warning}`);
   const compose = (taken: ContextFile[]) =>
     [prompt, preferences, contextBlock(taken), extras.appendix, tail].filter(Boolean).join('\n\n');
   let fit = files.length;
   while (fit > 0 && Buffer.byteLength(compose(files.slice(0, fit))) > MAX_PROMPT_BYTES) fit--;
   const taken = files.slice(0, fit);
-  for (const file of taken) printErr(`rein: context ${shownPath(file.path, checkoutRoot(cwd), process.stderr)} (${file.layer}, ${linesLabel(file.lines)})`);
+  for (const file of taken) printErr(`rein: context ${shownPath(file.path, checkoutRoot(project), process.stderr)} (${file.layer}, ${linesLabel(file.lines)})`);
   for (const file of files.slice(fit)) {
     printErr(`rein: skipping context file ${file.path}: the system prompt would pass ${MAX_PROMPT_BYTES} bytes, the longest rein builds`);
   }
@@ -386,7 +388,7 @@ function withProjectContext(
         `nothing is cut, but consider trimming it (rein context status ${persona})`,
     );
   }
-  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(checkoutRoot(cwd), key, [persona], env) } : {}) };
+  return { prompt: compose(taken), files: taken.map((file) => file.path), ...(repoOnly ? { own: reinOwn(checkoutRoot(project), key, [persona], env) } : {}) };
 }
 
 export interface PrepareExtras {

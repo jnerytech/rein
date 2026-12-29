@@ -239,6 +239,8 @@ For the person: one command, one screen, and the same conversation again.
 - **An attach looks for what waits by itself,** the draft and the context files, with no request needed. An old request it only deletes. The memory's questions can join later as one more asker.
 - **Questions stay in the person's terminal, before tmux:** ADR 0027's rule holds, and no member can type the answer in a pane.
 - **The request carries no content:** a time and nothing more. A member can write one; what it gets is that question at the person's next detach. A request older than this attach is deleted unread, and one through a link is refused.
+- **Members load what the screen showed.** Their context and project personas are read from the folder the team was started
+  in, not from their worktrees (ADR 0007), so the answer on this screen holds for them too.
 - **A lead in a plain terminal is a main case, not an exception:** on native Windows every lead is one. The rein that started it is still there, waiting for it to end.
   - `/restart` writes the request and ends the session itself, as `/exit` does (tried). The rein above it finds the request, asks what waits, and opens the lead with the same conversation in the same terminal. For the person it is the same single command as in tmux.
   - `/exit` alone, with a draft that waits, does the same: rein shows the draft before its closing notice. With "Decide later" it closes as today.

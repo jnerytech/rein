@@ -143,9 +143,11 @@ ou o caminho completo dele, entre aspas duplas se tiver espaços; um programa da
 `--replace`, ele toma o lugar desse arquivo, e o rein conta o texto novo como já visto, então não avisa
 sobre um texto que você acabou de aprovar.
 
-Uma worktree com o próprio `.rein/` lê os arquivos da branch dela. Uma sem ele lê os do checkout principal, que é o
-caso padrão, porque o git ignora o `.rein/`;
-fora do git, a pasta do repositório é o `.rein/personas/en/` da raiz do projeto.
+Um membro de uma equipe lê o contexto e as personas do projeto na pasta em que a equipe foi aberta, também quando
+trabalha numa worktree própria com uma cópia deles: ele recebe o que você tem lá, e uma mudança que ele faça na branch só
+vale depois de chegar a essa pasta. Uma sessão que você mesmo abre numa worktree lê o `.rein/` da worktree quando ela tem um,
+senão o do checkout principal, que é o caso padrão, porque o git ignora o `.rein/`; fora do git, a pasta do repositório é o
+`.rein/personas/en/` da raiz do projeto.
 
 ### Uma cópia para ler
 

@@ -141,9 +141,11 @@ double quotes if it has spaces; a program of the current folder is never started
 `--replace` it takes the place of that file, and rein counts the new text as seen, so it does not warn you
 about text you just approved.
 
-A worktree with its own `.rein/` reads its branch's files. A worktree without one reads the main checkout's, which is
-the default, because git ignores `.rein/`;
-outside git, the repository's folder is the `.rein/personas/en/` of the project root.
+A team's member reads the context and the project's personas from the folder the team was started in, also when it
+works in a worktree of its own with a copy of them: it takes what you have there, and a change it makes on its branch
+counts once it is in that folder. A session you open yourself in a worktree reads the worktree's `.rein/` when it has one,
+else the main checkout's, which is the default, because git ignores `.rein/`; outside git, the repository's folder is the
+`.rein/personas/en/` of the project root.
 
 ### A copy to read
 

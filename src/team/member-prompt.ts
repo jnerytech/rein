@@ -126,7 +126,8 @@ export function programMemberPrompt(
   if (refused) warn(`rein: ${refused}`);
   const rendered = renderPersona(variant.body, {
     userDir: userPersonaDir(env),
-    projectDir: projectPersonaDir(project),
+    // Context and personas are the project folder's, whatever copy the member's own folder holds (ADR 0007).
+    projectDir: projectPersonaDir(run.cwd),
     privateDir: privatePersonaDir(paths.key, env),
     catalog,
     manual: reinManual(project),
@@ -142,7 +143,7 @@ export function programMemberPrompt(
   const own = [rendered, readBlock('writing', DEFAULT_LANG)].filter(Boolean).join('\n\n');
   const team = memberPreamble(run, member, catalog, board, specsTracked(contextRoot(run.cwd), env), undefined, { ...teamDocuments(run, env), research: paths.research });
 
-  const loaded = loadContext(checkoutRoot(project), paths.key, persona.name, env, textsFor(lang).problems.repoFile, run.options.repoOnly);
+  const loaded = loadContext(checkoutRoot(run.cwd), paths.key, persona.name, env, textsFor(lang).problems.repoFile, run.options.repoOnly);
   for (const warning of loaded.warnings) warn(`rein: ${warning}`);
   const files = loaded.files.filter((file) => file.layer !== 'global');
   const instructions = projectInstructions(checkoutRoot(project), warn);
