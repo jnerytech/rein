@@ -114,8 +114,9 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
   const [{ note, select }, { askStep, BACK, wordKeyHints }] = await Promise.all([import('./clack.js'), import('./prompts.js')]);
   const t = texts.bring;
   const context = { cwd, env, texts, terminal };
-  const lines = (messages: readonly Message[]): string =>
-    messages.map((message) => messageLines(message, { width: process.stdout.columns ? process.stdout.columns - 4 : undefined, colour: false, unicode: true }).join('\n')).join('\n\n');
+  // The box of a note takes three columns on each side.
+  const width = process.stdout.columns ? process.stdout.columns - 6 : undefined;
+  const lines = (messages: readonly Message[]): string => messages.map((message) => messageLines(message, { width, colour: false, unicode: true }).join('\n')).join('\n\n');
   for (;;) {
     const found = foundFor(cwd, env);
     // The commands to type are not for the menu, where the same is picked.
