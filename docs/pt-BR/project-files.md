@@ -176,7 +176,7 @@ item abaixo num repositório git novo e confere que o `git status` fica vazio e 
 | Equipes salvas do projeto | `rein team ... --save --project` | `.rein/teams/` | Não |
 | ADRs do arquiteto | a persona architect | `.rein/adr/` (modo `repo`) | Não |
 | [Notas da equipe](team-notes.md) e o índice delas | `write_note`, `rein note` | `.rein/memory/`, com o próprio `.gitignore` (modo `repo`) | Não |
-| [Fatos revisados](team-notes.md#os-fatos-e-a-revisão) e o índice deles | uma revisão da memória | `.rein/memory/facts/`, `archive/` e `INDEX.md` (modo `repo`) | Só quando você versiona o `.rein/` |
+| [Fatos revisados](team-notes.md#os-fatos-e-a-revisão) e o índice deles | [`rein memory curate`](team-notes.md#os-fatos-e-a-revisão), também sozinho | `.rein/memory/facts/`, `archive/` e `INDEX.md` (modo `repo`) | Só quando você versiona o `.rein/` |
 | [Relatórios de pesquisa](#relatórios-de-pesquisa) | uma sessão do pesquisador | `.rein/research/`, com o próprio `.gitignore` (modo `repo`) | Não |
 | Specs, board do projeto, boards arquivados | a líder de uma equipe, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: cada uma também tem um `.gitignore` próprio | Não |
 | O board de uma run | `rein team` | `.rein/runs/<run>/` (modo `repo`), com `.gitignore` próprio | Não |

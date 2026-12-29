@@ -3,6 +3,8 @@
 export const personasEn = {
   /** A persona's layer, after its name; built-ins have none. */
   personaSource: { 'built-in': '', user: ' (user)', private: ' (private)', project: ' (project)' },
+  /** The last line of `rein --list`: the curator is in no list of members (ADR 0026, note of 2026-12-28). */
+  curatorLine: (own: boolean): string => `rein also runs memory-curator by itself, to look after the project's memory${own ? ' (your version)' : ''}. It is no member and no session of yours.`,
   /** What a built-in persona does, in the menu and in `rein --list`: interface text, since the persona files are English (ADR 0016). */
   personaDescriptions: {
     '3d-artist': '3D artist - models, UVs, scenes, renders, CAD parts and print files, measured and exported ready to use',
@@ -42,6 +44,7 @@ export const personasEn = {
 
 export const personasPt: typeof personasEn = {
   personaSource: { 'built-in': '', user: ' (sua)', private: ' (privada)', project: ' (projeto)' },
+  curatorLine: (own) => `O rein também roda o memory-curator sozinho, para cuidar da memória do projeto${own ? ' (a sua versão)' : ''}. Ele não é membro nem sessão sua.`,
   personaDescriptions: {
     '3d-artist': 'Artista 3D - modelos, UVs, cenas, renders, peças CAD e arquivos de impressão, medidos e exportados prontos para uso',
     architect: 'Arquiteto de software - desenha antes de codar, pesa trade-offs, registra decisões em ADRs',

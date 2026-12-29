@@ -149,10 +149,10 @@ your instructions: the rule keeps order, it is not a wall.
 ### The review
 
 A review reads candidates and says what each is: not worth keeping, a new fact, one already known, a correction of a
-fact, its replacement, or yours to judge. rein writes the files. You can start one:
+fact, its replacement, or yours to judge. rein writes the files. To have rein look after the memory now, [the curator](#the-curator) first and then the review:
 
 ```bash
-rein memory review
+rein memory curate
 ```
 
 It is one call to the Sonnet model, with no tools, no settings, no hooks, no skills and no MCP server, as the account
@@ -165,33 +165,58 @@ has 5 minutes. What is sent:
   personal.
 
 A candidate that holds what looks like a key is never sent. One with something personal that rein recognises (a home
-folder, your account's name in a path, an e-mail address, the machine's name, a private address or host) is left out,
-and in a review you start rein says which line and why, and asks. The same holds for what it writes.
+folder, your account's name in a path, an e-mail address, the machine's name, a private address or host) is left out
+and waits for you in `rein memory`. The same holds for what it writes.
+
+### The curator
+
+Before the review, another call looks in the code at what is stuck: the candidates a review left, each with the reason,
+and the facts that are to check. It rewrites one with a source and a check that holds, or proposes to drop it. It decides
+nothing: the review comes right after it and judges what it wrote.
+
+- **What it can do:** search and read the files as the last commit has them, and write proposals. It has none of Claude
+  Code's own tools, no network tool, and no settings, hooks, skills or MCP server of yours. A file that may hold a
+  secret, a link, and a line that looks like a key are not shown to it.
+- **What is sent:** at most 15 of those candidates and facts, without the lines that hold something personal, one line
+  for each other fact, and the code it looks at. It goes to the same account and profile as the review.
+- **Once:** a text it had is not given to it again. What it leaves is yours.
+- **Limits:** 40 looks at the code, 15 proposals, 10 minutes and US$ 1.00 at list price. On rein's own project a run with
+  13 of them, the review included, took 80 seconds and about US$ 0.40; on a Claude plan it counts in your usage.
+- **Your own version:** write `~/.config/rein/personas/en/memory-curator.md`, a persona file with its header. It takes
+  the place of rein's text, with the same tools. One in the repository, or in the project's private folder, is not used,
+  and rein says so: whoever writes there would direct a model that reads your memory. Your instructions for every
+  persona (`all.md`) are not added to it.
 
 ### When it runs by itself
 
 A review starts in the background when there are 10 candidates, or one older than 14 days; those that a review left for
-you no longer count. rein looks when a session
+you no longer count. It also starts when something waits for the curator. rein looks when a session
 with a persona or a team starts or resumes, and when a team's session writes a candidate. It runs at most once a day
 for a project, a failed attempt included, never two at once, and not with `-p` or `--print-cmd`, in CI, or for a team
-over its [quota limit](limits.md#the-quota-limit). Nothing waits for it, and the next start says in one line what it did.
+whose [quota limit](limits.md#the-quota-limit) warns or is reached. The first start of a project in your terminal says once that rein does this, and how to turn it off. Nothing waits for it, and the next start says in one line what it did and what it cost at list price.
 
-By itself it only adds a fact, discards a candidate or marks one as already known. A change to a fact, or its
-replacement, waits for a review you start. A review run from a session's shell counts as one: it adds and changes facts.
+**It starts by itself only on a Claude plan with a fixed price** (Pro, Max or Team). With an API key, a gateway, a cloud
+provider, a Claude Console or Claude Enterprise login, or one rein cannot tell, it may be billed by use. There a start says,
+at most every 14 days, how many notes wait, and you run `rein memory curate`. `rein memory curate --on`, typed in your
+terminal, lets it start by itself there too. A run costs at most US$ 1.00 at list price for the curator, and a few cents more for the review.
+
+By itself it only adds a fact, discards a candidate or marks one as already known. It replaces a fact only when the
+fact's own check no longer finds its text, the new one's does, and you did not keep the old one yourself. Any other change to a fact waits for you, and so does
+dropping one. A run you start follows the same rules: it only needs no trigger and no day. From inside a session it can be started three times a day at most.
 
 **Nobody checks what it adds:** a false candidate can become a fact with no person in between. The reviewer has no
 tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:
 
 ```bash
-rein memory review --off                 # this project
-rein memory review --off --all-projects
-rein memory review --on
+rein memory curate --off                 # this project
+rein memory curate --off --all-projects
+rein memory curate --on
 ```
 
 ### What a review leaves for you
 
 A review leaves a candidate for you when it cannot or may not decide it: something personal, a change or a replacement
-of a fact in a review that runs by itself, a member on another program, a reason of its own. `rein memory` in your
+of a fact that rein may not make by itself, a member on another program, a reason of its own. `rein memory` in your
 terminal shows each one, after the preferences, and asks:
 
 | Answer | What happens |
@@ -235,8 +260,8 @@ With "only tell me" on, what you refused or left waiting still does not load. To
 covers the whole file of a fact as it was when the question showed. A fact that holds what looks like a key never loads.
 To stop loading one you accepted, delete its file.
 
-From inside a session rein takes no yes to a fact that waits; a [review](#the-review) run there still adds and changes
-facts, as one you start. With `-p`, or with no terminal to ask in, only what "only tell me" covers loads. For what
+From inside a session rein takes no yes to a fact that waits; [`rein memory curate`](#facts-and-their-review) run there still
+adds facts, as it does by itself. With `-p`, or with no terminal to ask in, only what "only tell me" covers loads. For what
 waits, one line says how many facts there are.
 
 ### Commands
@@ -245,8 +270,8 @@ waits, one line says how many facts there are.
 | --- | --- |
 | `rein memory` | Asks about the preferences, what a review left for you and the facts that wait |
 | `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
-| `rein memory review` | Runs a review now |
-| `rein memory review --off` or `--on` | Switches the review that runs by itself; `--all-projects` for every project |
+| `rein memory curate` | Looks after the memory now: the curator, then the review |
+| `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project |
 | `rein memory undo [<review>]` | Takes back a review, the last one when none is named |
 
 rein keeps what each of the last 10 reviews changed, outside the repository. Undo puts back only the files that are
@@ -271,7 +296,7 @@ The files are for `claude` opened without rein. rein's own sessions have the sam
 
 | | `.rein/` hidden from git (the default) | `.rein/` seen by git |
 | --- | --- | --- |
-| Two skills, `remember` and `memory-review` | `.claude/skills/` | `.claude/skills/` |
+| Two skills, `remember` and `memory-curate` | `.claude/skills/` | `.claude/skills/` |
 | A small script that loads the facts at a start | rein's private folder | `.claude/hooks/rein-memory.mjs` |
 | Its `SessionStart` entry | `.claude/settings.local.json` | `.claude/settings.json` |
 | What `git status` shows | Nothing: rein names its files in `.git/info/exclude` | The files, for you to commit |

@@ -150,10 +150,10 @@ escrever lá, como nos arquivos das suas instruções: a regra mantém a ordem, 
 ### A revisão
 
 Uma revisão lê as candidatas e diz o que cada uma é: não vale a pena guardar, um fato novo, um já conhecido, uma correção
-de um fato, a substituição dele, ou algo para você julgar. Quem escreve os arquivos é o rein. Você pode iniciar uma:
+de um fato, a substituição dele, ou algo para você julgar. Quem escreve os arquivos é o rein. Para o rein cuidar da memória agora, [o curador](#o-curador) primeiro e depois a revisão:
 
 ```bash
-rein memory review
+rein memory curate
 ```
 
 É uma única chamada ao modelo Sonnet, sem ferramentas, sem configurações, sem hooks, sem skills e sem servidor MCP, com
@@ -166,35 +166,61 @@ Ela tem 5 minutos. O que é enviado:
   chave nem nada pessoal.
 
 Uma candidata com o que parece uma chave nunca é enviada. Uma com algo pessoal que o rein reconhece (uma pasta de
-usuário, o nome da sua conta num caminho, um e-mail, o nome da máquina, um endereço ou host privado) fica de fora, e numa
-revisão que você inicia o rein diz qual linha e por quê, e pergunta. O mesmo vale para o que ela escreve.
+usuário, o nome da sua conta num caminho, um e-mail, o nome da máquina, um endereço ou host privado) fica de fora e
+espera por você no `rein memory`. O mesmo vale para o que ela escreve.
+
+### O curador
+
+Antes da revisão, outra chamada olha no código o que está parado: as candidatas que uma revisão deixou, cada uma com o
+motivo, e os fatos a conferir. Ela reescreve com uma fonte e uma conferência que vale, ou propõe descartar. Ela não decide
+nada: a revisão vem logo depois e julga o que ela escreveu.
+
+- **O que ele pode fazer:** buscar e ler os arquivos como o último commit os tem, e escrever propostas. Ele não tem
+  nenhuma ferramenta do próprio Claude Code, nenhuma de rede, nem configurações, hooks, skills ou servidor MCP seus. Um
+  arquivo que pode conter um segredo, um link e uma linha que parece uma chave não são mostrados a ele.
+- **O que é enviado:** no máximo 15 dessas candidatas e fatos, sem as linhas com algo pessoal, uma linha de cada outro
+  fato, e o código que ele olha. Vai para a mesma conta e o mesmo perfil da revisão.
+- **Uma vez:** um texto que ele já recebeu não vai para ele de novo. O que ele deixa é seu.
+- **Limites:** 40 olhadas no código, 15 propostas, 10 minutos e US$ 1,00 no preço de tabela. No próprio projeto do rein,
+  uma execução com 13 itens, com a revisão, levou 80 segundos e uns US$ 0,40; num plano do Claude, conta no seu uso.
+- **A sua versão:** escreva `~/.config/rein/personas/en/memory-curator.md`, um arquivo de persona com o cabeçalho. Ele
+  fica no lugar do texto do rein, com as mesmas ferramentas. Um no repositório, ou na pasta privada do projeto, não é
+  usado, e o rein avisa: quem escreve ali dirigiria um modelo que lê a sua memória. As suas instruções para toda persona
+  (`all.md`) não são somadas a ele.
 
 ### Quando ela roda sozinha
 
 Uma revisão começa em segundo plano quando há 10 candidatas, ou uma com mais de 14 dias; as que uma revisão deixou para
-você não contam mais. O rein olha quando uma sessão
+você não contam mais. Ela também começa quando algo espera pelo curador. O rein olha quando uma sessão
 com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
 uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
-`--print-cmd`, em CI, nem para uma equipe acima do [limite de cota](limits.md#o-limite-de-cota). Nada espera por ela, e o próximo início
-diz em uma linha o que ela fez.
+`--print-cmd`, em CI, nem para uma equipe cujo [limite de cota](limits.md#o-limite-de-cota) já avisa ou foi atingido. O primeiro início de um projeto no seu terminal diz uma vez que o rein faz isso, e como desligar. Nada espera por ela, e o próximo início
+diz em uma linha o que ela fez e quanto custou no preço de tabela.
 
-Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Mudar um fato, ou
-substituí-lo, espera uma revisão que você inicie. Uma revisão rodada no shell de uma sessão conta como uma: ela
-acrescenta e muda fatos.
+**Ela só começa sozinha num plano do Claude com preço fixo** (Pro, Max ou Team). Com uma chave de API, um gateway, um
+provedor de nuvem, um login do Claude Console ou do Claude Enterprise, ou um que o rein não distingue, ela pode ser cobrada
+por uso. Aí um início diz, no máximo a cada 14 dias, quantas notas esperam, e você roda `rein memory curate`. O
+`rein memory curate --on`, digitado no seu terminal, deixa ela começar sozinha ali também. Uma execução custa no máximo
+US$ 1,00 no preço de tabela para o curador, e uns centavos a mais para a revisão.
+
+Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Ela substitui um fato só
+quando a conferência dele não acha mais o texto, a do novo acha, e não foi você que guardou o antigo. Qualquer outra
+mudança num fato espera por você, e tirar um fato também. Uma execução que você inicia segue as mesmas regras: só não
+precisa de gatilho nem de dia. De dentro de uma sessão ela pode ser iniciada no máximo três vezes por dia.
 
 **Ninguém confere o que ela acrescenta:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
 tem ferramentas, um fato não aprova nada, e cada revisão pode ser desfeita. Para desligar ou religar:
 
 ```bash
-rein memory review --off                 # this project
-rein memory review --off --all-projects
-rein memory review --on
+rein memory curate --off                 # this project
+rein memory curate --off --all-projects
+rein memory curate --on
 ```
 
 ### O que uma revisão deixa para você
 
 Uma revisão deixa uma candidata para você quando não consegue ou não pode decidir: algo pessoal, uma mudança ou
-substituição de um fato numa revisão que roda sozinha, um membro em outro programa, um motivo dela. O `rein memory` no
+substituição de um fato que o rein não pode fazer sozinho, um membro em outro programa, um motivo dela. O `rein memory` no
 seu terminal mostra cada uma, depois das preferências, e pergunta:
 
 | Resposta | O que acontece |
@@ -238,8 +264,8 @@ perguntado, rode `rein memory` no seu terminal e escolha **Sim, pergunte** na pe
 aceito. Um sim vale para o arquivo inteiro do fato como estava quando a pergunta o mostrou. Um fato com o que parece
 uma chave nunca carrega. Para deixar de carregar um que você aceitou, apague o arquivo dele.
 
-De dentro de uma sessão o rein não recebe sim para um fato que espera; uma [revisão](#a-revisão) rodada ali ainda
-acrescenta e muda fatos, como uma que você inicia. Com `-p`, ou sem terminal para perguntar, só carrega o que o "só me
+De dentro de uma sessão o rein não recebe sim para um fato que espera; o [`rein memory curate`](#os-fatos-e-a-revisão)
+rodado ali ainda acrescenta fatos, como faz sozinho. Com `-p`, ou sem terminal para perguntar, só carrega o que o "só me
 avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 
 ### Comandos
@@ -248,8 +274,8 @@ avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 | --- | --- |
 | `rein memory` | Pergunta sobre as preferências, o que uma revisão deixou para você e os fatos que esperam |
 | `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
-| `rein memory review` | Roda uma revisão agora |
-| `rein memory review --off` ou `--on` | Liga ou desliga a revisão que roda sozinha; `--all-projects` para todos os projetos |
+| `rein memory curate` | Cuida da memória agora: o curador, depois a revisão |
+| `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos |
 | `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada |
 
 O rein guarda o que cada uma das 10 últimas revisões mudou, fora do repositório. O undo devolve só os arquivos que
@@ -277,7 +303,7 @@ precisam de nenhum deles.
 
 | | `.rein/` escondida do git (o padrão) | `.rein/` vista pelo git |
 | --- | --- | --- |
-| Duas skills, `remember` e `memory-review` | `.claude/skills/` | `.claude/skills/` |
+| Duas skills, `remember` e `memory-curate` | `.claude/skills/` | `.claude/skills/` |
 | Um pequeno script que carrega os fatos no início | pasta privada do rein | `.claude/hooks/rein-memory.mjs` |
 | A entrada `SessionStart` dele | `.claude/settings.local.json` | `.claude/settings.json` |
 | O que o `git status` mostra | Nada: o rein põe os arquivos dele em `.git/info/exclude` | Os arquivos, para você fazer o commit |

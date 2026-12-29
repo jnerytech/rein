@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callTool } from '../../src/mcp/tools.js';
-import { NoteRefusal, writeNote } from '../../src/team/notes.js';
+import { NoteRefusal } from '../../src/memory/written-note.js';
+import { writeNote } from '../../src/team/notes.js';
 import { realPorts } from '../../src/team/ports.js';
 import { tell, TellRefusal, UseSendMessage } from '../../src/team/tell.js';
 
@@ -16,6 +17,8 @@ vi.mock('node:fs', async (original) => {
 vi.mock('../../src/team/ports.js', () => ({ realPorts: vi.fn() }));
 vi.mock('../../src/team/tell.js', async (original) => ({ ...(await original<object>()), tell: vi.fn() }));
 vi.mock('../../src/mcp/tools.js', () => ({ callTool: vi.fn() }));
+// One class for the test and for the module it loads again.
+vi.mock('../../src/memory/written-note.js', async (original) => ({ ...(await original<object>()) }));
 vi.mock('../../src/team/notes.js', async (original) => ({ ...(await original<object>()), writeNote: vi.fn() }));
 
 const methods = ['log', 'info', 'debug', 'warn', 'error'] as const;

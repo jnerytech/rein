@@ -81,6 +81,40 @@ function committed(root: string, files: readonly string[]): Map<string, string |
   return texts;
 }
 
+/** The text of one plain committed file of `root`; undefined when there is none rein reads: a link, a secret's by its name, one too large. */
+export const committedText = (root: string, file: string): string | undefined =>
+  // git ends each answer with a line break of its own.
+  committed(root, [file])?.get(file)?.replace(/\n$/, '');
+
+/** The block that only a file with a private key has. */
+const PRIVATE_KEY = '-----BEGIN [A-Z0-9 ]*PRIVATE KEY';
+
+/**
+ * Where the committed plain files have `text`, taken as it is, in `path` or everywhere. A secret's file by its name is left
+ * out, and so is one with a private key's block, as its other lines do not look like a key. Undefined when git could not be
+ * asked.
+ */
+export function committedLines(root: string, text: string, path?: string): { file: string; line: number; text: string }[] | undefined {
+  const grep = (args: readonly string[]) => {
+    const run = ask(root, ['--literal-pathspecs', 'grep', '--no-column', '--no-color', '--full-name', '--no-textconv', '--no-recurse-submodules', '-z', ...args, 'HEAD', '--', ...(path === undefined ? [] : [path])]);
+    // 1 is git's answer for nothing found.
+    return run.ok || run.status === 1 ? run.out : undefined;
+  };
+  const held = grep(['-a', '-l', '-E', '-e', PRIVATE_KEY]);
+  const found = grep(['-I', '-n', '-F', '-e', text]);
+  if (held === undefined || found === undefined) return undefined;
+  const withKey = new Set(held.split('\0').filter(Boolean));
+  return found.split('\n').flatMap((entry) => {
+    const [name = '', line = '', ...rest] = entry.split('\0');
+    if (!rest.length || withKey.has(name)) return [];
+    const file = name.slice('HEAD:'.length);
+    return SECRET_NAME.test(posix.basename(file)) ? [] : [{ file, line: Number(line), text: rest.join('\0') }];
+  });
+}
+
+/** Whether `text` has a private key's block. */
+export const hasPrivateKey = (text: string): boolean => new RegExp(PRIVATE_KEY).test(text);
+
 /** How many lines around a check's text a review is shown, on each side. */
 const EXCERPT_LINES = 3;
 

@@ -1,4 +1,5 @@
 /** A repository's script that this machine does not know is named, and asked about, before a session opens (ADR 0026, section 5). */
+import { introduce } from '../../src/memory/auto.js';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -19,6 +20,8 @@ function sandbox(text: string, folder = 'shop') {
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), CLAUDE_CONFIG_DIR: join(base, 'claude') };
   write(join(root, SCRIPT_PATH), text);
   sh(root, 'init', '-q');
+  // Said once at the first start of all; not what is tried here.
+  introduce(root, env);
   const said: string[] = [];
   const asked: string[] = [];
   const path = join(root, SCRIPT_PATH);

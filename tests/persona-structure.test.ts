@@ -19,6 +19,8 @@ const NO_AUTONOMY = new Set(['persona-creator']);
 type Row = [low: string, medium: string, high: string];
 const BUILTIN_TUNING: Record<string, Row> = {
   lead: ['sonnet high', 'opus medium', 'opus high'],
+  // In no team: rein runs it by itself (ADR 0026), the same whatever the tier.
+  'memory-curator': ['sonnet medium', 'sonnet medium', 'sonnet medium'],
   architect: ['sonnet high', 'opus medium', 'opus high'],
   debugger: ['sonnet high', 'opus medium', 'opus high'],
   reviewer: ['sonnet high', 'opus medium', 'opus xhigh'],

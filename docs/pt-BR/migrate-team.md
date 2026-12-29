@@ -132,13 +132,13 @@ Continue o trabalho a partir de ~/rein-migracao/<run>/HANDOFF.md. Leia também M
 Quando a líder terminar o item 3, num terminal, na pasta do projeto:
 
 ```sh
-rein memory review                        # revisa até 15 fatos por vez; repita se houver mais
+rein memory curate                        # olha até 15 fatos por vez; repita se houver mais
 rein memory                               # mostra as preferências, para você dizer sim ou não
 rein memory status                        # confere o que entrou
 rein context edit all --project           # cole aqui as permissões e as regras
 ```
 
-Sem o primeiro comando, poucos fatos ficam esperando: uma revisão só começa sozinha com 10 candidatos, ou com um de mais
+Sem o primeiro comando, poucos fatos ficam esperando: o rein só olha sozinho com 10 candidatos, ou com um de mais
 de 14 dias.
 
 Uma permissão só vale numa sessão que inicia depois de você escrevê-la. Peça à líder `rein team refresh --all` com os

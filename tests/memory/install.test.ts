@@ -83,7 +83,7 @@ describe('with .rein/ hidden from git, the default', () => {
     expect(t.json(LOCAL)).toEqual({ hooks: { SessionStart: [{ hooks: [privateEntry(script)] }] } });
     expect(t.has(SHARED)).toBe(false);
     expect(t.status()).toBe('');
-    expect(t.exclude()).toContain(['/.claude/skills/remember/SKILL.md', '/.claude/skills/memory-review/SKILL.md', `/${LOCAL}`, '# <<< rein'].join('\n'));
+    expect(t.exclude()).toContain(['/.claude/skills/remember/SKILL.md', '/.claude/skills/memory-curate/SKILL.md', `/${LOCAL}`, '# <<< rein'].join('\n'));
     expect(t.exclude()).not.toContain('rein-memory.mjs');
     expect(sh(t.root, 'rev-parse', 'HEAD')).toBe(head);
   });
@@ -425,8 +425,9 @@ describe('the versions rein shipped', () => {
   })();
 
   // The checkout of a push on GitHub has no tags; the one of a release has them all, and publishes nothing when this fails.
-  it.skipIf(!tags.length).each([...SKILL_FILES.map(([, from]) => from), SCRIPT_SOURCE])('are all known: %s', (name) => {
-    const known = [versionOf(source(name)), ...(PAST[name] ?? [])];
+  it.skipIf(!tags.length).each(Object.keys(PAST))('are all known: %s', (name) => {
+    const now = [...SKILL_FILES.map(([, from]) => from), SCRIPT_SOURCE].includes(name) ? [versionOf(source(name))] : [];
+    const known = [...now, ...(PAST[name] ?? [])];
     const found = git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], tags.map((tag) => `${tag}:mods/rein-memory/${name}\n`).join(''));
     const blobs = new Set([...found.matchAll(/^(\w+) blob$/gm)].map(([, blob]) => blob!));
     expect(blobs.size).toBeGreaterThan(0);

@@ -10,30 +10,30 @@ import { claudeBin } from './claude-bin.js';
 import { forgetGitPlaces, keepGitPlaces } from './locations.js';
 import { menuLanguage } from './menu-language.js';
 import { textsFor } from './menu-texts.js';
-import { complementNames, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
+import { complementNames, curatorPersona, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { privatePersonasOf } from './project.js';
 import { printErr, printOut, printWhole, terminalWidth } from './terminal.js';
 import { version } from './version.js';
 
-/** `rein memory review`: the account and the profile are those of this terminal or session. */
-async function reviewMemory(argv: string[], lang: string | undefined): Promise<void> {
-  const [{ runMemoryReview }, { reviewerFor }, { takeLock }, { refused }, { soloProfile }] = await Promise.all([
+/** `rein memory curate`: the account and the profile are those of this terminal or session. */
+async function curateMemory(argv: string[], lang: string | undefined): Promise<void> {
+  const [{ runMemoryCurate }, { reviewerFor }, { takeLock }, { refused }, { soloProfile }] = await Promise.all([
     import('./memory/command.js'),
     import('./memory/reviewer.js'),
     import('./team/registry.js'),
     import('./say.js'),
     import('./solo-command.js'),
   ]);
-  const ask = terminalAsk();
+  const team = process.env.REIN_TEAM_RUN;
   printOut(
-    await runMemoryReview(argv, {
+    await runMemoryCurate(argv, {
       // Two at once never: a lock of a process that died is taken over.
       lock: (file) => takeLock(file, () => refused((t) => t.commandErrors.reviewRunning), { timeoutMs: 0, staleMs: 10_000 }),
       reviewer: async (flags) => {
         const profile = await soloProfile(flags, [], 'default', menuLanguage(lang).texts);
-        return { reviewer: reviewerFor(profile), ...(profile?.close ? { close: () => profile.close!() } : {}) };
+        return { reviewer: reviewerFor(profile), ...(profile ? { origin: profile.origin.text } : {}), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
-      ...(ask ? { ask: (question: string) => ask(question, 'y/N', ['y', 'yes']) } : {}),
+      overQuota: team !== undefined && (await import('./team/review.js')).isOverQuota(team),
     }),
   );
 }
@@ -54,6 +54,8 @@ async function printList(catalog: PersonaCatalog, lang: string): Promise<void> {
     if (stale.length) marks.set(name, [marks.get(name), ...stale].filter(Boolean).join(' '));
   }
   for (const line of personaList(catalog, lang, marks, width, t.personaDescriptions)) printWhole(line);
+  printOut('');
+  printOut(t.curatorLine(curatorPersona().own));
 }
 
 /** `rein mcp` (ADR 0020). The server and the SDK are loaded here alone, so no other command pays for them. */
@@ -96,7 +98,7 @@ async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
   if (!parsed.argv.length) {
     const { reviewPreferences } = await import('./memory/start.js');
     if (await reviewPreferences(process.cwd(), process.env, menuLanguage(parsed.lang).texts.memory)) throw new MenuCancelled();
-  } else if (parsed.argv[0] === 'review') await reviewMemory(parsed.argv.slice(1), parsed.lang);
+  } else if (parsed.argv[0] === 'curate') await curateMemory(parsed.argv.slice(1), parsed.lang);
   else {
     const { runMemory } = await import('./memory/command.js');
     printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts));

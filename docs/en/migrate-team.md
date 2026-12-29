@@ -130,13 +130,13 @@ Go on with the work from ~/rein-migration/<run>/HANDOFF.md. Read MEMORY.md and m
 When the lead has finished item 3, in a terminal, in the project's folder:
 
 ```sh
-rein memory review                        # reviews up to 15 facts at a time; repeat it if there are more
+rein memory curate                        # looks at up to 15 facts at a time; repeat it if there are more
 rein memory                               # shows the preferences, for you to say yes or no
 rein memory status                        # checks what went in
 rein context edit all --project           # paste the permissions and the rules here
 ```
 
-Without the first command, a few facts stay waiting: a review starts by itself only with 10 candidates, or with one of
+Without the first command, a few facts stay waiting: rein looks at them by itself only with 10 candidates, or with one of
 more than 14 days.
 
 A permission applies only in a session that starts after you wrote it. Ask the lead for `rein team refresh --all` while

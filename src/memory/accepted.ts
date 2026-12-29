@@ -19,9 +19,14 @@ export const factHash = (text: string): string => createHash('sha256').update(te
 
 const acceptedFile = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'accepted.json');
 
+/** The facts a person said yes to themselves, by the hash they had: no run changes one by itself while it is still so. */
+const byHandFile = (key: string, env: NodeJS.ProcessEnv): string => join(reviewDir(key, env), 'by-hand.json');
+
 /** The hash rein has for each fact it accepted here, by name; none when the record cannot be read, so nothing loads. */
-export function readAccepted(key: string, env: NodeJS.ProcessEnv = process.env): Map<string, string> {
-  const read = safeRead(acceptedFile(key, env), 1 << 20);
+export const readAccepted = (key: string, env: NodeJS.ProcessEnv = process.env): Map<string, string> => readHashes(acceptedFile(key, env));
+
+function readHashes(file: string): Map<string, string> {
+  const read = safeRead(file, 1 << 20);
   try {
     const data: unknown = JSON.parse('text' in read ? read.text : '{}');
     const entries = typeof data === 'object' && data !== null ? Object.entries(data) : [];
@@ -39,6 +44,17 @@ export function recordAccepted(key: string, changed: ReadonlyMap<string, string 
     else all.set(name, hash);
   }
   writeJsonAtomic(acceptedFile(key, env), Object.fromEntries(all));
+}
+
+/** Notes that a person kept the facts `kept` themselves, by name and hash. */
+export function recordByHand(key: string, kept: ReadonlyMap<string, string>, env: NodeJS.ProcessEnv = process.env): void {
+  if (kept.size) writeJsonAtomic(byHandFile(key, env), Object.fromEntries([...readHashes(byHandFile(key, env)), ...kept]));
+}
+
+/** Tells whether a fact, as its file is, was kept by a person. */
+export function keptByHand(key: string, env: NodeJS.ProcessEnv = process.env): (fact: FactFile) => boolean {
+  const known = readHashes(byHandFile(key, env));
+  return (fact) => known.get(fact.name) === factHash(fact.text);
 }
 
 /** Why a fact does not load: it waits for a yes, or it holds a key, which no yes changes. */
@@ -69,7 +85,9 @@ export function acceptFacts(projectDir: string, names: readonly string[], env: N
   if (notesProblem(folder) === 'link') return [];
   const found = filesOfFacts(join(folder, FACTS)).filter((fact) => names.includes(fact.name) && keyLine(fact.text) === undefined);
   if (found.length) {
-    recordAccepted(key, new Map(found.map((fact) => [fact.name, factHash(fact.text)])), env);
+    const hashes = new Map(found.map((fact) => [fact.name, factHash(fact.text)]));
+    recordAccepted(key, hashes, env);
+    recordByHand(key, hashes, env);
     writeFactIndex(folder, thisMachine(root));
   }
   return found.map((fact) => fact.name);

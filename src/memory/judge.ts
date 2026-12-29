@@ -16,7 +16,7 @@ import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { ignoreState } from '../storage.js';
 import { clean } from '../shared/clean-text.js';
-import { factHash, factsOf, reviewDir } from './accepted.js';
+import { factHash, factsOf, recordByHand, reviewDir } from './accepted.js';
 import { planReview, writePlan, type Change, type Decision, type Plan, type Why } from './apply.js';
 import { leftFacts, noteJudged, type Left } from './auto.js';
 import { thisMachine, toCheck, type Personal } from './checks.js';
@@ -263,6 +263,7 @@ export function writeAnswers(folder: string, key: string, env: NodeJS.ProcessEnv
       };
       const undo = plan.changes.length ? keepCopies(key, plan, now, env, true) : undefined;
       writePlan(folder, plan, key, who, env);
+      recordByHand(key, new Map(plan.changes.flatMap(({ path, after }) => (after !== null && path.startsWith('facts/') ? [[path.slice('facts/'.length, -'.md'.length), factHash(after)] as const] : []))), env);
       // A key stays in no copy.
       for (const one of applied) if (one.answer === 'delete') removeFile(noteFile(inboxDir(folder), one.question.id));
       noteJudged(

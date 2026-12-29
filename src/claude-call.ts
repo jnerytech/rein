@@ -74,3 +74,13 @@ export function callClaude(caller: Caller, { args, input, timeoutMs, maxBytes, s
     }
   });
 }
+
+/** What a `claude -p --output-format json` says it cost, at list prices; undefined when it says nothing. */
+export function costOf(output: unknown): number | undefined {
+  try {
+    const { total_cost_usd: usd } = JSON.parse(String(output)) as { total_cost_usd?: unknown };
+    return typeof usd === 'number' && usd >= 0 ? usd : undefined;
+  } catch {
+    return undefined;
+  }
+}

@@ -1,9 +1,9 @@
-/** `rein memory review`, `undo` and `status` (ADR 0026, step 3), and what the script of a `claude` without rein prints. */
+/** `rein memory curate`, `undo` and `status` (ADR 0026, step 3), and what the script of a `claude` without rein prints. */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { acceptFacts } from '../../src/memory/accepted.js';
-import { runMemory, runMemoryReview, type ReviewPorts } from '../../src/memory/command.js';
+import { runMemory, runMemoryCurate, type CuratePorts } from '../../src/memory/command.js';
 import { memoryProject } from '../fakes/memory.js';
 import { fakeProgram } from '../fakes/program.js';
 
@@ -17,23 +17,21 @@ function project(decisions: object[]) {
   );
   let started = 0;
   let closed = 0;
-  const questions: string[] = [];
   const profiles: { name?: string; noEnv?: boolean }[] = [];
-  const ports = (yes?: boolean): ReviewPorts => ({
+  const ports = (): CuratePorts => ({
     lock: () => () => {},
     reviewer: async (profile) => {
       profiles.push(profile);
       started++;
       return { reviewer: { program, env: process.env }, close: async () => void closed++ };
     },
-    ...(yes === undefined ? {} : { ask: (question: string) => (questions.push(question), yes) }),
   });
-  const review = (argv: string[] = [], yes?: boolean) => runMemoryReview(argv, ports(yes), p.root, p.env, NOW);
+  const review = (argv: string[] = []) => runMemoryCurate(argv, ports(), p.root, p.env, NOW);
   const run = (...argv: string[]) => runMemory(argv, p.root, p.env, NOW);
-  return { ...p, review, run, questions, profiles, calls: () => [started, closed] };
+  return { ...p, review, run, profiles, calls: () => [started, closed] };
 }
 
-describe('rein memory review', () => {
+describe('rein memory curate', () => {
   it('reviews now, names what it left, and undo takes it back', async () => {
     const r = project([
       { id: 'build', outcome: 'create' },
@@ -41,7 +39,7 @@ describe('rein memory review', () => {
     ]);
     r.put('inbox', 'build', 'npm run build');
     r.put('inbox', 'other', 'something');
-    expect(await r.review()).toBe('memory review: 1 fact added, 0 discarded, 1 left for you. Undo: `rein memory undo 2026-12-25`\n- other: ask the team');
+    expect(await r.review()).toBe('memory: 1 fact added, 0 discarded, 1 left for you. Undo: `rein memory undo 2026-12-25`\n- other: ask the team');
     expect(r.calls()).toEqual([1, 1]);
     expect(r.run('status')).toContain('1 candidate in the inbox, 1 left for you.\nReviews: 1; already known: 0; undone: 0.');
     expect(r.run('undo')).toBe('Review 2026-12-25 taken back: 1 file restored.');
@@ -61,29 +59,24 @@ describe('rein memory review', () => {
 
   it('starts nothing when there is nothing to send', async () => {
     const r = project([]);
-    expect(await r.review(['--auto'])).toMatch(/^No memory review: fewer than 10/);
-    expect(await r.review()).toBe('memory review: 0 facts added, 0 discarded, 0 left for you');
+    expect(await r.review(['--auto'])).toMatch(/^Nothing was done: fewer than 10/);
+    expect(await r.review()).toBe('memory: 0 facts added, 0 discarded, 0 left for you');
     expect(r.calls()).toEqual([0, 0]);
   });
 
-  it('asks before a personal line goes to the model, and by itself asks nothing', async () => {
+  it('sends no personal line, also when a person starts it', async () => {
     const r = project([{ id: 'db', outcome: 'create' }]);
-    r.put('inbox', 'db', 'it is at 192.168.1.20', { modified: '2026-12-01T12:00:00.000Z' });
-    await r.review(['--auto'], true);
-    expect(r.questions).toEqual([]);
-    expect(await r.review([], false)).toContain('- db: line');
-    expect(r.has('facts/db.md')).toBe(false);
-    await r.review([], true);
-    expect(r.questions.at(-1)).toMatch(/^db: line \d+ holds a private network address\. Use it anyway\?$/);
-    expect(r.has('facts/db.md')).toBe(true);
+    r.put('inbox', 'db', 'it is at 192.168.1.20');
+    expect(await r.review()).toContain('- db: line');
+    expect([r.has('facts/db.md'), r.calls()]).toEqual([false, [0, 0]]);
   });
 
   it('turns the review by itself off and on', async () => {
     const r = project([]);
     r.put('inbox', 'x', 'y', { modified: '2026-12-01T12:00:00.000Z' });
-    expect(await r.review(['--off'])).toBe('The memory review that runs by itself is off in this project.');
-    expect(await r.review(['--auto'])).toBe('No memory review: the review by itself is off.');
-    expect(await r.review(['--on', '--all-projects'])).toContain('on in every project');
+    expect(await r.review(['--off'])).toBe('rein does not look after the memory by itself in this project.');
+    expect(await r.review(['--auto'])).toBe('Nothing was done: it is off here.');
+    expect(await r.review(['--on', '--all-projects'])).toContain('by itself in every project');
   });
 
   // What a review that runs by itself is started with: the account of the session that asked.

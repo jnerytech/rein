@@ -15,7 +15,7 @@ import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
-import { judgeNotices, takeMessage } from './auto.js';
+import { introduce, judgeNotices, takeMessage } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { askFacts, type FactsAnswer, type FactsAsked, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
@@ -192,6 +192,7 @@ export async function startMemory(
   if (await stopAtUnknownScript(cwd, env, ask.yesNo)) return true;
   // Said once, so not where only a session would read it.
   if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
+  if (ask.person && introduce(cwd, env)) say(texts.looksAfter);
   // What the last review did, once, to a person.
   const message = ask.person ? takeMessage(cwd, env, texts) : undefined;
   if (message) say(message);

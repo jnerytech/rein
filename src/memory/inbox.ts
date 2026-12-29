@@ -52,6 +52,13 @@ export function addCandidate(folder: string, note: Note, text: string): string {
   return name;
 }
 
+/** Puts a new text in the place of a candidate, whose text goes to `done/` beside those that were dealt with. */
+export function reworkCandidate(folder: string, old: FactFile, note: Note, text: string): void {
+  const done = folderFor(folder, true);
+  writeFileAtomic(noteFile(done, freeName(`${old.name}-before`, (name) => there(done, name))), old.text);
+  writeFileAtomic(noteFile(folderFor(folder, false), old.name), noteText({ ...note, name: old.name }, text));
+}
+
 /** Moves a candidate to `done/`: a review dealt with it, or its writer took it back. */
 export function closeCandidate(folder: string, name: string): void {
   const from = noteFile(inboxDir(folder), name);

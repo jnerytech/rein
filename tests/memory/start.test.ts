@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
 import { reviewDir } from '../../src/memory/accepted.js';
+import { introduce } from '../../src/memory/auto.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
 import { type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -18,13 +19,15 @@ import { tmpDir } from '../fakes/tmp.js';
 const TEXTS = MENU_TEXTS.en.memory;
 const builtins = loadPersonas(builtinPersonaDir(), '/nonexistent');
 
-function project() {
+function project(told = true) {
   const base = realpathSync(tmpDir('rein-one-memory-'));
   const cwd = join(base, 'shop');
   mkdirSync(cwd);
   sh(cwd, 'init', '--quiet');
   const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: join(base, 'config'), CLAUDE_CONFIG_DIR: join(base, 'claude') };
   const key = lookupProject(cwd, env).key;
+  // Said once at the first start of all; it has a test of its own.
+  if (told) introduce(cwd, env);
   const dir = preferencesDir(key, env);
   const propose = (name: string, rule: string) => savePreference(dir, 'waiting', { name, rule, source: 'the user', author: 'solo_a' });
   /** A terminal that gives every question `answer`, and what it was told and asked. */
@@ -51,6 +54,15 @@ function project() {
 const names = (dir: string, state: 'waiting' | 'accepted') => listPreferences(dir, state).map((one) => one.name);
 
 afterEach(() => vi.restoreAllMocks());
+
+it('says once to a person, never to a session, that rein looks after the memory', async () => {
+  const p = project(false);
+  const [session, first, second] = [p.terminal('no'), p.terminal('no'), p.terminal('no')];
+  await startMemory(p.cwd, { ...p.env, CLAUDECODE: '1' }, TEXTS, [], session.io);
+  await startMemory(p.cwd, p.env, TEXTS, [], first.io);
+  await startMemory(p.cwd, p.env, TEXTS, [], second.io);
+  expect([session.said, first.said, second.said]).toEqual([[], [`rein: ${TEXTS.looksAfter}`], []]);
+});
 
 describe('what a start says of facts kept by hand', () => {
   it('gives each command that undoes them a line of its own', async () => {

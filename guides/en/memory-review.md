@@ -15,6 +15,8 @@ Decide for each candidate, with its id as given:
 - `replace`: it makes a fact outdated as a whole. Give `fact`.
 - `leave`: you cannot judge it, or a person has to. Say why in `reason`, in one short sentence.
 
+A line `a look in the code` in a candidate comes from another call that could search the project's files. It is a claim like the rest: weigh it with the check. When it says that the candidate was written to replace a fact, answer `replace` with that fact, or `discard` or `leave`, never `create`.
+
 In doubt between keeping and leaving, leave it. In doubt whether it is true, do not create it.
 
 Keep personal data out: a name of a person, an address, a machine, a private host or a path of someone's computer. Leave such a candidate to the user.

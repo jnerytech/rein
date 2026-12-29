@@ -1,7 +1,7 @@
 /**
  * The review that runs by itself, asked for at a session's start and when a team's session writes a candidate (ADR 0026,
  * section 3): a process of its own, which nothing waits for, as the account of whoever asks. That process is
- * `rein memory review --auto`, and it checks again, under its lock, whether it runs at all.
+ * `rein memory curate --auto`, and it checks again, under its lock, whether it runs at all.
  */
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +36,7 @@ export function reviewWhenDue(cwd: string, env: NodeJS.ProcessEnv, account: Revi
   try {
     if (!reviewDue(cwd, env, now, account.overQuota) || !claimStart(cwd, env, now)) return;
     const own = insideSession(env) ? outsideSession(env) : env;
-    start(cwd, own, ['memory', 'review', '--auto', ...(account.profile ? ['--profile', account.profile] : ['--no-env'])]);
+    start(cwd, own, ['memory', 'curate', '--auto', ...(account.profile ? ['--profile', account.profile] : ['--no-env'])]);
   } catch {
     // A start and a note never fail for the review.
   }
