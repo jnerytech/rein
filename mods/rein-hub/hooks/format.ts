@@ -147,10 +147,10 @@ export type Tally = {
   model?: string
   /** When `model` last answered. */
   modelAt?: number
-  /** A flagged message moved the session to another model. */
-  moved?: { from: string; to: string }
-  /** A `/model` of the person's since, and the model that answered first after it. */
-  hand?: { model?: string }
+  /** A flagged message moved the session to another model, at `at`. */
+  moved?: { from: string; to: string; at: number }
+  /** A `/model` of the person's since, at `at`, and the model that answered first after it. */
+  hand?: { model?: string; at: number }
   lastTool?: string
   lastToolAt?: number
   lastTurnMs?: number
@@ -252,19 +252,20 @@ function commandOutput(e: Entry): unknown {
 }
 
 /** A flag that moves the session for good, or a `/model` of the person's: the later one holds. */
-function addModelSwitch(t: Tally, e: Entry): void {
+function addModelSwitch(t: Tally, e: Entry, at: number): void {
   if (e.isSidechain) return
+  const when = Number.isNaN(at) ? 0 : at
   if (e.type === 'system' && e.subtype === 'model_refusal_fallback') {
     const { originalModel: from, fallbackModel: to } = e
     if (typeof from !== 'string' || typeof to !== 'string' || (e.scope !== undefined && e.scope !== 'session')) return
-    t.moved = { from, to }
+    t.moved = { from, to, at: when }
     delete t.hand
     return
   }
   // Only the command's own output starts with it: a message that quotes it is wrapped or begins otherwise.
   const said = commandOutput(e)
   if (typeof said !== 'string' || !said.startsWith(MODEL_SET)) return
-  t.hand = {}
+  t.hand = { at: when }
   delete t.moved
 }
 
@@ -353,7 +354,7 @@ export function addLine(t: Tally, line: string, isMain = true): void {
   if (e.type === 'assistant') addResponse(t, e, isMain, at)
   else if (isMain) {
     addSystem(t, e, at)
-    addModelSwitch(t, e)
+    addModelSwitch(t, e, at)
   }
 }
 

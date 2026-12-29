@@ -32,10 +32,10 @@ const record = (lang = 'en') =>
 const answer = (id: string, model: string, at = AT) =>
   JSON.stringify({ type: 'assistant', isSidechain: false, timestamp: at, message: { id, model, usage: { input_tokens: 10, output_tokens: 10 }, content: [{ type: 'text' }] } })
 /** As Claude Code writes it when a flagged message moves the session. */
-const flagged = (from: string, to: string) =>
-  JSON.stringify({ type: 'system', subtype: 'model_refusal_fallback', isSidechain: false, scope: 'session', trigger: 'refusal', originalModel: from, fallbackModel: to, timestamp: AT })
+const flagged = (from: string, to: string, at = AT) =>
+  JSON.stringify({ type: 'system', subtype: 'model_refusal_fallback', isSidechain: false, scope: 'session', trigger: 'refusal', originalModel: from, fallbackModel: to, timestamp: at })
 /** As Claude Code writes what `/model` answered. */
-const typed = (name: string) => JSON.stringify({ type: 'user', isSidechain: false, timestamp: AT, message: { role: 'user', content: `<local-command-stdout>Set model to \`${name}\` and saved as your default for new sessions</local-command-stdout>` } })
+const typed = (name: string, at = AT) => JSON.stringify({ type: 'user', isSidechain: false, timestamp: at, message: { role: 'user', content: `<local-command-stdout>Set model to \`${name}\` and saved as your default for new sessions</local-command-stdout>` } })
 const lines = (...all: string[]) => `${all.join('\n')}\n`
 
 /** The team on a fake disk, every member idle, and what the lead was told. `drops`: prompts that do not enter. */
@@ -202,6 +202,19 @@ test('what a session answers with is compared as aliases and ids say it', () => 
   expect(modelChange({ ...none, chosen: 'opus' }, after, [moved])).toEqual({ chosen: 'opus', running: 'claude-opus-4-8' })
   // Asked for by id, the model it was moved to is the chosen one.
   expect(modelChange({ ...none, chosen: 'claude-opus-4-8' }, moved, [])).toBeUndefined()
+  // What the person chose holds through a `/clear`, which starts a transcript and keeps the model.
+  const opus = { chosen: 'opus', isRenamed: false, startedAt: 0 }
+  const byHand = { chosen: 'opus', running: 'claude-sonnet-5-6', byHand: true }
+  const chose = tally(typed('Sonnet 5.6'), answer('d', 'claude-sonnet-5-6'))
+  expect(modelChange(opus, tally(answer('e', 'claude-sonnet-5-6')), [chose])).toEqual(byHand)
+  // …also when the `/clear` came before any answer of the model they chose.
+  expect(modelChange(opus, tally(answer('e', 'claude-sonnet-5-6')), [tally(typed('Sonnet 5.6'))])).toEqual(byHand)
+  // Between a flag and a `/model` of past conversations, the later one holds.
+  const later = new Date(NOW - 30_000).toISOString()
+  const flaggedAfter = tally(flagged('claude-opus-5-6', 'claude-sonnet-5-6', later), answer('f', 'claude-sonnet-5-6', later))
+  expect(modelChange(opus, tally(answer('g', 'claude-sonnet-5-6')), [chose, flaggedAfter])).toEqual({ chosen: 'opus', running: 'claude-sonnet-5-6' })
+  // A `/model` with no answer yet: nothing is known of the model, so nothing is said of it.
+  expect(modelChange(opus, tally(typed('Sonnet 5.6'), answer('h', 'claude-sonnet-5-6'), typed('Opus 5.6')), [])).toBeUndefined()
   // A message that quotes the command's words is not the command.
   expect(tally(JSON.stringify({ type: 'user', message: { role: 'user', content: 'he wrote <local-command-stdout>Set model to x' } })).hand).toBeUndefined()
 })

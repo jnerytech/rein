@@ -17,8 +17,6 @@ import { quotaOf } from '../team/quota.js';
 import { activeMembers, olderRunMessage, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
 import { projectName, shownName } from './text.js';
 
-/** The hub writes every 5 s: a file older than this is of a hub that stopped. */
-
 const NO_FIGURES = 'No figures: the hub, which runs in the lead, has not written them.';
 const OLD_FIGURES = 'Old figures: the hub stopped writing them, so the lead is probably closed.';
 const BAD_FIGURES = "No figures: the hub's status file could not be read.";

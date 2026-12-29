@@ -2,10 +2,10 @@
 /** `waiting` and `error` are only said of a member on another program (ADR 0021). */
 export type MemberState = 'busy' | 'idle' | 'waiting' | 'error' | 'stuck' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
 
-/** One row of the hub: a member, or the lead (`isLead`). */
 /** A session answers with `running` and was to run `chosen`; `byHand` is a `/model` of the person's. */
 export type ModelChange = { chosen: string; running: string; byHand?: true }
 
+/** One row of the hub: a member, or the lead (`isLead`). */
 export type HubRow = {
   otherModel?: ModelChange
   name: string
