@@ -82,9 +82,12 @@ export async function offerCurate($: EngineInterface, offered: Offered, w: Words
 async function curate($: EngineInterface, w: Words): Promise<string> {
   const node = await $.env.get('REIN_HUB_NODE')
   if (!node) return w.memory.notStarted
+  // Never a profile saved for the project since: the notes go where the session's words go.
+  const profile = await $.env.get('REIN_HUB_PROFILE')
+  const account = profile ? ['--profile', profile] : ['--no-env']
   try {
     // rein is two folders above this plugin, which comes with it.
-    const { exitCode, stdout } = await $.process.run([node, `${$.plugin.root}/../../dist/cli.js`, 'memory', 'curate', '--start'], { env: await $.process.hookEnv(), timeoutMs: TIMEOUT_MS })
+    const { exitCode, stdout } = await $.process.run([node, `${$.plugin.root}/../../dist/cli.js`, 'memory', 'curate', '--start', ...account], { env: await $.process.hookEnv(), timeoutMs: TIMEOUT_MS })
     const answer = CURATE_ANSWERS.find(one => one === stdout.trim())
     return exitCode === 0 && answer ? w.memory.answers[answer] : w.memory.notStarted
   } catch (err) {

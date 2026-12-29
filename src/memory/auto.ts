@@ -15,7 +15,7 @@ import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
 import { factRoot, keyLine, notesProblem, NOTES_PROBLEMS } from '../notes.js';
 import { lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { clean } from '../shared/clean-text.js';
-import { MAX_PROGRESS_BYTES, parseMemoryProgress, type CurateAnswer } from '../shared/memory-progress.js';
+import type { CurateAnswer } from '../shared/memory-progress.js';
 import { ignoreState } from '../storage.js';
 import type { ReviewFigures } from '../texts/memory.js';
 import { factHash, factsOf, keptByHand, reviewDir } from './accepted.js';
@@ -26,7 +26,7 @@ import type { askCurator } from './curator.js';
 import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
 import type { Pass } from './curator-pass.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
-import { progressFile, progressOf, type Progress } from './progress.js';
+import { progressOf, type Progress } from './progress.js';
 import { askReviewer, checksOf, reviewPrompt, type Look, type Reviewed } from './review.js';
 import { keepCopies } from './undo.js';
 
@@ -294,15 +294,20 @@ function refused(file: string, { overQuota }: Pick<ReviewOptions, 'overQuota'>, 
   return undefined;
 }
 
-/** Whether a run somebody asks for in the panel would start now, in one word (`/curate`). */
-export function askedRun(cwd: string, env: NodeJS.ProcessEnv, now: Date, overQuota?: boolean): CurateAnswer {
+/** Counts a run that a session starts. */
+export function countAsked(key: string, env: NodeJS.ProcessEnv, now: Date): void {
+  const file = stateFile(key, env);
+  const state = readState(file);
+  writeJsonAtomic(file, { ...state, asked: { day: now.toISOString().slice(0, 10), count: askedToday(state, now) + 1 } });
+}
+
+/** Whether a run somebody asks for in the panel would start now, in one word (`/curate`). `running`: another holds the lock. */
+export function askedRun(cwd: string, env: NodeJS.ProcessEnv, now: Date, { overQuota, running }: { overQuota: boolean; running: () => boolean }): CurateAnswer {
   if (overQuota) return 'quota';
   const { key } = lookupProject(cwd, env);
   const state = readState(stateFile(key, env));
-  if (askedToday(state, now) >= MAX_ASKED) return 'often';
-  const read = safeRead(progressFile(key, env), MAX_PROGRESS_BYTES);
-  const going = 'text' in read ? parseMemoryProgress(readJson(read.text), Date.now()) : undefined;
-  if (going && going.stage !== 'done') return 'running';
+  if (insideSession(env) && askedToday(state, now) >= MAX_ASKED) return 'often';
+  if (running()) return 'running';
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return 'nothing';
   return waitingCount({ folder, key, env, repository: factRoot(folder, cwd) }, state, now) ? 'started' : 'nothing';
@@ -454,10 +459,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const callerOnce = async (): Promise<Caller> => {
       if (caller) return caller;
       // Only a run with something to send counts.
-      if (!auto && insideSession(env)) {
-        const state = readState(file);
-        writeJsonAtomic(file, { ...state, asked: { day: now.toISOString().slice(0, 10), count: askedToday(state, now) + 1 } });
-      }
+      if (!auto && insideSession(env)) countAsked(key, env, now);
       caller = await options.reviewer();
       return caller;
     };

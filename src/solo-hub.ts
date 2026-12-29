@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import type { LaunchOptions } from './options.js';
 import { forwardsFlag } from './command.js';
-import { HUB_MEMORY_ENV, HUB_NODE_ENV } from './memory/progress.js';
+import { HUB_MEMORY_ENV, HUB_NODE_ENV, HUB_PROFILE_ENV } from './memory/progress.js';
 import { hubDir, hubPluginArgs, setupSkillArgs } from './team/hub.js';
 
 /** Read by the hub for the effort the session was asked for: Claude Code does not tell a mod. */
@@ -37,7 +37,7 @@ export function withSetupSkill(options: LaunchOptions, skill: string[] = setupSk
 export function exportForHub(args: string[], lang: string, env: NodeJS.ProcessEnv = process.env, memory: Record<string, string> = {}): void {
   env[HUB_LANG_ENV] = lang;
   // Never those of the session this one is started from.
-  for (const name of [HUB_MEMORY_ENV, HUB_NODE_ENV]) delete env[name];
+  for (const name of [HUB_MEMORY_ENV, HUB_NODE_ENV, HUB_PROFILE_ENV]) delete env[name];
   Object.assign(env, memory);
   const at = args.indexOf('--effort');
   const value = at === -1 ? undefined : args[at + 1];

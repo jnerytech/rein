@@ -59,10 +59,11 @@ describe('the rein hub in a single session', () => {
   });
 
   it('tells the hub where the run of the memory is seen, only for a session with a persona, and never of another session', () => {
-    const env: NodeJS.ProcessEnv = { REIN_HUB_MEMORY: '/of/another', REIN_HUB_NODE: '/node' };
-    exportForHub([], 'en', env, memoryForSolo(undefined, '/nonexistent', env));
-    expect([env.REIN_HUB_MEMORY, env.REIN_HUB_NODE]).toEqual([undefined, undefined]);
-    exportForHub([], 'en', env, memoryForSolo('developer', '/nonexistent', env));
+    const env: NodeJS.ProcessEnv = { REIN_HUB_MEMORY: '/of/another', REIN_HUB_NODE: '/node', REIN_HUB_PROFILE: 'theirs' };
+    exportForHub([], 'en', env, memoryForSolo({}, '/nonexistent', env));
+    expect([env.REIN_HUB_MEMORY, env.REIN_HUB_NODE, env.REIN_HUB_PROFILE]).toEqual([undefined, undefined, undefined]);
+    exportForHub([], 'en', env, memoryForSolo({ persona: 'developer', profile: { name: 'work' } }, '/nonexistent', env));
+    expect(env.REIN_HUB_PROFILE).toBe('work');
     expect(env.REIN_HUB_MEMORY).toMatch(/[\\/]review[\\/]progress\.json$/);
     expect(env.REIN_HUB_NODE).toBe(process.execPath);
   });

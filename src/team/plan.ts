@@ -212,7 +212,7 @@ export function leadExec(run: TeamRun, bin: string, args: string[], env: NodeJS.
     bin,
     args,
     rebuild,
-    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...hubFolders(stateDir(env), runFolder(run, env).dir), ...memoryForHub(run.cwd, env) },
+    env: { ...folderHooks(env, runFolder(run, env)), [RUN_ENV]: run.run, ...hubFolders(stateDir(env), runFolder(run, env).dir), ...memoryForHub(run.cwd, run.lead.gateway, env) },
     ...leadFolders(run, env),
     label,
     profile,

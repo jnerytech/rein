@@ -4,6 +4,8 @@
 export interface MemoryProgress {
   /** Epoch ms. */
   startedAt: number;
+  /** When rein last wrote it: it does every few seconds, so that a run that died is told from one that goes on. */
+  at: number;
   /** `look`: the curator; `review`: the call that decides; `done`: it ended. */
   stage: 'look' | 'review' | 'done';
   /** The items the curator has, and those it has proposed for. */
@@ -17,8 +19,9 @@ export interface MemoryProgress {
 }
 
 export const MAX_PROGRESS_BYTES = 4096;
-/** Longer than a run can take: one that says it still goes on after this has died. */
-const MAX_RUN_MS = 20 * 60_000;
+/** How often the file is written while a run goes on, and how long after it the run counts as dead. */
+export const BEAT_MS = 5000;
+const DEAD_MS = 60_000;
 /** How long its end stays on the screen. */
 const SHOWN_MS = 10 * 60_000;
 
@@ -31,13 +34,14 @@ const count = (value: unknown): number => (Number.isInteger(value) && within(val
 export function parseMemoryProgress(input: unknown, now: number): MemoryProgress | undefined {
   if (!isObject(input) || !within(input.startedAt, MAX_TIME)) return undefined;
   const { startedAt, stage, endedAt, result } = input;
+  const at = within(input.at, MAX_TIME) ? input.at : startedAt;
   const usd = within(input.usd, 1000) ? input.usd : 0;
-  const base = { startedAt, items: count(input.items), dealt: count(input.dealt), usd };
+  const base = { startedAt, at, items: count(input.items), dealt: count(input.dealt), usd };
   if (stage === 'done') {
     if (!within(endedAt, MAX_TIME) || now - endedAt > SHOWN_MS) return undefined;
     return { ...base, stage, endedAt, ...(isObject(result) ? { result: { facts: count(result.facts), discarded: count(result.discarded), left: count(result.left) } } : {}) };
   }
-  return (stage === 'look' || stage === 'review') && now - startedAt <= MAX_RUN_MS ? { ...base, stage } : undefined;
+  return (stage === 'look' || stage === 'review') && now - at <= DEAD_MS ? { ...base, stage } : undefined;
 }
 
 /** What `rein memory curate --start` answers the hub, one word: it started, or why not. */

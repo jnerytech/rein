@@ -59,6 +59,7 @@ describe('a plan run and described', () => {
       REIN_HUB_CLAUDE_DIR: teamFolder(ENV).dir,
       REIN_HUB_MEMORY: expect.stringMatching(/progress\.json$/),
       REIN_HUB_NODE: process.execPath,
+      REIN_HUB_PROFILE: '',
     });
     // Shown with its guard: the folder it may write in, and the settings by name.
     expect(lead).toContain(' --settings <lead settings>');
@@ -189,8 +190,8 @@ describe('--print-cmd on native Windows', () => {
     const ports = { ...fakePorts(NOW, ENV), platform: 'win32' as const };
     startTeam(teamFromPersonas(['tester']), 'team', catalog, { cwd: CWD, printCmd: true }, ports);
     const lead = ports.info.at(-1)!;
-    expect(lead.startsWith("$reinWas0 = $env:REIN_TEAM_RUN; $reinWas1 = $env:REIN_HUB_TEAMS_DIR; $reinWas2 = $env:REIN_HUB_CLAUDE_DIR; $reinWas3 = $env:REIN_HUB_MEMORY; $reinWas4 = $env:REIN_HUB_NODE; $reinWas5 = $env:REIN_LEAD_PLACE; $env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_HUB_TEAMS_DIR = '")).toBe(true);
-    expect(lead.endsWith(' } finally { $env:REIN_TEAM_RUN = $reinWas0; $env:REIN_HUB_TEAMS_DIR = $reinWas1; $env:REIN_HUB_CLAUDE_DIR = $reinWas2; $env:REIN_HUB_MEMORY = $reinWas3; $env:REIN_HUB_NODE = $reinWas4; $env:REIN_LEAD_PLACE = $reinWas5 }')).toBe(true);
+    expect(lead.startsWith("$reinWas0 = $env:REIN_TEAM_RUN; $reinWas1 = $env:REIN_HUB_TEAMS_DIR; $reinWas2 = $env:REIN_HUB_CLAUDE_DIR; $reinWas3 = $env:REIN_HUB_MEMORY; $reinWas4 = $env:REIN_HUB_NODE; $reinWas5 = $env:REIN_HUB_PROFILE; $reinWas6 = $env:REIN_LEAD_PLACE; $env:REIN_TEAM_RUN = 'imgx-team-01'; $env:REIN_HUB_TEAMS_DIR = '")).toBe(true);
+    expect(lead.endsWith(' } finally { $env:REIN_TEAM_RUN = $reinWas0; $env:REIN_HUB_TEAMS_DIR = $reinWas1; $env:REIN_HUB_CLAUDE_DIR = $reinWas2; $env:REIN_HUB_MEMORY = $reinWas3; $env:REIN_HUB_NODE = $reinWas4; $env:REIN_HUB_PROFILE = $reinWas5; $env:REIN_LEAD_PLACE = $reinWas6 }')).toBe(true);
     expect(lead).toContain("--append-system-prompt-file '<lead persona + team>'");
   });
 });

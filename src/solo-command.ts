@@ -235,7 +235,7 @@ export async function launchCommand(parsed: ActionOf<'launch'>, all: PersonaCata
   if (parsed.printCmd) printCommand(bin, args);
   else {
     if (!forwardsFlag(parsed.options.passthrough, '-p', '--print')) sayNewer(texts);
-    exportForHub(args, parsed.options.lang, process.env, memoryForSolo(parsed.options.persona, process.cwd(), process.env));
+    exportForHub(args, parsed.options.lang, process.env, memoryForSolo(parsed.options, process.cwd(), process.env));
     launch(bin, args, soloHooks(profile, undefined, parsed.options.passthrough));
   }
 }

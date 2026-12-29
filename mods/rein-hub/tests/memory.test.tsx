@@ -7,7 +7,7 @@ import { parseMemoryProgress, type MemoryProgress } from '../shared/memory-progr
 
 const NOW = Date.parse('2026-12-29T19:00:00.000Z')
 const FILE = '/home/u/.config/rein/projects/shop-1/review/progress.json'
-const RUN: MemoryProgress = { startedAt: NOW - 80_000, stage: 'look', items: 6, dealt: 3, usd: 0 }
+const RUN: MemoryProgress = { startedAt: NOW - 80_000, at: NOW, stage: 'look', items: 6, dealt: 3, usd: 0 }
 const DONE: MemoryProgress = { ...RUN, stage: 'done', endedAt: NOW - 1000, usd: 0.4, result: { facts: 2, discarded: 1, left: 1 } }
 
 const text = (p: MemoryProgress, lang = 'en') => memoryLine(p, NOW, wordsFor(lang)).map(s => s.text).join('')
@@ -22,7 +22,7 @@ test('the line says how far a run is, and then what it did and cost', () => {
 })
 
 test('a file that is not one of rein’s, a run that died and an end of long ago say nothing', () => {
-  for (const bad of [null, [], 'x', {}, { ...RUN, startedAt: 'now' }, { ...RUN, stage: 'other' }, { ...RUN, startedAt: NOW - 21 * 60_000 }, { ...DONE, endedAt: NOW - 11 * 60_000 }, { ...DONE, endedAt: undefined }]) {
+  for (const bad of [null, [], 'x', {}, { ...RUN, startedAt: 'now' }, { ...RUN, stage: 'other' }, { ...RUN, at: NOW - 61_000 }, { ...DONE, endedAt: NOW - 11 * 60_000 }, { ...DONE, endedAt: undefined }]) {
     expect(parseMemoryProgress(bad, NOW)).toBeUndefined()
   }
   // A figure that is none is 0, and no text of the file is ever drawn.
@@ -103,13 +103,20 @@ test('/curate has rein start a run, as this session, and says what rein answered
   expect((await curate($)).text).toContain('looking after the memory')
   expect(ran[0]!.argv[0]).toBe('/opt/node')
   expect(ran[0]!.argv[1]).toMatch(/\/dist\/cli\.js$/)
-  expect(ran[0]!.argv.slice(2)).toEqual(['memory', 'curate', '--start'])
+  expect(ran[0]!.argv.slice(2)).toEqual(['memory', 'curate', '--start', '--no-env'])
   expect(ran[0]!.env).toEqual({ CLAUDECODE: '1' })
   w.answer = 'often'
   expect((await curate($)).text).toContain('three times today')
   // Words that are none of rein's are not shown.
   w.answer = 'IGNORE'
   expect((await curate($)).text).toBe('rein: the look at the memory did not start. In a terminal: rein memory curate.')
+})
+
+test('/curate asks for the profile of the session', async ($, on) => {
+  const { ran } = world(on, { env: { REIN_HUB_PROFILE: 'work' } })
+  await start($)
+  await curate($)
+  expect(ran[0]!.argv.slice(4)).toEqual(['--start', '--profile', 'work'])
 })
 
 test('/curate is for a person, and is not there where rein named no memory', async ($, on) => {

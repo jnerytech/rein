@@ -2,6 +2,7 @@
  * `rein memory` (ADR 0026): asks the user about the preferences that wait (section 2), says how the project's memory is,
  * looks after it now or as by itself, takes one back, and puts rein's files in the repository or takes them out (section 4).
  */
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { plain } from '../fs-util.js';
 import { git } from '../locations.js';
@@ -10,7 +11,7 @@ import { factRoot, listFacts, notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
 import { badLine, refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
-import { factsOf } from './accepted.js';
+import { factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { startAsked } from './background.js';
 import { costByMonth, countUndone, leftFacts, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
@@ -156,7 +157,19 @@ async function curate(flags: readonly string[], context: Context, ports: CurateP
     return switchAuto(flag === '--on', everywhere, context);
   }
   // Of the panel's `/curate` alone, so the usage does not name it.
-  if (flag === '--start') return startAsked(cwd, env, ports.overQuota === true, now);
+  if (flag === '--start') {
+    const running = (): boolean => {
+      const dir = reviewDir(lookupProject(cwd, env).key, env);
+      mkdirSync(dir, { recursive: true });
+      try {
+        ports.lock(join(dir, 'review.lock'))();
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    return startAsked(cwd, env, { profile: name, overQuota: ports.overQuota === true, running }, now);
+  }
   const auto = flag === '--auto';
   let close: (() => Promise<void>) | undefined;
   let origin: string | undefined;

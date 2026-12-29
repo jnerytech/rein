@@ -117,7 +117,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
         [RUN_ENV]: run.run,
         [LEAD_PLACE_ENV]: 'own',
         ...hubFolders(stateDir(ports.env), folder.dir),
-        ...memoryForHub(run.cwd, ports.env),
+        ...memoryForHub(run.cwd, run.lead.gateway, ports.env),
         ...(translated ? {} : profileEnv(profile, first.env)),
       },
       tick: bothTicks(quotaWatcher(run.run, 'lead', ports), modelCallsWatcher(run.run, 'lead', ports)),
