@@ -313,6 +313,8 @@ who answers there. rein never accepts the bypass warning for the user.
 | `permissions.disableBypassPermissionsMode: "disable"` in the user's or the project's file | starts in another mode, with no warning |
 | `false`, the text `"true"`, or a file that is not JSON | warns |
 
+rein counts this acceptance only from the person's own files: their user-level `settings.json` and the managed settings. A project file never accepts it for the person — not a shared `settings.json`, and not a `.claude/settings.local.json`, whether or not git tracks it — so rein shows the warning whenever only a project file carries the flag; a project cannot accept it for the user. `disableBypassPermissionsMode: "disable"` is read from the project's files too, since it only turns the mode off.
+
 A new team is asked both, the trust and this, before anything is saved, named, installed or asked for it (`requireNoQuestionsYet`), so a refused start leaves nothing behind; the check at the start stays the one that counts.
 
 rein refuses only when it read every place and none has the yes. With a policy it does not read, or a file it cannot read, it warns and starts, so nobody who works today is stopped. Those policies are: the one fetched for the account (`remote-settings.json`), a Mac's managed preferences, for the machine and for the user, a program that a managed file names (`policyHelper`), any on native Windows, and Windows' own seen from WSL (its folder and its registry, asked last). Their places come from the documentation and from the texts of the program; none of them was tried.
