@@ -3,7 +3,7 @@ import { contextPaths, projectPersonaFiles, readContextFile, readPersonaText } f
 import { checkoutRoot } from '../locations.js';
 import { writeJsonAtomic } from '../fs-util.js';
 import { lookupProject } from '../project.js';
-import { contextDigest, type SessionContext } from '../shared/context-digest.js';
+import { contextDigest, contextText, type SessionContext } from '../shared/context-digest.js';
 import { parseSessionRecord, SESSION_SCHEMA_VERSION, sessionRecordPath, type SessionRecord } from '../shared/session-record.js';
 import { stateDir } from './registry.js';
 
@@ -11,7 +11,8 @@ import { stateDir } from './registry.js';
 function digestNow(files: string[]): string {
   const taken = files.flatMap((path) => {
     try {
-      const text = readContextFile(path) ?? readPersonaText(path);
+      // A persona file is taken as the hub takes any file of the record: trimmed.
+      const text = readContextFile(path) ?? contextText(readPersonaText(path) ?? '');
       return text === undefined ? [] : [{ path, text }];
     } catch {
       return [];

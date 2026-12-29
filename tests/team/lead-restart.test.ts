@@ -1,10 +1,11 @@
 /** `/restart`: the request the waiting rein finds, what it asks in the person's terminal and the lead that opens again (ADR 0033, section 5). */
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { announceContextChanges, markContextSeen, markPersonaSeen, unseenContextChanges } from '../../src/context-command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { savePlan } from '../../src/setup/plan.js';
+import { contextDigest, contextText } from '../../src/shared/context-digest.js';
 import { restartRequestPath, waitingDir } from '../../src/shared/restart-files.js';
 import { attachMember } from '../../src/team/commands.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -265,6 +266,12 @@ describe('a lead in tmux', () => {
     expect(said).toEqual(['rein: project personas new or changed outside rein: repo/personas/en/scribe.md.']);
     const context = sessionContext(w.cwd, 'scribe', w.ports.env);
     expect(context.files).toContain(file);
+    // The hub takes the text of each file of the record trimmed, and compares that digest with the record's.
+    const asTheHubReads = context.files.flatMap((path) => {
+      const text = existsSync(path) ? contextText(readFileSync(path, 'utf8')) : undefined;
+      return text === undefined ? [] : [{ path, text }];
+    });
+    expect(context.digest).toBe(contextDigest(asTheHubReads));
     expect(isContextOutOfDate(context)).toBe(false);
     write(file, '---\nname: scribe\ndescription: d\n---\nTwo.\n');
     expect(isContextOutOfDate(context)).toBe(true);
