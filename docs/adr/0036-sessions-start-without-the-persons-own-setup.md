@@ -38,7 +38,8 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 4. **One screen, once for each project,** and none where the person has nothing to bring.
 5. **What comes in is a list** the person can read and change at any time.
 6. **No key in the repository,** and no file of the person's own changed.
-7. What a team or a conversation started with, it keeps.
+7. What a team or a conversation started with, it keeps. A team from before isolation is the exception: it becomes isolated when
+   it is resumed (section 2, "Teams from before").
 
 ## Options
 
@@ -69,12 +70,44 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 
 - **`--with-my-setup`** for one start, and **"Not isolated"** in the project's settings in the menu, kept beside the list of section 3, so that another repository cloned to the same place does not inherit it. `src/isolation.ts` decides, once, for every kind of start. That choice is changed only from the person's terminal, with no session around it. It is the behaviour before this ADR. `--repo-only` and `repoOnly` in a team's file end, with no other name for them. A file from before that has the field still starts, with no question: `true` is what it gets anyway, and with `false` a line says that it no longer brings the person's setup in, since the setup wrote `false` for people who were never asked. A file cannot turn isolation off, whoever wrote it.
 - **`rein --plain` is not isolated.** It is Claude Code as the person has it, with nothing of rein's.
-- **It is fixed at the start.** The run's record keeps it (`options.repoOnly`, whose name stays inside the code), and resume, add, restart and the automatic resume follow it. A record without it goes on as it began. `--with-my-setup` at the resume of an isolated conversation is refused. A conversation that rein did not record as isolated is resumed as it began too, and one line says so: what came from outside is in it already. Where rein cannot tell how it was opened, as for one picked in Claude Code's own list, it is resumed with the person's setup, and a line says so: a conversation from before this version must not lose its tools half way. `--last`, `--continue`, `--resume <id>` and rein's menu do know.
+- **It is fixed at the start.** The run's record keeps it (`options.repoOnly`, whose name stays inside the code), and resume, add, restart and the automatic resume follow it. A team's record without it is from before, and section "Teams from before" below says what a resume does with it. `--with-my-setup` at the resume of an isolated conversation is refused. A conversation that rein did not record as isolated is resumed as it began too, and one line says so: what came from outside is in it already. Where rein cannot tell how it was opened, as for one picked in Claude Code's own list, it is resumed with the person's setup, and a line says so: a conversation from before this version must not lose its tools half way. `--last`, `--continue`, `--resume <id>` and rein's menu do know.
 - **Where isolation cannot be:** in a folder whose `.claude/` is the person's own Claude Code folder, the session starts not isolated and says why. Where `.claude` is a link that leads there, the start is refused, with `--with-my-setup` as the way on: a repository can hold such a link, and does not decide.
 - **No link into the person's folders:** the same refusal, naming the file, where something the session loads from its project (`.claude` with all in it, `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, also in a folder below that git tracks) leads by a link into the person's Claude Code or rein folders (`src/project-links.ts`). Tried with Claude Code 2.1.358: it follows one for `settings.json`, a skill, an agent, a command, `CLAUDE.md` and `AGENTS.md`, and rein said that the setup stayed out. The person's own files may be links too, as to a folder of dotfiles: what they lead to counts as theirs, and so does a link that only passes through their folders. A link inside the repository, or to another folder of the person's, goes on as before. Not seen: a link inside a submodule, which a new worktree does not check out but a person or a member can; one that comes after the start; and one in a folder below when git takes over five seconds.
 - **A permission rule that rein cannot rewrite** still stops the start and names the rule, with `--with-my-setup` as the way on. It is rare, and the other choice is a protection that matches nothing.
 - **On Windows the settings of every isolated session go in a private file,** as those with a guard do everywhere. A command line takes 32,767 characters there, and the rules, each with a path, took a member to 35,044 with long folders and an accent in one (`tests/team/windows-length.test.ts`). The price is that such a session cannot be sent to the background once it runs, since rein deletes the file when it ends; `--bg` at the start works.
 - **`--bg` works in an isolated session** (step 7; trials below). What is a string of the person's still goes in a private file. For a `--bg` start the file stays, in rein's state folder with mode 0600, while a job of Claude Code names it: Claude Code reads it again each time it starts the session over, and does not start the session where it is gone. A later start of rein deletes the files that no job names (`src/background-files.ts`). The job also tells the conversation's id, which is recorded as isolated. One thing stays refused: a start with the permission checks off, which is a persona's default. Claude Code takes the yes to its warning from the settings it reads, and an isolated session reads none of the person's. rein never changes a permission mode on its own (the lead, 2026-12-29), so the refusal gives each way on as a whole command built from what was typed: with `--safe`, with `--mode acceptEdits`, and without `--repo-only` (`--with-my-setup` from step 8). It says that in the background a question waits until the person opens the session. No command is shown where the line typed may hold a key or has `--settings`. Two limits: no deny rule keeps a session from reading rein's state folder, and a session started over after rein or Node moved has hooks that point where nothing is, which Claude Code lets pass. `--tmux` stays refused, and `/bg` stays off in a session whose files rein deletes.
+
+#### Teams from before
+
+On 2026-12-29 the user asked that a team they already have comes back isolated after the update. So `rein team resume` decides for a team whose record holds no decision, **once and for the whole team**. The conversations go on.
+
+**What the record says.** Up to 0.66.0, rein wrote `options.repoOnly` only when it was `true`. A team of 0.65.0 that was never asked, one whose setup or menu had the option off, and one of 0.66.0 started with `--with-my-setup` have the same record, and nothing kept beside it tells them apart for certain. So:
+
+- Every start now writes the field: `true` when isolated, `false` when not, whatever the reason. **No field means that nobody decided.** An older rein reads `false` as it reads no field, so the record's version stays.
+- A team of 0.66.0 started with `--with-my-setup` is taken as undecided too. The choice could be made only by typing the option in that one version, and the way back below returns it. Going by the date of the start was looked at: it would leave out every team that somebody starts with 0.65.0 from now on and updates later, which are the teams this is for.
+
+| The record | `rein team resume` | With `--with-my-setup` |
+|---|---|---|
+| No field, nobody of the team up | Isolated, unless the project is set to "Not isolated" or its `.claude/` is the person's own folder. Writes the answer | The person's setup, written as `false` |
+| No field, somebody up | As it began, nothing written. One line says how to isolate it: `rein team stop <run>`, then `rein team resume <run>` | Written as `false`; no session changes |
+| `false` | The person's setup | The same |
+| `true`, and it began isolated | Isolated | Refused, as today |
+| `true`, and it became so at a resume (`options.isolatedLater`) | Isolated | With nobody up, back to the person's setup: `false`, and `isolatedLater` goes. With somebody up, refused, with `rein team stop` as the way |
+
+- **Never half.** A member's process reads the record when it starts, so a changed record with a member still up would give a team of two kinds, and the next `add` or `/restart` would mix it further. "Up" is what `isRunActive` looks at (Claude Code's sessions, also in the team's own folder, and the hosts), with two differences: a team recorded as stopped can have a member that goes on, so the record's stop is not believed; and a session whose program ended while its pane is still there is down, since the resume starts it again. A host that cannot be asked counts as up.
+- **Only `rein team resume` and the menu's "Resume a team" decide.** `add`, `refresh`, `set`, `/restart`, `attach` and the automatic resume follow the record and change nothing in it: with no field, the person's setup, as the rest of the team has. The automatic resume runs inside the lead, so somebody is up by definition.
+- **With nobody at a terminal,** a resume decides the same, as a start does: guards on, nothing asked, the lines printed. The first resume at a terminal shows the screen of section 5. `--with-my-setup` at a resume is the person's: inside a session (`insideSession`) it is refused. As elsewhere, that is order and no wall.
+- **The order.** The decision is made in memory before the screen, and written with the resume's other changes, after the last question and after `requireCanStart` looked at the project's folder and each member's. So a no, Ctrl+C at the screen, a rule that cannot be rewritten, a link into the person's folders, or a warning nobody accepted leaves the team as it was, with `--with-my-setup` as the way on. Under the record's lock, a decision that another resume wrote meanwhile stands. `--print-cmd` says what it would decide and writes nothing.
+- **The personas go on.** The person's own that the team's record names, for a member, a removed member or those it may recruit, are kept in `options.ownPersonas`: the person ran that team with them. This holds also where a repository's team file named them first, since the record does not tell; the conversation has that text already. Where the person has their own version of one of rein's personas, or of the project's, the session gets rein's or the project's, as at any isolated start, and the start counts it.
+- **What it says,** once, before any session starts, and after it the usual lines on what stays out:
+
+  > This team began before rein kept your own setup out. From now on all its sessions, with the same conversations, start with the project's setup only. What they read from your setup before is still in those conversations. To go back: `rein team stop <run>`, then `rein team resume <run> --with-my-setup`.
+
+- **What is still in the conversation.** Isolation decides what a session loads from here on. It takes nothing out of a history: the list of the person's skills and agents, their CLAUDE.md, and what a skill or a server answered stay in it, and go to the model with each request, until Claude Code compacts the conversation. The docs say so, and that a new team is the way for whoever wants none of it. The saving of section "Context" comes for such a team only after a compaction too.
+- **A member on opencode** (ADR 0021) goes on with its conversation. It never had the person's Claude Code setup, nor rein's instructions for every project, so nothing is taken from it. From then on it gets those instructions where the person brought them, as in section 3, and the screen says so before the answer.
+- **Where isolation does not fit:** in a folder whose `.claude/` is the person's own, the resume says so as a start does, writes `false` and goes on.
+- **The way back leaves one trace.** The team's conversations were noted as isolated, so one resumed later on its own, with `rein --resume <id>`, is isolated. The team itself goes by its record.
+- **Single conversations stay as they began** (`--last`, `--continue`, `--resume <id>`). The user asked about teams. A team is one thing with a record and a stop, where the change can be said, made whole and taken back; of a conversation from before, rein has no record that tells it from one of Claude Code's own, and the person who goes on with yesterday's work would lose a tool in the middle of it. Every new one is isolated anyway.
 
 ### 3. The list: `rein bring`
 
@@ -166,11 +199,11 @@ This session starts with the project's setup only.
 - **"Choose one by one"** is one list to mark, with no confirmation after it, and Esc goes back to the screen. A text marked there is copied for the person alone with no other question, and one unmarked goes with its copy. On a guard it says that unmarked, it stops protecting in this project. It is the only way to bring nothing where there is a guard. The person's instructions to rein for every project are there by persona; file names are only in `rein bring`.
 - **With a member on opencode** (ADR 0021), the instructions say that they go to it too, so to its provider.
 - **The connectors and a plugin's own servers** do not come into an isolated session, and the screen says so only to a person who has them. Where the connectors are all there is, one line says it once, with no question.
-- **The last answer is kept for the project,** as the setting of section 2 is: the next starts there have the whole setup and show no screen. `rein bring` says so, and where to change it. A resume does not offer it: how a conversation started holds.
+- **The last answer is kept for the project,** as the setting of section 2 is: the next starts there have the whole setup and show no screen. `rein bring` says so, and where to change it. A resume does not offer it: how a conversation started holds, and a team from before has `--with-my-setup`.
 - **Esc decides nothing:** guards stay on, the rest stays out, and the next start asks again. Three times at most; then a line names `rein bring`.
 - **A terminal too low for it** gets the longest groups printed above the question, whole, and the question says how many are there.
 - **With the setup by Claude** (ADR 0033) the screen does not come first. `rein setup facts` gives the names and one line of each thing, never a definition or a secret. The draft has a part `bring`, with the name, the kind and for whom, and why the project needs it, from its texts and its history (`setup-history`). The review shows each as a line, with the guards apart: what it is and where it is from in rein's words, and the reason as "Claude says", since a model wrote it after reading the repository. The plan carries names and no text: a copy is edited after, with `rein bring edit`. The yes to that plan answers this screen.
-- **Its place among the questions of a start:** after what Claude Code asks (login, trust, the warning; `src/team/first-answers.ts`), and before a team is saved, the memory's question and the one about the repository's servers. A resume shows it only for an isolated team or conversation.
+- **Its place among the questions of a start:** after what Claude Code asks (login, trust, the warning; `src/team/first-answers.ts`), and before a team is saved, the memory's question and the one about the repository's servers. A resume shows it only for an isolated team or conversation, a team that becomes isolated at that resume among them.
 - **It adds no question to a start that had the setup.** The whole setup took the person 16 to 30 actions in tester-01's trials of 2026-12-29, so the plan's yes has to answer it.
 - No line of the screen or of the plan names an option the person did not type.
 
@@ -185,7 +218,7 @@ This session starts with the project's setup only.
 
 ### 7. One-way doors
 
-None that cannot be undone. The list is a file of its own that rein can stop reading. Copies in the repository are plain files of Claude Code's. The default itself is hard to flip back once people count on it.
+None that cannot be undone. The list is a file of its own that rein can stop reading. Copies in the repository are plain files of Claude Code's. The default itself is hard to flip back once people count on it. A team from before that became isolated has a way back.
 
 ## Alternatives considered
 
@@ -196,6 +229,9 @@ None that cannot be undone. The list is a file of its own that rein can stop rea
 - **A file of the list in the repository:** a repository could then ask for things of the person's by name. What everyone needs is written in the repository itself.
 - **Looking through the history for the first screen:** hundreds of megabytes at a start. The setup's session does it.
 - **A start without `--strict-mcp-config` for whoever brings the connectors or a plugin with servers:** both would come in, and rein could hold the others back with an `allowedMcpServers` of its own. But that list is added to the repository's. When a server and an `allowedMcpServers` that has it were written into the repository during an interactive session, the server started at once, with no question (tried on 2026-12-29 with Claude Code 2.1.358; in `-p` it did not). A session could so give itself a server nobody saw. Who needs them starts that session with `--with-my-setup`.
+- **For teams from before: isolate each session as it restarts.** No stop is needed, but for days one team has two kinds of sessions, and what a member can do depends on when it last started.
+- **For teams from before: stop the members that are up and start them again at the resume.** It cuts work in progress for a change that can wait for the next stop.
+- **For teams from before: ask.** One more question for something the user already answered, and a script has nobody to answer it.
 - **Isolation as strict as ADR 0028, with a second, looser level:** two levels to explain, and nobody asked for the strict one since.
 
 ## Consequences
@@ -221,8 +257,14 @@ Each step has both languages, ships alone (8 and 9 go together) and changes noth
 5. **`rein bring` and the menu's list.** `src/bring-command.ts`, `src/args.ts`, `src/interactive.ts`, `src/texts/bring.ts`, help, docs. The list alone needs step 2; `add`, `edit` and `remove` need step 4. *Verify:* the editor closed with no change; refused inside a session; 80 and 50 columns.
 6. **The one screen.** `src/bring-screen.ts`, `src/session-project.ts`, `src/team/index.ts`. Needs steps 2 to 5: its rows bring copies, and it names `rein bring`. *Verify:* each answer; Enter alone; Esc three times; nothing to bring; a member, a script and `-p`; a name written by the repository; the order of the questions of a first start.
 7. **`--bg`** *(security)*, as section 2 says. Done: the trial held, so it is not refused, but for the permission checks off.
-8. **The default** *(security)*, once 1 to 7 are in: `--with-my-setup`, the project's choice, the end of `--repo-only`. The setup's session becomes isolated too (today it is not). `src/args.ts`, `src/solo-command.ts`, `src/menu-command.ts`, `src/setup-command.ts`, `src/team/{repo-only,definition,refresh,resume,menu}.ts`, `mods/rein-hub/`; `rein --plain` stays out by one condition in one place, so that it can change. The docs, `isolation.md` in place of `repo-only.md`, go with it. *Verify:* a team and a conversation from before go on as they were; a folder that is the person's own; the check before a release, with a marked guard of each kind.
+8. **The default** *(security)*, once 1 to 7 are in: `--with-my-setup`, the project's choice, the end of `--repo-only`. The setup's session becomes isolated too (today it is not). `src/args.ts`, `src/solo-command.ts`, `src/menu-command.ts`, `src/setup-command.ts`, `src/team/{repo-only,definition,refresh,resume,menu}.ts`, `mods/rein-hub/`; `rein --plain` stays out by one condition in one place, so that it can change. The docs, `isolation.md` in place of `repo-only.md`, go with it. *Verify:* a team and a conversation from before go on as they were (for a team, until step 10); a folder that is the person's own; the check before a release, with a marked guard of each kind.
 9. **The setup's part `bring`.** Needs steps 2, 4 and 6. `src/setup/{facts,plan,plan-text,review,apply}.ts`, the skill. *Verify:* a plan that names what does not exist, or a thing of the repository's; a guard left out is a line above the answers; the screen does not come after the plan's yes.
+
+10. **Teams from before** *(security)*, after 0.66.0, as section 2 says. One commit, or two in this order:
+    - **a. Every start writes its decision.** `src/shared/run-record.ts` (`repoOnly?: boolean`, `isolatedLater?: true`), `src/team/run-factory.ts` (`accessOf`), `src/team/repo-only.ts` (`isolatedDef` sets `false` where it deletes the field today). *Verify:* the record of a start that is isolated, with `--with-my-setup`, in a project set to "Not isolated", in the person's own folder, and after "Use all that is mine"; every reader takes `false` as no field; `saveTeam` still leaves it out of a team file.
+    - **b. The resume decides.** `decideAtResume(run, withMySetup, catalog, ports)` in `src/team/repo-only.ts` gives the run as it goes on and the line to say; it asks `whyNotIsolated` with the run's folder and profile, not the terminal's. `isAnyoneUp`, beside `isRunActive`, in `src/team/run-state.ts`. Called in `src/team/index.ts` before the screen, in `resumeCommand` and in the `resume` of `carryOutChoice`; written by `writeResume` in `src/team/resume.ts`. `--with-my-setup` in `parseResume` (`src/team/args.ts`) and its help (`src/texts/team-help.ts`). Texts in `src/texts/launch.ts`, both languages; those of a start that cannot be isolated say "start a new session or team with --with-my-setup" today, and for such a resume name `rein team resume <run> --with-my-setup`.
+    - *Verify*, in `tests/team/repo-only.test.ts`, `resume.test.ts`, `args.test.ts`, `run-state.test.ts` and `quota-resume.test.ts`: each cell of the table; a member up with the team recorded as stopped; a member whose pane exited, which does not count as up; the lead open in the team's own Claude Code folder; Ctrl+C at the screen, a no and a refused rule leave the record byte for byte; a member's worktree with a link into the person's folders stops it before anything is written; the persona of a removed member and one of `--allow`; a team with a member on opencode; `add`, `refresh`, `/restart` and the automatic resume leave a record with no field as it is; `--print-cmd` writes nothing; no terminal; inside a session. By hand, the trial below with the built rein and no edit of the record.
+    - **Docs,** same commit, `docs/en` and `docs/pt-BR`: `isolation.md` (the line "A team or a conversation that began with your own setup goes on with it", and "Start with your own setup"), `team-lifecycle.md` ("Resuming a team", its options, and "Updating rein").
 
 Steps 8 and 9 go together because a default without the setup's part asks twice.
 
@@ -293,10 +335,28 @@ Not tried: an account skill from a real account, a copied server, macOS, Windows
 
 Not tried: macOS, Windows, a real account, `--mode auto`, a restart by Claude Code's own idle timer.
 
+### Trial for step 10
+
+2026-12-29, Claude Code 2.1.358 on Linux, a throwaway home, a fake model, tool search on. A team of 0.65.0, a lead and a developer, whose conversations used a skill, a plugin's skill, an agent and an MCP server of the person's, the server's tool found by tool search. Then `rein team stop`, `repoOnly: true` written into the record by hand, and `rein team resume` with the build of 23b80850. One run; the lead and the member did the same.
+
+| After the resume | Result |
+|---|---|
+| The conversations | Both go on, with the whole history, and answer |
+| The screen of section 5 | Came first, with the guard and what stays out |
+| A call of the server's tool | "No such tool available", and the turn goes on. Claude Code had told the model that the tool is gone. It still sends the tool's definition while the history names it |
+| The skill, the agent | "Unknown skill", "Agent type not found", and the turn goes on |
+| The person's CLAUDE.md | Its text is still in the history. Claude Code adds "Instructions no longer present", with its path |
+| The lists of skills and agents from before | Still in the history |
+| The person's guard (`PreToolUse`) | Stops the command, in both sessions |
+
+Not tried: a real model or account, a conversation that was compacted, a member on opencode, a project already answered, macOS, Windows.
+
 ### Accepted by the lead
 
 On 2026-12-29, under the user's delegation: the rule of section 1, with the instructions for every project out and named on the screen; `rein --plain` as Claude Code is, for now; guards on with no answer; two releases. The user said "always isolated" and has not seen these four points.
 
 ## Open questions
 
+- A team of 0.66.0 started with `--with-my-setup` cannot be told from one that was never asked. Does it become isolated at its first resume, with the way back named? Proposed answer: yes, as section 2 says. (the lead)
+- Do single conversations from before become isolated too? Proposed answer: no. (the lead)
 - Does `rein --plain`, and "None" in the menu, stay as Claude Code is? The user said "always". Proposed answer: yes, since it is the name for Claude Code with nothing of rein's. (the user; the lead keeps it as it is until they answer)
