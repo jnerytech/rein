@@ -55,6 +55,7 @@
     "hub:types": "node scripts/hub-types.mjs",
     "typecheck:hub": "npm run sync:hub && tsc -p mods/rein-hub",
     "prepack": "npm run sync:hub",
+    "version": "node scripts/release-entry.mjs",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

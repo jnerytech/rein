@@ -30,13 +30,9 @@ jobs:
         with:
           node-version: 26.15.0
           package-manager-cache: false
-      - name: Check the tag against package.json
-        run: |
-          version="v$(node -p 'require("./package.json").version')"
-          if [ "$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($version)."
-            exit 1
-          fi
+      # package.json, the plugin's version and the tag the marketplace installs from (ADR 0033).
+      - name: Check the tag against what it releases
+        run: node scripts/release-entry.mjs check "$GITHUB_REF_NAME"
       # No dependency's install script runs in the job that builds what gets published.
       - run: npm ci --ignore-scripts
       # Typecheck, test and build. Packing a tarball does not run this script by itself.
