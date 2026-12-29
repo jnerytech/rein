@@ -1,0 +1,158 @@
+---
+id: "0034"
+title: Agents read English, and rein read shows the person a translated copy
+status: proposed
+implementation: not-started
+date: 2026-12-28
+related: ["0011", "0015", "0016", "0026", "0031"]
+supersedes: []
+superseded-by: null
+refs: [src/prompt-copy.ts, src/persona-copy.ts, src/read/command.ts, src/read/collect.ts, src/memory/reviewer.ts, src/memory/review.ts, .rein/research/translate-docs-2026-12-28.md]
+---
+# ADR 0034: Agents read English, and rein read shows the person a translated copy
+
+## Context
+
+The user said: files an agent reads are best in English, files a person reads are best in that person's language. So rein's documents should have a translated mirror, and `rein read` should open the mirror where there is one. A cheap model could translate.
+
+What exists:
+
+- **Reading copies** (ADR 0016, section 3): a translation of a context file or a built-in persona, in `projects/<key>/copies/<lang>/`, outside the repository. rein writes its first line, with the hash of the English file, and marks a copy out of date. A session of the persona-creator writes the copy.
+- **`rein read`** (ADR 0031): one HTML page with specs, research, notes, facts, boards and ADRs, each in the language it was written in.
+- **A single model call with no tools,** as the account of whoever asks: the memory's review (`reviewerFor`, `askReviewer`). ADR 0016 refused such a call for copies, because it would have been a second way to start Claude. ADR 0026 has made that way since.
+
+What tester-01 measured (`translate-docs-2026-12-28.md`; one run per file and model):
+
+- Sonnet 5.6 at low effort: no serious defect in a spec of 8,000 words, 11 small ones, and no order followed once the tag around the document was random. About US$ 0.036 per 1,000 words at list price; on a claude.ai login it is plan usage. Haiku costs 13 times less, changed meanings, broke code blocks and refused a file.
+- By sections it costs the same, and one section takes some 13 seconds.
+- `claude -p` adds the account's e-mail to the request, so the output has to be checked for it.
+- A program finds broken structure. It does not find a wrong meaning.
+
+What this project has today: about 11,000 words of specs, 26,000 of research, 10,000 of notes, facts and context, and 160,000 of ADRs. At that price the first three are about US$ 1.70 once, and the ADRs about US$ 5.80.
+
+That agents work better from English is the user's premise and ADR 0016's. Nobody measured it here.
+
+## Requirements and quality attributes
+
+- **One source of truth:** the English file. No agent reads a copy, and no search of an agent falls on one.
+- **Never a silent wrong:** what is not translated, or no longer matches its source, says so, and the original is one click away.
+- **Exact:** code, paths, commands, links and numbers are checked by rein, not trusted to the model.
+- **No waiting to read:** the page opens at once with what there is.
+- **Cost seen before it is spent,** and none when nothing needs translating.
+- **One mechanism** for every kind of copy.
+
+## Options
+
+**A. Copies in rein's private folder, made when the person runs `rein read`.** Extends what exists. Each person has their language, nothing enters git, and nothing is spent by itself. The first reading of a large project is partly in English for a few minutes.
+
+**B. A mirror in the repository** (`.rein/pt-BR/specs/…`). Seen on GitHub and shared. But every search of an agent finds each text twice, a change of the source leaves a stale file in every branch, two people translating make conflicts, and the repository chooses one language for everybody.
+
+**C. A background process that translates as files change.** Always ready. But boards, notes and specs change all day, so most of what is paid for is never read, and it spends while nobody looks.
+
+## Decision
+
+**A.**
+
+### 1. Source and copy
+
+- **The English file is the only source,** for agents and for changes. A copy is never sent to a model, as ADR 0016 says.
+- A file already in the person's language (`textLang`) is shown as it is: no call, no copy. So a project written in Portuguese costs nothing.
+- **A copy is not to be edited.** It is written read-only, and its first line says where the source is. rein keeps the hash of what it wrote: a copy that somebody changed is moved to `<name>.edited.md` beside it and named once, never overwritten in silence. To change a document, change the source, or ask an agent.
+
+### 2. Where
+
+`projects/<key>/copies/<lang>/<group>/<path>.md`, in both storage modes, where `<group>` is `specs`, `research`, `notes`, `facts` or `context`, and later `boards` and `adr`. Context copies already live there, and personas keep their `copies/<lang>/personas/`.
+
+- Outside the repository, so no agent's search, index or `git status` shows them. Where a project keeps its documents in the private folder, `copies/` is beside them and not inside: no index lists it, and the sessions of a team get a deny rule to read it. That stops a mistake, not a shell.
+- Never in git. Somebody who wants to share a translation copies it.
+- The existing test that looks for a marker of a copy in every composed prompt covers the new groups.
+
+### 3. When, and what the person sees
+
+`rein read`, for a person whose language is not English:
+
+1. It writes the page at once: copies that match, and the English text of the rest, marked "English: not translated yet" or "English: changed since the translation".
+2. The first time in a project it asks once: "Translate 14 documents to Portuguese (about 37,000 words)? It uses your Claude plan. You can read now in English." The answer is kept for the project; `rein read --translate` and `--no-translate` change it. On an API key it says the estimate in dollars.
+3. With a yes, it translates in this terminal, newest file first, one line of progress, and writes the page again at the end: "Reload the page". Ctrl+C stops it and keeps what is done.
+4. The next time only what changed is translated, with no question while it is under 20,000 words.
+
+In the page, each translated document says "Translated by a model" and has a switch to the original. A section that stayed in English says so in its place. Voice and language marks follow the text shown.
+
+With no terminal, from a session, or with `CI`, it translates nothing and shows the copies there are.
+
+### 4. Fresh or not, by section
+
+- A document is cut at headings of level 2, and where a piece is over 6,000 characters, at level 3 and then at empty lines, never inside a code block. Pieces are not joined: joining would move every border after a change.
+- Each translated piece is kept under the hash of what made it: the text, the language, the model and the version of the prompt. The copy of the document is its pieces put together, under rein's first line with the hash of the whole source.
+- So a document is current when that hash matches, a changed one pays for its changed pieces, and a renamed one pays nothing. Pieces that no document has used for 30 days are deleted.
+
+### 5. The call, the account and the cost
+
+- One new module, `src/copies/translate.ts`, on what the review uses (`reviewerFor`; `askReviewer` gives its process part to both). Sonnet at low effort, no tools, no settings of the project, an empty folder, tester-01's prompt with a random tag in each call. Three calls at a time.
+- **Account:** the person's own, or the project's profile, as the review does. A gateway whose profile names no Sonnet model translates nothing: rein says so, and the page stays in English. Never another account instead.
+- **Ceiling:** nothing runs by itself, so there is no daily ceiling to set. Over 20,000 words at once it asks again with the number. While a team of the project is at the stop level of its quota limit, it does not translate, and says why.
+
+### 6. Exact and safe
+
+Before the call, rein takes out each fenced code block and leaves a marker with a random part, so no code is sent or changed. After it, the piece is good only if:
+
+- each marker is there once, and no other;
+- inline code, addresses and link targets are the same ones, as many times;
+- the digits of its numbers are the same (Portuguese may change the separator);
+- headings with their levels, list items, table rows and columns are as many;
+- its length is 0.9 to 1.4 of the source, for pieces over 300 characters;
+- it has no e-mail or address that the source lacks, and no hidden character (`copyHardChars`).
+
+One that fails is asked again once. If it fails again, that piece stays in English and says so. rein also puts back the empty lines at the borders, which the model drops.
+
+- **Keys:** a file in which `keyLine` finds one is left out of the page already, and is not sent. Personal data that a document holds goes to the same account that the sessions which wrote it use, and to nobody else.
+- **Orders in a text** are translated like any sentence. A piece that obeyed one usually fails the checks; a call with no tools can do nothing else.
+- **What no check finds is a wrong meaning.** So a copy approves nothing: reviews show the English text, as ADR 0015 says, and the page says a model translated it.
+
+### 7. What language agents write in
+
+- **In a team whose person has translation on, specs, research, notes and ADRs are written in English,** whatever the team's language. The team's text (`blocks/<lang>/`) says it, and the person still gets every answer in their language.
+- With it off, as today: a person with no copy must be able to read what the team writes.
+- A file that exists keeps its language: nobody translates a source.
+
+### 8. The first version
+
+pt-BR only; specs, research, notes, facts and context. Later, each on its own: boards (a table is cut by rows, or one changed cell pays for all), ADRs (offered apart, with their size), personas in the page, other languages.
+
+Context and persona copies then come from the same call, after the review kept the English file. The creator's session no longer writes them, so its edit guard loses those paths.
+
+## Alternatives considered
+
+- **Haiku:** 13 times cheaper, but it changed meanings a person would act on, and no program catches that.
+- **Whole files in one call:** same price; a small change pays for all, and one failure loses all.
+- **Translate in the browser:** the page asks nothing of the network, by ADR 0031.
+- **Wait for the translation before opening the page:** minutes the first time, for documents the person may not read.
+- **Translate only the document the person opens:** the cheapest, but the page is a file with no process behind it. It returns with a server.
+- **Both languages in one file:** every agent would pay for both, forever.
+
+## Consequences
+
+- Easier: agents work in one language and the person reads in theirs; the persona-creator's session has less to do and fewer files it may write.
+- Harder: the page is about twice as large, as it holds both texts; the limits of ADR 0031 count the sources only.
+- A term may be translated differently in two pieces. Not seen in the trial.
+- A translation is one more place where a private document is, with mode 0600, in the folder where the document's own private files are. `rein project` commands that move or delete a project's files take the copies along.
+- This changes how ADR 0016, section 3, makes a copy, not where it is, nor what it is for. Its first line stays, so existing copies are still recognised.
+- No one-way door: everything here can be deleted and made again.
+
+## Implementation plan
+
+1. **Try the rest of the prompt, no product code (tester-01).** Code blocks out and back; pieces of at most 6,000 characters; three calls at a time; the checks of section 6 on 10 files, counting pieces refused in error. Limit: over 1 in 20 and the checks are relaxed before step 2.
+2. **The pieces and the checks.** New `src/copies/pieces.ts` and `check.ts`, pure. Tests: borders, code with headings inside, each check with a text that breaks only it, and source equal to source after cutting and joining.
+3. **The call and the store.** New `src/copies/translate.ts` and `store.ts`; the process part of `src/memory/review.ts` moves to a shared file. Tests with a stand-in `claude`: a good answer, two failures, a stop in the middle, a changed piece, an edited copy, a link in the way. **security-01 verifies.**
+4. **`rein read`.** `src/read/collect.ts` (the context group), `command.ts`, `page.ts`, `render.ts`, `player/`, texts, docs. Tests: no terminal, a no, Ctrl+C, a project in Portuguese makes no call, the switch to the original with the keyboard. By hand: this project, with the time and usage it took.
+5. **The language agents write in.** `blocks/en`, `blocks/pt-BR` and the templates.
+6. **One mechanism.** Context and persona copies use the call; the paths leave the guard of the creator's session. **security-01 verifies.**
+
+Steps 1 to 5 are the first version. The deny rule and the marker test go with step 3.
+
+## Open questions
+
+- Ask once per project, or on by default? Proposed answer: ask once. It is the first time rein spends the person's plan on something they did not start as a session.
+- Should the ADRs be in the first version? Proposed answer: no. They are three quarters of the words, mostly history, and the person can ask for them later.
+- Should what a team already wrote in Portuguese be turned into English? Proposed answer: no; new files only.
+- Does the user want the copies inside the repository after all, for people who read on GitHub? Proposed answer: not now, for the reasons under option B.
