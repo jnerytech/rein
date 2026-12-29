@@ -21,6 +21,7 @@ import { planReview, writePlan, type Change, type Decision, type Plan, type Why 
 import { leftDrops, leftFacts, noteJudged, waitingFacts, type Left } from './auto.js';
 import { thisMachine, toCheck, type Personal } from './checks.js';
 import { ARCHIVE, FACTS, type FactFile } from './facts.js';
+import { heardOf } from './history-run.js';
 import { freeName, INBOX, inboxDir, listCandidates } from './inbox.js';
 import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
 import { fileAt, keepCopies, same } from './undo.js';
@@ -46,6 +47,8 @@ export interface Question {
   why: Why;
   /** Why the curator, which looked in the code, would drop it. */
   look?: string;
+  /** It was taken from what the person said: their words, while they are kept. */
+  heard?: { words?: string };
   /** Of `refused`: what rein says against it, or the size of its text. */
   against?: { why: string; bytes: number };
   read: boolean;
@@ -173,9 +176,11 @@ export function questionsOf(cwd: string, folder: string, key: string, env: NodeJ
     planned = plan();
   }
   const refused = new Map(planned.left.map((one) => [one.id, one]));
+  const mine = heardOf(key, env);
   return left.flatMap(({ candidate, left, fact, removed }): Question[] => {
     const look = lookOf(left.look);
-    const base = { ...(look ? { look } : {}), id: candidate.name, hash: factHash(candidate.text), changes: [], outcome: 'create' as const, why: left.why, read: left.read, removed };
+    const theirs = mine[factHash(candidate.text)];
+    const base = { ...(look ? { look } : {}), ...(theirs ? { heard: theirs.words === undefined ? {} : { words: cleaned(theirs.words).text } } : {}), id: candidate.name, hash: factHash(candidate.text), changes: [], outcome: 'create' as const, why: left.why, read: left.read, removed };
     const item = items.find((one) => one.id === candidate.name);
     if (!item) return [{ ...base, kind: 'key', why: { code: 'key' } }];
     const no = refused.get(item.id);

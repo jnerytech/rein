@@ -220,11 +220,6 @@ export function conversationsOf(key: string, account: string, env: NodeJS.Proces
   });
 }
 
-/** Deletes what was kept of the conversations: what the person turns off leaves nothing behind. */
-export function forgetHistory(key: string, env: NodeJS.ProcessEnv): void {
-  rmSync(recordsFile(key, env), { force: true });
-}
-
 /** The hooks of a session rein starts with a persona: the record at its start, after each answer, with no wait, and at its end. */
 export function historyHooks(
   key: string,

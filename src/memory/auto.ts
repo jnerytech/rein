@@ -27,6 +27,8 @@ import { committedCheck, personalLine, thisMachine, toCheck, type Personal } fro
 import type { askCurator } from './curator.js';
 import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
 import type { Pass } from './curator-pass.js';
+import { historyState } from './history-record.js';
+import { dropOldWords, heardOf, newWords, TRIGGER_CHARS, wordsForRun, type RunWords } from './history-run.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
 import { listPreferences, preferencesDir } from './preferences.js';
 import { progressOf, type Progress } from './progress.js';
@@ -276,6 +278,7 @@ function stillSent(folder: string, candidates: readonly FactFile[], facts: reado
 
 /** Whether something waits for the curator: what a review left, or a fact that is to check. git is asked last. */
 function anyToLook(memory: Memory, state: State, now: Date): boolean {
+  if (newWords(memory.key, memory.env, memory.repository ?? memory.folder) >= TRIGGER_CHARS) return true;
   const { looked = [] } = state;
   if (leftItems(memory, leftFacts(memory.folder, memory.key, memory.env), looked).length) return true;
   const today = now.toISOString().slice(0, 10);
@@ -368,9 +371,9 @@ function notDue(memory: Memory, { overQuota }: Pick<ReviewOptions, 'overQuota'>,
 
 /** Whether a review by itself would run now: asked before a process is started for one. */
 export function reviewDue(cwd: string, env: NodeJS.ProcessEnv, now: Date, overQuota?: boolean): boolean {
-  // With no candidate and no fact there is nothing to look after.
-  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS)) return false;
   const { key } = lookupProject(cwd, env);
+  // With no candidate, no fact and no word of the person there is nothing to look after.
+  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS) && historyState(key, env).told === undefined) return false;
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return false;
   return notDue({ folder, key, env, repository: factRoot(folder, cwd) }, { overQuota }, now) === undefined;
@@ -431,13 +434,44 @@ function keepReplaces(file: string, folder: string, looks: Pass['looks']): void 
 }
 
 /** The curator's part of a run, before the review: nothing when no item waits for it. */
-async function lookFirst(memory: Memory, who: Personal, { caller, progress, now, ask, envValues }: { caller: () => Promise<Caller>; progress: Progress; now: Date; ask?: typeof askCurator; envValues: readonly string[] }): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
+interface FirstLook {
+  caller: () => Promise<Caller>;
+  /** The same one, of a run that may have nothing to send. */
+  asks: () => Promise<Caller>;
+  progress: Progress;
+  now: Date;
+  ask?: typeof askCurator;
+  envValues: readonly string[];
+}
+
+/** What the person said that this run reads; none where the account of the run cannot be had. */
+async function words({ key, env, repository }: Memory, who: Personal, { asks, envValues }: FirstLook): Promise<RunWords | undefined> {
+  if (repository === undefined || historyState(key, env).told === undefined) return undefined;
+  try {
+    return wordsForRun(key, await asks(), repository, who, envValues);
+  } catch {
+    // The run goes on with what the memory has.
+    return undefined;
+  }
+}
+
+async function lookFirst(memory: Memory, who: Personal, first: FirstLook): Promise<{ looks: Pass['looks']; failed?: string; usd?: number }> {
+  const { caller, progress, now, ask, envValues } = first;
   const { folder, key, env, repository } = memory;
   const file = stateFile(key, env);
   const { looked = [] } = readState(file);
   // An item whose text holds a value of the project's .env is left out, as a key-bearing one is (inside sendableItems, before its slice, so a left-out item takes no turn).
-  const items = [...leftItems(memory, leftFacts(folder, key, env), looked, envValues), ...factItems(memory, looked, now, envValues)].slice(0, MAX_PROPOSALS);
-  if (repository === undefined || !items.length) return { looks: new Map() };
+  // A candidate from the person's words is theirs: another run may be of another account.
+  const mine = heardOf(key, env);
+  const left = leftFacts(folder, key, env).filter(({ candidate }) => !(factHash(candidate.text) in mine));
+  const items = [...leftItems(memory, left, looked, envValues), ...factItems(memory, looked, now, envValues)].slice(0, MAX_PROPOSALS);
+  dropOldWords(key, env, now);
+  const heard = await words(memory, who, first);
+  const said = heard?.said ?? [];
+  if (repository === undefined || (!items.length && !said.length)) {
+    heard?.done();
+    return { looks: new Map() };
+  }
   // The day is taken before the call: a run that dies is not tried again today.
   const day = now.toISOString().slice(0, 10);
   writeJsonAtomic(file, { ...readState(file), day });
@@ -451,13 +485,15 @@ async function lookFirst(memory: Memory, who: Personal, { caller, progress, now,
     // Only a run loads it.
     const { curatorPass } = await import('./curator-pass.js');
     // Before the account, so that one that cannot be used is seen too.
-    progress.look(items.length);
-    pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), now, ask, dealt: progress.dealt, envValues });
+    progress.look(items.length + said.length);
+    pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), now, ask, dealt: progress.dealt, envValues, said });
   } catch (err) {
     // The review goes on with what is there.
     keepWhy((err as Error).message);
     return { looks: new Map(), failed: (err as Error).message };
   }
+  // One that never began read nothing.
+  if (!pass.failed || pass.looked.length) heard?.done();
   addCost(file, now, pass.usd);
   progress.cost(pass.usd);
   keepWhy(pass.failed);
@@ -498,13 +534,14 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const { envSecretValues } = await import('../egress-secrets.js');
     const envValues = envSecretValues(cwd);
     // One caller for both calls, made when the first has something to send.
-    let caller: Caller | undefined;
+    let made: Promise<Caller> | undefined;
+    const asks = async (): Promise<Caller> => (made ??= Promise.resolve(options.reviewer()));
+    let counted = false;
     const callerOnce = async (): Promise<Caller> => {
-      if (caller) return caller;
       // Only a run with something to send counts.
-      if (!auto && insideSession(env)) countAsked(key, env, now);
-      caller = await options.reviewer();
-      return caller;
+      if (!counted && !auto && insideSession(env)) countAsked(key, env, now);
+      counted = true;
+      return asks();
     };
     if (auto && (await waitsForYes(memory, callerOnce, options.fixedPrice, now))) return { ran: false, why: 'billed' };
     const reviewOnce = async (prompt: string): Promise<Reviewed> => {
@@ -512,12 +549,17 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
       return (options.ask ?? askReviewer)(await callerOnce(), prompt);
     };
     const day = now.toISOString().slice(0, 10);
-    const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, { caller: callerOnce, progress, now, ask: options.askCurator, envValues });
+    const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, { caller: callerOnce, asks, progress, now, ask: options.askCurator, envValues });
     keepReplaces(file, folder, looks);
     const state = readState(file);
     const left: Plan['left'] = [];
-    /** What holds a key, a value of the project's .env, or something personal is never sent. */
+    const mine = heardOf(key, env);
+    /** What holds a key, a value of the project's .env, or something personal is never sent; nor the person's words to a later run. */
     const sendable = (candidate: FactFile): boolean => {
+      if (factHash(candidate.text) in mine && !looks.has(candidate.name)) {
+        left.push({ id: candidate.name, why: 'it is from what the person said', code: { code: 'heard' } });
+        return false;
+      }
       if (keyLine(candidate.text) !== undefined || holdsEnvValue(candidate.text, envValues)) {
         left.push({ id: candidate.name, why: 'it holds what looks like a key', code: { code: 'key' } });
         return false;

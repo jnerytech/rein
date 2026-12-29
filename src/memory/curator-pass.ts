@@ -6,10 +6,12 @@ import type { Caller } from '../claude-call.js';
 import { oneLine } from '../notes.js';
 import { withProjectLock } from '../project-storage.js';
 import { factHash, factsOf } from './accepted.js';
-import type { Personal } from './checks.js';
+import { committedCheck, type Personal } from './checks.js';
 import { askCurator, type CuratorRun } from './curator.js';
 import { itemId, mark, type Item, type Memory } from './curator-items.js';
-import type { Proposal } from './curator-tools.js';
+import { SAID, type Proposal } from './curator-tools.js';
+import type { Said } from './history.js';
+import { keepHeard } from './history-run.js';
 import { addCandidate, listCandidates, reworkCandidate } from './inbox.js';
 import { isAccepted, listPreferences, MAX_WAITING, preferencesDir, savePreference } from './preferences.js';
 import type { Look } from './review.js';
@@ -66,20 +68,51 @@ interface PassAsk {
   dealt?: (count: number) => void;
   /** The project's .env values to keep out of the prompt and the tools, as runReview computed them. */
   envValues: readonly string[];
+  /** What the person said that this run reads. */
+  said?: readonly Said[];
 }
 
-/** Asks the curator about `items` and writes down what it proposed. */
-export async function curatorPass(memory: Memory & { repository: string }, items: readonly Item[], who: Personal, { caller, now, ask = askCurator, dealt, envValues }: PassAsk): Promise<Pass> {
+const squeezed = (text: string): string => text.replaceAll(/\s+/g, ' ');
+
+/**
+ * What a proposal about something the person said becomes. Their words are looked for in that message, never in the
+ * answers around it: what is not there is dropped. A fact waits for the person unless its check holds now.
+ */
+function heard(memory: Memory, said: Said, proposal: Exclude<Proposal, { kind: 'drop' }>, now: Date, pass: Pass): void {
+  const { folder, key, env, repository } = memory;
+  const { quote, name } = proposal;
+  if (!quote || !name || !squeezed(said.said).includes(squeezed(quote))) return;
+  const source = `said by the person, ${new Date(said.at).toISOString().slice(0, 10)}`;
+  if (proposal.kind === 'preference') {
+    const dir = preferencesDir(key, env);
+    const waiting = listPreferences(dir, 'waiting');
+    if (isAccepted(dir, name, proposal.rule) || waiting.length >= MAX_WAITING || waiting.some((one) => one.name === name)) return;
+    savePreference(dir, 'waiting', { name, rule: proposal.rule, source, author: 'memory-curator' });
+    return;
+  }
+  const { text, description, paths, check } = proposal;
+  // No author: a writer takes the place of their own candidate of a name, and the person's words must not.
+  const added = addCandidate(folder, { name, description, modified: now.toISOString(), source, ...(paths ? { paths } : {}), ...(check ? { check } : {}) }, text);
+  const file = listCandidates(folder).find((one) => one.name === added)!;
+  keepHeard(key, env, factHash(file.text), quote, now);
+  pass.looked.push(mark('candidate', file));
+  if (check && repository !== undefined && committedCheck(repository, check)?.found) pass.looks.set(added, { heard: true });
+}
+
+/** Asks the curator about `items` and what the person `said`, and writes down what it proposed. */
+export async function curatorPass(memory: Memory & { repository: string }, items: readonly Item[], who: Personal, { caller, now, ask = askCurator, dealt, envValues, said = [] }: PassAsk): Promise<Pass> {
   const { folder, key, env, repository } = memory;
   const accepted = () => factsOf(folder, key, env).accepted;
   const { body, effort } = curatorPersona(env);
-  const run: CuratorRun = await ask(caller, { key, env, root: repository, items, facts: accepted(), who, persona: { body, effort }, dealt, envValues });
+  const run: CuratorRun = await ask(caller, { key, env, root: repository, items, facts: accepted(), who, persona: { body, effort }, dealt, envValues, ...(said.length ? { said } : {}) });
   const pass: Pass = { looks: new Map(), looked: [], drops: {}, ...(run.usd === undefined ? {} : { usd: run.usd }) };
   // It never began, as with no login: the items are for the next run.
   if (run.failed && !run.calls) return { ...pass, failed: run.failed };
   withProjectLock(key, env, () => {
     const there = new Map([...listCandidates(folder).map((file) => ({ kind: 'candidate' as const, file })), ...accepted().map((file) => ({ kind: 'fact' as const, file }))].map((one) => [itemId(one), one.file.text]));
     for (const proposal of run.proposals) {
+      const words = proposal.item.startsWith(SAID) ? said[Number(proposal.item.slice(SAID.length)) - 1] : undefined;
+      if (words && proposal.kind !== 'drop') heard(memory, words, proposal, now, pass);
       const item = items.find((one) => itemId(one) === proposal.item);
       // What its writer or a person changed meanwhile is not what was looked at.
       if (item && there.get(itemId(item)) === item.file.text) apply(memory, item, proposal, now, pass);

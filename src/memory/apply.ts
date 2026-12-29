@@ -46,6 +46,8 @@ export type Why =
   | { code: 'unchecked'; file: string }
   /** The review's own words, or the program of the member that wrote it. */
   | { code: 'said'; words: string }
+  /** From what the person said, and nothing but their words shows it. */
+  | { code: 'heard' }
   | { code: 'program'; program: string }
   /** Left before reasons were kept. */
   | { code: 'old' };

@@ -190,6 +190,7 @@ function leftWhy({ why, code }: Plan['left'][number], { judge: { why: t }, curat
     case 'change':
     case 'silent':
     case 'unfit':
+    case 'heard':
       return t[code.code];
     default:
       return why;
