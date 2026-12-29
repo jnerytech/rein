@@ -217,6 +217,10 @@ rein --plain                      # no --model or --effort
 The defaults also apply with `--last`, `-c` and `--resume`. A `--model` after `--` does not count as
 yours, so the persona's model is passed too.
 
+rein starts every session with Claude Code's [advisor](https://code.claude.com/docs/en/advisor) off, and leaves a
+typed `--advisor` out with a line that says so. Neither `advisorModel` nor `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR`
+brings it back in rein. Claude Code itself turns the advisor off from 2027-01-05 (2027-01-20 on some accounts).
+
 > **Decision personas run on opus.** The deciding personas (lead, architect, security, reviewer, debugger,
 > pm, researcher, persona-creator) run on **opus** with medium effort, in single sessions too, and the
 > others on sonnet with high effort. That can raise your usage.

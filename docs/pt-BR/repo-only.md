@@ -24,8 +24,8 @@ rein team <name> --repo-only                           # uma equipe salva
 - **Uma equipe:** toda sessão da equipe tem a opção, e `resume`, `refresh` e `add` a seguem. Não dá para mudá-la depois
   do início. O `rein team status` diz que a sua configuração pessoal fica de fora; num pipe, `contexto: só este repositório (--repo-only)`. Uma sessão da líder ou de um
   membro que você retoma sozinha, fora da equipe, mantém a opção como uma sessão sozinha (abaixo).
-- **No menu da equipe:** numa equipe nova, escolha **Opções avançadas**, **Abrir** e **Só este repositório**. A tela de
-  uma equipe salva tem o mesmo item. Ligar ali vale como digitar a opção.
+- **No menu da equipe:** **Isolada**, no resumo de uma equipe nova e na tela de uma equipe salva, ligada ou desligada.
+  O resumo diz o que fica de fora nos dois casos. Ligar ali vale como digitar a opção.
 - **Com o `/rein:setup`:** o Claude sugere a opção para uma equipe nova. O plano do
   rein tem uma linha, **Isolada**, e diz acima das respostas o que fica de fora. Aplicar o plano inicia a equipe sem outra
   pergunta; os próximos inícios perguntam, como [abaixo](#a-partir-de-uma-equipe-salva).

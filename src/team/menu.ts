@@ -172,7 +172,7 @@ function resumed(t: MenuTexts, run: TeamRun, { tier, context }: { tier: Tier | u
 /** The question's heading on the screen of a run to resume, which says when it reads its repository alone. */
 function resumeHeading(t: MenuTexts, run: TeamRun, tier: string): string {
   const heading = t.team.resumeWith(run.run, tier);
-  return run.options.repoOnly ? `${heading} (--repo-only)` : heading;
+  return run.options.repoOnly ? `${heading} (${t.team.repoOnly.toLocaleLowerCase()})` : heading;
 }
 
 /**
@@ -297,7 +297,7 @@ function askSavedChoice({ t, catalog, cwd, team, def, pick, hasProfiles }: Saved
       { value: 'language', label: t.answers.change },
       { value: 'tier', label: words.changeTier },
       ...(inGit ? [{ value: 'worktrees' as const, label: words.changeWorkplace, hint: def.worktrees === false ? words.worktreesOff : undefined }] : []),
-      { value: 'repoOnly', label: words.repoOnly, hint: def.repoOnly ? words.repoOnlyOn : undefined },
+      { value: 'repoOnly', label: words.repoOnly, hint: def.repoOnly ? words.repoOnlyOn : words.repoOnlyOff },
       ...(hasProfiles ? [{ value: 'profiles' as const, label: t.profileMenu.changeProfiles }] : []),
       { value: 'cancel', label: words.cancel, hint: words.cancelHint },
     ],
@@ -630,7 +630,7 @@ function summary(t: MenuTexts, def: TeamDef, cwd: string, runPreview: string, wa
     ...def.members.filter((m) => m.program !== undefined).map((m) => words.onOpencode(m.name, [m.model, m.effort].filter(Boolean).join(' · '))),
     words.sessions(sessionNameFor(runPreview, words.namePlaceholder)),
     words.hosts,
-    ...(def.repoOnly ? [words.repoOnly] : []),
+    def.repoOnly ? words.repoOnly : words.notRepoOnly,
     ...(def.dynamic ? [dynamicSummary(t, def, window(def.dynamic.autocompact))] : []),
     modeLine(t, def),
     ...warnings,
@@ -708,7 +708,7 @@ function draftDef(d: Draft): TeamDef {
   return def;
 }
 
-type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'workplace' | 'advanced' | 'profiles' | 'name';
+type Review = 'launch' | 'cancel' | 'kind' | 'members' | 'recruiting' | 'language' | 'tier' | 'workplace' | 'repoOnly' | 'advanced' | 'profiles' | 'name';
 
 /**
  * Builds a new team step by step, then shows it for review: launch, change one part (only that
@@ -988,7 +988,6 @@ async function buildTeam(
         words.setWhich,
         [
           { value: 'done', label: words.done },
-          { value: 'repoOnly', label: words.repoOnly, hint: d.repoOnly ? words.repoOnlyOn : undefined },
           { value: 'permission', label: t.session.permissions, hint: d.permission },
           { value: 'quota', label: words.quotaEntry, hint: d.quota ? quotaText(d.quota) : undefined },
           ...entries.map(({ key, label }) => ({
@@ -1020,13 +1019,8 @@ async function buildTeam(
     return memberQuestions(t, { who, get: () => d.chosen[key] ?? {}, set }, d.worktrees, usual);
   };
 
-  /** One line of that list: the repository only, the permission mode, the quota limit, or the program, model, effort and window of who it names. */
+  /** One line of that list: the permission mode, the quota limit, or the program, model, effort and window of who it names. */
   const editSetting = async (picked: string, entries: { key: string; who: string; persona: Tuning }[]): Promise<void> => {
-    if (picked === 'repoOnly') {
-      const on = await askRepoOnly(t, d.repoOnly);
-      if (on !== BACK) d.repoOnly = on;
-      return;
-    }
     if (picked === 'permission') {
       const mode = await askPermission(t, d.permission);
       if (mode !== BACK) d.permission = mode;
@@ -1093,8 +1087,15 @@ async function buildTeam(
   const profileSteps = teamProfileSteps({ cwd, env: process.env, texts: t, screen: clackScreen(t) }, pick, () => onClaude(draftDef(d)), () => d.name ?? drawn.name);
   const hasProfiles = sessionProfiles(cwd, process.env).profiles.length > 0;
 
+  const repoOnlyStep: Step = async () => {
+    const on = await askRepoOnly(t, d.repoOnly);
+    if (on === BACK) return 'back';
+    d.repoOnly = on;
+    return 'next';
+  };
+
   /** What the review offers to change, each with the steps it asks again. */
-  const changes = (): { value: Review; label: string; steps: Step[] }[] => [
+  const changes = (): { value: Review; label: string; hint?: string; steps: Step[] }[] => [
     // The dynamic steps skip themselves when the team becomes fixed.
     { value: 'kind', label: words.changeKind, steps: [kindStep, membersStep, maxStep, recruitsStep, allowStep] },
     {
@@ -1108,6 +1109,7 @@ async function buildTeam(
     ...('base' in gitBase(cwd)
       ? [{ value: 'workplace' as const, label: words.changeWorkplace, steps: [async (returning: boolean) => (keepsWorktrees(t, draftDef(d)) ? 'next' : workplaceStep(returning))] }]
       : []),
+    { value: 'repoOnly', label: words.repoOnly, hint: d.repoOnly ? words.repoOnlyOn : words.repoOnlyOff, steps: [repoOnlyStep] },
     {
       value: 'advanced',
       label: words.changeAdvanced,
@@ -1138,7 +1140,7 @@ async function buildTeam(
         words.launch,
         [
           { value: 'launch', label: words.launchChoice },
-          ...options.map(({ value, label }) => ({ value, label })),
+          ...options.map(({ value, label, hint }) => ({ value, label, hint })),
           { value: 'cancel', label: words.cancel, hint: d.save === 'none' ? words.cancelHint : words.cancelSavedHint },
         ],
         'launch',

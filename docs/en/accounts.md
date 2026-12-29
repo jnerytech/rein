@@ -111,6 +111,18 @@ those of teams too. If the key changes before the address, an open session sends
 **What this does not cover** is the same as for a solo session, and the risks are those of [a solo session](#a-solo-session), and another claude.ai
 account signed in to the same folder, which rein does not ask about again.
 
+## A team's prompt cache
+
+Claude Code keeps the start of a conversation in a cache at the model. The cache lasts one hour inside a subscription's
+plan, and five minutes where each token is paid (an API key, usage past your plan). A team's sessions often wait longer
+than five minutes for each other, so rein asks for one hour for them when their requests go to Anthropic itself. Inside
+a plan this changes nothing. A single session is as Claude Code has it.
+
+Behind a gateway or a cloud provider, rein asks nothing. To ask there, set `"promptCacheTtl": "1h"` in the
+`settings.json` of your Claude Code folder. A gateway has to pass the `anthropic-beta` header on, and one that does not
+take the one-hour lifetime answers `API Error: 400` to every request: take the line out again. A value you wrote, `"5m"`
+too, is always kept, and so is `CLAUDE_CODE_PROMPT_CACHE_TTL`.
+
 ## A solo session
 
 A solo session is one you open yourself, such as `rein --architect`. It and a team choose in different places: a team

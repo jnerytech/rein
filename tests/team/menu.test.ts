@@ -351,6 +351,7 @@ describe('team menu: building a team', () => {
       'Change members',
       'Change what language Claude answers in',
       'Change cost tier',
+      'Isolated',
       'Change advanced options',
       'Change name or saving',
       'Cancel',
@@ -606,14 +607,19 @@ describe('team menu: advanced options', () => {
     expect(built(result).lead).toBeUndefined();
   });
 
-  it('take the team\'s context from the repository alone when turned on, and say so in the review', async () => {
-    answers = [...upTo, 'open', 'repoOnly', true, 'done', 'dynamic', 'user', 'launch'];
-    expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBe(true);
+  it('are not where isolation is: the review offers it, and says on or off with what is left out', async () => {
     const review = () => unfold(notes.filter((n) => n.includes('Every session runs')).at(-1));
-    expect(review()).toContain('this repository only (--repo-only)');
-    answers = [...upTo, 'open', 'repoOnly', ESC, 'done', 'dynamic', 'user', 'launch'];
-    expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBeUndefined();
+    answers = [...upTo, 'open', 'done', 'dynamic', 'user', 'repoOnly', true, 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBe(true);
+    expect(labels(asked.find((q) => q.message === 'Set which?')!)).not.toContain('Isolated');
+    const offered = asked.filter((q) => q.message === 'Launch?').map((q) => q.options!.find((o) => o.value === 'repoOnly')!);
+    expect(offered.map((o) => [o.label, o.hint])).toEqual([['Isolated', 'off: your own setup comes in'], ['Isolated', 'on: only what this repository gives']]);
+    expect(unfold(notes.find((n) => n.includes('Every session runs'))!)).toContain('Isolated: no. Your own skills, plugins, hooks, MCP servers and CLAUDE.md files come in.');
+    expect(review()).toContain('Isolated: yes. Your own skills, plugins, MCP servers, CLAUDE.md files and other hooks are left out; your guards (hooks that can stop an action) stay on.');
     expect(review()).not.toContain('--repo-only');
+    answers = [...upTo, 'skip', 'dynamic', 'user', 'repoOnly', ESC, 'launch'];
+    expect(built(await runTeamMenu(catalog, cwd)).repoOnly).toBeUndefined();
+    expect(review()).toContain('Isolated: no.');
   });
 
   it('set the permission mode of every session, say it in the review, and leave yolo unless asked', async () => {
@@ -730,7 +736,7 @@ describe('team menu: in pt-BR', () => {
     expect(messages()).toContain('Em que idioma o Claude deve responder?');
     expect(step('Modelo para a líder').options![0]!.label).toBe('padrão (persona: opus)');
     expect(step('Modelo para os recrutas').options![0]!.label).toBe('padrão (o de cada persona)');
-    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Só este repositório', 'Permissões', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
+    expect(step('Ajustar qual?').options!.map((o) => o.label)).toEqual(['Pronto', 'Permissões', 'Limite de cota', 'todos', 'lead', 'developer-01', 'recrutas']);
     const review = notes.find((n) => n.includes('O Claude responde em: Português (Brasil).'))!;
     expect(review).toMatch(/^nome +persona +modelo·effort +compactação$/m);
     expect(review).toContain('Um limite dinâmico de 10');
@@ -766,7 +772,7 @@ describe('team menu: in pt-BR', () => {
     const result = await run();
     expect(result).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(step('Iniciar uma equipe salva').options![0]!.hint).toContain('inválida: Persona desconhecida "nobody" para o membro "x-01".');
-    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
+    expect(step('Iniciar?').options!.map((o) => o.label)).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Isolada', 'Cancelar']);
     expect(notes[0]).toContain('O Claude responde em: Português (Brasil).');
   });
 
@@ -789,7 +795,7 @@ describe('team menu: in pt-BR', () => {
     answers = ['saved', 'mine', 'launch'];
     expect(await runTeamMenu(catalog, cwd, { language: language() })).toMatchObject({ confirmed: true, def: { lang: 'pt-BR' } });
     expect(notes.at(-1)).toContain('O Claude responde em: Português (Brasil).');
-    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Só este repositório', 'Cancelar']);
+    expect(labels(step('Iniciar?'))).toEqual(['Iniciar', 'Mudar o idioma das respostas do Claude', 'Mudar o tier de custo', 'Isolada', 'Cancelar']);
   });
 
   it("keeps a saved team's own language, and remembers none", async () => {
@@ -1104,14 +1110,14 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
   const projectFile = () => join(projectTeams(), 'mine.json');
   const inProject = () => JSON.parse(readFileSync(projectFile(), 'utf8'));
 
-  it('turns --repo-only on as the user\'s own choice, says so before Launch, and saves it', async () => {
+  it('turns isolation on as the user\'s own choice, says so before Launch, and saves it', async () => {
     saveTeamFile(projectTeams(), 'mine', team);
     answers = ['saved', 'mine', 'repoOnly', true, 'launch', 'saveStart'];
     expect(await runTeamMenu(catalog, cwd)).toMatchObject({ confirmed: true, def: { repoOnly: true }, repoOnlyChosen: true });
     expect(inProject()).toEqual({ ...team, repoOnly: true });
-    expect(unfold(notes.join('\n'))).toContain('Context: this repository only (--repo-only). Your own skills, plugins, hooks,');
+    expect(unfold(notes.join('\n'))).toContain('Isolated: yes. Your own skills, plugins,');
     const again = asked.filter((a) => a.message === 'Launch?').at(-1)!;
-    expect(again.options!.find((o) => o.value === 'repoOnly')!.hint).toBe('on (--repo-only)');
+    expect(again.options!.find((o) => o.value === 'repoOnly')!.hint).toBe('on: only what this repository gives');
   });
 
   it('leaves the question to the start for a team file that asks for it, and takes it out when turned off', async () => {
@@ -1120,7 +1126,7 @@ describe('team menu: changing a saved team (ADR 0010)', () => {
     const result = await runTeamMenu(catalog, cwd);
     expect(result).toMatchObject({ confirmed: true, def: { repoOnly: true } });
     expect(result).not.toHaveProperty('repoOnlyChosen');
-    expect(unfold(notes[0]!)).toContain('this repository only (--repo-only)');
+    expect(unfold(notes[0]!)).toContain('Isolated: yes.');
     expect(question()).toBeUndefined();
 
     answers = ['saved', 'mine', 'repoOnly', false, 'launch', 'saveStart'];
