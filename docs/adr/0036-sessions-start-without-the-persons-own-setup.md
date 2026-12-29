@@ -62,7 +62,7 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 
 - The second row changes ADR 0028, section 5. rein keeps a project's files outside the repository by default (ADR 0007), so leaving them out would take away the instructions the person wrote for this very project.
 - A persona by its name is a choice already made. A persona of the person's that only a repository's team names is still refused: a repository does not choose what of the person's comes in.
-- **Only what the person sees:** `theme`, `statusLine`, `editorMode`, `viewMode`, `verbose`, `prefersReducedMotion`, `spinnerTipsEnabled`, `spinnerVerbs`, `preferredNotifChannel`, `inputNeededNotifEnabled`, `agentPushNotifEnabled`, `awaySummaryEnabled`, from the person's `settings.json` alone, never over a value of the repository's. rein's own status line in a team with a limit stays first. `attribution` passes too: it says what the person signs. `keybindings.json` is not a setting; whether it loads is to be tried. `statusLine` runs a command, but it is the person's, from their own file, as today. `language` and `outputStyle` stay out, since a model reads them; rein gives the language.
+- **Only what the person sees:** `theme`, `statusLine`, `editorMode`, `viewMode`, `verbose`, `prefersReducedMotion`, `spinnerTipsEnabled`, `spinnerVerbs`, `preferredNotifChannel`, `inputNeededNotifEnabled`, `agentPushNotifEnabled`, `awaySummaryEnabled`, from the person's `settings.json` alone, never over a value of the repository's. rein's own status line in a team with a limit stays first. `attribution` passes too: it says what the person signs. `keybindings.json` is not a setting, and Claude Code loads it by itself. `statusLine` runs a command, but it is the person's, from their own file, as today. `language` and `outputStyle` stay out, since a model reads them; rein gives the language.
 - A setting that is not on a list stays out, as in ADR 0028.
 
 ### 2. The way out
@@ -78,21 +78,21 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 
 For each project rein keeps, in its private folder (mode 0600), a list of what comes in: kind, name, where it came from, for whom, when, and a hash of the original. Nothing in the repository can add to it. The file has the checks of the approvals' store (ADR 0028, section 4): the person's own, no link in its path, not under the checkout. Where one fails, the list counts as not answered.
 
-**The list is of one project, not of a path.** A project's key follows its path, so another repository cloned later in the same place would get the old one's things. The list keeps the project's remote, and with another one, or one where there was none, it counts as not answered: guards on, nothing else, and the screen comes again. It is read at each start, so a team that is resumed gets a guard added since.
+**The list is of one project, not of a path.** A project's key follows its path, so another repository cloned later in the same place would get the old one's things. The list keeps the project's remote and the hash of its first commit, and where one of them differs, or is there and was not, it counts as not answered: guards on, nothing else, and the screen comes again. It is read at each start, so a team that is resumed gets a guard added since.
 
 | Kind | Only me, in this project | Everyone, in the repository |
 |---|---|---|
 | Skill, agent, command | **a copy** in rein's private folder, given to each session as a plugin folder (`--plugin-dir`) | **a copy** in `.claude/skills`, `agents` or `commands` |
 | Personal CLAUDE.md, or a part of it | added to the project's private instructions (`all`) | added to the repository's instructions (`all`) |
 | MCP server | **by name:** rein reads the person's own definition at each start and passes it | a definition in `.mcp.json`, each secret as `${NAME}` |
-| Plugin, hook | **by name,** read at each start | not in this release |
+| Plugin, hook | **by name,** read at each start; a plugin as in section 4 | not in this release |
 | rein's instructions and preferences for every project | **by name** | not in this release |
 | The account's skills and plugins; its connectors | two items, each all or none | not possible |
 
 - **Text is copied, programs are named.** A text often needs a cut to fit the project, and is the project's from then on. A program, its address and its secrets stay in one place, so an update or a new key is not missed, and rein holds no second copy of a secret.
 - **Before a copy is written, it can be edited** in the person's editor (`src/editor-command.ts`), and later too. rein shows what it would write, looks for a key, and refuses one for the repository. A folder is copied with its regular files only, 5 MB at most; a link inside it is left out and named.
 - **When the original changed,** the list says so, and a start says it once. rein changes nothing by itself: "bring it again" shows the difference.
-- **A copied skill has another name for the person:** `/mine:<name>`, as every plugin's. Claude finds it by its description, as before.
+- **A copied skill has another name for the person:** `/mine:<name>`, as every plugin's. Claude finds it by its description, as before, and `/<name>` alone works too while no other has it.
 - **For everyone means published.** No check by looks finds every secret, so rein does not count on one. Of an MCP server, **every** value in `env` and `headers` becomes `${NAME}`; in the arguments and the address, those that look like a secret do. The person sees the whole definition as it will be written, and which variables to set, before a yes. Of a folder: the list of its files, a key check in each, and each line with something personal (ADR 0026, section 3). A key refuses it. The repository's approval question of ADR 0028 then holds for it, for them too.
 - **A server of the person's passed by name asks nothing:** it is theirs and they chose it. Where the repository has one of the same name, theirs is used and the other is named.
 - **A connector of the account cannot be copied.** The list says so, with the advice to add the same service as an MCP server of the project. One by one is for later: Claude Code can turn off a single one by name, in a file of its own.
@@ -105,13 +105,14 @@ For each project rein keeps, in its private folder (mode 0600), a list of what c
 **What a guard is.** Every hook of the person's, except on the events that Claude Code documents as having no say: `SessionStart`, `SubagentStart`, `Setup`, `Notification`, `SessionEnd`, `PostCompact`, `PostModelSwitch`, `InstructionsLoaded`, `StopFailure`, `Interrupt`, `CwdChanged`, `DirectoryAdded`, `FileChanged`, `MessageDisplay` and `PermissionDenied`. The other events can block or change something: `PreToolUse` and `PermissionRequest`, but also `UserPromptSubmit`, which can stop a prompt with a password in it, and `PostToolUse`, which can take a secret out of an output. An event rein does not know counts as a guard. So does a plugin that has such a hook, or whose hooks rein cannot read. `stoppingHooks` in `src/repo-only.ts` knows only the first two today.
 
 - **Until the person has answered for a project, their guards come in,** and every start names them. This holds with a terminal and without: a member, a script and `-p` start with the guards on and wait for nobody. After the answer the list decides, and leaving a guard out is a choice made on a screen that names it.
-- **A guard comes with what it needs.** The person's `env` passes too while a guard is in, without the account's variables, which ADR 0028 section 3 handles. A guard that says "if the variable is there, check" would else let everything through (security-01 tried one). After the answer, the item in the list names the variables, and only those pass.
+- **A guard comes with what it needs.** The person's `env` passes too while a guard is in. Three kinds of it do not: the account's variables, which ADR 0028 section 3 handles; every other `CLAUDE_*`, `ANTHROPIC_*` and `REIN_*`, since `CLAUDE_CODE_PLUGIN_DIRS`, for one, brings plugins back; and a name that the repository's settings set too, because what rein passes wins over the repository's, and a value of the person's never loosens one of the repository's (ADR 0028). For the last the start says: "This repository sets NAME, which a guard of yours may read". A guard that says "if the variable is there, check" would else let everything through (security-01 tried one). After the answer, the item in the list names the variables, and only those pass. `--print-cmd`, the log and the run's record show names or a number, never a value.
 - **A guard that cannot work is named as not working, and never counted as on:** a hook that calls an MCP server which does not come in (security-01 tried it: the command ran, with no word), a plugin's guard that needs the plugin's own server, a command whose program is not there. The start says: "This guard of yours does NOT work here: <name>, because <reason>". The screen shows it apart, with "bring its server too" where that is what is missing. What rein cannot see, such as a guard that relies on something a `SessionStart` hook did, is written in the docs.
 - **`disableAllHooks: false` passes with the guards,** or a repository with `true` would silence them, as it can today. Where the person's own file has it `true`, they turned their hooks off: no guard passes.
 - **Only guards that are surely the person's:** from their `settings.json`, or a `settings.local.json` that passes the check of ADR 0028, section 3. A repository could have written the others: they are named and not run. A `settings.json` that does not parse stops the start, as today.
 - **A new guard,** added after the answer, comes in and is named, until the person takes it out of the list. The answer covers what was on the screen.
 - A guard may also give text to the model, and ADR 0028 left it out for that. A protection lost weighs more than a text too many.
-- A plugin with a guard comes in whole, skills included, without its MCP servers. Whether it keeps its options (`userConfig`) and saved data when rein gives its folder is to be tried; if not, it is a guard that does not work.
+- **A plugin with a guard comes in whole,** skills included, without its MCP servers. rein passes it as `enabledPlugins` with its `pluginConfigs`, not as a folder: so it keeps its options, its secret ones and its saved data (tried). A plugin from the person's skills folder has no such entry and goes as a folder, `--plugin-dir`; if it declares options, it is named as not working.
+- `MessageDisplay` changes only the screen, so its hooks pass as section 1's settings do, for whoever hides a key while sharing the screen. It is not named as a guard.
 
 ### 5. The one screen
 
@@ -186,8 +187,8 @@ Each step has both languages. security-01 reads steps 2, 6 and 7; the lead decid
 
 **This release: an option in plain sight.** `--repo-only` keeps its name.
 
-1. **Trials with the real program,** as in ADR 0028: a skill, an agent and a command in a folder given with `--plugin-dir`; the settings of section 1; `keybindings.json`; guards on each event of section 4 passed by rein, with and without their variables; a plugin's guard, with its own options and saved data; a person's MCP server that is signed in, passed by name. *Verify:* a table in this ADR.
-2. **The guards, then the list and what it gives a session.** First `src/repo-only.ts` alone: what a guard is, its variables, one that does not work, `disableAllHooks`, the settings of section 1. Then new `src/bring.ts` (the list, copies, what passes by name), `src/context.ts` and `src/personas.ts` (section 1), `src/launch.ts`, `src/team/session-args.ts`. *Verify:* each kind reaches a lead, a member and a single session; a guard with no answer, with a yes, taken out, added later, with a variable missing, with its server missing, from a file in doubt; a repository with `disableAllHooks`; a list behind a link, and one of another repository at the same path; the original gone.
+1. **Trials with the real program.** Done: the table under this plan.
+2. **The guards, then the list and what it gives a session.** First `src/repo-only.ts` alone: what a guard is, its variables, one that does not work, `disableAllHooks`, the settings of section 1. Then new `src/bring.ts` (the list, copies, what passes by name), `src/context.ts` and `src/personas.ts` (section 1), `src/launch.ts`, `src/team/session-args.ts`. *Verify:* each kind reaches a lead, a member and a single session; a guard with no answer, with a yes, taken out, added later, with a variable missing, with one the repository sets too, with a `CLAUDE_*` one, with its server missing, from a file in doubt; a repository with `disableAllHooks`; a list behind a link, and one of another repository at the same path; the original gone.
 3. **`rein bring` and the menu's list.** `src/bring-command.ts`, `src/args.ts`, `src/interactive.ts`, `src/texts/bring.ts`, help. *Verify:* a key in a copy for everyone; every value of `env` and `headers` turned into a variable; a link in a folder; the editor closed with no change; refused inside a session; 80 and 50 columns.
 4. **The one screen.** `src/bring-screen.ts`, `src/session-project.ts`, `src/team/index.ts`. *Verify:* each answer; Enter alone; Esc three times; nothing to bring; a member, a script and `-p`; a name written by the repository.
 5. **The option where it is seen.** One line in the team's menu beside the worktrees and the language (`src/team/menu.ts`), out of the advanced ones; `/rein:setup` suggests it for a team, with a field in the plan and a line in its review (`src/setup/`, the skill); docs.
@@ -203,6 +204,28 @@ If the guards or the list are not solid in time, only step 5 ships, with the opt
 **Later:** hooks and plugins for everyone, a single connector, an edited text inside the plan.
 
 **What the person loses by the default waiting:** sessions keep the whole of their setup unless they turn the option on, project by project, with the cost of the Context; and whoever does not read the menu's line does not know. **By the rest waiting:** a shared plugin or hook is written in the repository by hand; with one connector needed, all come; a skill brought by the setup is edited in a second step.
+
+### Trials of step 1
+
+2026-12-29, Claude Code 2.1.358 on Linux, a throwaway home, a fake model, always with `--setting-sources project --no-chrome --strict-mcp-config`. One run each. The guards of `UserPromptSubmit` and `PostToolBatch`, and the repository's `disableAllHooks`, were seen by security-01 too.
+
+| Tried | Result |
+|---|---|
+| A folder with a skill, an agent and a command, by `--plugin-dir` | All three listed; the skill and the agent run, `/mine:<command>` and `/<skill>` alone too |
+| The person's hooks in `--settings` | They run; exit code 2 stops a tool (`PreToolUse`) and a prompt (`UserPromptSubmit`) |
+| Exit code 2 on the 15 events of section 4 | Nothing is stopped. Only `SessionStart`, `SessionEnd`, `InstructionsLoaded` and `MessageDisplay` fired; for the other 11 there are the docs |
+| A guard that reads a variable of the person's `env` | Empty without the `env`, there with it |
+| A guard whose MCP server, or whose program, is not there | The command runs, and nothing is said |
+| `disableAllHooks: true` in the repository | The guard is silent; with `false` passed beside it, it stops the command |
+| `CLAUDE_CODE_PLUGIN_DIRS` in the `env` passed | Its plugins load |
+| An installed plugin's guard, by `--plugin-dir` | Runs, with its options, secret and saved data empty |
+| The same by `enabledPlugins` alone | The secret and the data are there, the plain options are not |
+| The same with `pluginConfigs` | All there, also where the repository's settings turn the plugin off |
+| An MCP server the person signed in to, in `--mcp-config` under its own name | Works with the sign-in Claude Code keeps. Under another name it does not |
+| `theme`, `statusLine`, `editorMode` in `--settings` | Applied |
+| `keybindings.json` of the person's | Loads with nothing passed |
+
+Not tried: macOS, Windows, a real account; `viewMode`, `verbose` and the other settings of section 1 one by one; a guard in a plugin of the skills folder; an `mcp_tool` guard with its server brought.
 
 ### Accepted by the lead
 
