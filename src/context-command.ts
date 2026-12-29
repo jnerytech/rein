@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve, sep, toNamespacedPath } from 'node:pa
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
-import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, linesLabel, MAX_CONTEXT_LINES, projectName, readContextFile } from './context.js';
+import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, MAX_CONTEXT_LINES, projectName, readContextFile } from './context.js';
 import { byCode } from './by-code.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
@@ -30,7 +30,6 @@ import {
   lookupProject,
   linkProject,
   ignoreReinDir,
-  EN_STORAGE_TEXTS,
   projectStorage,
   movedHint,
   contextFiles,
@@ -227,7 +226,8 @@ export function prepareContextFile(cwd: string, target: ContextTarget, env: Node
     const project = lookupProject(cwd, env);
     if (!project.moved) recordProject(project, env, texts, (line) => out.push(line));
   }
-  out.push(asRein(`${t.layers[layer]}: ${path}${target.exists ? ` (${t.exists})` : ''}`));
+  const exists = target.exists ? ` (${t.exists})` : '';
+  out.push(asRein(`${t.layers[layer]}: ${path}${exists}`));
   if (layer === 'repo' && isIgnored(path)) out.push(asRein(t.staysHere));
   return out;
 }

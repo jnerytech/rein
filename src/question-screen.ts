@@ -133,7 +133,8 @@ export function explained<T extends string>(options: readonly { value: T; label:
 export async function askOnScreen<T extends string>({ about, ...question }: Question<T>): Promise<T | 'leave' | 'cancel'> {
   const asked = Date.now();
   const answer = await askOne(question);
-  const word = answer === 'leave' ? 'left' : answer === 'cancel' || answer === 'yes' || answer === 'no' ? answer : 'choice';
+  const plain = answer === 'cancel' || answer === 'yes' || answer === 'no' ? answer : 'choice';
+  const word = answer === 'leave' ? 'left' : plain;
   logEvent('question', { how: 'screen', q: about, answer: word, ms: Date.now() - asked });
   return answer;
 }

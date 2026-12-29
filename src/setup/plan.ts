@@ -331,6 +331,14 @@ function checkIsolated(team: unknown, layer: PlannedContext['layer'], world: Pla
 const isLanguage = (lang: unknown): boolean => typeof lang === 'string' && normalizeLang(lang) === lang && languageName(lang) !== undefined;
 const PARTS = ['schemaVersion', 'lang', 'conversation', 'storage', 'gitTracked', 'team', 'single', 'context', 'maintainer'];
 
+/** The language of the sessions the plan opens, and the one the person spoke to the setup. */
+function checkLanguages({ lang, conversation, team, single }: Record<string, unknown>, say: ReturnType<typeof collector>): void {
+  if (lang !== undefined && !isLanguage(lang)) say('language', `${quoted(lang)} is not a language, as in en or pt-BR.`);
+  // Alone it would be shown and change nothing.
+  if (lang !== undefined && team === undefined && single === undefined) say('language', 'It goes only with a kind: team or single.');
+  if (conversation !== undefined && !isLanguage(conversation)) say('conversation', `${quoted(conversation)} is not a language, as in en or pt-BR.`);
+}
+
 /** Every reason why `value` is not a plan rein would show and apply; none when `value` is one. */
 export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   const problems: PlanProblem[] = [];
@@ -340,11 +348,7 @@ export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   const { lang, storage, team, single, context, maintainer } = value;
   unknownFields(value, PARTS, '', say);
   if (Object.keys(value).every((part) => part === 'schemaVersion' || part === 'conversation')) say('plan', 'It changes nothing.');
-  if (lang !== undefined && !isLanguage(lang)) say('language', `${quoted(lang)} is not a language, as in en or pt-BR.`);
-  // It is the language of the sessions the plan opens: alone it would be shown and change nothing.
-  if (lang !== undefined && team === undefined && single === undefined) say('language', 'It goes only with a kind: team or single.');
-  const { conversation } = value;
-  if (conversation !== undefined && !isLanguage(conversation)) say('conversation', `${quoted(conversation)} is not a language, as in en or pt-BR.`);
+  checkLanguages(value, say);
   checkFiles(value, world, say);
   const personas = new Set([...plannedPersonas(world.catalog), ...(maintainer === undefined ? [] : [MAINTAINER])]);
   const layer = layerOf(world, isStorageMode(storage) ? storage : undefined);

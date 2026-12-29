@@ -151,13 +151,20 @@ export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJ
   return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
 }
 
+/** `line` without the spaces at its end. A loop: a pattern for this takes quadratic time on a long run of spaces. */
+function withoutEndSpaces(line: string): string {
+  let end = line.length;
+  while (line[end - 1] === ' ') end--;
+  return line.slice(0, end);
+}
+
 /**
  * Whether the text of a `.gitignore` leaves out all of its folder: a line `*`, and none that takes a file back. Lines are
  * read as git reads them: one carriage return at the end and the spaces before it are dropped and nothing else is, so a
  * space or a tab anywhere else is part of the pattern.
  */
 export function ignoresAll(text: string): boolean {
-  const rules = text.replace(/^\uFEFF/, '').split('\n').map((line) => line.replace(/\r$/, '').replace(/ +$/, ''));
+  const rules = text.replace(/^\uFEFF/, '').split('\n').map((line) => withoutEndSpaces(line.replace(/\r$/, '')));
   return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
 }
 

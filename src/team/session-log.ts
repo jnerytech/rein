@@ -9,7 +9,8 @@ import { accountLabel, type RunMember, type TeamRun } from '../shared/run-record
 function connection(run: TeamRun, profile: string | undefined): string | undefined {
   if (profile !== undefined) {
     const host = run.options.gateways?.[profile]?.host;
-    return host === undefined ? undefined : /^https:\/\/api\.anthropic\.com(:443)?$/.test(host) ? 'key' : 'gateway';
+    if (host === undefined) return undefined;
+    return /^https:\/\/api\.anthropic\.com(:443)?$/.test(host) ? 'key' : 'gateway';
   }
   const account = run.options.account;
   if (account === undefined) return undefined;

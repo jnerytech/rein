@@ -32,8 +32,12 @@ function versionOf(name: string, flag: string, env: NodeJS.ProcessEnv): string {
   const program = programPath(name, env);
   if (program === undefined) return 'not found';
   const run = spawnSync(program, [flag], { encoding: 'utf8', timeout: 5_000 });
-  return /\d+\.\d+(\.\d+)?[a-z]?/.exec(run.stdout ?? '')?.[0] ?? 'unknown';
+  // Not from the middle of a number, which would take quadratic time on a long one.
+  return /(?<!\d)\d+\.\d+(\.\d+)?[a-z]?/.exec(run.stdout ?? '')?.[0] ?? 'unknown';
 }
+
+/** A side of the terminal, as the log's start line has it. */
+const size = (value: unknown): string => (typeof value === 'number' ? String(value) : '?');
 
 function header(context: ReportContext, now: Date): string[] {
   const { env } = context;
@@ -47,7 +51,7 @@ function header(context: ReportContext, now: Date): string[] {
     `git: ${versionOf('git', '--version', env)}`,
     `tmux: ${versionOf('tmux', '-V', env)}`,
     `system: ${process.platform} ${process.arch} ${/^[\d.]+/.exec(release())?.[0] ?? ''}`.trimEnd(),
-    `terminal: ${String(terminal.term)}, ${String(terminal.cols ?? '?')}x${String(terminal.rows ?? '?')}, in tmux: ${terminal.tmux ? 'yes' : 'no'}`,
+    `terminal: ${String(terminal.term)}, ${size(terminal.cols)}x${size(terminal.rows)}, in tmux: ${terminal.tmux ? 'yes' : 'no'}`,
   ];
 }
 
@@ -61,7 +65,8 @@ function known(given: Record<string, unknown>): Record<string, unknown> {
   const [group = '', entry = ''] = line.text.split('.');
   const texts = MENU_TEXTS.en as unknown as Record<string, object>;
   if (Object.hasOwn(texts, group) && Object.hasOwn(texts[group]!, entry)) return line;
-  const { text: _unknown, ...rest } = line;
+  const rest = { ...line };
+  delete rest.text;
   return rest;
 }
 
@@ -80,6 +85,26 @@ function places(cwd: string, env: NodeJS.ProcessEnv): string[] {
   return [...new Set([placeOf(cwd, env), stateLogsDir(env)])].filter((dir) => lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
 }
 
+/** The lines of a day's file that are lines of the log; the others are counted. */
+function addLines(read: Read, text: string): void {
+  for (const raw of text.split('\n')) {
+    if (!raw) continue;
+    let line: Record<string, unknown> | undefined;
+    try {
+      line = checkedLine(JSON.parse(raw));
+    } catch {
+      line = undefined;
+    }
+    if (line === undefined) {
+      read.dropped++;
+      continue;
+    }
+    const e = String(line.e);
+    read.kinds.set(e, (read.kinds.get(e) ?? 0) + 1);
+    read.lines.push(JSON.stringify(known(line)));
+  }
+}
+
 /** The log's lines of the last `days` days, checked one by one. */
 function readLog(cwd: string, env: NodeJS.ProcessEnv, days: number, now: Date): Read {
   const read: Read = { lines: [], kinds: new Map(), dropped: 0, days: [] };
@@ -96,25 +121,10 @@ function readLog(cwd: string, env: NodeJS.ProcessEnv, days: number, now: Date): 
       continue;
     }
     if (!read.days.includes(day)) read.days.push(day);
-    for (const raw of text.split('\n')) {
-      if (!raw) continue;
-      let line: Record<string, unknown> | undefined;
-      try {
-        line = checkedLine(JSON.parse(raw));
-      } catch {
-        line = undefined;
-      }
-      if (line === undefined) {
-        read.dropped++;
-        continue;
-      }
-      const e = String(line.e);
-      read.kinds.set(e, (read.kinds.get(e) ?? 0) + 1);
-      read.lines.push(JSON.stringify(known(line)));
-    }
+    addLines(read, text);
   }
   // Each line starts with its time, so this is the order they happened in, whichever folder they are of.
-  read.lines.sort();
+  read.lines.sort((a, b) => (a < b ? -1 : 1));
   return read;
 }
 
