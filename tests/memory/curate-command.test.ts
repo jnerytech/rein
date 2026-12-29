@@ -79,6 +79,15 @@ describe('rein memory curate', () => {
     expect(await r.review(['--on', '--all-projects'])).toContain('by itself in every project');
   });
 
+  it('is turned on by no session, which would undo what a person turned off', async () => {
+    const r = project([]);
+    await r.review(['--off']);
+    r.env.CLAUDECODE = '1';
+    for (const more of [[], ['--all-projects']]) await expect(r.review(['--on', ...more])).rejects.toThrow('Only a person turns this on');
+    delete r.env.CLAUDECODE;
+    expect(await r.review(['--auto'])).toBe('Nothing was done: it is off here.');
+  });
+
   // What a review that runs by itself is started with: the account of the session that asked.
   it('asks as the profile named, or as the user with --no-env', async () => {
     const r = project([]);

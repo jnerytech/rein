@@ -44,7 +44,7 @@ const CWD = '/repos/imgx';
 const NOW = new Date('2026-12-10T12:00:00Z');
 
 /** What the lead's environment also says: where the hub reads (mods/rein-hub/hooks/data.ts). */
-const hubFoldersOf = (env: NodeJS.ProcessEnv) => ({ REIN_HUB_TEAMS_DIR: stateDir(env), REIN_HUB_CLAUDE_DIR: teamFolder(env).dir });
+const hubFoldersOf = (env: NodeJS.ProcessEnv) => ({ REIN_HUB_MEMORY: expect.stringMatching(/progress\.json$/), REIN_HUB_NODE: process.execPath, REIN_HUB_TEAMS_DIR: stateDir(env), REIN_HUB_CLAUDE_DIR: teamFolder(env).dir });
 const LATER = new Date('2026-12-10T13:00:00Z');
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 

@@ -215,7 +215,10 @@ describe('a review that runs by itself', () => {
   it('goes on three times a day when sessions start it, and always in a terminal', async () => {
     const r = review();
     const inside = { auto: false, env: { ...r.env, CLAUDECODE: '1' } };
-    for (let i = 0; i < 3; i++) expect((await r.run(inside)).ran).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      r.put('inbox', 'fact-01', `body ${i}`);
+      expect((await r.run(inside)).ran).toBe(true);
+    }
     expect(await r.run(inside)).toMatchObject({ ran: false, why: expect.stringContaining('Run it in a terminal') });
     expect((await r.run({ auto: false })).ran).toBe(true);
     expect((await r.run({ ...inside, now: TOMORROW })).ran).toBe(true);

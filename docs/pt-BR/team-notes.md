@@ -206,7 +206,8 @@ US$ 1,00 no preço de tabela para o curador, e uns centavos a mais para a revis�
 Sozinha, ela só acrescenta um fato, descarta uma candidata ou marca uma como já conhecida. Ela substitui um fato só
 quando a conferência dele não acha mais o texto, a do novo acha, e não foi você que guardou o antigo. Qualquer outra
 mudança num fato espera por você, e tirar um fato também. Uma execução que você inicia segue as mesmas regras: só não
-precisa de gatilho nem de dia. De dentro de uma sessão ela pode ser iniciada no máximo três vezes por dia.
+precisa de gatilho nem de dia. De dentro de uma sessão ela pode ser iniciada no máximo três vezes por dia; ali o [`/curate`](hub.md#a-memória-e-o-curate) a
+inicia, e uma linha do hub diz em que ponto ela está. O `rein memory status` soma o que as execuções custaram, por mês.
 
 **Ninguém confere o que ela acrescenta:** uma candidata falsa pode virar um fato sem nenhuma pessoa no meio. O revisor não
 tem ferramentas, um fato não aprova nada, e cada revisão pode ser desfeita. Para desligar ou religar:
@@ -275,7 +276,7 @@ avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 | `rein memory` | Pergunta sobre as preferências, o que uma revisão deixou para você e os fatos que esperam |
 | `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
 | `rein memory curate` | Cuida da memória agora: o curador, depois a revisão |
-| `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos |
+| `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos. Só você liga, fora de qualquer sessão |
 | `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada |
 
 O rein guarda o que cada uma das 10 últimas revisões mudou, fora do repositório. O undo devolve só os arquivos que

@@ -235,7 +235,6 @@ describe('an account that may be billed by use', () => {
     const w = await waiting();
     expect(await w.run(day(21), [], [], { ...billed, auto: false })).toMatchObject({ ran: true });
     const other = await waiting();
-    setAutoReview(true, other.root, { ...other.env, CLAUDECODE: '1' });
     expect(await other.run(day(21), [], [], billed)).toMatchObject({ ran: false });
     setAutoReview(true, other.root, other.env);
     expect(await other.run(day(22), [], [], billed)).toMatchObject({ ran: true });

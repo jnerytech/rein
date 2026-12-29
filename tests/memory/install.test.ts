@@ -112,6 +112,18 @@ describe('with .rein/ hidden from git, the default', () => {
   });
 
   // A file where the folder goes is a write that fails on every system, as a read-only `.git` does.
+  it('takes out the skill of an earlier rein with its folder, and leaves one the user changed', () => {
+    const old = '.claude/skills/memory-review/SKILL.md';
+    const p = sandbox();
+    const theirs = readFileSync(join(import.meta.dirname, '../fixtures/memory-review/skill-0.64.0.md'), 'utf8');
+    write(join(p.root, old), theirs);
+    p.install();
+    expect(p.has('.claude/skills/memory-review')).toBe(false);
+    write(join(p.root, old), `${theirs}Mine.\n`);
+    p.install();
+    expect(p.text(old)).toContain('Mine.');
+  });
+
   it('writes nothing when the exclude file cannot be written, names it and does not try again by itself', () => {
     const t = sandbox();
     const info = join(t.root, '.git', 'info');

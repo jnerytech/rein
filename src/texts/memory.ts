@@ -35,6 +35,7 @@ export const memoryEn = {
       candidates: (candidates: number, left: number) => `${candidates} ${candidates === 1 ? 'candidate' : 'candidates'} in the inbox, ${left} left for you.`,
       holdsKey: (name: string) => `${name} (holds what looks like a key)`,
       notLoaded: (names: string) => `Not loaded until you accept them: ${names}.`,
+      cost: (months: readonly (readonly [month: string, usd: number])[]) => `Cost at list price: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2), 'in', month].join(' ')).join(', ')}.`,
       reviews: (reviews: number, known: number, undone: number) => `Reviews: ${reviews}; already known: ${known}; undone: ${undone}.`,
       outside: (count: number, folder: string) =>
         `${count} ${count === 1 ? 'fact' : 'facts'} left outside the repository, in ${folder}, ${count === 1 ? 'does not load' : 'do not load'} here. rein project store repo, in a terminal, moves what can go: a fact with a key never does. rein project store external reads ${count === 1 ? 'it where it is' : 'them where they are'}.`,
@@ -216,6 +217,7 @@ export const memoryPt: typeof memoryEn = {
       candidates: (candidates, left) => `${candidates} ${candidates === 1 ? 'candidata' : 'candidatas'} na caixa de entrada, ${left} para você.`,
       holdsKey: (name) => `${name} (guarda algo que parece uma chave)`,
       notLoaded: (names) => `Não são carregadas enquanto você não aceitar: ${names}.`,
+      cost: (months) => `Custo no preço de tabela: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2).replace('.', ','), 'em', month].join(' ')).join('; ')}.`,
       reviews: (reviews, known, undone) => `Revisões: ${reviews}; já conhecidas: ${known}; desfeitas: ${undone}.`,
       outside: (count, folder) => {
         const [left, load, where] = count === 1 ? ['1 fato ficou', 'é carregado', 'onde está'] : [`${count} fatos ficaram`, 'são carregados', 'onde estão'];
@@ -366,7 +368,7 @@ export const memoryPt: typeof memoryEn = {
     },
     reviewFailed: (why) => `memória: a execução falhou: ${why}`,
     looksAfter: 'cuida sozinho da memória deste projeto, no máximo uma vez por dia, num plano do Claude de preço fixo. Para desligar: `rein memory curate --off`',
-    reviewBilled: (count) => `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} o rein olhar. A sua conta pode ser cobrada por uso, então isso não começa sozinho. Para rodar: \`rein memory curate\`. Para rodar sozinha daqui em diante: \`rein memory curate --on\``,
+    reviewBilled: (count) => `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} o rein olhar. A sua conta pode ser cobrada por uso, então isso não começa sozinho. Para rodar: \`rein memory curate\`. Para rodar sozinho daqui em diante: \`rein memory curate --on\``,
     answers: { yes: ['s', 'sim'], hint: 's/n' },
     install: {
       done: 'instalou a memória dele neste repositório, e os arquivos ficam escondidos do git. Para desfazer: `rein memory uninstall`.',

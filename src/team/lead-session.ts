@@ -12,6 +12,7 @@ import { saidIn, usage } from '../say.js';
 import { folderHooks, sessionEnv } from './account.js';
 import { checkProjectUnasked } from './connection-check.js';
 import type { HostSpec } from './host.js';
+import { memoryForHub } from '../memory/progress.js';
 import { hubFolders, hubPluginArgs } from './hub.js';
 import { writeLeadEnd } from './lead-end.js';
 import { LEAD_PLACE_ENV, leadSessionId, leadView } from './lead-place.js';
@@ -116,6 +117,7 @@ export function runLeadSession(runId: string, catalog: PersonaCatalog, start: Le
         [RUN_ENV]: run.run,
         [LEAD_PLACE_ENV]: 'own',
         ...hubFolders(stateDir(ports.env), folder.dir),
+        ...memoryForHub(run.cwd, ports.env),
         ...(translated ? {} : profileEnv(profile, first.env)),
       },
       tick: bothTicks(quotaWatcher(run.run, 'lead', ports), modelCallsWatcher(run.run, 'lead', ports)),

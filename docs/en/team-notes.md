@@ -202,7 +202,7 @@ terminal, lets it start by itself there too. A run costs at most US$ 1.00 at lis
 
 By itself it only adds a fact, discards a candidate or marks one as already known. It replaces a fact only when the
 fact's own check no longer finds its text, the new one's does, and you did not keep the old one yourself. Any other change to a fact waits for you, and so does
-dropping one. A run you start follows the same rules: it only needs no trigger and no day. From inside a session it can be started three times a day at most.
+dropping one. A run you start follows the same rules: it only needs no trigger and no day. From inside a session it can be started three times a day at most; there [`/curate`](hub.md#the-memory-and-curate) starts it, and a line of the hub says how far it is. `rein memory status` adds up what the runs cost, by month.
 
 **Nobody checks what it adds:** a false candidate can become a fact with no person in between. The reviewer has no
 tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:
@@ -271,7 +271,7 @@ waits, one line says how many facts there are.
 | `rein memory` | Asks about the preferences, what a review left for you and the facts that wait |
 | `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
 | `rein memory curate` | Looks after the memory now: the curator, then the review |
-| `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project |
+| `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project. Only you turn it on, outside any session |
 | `rein memory undo [<review>]` | Takes back a review, the last one when none is named |
 
 rein keeps what each of the last 10 reviews changed, outside the repository. Undo puts back only the files that are

@@ -12,7 +12,8 @@ import { badLine, refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
 import { factsOf } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
-import { countUndone, leftFacts, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
+import { startAsked } from './background.js';
+import { costByMonth, countUndone, leftFacts, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
 import { installMemory, type Left, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
@@ -59,6 +60,7 @@ function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): s
   const facts = [...filesOfFacts(join(folder, FACTS)).map((fact) => fact.note), ...listFacts(folder)];
   const candidates = listCandidates(folder).length;
   const { reviews, known, undone } = reviewCounts(key, env);
+  const costs = costByMonth(key, env).slice(0, 3);
   const waiting = leftFacts(folder, key, env).length;
   const outside = leftOutside(folder, key, env, t);
   if (!facts.length && !candidates && !reviews) return [t.none(folder), ...outside].join('\n');
@@ -74,6 +76,7 @@ function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): s
     ...(candidates ? [t.candidates(candidates, waiting)] : []),
     ...(held.length ? [t.notLoaded(held.join(', '))] : []),
     ...(reviews ? [t.reviews(reviews, known, undone)] : []),
+    ...(costs.length ? [t.cost(costs)] : []),
     ...outside,
   ];
   return [count, ...lines, ...more].join('\n');
@@ -132,10 +135,11 @@ function inRepository(command: 'install' | 'uninstall', flags: readonly string[]
 }
 
 function switchAuto(on: boolean, everywhere: boolean, { cwd, env }: Context): string {
+  // It would undo a person's `--off`, and says yes to a cost.
+  if (on && insideSession(env)) throw refused((t) => t.commandErrors.curateOnBySession);
   setAutoReview(on, cwd, env, everywhere);
   const said = `rein ${on ? 'looks' : 'does not look'} after the memory by itself ${everywhere ? 'in every project' : 'in this project'}`;
-  if (!on) return `${said}.`;
-  return insideSession(env) ? `${said}. Where the account may be billed by use, a person says so in a terminal.` : `${said}, on any account.`;
+  return on ? `${said}, on any account.` : `${said}.`;
 }
 
 async function curate(flags: readonly string[], context: Context, ports: CuratePorts): Promise<string> {
@@ -147,10 +151,12 @@ async function curate(flags: readonly string[], context: Context, ports: CurateP
   if (at >= 0 && (!name || name.startsWith('-'))) throw badLine(USAGE);
   const rest = flags.filter((flag, i) => flag !== '--all-projects' && flag !== '--no-env' && (at < 0 || (i !== at && i !== at + 1)));
   const [flag, ...extra] = rest;
-  if (extra.length || (flag !== undefined && !['--auto', '--off', '--on'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw badLine(USAGE);
+  if (extra.length || (flag !== undefined && !['--auto', '--off', '--on', '--start'].includes(flag)) || (everywhere && flag !== '--off' && flag !== '--on')) throw badLine(USAGE);
   if (flag === '--off' || flag === '--on') {
     return switchAuto(flag === '--on', everywhere, context);
   }
+  // Of the panel's `/curate` alone, so the usage does not name it.
+  if (flag === '--start') return startAsked(cwd, env, ports.overQuota === true, now);
   const auto = flag === '--auto';
   let close: (() => Promise<void>) | undefined;
   let origin: string | undefined;
