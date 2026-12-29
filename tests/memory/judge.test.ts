@@ -329,7 +329,7 @@ describe('a fact the curator would take out', () => {
     p.drop('other');
     await p.run('later', 'later');
     expect(p.asked).toHaveLength(2);
-    expect(judgeNotices(p.root, p.env, TEXTS, true, NOW)).toEqual([TEXTS.judge.waiting(2)]);
+    expect(judgeNotices(p.root, p.env, true, NOW)).toEqual({ waiting: 2 });
     p.put('facts', 'other', 'written again');
     p.left('node', 'Node 26', { proposal: { id: 'node', outcome: 'merge', fact: 'hub', find: 'Node 24', with: 'Node 26' }, target: factHash(p.text('facts/hub.md')) });
     await p.run();
@@ -347,19 +347,19 @@ describe('a fact the curator would take out', () => {
 });
 
 describe('what a start says of them', () => {
-  const notices = (p: ReturnType<typeof project>, reviewed = false, now = NOW) => judgeNotices(p.root, p.env, TEXTS, reviewed, now);
+  const notices = (p: ReturnType<typeof project>, reviewed = false, now = NOW) => judgeNotices(p.root, p.env, reviewed, now);
   const later = (days: number) => new Date(NOW.getTime() + days * 24 * 60 * 60 * 1000);
 
   it('how many wait, with a review’s message and then every 14 days', () => {
     const p = project();
-    expect(notices(p)).toEqual([]);
+    expect(notices(p)).toEqual({ waiting: 0 });
     p.left('a');
-    expect(notices(p)).toEqual([TEXTS.judge.waiting(1)]);
-    expect(notices(p, false, later(13))).toEqual([]);
-    expect(notices(p, true, later(13))).toEqual([TEXTS.judge.waiting(1)]);
-    expect(notices(p, false, later(28))).toEqual([TEXTS.judge.waiting(1)]);
+    expect(notices(p)).toEqual({ waiting: 1 });
+    expect(notices(p, false, later(13))).toEqual({ waiting: 0 });
+    expect(notices(p, true, later(13))).toEqual({ waiting: 1 });
+    expect(notices(p, false, later(28))).toEqual({ waiting: 1 });
     rmSync(join(p.folder, 'inbox', 'a.md'));
-    expect(notices(p, true, later(60))).toEqual([]);
+    expect(notices(p, true, later(60))).toEqual({ waiting: 0 });
   });
 
   it('tells of each run that kept something with its own undo', async () => {
@@ -368,7 +368,7 @@ describe('what a start says of them', () => {
     p.left('b');
     await p.run('keep', 'later');
     await p.run('keep');
-    expect(notices(p)).toContain(TEXTS.judge.keptSince({ day: '2026-12-28', count: 2, undo: ['2026-12-28-2', '2026-12-28'] }));
+    expect(notices(p)).toMatchObject({ kept: { day: '2026-12-28', count: 2, undo: ['2026-12-28-2', '2026-12-28'] } });
   });
 
   it('tells once what was kept by hand', async () => {
@@ -376,7 +376,7 @@ describe('what a start says of them', () => {
     p.left('a');
     p.left('b');
     await p.run('keep', 'later');
-    expect(notices(p)).toContain(TEXTS.judge.keptSince({ day: '2026-12-28', count: 1, undo: ['2026-12-28'] }));
-    expect(notices(p)).toEqual([]);
+    expect(notices(p)).toMatchObject({ kept: { day: '2026-12-28', count: 1, undo: ['2026-12-28'] } });
+    expect(notices(p)).toEqual({ waiting: 0 });
   });
 });

@@ -7,7 +7,7 @@ import { factsOf } from '../../src/memory/accepted.js';
 import { askFacts, type FactsAnswer, type FactsAsked } from '../../src/memory/fact-question.js';
 import type { Answer } from '../../src/memory/preferences.js';
 import { type MemoryIo, reviewPreferences } from '../../src/memory/start.js';
-import { memoryProject } from '../fakes/memory.js';
+import { memoryProject, wordsOf } from '../fakes/memory.js';
 import { sh } from '../fakes/repo.js';
 
 const TEXTS = MENU_TEXTS.en.memory;
@@ -27,6 +27,7 @@ function project() {
     return askFacts(p.root, p.env, {
       texts: TEXTS,
       say: (line) => said.push(line),
+      show: (message) => said.push(wordsOf(message)),
       ask: answer === undefined ? undefined : async (facts) => (asked.push(listed(facts)), typeof answer === 'function' ? answer() : answer),
       now: NOW,
       ...more,
@@ -105,7 +106,7 @@ describe('the question about the facts that wait', () => {
     expect(p.said).toEqual([TEXTS.facts.later]);
     await p.run('yes', { now: days(13) });
     expect(p.asked).toEqual([]);
-    expect(p.said).toEqual([TEXTS.facts.waiting(1)]);
+    expect(p.said).toEqual([wordsOf(TEXTS.facts.waiting(1))]);
     expect(await p.run('cancel', { now: days(15) })).toBe(true);
     expect(p.accepted()).toEqual([]);
   });
@@ -149,7 +150,7 @@ describe('the question about the facts that wait', () => {
     await p.run('tell');
     await p.run(undefined);
     expect(p.accepted()).toEqual(['tests']);
-    expect(p.said).toEqual([TEXTS.facts.waiting(1)]);
+    expect(p.said).toEqual([wordsOf(TEXTS.facts.waiting(1))]);
     await p.run('yes', { now: days(15) });
     expect(p.accepted()).toEqual(['build', 'tests']);
   });
@@ -209,14 +210,14 @@ describe('the question about the facts that wait', () => {
     p.env.CLAUDECODE = '1';
     await p.run(undefined);
     expect(p.accepted()).toEqual([]);
-    expect(p.said).toEqual([TEXTS.facts.waiting(1)]);
+    expect(p.said).toEqual([wordsOf(TEXTS.facts.waiting(1))]);
   });
 
   it('with nobody to ask says one line and accepts nothing', async () => {
     const p = project();
     p.put('facts', 'build', 'x');
     await p.run(undefined);
-    expect(p.said).toEqual([TEXTS.facts.waiting(1)]);
+    expect(p.said).toEqual([wordsOf(TEXTS.facts.waiting(1))]);
     expect(p.accepted()).toEqual([]);
   });
 

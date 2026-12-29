@@ -1,12 +1,16 @@
 /** A project with a memory folder, rein's folders outside it, and the notes a test puts there. */
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { type Message, messageLines } from '../../src/message.js';
 import { noteText, type Note } from '../../src/notes.js';
 import { lookupProject } from '../../src/project.js';
 import { sh, write } from './repo.js';
 import { tmpDir } from './tmp.js';
 
 export const WHO = { home: '/home/ana', user: 'ana', host: 'thinkpad', email: 'ana@shop.dev' };
+
+/** What the messages say where the output is not a terminal. */
+export const wordsOf = (...messages: Message[]): string => messages.flatMap((message) => messageLines(message, { width: undefined, colour: false, unicode: true })).join('\n');
 
 export function memoryProject() {
   const base = realpathSync(tmpDir('rein-memory-'));

@@ -48,6 +48,7 @@ import { systemPrompt } from './fakes/prompt.js';
 import { FILE_LINKS, POSIX_MODES } from './fakes/machine.js';
 import { factHash, factsOf, recordAccepted } from '../src/memory/accepted.js';
 import { runMemory } from '../src/memory/command.js';
+import { wordsOf } from './fakes/memory.js';
 
 /** As rein's messages write them: with the system's separator. */
 const IGNORE = join('.rein', '.gitignore');
@@ -1986,11 +1987,11 @@ describe('private context where git sees .rein/', () => {
 
   it('counts in rein memory status the facts left outside, until there are none', () => {
     const p = factSandbox();
-    const status = () => runMemory(['status'], p.root, p.env);
+    const status = () => wordsOf(...runMemory(['status'], p.root, p.env));
     p.run(['repo'], false);
-    expect(status()).toContain(`3 facts left outside the repository, in ${join(p.memory, 'facts')}, do not load here`);
+    expect(status()).toContain(`3 facts are outside the repository, in ${join(p.memory, 'facts')}, and no session here loads them.`);
     p.run(['repo'], true);
-    expect(status()).toContain(`1 fact left outside the repository, in ${join(p.memory, 'facts')}, does not load here`);
+    expect(status()).toContain(`1 fact is outside the repository, in ${join(p.memory, 'facts')}, and no session here loads it.`);
     write(join(p.memory, 'facts', 'token.md'), 'No token now.\n');
     p.run(['repo'], true);
     expect(status()).not.toContain('outside the repository');

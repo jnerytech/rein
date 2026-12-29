@@ -10,7 +10,7 @@ import { listCandidates } from '../../src/memory/inbox.js';
 import { type MemoryIo, startMemory } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { writeIndex } from '../../src/notes.js';
-import { memoryProject } from '../fakes/memory.js';
+import { memoryProject, wordsOf } from '../fakes/memory.js';
 
 const TEXTS = MENU_TEXTS.en.memory;
 const NOW = new Date('2026-12-25T12:00:00Z');
@@ -74,15 +74,15 @@ describe('a start', () => {
     const started: { env: NodeJS.ProcessEnv; args: readonly string[] }[] = [];
     const start: StartReview = (_cwd, env, args) => started.push({ env, args });
     const said: string[] = [];
-    const io: MemoryIo = { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askAgain: async () => 'no', askJudge: async () => 'later', show: async () => {}, askFacts: async () => 'yes' };
+    const io: MemoryIo = { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askAgain: async () => 'no', askJudge: async () => 'later', show: (message) => said.push(wordsOf(message)), askFacts: async () => 'yes' };
     return { ...p, started, start, said, io };
   }
 
-  it('with nobody to ask opens without the facts that wait, and says so in one line', async () => {
+  it('with nobody to ask opens without the facts that wait, and says so', async () => {
     const p = due();
     p.put('facts', 'build', 'x');
     await startMemory(p.root, p.env, TEXTS, [], p.io);
-    expect(p.said).toEqual([`rein: ${TEXTS.facts.waiting(1)}`]);
+    expect(p.said).toEqual([wordsOf(TEXTS.facts.waiting(1))]);
     expect(await hook(p.env, p.folder, 'solo', p.key)).not.toContain('<facts-');
   });
 
@@ -112,7 +112,7 @@ describe('a start', () => {
     const p = memoryProject();
     p.put('.', 'deploy', 'the tag deploys');
     const said: string[] = [];
-    await startMemory(p.root, p.env, TEXTS, [], { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askAgain: async () => 'no', askJudge: async () => 'later', show: async () => {}, askFacts: async () => 'yes' });
+    await startMemory(p.root, p.env, TEXTS, [], { interactive: false, out: (line) => said.push(line), ask: async () => 'yes', askPreference: async () => 'yes', askAgain: async () => 'no', askJudge: async () => 'later', show: (message) => said.push(wordsOf(message)), askFacts: async () => 'yes' });
     expect(listCandidates(p.folder).map((one) => one.name)).toEqual(['deploy']);
     expect(p.has('deploy.md')).toBe(false);
   });

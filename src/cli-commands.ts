@@ -12,7 +12,7 @@ import { menuLanguage } from './menu-language.js';
 import { textsFor } from './menu-texts.js';
 import { complementNames, curatorPersona, loadPersonas, personaList, projectPersonaDir, type PersonaCatalog } from './personas.js';
 import { privatePersonasOf } from './project.js';
-import { printErr, printOut, printWhole, terminalWidth } from './terminal.js';
+import { printErr, printOut, printWhole, showMessage, terminalWidth } from './terminal.js';
 import { version } from './version.js';
 
 /** `rein memory curate`: the account and the profile are those of this terminal or session. */
@@ -25,7 +25,7 @@ async function curateMemory(argv: string[], lang: string | undefined): Promise<v
     import('./solo-command.js'),
   ]);
   const team = process.env.REIN_TEAM_RUN;
-  printOut(
+  showMessage(
     await runMemoryCurate(argv, {
       // Two at once never: a lock of a process that died is taken over.
       lock: (file) => takeLock(file, () => refused((t) => t.commandErrors.reviewRunning), { timeoutMs: 0, staleMs: 10_000 }),
@@ -34,7 +34,7 @@ async function curateMemory(argv: string[], lang: string | undefined): Promise<v
         return { reviewer: reviewerFor(profile), ...(profile ? { origin: profile.origin.text } : {}), ...(profile?.close ? { close: () => profile.close!() } : {}) };
       },
       overQuota: team !== undefined && (await import('./team/review.js')).isOverQuota(team),
-    }),
+    }, undefined, undefined, undefined, menuLanguage(lang).texts),
   );
 }
 
@@ -101,7 +101,7 @@ async function memoryCommand(parsed: ActionOf<'memory'>): Promise<void> {
   } else if (parsed.argv[0] === 'curate') await curateMemory(parsed.argv.slice(1), parsed.lang);
   else {
     const { runMemory } = await import('./memory/command.js');
-    printOut(runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts));
+    for (const message of runMemory(parsed.argv, undefined, undefined, undefined, menuLanguage(parsed.lang).texts)) showMessage(message);
   }
 }
 

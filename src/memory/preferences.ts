@@ -9,6 +9,7 @@ import { byCode } from '../by-code.js';
 import { readBlock } from '../blocks.js';
 import { removeFile, safeRead, writeFileAtomic } from '../fs-util.js';
 import type { MenuTexts } from '../menu-texts.js';
+import type { Message } from '../message.js';
 import { DEFAULT_LANG } from '../options.js';
 import { lookupProject, projectKeyDir } from '../project.js';
 import { clean } from '../shared/clean-text.js';
@@ -122,6 +123,7 @@ const isDue = ({ later }: Preference, now: Date): boolean => !later || !(now.get
 export interface AskPreferences {
   texts: MenuTexts['memory'];
   say(line: string): void;
+  show(message: Message): void;
   /** Asks the user. Left out where nobody can give a yes: a session, `-p`, no terminal. */
   ask?: (asked: PreferenceAsked) => Promise<PreferenceAnswer>;
   /** Asks about those left unanswered too, as `rein memory` does. */
@@ -140,7 +142,7 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
   const now = io.now ?? new Date();
   const due = io.all ? waiting : waiting.filter((one) => isDue(one, now));
   if (!io.ask || !due.length) {
-    io.say(io.texts.waiting(waiting.length));
+    io.show(io.texts.waiting(waiting.length));
     return false;
   }
   const count = { kept: 0, discarded: 0, later: 0, full: 0 };

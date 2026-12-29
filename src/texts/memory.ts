@@ -1,6 +1,14 @@
 /** The memory of a project, in both languages; `menu-texts.ts` joins the subjects (ADR 0009). */
 
+import type { Message, Words } from '../message.js';
 import { commonEn, commonPt } from './common.js';
+
+const MEMORY = 'rein memory';
+const OFF = 'rein memory curate --off';
+const INSTALL = 'rein memory install';
+const UNINSTALL = 'rein memory uninstall';
+/** With `--all-projects` where the switch is for every project. */
+const scoped = (command: string, everywhere: boolean): string => (everywhere ? `${command} --all-projects` : command);
 
 /** What a review that ran by itself did; `undo` is the review's name when it changed something. */
 export interface ReviewFigures {
@@ -19,20 +27,22 @@ export interface ReviewFigures {
   switchOff: boolean;
 }
 
-/** The names after a count, the first five. */
-const namesOf = (names: readonly string[] = []): string => {
-  const more = names.length > 5 ? ', …' : '';
-  return names.length ? ` (${names.slice(0, 5).join(', ')}${more})` : '';
-};
+/** The first five of `names`. */
+const namesOf = (names: readonly string[]): string => `${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}`;
 
 export const memoryEn = {
   /** What a person is told and asked about the memory (ADR 0026, section 2), `rein: ` first. */
   memory: {
     /** What `rein memory status` prints. */
     status: {
-      none: (folder: string) => `No note with a subject in ${folder}.`,
-      count: (notes: number, folder: string, toCheck: number, unchecked: number) => `${notes} ${notes === 1 ? 'note' : 'notes'} with a subject in ${folder}: ${toCheck} to check, ${unchecked} with no check.`,
-      line: (name: string, source: string, why: string) => `- ${name} (source: ${source}): ${why}`,
+      title: (facts: number, toCheck: number) => {
+        if (!facts) return "This project's memory has no facts yet.";
+        const some = toCheck === 1 ? '1 is to check.' : `${toCheck} are to check.`;
+        return `This project's memory has ${facts} ${facts === 1 ? 'fact' : 'facts'}. ${toCheck ? some : 'None is to check.'}`;
+      },
+      folder: (folder: string) => `The memory is in ${folder}.`,
+      unchecked: (count: number) => `${count} ${count === 1 ? 'fact names' : 'facts name'} no text of a file that would confirm ${count === 1 ? 'it' : 'them'}.`,
+      line: (source: string, why: string) => `${why} (source: ${source})`,
       unsourced: 'written before reviews',
       why: {
         unchecked: 'rein could not check it',
@@ -40,18 +50,19 @@ export const memoryEn = {
         changed: 'a commit changed its paths since it was written',
         older: (days: number) => `older than ${days} days`,
       },
-      candidates: (candidates: number, left: number) => `${candidates} ${candidates === 1 ? 'candidate' : 'candidates'} in the inbox, ${left} left for you.`,
-      drops: (count: number) => `${count} ${count === 1 ? 'fact waits' : 'facts wait'} for you to say whether ${count === 1 ? 'it stays' : 'they stay'}: run \`rein memory\` in a terminal.`,
+      candidates: (candidates: number, left: number) => `${candidates} ${candidates === 1 ? 'candidate' : 'candidates'} in the inbox, ${left || 'none'} left for you.`,
+      answer: 'To answer what waits for you, in a terminal:',
       holdsKey: (name: string) => `${name} (holds what looks like a key)`,
       notLoaded: (names: string) => `Not loaded until you accept them: ${names}.`,
       cost: (months: readonly (readonly [month: string, usd: number])[]) => `Cost at list price: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2), 'in', month].join(' ')).join(', ')}.`,
-      reviews: (reviews: number, known: number, undone: number) => `Reviews: ${reviews}; already known: ${known}; undone: ${undone}.`,
-      outside: (count: number, folder: string) =>
-        `${count} ${count === 1 ? 'fact' : 'facts'} left outside the repository, in ${folder}, ${count === 1 ? 'does not load' : 'do not load'} here. rein project store repo, in a terminal, moves what can go: a fact with a key never does. rein project store external reads ${count === 1 ? 'it where it is' : 'them where they are'}.`,
+      reviews: (reviews: number, known: number, undone: number) => `${reviews} ${reviews === 1 ? 'review' : 'reviews'} so far, ${undone} taken back. ${known} ${known === 1 ? 'candidate' : 'candidates'} said what a fact already said.`,
+      outside: (count: number, folder: string) => `${count} ${count === 1 ? 'fact is' : 'facts are'} outside the repository, in ${folder}, and no session here loads ${count === 1 ? 'it' : 'them'}.`,
+      move: 'To move them into the repository, in a terminal (one with a key never goes):',
+      readThere: 'To read them where they are:',
     },
     native: (count: number, folder: string) =>
       `Claude Code's memory is off in rein's sessions. Its ${count} ${count === 1 ? 'note' : 'notes'} in ${folder} ${count === 1 ? 'is' : 'are'} no longer read, and the rules and permissions in them no longer apply here.`,
-    waiting: (count: number) => `${count} ${count === 1 ? 'preference waits' : 'preferences wait'} for your yes: run \`rein memory\` in a terminal.`,
+    waiting: (count: number): Message => ({ mark: 'attention', title: `${count} ${count === 1 ? 'preference waits' : 'preferences wait'} for your yes.`, next: [{ say: 'To answer, in a terminal:', commands: [MEMORY] }] }),
     /** The screen of one preference that waits. */
     preference: {
       title: (index: number, total: number) => `Preference ${index} of ${total}: keep it for later sessions of this project?`,
@@ -66,17 +77,18 @@ export const memoryEn = {
       later: 'Decide later',
       laterHint: 'it waits',
       keys: { ...commonEn.keys, back: 'leave the rest for later' },
-      keptSince: ({ day, names }: { day: string; names: readonly string[] }) => {
-        const commands = names.map((name) => `\n    rein memory undo ${name}`).join('');
-        return `On ${day}, ${names.length} ${names.length === 1 ? 'preference was' : 'preferences were'} kept. If that was not you, take ${names.length === 1 ? 'it' : 'them'} back:${commands}`;
-      },
+      keptSince: ({ day, names }: { day: string; names: readonly string[] }): Message => ({
+        mark: 'attention',
+        title: `On ${day}, ${names.length} ${names.length === 1 ? 'preference was' : 'preferences were'} kept.`,
+        next: [{ say: 'If that was not you, take it back:', commands: names.map((name) => `rein memory undo ${name}`) }],
+      }),
       summary: (kept: number, discarded: number, waiting: number) =>
         `Preferences: kept ${kept}, discarded ${discarded}, waiting ${waiting}.${waiting ? ' rein asks about those again in 14 days, or at once with `rein memory`.' : ''}`,
     },
     full: (name: string, folder: string) => `The preference ${name} waits: the accepted ones are at their limit. Delete a file in ${folder} to make room.`,
-    none: (accepted: number, folder: string) => `No preference waits. ${accepted} accepted, in ${folder}.`,
+    none: (accepted: number, folder: string): Message => ({ title: 'No preference waits.', text: [`${accepted} accepted, in ${folder}.`] }),
     facts: {
-      waiting: (count: number) => `${count} ${count === 1 ? 'fact of this project waits' : 'facts of this project wait'} for your yes: run \`rein memory\` in a terminal.`,
+      waiting: (count: number): Message => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fact of this project waits' : 'facts of this project wait'} for your yes.`, next: [{ say: 'To answer, in a terminal:', commands: [MEMORY] }] }),
       committed: (who: string) => `In git, by ${who}`,
       edited: (who: string) => `In git by ${who}, and changed on this machine since`,
       local: (who: string) => `Not in git: its file says by ${who}`,
@@ -175,46 +187,147 @@ export const memoryEn = {
       undo: 'To undo what you changed:',
       gone: (folder: string) => `What you kept or discarded does not come back to this list, not even after an undo. Those proposals stay in ${folder} for 90 days.`,
       seeWaiting: 'To see the ones that wait:',
-      waiting: (count: number) => `${count} ${count === 1 ? 'fact waits' : 'facts wait'} for your decision: run \`rein memory\` in a terminal.`,
-      keptSince: ({ day, count, undo }: { day: string; count: number; undo: readonly string[] }) => {
-        const commands = undo.map((id) => `\n    rein memory undo ${id}`).join('');
-        return `On ${day}, ${count} ${count === 1 ? 'fact was' : 'facts were'} kept or taken out through \`rein memory\`. If that was not you, undo it:${commands}`;
-      },
+      waiting: (count: number): Message => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fact waits' : 'facts wait'} for your decision.`, next: [{ say: 'To see and answer, in a terminal:', commands: [MEMORY] }] }),
+      keptSince: ({ day, count, undo }: { day: string; count: number; undo: readonly string[] }): Message => ({
+        mark: 'attention',
+        title: `On ${day}, ${count} ${count === 1 ? 'fact was' : 'facts were'} kept or taken out in the questions of rein.`,
+        next: [{ say: 'If that was not you, undo it:', commands: undo.map((id) => `rein memory undo ${id}`) }],
+      }),
     },
-    /** The line the next start says of the review that ran by itself. */
-    reviewed: ({ added, changed, replaced, names, discarded, left, undo, usd, uncommitted, switchOff }: ReviewFigures) => {
+    /** What a run did, as it ends or at the next start. What waits for the person is `toDecide`. */
+    reviewed: ({ added, changed, replaced, names = [], discarded, undo, usd, uncommitted, switchOff }: ReviewFigures): Message => {
       const parts = [
-        `${added} ${added === 1 ? 'fact' : 'facts'} added`,
-        ...(replaced ? [`${replaced} replaced${namesOf(names)}`] : []),
+        ...(added ? [`${added} ${added === 1 ? 'fact' : 'facts'} added`] : []),
+        ...(replaced ? [`${replaced} replaced`] : []),
         ...(changed ? [`${changed} changed`] : []),
-        `${discarded} discarded`,
-        `${left} left for you`,
+        ...(discarded ? [`${discarded} discarded`] : []),
       ];
-      const held = uncommitted ? '; not committed' : '';
-      const cost = usd ? ` (US$ ${usd.toFixed(2)} at list price)` : '';
-      const back = undo ? `. Undo: \`rein memory undo ${undo}\`` : '';
-      const off = switchOff ? '. Turn it off: `rein memory curate --off`' : '';
-      return `memory: ${parts.join(', ')}${held}${cost}${back}${off}`;
+      return {
+        mark: 'done',
+        title: parts.length ? `rein reviewed the project's memory: ${parts.join(', ')}.` : "rein looked at the project's memory and changed nothing.",
+        text: [
+          names.length ? `Replaced: ${namesOf(names)}.` : '',
+          uncommitted ? 'The changes are not committed.' : '',
+          usd ? `It cost US$ ${usd.toFixed(2)} at list price.` : '',
+        ],
+        next: [
+          ...(undo ? [{ say: 'To undo this review:', commands: [`rein memory undo ${undo}`] }] : []),
+          ...(switchOff ? [{ say: 'To stop rein from doing this by itself:', commands: [OFF] }] : []),
+        ],
+      };
     },
-    reviewFailed: (why: string) => `memory: the run failed: ${why}`,
+    toDecide: (count: number): string => `${count} ${count === 1 ? 'fact waits' : 'facts wait'} for your decision. To see and answer, in a terminal:`,
+    reviewFailed: (why: string): Message => ({ mark: 'attention', title: "rein could not review the project's memory.", text: [why] }),
     /** Once for a project, at its first start in a terminal. */
-    looksAfter: "looks after this project's memory by itself, once a day at most, on a Claude plan of fixed price. Turn it off: `rein memory curate --off`",
+    looksAfter: (): Message => ({
+      title: "rein looks after this project's memory by itself.",
+      text: ['Once a day at most, and only on a Claude plan of fixed price.'],
+      next: [{ say: 'To turn it off:', commands: [OFF] }],
+    }),
     /** In place of a run by itself, where the account may be billed by use. */
-    reviewBilled: (count: number) => `${count} ${count === 1 ? 'note of the memory waits' : 'notes of the memory wait'} for a look by rein. Your account may be billed by use, so it does not start by itself. Run it: \`rein memory curate\`. By itself from now on: \`rein memory curate --on\``,
+    reviewBilled: (count: number): Message => ({
+      mark: 'attention',
+      title: `${count} ${count === 1 ? 'note of the memory waits' : 'notes of the memory wait'} for a look by rein.`,
+      text: ['Your account may be billed by use, so it does not start by itself.'],
+      next: [
+        { say: 'To run it now:', commands: ['rein memory curate'] },
+        { say: 'To let it run by itself from now on:', commands: ['rein memory curate --on'] },
+      ],
+    }),
+    /** What `rein memory curate` says besides `reviewed`. */
+    curate: {
+      notRun: (why: string): Message => ({ title: `Nothing was done: ${why}.` }),
+      why: {
+        off: 'it is off here',
+        ci: 'this is CI',
+        quota: 'the team is near or over its quota limit',
+        today: 'it already ran today',
+        few: (count: number, days: number) => `fewer than ${count} notes wait, and none is older than ${days} days`,
+        billed: 'the account may be billed by use, so only you start it',
+        running: 'another review of this project is running',
+        often: (count: number) => `sessions started it ${count} times today already. Run it in a terminal`,
+      },
+      left: { key: 'It holds what looks like a key.', personal: 'It holds something personal.', long: 'It is too long to be a fact.' },
+      on: (everywhere: boolean): Message => ({
+        mark: 'done',
+        title: `rein looks after the memory by itself ${everywhere ? 'in every project' : 'in this project'}.`,
+        text: ['On any account, also one billed by use.'],
+        next: [{ say: 'To turn it off:', commands: [scoped(OFF, everywhere)] }],
+      }),
+      off: (everywhere: boolean): Message => ({
+        mark: 'done',
+        title: `rein does not look after the memory by itself ${everywhere ? 'in any project' : 'in this project'}.`,
+        next: [{ say: 'To turn it on, also on an account billed by use:', commands: [scoped('rein memory curate --on', everywhere)] }],
+      }),
+    },
+    /** What `rein memory undo` did. */
+    undo: {
+      done: (id: string, files: number, stay: string): Message => ({
+        mark: 'done',
+        title: `Review ${id} is taken back: ${files} ${files === 1 ? 'file is' : 'files are'} as before it.`,
+        text: [stay && `Changed since the review, so they stay as they are: ${stay}.`],
+      }),
+      nothing: (id: string, stay: string): Message => ({ mark: 'attention', title: `Nothing of review ${id} was taken back.`, text: [stay && `Changed since the review, so they stay as they are: ${stay}.`] }),
+      preference: (name: string, before: boolean): Message => ({
+        mark: 'done',
+        title: `Your yes to the preference ${name} is taken back.`,
+        text: ['It waits for your answer again.', before ? 'The one it had replaced loads again.' : ''],
+        next: [{ say: 'To answer, in a terminal:', commands: [MEMORY] }],
+      }),
+    },
     /** What the questions take for a yes besides `y` and `yes`, and what they show in brackets. */
     answers: { yes: ['y', 'yes'], hint: 'y/n' },
     /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
     install: {
-      done: 'installed its memory in this repository, and its files are hidden from git. Undo: `rein memory uninstall`.',
-      left: (files: string) => `left these as they are, so its memory in this repository is not complete: ${files}. Once they are right, run \`rein memory install\`.`,
+      done: (): Message => ({
+        title: 'rein installed its memory in this repository.',
+        text: ['Its files are hidden from git.'],
+        next: [{ say: 'To take them out:', commands: [UNINSTALL] }],
+      }),
+      written: (files: readonly Words[], hidden: boolean): Message => ({
+        mark: 'done',
+        title: 'rein installed its memory in this repository.',
+        rows: files.map((file) => ({ cells: [file] })),
+        text: [hidden ? 'git does not see these files.' : 'Nothing is committed.'],
+        next: [{ say: 'To take them out:', commands: [UNINSTALL] }],
+      }),
+      there: { title: "rein's memory is in this repository already." } as Message,
+      /** Files that are not as rein leaves them, each with why. */
+      left: (files: readonly (readonly [path: Words, why: string])[]): Message => ({
+        mark: 'attention',
+        title: 'rein left some files as they are, so its memory here is not complete.',
+        rows: files.map((cells) => ({ cells })),
+        next: [{ say: 'Once they are right, run:', commands: [INSTALL] }],
+      }),
+      removed: (files: readonly Words[]): Message => ({
+        mark: 'done',
+        title: files.length ? 'rein took its memory files out of this repository.' : "There was nothing of rein's to take out.",
+        rows: files.map((file) => ({ cells: [file] })),
+        text: ['rein does not install them here again by itself.'],
+        next: [{ say: 'To install them again:', commands: [INSTALL] }],
+      }),
+      stay: (files: readonly (readonly [path: Words, why: string])[]): Message => ({ mark: 'attention', title: 'rein left some files as they are.', rows: files.map((cells) => ({ cells })) }),
+      /** Never run by rein: it changes what the user commits. */
+      tracked: 'The facts stay on the disk, and git tracks some. To take them out of git:',
+      everywhere: (): Message => ({ mark: 'done', title: 'rein installs its memory by itself again, at the first start in a project.' }),
+      nowhere: (): Message => ({
+        mark: 'done',
+        title: 'rein installs its memory in no repository by itself.',
+        next: [{ say: 'Those that have it keep it. To take it out of one, run there:', commands: [UNINSTALL] }],
+      }),
       why: { changed: 'not a version rein wrote', link: 'a link', unreadable: 'rein cannot read it', tracked: 'git tracks it', failed: 'rein could not write it' },
-      failed: (problem: string) => `could not install its memory in this repository: ${problem}. The start goes on.`,
+      failed: (problem: string): Message => ({ mark: 'attention', title: 'rein could not install its memory in this repository. The start goes on.', text: [problem] }),
     },
     /** A script of the repository that this machine does not know (ADR 0026, section 5). */
     script: {
       unknown: (path: string) => `${path} is not a script rein wrote, and it runs at each start of a session here.`,
       question: (path: string) => `rein: ${path} is not a script rein wrote, and it runs at each start of a session here. Read it first. Go on? y goes on, and rein does not ask about this text again; n or Enter starts nothing.`,
-      older: (path: string) => `${path} is an older version of rein's script. \`rein memory install\` writes today's, for you to commit.`,
+      older: (path: string): Message => ({
+        mark: 'attention',
+        title: "This repository has an older version of rein's script.",
+        rows: [{ cells: [path] }],
+        next: [{ say: "To write today's, for you to commit:", commands: [INSTALL] }],
+      }),
       stopped: 'Nothing was started. Read the script and see who changed it, then start again.',
     },
   },
@@ -223,9 +336,14 @@ export const memoryEn = {
 export const memoryPt: typeof memoryEn = {
   memory: {
     status: {
-      none: (folder) => `Nenhuma nota com assunto em ${folder}.`,
-      count: (notes, folder, toCheck, unchecked) => `${notes} ${notes === 1 ? 'nota' : 'notas'} com assunto em ${folder}: ${toCheck} a conferir, ${unchecked} sem checagem.`,
-      line: (name, source, why) => `- ${name} (fonte: ${source}): ${why}`,
+      title: (facts, toCheck) => {
+        if (!facts) return 'A memória deste projeto ainda não tem fatos.';
+        const some = toCheck === 1 ? '1 está por conferir.' : `${toCheck} estão por conferir.`;
+        return `A memória deste projeto tem ${facts} ${facts === 1 ? 'fato' : 'fatos'}. ${toCheck ? some : 'Nenhum está por conferir.'}`;
+      },
+      folder: (folder) => `A memória fica em ${folder}.`,
+      unchecked: (count) => `${count} ${count === 1 ? 'fato não indica' : 'fatos não indicam'} um trecho de arquivo que o confirme.`,
+      line: (source, why) => `${why} (fonte: ${source})`,
       unsourced: 'escrita antes das revisões',
       why: {
         unchecked: 'o rein não conseguiu conferir',
@@ -233,22 +351,21 @@ export const memoryPt: typeof memoryEn = {
         changed: 'um commit mudou os caminhos dela depois que foi escrita',
         older: (days) => `tem mais de ${days} dias`,
       },
-      candidates: (candidates, left) => `${candidates} ${candidates === 1 ? 'candidata' : 'candidatas'} na caixa de entrada, ${left} para você.`,
-      drops: (count) => `${count} ${count === 1 ? 'fato espera' : 'fatos esperam'} você dizer se ${count === 1 ? 'fica' : 'ficam'}: rode \`rein memory\` num terminal.`,
+      candidates: (candidates, left) => `${candidates} ${candidates === 1 ? 'candidata' : 'candidatas'} na caixa de entrada, ${left || 'nenhuma'} para você.`,
+      answer: 'Para responder ao que espera por você, num terminal:',
       holdsKey: (name) => `${name} (guarda algo que parece uma chave)`,
       notLoaded: (names) => `Não são carregadas enquanto você não aceitar: ${names}.`,
       cost: (months) => `Custo no preço de tabela: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2).replace('.', ','), 'em', month].join(' ')).join('; ')}.`,
-      reviews: (reviews, known, undone) => `Revisões: ${reviews}; já conhecidas: ${known}; desfeitas: ${undone}.`,
-      outside: (count, folder) => {
-        const [left, load, where] = count === 1 ? ['1 fato ficou', 'é carregado', 'onde está'] : [`${count} fatos ficaram`, 'são carregados', 'onde estão'];
-        return `${left} fora do repositório, em ${folder}, e não ${load} aqui. rein project store repo, num terminal, move o que pode ir: um fato com uma chave nunca vai. rein project store external lê ${where}.`;
-      },
+      reviews: (reviews, known, undone) => `${reviews} ${reviews === 1 ? 'revisão' : 'revisões'} até agora, ${undone} ${undone === 1 ? 'desfeita' : 'desfeitas'}. ${known} ${known === 1 ? 'candidata dizia' : 'candidatas diziam'} o que um fato já dizia.`,
+      outside: (count, folder) => `${count} ${count === 1 ? 'fato está' : 'fatos estão'} fora do repositório, em ${folder}, e nenhuma sessão daqui ${count === 1 ? 'o carrega' : 'os carrega'}.`,
+      move: 'Para mover para o repositório, num terminal (um com chave nunca vai):',
+      readThere: 'Para ler onde estão:',
     },
     native: (count: number, folder: string) => {
       const notes = count === 1 ? 'A nota' : `As ${count} notas`;
       return `A memória do Claude Code fica desligada nas sessões do rein. ${notes} em ${folder} não ${count === 1 ? 'é mais lida' : 'são mais lidas'}, e as regras e permissões ${count === 1 ? 'dela' : 'delas'} não valem mais aqui.`;
     },
-    waiting: (count: number) => `${count} ${count === 1 ? 'preferência espera' : 'preferências esperam'} o seu sim: rode \`rein memory\` num terminal.`,
+    waiting: (count) => ({ mark: 'attention', title: `${count} ${count === 1 ? 'preferência espera' : 'preferências esperam'} o seu sim.`, next: [{ say: 'Para responder, num terminal:', commands: [MEMORY] }] }),
     preference: {
       title: (index, total) => `Preferência ${index} de ${total}: guardar para as próximas sessões deste projeto?`,
       replaces: 'Ela substitui:',
@@ -262,17 +379,18 @@ export const memoryPt: typeof memoryEn = {
       later: 'Decidir depois',
       laterHint: 'ela espera',
       keys: { ...commonPt.keys, back: 'deixar o resto para depois' },
-      keptSince: ({ day, names }) => {
-        const commands = names.map((name) => `\n    rein memory undo ${name}`).join('');
-        return `Em ${day}, ${names.length} ${names.length === 1 ? 'preferência foi guardada' : 'preferências foram guardadas'}. Se não foi você, desfaça:${commands}`;
-      },
+      keptSince: ({ day, names }) => ({
+        mark: 'attention',
+        title: `Em ${day}, ${names.length} ${names.length === 1 ? 'preferência foi guardada' : 'preferências foram guardadas'}.`,
+        next: [{ say: 'Se não foi você, desfaça:', commands: names.map((name) => `rein memory undo ${name}`) }],
+      }),
       summary: (kept, discarded, waiting) =>
         `Preferências: guardadas ${kept}, descartadas ${discarded}, esperando ${waiting}.${waiting ? ' O rein pergunta de novo sobre as que esperam em 14 dias, ou na hora com `rein memory`.' : ''}`,
     },
     full: (name: string, folder: string) => `A preferência ${name} continua esperando: as aceitas chegaram ao limite. Apague um arquivo em ${folder} para abrir espaço.`,
-    none: (accepted: number, folder: string) => `Nenhuma preferência espera. ${accepted} aceita(s), em ${folder}.`,
+    none: (accepted, folder) => ({ title: 'Nenhuma preferência espera.', text: [`${accepted} ${accepted === 1 ? 'aceita' : 'aceitas'}, em ${folder}.`] }),
     facts: {
-      waiting: (count: number) => `${count} ${count === 1 ? 'fato deste projeto espera' : 'fatos deste projeto esperam'} o seu sim: rode \`rein memory\` num terminal.`,
+      waiting: (count) => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fato deste projeto espera' : 'fatos deste projeto esperam'} o seu sim.`, next: [{ say: 'Para responder, num terminal:', commands: [MEMORY] }] }),
       committed: (who) => `No git, por ${who}`,
       edited: (who) => `No git, por ${who}, e mudou nesta máquina depois`,
       local: (who) => `Fora do git: o arquivo diz ${who}`,
@@ -375,41 +493,138 @@ export const memoryPt: typeof memoryEn = {
       undo: 'Para desfazer o que você mudou:',
       gone: (folder) => `O que você guardou ou descartou não volta a esta lista, nem depois de desfazer. Essas propostas ficam em ${folder} por 90 dias.`,
       seeWaiting: 'Para ver os que esperam:',
-      waiting: (count) => `${count} ${count === 1 ? 'fato espera' : 'fatos esperam'} a sua decisão: rode \`rein memory\` num terminal.`,
-      keptSince: ({ day, count, undo }) => {
-        const commands = undo.map((id) => `\n    rein memory undo ${id}`).join('');
-        return `Em ${day}, ${count} ${count === 1 ? 'fato foi guardado ou tirado' : 'fatos foram guardados ou tirados'} pelo \`rein memory\`. Se não foi você, desfaça:${commands}`;
-      },
+      waiting: (count) => ({ mark: 'attention', title: `${count} ${count === 1 ? 'fato espera' : 'fatos esperam'} a sua decisão.`, next: [{ say: 'Para ver e responder, num terminal:', commands: [MEMORY] }] }),
+      keptSince: ({ day, count, undo }) => ({
+        mark: 'attention',
+        title: `Em ${day}, ${count} ${count === 1 ? 'fato foi guardado ou tirado' : 'fatos foram guardados ou tirados'} nas perguntas do rein.`,
+        next: [{ say: 'Se não foi você, desfaça:', commands: undo.map((id) => `rein memory undo ${id}`) }],
+      }),
     },
-    reviewed: ({ added, changed, replaced, names, discarded, left, undo, usd, uncommitted, switchOff }) => {
-      const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+    reviewed: ({ added, changed, replaced, names = [], discarded, undo, usd, uncommitted, switchOff }) => {
+      const counted = (count: number, one: string, many: string): string[] => (count ? [`${count} ${count === 1 ? one : many}`] : []);
       const parts = [
-        counted(added, 'fato adicionado', 'fatos adicionados'),
-        ...(replaced ? [`${counted(replaced, 'substituído', 'substituídos')}${namesOf(names)}`] : []),
-        ...(changed ? [counted(changed, 'mudado', 'mudados')] : []),
-        counted(discarded, 'descartado', 'descartados'),
-        counted(left, 'deixado para você', 'deixados para você'),
+        ...counted(added, 'fato novo', 'fatos novos'),
+        ...counted(replaced, 'trocado', 'trocados'),
+        ...counted(changed, 'mudado', 'mudados'),
+        ...counted(discarded, 'descartado', 'descartados'),
       ];
-      const held = uncommitted ? '; sem commit' : '';
-      const cost = usd ? ` (US$ ${usd.toFixed(2).replace('.', ',')} no preço de tabela)` : '';
-      const back = undo ? `. Para desfazer: \`rein memory undo ${undo}\`` : '';
-      const off = switchOff ? '. Para desligar: `rein memory curate --off`' : '';
-      return `memória: ${parts.join(', ')}${held}${cost}${back}${off}`;
+      return {
+        mark: 'done',
+        title: parts.length ? `O rein revisou a memória do projeto: ${parts.join(', ')}.` : 'O rein olhou a memória do projeto e não mudou nada.',
+        text: [
+          names.length ? `Trocados: ${namesOf(names)}.` : '',
+          uncommitted ? 'As mudanças estão sem commit.' : '',
+          usd ? `Custou US$ ${usd.toFixed(2).replace('.', ',')} no preço de tabela.` : '',
+        ],
+        next: [
+          ...(undo ? [{ say: 'Para desfazer esta revisão:', commands: [`rein memory undo ${undo}`] }] : []),
+          ...(switchOff ? [{ say: 'Para o rein parar de fazer isso sozinho:', commands: [OFF] }] : []),
+        ],
+      };
     },
-    reviewFailed: (why) => `memória: a execução falhou: ${why}`,
-    looksAfter: 'cuida sozinho da memória deste projeto, no máximo uma vez por dia, num plano do Claude de preço fixo. Para desligar: `rein memory curate --off`',
-    reviewBilled: (count) => `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} o rein olhar. A sua conta pode ser cobrada por uso, então isso não começa sozinho. Para rodar: \`rein memory curate\`. Para rodar sozinho daqui em diante: \`rein memory curate --on\``,
+    toDecide: (count) => `${count} ${count === 1 ? 'fato espera' : 'fatos esperam'} a sua decisão. Para ver e responder, num terminal:`,
+    reviewFailed: (why) => ({ mark: 'attention', title: 'O rein não conseguiu revisar a memória do projeto.', text: [why] }),
+    looksAfter: () => ({
+      title: 'O rein cuida sozinho da memória deste projeto.',
+      text: ['No máximo uma vez por dia, e só num plano do Claude de preço fixo.'],
+      next: [{ say: 'Para desligar:', commands: [OFF] }],
+    }),
+    reviewBilled: (count) => ({
+      mark: 'attention',
+      title: `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} o rein olhar.`,
+      text: ['A sua conta pode ser cobrada por uso, então isso não começa sozinho.'],
+      next: [
+        { say: 'Para rodar agora:', commands: ['rein memory curate'] },
+        { say: 'Para deixar rodar sozinho daqui em diante:', commands: ['rein memory curate --on'] },
+      ],
+    }),
+    curate: {
+      notRun: (why) => ({ title: `Nada foi feito: ${why}.` }),
+      why: {
+        off: 'isso está desligado aqui',
+        ci: 'aqui é a integração contínua (CI)',
+        quota: 'a equipe está perto do limite de cota, ou acima dele',
+        today: 'isso já rodou hoje',
+        few: (count, days) => `menos de ${count} notas esperam, e nenhuma tem mais de ${days} dias`,
+        billed: 'a conta pode ser cobrada por uso, então só você inicia',
+        running: 'outra revisão deste projeto está rodando',
+        often: (count) => `sessões já iniciaram isso ${count} vezes hoje. Rode num terminal`,
+      },
+      left: { key: 'Tem algo que parece uma chave.', personal: 'Tem algo pessoal.', long: 'É longo demais para ser um fato.' },
+      on: (everywhere) => ({
+        mark: 'done',
+        title: `O rein cuida sozinho da memória ${everywhere ? 'em todos os projetos' : 'neste projeto'}.`,
+        text: ['Em qualquer conta, também numa cobrada por uso.'],
+        next: [{ say: 'Para desligar:', commands: [scoped(OFF, everywhere)] }],
+      }),
+      off: (everywhere) => ({
+        mark: 'done',
+        title: `O rein não cuida sozinho da memória ${everywhere ? 'em nenhum projeto' : 'neste projeto'}.`,
+        next: [{ say: 'Para ligar, também numa conta cobrada por uso:', commands: [scoped('rein memory curate --on', everywhere)] }],
+      }),
+    },
+    undo: {
+      done: (id, files, stay) => ({
+        mark: 'done',
+        title: `A revisão ${id} foi desfeita: ${files} ${files === 1 ? 'arquivo voltou' : 'arquivos voltaram'} ao que era antes dela.`,
+        text: [stay && `Mudaram depois da revisão, então ficam como estão: ${stay}.`],
+      }),
+      nothing: (id, stay) => ({ mark: 'attention', title: `Nada da revisão ${id} foi desfeito.`, text: [stay && `Mudaram depois da revisão, então ficam como estão: ${stay}.`] }),
+      preference: (name, before) => ({
+        mark: 'done',
+        title: `O seu sim à preferência ${name} foi desfeito.`,
+        text: ['Ela espera de novo a sua resposta.', before ? 'A que ela tinha substituído volta a carregar.' : ''],
+        next: [{ say: 'Para responder, num terminal:', commands: [MEMORY] }],
+      }),
+    },
     answers: { yes: ['s', 'sim'], hint: 's/n' },
     install: {
-      done: 'instalou a memória dele neste repositório, e os arquivos ficam escondidos do git. Para desfazer: `rein memory uninstall`.',
-      left: (files: string) => `deixou estes como estavam, então a memória dele neste repositório não está completa: ${files}. Quando estiverem certos, rode \`rein memory install\`.`,
+      done: () => ({
+        title: 'O rein instalou a memória dele neste repositório.',
+        text: ['Os arquivos ficam escondidos do git.'],
+        next: [{ say: 'Para tirar:', commands: [UNINSTALL] }],
+      }),
+      written: (files, hidden) => ({
+        mark: 'done',
+        title: 'O rein instalou a memória dele neste repositório.',
+        rows: files.map((file) => ({ cells: [file] })),
+        text: [hidden ? 'O git não vê estes arquivos.' : 'Nada foi para um commit.'],
+        next: [{ say: 'Para tirar:', commands: [UNINSTALL] }],
+      }),
+      there: { title: 'A memória do rein já está neste repositório.' },
+      left: (files) => ({
+        mark: 'attention',
+        title: 'O rein deixou alguns arquivos como estão, então a memória dele aqui não está completa.',
+        rows: files.map((cells) => ({ cells })),
+        next: [{ say: 'Quando estiverem certos, rode:', commands: [INSTALL] }],
+      }),
+      removed: (files) => ({
+        mark: 'done',
+        title: files.length ? 'O rein tirou os arquivos de memória dele deste repositório.' : 'Não havia nada do rein para tirar.',
+        rows: files.map((file) => ({ cells: [file] })),
+        text: ['O rein não os instala de novo aqui sozinho.'],
+        next: [{ say: 'Para instalar de novo:', commands: [INSTALL] }],
+      }),
+      stay: (files) => ({ mark: 'attention', title: 'O rein deixou alguns arquivos como estão.', rows: files.map((cells) => ({ cells })) }),
+      tracked: 'Os fatos ficam no disco, e o git rastreia alguns. Para tirá-los do git:',
+      everywhere: () => ({ mark: 'done', title: 'O rein volta a instalar a memória dele sozinho, no primeiro início num projeto.' }),
+      nowhere: () => ({
+        mark: 'done',
+        title: 'O rein não instala a memória dele sozinho em nenhum repositório.',
+        next: [{ say: 'Os que já têm continuam com ela. Para tirar de um, rode nele:', commands: [UNINSTALL] }],
+      }),
       why: { changed: 'não é uma versão que o rein escreveu', link: 'é um link', unreadable: 'o rein não consegue ler', tracked: 'o git o rastreia', failed: 'o rein não conseguiu escrever' },
-      failed: (problem: string) => `não conseguiu instalar a memória dele neste repositório: ${problem}. O início continua.`,
+      failed: (problem) => ({ mark: 'attention', title: 'O rein não conseguiu instalar a memória dele neste repositório. O início continua.', text: [problem] }),
     },
     script: {
       unknown: (path: string) => `${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui.`,
       question: (path: string) => `rein: ${path} não é um script que o rein escreveu, e roda a cada início de sessão aqui. Leia antes. Continuar? s continua, e o rein não pergunta de novo sobre este texto; n ou Enter não inicia nada.`,
-      older: (path) => `${path} é uma versão antiga do script do rein. \`rein memory install\` grava a de hoje, para você fazer o commit.`,
+      older: (path) => ({
+        mark: 'attention',
+        title: 'Este repositório tem uma versão antiga do script do rein.',
+        rows: [{ cells: [path] }],
+        next: [{ say: 'Para gravar a de hoje, para você fazer o commit:', commands: [INSTALL] }],
+      }),
       stopped: 'Nada foi iniciado. Leia o script e veja quem o mudou, e então inicie de novo.',
     },
   },

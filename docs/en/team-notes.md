@@ -194,7 +194,7 @@ A review starts in the background when there are 10 candidates, or one older tha
 you no longer count. It also starts when something waits for the curator. rein looks when a session
 with a persona or a team starts or resumes, and when a team's session writes a candidate. It runs at most once a day
 for a project, a failed attempt included, never two at once, and not with `-p` or `--print-cmd`, in CI, or for a team
-whose [quota limit](limits.md#the-quota-limit) warns or is reached. The first start of a project in your terminal says once that rein does this, and how to turn it off. Nothing waits for it, and the next start says in one line what it did and what it cost at list price.
+whose [quota limit](limits.md#the-quota-limit) warns or is reached. The first start of a project in your terminal says once that rein does this, and how to turn it off. Nothing waits for it, and the next start says what it did, what it cost at list price and how to undo it.
 
 **It starts by itself only on a Claude plan with a fixed price** (Pro, Max or Team). With an API key, a gateway, a cloud
 provider, a Claude Console or Claude Enterprise login, or one rein cannot tell, it may be billed by use. There a start says,
@@ -294,7 +294,7 @@ who has no rein, whether accepted here or not. With rein's files outside the rep
 
 The first time a session with a persona, or a team, starts or resumes in a git repository where `.rein/` is hidden from
 git, rein writes a few files of its memory there. Where git would see them, it writes none until you run
-`rein memory install`. It asks nothing, also where nobody can answer, and says so in one line with the command that undoes it. It
+`rein memory install`. It asks nothing, also where nobody can answer, and says so, with the command that undoes it. It
 does this once for each project on a machine. rein only writes files: it never stages, commits or pushes them.
 
 The files are for `claude` opened without rein. rein's own sessions have the same from rein and need none of them.

@@ -8,14 +8,14 @@ import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
 import { plain } from '../fs-util.js';
 import type { Message } from '../message.js';
-import { printErr, showMessage, visible } from '../terminal.js';
+import { printErr, showMessage, visible, withPath } from '../terminal.js';
 import { atTerminal, dropTypedInput, stopReading } from '../typed-input.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
-import { introduce, judgeNotices, takeMessage } from './auto.js';
+import { introduce, judgeNotices, takeMessage, wording } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
 import { askFacts, type FactsAnswer, type FactsAsked, offerAsking } from './fact-question.js';
 import { moveSubjects } from './inbox.js';
@@ -40,7 +40,7 @@ export interface MemoryIo {
   askAgain(): Promise<Answer>;
   /** Asks about one candidate a review left for the person. */
   askJudge(asked: JudgeAsked): Promise<JudgeAnswer>;
-  show(message: Message): Promise<void>;
+  show(message: Message): void;
 }
 
 /** Asks `question` and takes the word of `words` that was typed; `later` for anything else, `cancel` for Ctrl+C. */
@@ -78,7 +78,13 @@ async function askTerminal<T extends Answer>(question: string, hint: string, wor
 export function terminalMemoryIo(texts: Texts): MemoryIo {
   const { yes, hint } = texts.answers;
   const yesNo: Record<string, 'yes' | 'no'> = { ...Object.fromEntries(['y', 'yes', ...yes].map((word) => [word, 'yes' as const])), n: 'no', no: 'no' };
-  let shown = false;
+  // A question leaves no line after it, and a message right after one is set apart from it.
+  let asked = false;
+  const after = async <T>(answer: Promise<T>): Promise<T> => {
+    const got = await answer;
+    asked = true;
+    return got;
+  };
   return {
     get interactive() {
       return atTerminal();
@@ -86,14 +92,13 @@ export function terminalMemoryIo(texts: Texts): MemoryIo {
     out: (line) => printErr(line),
     ask: (question) => askTerminal<'yes' | 'no'>(question, hint, yesNo),
     // The screens are loaded by the few starts that have something to ask on one.
-    askPreference: async (asked) => (await import('./preference-question.js')).askPreferenceTerminal(texts, asked),
-    askFacts: async (asked) => (await import('./fact-screen.js')).askFactsTerminal(texts, asked),
-    askAgain: async () => (await import('./fact-screen.js')).askAgainTerminal(texts),
-    askJudge: async (asked) => (await import('./judge-question.js')).askJudgeTerminal(texts, asked),
-    show: async (message) => {
-      // The questions leave no line after them; from the second message on, `showMessage` sets them apart.
-      if (!shown) process.stderr.write('\n');
-      shown = true;
+    askPreference: async (about) => after((await import('./preference-question.js')).askPreferenceTerminal(texts, about)),
+    askFacts: async (about) => after((await import('./fact-screen.js')).askFactsTerminal(texts, about)),
+    askAgain: async () => after((await import('./fact-screen.js')).askAgainTerminal(texts)),
+    askJudge: async (about) => after((await import('./judge-question.js')).askJudgeTerminal(texts, about)),
+    show: (message) => {
+      if (asked) process.stderr.write('\n');
+      asked = false;
       showMessage(message);
     },
   };
@@ -103,13 +108,15 @@ export function terminalMemoryIo(texts: Texts): MemoryIo {
 function asking(env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo, passthrough: string[]) {
   const person = io.interactive && !insideSession(env) && !forwardsFlag(passthrough, '-p', '--print');
   const say = (line: string): void => io.out(`rein: ${line}`);
+  const show = (message: Message): void => io.show(message);
   return {
     person,
+    show,
     yesNo: { texts, say, ask: person ? (question: string) => io.ask(question) : undefined },
-    preferences: { texts, say, ask: person ? (asked: PreferenceAsked) => io.askPreference(asked) : undefined },
+    preferences: { texts, say, show, ask: person ? (asked: PreferenceAsked) => io.askPreference(asked) : undefined },
     again: { texts, say, ask: person ? () => io.askAgain() : undefined },
-    judge: { texts, show: (message: Message) => io.show(message), ask: person ? (asked: JudgeAsked) => io.askJudge(asked) : undefined },
-    facts: { texts, say, ask: person ? (asked: FactsAsked) => io.askFacts(asked) : undefined },
+    judge: { texts, show, ask: person ? (asked: JudgeAsked) => io.askJudge(asked) : undefined },
+    facts: { texts, say, show, ask: person ? (asked: FactsAsked) => io.askFacts(asked) : undefined },
   };
 }
 
@@ -159,28 +166,33 @@ async function stopAtUnknownScript(cwd: string, env: NodeJS.ProcessEnv, { texts,
  * 0026, section 4): with no question, also where nobody can answer, once for a project on this machine. Never for a run
  * that only prints, nor in CI. Whatever fails here, one line says so and the start goes on.
  */
-export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], out: MemoryIo['out'] = (line) => printErr(line)): void {
+export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], show: MemoryIo['show'] = (message) => showMessage(message)): void {
   if (env.CI || forwardsFlag(passthrough, '-p', '--print')) return;
-  const say = (line: string): void => out(`rein: ${line}`);
   try {
     const done = installMemory(cwd, { env });
     if ('skipped' in done) return;
-    if (done.written.length) say(texts.install.done);
-    if (done.left.length) say(texts.install.left(done.left.map(({ path, why }) => `${plain(path)} (${texts.install.why[why]})`).join(', ')));
+    if (done.written.length) show(texts.install.done());
+    if (done.left.length) show(texts.install.left(done.left.map(({ path, why }) => [withPath((shown) => shown, path), texts.install.why[why]])));
   } catch (err) {
-    say(texts.install.failed(plain(err instanceof Error ? err.message : String(err))));
+    show(texts.install.failed(err instanceof Error ? err.message : String(err)));
   }
 }
 
-/** How many facts wait for the person, and what they kept by hand, once; a start asks of neither. */
-function sayKept(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo, reviewed: boolean): void {
-  const kept = takeKept(preferencesDir(lookupProject(cwd, env).key, env));
-  for (const notice of [...(kept ? [texts.preference.keptSince(kept)] : []), ...judgeNotices(cwd, env, texts, reviewed)]) {
-    // A command keeps a line of its own, as it is pasted.
-    const [first, ...commands] = notice.split('\n');
-    io.out(`rein: ${first}`);
-    for (const command of commands) io.out(command);
+/**
+ * What the last review did, what was kept by hand since a start last said so, and how many facts wait for the person: the
+ * first two once, and a start asks of none.
+ */
+function sayReviewed(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, show: MemoryIo['show']): void {
+  const said = takeMessage(cwd, env);
+  const { kept, waiting } = judgeNotices(cwd, env, said !== undefined);
+  if (said) {
+    const message = wording(said, texts);
+    show({ ...message, next: [...(message.next ?? []), ...(waiting ? [{ say: texts.toDecide(waiting), commands: ['rein memory'] }] : [])] });
   }
+  const preferences = takeKept(preferencesDir(lookupProject(cwd, env).key, env));
+  if (preferences) show(texts.preference.keptSince(preferences));
+  if (kept) show(texts.judge.keptSince(kept));
+  if (waiting && !said) show(texts.judge.waiting(waiting));
 }
 
 /**
@@ -203,11 +215,10 @@ export async function startMemory(
   if (await stopAtUnknownScript(cwd, env, ask.yesNo)) return true;
   // Said once, so not where only a session would read it.
   if (!insideSession(env)) sayNativeMemory(cwd, env, (count, folder) => say(texts.native(count, folder)));
-  if (ask.person && introduce(cwd, env)) say(texts.looksAfter);
-  // What the last review did, once, to a person.
-  const message = ask.person ? takeMessage(cwd, env, texts) : undefined;
-  if (message) say(message);
-  if (ask.person) sayKept(cwd, env, texts, io, Boolean(message));
+  if (ask.person) {
+    if (introduce(cwd, env)) ask.show(texts.looksAfter());
+    sayReviewed(cwd, env, texts, ask.show);
+  }
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
   // Not for a run that only prints, nor from inside a session.
   if (insideSession(env) || forwardsFlag(passthrough, '-p', '--print') || env.CI) return false;
@@ -224,10 +235,10 @@ export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, tex
   const dir = preferencesDir(lookupProject(cwd, env).key, env);
   const ask = asking(env, texts, io, []);
   const older = olderScript(cwd);
-  if (older) ask.preferences.say(texts.script.older(plain(older)));
+  if (older) ask.show(texts.script.older(older));
   let cancelled = false;
   if (listPreferences(dir, 'waiting').length) cancelled = await askPreferences(cwd, env, { ...ask.preferences, all: true });
-  else ask.preferences.say(texts.none(listPreferences(dir, 'accepted').length, dir));
+  else ask.show(texts.none(listPreferences(dir, 'accepted').length, dir));
   // Loaded by this command alone: no start asks of what a review left.
   const { judgeLeft } = await import('./judge.js');
   return cancelled || (await judgeLeft(cwd, env, ask.judge)) || (await offerAsking(cwd, env, ask.again)) || askFacts(cwd, env, { ...ask.facts, all: true });

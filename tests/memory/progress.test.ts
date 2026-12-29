@@ -6,7 +6,7 @@ import { runReview, type ReviewOptions } from '../../src/memory/auto.js';
 import { runMemory } from '../../src/memory/command.js';
 import { progressFile, progressOf } from '../../src/memory/progress.js';
 import { parseMemoryProgress } from '../../src/shared/memory-progress.js';
-import { memoryProject } from '../fakes/memory.js';
+import { memoryProject, wordsOf } from '../fakes/memory.js';
 
 const NOW = new Date();
 
@@ -39,7 +39,7 @@ describe('the progress of a run', () => {
     await p.run({ ask: async () => ((during = p.now()), { decisions: [{ id: 'build', outcome: 'create' }], usd: 0.05 }) });
     expect(during).toMatchObject({ stage: 'review', usd: 0 });
     expect(p.now()).toMatchObject({ stage: 'done', usd: 0.05, result: { facts: 1, discarded: 0, left: 0 } });
-    expect(runMemory(['status'], p.root, p.env, NOW)).toContain(`Cost at list price: US$ 0.05 in ${NOW.toISOString().slice(0, 7)}.`);
+    expect(wordsOf(...runMemory(['status'], p.root, p.env, NOW))).toContain(`Cost at list price: US$ 0.05 in ${NOW.toISOString().slice(0, 7)}.`);
   });
 
   it('ends with no result when the account cannot be used, and is not written when nothing is sent', async () => {
@@ -107,7 +107,7 @@ describe('a run asked for in the panel', () => {
       await p.run({ env, ask: async () => ({ decisions: [{ id: 'build', outcome: 'discard' }] }) });
     }
     p.put('inbox', 'build', 'npm run build again');
-    expect(await p.run({ env })).toMatchObject({ ran: false, why: expect.stringContaining('3 times today') });
+    expect(await p.run({ env })).toMatchObject({ ran: false, why: 'often' });
     expect(p.asked({ CLAUDECODE: '1' })).toBe('often');
   });
 });

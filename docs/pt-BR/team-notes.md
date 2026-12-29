@@ -196,7 +196,7 @@ você não contam mais. Ela também começa quando algo espera pelo curador. O r
 com persona ou uma equipe começa ou é retomada, e quando uma sessão de equipe escreve uma candidata. Ela roda no máximo
 uma vez por dia num projeto, contando uma tentativa que falhou, nunca duas ao mesmo tempo, e não roda com `-p` ou
 `--print-cmd`, em CI, nem para uma equipe cujo [limite de cota](limits.md#o-limite-de-cota) já avisa ou foi atingido. O primeiro início de um projeto no seu terminal diz uma vez que o rein faz isso, e como desligar. Nada espera por ela, e o próximo início
-diz em uma linha o que ela fez e quanto custou no preço de tabela.
+diz o que ela fez, quanto custou no preço de tabela e como desfazer.
 
 **Ela só começa sozinha num plano do Claude com preço fixo** (Pro, Max ou Team). Com uma chave de API, um gateway, um
 provedor de nuvem, um login do Claude Console ou do Claude Enterprise, ou um que o rein não distingue, ela pode ser cobrada
@@ -301,7 +301,7 @@ git não vê nada disso.
 
 Na primeira vez que uma sessão com persona, ou uma equipe, começa ou é retomada num repositório git em que a `.rein/`
 fica escondida do git, o rein escreve ali alguns arquivos da memória dele. Onde o git os veria, ele não escreve nenhum
-até você rodar `rein memory install`. Ele não pergunta nada, mesmo onde ninguém pode responder, e avisa numa linha com o
+até você rodar `rein memory install`. Ele não pergunta nada, mesmo onde ninguém pode responder, e avisa, com o
 comando que desfaz. Faz isso uma vez para cada projeto numa máquina. O rein só escreve arquivos: nunca os põe no stage,
 nem faz commit ou push.
 

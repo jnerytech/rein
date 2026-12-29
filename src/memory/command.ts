@@ -4,18 +4,20 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { plain } from '../fs-util.js';
 import { git } from '../locations.js';
 import { MENU_TEXTS, type MenuTexts } from '../menu-texts.js';
+import type { Message, Words } from '../message.js';
 import { factRoot, listFacts, notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, projectKeyDir } from '../project.js';
 import { badLine, refused } from '../say.js';
 import { REIN_DIR } from '../storage.js';
+import { withPath } from '../terminal.js';
 import { factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { startAsked } from './background.js';
-import { costByMonth, countUndone, leftDrops, leftFacts, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
-import { installMemory, type Left, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
+import { costByMonth, countUndone, leftFacts, MAX_ASKED, type NotRun, reviewCounts, runReview, setAutoReview, TRIGGER_COUNT, TRIGGER_DAYS, waitingFacts, wording, type ReviewOptions } from './auto.js';
+import type { Plan } from './apply.js';
+import { installMemory, type Left as LeftFile, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
 import type { Caller } from '../claude-call.js';
@@ -35,127 +37,165 @@ export interface CuratePorts {
   overQuota?: boolean;
 }
 
+type Texts = MenuTexts['memory'];
+
 interface Context {
   cwd: string;
   env: NodeJS.ProcessEnv;
   now: Date;
+  texts: Texts;
 }
 
-const counted = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
-
-/**
- * A line on the facts that `rein project store` left outside the repository (ADR 0026, section 1): sessions read one
- * folder, so they load nowhere while it is another, and this is where the user still sees them.
- */
-function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv, texts: MenuTexts['memory']['status']): string[] {
-  const kept = join(projectKeyDir(key, env), 'memory');
-  const count = folder === kept ? 0 : filesOfFacts(join(kept, FACTS)).length;
-  return count ? [texts.outside(count, join(kept, FACTS))] : [];
-}
-
-function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): string {
+/** The project's memory folder; it throws, as a problem of what `doing` does there, when rein does not use it. */
+function memoryFolder({ cwd, env }: Context, doing: 'noteRead' | 'noteWrite'): string {
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
-  if (problem) throw refused((t) => t.contextErrors.noteRead(folder, t.contextErrors.notesProblem[problem]));
+  if (problem) throw refused((t) => t.contextErrors[doing](folder, t.contextErrors.notesProblem[problem]));
+  return folder;
+}
+
+/**
+ * The facts that `rein project store` left outside the repository (ADR 0026, section 1): sessions read one folder, so
+ * they load nowhere while it is another, and this is where the user still sees them.
+ */
+function leftOutside(folder: string, key: string, env: NodeJS.ProcessEnv): { count: number; folder: string } {
+  const kept = join(projectKeyDir(key, env), 'memory');
+  return { count: folder === kept ? 0 : filesOfFacts(join(kept, FACTS)).length, folder: join(kept, FACTS) };
+}
+
+function status(context: Context): Message {
+  const { cwd, env, now } = context;
+  const t = context.texts.status;
+  const folder = memoryFolder(context, 'noteRead');
   const { key } = lookupProject(cwd, env);
   // The notes with a subject from before there were reviews are facts until a review takes them as candidates.
   const facts = [...filesOfFacts(join(folder, FACTS)).map((fact) => fact.note), ...listFacts(folder)];
   const candidates = listCandidates(folder).length;
   const { reviews, known, undone } = reviewCounts(key, env);
   const costs = costByMonth(key, env).slice(0, 3);
-  const waiting = leftFacts(folder, key, env).length;
-  const drops = leftDrops(folder, key, env).length;
-  const outside = leftOutside(folder, key, env, t);
-  if (!facts.length && !candidates && !reviews) return [t.none(folder), ...outside].join('\n');
+  const outside = leftOutside(folder, key, env);
   const stale = toCheck(facts, factRoot(folder, cwd), now, t.why);
   const unchecked = facts.filter((fact) => !fact.check).length;
-  const lines = facts.flatMap((fact) => {
-    const why = stale.get(fact.name);
-    return why ? [t.line(fact.name, fact.source ?? t.unsourced, why)] : [];
-  });
-  const count = t.count(facts.length, folder, stale.size, unchecked);
-  const held = factsOf(folder, key, env).waiting.map((one) => (one.why === 'key' ? t.holdsKey(one.name) : one.name));
-  const more = [
-    ...(candidates ? [t.candidates(candidates, waiting)] : []),
-    ...(drops ? [t.drops(drops)] : []),
-    ...(held.length ? [t.notLoaded(held.join(', '))] : []),
-    ...(reviews ? [t.reviews(reviews, known, undone)] : []),
-    ...(costs.length ? [t.cost(costs)] : []),
-    ...outside,
-  ];
-  return [count, ...lines, ...more].join('\n');
+  const held = factsOf(folder, key, env).waiting;
+  // One with a key loads by no yes.
+  const waits = waitingFacts(folder, key, env) + held.filter((one) => one.why !== 'key').length;
+  return {
+    title: t.title(facts.length, stale.size),
+    rows: facts.flatMap((fact) => {
+      const why = stale.get(fact.name);
+      return why ? [{ cells: [fact.name, t.line(fact.source ?? t.unsourced, why)] }] : [];
+    }),
+    text: [
+      withPath(t.folder, folder),
+      unchecked ? t.unchecked(unchecked) : '',
+      candidates ? t.candidates(candidates, leftFacts(folder, key, env).length) : '',
+      held.length ? t.notLoaded(held.map((one) => (one.why === 'key' ? t.holdsKey(one.name) : one.name)).join(', ')) : '',
+      reviews ? t.reviews(reviews, known, undone) : '',
+      costs.length ? t.cost(costs) : '',
+      outside.count ? withPath((path) => t.outside(outside.count, path), outside.folder) : '',
+    ],
+    next: [
+      ...(waits ? [{ say: t.answer, commands: ['rein memory'] }] : []),
+      ...(outside.count
+        ? [
+            { say: t.move, commands: ['rein project store repo'] },
+            { say: t.readThere, commands: ['rein project store external'] },
+          ]
+        : []),
+    ],
+  };
 }
 
 /** Takes back a yes to a preference, which is the person's: from a session it would change what they decided. */
-function undoPreference(name: string, key: string, env: NodeJS.ProcessEnv): string {
+function undoPreference(name: string, key: string, { env, texts }: Context): Message {
   if (insideSession(env)) throw refused((t) => t.commandErrors.preferenceBySession(name));
-  const { before } = takeBack(preferencesDir(key, env), name);
-  return `The preference ${name} is taken back, and waits for your answer again: rein memory.${before ? ' The one it replaced loads again.' : ''}`;
+  return texts.undo.preference(name, takeBack(preferencesDir(key, env), name).before);
 }
 
-function undo(named: string | undefined, { cwd, env }: Context): string {
+function undo(named: string | undefined, context: Context): Message {
+  const { cwd, env, texts } = context;
   const { root, key } = lookupProject(cwd, env);
-  const folder = notesFolder({ cwd, options: {} }, env);
-  const problem = notesProblem(folder);
-  if (problem) throw refused((t) => t.contextErrors.noteWrite(folder, t.contextErrors.notesProblem[problem]));
-  if (named !== undefined && !isReviewName(named) && isKept(preferencesDir(key, env), named)) return undoPreference(named, key, env);
+  const folder = memoryFolder(context, 'noteWrite');
+  if (named !== undefined && !isReviewName(named) && isKept(preferencesDir(key, env), named)) return undoPreference(named, key, context);
   const done = undoReview(folder, key, thisMachine(root), named, env);
   if (!done) {
     const ids = listReviews(key, env).filter((review) => !review.undone && review.changes.length).map((review) => review.id);
     throw refused((t) => (ids.length ? t.contextErrors.noReviewNamed(String(named), ids.join(', ')) : t.contextErrors.noReview));
   }
-  const kept = done.left.length ? ` Changed since, so they stay: ${done.left.join(', ')}.` : '';
-  if (done.restored.length === 0) return `Nothing of review ${done.id} was taken back.${kept}`;
+  const stay = done.left.join(', ');
+  if (done.restored.length === 0) return texts.undo.nothing(done.id, stay);
   if (!done.person) countUndone(key, env);
-  return `Review ${done.id} taken back: ${counted(done.restored.length, 'file')} restored.${kept}`;
+  return texts.undo.done(done.id, done.restored.length, stay);
 }
 
-/** Why `rein memory install` writes nothing; the other reasons are only those of an installation by itself. */
-const leftLines = (left: readonly Left[]): string[] => left.map(({ path, why }) => `- ${plain(path)}: ${MENU_TEXTS.en.memory.install.why[why]}.`);
+const asPath = (path: string): Words => withPath((shown) => shown, path);
 
-function install({ cwd, env }: Context): string {
+/** The files rein left, each with why. */
+const leftRows = (left: readonly LeftFile[], texts: Texts['install']): [Words, string][] => left.map(({ path, why }) => [asPath(path), texts.why[why]]);
+
+function install({ cwd, env, texts: { install: t } }: Context): Message[] {
   const done = installMemory(cwd, { env, asked: true });
   if ('skipped' in done) throw refused((t) => t.contextErrors.notInstalled((t.contextErrors.memorySkip as Partial<Record<MemorySkip, string>>)[done.skipped] ?? done.skipped));
   const { hidden, written, left } = done;
-  let wrote = left.length ? 'rein wrote nothing.' : "rein's memory is in this repository already.";
-  if (written.length) wrote = `rein wrote ${written.join(', ')}. ${hidden ? 'git does not see them.' : 'Nothing is committed.'}`;
-  return [wrote, ...(left.length ? ['Left as they are:', ...leftLines(left)] : [])].join('\n');
+  return [...(written.length ? [t.written(written.map(asPath), hidden)] : []), ...(left.length ? [t.left(leftRows(left, t))] : []), ...(written.length || left.length ? [] : [t.there])];
 }
 
-function uninstall({ cwd, env }: Context): string {
+function uninstall({ cwd, env, texts: { install: t } }: Context): Message[] {
   const { removed, left } = uninstallMemory(cwd, { env });
   const { root } = lookupProject(cwd, env);
   const facts = `${REIN_DIR}/memory`;
-  return [
-    removed.length ? `rein removed ${removed.join(', ')}.` : "There was nothing of rein's to remove.",
-    ...(left.length ? ['Left as they are:', ...leftLines(left)] : []),
-    'rein does not install it here again by itself; `rein memory install` does.',
-    // Never run by rein: it changes what the user commits.
-    ...(git(root, 'ls-files', '--', facts) ? [`The facts stay on the disk, and git tracks some: to take them out of git, run git rm -r --cached ${facts}.`] : []),
-  ].join('\n');
+  const out = t.removed(removed.map(asPath));
+  return [{ ...out, next: [...(git(root, 'ls-files', '--', facts) ? [{ say: t.tracked, commands: [`git rm -r --cached ${facts}`] }] : []), ...(out.next ?? [])] }, ...(left.length ? [t.stay(leftRows(left, t))] : [])];
 }
 
 /** `rein memory install` and `uninstall`, for this project or, with `--all-projects`, whether rein installs by itself at all. */
-function inRepository(command: 'install' | 'uninstall', flags: readonly string[], context: Context): string {
+function inRepository(command: 'install' | 'uninstall', flags: readonly string[], context: Context): Message[] {
   if (!flags.length) return command === 'install' ? install(context) : uninstall(context);
   if (flags.length > 1 || flags[0] !== '--all-projects') throw badLine(USAGE);
   const on = command === 'install';
   setMemoryEverywhere(on, context.env);
-  return on
-    ? 'rein installs its memory by itself again, at the first start in a project.'
-    : 'rein installs its memory in no repository by itself. Those that have it keep it: run `rein memory uninstall` in each.';
+  return [context.texts.install[on ? 'everywhere' : 'nowhere']()];
 }
 
-function switchAuto(on: boolean, everywhere: boolean, { cwd, env }: Context): string {
+function switchAuto(on: boolean, everywhere: boolean, { cwd, env, texts }: Context): Message {
   // It would undo a person's `--off`, and says yes to a cost.
   if (on && insideSession(env)) throw refused((t) => t.commandErrors.curateOnBySession);
   setAutoReview(on, cwd, env, everywhere);
-  const said = `rein ${on ? 'looks' : 'does not look'} after the memory by itself ${everywhere ? 'in every project' : 'in this project'}`;
-  return on ? `${said}, on any account.` : `${said}.`;
+  return texts.curate[on ? 'on' : 'off'](everywhere);
 }
 
-async function curate(flags: readonly string[], context: Context, ports: CuratePorts): Promise<string> {
-  const { cwd, env, now } = context;
+function notRunWhy(why: Exclude<NotRun, 'notes'>, t: Texts['curate']['why']): string {
+  if (why === 'few') return t.few(TRIGGER_COUNT, TRIGGER_DAYS);
+  return why === 'often' ? t.often(MAX_ASKED) : t[why];
+}
+
+/** Why a run left a candidate for the person, in one sentence. */
+function leftWhy({ why, code }: Plan['left'][number], { judge: { why: t }, curate }: Texts): string {
+  switch (code?.code) {
+    case 'said':
+      return `${t.said} ${code.words}`;
+    case 'known':
+      return t.known(code.fact);
+    case 'unchecked':
+      return t.unchecked(code.file);
+    case 'program':
+      return t.program(code.program);
+    case 'key':
+    case 'personal':
+    case 'long':
+      return curate.left[code.code];
+    case 'discard':
+    case 'change':
+    case 'silent':
+    case 'unfit':
+      return t[code.code];
+    default:
+      return why;
+  }
+}
+
+async function curate(flags: readonly string[], context: Context, ports: CuratePorts): Promise<Message> {
+  const { cwd, env, now, texts } = context;
   const everywhere = flags.includes('--all-projects');
   const noEnv = flags.includes('--no-env');
   const at = flags.indexOf('--profile');
@@ -179,9 +219,11 @@ async function curate(flags: readonly string[], context: Context, ports: CurateP
         return true;
       }
     };
-    return startAsked(cwd, env, { profile: name, overQuota: ports.overQuota === true, running }, now);
+    // The hub reads the word alone.
+    return { title: startAsked(cwd, env, { profile: name, overQuota: ports.overQuota === true, running }, now) };
   }
   const auto = flag === '--auto';
+  const folder = memoryFolder(context, 'noteRead');
   let close: (() => Promise<void>) | undefined;
   let origin: string | undefined;
   try {
@@ -197,27 +239,34 @@ async function curate(flags: readonly string[], context: Context, ports: CurateP
       fixedPrice: (reviewer) => placeOf(reviewer, origin).kind === 'account',
       ...(ports.overQuota ? { overQuota: true } : {}),
     });
-    if (!result.ran) return `Nothing was done: ${result.why}.`;
-    const left = auto ? [] : (result.plan?.left ?? []).map((one) => `- ${one.id}: ${one.why}`);
-    return [result.line, ...left].join('\n');
+    // Its folder was looked at above.
+    if (!result.ran) return texts.curate.notRun(result.why === 'notes' ? '' : notRunWhy(result.why, texts.curate.why));
+    const message = wording(result.said, texts);
+    const waits = waitingFacts(folder, lookupProject(cwd, env).key, env);
+    return {
+      ...message,
+      rows: (result.plan?.left ?? []).map((one) => ({ cells: [one.id, leftWhy(one, texts)] })),
+      next: [...(message.next ?? []), ...(waits ? [{ say: texts.toDecide(waits), commands: ['rein memory'] }] : [])],
+    };
   } finally {
     await close?.();
   }
 }
 
-/** What `rein memory <argv>`, run in `cwd`, prints. */
-export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date(), texts: MenuTexts = MENU_TEXTS.en): string {
+/** What `rein memory <argv>`, run in `cwd`, says. */
+export function runMemory(argv: readonly string[], cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date(), { memory: texts }: MenuTexts = MENU_TEXTS.en): Message[] {
   const [command, ...rest] = argv;
+  const context: Context = { cwd, env, now, texts };
   if (command === 'status' && !rest.length) {
     const older = olderScript(cwd);
-    return [status({ cwd, env, now }, texts.memory.status), ...(older ? [texts.memory.script.older(plain(older))] : [])].join('\n');
+    return [status(context), ...(older ? [texts.script.older(older)] : [])];
   }
-  if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return undo(rest[0], { cwd, env, now });
-  if (command === 'install' || command === 'uninstall') return inRepository(command, rest, { cwd, env, now });
+  if (command === 'undo' && rest.length <= 1 && !rest[0]?.startsWith('-')) return [undo(rest[0], context)];
+  if (command === 'install' || command === 'uninstall') return inRepository(command, rest, context);
   throw badLine(USAGE);
 }
 
 /** `rein memory curate`, which waits for the call to the model. */
-export function runMemoryCurate(argv: readonly string[], ports: CuratePorts, cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): Promise<string> {
-  return curate(argv, { cwd, env, now }, ports);
+export function runMemoryCurate(argv: readonly string[], ports: CuratePorts, cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date(), { memory: texts }: MenuTexts = MENU_TEXTS.en): Promise<Message> {
+  return curate(argv, { cwd, env, now, texts }, ports);
 }
