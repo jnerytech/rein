@@ -29,6 +29,8 @@ const RUN = 'repo-team-01';
 const LEAD = leadSessionId(RUN);
 const MEMBER = 'rein-repo-team-01-tester-01';
 const DOWN = '\u001b[B';
+/** A persona file of the repository as the screen names it, with `\\` on Windows. */
+const shownPersona = (name: string): string => join('.rein', 'personas', 'en', `${name}.md`);
 const wasTTY = process.stdout.isTTY;
 
 beforeEach(() => {
@@ -213,7 +215,7 @@ describe('a lead in tmux', () => {
     const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
     await type(DOWN, '\r');
     await done;
-    expect(screen()).toContain('Changed: .rein/personas/en/all.md');
+    expect(screen()).toContain(`Changed: ${shownPersona('all')}`);
     expect(screen()).toContain('> - Ask first.');
     expect(screen()).toContain('>! + Never ask.');
     expect([...restarted]).toEqual([MEMBER, LEAD]);
@@ -239,7 +241,7 @@ describe('a lead in tmux', () => {
     const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
     await type(DOWN, '\r');
     await done;
-    expect(screen()).toContain('Changed: .rein/personas/en/scribe.md');
+    expect(screen()).toContain(`Changed: ${shownPersona('scribe')}`);
     expect(screen()).toContain('Write nothing down.');
     expect(unseenContextChanges(w.cwd, new Set(['scribe']), w.ports.env)).toEqual([]);
   });
@@ -393,7 +395,7 @@ describe('a context file that is gone or cannot be read', () => {
     const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
     await type('\r');
     await done;
-    expect(screen()).toContain('Cannot be read, so no session loads it: .rein/personas/en/all.md');
+    expect(screen()).toContain(`Cannot be read, so no session loads it: ${shownPersona('all')}`);
     expect(screen()).not.toContain('Removed:');
   });
 });
