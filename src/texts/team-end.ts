@@ -147,6 +147,13 @@ export const teamEndEn = {
     keptNewer: (run: string): string => `${run} was written by a newer rein, so it is kept; upgrade rein to prune it`,
     kept: (run: string, why: string): string => `${run} kept: ${why}`,
     holdsWork: (names: string, run: string): string => `its worktrees hold work (${names}); merge it, or run rein team prune --discard ${run}`,
+    /** Nothing to merge: what keeps the team is where the folder is. `run` is left out when the way was said already. */
+    offBranch: (names: string, count: number, run: string | undefined): string => {
+      const what = count === 1 ? `the folder of ${names} is not on its branch` : `the folders of ${names} are not on their branches`;
+      const way = count === 1 ? 'it' : 'them';
+      return run === undefined ? what : `${what}; to delete ${way} with the team, run rein team prune --discard ${run}`;
+    },
+    leftAsIs: (names: string, count: number): string => `rein did not change the ${count === 1 ? 'folder' : 'folders'} of ${names}`,
     deleted: (run: string, closed: readonly string[]): string => {
       const also = closed.length ? ` and closed ${closed.join(', ')}` : '';
       return `Deleted team ${run}${also}.`;
@@ -304,6 +311,12 @@ export const teamEndPt: typeof teamEndEn = {
     keptNewer: (run) => `${run} foi gravada por um rein mais novo, então fica; atualize o rein para apagá-la`,
     kept: (run, why) => `${run} mantida: ${why}`,
     holdsWork: (names, run) => `as worktrees dela têm trabalho (${names}); integre o trabalho, ou rode rein team prune --discard ${run}`,
+    offBranch: (names, count, run) => {
+      const what = count === 1 ? `a pasta de ${names} não está na branch dela` : `as pastas de ${names} não estão nas branches delas`;
+      const way = count === 1 ? 'apagá-la' : 'apagá-las';
+      return run === undefined ? what : `${what}; para ${way} junto com a equipe, rode rein team prune --discard ${run}`;
+    },
+    leftAsIs: (names, count) => `o rein não mexeu ${count === 1 ? 'na pasta' : 'nas pastas'} de ${names}`,
     deleted: (run, closed) => {
       const also = closed.length ? `, fechando ${closed.join(', ')}` : '';
       return `Equipe ${run} apagada${also}.`;

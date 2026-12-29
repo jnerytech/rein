@@ -23,7 +23,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { isLeadUp, isOlder } from './run-state.js';
 import { boardPath, LAST_REIN_FOR_OLDER, olderCanResume, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
-import { showSwept, swept } from './sweep-view.js';
+import { allInBase, showSwept, swept } from './sweep-view.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { inOwnFolder, leftFolders, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
 import { saidIn, usage } from '../say.js';
@@ -181,14 +181,18 @@ function describeRun(entry: PruneEntry, now: Date, withFolder: boolean, texts: M
 }
 
 /**
- * Why worktrees keep a run: the members whose work does, and for the others what rein says of them (git
- * could not be read, their disk is not mounted), for which `--discard` is not the first way out.
+ * Why worktrees keep a run: the members whose work does (`working`), those with nothing to merge but a folder off its
+ * branch (`offBranch`), and those rein did not look into (git could not be read, their disk is not mounted), for which
+ * `--discard` is not the first way out.
  */
-function whyHeld(held: SweepEntry[]): { working: string[]; reasons: string } {
+function whyHeld(held: SweepEntry[], texts: MenuTexts): { working: string[]; offBranch: string[]; unread: SweepEntry[] } {
   const unread = held.filter((e) => e.unconfirmed !== undefined || (!e.work && e.note));
+  const read = held.filter((e) => !unread.includes(e));
+  const offBranch = read.filter((e) => allInBase(e, texts.sweep));
   return {
-    working: held.filter((e) => !unread.includes(e)).map((e) => e.member),
-    reasons: unread.map((e) => `${e.member}: ${e.note}`).join('; '),
+    working: read.filter((e) => !offBranch.includes(e)).map((e) => e.member),
+    offBranch: offBranch.map((e) => e.member),
+    unread,
   };
 }
 
@@ -245,10 +249,11 @@ function dryRunLine(entry: PruneEntry, now: Date, withFolder: boolean, ports: Te
   // With `--discard` too: what rein cannot confirm as a member's stays, and the real command says so.
   const kept = keptWork(sweepRun(entry.run.run, ports, { dryRun: true, leaving: true, discard }));
   if (kept.length) {
-    const { working, reasons } = whyHeld(kept);
+    const { working, offBranch, unread } = whyHeld(kept, texts);
     const holds = working.length ? t.dryHolds(working.join(', ')) : t.drySkipped;
-    const why = reasons ? `; ${reasons}` : '';
-    return `${entry.run.run} ${holds}${why}`;
+    const off = offBranch.length ? t.offBranch(offBranch.join(', '), offBranch.length, working.length ? undefined : entry.run.run) : '';
+    const why = [off, ...unread.map((e) => `${e.member}: ${e.note}`)].filter(Boolean).join('; ');
+    return `${entry.run.run} ${holds}${why ? `; ${why}` : ''}`;
   }
   const closes = entry.dead.length ? t.closing(entry.dead.join(', ')) : '';
   return `${t.wouldDelete(describeRun(entry, now, withFolder, texts, home))}${closes}`;
@@ -379,11 +384,13 @@ function keptBecause(run: TeamRun, ports: TeamPorts, discard: boolean | undefine
   entries.push(...sweepRun(run.run, ports, { leaving: true, discard, confirmed, asRead: run, quiet: true }));
   const held = keptWork(entries);
   if (!held.length) return undefined;
-  const { working, reasons } = whyHeld(held);
+  const { working, offBranch, unread } = whyHeld(held, texts);
   const holds = working.length ? t.holdsWork(working.join(', '), run.run) : '';
+  const off = offBranch.length ? t.offBranch(offBranch.join(', '), offBranch.length, working.length ? undefined : run.run) : '';
+  // Their reasons are in their rows, under this line.
+  const left = unread.length ? t.leftAsIs(unread.map((e) => e.member).join(', '), unread.length) : '';
   const hand = discard && !ports.folderExists(run.cwd) ? byHand(run, ports) : '';
-  const why = [holds, reasons].filter(Boolean).join('; ');
-  return `${t.kept(run.run, why)}${hand}`;
+  return `${t.kept(run.run, [holds, off, left].filter(Boolean).join('; '))}${hand}`;
 }
 
 /** What deleting a run did: the sessions it closed, those it could not, and where the board went. */

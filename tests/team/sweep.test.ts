@@ -7,6 +7,7 @@ import { prune, pruneRuns } from '../../src/team/prune.js';
 import { runDir, fsRunStore, sessionNameFor, tmuxNameFor, withRunLock, writeRun, type TeamRun } from '../../src/team/registry.js';
 import { worktreesDir } from '../../src/team/workspace.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
+import { swept } from '../../src/team/sweep-view.js';
 import { describeEntry, keptWork, sweepRun, type SweepEntry } from '../../src/team/sweep.js';
 import { realGit, type Git } from '../../src/git-port.js';
 import { create, type WorktreeSpec } from '../../src/team/worktree.js';
@@ -150,6 +151,27 @@ describe('sweep: a folder that is not on its branch', () => {
       return git(cwd, args, input, options);
     };
     expect(headOf(t, { git: failed })).toEqual({ at: 'unknown', commit: short(t, hash) });
+  });
+
+  it('keeps its team in prune with no word of merging, when all of it is in the base', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    sh(t.wt('developer-01'), 'switch', '-q', '--detach', 'main');
+    t.run.stoppedAt = '2026-12-11T02:00:00Z';
+    t.ports.runs.put(t.run);
+    expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
+    const said = [...t.ports.warnings, ...t.ports.info].join('\n');
+    expect(said).toContain(`${RUN} kept: the folder of developer-01 is not on its branch; to delete it with the team, run rein team prune --discard ${RUN}`);
+    expect(said).toContain('All the work of developer-01 is already in main.');
+    expect(said).not.toContain('merge it');
+  });
+
+  it('counts a removed folder once, not again by a later sweep', () => {
+    const t = team(['developer-01']);
+    mergeIn(t, 'developer-01');
+    const said = () => swept(sweepRun(RUN, t.ports, { leaving: true, quiet: true }), MENU_TEXTS.en).text;
+    expect(said()).toEqual(['1 folder whose work is already in main was removed.']);
+    expect(said()).toEqual([]);
   });
 });
 
