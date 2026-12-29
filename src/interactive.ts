@@ -32,7 +32,7 @@ import { readBoardMode } from './storage.js';
 import { insideSession } from './connection.js';
 import { isProject, specsTracked, storageState } from './project.js';
 import { planStorage, setBoardMode, setGitignore, setSpecsMode, setStorage } from './project-storage.js';
-import { contextTarget, personaContextLines } from './context-command.js';
+import { contextTarget, passSetup, pendingSetup, personaContextLines, setupPassed } from './context-command.js';
 import { setWorktrees, worktreesChoice, worktreesLine } from './project-worktrees.js';
 import type { ContextTarget } from './context-command.js';
 import { copyPaths } from './prompt-copy.js';
@@ -274,6 +274,8 @@ export interface InteractiveResult {
   confirmed: boolean;
   /** The user picked "Team" at the Start step: the caller opens the team menu instead. */
   startTeam?: boolean;
+  /** The user picked the setup with Claude: the caller opens its session (ADR 0033). */
+  setup?: boolean;
   /** The user picked "Read the documents" at the Start step: the caller writes the page (ADR 0031). */
   read?: boolean;
   /** The profile the Profile step chose, when it is not the one the files give (ADR 0018, item 11). */
@@ -295,15 +297,17 @@ async function answered<T>(question: Promise<T | typeof BACK>, take: (answer: T)
 }
 
 /** A row the start screen's cursor can be on. */
-type MenuRow = StartChoice | 'read' | 'settings' | 'profiles';
+type MenuRow = StartChoice | 'setup' | 'read' | 'settings' | 'profiles';
 
 /** The first screen: what to start, and the settings and profiles when there are some to open. */
-function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, t: MenuTexts): Promise<MenuRow> {
+function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, isNew: boolean, t: MenuTexts): Promise<MenuRow> {
   const project = isProject(cwd) ? storageState(cwd) : undefined;
+  const setupRow = [{ value: 'setup' as const, label: t.start.setup, hint: t.start.setupHint }];
   return ask(
     select<MenuRow>({
       message: t.start.message,
       options: [
+        ...(isNew ? setupRow : []),
         { value: 'persona', label: t.start.persona, hint: t.start.personaHint },
         ...(catalog.has(CREATOR)
           ? [
@@ -312,6 +316,7 @@ function askStart(cwd: string, catalog: PersonaCatalog, at: MenuRow, t: MenuText
             ]
           : []),
         { value: 'team', label: t.start.team, hint: t.start.teamHint },
+        ...(isNew ? [] : setupRow),
         ...(project ? [{ value: 'read' as const, label: t.start.read, hint: t.start.readHint }] : []),
         ...(hasProfilesFile(cwd) ? [{ value: 'profiles' as const, label: t.start.profiles, hint: t.start.profilesHint }] : []),
         ...(project
@@ -776,10 +781,14 @@ export async function runInteractive(
   let start = validDefault(last.start, START_CHOICES) ?? 'persona';
   // Where the cursor starts on Start: back from the settings, on them.
   let at: MenuRow = start;
+  const isNew = isProject(cwd) && pendingSetup(cwd, complementNames()) !== undefined;
+  // Once: whoever chose another row there starts on their last choice from then on.
+  const beginsOnSetup = isNew && !setupPassed(cwd);
+  if (beginsOnSetup) at = 'setup';
   for (;;) {
     // Nothing to go back to here: Esc leaves the menu.
     wordKeyHints(t);
-    const picked = await askStart(cwd, catalog, at, t);
+    const picked = await askStart(cwd, catalog, at, isNew, t);
     if (picked === 'profiles') {
       at = picked;
       await profilesMenu({ cwd, env: process.env, texts: t, screen: clackScreen(t) });
@@ -796,6 +805,11 @@ export async function runInteractive(
       outro(t.start.read);
       return { options: { lang: DEFAULT_LANG, permission: 'yolo', session: 'new', passthrough: [] }, confirmed: false, read: true };
     }
+    if (picked === 'setup') {
+      outro(t.start.setup);
+      return { options: { lang: DEFAULT_LANG, permission: 'default', session: 'new', passthrough: [] }, confirmed: false, setup: true };
+    }
+    if (beginsOnSetup) passSetup(cwd);
     at = start = picked;
     if (start === 'team') {
       saveLastChoices(lastPath, { ...last, start }, t);

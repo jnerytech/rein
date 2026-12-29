@@ -129,7 +129,7 @@ own_node() {
   local node cli bin
   node=$(quoted "$home/bin/node") cli=$(quoted "$home/lib/node_modules/@jnerytech/rein/dist/cli.js") bin=$(quoted "$home/bin")
   # Last in the path: a session finds this node only where there is no other.
-  printf '%s\n' '#!/bin/sh' "$STARTER_MARK" '# To remove rein: delete this file and ~/.local/share/rein-node.' "PATH=\"\$PATH:\"$bin" 'export PATH' "exec $node $cli \"\$@\"" >"$new/rein" || exit 1
+  printf '%s\n' '#!/bin/sh' "$STARTER_MARK" '# To remove rein: delete this file and ~/.local/share/rein-node.' "PATH=\"\$PATH:\"$(quoted "$HOME/.local/bin"):$bin" 'export PATH' "exec $node $cli \"\$@\"" >"$new/rein" || exit 1
   chmod 755 "$new/rein" && mv -f "$new/rein" "$STARTER" || die '~/.local/bin/rein could not be written'
   "$STARTER" --version >/dev/null || die 'rein was installed and does not start'
   # Older ones stay: a session that is open may be running on them.

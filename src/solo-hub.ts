@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import type { LaunchOptions } from './options.js';
 import { forwardsFlag } from './command.js';
-import { hubDir, hubPluginArgs } from './team/hub.js';
+import { hubDir, hubPluginArgs, setupSkillArgs } from './team/hub.js';
 
 /** Read by the hub for the effort the session was asked for: Claude Code does not tell a mod. */
 export const EFFORT_ENV = 'REIN_EFFORT';
@@ -23,6 +23,13 @@ export function withSoloHub(options: LaunchOptions, env: NodeJS.ProcessEnv = pro
   if (forwardsFlag(passthrough, '-p', '--print') || passthrough.includes(dir)) return options;
   const plugin = hubPluginArgs(env, dir, exists);
   return plugin.length ? { ...options, passthrough: [...plugin, ...passthrough] } : options;
+}
+
+/** The options with the skill of the setup (ADR 0033, section 2), for a single session with a persona that somebody talks to. */
+export function withSetupSkill(options: LaunchOptions, skill: string[] = setupSkillArgs()): LaunchOptions {
+  const { passthrough, persona } = options;
+  if (!persona || !skill.length || forwardsFlag(passthrough, '-p', '--print')) return options;
+  return { ...options, passthrough: [...skill, ...passthrough] };
 }
 
 /** Puts what the hub cannot ask Claude Code in the environment `claude` starts with: the session's language and its `--effort`; no effort leaves it unset. */

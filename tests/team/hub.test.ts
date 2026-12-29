@@ -45,7 +45,7 @@ describe('rein hub', () => {
     expect(hubPluginArgs({}, '/pkg/mods/rein-hub', () => false)).toEqual([]);
     process.env.REIN_HUB = 'off';
     const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
-    expect(leadArgs(run, catalog, undefined)).not.toContain('--plugin-dir');
+    expect(leadArgs(run, catalog, undefined)).not.toContain(hubDir());
   });
 
   it('records the auto-compact window the sessions start with', () => {

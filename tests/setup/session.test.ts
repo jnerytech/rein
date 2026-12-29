@@ -1,0 +1,64 @@
+/** The setup with Claude from the menu (ADR 0033, section 1): the session rein opens, and what it does with the draft after it. */
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { menuLanguage } from '../../src/menu-language.js';
+import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
+import type { Reviewed } from '../../src/setup/review.js';
+import { tmpDir } from '../fakes/tmp.js';
+
+const runSession = vi.fn();
+const offerPlan = vi.fn();
+vi.mock('../../src/launch.js', async (original) => ({ ...(await original<object>()), runSession }));
+vi.mock('../../src/setup/offer.js', async (original) => ({ ...(await original<object>()), offerPlan }));
+vi.mock('../../src/claude-bin.js', async (original) => ({ ...(await original<object>()), requireClaude: () => {} }));
+const { openSetupSession } = await import('../../src/setup-command.js');
+
+const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
+const open = (lang?: string) => openSetupSession(menuLanguage(lang), catalog, 'claude');
+const reviews = (...kinds: string[]) => kinds.forEach((kind) => offerPlan.mockResolvedValueOnce({ kind } as Reviewed));
+const argsOf = (call: number): string[] => runSession.mock.calls[call]![1] as string[];
+const after = (args: string[], flag: string): string | undefined => args[args.indexOf(flag) + 1];
+
+beforeEach(() => {
+  const base = tmpDir('rein-setup-session-');
+  for (const name of ['XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CLAUDE_CONFIG_DIR']) vi.stubEnv(name, join(base, name));
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  runSession.mockReset().mockResolvedValue({ code: 0 });
+  offerPlan.mockReset();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+it('opens Claude Code with the skill running, in the language of the menu, asking before it acts', async () => {
+  reviews('later');
+  await open('pt-BR');
+  const args = argsOf(0);
+  expect(args.at(-1)).toBe('/rein:setup Answer in Brazilian Portuguese.');
+  expect(args.some((arg, i) => args[i - 1] === '--plugin-dir' && /mods[\\/]rein$/.test(arg))).toBe(true);
+  expect(after(args, '--permission-mode')).toBe('default');
+  expect(args).not.toContain('--dangerously-skip-permissions');
+  expect(runSession.mock.calls[0]![2].env).toMatchObject({ REIN_SETUP_SESSION: '1' });
+  expect(offerPlan).toHaveBeenCalledWith(expect.objectContaining({ starts: true, changes: true }));
+});
+
+it('goes back to the same conversation when the person wants to change the plan', async () => {
+  reviews('change', 'later');
+  await open();
+  expect(runSession).toHaveBeenCalledTimes(2);
+  expect(after(argsOf(1), '--resume')).toBe(after(argsOf(0), '--session-id'));
+  expect(argsOf(1).at(-1)).toContain('wants to change it');
+});
+
+it('says that nothing was drafted, and asks nothing after a session that failed', async () => {
+  const said = vi.spyOn(console, 'log').mockImplementation(() => {});
+  reviews('none');
+  await open();
+  expect(said.mock.calls.flat().join(' ')).toContain('No setup was drafted, so nothing changed.');
+  const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+  runSession.mockResolvedValue({ code: 3 });
+  await open();
+  expect(offerPlan).toHaveBeenCalledTimes(1);
+  expect(exit).toHaveBeenCalledWith(3);
+});

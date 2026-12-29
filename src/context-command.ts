@@ -17,6 +17,7 @@ import { badLine, refused, saidIn } from './say.js';
 import { printErr, printOut, shownPath } from './terminal.js';
 import { assertReinPath, inWorkTree, isIgnored, REIN_DIR } from './storage.js';
 import {
+  isProject,
   type ProjectRecord,
   type ProjectLookup,
   originRemote,
@@ -311,6 +312,20 @@ function replaceContext(cwd: string, name: string, from: string, env: NodeJS.Pro
   unlinkSync(from);
   sayMoved(`rein: moved ${from} to ${to}, replacing the file there.`, to, out);
 }
+
+/** Remembers that the person chose another row of the menu than the setup with Claude (ADR 0033): it no longer starts there. */
+export function passSetup(cwd: string, env: NodeJS.ProcessEnv = process.env): void {
+  try {
+    const { key, moved } = lookupProject(cwd, env);
+    const root = checkoutRoot(cwd);
+    if (!moved && isProject(cwd)) writeRecord(env, key, { name: projectName(root), path: root, remote: originRemote(root), setupPassed: true });
+  } catch {
+    // Where the cursor starts is a convenience: it never blocks a start.
+  }
+}
+
+/** Whether the person chose another row than the setup with Claude before, in this project. */
+export const setupPassed = (cwd: string, env: NodeJS.ProcessEnv = process.env): boolean => readRecord(recordFile(env, lookupProject(cwd, env).key))?.setupPassed === true;
 
 /**
  * Records that the user does not want the lead to set this project up, or takes that back (`undo`).

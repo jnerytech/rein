@@ -15,7 +15,7 @@ import { notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, specsTracked } from '../project.js';
 import { contextInUse, pendingSetup } from '../context-command.js';
 import { SNAPSHOT_FLAG } from '../claude-cli.js';
-import { hubPluginArgs } from './hub.js';
+import { hubPluginArgs, setupSkillArgs } from './hub.js';
 import { memberTmuxSettings } from './lead-place.js';
 import { usesOtherProgram } from './opencode/consent.js';
 import { leadSettings } from './lead-settings.js';
@@ -270,7 +270,7 @@ export function leadArgs(
   // A team's lead gets deny rules (ADR 0004); a solo `rein --lead` has none.
   const tools = toolsOfSession(run, ports);
   const sessionId = profile.printCmd ? undefined : noteTeamSession(run, id, ports);
-  const options = { ...leadLaunchOptions(run, id), sessionId, passthrough: hubPluginArgs(), mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
+  const options = { ...leadLaunchOptions(run, id), sessionId, passthrough: [...hubPluginArgs(), ...setupSkillArgs()], mcpConfig: tools.mcpConfig, profile: profile.session ?? sessionOf(run, run.lead, profile.files ?? profileFilesOf(run, ports.env), ports.env, profile.printCmd) };
   const notes = teamNotes(run, ports);
   const settings = mergeSettings(
     mergeSettings(leadSettings(), mergeSettings(tools.settings, mergeSettings(notes.settings, compactionSettings(run, run.lead, ports.platform)))),

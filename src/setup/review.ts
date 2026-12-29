@@ -27,10 +27,12 @@ export interface ReviewPorts extends ApplyPorts {
   show: (message: Message) => void;
   /** Whether what the plan starts is started after a yes: not where a team is coming back already. */
   starts: boolean;
+  /** Whether "Change it with Claude" is offered: where rein opened the conversation that made the plan, and can go back to it. */
+  changes?: boolean;
 }
 
 /** What came of the draft. `applied` has what the plan starts; after `stopped`, nothing is to be started. */
-export type Reviewed = { kind: 'none' | 'later' | 'deleted' | 'stopped' | 'cancel' } | { kind: 'applied'; plan: SetupPlan };
+export type Reviewed = { kind: 'none' | 'later' | 'change' | 'deleted' | 'stopped' | 'cancel' } | { kind: 'applied'; plan: SetupPlan };
 
 const ROUNDS = 3;
 
@@ -258,17 +260,23 @@ function carryOut(preview: Preview, share: readonly string[], raw: string, world
 
 /** Asks about a plan that can be applied. `changed`: what is there is no longer what the person saw. */
 async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: PlanWorld, ports: ReviewPorts): Promise<Reviewed | { changed: ReturnType<typeof previewPlan> }> {
-  const { texts, starts } = ports;
+  const { texts, starts, changes } = ports;
   const t = texts.setup;
   const { plan } = preview;
-  const answer = await ports.ask<'apply' | 'delete' | 'later'>({
+  const answer = await ports.ask<'apply' | 'change' | 'delete' | 'later'>({
     about: 'setup',
     parts: screenOf(preview, t, texts, world, isAgain),
-    options: [{ value: 'apply', label: applyLabel(plan, t, starts) }, { value: 'delete', label: t.delete }, { value: 'later', label: t.later, hint: t.laterHint }],
+    options: [
+      { value: 'apply', label: applyLabel(plan, t, starts) },
+      ...(changes ? [{ value: 'change' as const, label: t.change }] : []),
+      { value: 'delete', label: t.delete },
+      { value: 'later', label: t.later, hint: t.laterHint },
+    ],
     initialValue: 'later',
     keys: t.keys,
   });
   if (answer === 'delete') return deleted(world, raw, ports);
+  if (answer === 'change') return { kind: 'change' };
   if (answer !== 'apply') return { kind: answer === 'cancel' ? 'cancel' : 'later' };
   const share = await askShare(preview, t, world.cwd, ports);
   if (!Array.isArray(share)) return { kind: share };

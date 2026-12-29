@@ -51,6 +51,8 @@ export interface ProjectRecord {
   seenContext?: Record<string, string>;
   /** `declined`: the user did not want the lead to set the project up (ADR 0003, section 3). */
   setup?: string;
+  /** The person saw the menu begin on the setup with Claude, and chose another row (ADR 0033, section 1). */
+  setupPassed?: true;
   /**
    * What the user chose, on this machine, to have git track (ADR 0011, section 1). `rein`: the whole
    * `.rein/`, so rein neither writes its `.gitignore` there nor keeps the context and ADRs outside.

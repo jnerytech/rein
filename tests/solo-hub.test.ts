@@ -1,11 +1,13 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LaunchOptions } from '../src/options.js';
-import { EFFORT_ENV, exportForHub, HUB_LANG_ENV, withSoloHub } from '../src/solo-hub.js';
+import { EFFORT_ENV, exportForHub, HUB_LANG_ENV, withSetupSkill, withSoloHub } from '../src/solo-hub.js';
 import { buildClaudeArgs } from '../src/command.js';
 import { builtinPersonaDir, loadPersonas } from '../src/personas.js';
 import { leadArgs, createRun, memberArgs } from '../src/team/launch.js';
 import { teamFromPersonas } from '../src/team/definition.js';
-import { hubDir } from '../src/team/hub.js';
+import { hubDir, setupSkillArgs } from '../src/team/hub.js';
 
 const DIR = '/pkg/mods/rein-hub';
 const options = (passthrough: string[] = []): LaunchOptions => ({ persona: 'developer', lang: 'en', permission: 'default', session: 'new', passthrough });
@@ -28,12 +30,21 @@ describe('the rein hub in a single session', () => {
     expect(withSoloHub(options(['--plugin-dir', DIR]), {}, DIR, () => true).passthrough).toEqual(['--plugin-dir', DIR]);
   });
 
-  it('is not what a team member gets, and the lead keeps its own', () => {
+  it('comes with the skill of the setup for a persona somebody talks to, and for nothing else', () => {
+    const skill = setupSkillArgs();
+    expect(existsSync(join(skill[1]!, 'skills/setup/SKILL.md'))).toBe(true);
+    const of = (options: Partial<LaunchOptions>) => withSetupSkill({ lang: 'en', permission: 'default', session: 'new', passthrough: [], ...options } as LaunchOptions).passthrough;
+    expect(of({ persona: 'developer' })).toEqual(skill);
+    expect(of({})).toEqual([]);
+    expect(of({ persona: 'developer', passthrough: ['-p', 'hi'] })).toEqual(['-p', 'hi']);
+  });
+
+  it('is not what a team member gets, and the lead keeps its own with the skill of the setup', () => {
     const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
     const run = createRun(teamFromPersonas(['tester']), 'team', '/repos/imgx');
     expect(memberArgs(run, run.members[0]!, catalog, undefined)).not.toContain('--plugin-dir');
-    expect(leadArgs(run, catalog, undefined).filter((a) => a === '--plugin-dir')).toHaveLength(1);
-    expect(leadArgs(run, catalog, undefined)).toContain(hubDir());
+    const lead = leadArgs(run, catalog, undefined);
+    expect(lead.filter((_, i) => lead[i - 1] === '--plugin-dir')).toEqual([hubDir(), setupSkillArgs()[1]]);
   });
 
   it('hands the effort to the hub through the environment, and clears a stale one', () => {

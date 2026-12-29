@@ -97,7 +97,9 @@ So the approvals are few (3, 4, 5, 7, 8, 9). Most of the back and forth is aroun
 3. It shows the draft in the conversation and corrects it until the person is happy. It says: "Type /exit, then rein. It shows you the plan to confirm."
 4. `rein` shows the plan on one screen. "Apply and start" applies it and the lead opens.
 
-**The second door, for somebody who installed rein with npm.** `rein` in the project, and the first row, already selected: "Set up this project with Claude". rein opens Claude Code in this terminal with the skill running, and shows the plan by itself after `/exit`.
+**The second door, for somebody who installed rein with npm.** `rein` in the project, and the first row, already selected: "Set up this project with Claude". rein opens Claude Code in this terminal with the skill running, and shows the plan by itself after `/exit`. The session is a plain one that asks before it runs a command, whatever mode the person used last: it reads a project nobody has looked at yet.
+
+The row is first, and selected, in a project with no instructions whose setup the person did not decline. Choosing another row is remembered in the project's record (`setupPassed`), and the next menu starts on the last choice: a suggestion made once. Elsewhere the row comes after "Team".
 
 Rows 1 and 2 of the table join this path: when Claude Code must be opened for its login or its warning, rein says why, opens it, and goes on by itself after the exit. It still reads whether the warning was accepted, and never answers it.
 
@@ -190,7 +192,7 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
   > Decide later                     (it stays here, and nothing changes)
 ```
 
-- **"Change it with Claude" comes with the skill** (step 4): until then the review offers the other three.
+- **"Change it with Claude" stands only where rein opened the conversation,** from the menu's row: there it knows which one to open again. A draft from another session is changed in that session, or by choosing the row again.
 - **The question is the one of the preferences** (`src/memory/preference-question.ts`): arrows and plain words, starting on "Decide later", so Enter alone changes nothing. Its handling of the keys becomes a part both use.
 
 - **The draft is hostile input here too.** Any session with a shell can write the file without `save`. So the review reads it once, through no link, and runs the whole check again on those bytes. A plan that fails is not shown: rein says that it is not valid, and offers to delete it. The title does not say who wrote it, because rein cannot know.
@@ -201,7 +203,7 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
 - **rein reads the draft once,** asks about that text and writes that text. If a file on disk no longer has the hash of `base`, the screen says so and shows the difference from what is there now.
 - **What changed while the person read is shown again,** and after three times rein stops and keeps the draft. "Delete it" deletes only the draft that was read, not one a session kept in the meantime.
 - **What a plan cannot do:** start `persona-creator`, whose sessions may write instructions without a plan; start or recruit past 30 members, which nobody would read; or keep files in a repository where there is none.
-- One answer serves the whole plan. What is lost is keeping one file and refusing another; "Change it" serves that. It opens the same conversation again. "Decide later" keeps the draft, and the command goes on without it.
+- One answer serves the whole plan. What is lost is keeping one file and refusing another; "Change it" serves that. "Decide later" keeps the draft, and the command goes on without it.
 - Only in a terminal and outside a session (`refuseContextWrite`), with typed input dropped first. No flag answers it, and there is no `--yes`.
 - **Private context that git would see:** when the plan moves files that exist into the repository, a second question names them (`planStorage`), starting on "leave them private". When the plan rewrites one of them, its new text comes from the private one, so the first screen shows all of it and not only the change, and a "no" is to that text too: nothing is written, and the draft stays. For a new project there is nothing to show.
 - **Order of writing:** storage, context, maintainer, saved team, each through the function that does it today, then the start. A text is marked as seen right after it is written, so that a stop in between does not ask about it again. The first failure stops it: rein says what was written and what was not, and keeps the draft with what is missing.

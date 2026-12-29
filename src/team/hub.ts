@@ -17,6 +17,11 @@ export function hubPluginArgs(env: NodeJS.ProcessEnv = process.env, dir: string 
   return ['--plugin-dir', dir];
 }
 
+/** The skill `/rein:setup` shipped with rein (ADR 0033): the lead and a single session with a persona have it, a member never. */
+export function setupSkillArgs(dir: string = fileURLToPath(new URL('../../mods/rein', import.meta.url)), exists = existsSync): string[] {
+  return exists(dir) ? ['--plugin-dir', dir] : [];
+}
+
 /** Where the hub reads: the run records, and the Claude Code folder of the lead (mods/rein-hub/hooks/data.ts). */
 export const HUB_TEAMS_ENV = 'REIN_HUB_TEAMS_DIR';
 export const HUB_CLAUDE_ENV = 'REIN_HUB_CLAUDE_DIR';

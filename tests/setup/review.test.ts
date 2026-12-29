@@ -247,6 +247,15 @@ describe('the review of a setup', () => {
     expect(lines.join(' ')).toContain('! evil: a persona of this repository, not of rein.');
   });
 
+  it('offers to change it with Claude only where rein can open that conversation again, and keeps the draft', async () => {
+    const at = world();
+    draft(at, WHOLE);
+    const seen = await review(at, ['change'], { changes: true });
+    expect(seen.screens[0]!.labels).toEqual([t.applyTeam, t.change, t.delete, t.later]);
+    expect(seen.got).toEqual({ kind: 'change' });
+    expect(existsSync(draftFile(at))).toBe(true);
+  });
+
   it('looks at the file of the language the sessions run in', async () => {
     const at = world();
     const mine = join(at.env.HOME!, 'mine');

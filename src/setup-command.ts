@@ -2,20 +2,27 @@
  * `rein setup` (ADR 0033): what a session runs to draft a setup, and, alone in a terminal, the person's yes to it with what
  * the yes starts. The menus of `rein` and `rein team` show a setup that waits through here too.
  */
+import { randomUUID } from 'node:crypto';
 import type { ActionOf } from './args.js';
+import { requireClaude } from './claude-bin.js';
+import { creatorModeFlags } from './context-new.js';
 import { MenuCancelled } from './errors.js';
+import { languageName } from './lang.js';
+import { endLike, prepare, runSession } from './launch.js';
 import { menuLanguage, type MenuLanguage } from './menu-language.js';
-import { DEFAULT_LANG } from './options.js';
+import { DEFAULT_LANG, type LaunchOptions } from './options.js';
 import type { PersonaCatalog } from './personas.js';
-import type { ProfileFlags } from './profile-session.js';
-import { runSetup } from './setup/command.js';
+import { soloHooks, type ProfileFlags } from './profile-session.js';
+import { runSetup, SETUP_SESSION_ENV } from './setup/command.js';
 import { canAnswer, offerPlan, projectCatalog } from './setup/offer.js';
 import { MAX_PLAN_BYTES, type SetupPlan } from './setup/plan.js';
-import { launchCommand } from './solo-command.js';
+import { launchCommand, soloProfile } from './solo-command.js';
+import { exportForHub, withSoloHub } from './solo-hub.js';
 import { activeRuns } from './team/active-runs.js';
 import { findTeam } from './team/definition.js';
 import { carryOutChoice } from './team/index.js';
 import { textFromInput } from './team/note-command.js';
+import { setupSkillArgs } from './team/hub.js';
 import { hasTmux } from './team/tmux.js';
 import { printErr, showMessage } from './terminal.js';
 import { version } from './version.js';
@@ -50,6 +57,32 @@ async function finish(reviewed: Awaited<ReturnType<typeof offerPlan>>, bin: stri
     return true;
   }
   return reviewed.kind === 'applied' && startPlanned(reviewed.plan, bin, profile);
+}
+
+/**
+ * The setup with Claude, in this terminal (ADR 0033, section 1): a session with the skill running, and its draft shown as
+ * soon as it ends. "Change it" opens the same conversation again.
+ */
+export async function openSetupSession(language: MenuLanguage, catalog: PersonaCatalog, bin: string, flags?: ProfileFlags): Promise<void> {
+  requireClaude();
+  const { texts, lang } = language;
+  const id = randomUUID();
+  const permission = 'default';
+  for (let isAgain = false; ; isAgain = true) {
+    const profile = await soloProfile(flags, [], permission, texts);
+    const prompt = isAgain ? 'The person read the plan in rein and wants to change it. Ask what to change, then draft and save it again.' : `/rein:setup Answer in ${languageName(lang)}.`;
+    const options: LaunchOptions = { lang, permission, session: isAgain ? 'resume' : 'new', ...(isAgain ? { resumeId: id } : { sessionId: id }), profile, passthrough: [...setupSkillArgs(), ...creatorModeFlags(permission), prompt] };
+    const args = prepare(catalog, withSoloHub(options));
+    exportForHub(args, lang);
+    const hooks = soloHooks(profile);
+    const end = await runSession(bin, args, { ...hooks, env: { ...hooks.env, [SETUP_SESSION_ENV]: '1' } });
+    if ('signal' in end || end.code !== 0) return endLike(end);
+    const reviewed = await offerPlan({ cwd: process.cwd(), catalog, texts, starts: true, changes: true });
+    if (reviewed.kind === 'change') continue;
+    if (reviewed.kind === 'none') showMessage({ title: texts.setup.noDraft });
+    await finish(reviewed, bin, flags);
+    return;
+  }
 }
 
 /** `rein setup`: a session's words print to it whole, with exit code 2 for a refusal; alone, in a terminal, it is the person's. */

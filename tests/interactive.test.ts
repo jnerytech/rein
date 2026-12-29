@@ -62,6 +62,7 @@ vi.mock('@clack/prompts', () => {
   };
 });
 
+const { contextTarget } = await import('../src/context-command.js');
 const { lastChoicesPath, runInteractive } = await import('../src/interactive.js');
 const { menuLanguage } = await import('../src/menu-language.js');
 const { NONE } = await import('../src/options.js');
@@ -126,7 +127,7 @@ describe('runInteractive start step', () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
     expect(asked[0]!.message).toBe('Start');
-    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
+    expect(asked[0]!.options!.map((o) => o.label)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Set up this project with Claude']);
     expect(asked[0]!.initialValue).toBe('persona');
   });
 
@@ -356,7 +357,7 @@ describe('the persona menu in pt-BR', () => {
     answers = ['persona', 'architect', 'yolo', NONE, NONE, 'new', '', 'command', 'cancel'];
     const { options, confirmed } = await runInteractive(catalog, 'claude', cwd, { language: pt() });
     expect(messages()).toEqual(['Começar', 'Persona', 'Permissões', 'Modelo', 'Effort', 'Sessão', 'Nome da sessão', 'Iniciar?', 'Iniciar?']);
-    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe']);
+    expect(step('Começar').options!.map((o) => o.label)).toEqual(['Persona', 'Instruções do projeto', 'Persona nova', 'Equipe', 'Configurar este projeto com o Claude']);
     expect(step('Persona').options!.at(-1)!.label).toBe('Nenhuma');
     expect(step('Permissões').options!.map((o) => o.label)).toEqual(['yolo', 'default', 'acceptEdits', 'auto', 'plan']);
     expect(step('Modelo').options!.map((o) => o.label)).toEqual(['padrão (persona: opus)', 'opus', 'sonnet', 'haiku']);
@@ -502,17 +503,44 @@ describe('Project settings (ADR 0007, step 3)', () => {
   it('is not offered outside a project', async () => {
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team']);
+    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Set up this project with Claude']);
   });
 
   it('is offered inside one, with the state as its hint', async () => {
     project();
     answers = ['team'];
     await runInteractive(catalog, 'claude', cwd);
-    expect(labels()).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Read the documents', 'Project settings']);
+    expect(labels()).toEqual(['Set up this project with Claude', 'Persona', 'Project instructions', 'New persona', 'Team', 'Read the documents', 'Project settings']);
     expect(asked[0]!.options!.at(-1)).toMatchObject({
       hint: "where rein keeps this project's files: outside the repository, .rein/ tracked",
     });
+  });
+
+  it('begins on the setup with Claude in a new project, until the person chooses another row', async () => {
+    project();
+    const start = async (answer: string) => {
+      asked.length = 0;
+      answers = [answer];
+      const result = await runInteractive(catalog, 'claude', cwd);
+      return { result, screen: asked[0]! };
+    };
+    const first = await start('setup');
+    expect([first.screen.initialValue, first.result]).toEqual(['setup', expect.objectContaining({ setup: true, confirmed: false })]);
+    // Choosing it is not passing it by: with no draft kept, the menu begins there again.
+    expect((await start('team')).screen.initialValue).toBe('setup');
+    const later = await start('team');
+    expect([later.screen.initialValue, later.screen.options![0]!.value]).toEqual(['team', 'setup']);
+  });
+
+  it('puts the setup after the starts where the project has instructions', async () => {
+    project();
+    const file = contextTarget(cwd, 'all', 'project').path;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, 'Tests: npm test\n');
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', cwd);
+    expect(asked[0]!.initialValue).toBe('persona');
+    expect(labels()!.slice(0, 5)).toEqual(['Persona', 'Project instructions', 'New persona', 'Team', 'Set up this project with Claude']);
   });
 
   it('writes the documents page when asked, and starts nothing', async () => {
