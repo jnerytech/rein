@@ -122,6 +122,8 @@ What Claude asks:
 | 1 | One session or a team; the language; where files live (in the repository, or only on this machine); may sessions act without asking | what the project suggests; permission is always asked |
 | 2, for a team | which roles start; cost level; where members work; a limit on the plan's use | from what the project is; `medium`; own folders in a git repository; 80% of the five hours |
 
+With the draft, one more question for a team: whether it is isolated, with what only this repository gives (`--repo-only`, ADR 0036). It says that hooks of the person's stay out, and suggests yes. With the files only on this machine it is not asked, and `save` refuses it, because such a team would not read the instructions just written (until ADR 0036, step 2).
+
 After that, the draft of the project's instructions (`all`, and one per persona only where there is something to say) and, as today, the offer of a maintainer. The reading of the history follows `setup-history`; this ADR does not define it.
 
 **Left out of a plan,** and refused by `save`: profiles, logins, accounts, gateways, proxies, MCP servers, hooks, and any key. They keep their own commands. Somebody who needs them finishes the setup first.
@@ -149,6 +151,7 @@ recruit: no
 tier: medium
 permission: yolo
 worktrees: yes
+isolated: no
 limit: 5h=80
 
 === all ===
@@ -173,6 +176,7 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
   Language    English
   Cost        medium
   Folders     each member in its own (git worktree)
+  Isolated    no: your own skills, plugins and CLAUDE.md too
   Limit       80% of the five hours of your plan
   Files       in the repository, tracked by git
 
@@ -198,6 +202,7 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
 - **The draft is hostile input here too.** Any session with a shell can write the file without `save`. So the review reads it once, through no link, and runs the whole check again on those bytes. A plan that fails is not shown: rein says that it is not valid, and offers to delete it. The title does not say who wrote it, because rein cannot know.
 - **Every field has a line, or the plan is refused:** for each member permission, model, effort and `repoOnly`, and for the team `modelCalls`, `dynamic.max`, `worktrees` and `gitTracked`. A test fails when `TeamDef` or `MemberDef` gets a field with no line here.
 - **The text of the instructions is quoted:** `> ` before each row, wrapped and empty ones too, so no line of it can pass for a line of rein. The code is that of the facts' screen (`src/memory/screen.ts`), once its width fix is in.
+- **A yes to an isolated team is the yes that `--repo-only` asks for** (ADR 0028, section 1), for this start: the review says above the answers what stays out, hooks included.
 - **What raises power or reach is said right above the answers,** below the paged text: acts without asking, no limit, what git will see. The model may have reported another answer than the person gave.
 - **The text of the instructions passes ADR 0015's checks** (`checkText`): hidden characters refused, lines that order something marked `!`, a diff when the file exists. Long text is paged, and the question comes after its end.
 - **rein reads the draft once,** asks about that text and writes that text. If a file on disk no longer has the hash of `base`, the screen says so and shows the difference from what is there now.

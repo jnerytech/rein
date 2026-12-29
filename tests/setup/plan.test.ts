@@ -72,6 +72,20 @@ describe('the text of a plan', () => {
     });
   });
 
+  it('becomes an isolated team, but not where it would leave out what the person has: a persona, or the instructions themselves', () => {
+    const at = world();
+    const team = (more: string) => `plan: 1\nkind: team\nname: a\npermission: plan\nmembers: developer\n${more}`;
+    expect(planOf(team('files: repo\ngit: yes\nisolated: yes\n'), at).team?.def.repoOnly).toBe(true);
+    expect(planOf(team('files: private\nisolated: no\n'), at).team?.def.repoOnly).toBe(false);
+    expect(problemsOf(team('files: repo\ngit: yes\nisolated: maybe\n'), at)).toHaveLength(1);
+    expect(problemsOf(team('files: private\nisolated: yes\n'), at)).toEqual([expect.stringMatching(/^line 7, isolated: .*only on this machine/)]);
+    expect(problemsOf('plan: 1\nkind: single\npermission: plan\nisolated: yes\n', at)).toEqual([expect.stringContaining('only with kind: team')]);
+    const own = join(at.cwd, '..', 'own');
+    write(join(own, 'en', 'mine.md'), '---\nname: mine\ndescription: d\n---\nWork.\n');
+    const here = { ...at, catalog: loadPersonas(builtinPersonaDir(), own) };
+    expect(problemsOf(team('files: repo\ngit: yes\nisolated: yes\n').replace('developer', 'developer, mine'), here)).toEqual([expect.stringContaining('"mine" is a persona of the person')]);
+  });
+
   it('becomes a single session', () => {
     expect(planOf('plan: 1\nkind: single\npersona: developer\npermission: default\nmodel: opus\neffort: high\n', world())).toEqual({
       schemaVersion: 1,
@@ -151,7 +165,7 @@ describe('the check of a plan somebody wrote by hand', () => {
   it.each<[string, (plan: SetupPlan) => unknown, string]>([
     ['instructions for every project', (plan) => ({ ...plan, context: [{ ...plan.context![0], layer: 'global' }] }), 'It does not go where this project keeps its files.'],
     ['a profile', (plan) => ({ ...plan, profile: 'work' }), '"profile" is not a part of a plan.'],
-    ['a field of a team with no line in the review', (plan) => ({ ...plan, team: { name: 'a', def: { ...plan.team!.def, repoOnly: true } } }), '"repoOnly" is not a part of a plan.'],
+    ['a field of a team with no line in the review', (plan) => ({ ...plan, team: { name: 'a', def: { ...plan.team!.def, modelCalls: 5 } } }), '"modelCalls" is not a part of a plan.'],
     ['a model for one member', (plan) => ({ ...plan, team: { name: 'a', def: { ...plan.team!.def, members: [{ name: 'developer-01', persona: 'developer', model: 'opus' }] } } }), '"model" is not something a plan sets for one member.'],
     ['a member with another program', (plan) => ({ ...plan, team: { name: 'a', def: { ...plan.team!.def, members: [{ name: 'developer-01', persona: 'developer', program: 'opencode' }] } } }), '"program" is not something'],
     ['who may be recruited', (plan) => ({ ...plan, team: { name: 'a', def: { ...plan.team!.def, dynamic: { allow: ['developer'] } } } }), 'It is one of: yes, no.'],

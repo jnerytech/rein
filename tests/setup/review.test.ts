@@ -313,12 +313,20 @@ describe('the review of a setup', () => {
     expect((await review(at, ['later'], { starts })).screens[0]!.labels[0]).toBe(starts ? 'Apply it and open the session' : 'Apply it');
   });
 
+  it('says above the answers what an isolated team leaves out, hooks included', async () => {
+    const at = world();
+    draft(at, `${TEAM}isolated: yes\n`);
+    expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).toMatch(/! Your own skills.* hook of yours that stops an action does not run/);
+    draft(at, `${TEAM}isolated: no\n`);
+    expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).not.toContain('! Your own skills');
+  });
+
   it('has a line in both languages for every field of a team and of a session', async () => {
     for (const lang of ['en', 'pt-BR'] as const) {
       const at = world();
       draft(at, `${TEAM}limit: 5h=80, 7d=60\n`);
       const team = (await review(at, ['later'], { texts: MENU_TEXTS[lang] })).screens[0]!.lines.join('\n');
-      for (const field of ['team', 'recruit', 'lang', 'tier', 'permission', 'worktrees', 'limit', 'files'] as const) expect(team).toContain(MENU_TEXTS[lang].setup.fields[field]);
+      for (const field of ['team', 'recruit', 'lang', 'tier', 'permission', 'worktrees', 'isolated', 'limit', 'files'] as const) expect(team).toContain(MENU_TEXTS[lang].setup.fields[field]);
       expect(team).toMatch(/80%.*60%/s);
       draft(at, 'plan: 1\nkind: single\npermission: auto\nmodel: opus\neffort: high\n');
       const single = (await review(at, ['later'], { texts: MENU_TEXTS[lang] })).screens[0]!.lines.join('\n');

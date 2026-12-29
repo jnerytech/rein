@@ -40,7 +40,7 @@ const SECTION = /^=== (.+) ===$/;
 const FIELD = /^([a-z]+):(.*)$/;
 const COMMON = ['plan', 'kind', 'language', 'files', 'git'];
 const KINDS: Record<string, readonly string[]> = {
-  team: [...COMMON, 'name', 'members', 'recruit', 'max', 'tier', 'permission', 'worktrees', 'limit'],
+  team: [...COMMON, 'name', 'members', 'recruit', 'max', 'tier', 'permission', 'worktrees', 'isolated', 'limit'],
   single: [...COMMON, 'persona', 'permission', 'model', 'effort'],
 };
 
@@ -103,6 +103,7 @@ function teamOf(get: Get, lang: string | undefined, say: Say): unknown {
     tier: get('tier'),
     permission: get('permission'),
     worktrees: yesNo(get('worktrees')),
+    repoOnly: yesNo(get('isolated')),
     quota: limitOf(get('limit'), say),
   });
   return written({ name: get('name'), def });

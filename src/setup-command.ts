@@ -34,7 +34,8 @@ async function startPlanned({ team, single, lang = DEFAULT_LANG }: SetupPlan, bi
   if (team) {
     const saved = findTeam(team.name);
     const projectFile = saved?.source === 'project' ? saved.path : undefined;
-    await carryOutChoice({ kind: 'start', def: team.def, name: team.name, confirmed: true, projectFile, ...(profile ? { profile } : {}) }, catalog, lang);
+    // The person read "Isolated" in the review, and said yes to it.
+    await carryOutChoice({ kind: 'start', def: team.def, name: team.name, confirmed: true, projectFile, repoOnlyChosen: team.def.repoOnly, ...(profile ? { profile } : {}) }, catalog, lang);
     return true;
   }
   if (!single) return false;

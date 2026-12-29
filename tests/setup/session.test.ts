@@ -12,6 +12,8 @@ const offerPlan = vi.fn();
 vi.mock('../../src/launch.js', async (original) => ({ ...(await original<object>()), runSession }));
 vi.mock('../../src/setup/offer.js', async (original) => ({ ...(await original<object>()), offerPlan }));
 vi.mock('../../src/claude-bin.js', async (original) => ({ ...(await original<object>()), requireClaude: () => {} }));
+const carryOutChoice = vi.fn();
+vi.mock('../../src/team/index.js', async (original) => ({ ...(await original<object>()), carryOutChoice }));
 const { openSetupSession } = await import('../../src/setup-command.js');
 
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
@@ -26,6 +28,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   runSession.mockReset().mockResolvedValue({ code: 0 });
   offerPlan.mockReset();
+  carryOutChoice.mockReset();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -79,4 +82,10 @@ it('says that nothing was drafted, and asks nothing after a session that failed'
   await open();
   expect(offerPlan).toHaveBeenCalledTimes(1);
   expect(exit).toHaveBeenCalledWith(3);
+});
+
+it.each([true, false])('starts the team of a plan that was applied, with the yes to isolate it given in the review: %s', async (repoOnly) => {
+  offerPlan.mockResolvedValueOnce({ kind: 'applied', plan: { schemaVersion: 1, team: { name: 'app-build', def: { members: [], repoOnly } } } } as unknown as Reviewed);
+  await open();
+  expect(carryOutChoice.mock.calls[0]![0]).toMatchObject({ kind: 'start', name: 'app-build', repoOnlyChosen: repoOnly });
 });
