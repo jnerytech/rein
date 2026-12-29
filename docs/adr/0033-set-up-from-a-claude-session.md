@@ -82,7 +82,7 @@ rein
 1. rein opens Claude Code in this terminal with the skill already running.
 2. Claude reads the project and its history, then asks in its own question box: two screens at most.
 3. Claude shows the draft in the conversation and corrects it until the person is happy. It says: "Type /exit, and rein shows you the plan to confirm."
-4. After `/exit`, rein shows the plan on one screen. `y` applies it and the lead opens.
+4. After `/exit`, rein shows the plan on one screen. "Apply and start" applies it and the lead opens.
 
 One terminal, one command, one yes. Rows 1 and 2 of the table join this path: when Claude Code must be opened for its login or its warning, rein says why, opens it, and goes on by itself after the exit. It still reads whether the warning was accepted, and never answers it.
 
@@ -141,14 +141,19 @@ rein: Claude prepared the setup of my-project. Nothing has changed yet.
       A web shop in TypeScript. Tests: npm test. Build: npm run build.
       ! Never run npm publish: a tag publishes.
 
-  Apply this and start the team?
-    y  yes      n  no, delete it      c  change it with Claude      Enter  later
+  What do you want to do?
+    Apply it and start the team
+    Change it with Claude
+    Delete it
+  > Decide later                     (it stays here, and nothing changes)
 ```
+
+- **The question is the one of the preferences** (`src/memory/preference-question.ts`): arrows and plain words, starting on "Decide later", so Enter alone changes nothing. Its handling of the keys becomes a part both use.
 
 - **What is on the screen comes from the plan rein checked,** not from what Claude said. The permission mode and "no limit" stand out, because the model may have reported another answer than the person gave.
 - **The text of the instructions passes ADR 0015's checks** (`checkText`): hidden characters refused, lines that order something marked `!`, a diff when the file exists. Long text is paged, and the question comes after its end.
 - **rein reads the draft once,** asks about that text and writes that text. If a file on disk no longer has the hash of `base`, the screen says so and shows the difference from what is there now.
-- `y` is one answer for the whole plan. `n` deletes the draft. `c` opens the same conversation again. Enter keeps it for later, and the command goes on without it.
+- One answer serves the whole plan. "Change it" opens the same conversation again. "Decide later" keeps the draft, and the command goes on without it.
 - Only in a terminal and outside a session (`refuseContextWrite`), with typed input dropped first. No flag answers it, and there is no `--yes`.
 - **Private context that git would see:** when the plan moves files that exist into the repository, rein's present question names them (`planStorage`), after this one. For a new project there is nothing to show.
 - **Order of writing:** storage, context, maintainer, saved team, each through the function that does it today, then `markContextSeen`, then the start. The first failure stops it: rein says what was written and what was not, and keeps the draft with what is missing.
@@ -168,7 +173,10 @@ For the person: one command, one screen, and the same conversation again.
 - **The lead is closed only after the questions,** and only by the waiting rein. If the person answers "later" to all and nothing else changed, it only attaches again. With no rein waiting (they came by `tmux attach`), the lead goes on, and the next `rein team attach` does it.
 - **Questions stay in the person's terminal, before tmux:** ADR 0027's rule holds, and no member can type the answer in a pane.
 - **The request carries no content:** a time and nothing more. A member can write one; what it gets is a restart at the person's next detach, with nothing approved.
-- **A lead in a plain terminal:** `/restart` answers "type /exit, and rein goes on by itself"; the rein above it finds the request and does the same.
+- **A lead in a plain terminal is a main case, not an exception:** on native Windows every lead is one. The rein that started it is still there, waiting for it to end.
+  - `/restart` writes the request and answers "Type /exit: rein asks what waits and opens the lead again." After `/exit`, that rein finds the request, asks, and opens the lead with the same conversation in the same terminal. The person types two short things instead of one, and no command of rein.
+  - `/exit` alone, with a draft that waits, does the same: rein shows the draft before its closing notice. With "Decide later" it closes as today.
+  - If step 1 finds a way for a plugin to end its session, `/restart` does it and the second word goes.
 - **How the lead uses it.** It drafts a context change with `/rein:setup` or `rein setup save`, then tells the person "type /restart". It never edits a context file. This replaces "open another terminal and run `rein context new`" in its prompt; that command stays.
 
 ### 6. What stays in a terminal of its own
@@ -178,6 +186,18 @@ For the person: one command, one screen, and the same conversation again.
 - **Moving the files of a project whose team is running (row 8).** It changes folders under open sessions.
 
 What each protects from, said plainly: they stop an agent that is confused or follows a hostile file by the documented way. None stops a shell that sets out to imitate the person.
+
+### 7. Cases it has to pass
+
+From this user's own projects. Each is tried by hand at the end, and has a test where a program can tell.
+
+| Case | What must happen |
+|---|---|
+| A repository where the team works on `main`, with no worktrees | Asked in one question. The plan says "all members in the project's folder, on main", the saved team has `worktrees: false`, and the instructions agree with it |
+| Instructions for the lead | They never give the lead work that rein's own lead persona refuses, such as committing. The skill gets that list from `rein setup facts`, which reads it from the persona. The person is told who does it instead |
+| `.rein/personas` and the instructions shared with a colleague by git | Asked as "share with who clones this repository?". The plan names each file git will see. rein commits nothing, and says which files to commit. The colleague's first `rein` finds the project set up |
+| A team already running | The plan holds only what changes. The lead is told to type `/restart`; what needs a stopped team is said apart, with its command |
+| The same, on native Windows with the lead in a plain terminal | `/restart`, `/exit`, one screen, the same conversation |
 
 ## Alternatives considered
 
@@ -205,14 +225,14 @@ Each step ships alone, with both languages and the docs. Tests use a stand-in `c
 3. **The review and the applying.** New `src/setup/review.ts` and `apply.ts`, on `src/context-review.ts`, `src/project-storage.ts` and `saveTeam`. Tests: each answer; a file changed while reading; a failure at each write; a session and a pipe are refused; screens at 80 and 50 columns. **security-01 verifies.**
 4. **The skill and the first row.** `mods/rein/`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes.
 5. **Login and warning without the loop.** `src/team/start-checks.ts`: open Claude Code, then go on. Tests: accepted, refused, closed.
-6. **`/restart`.** After steps 2 and 3 of lead-background. New `mods/rein-hub/hooks/restart.ts`; `src/team/lead-open.ts`; the lead's prompt in `personas/*/lead.md` and `blocks/*/team-context.md`. Tests: no rein waiting; two terminals; a request with nothing to ask; a lead that is answering; the plain terminal. **security-01 verifies.**
+6. **`/restart`.** After steps 2 and 3 of lead-background. New `mods/rein-hub/hooks/restart.ts`; `src/team/lead-open.ts`; the lead's prompt in `personas/*/lead.md` and `blocks/*/team-context.md`. Tests: a lead in its own tmux session and one in a plain terminal, the whole way each; `/exit` alone with a draft; no rein waiting; two terminals; a request with nothing to ask; a lead that is answering. The plain terminal runs on the Windows job too. **security-01 verifies.**
 7. **The marketplace file and the docs.** `.claude-plugin/marketplace.json`, "Get started" in both languages: the path of section 1 comes first.
 
-The first version is steps 1 to 4. Step 6 is what ends the back and forth with a running team, so it belongs in the same release.
+All seven go in one release (the lead, 2026-12-28).
 
 ## Open questions
 
-- Is one yes enough for the whole plan, or one per instructions file as today? Proposed answer: one. The files are new or short, all shown before the question, and `c` changes any of them.
-- Is a limit of 80% of the five hours a good default, when today there is none? Proposed answer: yes, as a question whose first option it is; "no limit" stays one key away and stands out on the plan.
-- May `rein` in a project with no setup put this row first, over the last choice? Proposed answer: yes, until the project has a setup or the person declined once.
-- Does the skill also load in single sessions with a persona? Proposed answer: yes, it costs one line of the context window.
+- Is one yes enough for the whole plan, or one per instructions file as today? Proposed answer: one. The files are new or short, all shown before the question, and "Change it with Claude" changes any of them. (Yes, by the lead, 2026-12-28.)
+- Is a limit of 80% of the five hours a good default, when today there is none? Proposed answer: yes, as a question whose first option it is; "no limit" is the next option and stands out on the plan. (Yes, by the lead.)
+- May `rein` in a project with no setup put this row first, over the last choice? Proposed answer: yes, until the project has a setup or the person declined once. (Yes, by the lead.)
+- Does the skill also load in single sessions with a persona? Proposed answer: yes, it costs one line of the context window. (Yes, by the lead.)
