@@ -321,9 +321,9 @@ async function showMenu(args: ArgsOf<'menu'>, catalog: PersonaCatalog): Promise<
   await carryOutChoice(await runTeamMenu(catalog, process.cwd(), { language }), catalog, language.lang);
 }
 
-async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): Promise<void> {
+async function resumeCommand(args: ArgsOf<'resume'>): Promise<void> {
   const run = await pickResumable(args.run);
-  catalog = projectCatalog(run.cwd);
+  let catalog = projectCatalog(run.cwd);
   if (!args.printCmd) {
     const waiting = await offerPlan({ cwd: run.cwd, catalog, texts: textsFor(run.options.lang), keepTexts: toldLang(run.options), starts: false });
     if (waiting.kind === 'cancel') throw new MenuCancelled();
@@ -353,9 +353,9 @@ async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {
   sweepShown(run, members.length ? members : undefined, realPorts());
 }
 
-async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise<void> {
+async function addCommand(args: ArgsOf<'add'>): Promise<void> {
   const run = await pickRun(args.run, `rein team add ${args.target}`);
-  catalog = projectCatalog(run.cwd);
+  const catalog = projectCatalog(run.cwd);
   const opts = { fresh: args.fresh, name: args.name, autocompact: args.autocompact, profile: args.profile, program: args.program };
   // In a terminal, a new member of a team with a profile is asked which profile it uses, starting on the team's (ADR 0018, item 11).
   if (!args.printCmd && !opts.program && opts.profile === undefined && process.stdin.isTTY && process.stdout.isTTY && addsNewMember(run, args.target, opts, catalog, realPorts())) {
@@ -428,7 +428,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await stop(args.run);
       return;
     case 'resume':
-      await resumeCommand(args, catalog);
+      await resumeCommand(args);
       return;
     case 'refresh': {
       const run = await pickRun(args.run, 'rein team refresh');
@@ -471,7 +471,7 @@ export async function runTeam(argv: string[], catalog: PersonaCatalog, lang?: st
       await attachCommand(args);
       return;
     case 'add':
-      await addCommand(args, catalog);
+      await addCommand(args);
       return;
     case 'prune':
       await prune(args, { texts: menuLanguage(lang).texts });
