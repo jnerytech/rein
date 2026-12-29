@@ -5,13 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { isNewPlace, placeOf } from '../../src/copies/place.js';
 import { tmpDir } from '../fakes/tmp.js';
 
-function folder(account?: Record<string, unknown>): string {
+function folder(account?: Record<string, unknown>, more: object = {}): string {
   const dir = join(tmpDir('rein-place-'), 'claude');
   mkdirSync(dir);
-  if (account) writeFileSync(join(dir, '.claude.json'), JSON.stringify({ projects: {}, oauthAccount: account }));
+  if (account) writeFileSync(join(dir, '.claude.json'), JSON.stringify({ projects: {}, oauthAccount: account, ...more }));
   return dir;
 }
-const ana = { emailAddress: 'ana@example.com', accountUuid: 'a', organizationUuid: 'o' };
+const ana = { emailAddress: 'ana@example.com', accountUuid: 'a', organizationUuid: 'o', organizationType: 'claude_max' };
 const place = (env: NodeJS.ProcessEnv, settings?: object, origin?: string) => placeOf({ program: 'claude', env, ...(settings ? { settings } : {}) }, origin);
 
 describe('placeOf', () => {
@@ -19,6 +19,14 @@ describe('placeOf', () => {
     expect(place({ CLAUDE_CONFIG_DIR: folder(ana) })).toMatchObject({ kind: 'account', name: 'ana@example.com' });
     expect(place({ CLAUDE_CONFIG_DIR: folder() })).toMatchObject({ kind: 'login', name: '' });
     expect(place({ CLAUDE_CONFIG_DIR: folder(ana), CLAUDE_CODE_OAUTH_TOKEN: 'secret' })).toMatchObject({ kind: 'login', name: '' });
+  });
+
+  it('does not call a login that is billed by use, or may be, a plan', () => {
+    const console = place({ CLAUDE_CONFIG_DIR: folder(ana, { primaryApiKey: 'sk-secret' }) });
+    expect(console).toEqual({ kind: 'key', name: 'Claude Console', id: 'key Claude Console' });
+    const other = place({ CLAUDE_CONFIG_DIR: folder({ ...ana, organizationType: 'api' }) });
+    expect(other).toMatchObject({ kind: 'login', name: 'ana@example.com' });
+    expect([isNewPlace(console, []), isNewPlace(other, []), isNewPlace(other, [other.id])]).toEqual([true, true, false]);
   });
 
   it('tells a key, a gateway, a cloud and a profile, and shows no key', () => {

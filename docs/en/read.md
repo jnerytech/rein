@@ -43,7 +43,7 @@ agents read. No other language has this yet.
 
 rein asks first, with the answer on **Not now**, when the text would go somewhere new for this project (a gateway, an API
 key, another claude.ai account), and when there are more than 20,000 words. **Never in this project** turns the
-translation off here. It uses your plan or your key: 5,500 words
+translation off here. For a login that may be billed by use, as one of the Claude Console, it asks too. It uses your plan or your key: 5,500 words
 took us under a minute with Claude Sonnet, which at the list price is about 20 cents of a dollar.
 
 ```sh

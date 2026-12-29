@@ -7,14 +7,14 @@ export interface StopKeys {
   end(): Promise<void>;
 }
 
-/** Watches the terminal until `end`. Other keys do nothing; an arrow, which starts as Esc does, is one of them. */
+/** Watches the terminal until `end`. Other keys do nothing; an arrow, which starts as Esc does, is one of them. Esc pressed fast comes several at once. */
 export function watchStopKeys(): StopKeys {
   const input = process.stdin;
   const stop = new AbortController();
   const leave = (): void => stop.abort();
   const typed = (chunk: Buffer | string): void => {
     const keys = String(chunk);
-    if (keys === '\u001b' || /[\u0003\u0004]/.test(keys)) leave();
+    if (/^\u001b+$|[\u0003\u0004]/.test(keys)) leave();
   };
   if (typeof input.setRawMode === 'function') input.setRawMode(true);
   input.on('data', typed).once('end', leave);

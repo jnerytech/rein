@@ -6,24 +6,10 @@ import { insideSession } from './connection.js';
 import type { menuLanguage } from './menu-language.js';
 import { runRead } from './read/command.js';
 import type { TranslationPorts } from './read/translation.js';
-import { cleanState } from './shared/quota.js';
 import { watchStopKeys } from './stop-keys.js';
-import { projectRuns } from './team/active-runs.js';
-import { realPorts } from './team/ports.js';
+import { projectRuns, stoppedAtLimit } from './team/active-runs.js';
 import { printOut, printOver } from './terminal.js';
 import { atTerminal } from './typed-input.js';
-
-/** Whether a team of `runs` stopped at its usage limit. */
-function overLimit(runs: readonly string[]): boolean {
-  const { runs: records } = realPorts();
-  return runs.some((id) => {
-    try {
-      return cleanState(records.read(id).quotaState)?.level === 'stopped';
-    } catch {
-      return false; // A record that is gone stops nothing.
-    }
-  });
-}
 
 function translationPorts(language: ReturnType<typeof menuLanguage>, runs: readonly string[]): TranslationPorts {
   return {
@@ -38,7 +24,7 @@ function translationPorts(language: ReturnType<typeof menuLanguage>, runs: reado
         throw err;
       }
     },
-    overLimit: () => overLimit(runs),
+    overLimit: () => stoppedAtLimit(runs),
     ask: async (question) => (await import('./question-screen.js')).askOnScreen(question),
     keys: watchStopKeys,
     out: (line) => printOut(line),

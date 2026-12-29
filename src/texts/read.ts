@@ -17,7 +17,7 @@ export const readEn = {
     translation: {
       where: {
         account: (name: string) => `your Claude plan, ${name}`,
-        login: () => 'your claude.ai login',
+        login: (name: string) => (name ? `your Claude login, ${name}` : 'your Claude login'),
         key: (name: string, dollars: number) => `the API key of ${name}, about US$ ${dollars.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         host: (name: string) => name,
       } satisfies Record<string, (name: string, dollars: number) => string>,
@@ -25,6 +25,7 @@ export const readEn = {
       firstTime: (seconds: number): string => `It is the first time in this project, so nothing is sent for ${seconds} seconds. "rein read --no-translate" turns it off here.`,
       question: (documents: number, words: number): string => `Translate ${documents} ${documents === 1 ? 'document' : 'documents'} to Portuguese for you to read? (about ${words.toLocaleString('en')} words)`,
       goesTo: (where: string): string => `The text goes to: ${where}. That includes what the documents say about people and machines.`,
+      anyKey: (name: string): string => `A yes holds for any key ${name} gives later.`,
       answers: { no: 'Not now', yes: 'Translate', never: 'Never in this project' },
       progress: (done: number, all: number): string => `Translated parts: ${done} of ${all}`,
       done: (documents: number): string => `Translated: ${documents} ${documents === 1 ? 'document' : 'documents'}. Reload the page.`,
@@ -65,7 +66,7 @@ export const readPt: typeof readEn = {
     translation: {
       where: {
         account: (name) => `o seu plano do Claude, ${name}`,
-        login: () => 'o seu login do claude.ai',
+        login: (name) => (name ? `o seu login do Claude, ${name}` : 'o seu login do Claude'),
         key: (name, dollars) => `a chave de API de ${name}, cerca de US$ ${dollars.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         host: (name) => name,
       },
@@ -73,6 +74,7 @@ export const readPt: typeof readEn = {
       firstTime: (seconds) => `É a primeira vez neste projeto, então nada é enviado por ${seconds} segundos. "rein read --no-translate" desliga aqui.`,
       question: (documents, words) => `Traduzir ${documents} ${documents === 1 ? 'documento' : 'documentos'} para o português, para você ler? (cerca de ${words.toLocaleString('pt-BR')} palavras)`,
       goesTo: (where) => `O texto vai para: ${where}. Isso inclui o que os documentos dizem sobre pessoas e máquinas.`,
+      anyKey: (name) => `Um sim vale para qualquer chave que ${name} der depois.`,
       answers: { no: 'Agora não', yes: 'Traduzir', never: 'Nunca neste projeto' },
       progress: (done, all) => `Partes traduzidas: ${done} de ${all}`,
       done: (documents) => `${documents === 1 ? 'Traduzido' : 'Traduzidos'}: ${documents} ${documents === 1 ? 'documento' : 'documentos'}. Recarregue a página.`,

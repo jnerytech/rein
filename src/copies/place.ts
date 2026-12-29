@@ -10,7 +10,7 @@ import { ADDRESS_VAR, hostOf, PROVIDER_SWITCHES, switchedOn } from '../connectio
 import { safeRead } from '../fs-util.js';
 
 export interface TextPlace {
-  /** `account`: a claude.ai account rein can name; `login`: one it cannot; `key`: an API key at Anthropic; `host`: somebody else's address. */
+  /** `account`: a claude.ai account rein can name; `login`: one it cannot name, or cannot tell from one that is billed by use; `key`: an API key at Anthropic; `host`: somebody else's address. */
   kind: 'account' | 'login' | 'key' | 'host';
   /** What the person is told: the account's address, the host, or where the key comes from. */
   name: string;
@@ -22,17 +22,22 @@ export interface TextPlace {
 const MAX_CONFIG_BYTES = 32 * 1024 * 1024;
 
 const ACCOUNT = 'claude.ai';
+const CONSOLE = 'Claude Console';
 
-/** The claude.ai account `claude` is signed in with, by the file it keeps. */
+/** The account `claude` is signed in with, by the file it keeps: a plan of claude.ai, or the Console, which bills by use. */
 function signedIn(env: NodeJS.ProcessEnv): TextPlace {
   try {
     const read = safeRead(claudeGlobalConfigPath(env), MAX_CONFIG_BYTES);
-    const { oauthAccount } = JSON.parse('text' in read ? read.text : '{}') as { oauthAccount?: { emailAddress?: unknown; accountUuid?: unknown; organizationUuid?: unknown } };
-    const { emailAddress, accountUuid, organizationUuid } = oauthAccount ?? {};
+    const { oauthAccount, primaryApiKey } = JSON.parse('text' in read ? read.text : '{}') as { oauthAccount?: Record<string, unknown>; primaryApiKey?: unknown };
+    // The key that a login of the Console leaves.
+    if (primaryApiKey) return { kind: 'key', name: CONSOLE, id: `key ${CONSOLE}` };
+    const { emailAddress, accountUuid, organizationUuid, organizationType } = oauthAccount ?? {};
     if (typeof emailAddress === 'string' && emailAddress !== '') {
       // The person may be in two organizations with one address, and the documents would go to the other.
       const who = createHash('sha256').update(JSON.stringify([emailAddress, accountUuid, organizationUuid])).digest('hex').slice(0, 16);
-      return { kind: 'account', name: emailAddress, id: `${ACCOUNT} ${who}` };
+      // `claude_max`, `claude_team` and so on are plans. Anything else may be billed by use: it is asked about.
+      const isPlan = typeof organizationType === 'string' && organizationType.startsWith('claude_');
+      return { kind: isPlan ? 'account' : 'login', name: emailAddress, id: `${ACCOUNT} ${who}` };
     }
   } catch {
     // A file rein cannot read names nobody.

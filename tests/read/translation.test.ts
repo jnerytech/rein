@@ -1,11 +1,11 @@
 /** The translation of `rein read` as the person meets it (ADR 0034, section 3): what is said, asked, sent and kept. */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translateCopies } from '../../src/copies/translate.js';
 import { textsFor } from '../../src/menu-texts.js';
 import { translationChoice } from '../../src/project-answers.js';
-import { projectPaths } from '../../src/project.js';
+import { projectKeyDir, projectPaths } from '../../src/project.js';
 import { runRead, type ReadPorts } from '../../src/read/command.js';
 import type { TranslationPorts } from '../../src/read/translation.js';
 import { MenuCancelled } from '../../src/errors.js';
@@ -41,7 +41,7 @@ beforeEach(() => {
 const claudeFolder = () => join(base, 'claude');
 function account(emailAddress: string): void {
   mkdirSync(claudeFolder(), { recursive: true });
-  writeFileSync(join(claudeFolder(), '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress } }));
+  writeFileSync(join(claudeFolder(), '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress, organizationType: 'claude_max' } }));
 }
 const spec = (name: string, text = ENGLISH) => write(join(root, '.rein', 'specs', name), text);
 const page = () => readFileSync(join(base, 'state', 'rein', 'read', `${projectPaths(root, process.env, () => {}).key}.html`), 'utf8');
@@ -108,6 +108,19 @@ describe('the translation of rein read', () => {
     await read({ ...ports(undefined), connect: () => Promise.reject(new Error('no account is needed')) });
     expect(page().split(`<p>${PORTUGUESE}`)).toHaveLength(3);
     expect(output()).not.toContain('Translat');
+  });
+
+  it('says where a copy the person changed went, also when nothing has to be sent', async () => {
+    spec('a.md');
+    await read(ports(undefined));
+    const copy = join(projectKeyDir(projectPaths(root, process.env, () => {}).key, process.env), 'copies', 'pt-BR', 'specs', 'a.md');
+    chmodSync(copy, 0o600);
+    appendFileSync(copy, '\nMinha linha.\n');
+    said = [];
+    await read(ports(undefined));
+    expect(sent).toHaveLength(1);
+    expect(output()).toContain('a.edited.md');
+    expect(output()).not.toContain('Translated:');
   });
 
   it('sends nothing with no person there, for a project in Portuguese, in English, or while a team is at its limit', async () => {

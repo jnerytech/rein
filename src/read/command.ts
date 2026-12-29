@@ -126,12 +126,13 @@ export async function runRead(ports: ReadPorts): Promise<void> {
     return writePage(env, key, readPage({ project, made: new Date(), lang, documents, leftOut }));
   };
   const translation = lang === 'pt-BR' && ports.translation && !off ? { cwd, env, store, lang, texts: ports.texts, ports: ports.translation } : undefined;
-  const plans = translation ? await writeKnownCopies(newestFirst(sources).flatMap((source) => copySource(source) ?? []), translation) : [];
+  const known = translation && (await writeKnownCopies(newestFirst(sources).flatMap((source) => copySource(source) ?? []), translation));
   const file = write();
   printOut(t.written(sources.length));
   printWhole(`  ${plain(file)}`);
   printOut(platform === 'win32' ? `${t.private} ${t.windows}` : t.private);
   sayLeftOut();
   sayNext(file, ports);
-  if (translation && plans.length && (await translateForReading(plans, translation))) write();
+  known?.sayKnown();
+  if (translation && known?.plans.length && (await translateForReading(known.plans, translation))) write();
 }

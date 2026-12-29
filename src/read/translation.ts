@@ -48,18 +48,19 @@ export interface Translation {
   ports: TranslationPorts;
 }
 
-/** The copies that take only pieces rein has: a document that was renamed, say. They are written at once, and nothing is sent. */
-export async function writeKnownCopies(sources: readonly CopySource[], { store, lang, ports }: Translation): Promise<PlannedCopy[]> {
+/** The copies that take only pieces rein has: a document that was renamed, say. They are written at once, and nothing is sent. `sayKnown` tells what the person has to know of it. */
+export async function writeKnownCopies(sources: readonly CopySource[], { store, lang, texts, ports }: Translation): Promise<{ plans: PlannedCopy[]; sayKnown: () => void }> {
   const plans = sources.flatMap((source) => planCopy(store, source, lang) ?? []);
   const known = plans.filter((plan) => plan.jobs.length === 0);
+  let result: Translated | undefined;
   if (known.length) {
     try {
-      await (ports.translate ?? translateCopies)(known, { store, lang, caller: { program: '', env: {} }, stop: new AbortController().signal });
+      result = await (ports.translate ?? translateCopies)(known, { store, lang, caller: { program: '', env: {} }, stop: new AbortController().signal });
     } catch {
       // Another rein is at it: these are in its next page.
     }
   }
-  return plans.filter((plan) => plan.jobs.length > 0);
+  return { plans: plans.filter((plan) => plan.jobs.length > 0), sayKnown: () => result && sayProblems(result, texts.read.translation, ports) };
 }
 
 /** Asks for what `plans` need, if the person lets it. True when there are new copies to show. */
@@ -84,7 +85,7 @@ export async function translateForReading(plans: readonly PlannedCopy[], { cwd, 
     const words = wordsOf(plans);
     const where = t.where[place.kind](plain(place.name), words * DOLLARS_PER_WORD);
     const asks = isNewPlace(place, places) || words > MANY_WORDS;
-    if (asks && !(await agreed({ plans, words, where, cwd, env, texts, ports }))) return false;
+    if (asks && !(await agreed({ plans, words, where, place, cwd, env, texts, ports }))) return false;
     // Said even after a question: it is what tells how to stop.
     ports.out(t.starts(plans.length, words, where));
     const result = await work({ plans, first: !asks && places.length === 0, account: account.caller, store, lang, texts, ports, begin: () => keepPlace(cwd, env, place) });
@@ -101,11 +102,11 @@ function keepPlace(cwd: string, env: NodeJS.ProcessEnv, { id }: TextPlace): void
   if (!places.includes(id)) saveTranslation(cwd, { places: [...places, id] }, env);
 }
 
-async function agreed({ plans, words, where, cwd, env, texts, ports }: Pick<Translation, 'cwd' | 'env' | 'texts' | 'ports'> & { plans: readonly PlannedCopy[]; words: number; where: string }): Promise<boolean> {
+async function agreed({ plans, words, where, place, cwd, env, texts, ports }: Pick<Translation, 'cwd' | 'env' | 'texts' | 'ports'> & { plans: readonly PlannedCopy[]; words: number; where: string; place: TextPlace }): Promise<boolean> {
   const t = texts.read.translation;
   const answer = await ports.ask({
     about: 'translate',
-    parts: [t.question(plans.length, words), t.goesTo(where)],
+    parts: [t.question(plans.length, words), t.goesTo(where), ...(place.kind === 'key' ? [t.anyKey(plain(place.name))] : [])],
     options: [
       { value: 'no', label: t.answers.no },
       { value: 'yes', label: t.answers.yes },
@@ -162,8 +163,12 @@ const waited = (ms: number, stop: AbortSignal): Promise<void> =>
     }, { once: true });
   });
 
-function sayResult({ copied, aside, failed, ended }: Translated, t: MenuTexts['read']['translation'], { out }: TranslationPorts): void {
-  if (copied.length) out(t.done(copied.length));
+function sayResult(result: Translated, t: MenuTexts['read']['translation'], ports: TranslationPorts): void {
+  if (result.copied.length) ports.out(t.done(result.copied.length));
+  sayProblems(result, t, ports);
+}
+
+function sayProblems({ aside, failed, ended }: Translated, t: MenuTexts['read']['translation'], { out }: TranslationPorts): void {
   for (const path of aside) out(t.aside(plain(path)));
   if (ended?.by === 'stop') out(t.stopped);
   else if (ended) out(t.ended(plain(ended.why)));

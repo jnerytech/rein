@@ -74,7 +74,7 @@ export const PERSONA_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** A persona named like a flag would take it over (`--model` would pick the persona), or never be opened by it (`--profile` is rein's). */
 export const RESERVED_PERSONA_NAMES: ReadonlySet<string> = new Set([
   // rein's own
-  'help', 'interactive', 'lang', 'last', 'list', 'mode', 'no-env', 'persona', 'plain', 'print-cmd', 'profile', 'pt', 'repo-only', 'safe', 'version',
+  'help', 'interactive', 'lang', 'last', 'list', 'mode', 'no-env', 'no-translate', 'persona', 'plain', 'print-cmd', 'profile', 'pt', 'repo-only', 'safe', 'translate', 'version',
   // claude's, which rein passes on
   ...CLAUDE_FLAG_NAMES,
 ]);

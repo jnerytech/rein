@@ -6,6 +6,7 @@
 import { plain } from '../fs-util.js';
 import { realRoot } from '../locations.js';
 import { lookupProject } from '../project.js';
+import { isStopped } from '../shared/quota.js';
 import { openState } from './member-row.js';
 import { isRunActive } from './run-state.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -40,6 +41,18 @@ export function projectRuns(cwd: string, ports: TeamPorts = realPorts()): string
     .list()
     .filter((run) => keyOf(run.cwd) === key)
     .map((run) => run.run);
+}
+
+/** Whether one of the teams `ids` runs and is stopped at its usage limit. A team that ended keeps the level it ended with. */
+export function stoppedAtLimit(ids: readonly string[], ports: TeamPorts = realPorts()): boolean {
+  return ids.some((id) => {
+    try {
+      const run = ports.runs.read(id);
+      return isStopped(run.options, run.quotaState) && isRunActive(run, ports);
+    } catch {
+      return false; // A record that is gone stops nothing.
+    }
+  });
 }
 
 /** How many members of run `id` are active (not removed); none when its record is not in this state folder. */
