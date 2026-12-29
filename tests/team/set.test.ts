@@ -214,7 +214,7 @@ describe('rein team set --worktrees', () => {
     printStatus(t.run(), t.ports);
     expect(linesOf(t.fake.info)).toContain('  worktrees: 1 (base main) · new members share the team\'s folder');
     stopRun(t.run(), t.ports);
-    expect(t.fake.info.join('\n')).toContain('developer-01: removed its worktree and branch (merged)');
+    expect(t.fake.info.join('\n')).toContain('1 folder whose work is already in main was removed.');
   });
 
   it('tells the lead and each member where work happens once the team is mixed', () => {

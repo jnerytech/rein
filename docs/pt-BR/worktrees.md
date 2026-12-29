@@ -131,8 +131,17 @@ Ele decide sem a trava da run e só muda uma worktree dentro dele, conferindo de
 | Integrada, limpa, membro ativo e ocioso | Reposiciona a branch na base. A worktree fica, então o membro mantém a sua preparação. |
 | Integrada e limpa, membro ocupado | Deixa para a próxima varredura. |
 | Integrada e limpa, membro saindo (`remove`, `stop`, `prune`) | Remove a worktree e a branch dela. |
-| Commits novos que não estão na base, mudanças não commitadas, ou HEAD fora da branch | Mantém e diz o que há ali, por exemplo `developer-01: mantida com trabalho em andamento (3 commits fora de main, 2 arquivos alterados) em <path>, branch rein/<run>/developer-01`; diz `mantida com trabalho não integrado` quando o membro está saindo. |
+| Commits novos que não estão na base, mudanças não commitadas, ou HEAD fora da branch | Mantém e diz o que há ali, uma linha por membro: `developer-01  3 commits fora de main, 2 arquivos alterados`. |
 | A sessão do membro ainda está aberta | Mantém: não se tira uma pasta de debaixo de uma sessão em execução. |
+
+`rein team sweep`, `stop` e `remove` dizem o resultado primeiro e depois avisam o que o rein manteve, com a
+pasta onde está. Quando o membro está saindo, vêm os comandos a digitar: `git merge <branch>` para os commits, e
+`git branch keep-<member> <commit>` para um commit que não está em nenhuma branch.
+
+Uma pasta que não está na branch do membro é julgada pelo commit em que está. Já na base: nada a avisar. Em
+outra branch ou numa tag: a linha a nomeia. Em nenhuma branch: o rein diz isso e como guardá-lo. Quando o git
+não consegue responder, a linha diz `o rein não conseguiu verificar se está em main`, também para um membro em
+outro programa, em cujo repositório o rein não roda git.
 
 O rein roda a mesma varredura sozinho em `rein team remove`, `stop`, `resume` e `prune`, então não há limpeza
 manual. Um registro escrito por um rein mais novo não é varrido. `rein team stop` remove as worktrees integradas e limpas;

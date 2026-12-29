@@ -399,10 +399,12 @@ first, and you mark the ones to delete with Space:
 
 Each line shows the run, its state (`stopped`, `resumable` or `running`) and the time since it last
 started, resumed or stopped; with `--all`, the folder comes after the run
-(`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen runs and asks
-`Delete these team runs?`, saying `Deletes rein's records. Task boards are archived; specs and Claude Code conversations are kept.`
-A second line says that team notes and safe copies stay, how to get a file of a copy back, and that `rein team resume`
-no longer works for a deleted run; with `--yes`, rein prints it after deleting.
+(`other-team-01 · ~/other · stopped · 20 d ago`). Then rein lists the chosen teams and asks
+`Delete this team?` (`Delete these 2 teams?`), saying that no version of rein can resume them after, what stays
+(specs, team notes, conversations, safe copies and archived task boards) and that a team with work that is not
+merged or not committed is not deleted. A team of an older rein that rein 0.56.0 can still resume is marked so.
+After deleting, rein says that team notes and safe copies stay, and gives the two git commands that show them and
+bring a file back.
 `--yes` skips this question. Picking needs an interactive terminal; elsewhere, name the runs and add
 `--yes`.
 
@@ -438,10 +440,9 @@ What it deletes and what it keeps:
   was marked stopped. It is disabled in the list, and naming it fails with `<run> is running: rein
   team stop <run> first`. Run `rein team stop <run>` first; `prune` never stops a live session.
 - **Dead tmux sessions are closed.** A run that crashed can leave tmux sessions whose program has
-  exited. They do not block `prune`: the list adds `· 1 dead session`, the confirmation says
-  `Deletes rein's records, and closes 1 tmux session whose program has exited. Task boards are
-  archived; specs and Claude Code conversations are kept.`, and rein closes them along with the files
-  (`Deleted team run proj-team-01 and closed rein-proj-team-01-developer-01.`). `--dry-run` names them
+  exited. They do not block `prune`: the list adds `· 1 dead session`, the question says
+  `rein also closes 1 tmux session whose program has exited.`, and rein closes them along with the files
+  (`Deleted team proj-team-01 and closed rein-proj-team-01-developer-01.`). `--dry-run` names them
   (`… · 1 dead session, closing rein-proj-team-01-developer-01`).
 - **A busy run is kept.** If another rein holds the run's lock at that moment, rein warns
   `rein: <run> is busy (another rein holds its lock); try again` and goes on with the others.

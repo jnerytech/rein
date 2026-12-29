@@ -22,8 +22,7 @@ import {
   resolveActiveRun,
   resolveResumable,
   resumeHint,
-  stoppedLines,
-  alreadyStoppedLines,
+  alreadyStopped,
   isAlreadyStopped,
   runLabels,
   stopRun,
@@ -46,7 +45,7 @@ import { requireNoQuestionsYet } from './start-checks.js';
 import { prepareProgramStart } from './start-opencode.js';
 import { showStatus } from './status-command.js';
 import { prune } from './prune.js';
-import { sweepRun } from './sweep.js';
+import { sweepShown } from './sweep-view.js';
 import { printErr, printOut } from '../terminal.js';
 import { refreshMembers } from './refresh.js';
 import { setQuota, showQuota } from './quota.js';
@@ -190,12 +189,11 @@ async function stop(id: string | undefined): Promise<void> {
   // Twice: a server nobody keeps goes before its worktree is looked at, and a stopped keeper is given time to end its own.
   await endLeftoverServers(run, run.members);
   if (isAlreadyStopped(run)) {
-    for (const line of alreadyStoppedLines(run)) printOut(line);
+    realPorts().out.show(alreadyStopped(run));
     return;
   }
-  const stopped = stopRun(run);
+  stopRun(run);
   await endLeftoverServers(run, run.members, undefined, { waitMs: LEFTOVER_WAIT_MS });
-  for (const line of stoppedLines(run, stopped)) printOut(line);
 }
 
 /** Asks which of several teams a subcommand means, in the menu's language. */
@@ -320,8 +318,7 @@ async function resumeCommand(args: ArgsOf<'resume'>, catalog: PersonaCatalog): P
 async function sweepCommand(args: ArgsOf<'sweep'>): Promise<void> {
   const run = await pickRun(args.run, 'rein team sweep', true);
   const members = args.members.map((name) => findMember(run, name).name);
-  const entries = sweepRun(run.run, realPorts(), { members: members.length ? members : undefined });
-  if (!entries.length) printOut(textsFor(run.options.lang).sweep.nothing(run.run));
+  sweepShown(run, members.length ? members : undefined, realPorts());
 }
 
 async function addCommand(args: ArgsOf<'add'>, catalog: PersonaCatalog): Promise<void> {

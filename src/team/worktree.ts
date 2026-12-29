@@ -263,14 +263,18 @@ function mergeDriverGuards(git: Git, repo: string): string[] | undefined {
 
 /**
  * Whether merging `tip` into `baseTip` gives the base's own tree (a squash or rebase caught by `merge-tree`), with every
- * merge driver the repository names replaced by a plain text merge (`mergeDriverGuards`). A driver rein cannot neutralise,
- * configuration it cannot read, or any merge failure (a conflict is exit 1) reads as not merged -- the safe side.
+ * merge driver the repository names replaced by a plain text merge (`mergeDriverGuards`). A conflict is `false`.
+ * `undefined` when git could not say: a driver rein cannot neutralise, configuration it cannot read, or a merge that
+ * fails otherwise. A branch then reads as not merged, the safe side.
  */
-function mergedByTree(git: Git, repo: string, baseTip: string, tip: string): boolean {
+function mergedByTree(git: Git, repo: string, baseTip: string, tip: string): boolean | undefined {
   const guards = mergeDriverGuards(git, repo);
-  if (!guards) return false;
-  const mergedTree = read(git, repo, ...guards, 'merge-tree', '--write-tree', baseTip, tip)?.split('\n')[0];
-  return mergedTree !== undefined && mergedTree === read(git, repo, 'rev-parse', `${baseTip}^{tree}`);
+  if (!guards) return undefined;
+  const merged = git(repo, [...guards, 'merge-tree', '--write-tree', baseTip, tip]);
+  // Status 1 is a conflict: the content is not in the base.
+  if (!merged.ok) return merged.status === 1 ? false : undefined;
+  const tree = read(git, repo, 'rev-parse', `${baseTip}^{tree}`);
+  return tree === undefined ? undefined : merged.out.trim().split('\n')[0] === tree;
 }
 
 /**
@@ -340,6 +344,8 @@ export interface WorktreeState {
   ahead: number;
   /** The branch adds content to the base, whatever the folder holds beside it. */
   adds: boolean;
+  /** The folder is on the member's branch, or is gone. When not, its commit is asked about too (`commitPlace`). */
+  onBranch: boolean;
   /** `git status --porcelain` lines: what is uncommitted. */
   changes: string[];
   /** The submodules that are checked out. rein does not look into them, so the worktree is kept. */
@@ -375,13 +381,36 @@ export function state(git: Git, spec: WorktreeSpec): WorktreeState {
 
   const ancestor = git(repo, ['merge-base', '--is-ancestor', tip, baseTip]).ok;
   // A squash or rebase has content in the base without ancestry: merge-tree catches it, with merge drivers neutralised.
-  const merged = ancestor || (hasMergeTree(git, repo) && mergedByTree(git, repo, baseTip, tip));
+  const merged = ancestor || (hasMergeTree(git, repo) && mergedByTree(git, repo, baseTip, tip) === true);
   const ahead = Number(read(git, repo, 'rev-list', '--count', `${baseTip}..${tip}`) ?? 0);
 
   let kind: WorktreeKind = merged ? 'merged' : 'commits';
   if (!onBranch) kind = 'elsewhere';
   if (changes.length || submodules.length || other?.length) kind = 'changes';
-  return { kind, tip, base: baseTip, ancestor, ahead, adds: !merged, changes, submodules, folderMissing, ...(other?.length ? { other } : {}), ...(ignored?.length ? { ignored } : {}) };
+  return { kind, tip, base: baseTip, ancestor, ahead, adds: !merged, onBranch, changes, submodules, folderMissing, ...(other?.length ? { other } : {}), ...(ignored?.length ? { ignored } : {}) };
+}
+
+/** Where the commit of a folder that is not on its member's branch is; `unknown` when git could not say. */
+export type CommitPlace = { at: 'base' } | { at: 'branch' | 'tag'; name: string } | { at: 'none' } | { at: 'unknown' };
+
+/**
+ * Where `commit` is, asked of the project's repository: in the base, by ancestry or by its content as for a branch
+ * (`state`), else on the first branch or tag that has it (a local branch, then a remote one, then a tag). A git command
+ * that fails answers `unknown`, never one of the others.
+ */
+export function commitPlace(git: Git, repo: string, commit: string, baseTip: string): CommitPlace {
+  const under = git(repo, ['merge-base', '--is-ancestor', commit, baseTip]);
+  if (under.ok) return { at: 'base' };
+  if (under.status !== 1) return { at: 'unknown' };
+  const squashed = hasMergeTree(git, repo) ? mergedByTree(git, repo, baseTip, commit) : false;
+  if (squashed !== false) return { at: squashed ? 'base' : 'unknown' };
+  // Sorted by name: `refs/heads` comes before `refs/remotes`, and both before `refs/tags`.
+  const refs = git(repo, ['for-each-ref', `--contains=${commit}`, '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags']);
+  if (!refs.ok) return { at: 'unknown' };
+  const ref = refs.out.split('\n').find((line) => line && !/^refs\/remotes\/.*\/HEAD$/.test(line));
+  if (!ref) return { at: 'none' };
+  const name = ref.replace(/^refs\/(heads|remotes|tags)\//, '');
+  return { at: ref.startsWith('refs/tags/') ? 'tag' : 'branch', name };
 }
 
 /** What a git worktree holds; nothing when its folder is gone. */

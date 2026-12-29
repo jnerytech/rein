@@ -102,6 +102,57 @@ function mergeIn(t: Team, name: string): void {
   sh(t.repo, 'merge', '-q', '--no-ff', '-m', `merge ${name}`, t.branch(name));
 }
 
+describe('sweep: a folder that is not on its branch', () => {
+  /** A commit on no branch, in the worktree of developer-01. */
+  function detached(t: Team): string {
+    sh(t.wt('developer-01'), 'switch', '-q', '--detach');
+    return commit(t.wt('developer-01'), 'aside.txt', 'aside');
+  }
+  const headOf = (t: Team, opts: Parameters<typeof sweepRun>[2] = {}) => sweepRun(RUN, t.ports, { leaving: true, ...opts })[0]!.holds!.head!;
+  const short = (t: Team, hash: string) => sh(t.repo, 'rev-parse', '--short', hash);
+
+  it('is on no branch, or on the branch or tag that has its commit, a local branch first', () => {
+    const t = team(['developer-01']);
+    const hash = detached(t);
+    expect(headOf(t)).toEqual({ at: 'none', commit: short(t, hash) });
+    sh(t.repo, 'tag', 'kept', hash);
+    expect(headOf(t)).toEqual({ at: 'tag', name: 'kept', commit: short(t, hash) });
+    sh(t.repo, 'update-ref', 'refs/remotes/origin/release', hash);
+    expect(headOf(t)).toEqual({ at: 'branch', name: 'origin/release', commit: short(t, hash) });
+    sh(t.repo, 'branch', 'release-2', hash);
+    expect(headOf(t)).toEqual({ at: 'branch', name: 'release-2', commit: short(t, hash) });
+  });
+
+  it('is in the base by ancestry or by content, and then stays without a warning', () => {
+    const t = team(['developer-01']);
+    const hash = detached(t);
+    sh(t.repo, 'merge', '-q', '--squash', hash);
+    sh(t.repo, 'commit', '-q', '-m', 'squashed');
+    expect(headOf(t)).toEqual({ at: 'base', commit: short(t, hash) });
+    expect(existsSync(t.wt('developer-01'))).toBe(true);
+  });
+
+  it('is said beside its changed files', () => {
+    const t = team(['developer-01']);
+    const hash = detached(t);
+    writeFileSync(join(t.wt('developer-01'), 'draft.txt'), 'not committed');
+    const [e] = sweepRun(RUN, t.ports, { leaving: true });
+    expect(e!.holds).toEqual({ changed: 1, head: { at: 'none', commit: short(t, hash) } });
+    expect(e!.work).toMatch(/^1 changed file, HEAD at [0-9a-f]+, not on rein\//);
+  });
+
+  it.each(['merge-base', 'merge-tree', 'for-each-ref'])('is unknown when git %s fails', (failing) => {
+    const t = team(['developer-01']);
+    const hash = detached(t);
+    const failed: Git = (cwd, args, input, options) => {
+      // Only what is asked of the commit of the folder.
+      if (args.includes(failing) && args.some((arg) => arg.includes(hash))) return { ok: false, status: 128, out: '', err: 'broken' };
+      return git(cwd, args, input, options);
+    };
+    expect(headOf(t, { git: failed })).toEqual({ at: 'unknown', commit: short(t, hash) });
+  });
+});
+
 describe('sweep: a member that stays', () => {
   it('with quiet, returns what happened and prints no line', () => {
     const t = team();
@@ -553,7 +604,7 @@ describe('stop, prune and status', () => {
     expect(existsSync(t.wt('developer-01'))).toBe(false);
     expect(branches(t.repo)).not.toContain(t.branch('developer-01'));
     expect(tip(t.repo, t.branch('developer-02'))).toBe(work);
-    expect(t.ports.warnings.join('\n')).toMatch(/developer-02: kept unmerged work \(1 commit not in main\)/);
+    expect(t.ports.warnings).toEqual([expect.stringContaining(`    developer-02  1 commit not in main  ${t.branch('developer-02')}  ${t.wt('developer-02')}\n`)]);
   });
 
   it('prune keeps a run whose worktrees hold work, and deletes one whose work is merged', () => {
@@ -563,7 +614,8 @@ describe('stop, prune and status', () => {
     t.ports.runs.put(t.run);
     expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
     expect(t.ports.runs.records.has(RUN)).toBe(true);
-    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} kept: its worktrees hold work (developer-01); merge it, or run rein team prune --discard ${RUN}`);
+    expect(t.ports.warnings[0]).toBe(`rein: ${RUN} kept: its worktrees hold work (developer-01); merge it, or run rein team prune --discard ${RUN}`);
+    expect(t.ports.warnings[1]).toContain(`    developer-01  1 commit not in main  ${t.branch('developer-01')}  `);
     expect(existsSync(t.wt('developer-01'))).toBe(true);
 
     sh(t.repo, 'merge', '-q', '--no-ff', '-m', 'merge', t.branch('developer-01'));
@@ -619,7 +671,8 @@ describe('stop, prune and status', () => {
     };
     expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
     expect(t.ports.runs.records.has(RUN)).toBe(true);
-    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept`);
+    // The merged folder went before the resume: that is said too.
+    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept\n\n  1 folder whose work is already in main was removed.`);
   });
 
   it('prune --discard deletes the work too, and --dry-run says what would be skipped without touching it', async () => {

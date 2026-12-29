@@ -132,8 +132,17 @@ It decides without the run's lock and changes a worktree only inside it, checkin
 | Merged, clean, member active and idle | Resets the branch to the base. The worktree stays, so the member keeps its setup. |
 | Merged and clean, member busy | Leaves it for the next sweep. |
 | Merged and clean, member leaving (`remove`, `stop`, `prune`) | Removes the worktree and its branch. |
-| New commits not in the base, uncommitted changes, or HEAD off the branch | Keeps it and says what is there, for example `developer-01: kept in progress (3 commits not in main, 2 changed files) in <path> on rein/<run>/developer-01`; it says `kept unmerged work` when the member is leaving. |
+| New commits not in the base, uncommitted changes, or HEAD off the branch | Keeps it and says what is there, one row for each member: `developer-01  3 commits not in main, 2 changed files`. |
 | The member's session is still open | Keeps it: a folder is not taken from under a running session. |
+
+`rein team sweep`, `stop` and `remove` say the result first, then warn of what rein kept, with the folder that
+holds it. When the member is leaving, the commands to type follow: `git merge <branch>` for the commits, and
+`git branch keep-<member> <commit>` for a commit that is on no branch.
+
+A folder that is not on its member's branch is judged by the commit it is at. Already in the base: nothing to
+warn of. On another branch or a tag: the row names it. On no branch: rein says so and how to keep it. When git
+cannot answer, the row says `rein could not check if it is in main`, also for a member on another program, in
+whose repository rein runs no git.
 
 rein runs the same sweep by itself in `rein team remove`, `stop`, `resume` and `prune`, so there is no manual
 cleanup. A record written by a newer rein is not swept. `rein team stop` removes merged, clean worktrees;

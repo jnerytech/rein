@@ -3,7 +3,7 @@ import { UsageError } from '../../src/errors.js';
 import { teamView } from '../../src/mcp/view.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
-import { alreadyStoppedLines, attachMember, isAlreadyStopped, resumeHint, stoppedLines, stopRun } from '../../src/team/commands.js';
+import { alreadyStopped, attachMember, isAlreadyStopped, resumeHint, stopRun } from '../../src/team/commands.js';
 import { printList, printStatus } from '../../src/team/status-view.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { resumeTeam, startTeam } from '../../src/team/launch.js';
@@ -102,7 +102,7 @@ describe('stop', () => {
     f.ports.host.stop = (id) => (order.push(id), stop(id));
     expect(stopRun(f.run(), f.ports)).toBe(1);
     expect(order).toEqual([f.member, f.lead]);
-    expect(said(f.ports)).toContain('Stopped the lead.');
+    expect(said(f.ports)).toContain(`Team ${f.id} is stopped: the lead and 1 member.`);
   });
 
   it('leaves the lead up from inside the team, and says how to end it', () => {
@@ -110,20 +110,32 @@ describe('stop', () => {
     f.ports.env.REIN_TEAM_RUN = f.id;
     expect(stopRun(f.run(), f.ports)).toBe(1);
     expect(f.ports.host.probe(f.lead)).toBe('running');
-    expect(said(f.ports)).toContain(`rein team stop ${f.id}" in your own terminal`);
+    expect(said(f.ports)).toContain(`Stopped 1 member session of team ${f.id}.`);
+    expect(said(f.ports)).toContain(`The lead is still running in tmux. End it from your own terminal:\n    rein team stop ${f.id}\n`);
   });
 
   it('says nothing of a lead that is in a terminal', () => {
     const f = fixture({ hosted: false });
     stopRun(f.run(), f.ports);
-    expect(said(f.ports)).not.toContain('lead');
+    expect(said(f.ports)).toContain(`Team ${f.id} is stopped: 1 member.`);
+    expect(said(f.ports)).not.toContain('the lead');
   });
 
-  it('ends with the command that brings the team back, in its language, except for a team of a newer rein', () => {
-    const run = fixture().run();
-    expect(stoppedLines(run, 1)).toEqual([`Stopped 1 member session of team ${run.run}.`, `To come back to it, with its conversations: rein team resume ${run.run}`]);
-    expect(stoppedLines({ ...run, options: { ...run.options, lang: 'pt-BR' } }, 2)[1]).toBe(`Para voltar a ela, com as conversas: rein team resume ${run.run}`);
-    expect(stoppedLines({ ...run, newer: true }, 1)).toHaveLength(1);
+  it.each([
+    { lang: 'en', title: (run: string) => `Team ${run} is stopped: the lead and 1 member.`, say: 'To resume this team, with its conversations:' },
+    { lang: 'pt-BR', title: (run: string) => `A equipe ${run} foi encerrada: a líder e 1 membro.`, say: 'Para retomar esta equipe, com as conversas:' },
+  ])('ends with the command that brings the team back, in $lang', ({ lang, title, say }) => {
+    const f = fixture();
+    stopRun({ ...f.run(), options: { ...f.run().options, lang } }, f.ports);
+    expect(f.ports.info).toEqual([`${title(f.id)}\n\n  ${say}\n    rein team resume ${f.id}`]);
+    expect(f.ports.warnings).toEqual([]);
+  });
+
+  it('offers no resume of a team of a newer rein, which this one cannot open', () => {
+    const f = fixture();
+    stopRun({ ...f.run(), newer: true } as ReturnType<typeof f.run>, f.ports);
+    expect(f.ports.info).toEqual([`Team ${f.id} is stopped: the lead and 1 member.`]);
+    expect(said(f.ports)).toContain('was written by a newer rein');
   });
 
   it('has nothing to do for a team already stopped, unless a session of it still runs', () => {
@@ -131,7 +143,7 @@ describe('stop', () => {
     expect(isAlreadyStopped(f.run(), f.ports)).toBe(false);
     stopRun(f.run(), f.ports);
     expect(isAlreadyStopped(f.run(), f.ports)).toBe(true);
-    expect(alreadyStoppedLines(f.run())).toEqual([`Team ${f.id} is already stopped.`, `To come back to it, with its conversations: rein team resume ${f.id}`]);
+    expect(alreadyStopped(f.run())).toEqual({ mark: 'done', title: `Team ${f.id} is already stopped.`, next: [{ say: 'To resume this team, with its conversations:', commands: [`rein team resume ${f.id}`] }] });
     f.ports.host.start(f.member, { cwd: f.cwd, argv: ['claude'], env: {} });
     expect(isAlreadyStopped(f.run(), f.ports)).toBe(false);
   });

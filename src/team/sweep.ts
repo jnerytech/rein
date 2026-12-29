@@ -7,7 +7,7 @@ import type { TeamPorts } from './ports.js';
 import type { ReadRun, RunMember, TeamRun } from './registry.js';
 import { discardDoubt, keepWorktreesIgnored, ownWorktree, placeState, worktreeSpec, type Unavailable } from './workspace.js';
 import type { Git } from '../git-port.js';
-import { discard, inWorktree, isForgotten, remove, reset, state, type WorktreeSpec, type WorktreeState } from './worktree.js';
+import { commitPlace, discard, inWorktree, isForgotten, remove, reset, state, type CommitPlace, type WorktreeSpec, type WorktreeState } from './worktree.js';
 
 /**
  * The sweep (ADR 0005, section 4 and step 4): looks at each member's worktree and, without losing
@@ -45,6 +45,19 @@ export interface SweepOptions {
   git?: Git;
 }
 
+/** What a worktree holds that the base does not, part by part: a message says each one (`sweep-view.ts`). */
+export interface Holding {
+  /** Commits of the member's branch that the base lacks; 0 for content of the branch that no commit counts. */
+  commits?: number;
+  /** Uncommitted files. */
+  changed?: number;
+  submodules?: string[];
+  /** See `Held`. */
+  other?: string[];
+  /** The folder is not on the member's branch: where its commit is, and the commit, short, when git could read it. */
+  head?: CommitPlace & { commit?: string };
+}
+
 /** What happened to one member's worktree. */
 export type SweepOutcome =
   /** The branch and its files moved to the base; the worktree stays. */
@@ -67,6 +80,9 @@ export interface SweepEntry {
   outcome: SweepOutcome;
   /** Work that only the worktree has: "3 commits not in main, 2 changed files". */
   work?: string;
+  holds?: Holding;
+  /** The branch the member's work is integrated into. */
+  base: string;
   /** The base that lacks commits of the member's branch, when the worktree is on that branch: `git merge` takes them. */
   take?: string;
   /** Why it was kept or could not be changed. */
@@ -98,6 +114,7 @@ interface Decision {
   /** The state the checks read; absent when the worktree is gone or could not be read. */
   checked?: WorktreeState;
   work?: string;
+  holds?: Holding;
   note?: string;
   away?: true;
   refused?: true;
@@ -120,20 +137,40 @@ function needsYes(d: Pick<Decision, 'member' | 'spec'>, run: TeamRun, ports: Tea
   return on === undefined || confirmed?.has(confirmKey(d.member.name, d.spec.path, on)) ? undefined : on;
 }
 
-/** What a worktree holds that the base does not: "3 commits not in main, 2 changed files, HEAD at 1a2b3c4". */
-function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState, t: MenuTexts['sweep']): string | undefined {
+/** Where a folder that is not on its member's branch is (spec output-texts, screen 1). No git is run in another program's repository. */
+function headOf(git: Git, spec: WorktreeSpec, baseTip: string): NonNullable<Holding['head']> {
+  const head = spec.own ? undefined : inWorktree(git, spec, ['rev-parse', 'HEAD']);
+  if (!head?.ok) return { at: 'unknown' };
+  const commit = head.out.trim();
+  const short = git(spec.repo, ['rev-parse', '--short', commit]);
+  return { ...commitPlace(git, spec.repo, commit, baseTip), commit: short.ok ? short.out.trim() : commit };
+}
+
+/** What a worktree holds that the base does not, in parts and in one line: "3 commits not in main, 2 changed files, HEAD at 1a2b3c4". */
+function describeWork(git: Git, spec: WorktreeSpec, found: WorktreeState, t: MenuTexts['sweep']): { work?: string; holds?: Holding } {
   const parts: string[] = [];
+  const holds: Holding = {};
   if (found.ahead) parts.push(t.commits(found.ahead, spec.base));
   else if (found.kind === 'commits') parts.push(t.content(spec.base));
-  if (found.changes.length) parts.push(t.changed(found.changes.length));
-  parts.push(...(found.other ?? []));
-  if (found.submodules.length) parts.push(t.submodules(found.submodules.length, found.submodules.map(plain).join(', ')));
-  if (found.kind === 'elsewhere') {
-    // git is not run in a folder with a repository of its own.
-    const head = spec.own ? undefined : inWorktree(git, spec, ['rev-parse', '--short', 'HEAD']);
-    parts.push(t.head(head?.ok ? head.out.trim() : undefined, spec.branch));
+  // A squashed branch has commits the base lacks, and nothing of it is left to merge.
+  if (found.adds) holds.commits = found.ahead;
+  if (found.changes.length) {
+    parts.push(t.changed(found.changes.length));
+    holds.changed = found.changes.length;
   }
-  return parts.length ? parts.join(', ') : undefined;
+  if (found.other?.length) {
+    parts.push(...found.other);
+    holds.other = found.other;
+  }
+  if (found.submodules.length) {
+    holds.submodules = found.submodules.map(plain);
+    parts.push(t.submodules(found.submodules.length, holds.submodules.join(', ')));
+  }
+  if (!found.onBranch) {
+    holds.head = headOf(git, spec, found.base);
+    parts.push(t.head(holds.head.commit, spec.branch));
+  }
+  return { ...(parts.length ? { work: parts.join(', ') } : {}), ...(Object.keys(holds).length ? { holds } : {}) };
 }
 
 /** `take` when the branch, and not some other commit the folder is on, has content the base lacks. */
@@ -185,8 +222,7 @@ function readWorktree(git: Git, spec: WorktreeSpec, base: Decision, t: MenuTexts
   } catch (err) {
     return { ...base, note: err instanceof Error ? err.message : String(err) };
   }
-  const work = describeWork(git, spec, found, t);
-  return { ...base, checked: found, work, ...takeable(spec, found), ...(found.submodules.length ? { submodule: true as const } : {}) };
+  return { ...base, checked: found, ...describeWork(git, spec, found, t), ...takeable(spec, found), ...(found.submodules.length ? { submodule: true as const } : {}) };
 }
 
 /** Removing or discarding takes the folder away, so only a member whose session is closed. */
@@ -243,9 +279,11 @@ function entry(d: Decision, outcome: SweepOutcome, note?: string): SweepEntry {
     member: d.member.name,
     path: d.spec.path,
     branch: d.spec.branch,
+    base: d.spec.base,
     outcome,
     leaving: d.leaving,
     ...(d.work ? { work: d.work } : {}),
+    ...(d.holds ? { holds: d.holds } : {}),
     ...((note ?? d.note) ? { note: note ?? d.note } : {}),
     ...(d.away ? { away: d.away } : {}),
     ...(d.gone ? { gone: d.gone } : {}),
@@ -295,13 +333,13 @@ function applyRemove(d: Decision, latest: TeamRun, git: Git): SweepEntry {
   // `remove` reads the worktree again, so a commit or a file that came after the checks keeps it.
   const done = remove(git, d.spec);
   if (done.removed && done.kept) {
-    return entry({ ...d, work: t.lateCommit, take: d.spec.base }, 'kept', t.branchKeeps);
+    return entry({ ...d, work: t.lateCommit, holds: undefined, take: d.spec.base }, 'kept', t.branchKeeps);
   }
   if (done.removed) {
     forget(latest, d.member.name);
     return entry(d, 'removed', done.warning);
   }
-  if ('state' in done) return entry({ ...d, work: describeWork(git, d.spec, done.state, t), ...takeable(d.spec, done.state) }, 'kept', t.changedMeanwhile);
+  if ('state' in done) return entry({ ...d, work: undefined, holds: undefined, ...describeWork(git, d.spec, done.state, t), ...takeable(d.spec, done.state) }, 'kept', t.changedMeanwhile);
   return entry({ ...d, submodule: done.submodule }, 'kept', done.error);
 }
 
@@ -339,7 +377,7 @@ function apply(d: Decision, latest: TeamRun, ports: TeamPorts, git: Git, confirm
   // Again, under the lock, with the record as it is now.
   if (d.action === 'reset' || d.action === 'remove' || d.action === 'discard') {
     const why = ownWorktree(latest, d.member.name, d.spec, ports, git);
-    if (why) return entry({ ...d, work: undefined, refused: true }, 'kept', why);
+    if (why) return entry({ ...d, work: undefined, holds: undefined, refused: true }, 'kept', why);
   }
   switch (d.action) {
     case 'remove':
@@ -433,7 +471,7 @@ function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: 
       // A stop that came since the caller's read is no reason to keep: it sweeps the same way.
       if (resumedSince(run, latest) || latest.resumedAt !== asRead.resumedAt) return entry(d, 'kept', words(latest).resumed);
       // Not called work: what the sweep read of the worktree may no longer be so.
-      if (memberChanged(asRead, latest, d.member.name)) return entry({ ...d, work: undefined, refused: true }, 'kept', words(latest).memberChanged);
+      if (memberChanged(asRead, latest, d.member.name)) return entry({ ...d, work: undefined, holds: undefined, refused: true }, 'kept', words(latest).memberChanged);
       return apply(d, latest, ports, git, confirmed);
     }).result;
   } catch (err) {
@@ -450,7 +488,8 @@ function carryOut(d: Decision, id: string, run: TeamRun, ports: TeamPorts, git: 
 export function sweepRun(id: string, ports: TeamPorts, opts: SweepOptions = {}): SweepEntry[] {
   const run = ports.runs.read(id) as ReadRun;
   if (run.newer) {
-    if (!opts.dryRun && !opts.quiet) ports.out.warn(`rein: ${words(run).newer(run.run)}`);
+    // Said even when quiet: no entry says it, and nothing was looked at.
+    if (!opts.dryRun) ports.out.warn(`rein: ${words(run).newer(run.run)}`);
     return [];
   }
   if (!run.options.worktrees) return [];

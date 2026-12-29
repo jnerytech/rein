@@ -407,10 +407,12 @@ Em português, o título é `Execuções a apagar (espaço marca, enter confirma
 
 Cada linha mostra a run, o estado dela (`parada`, `retomável` ou `rodando`) e o tempo desde que ela
 foi iniciada, retomada ou parada pela última vez; com `--all`, a pasta vem depois da run
-(`other-team-01 · ~/other · parada · há 20 d`). Depois o rein lista as runs escolhidas e pergunta
-`Apagar estas execuções?`, dizendo `Apaga os registros do rein. Os quadros de tarefas são arquivados; as specs e as conversas do Claude Code ficam.`
-Uma segunda linha diz que as notas da equipe e as cópias de segurança ficam, como trazer de volta um arquivo de uma
-cópia, e que o `rein team resume` deixa de valer para uma run apagada; com `--yes`, o rein a imprime depois de apagar.
+(`other-team-01 · ~/other · parada · há 20 d`). Depois o rein lista as equipes escolhidas e pergunta
+`Apagar esta equipe?` (`Apagar estas 2 equipes?`), dizendo que nenhuma versão do rein as retoma depois, o que
+fica (specs, notas da equipe, conversas, cópias de segurança e quadros de tarefas arquivados) e que uma equipe com
+trabalho sem merge ou sem commit não é apagada. Uma equipe de um rein mais antigo que o rein 0.56.0 ainda retoma é
+marcada assim. Depois de apagar, o rein diz que as notas da equipe e as cópias de segurança ficam, e dá os dois
+comandos git que as mostram e trazem um arquivo de volta.
 O `--yes` pula essa pergunta. Escolher exige um terminal interativo; fora dele, nomeie as runs e adicione
 `--yes`.
 
@@ -445,10 +447,9 @@ O que ele apaga e o que mantém:
   líder dela está aberta, ou o host de um membro (veja **Hosts de sessão** em [Onde as equipes ficam guardadas](teams.md#onde-as-equipes-ficam-guardadas)) é desconhecido para este rein, mesmo que a run
   tenha sido marcada como parada. Ela fica desabilitada na lista, e nomeá-la falha com `<run> está rodando: antes, rode rein team stop <run>`. Rode antes `rein team stop <run>`; o `prune` nunca para uma sessão viva.
 - **Sessões tmux mortas são fechadas.** Uma run que caiu pode deixar sessões tmux cujo programa
-  terminou. Elas não bloqueiam o `prune`: a lista acrescenta `· 1 sessão encerrada`, a confirmação diz
-  `Apaga os registros do rein, e fecha 1 sessão tmux cujo programa saiu. Os quadros de tarefas são
-  arquivados; as specs e as conversas do Claude Code ficam.`, e o rein as fecha junto com os arquivos
-  (`Execução proj-team-01 apagada, fechando rein-proj-team-01-developer-01.`). O `--dry-run` as nomeia
+  terminou. Elas não bloqueiam o `prune`: a lista acrescenta `· 1 sessão encerrada`, a pergunta diz
+  `O rein também fecha 1 sessão tmux cujo programa saiu.`, e o rein as fecha junto com os arquivos
+  (`Equipe proj-team-01 apagada, fechando rein-proj-team-01-developer-01.`). O `--dry-run` as nomeia
   (`… · 1 sessão encerrada, fechando rein-proj-team-01-developer-01`).
 - **Uma run ocupada é mantida.** Se outro rein segura a trava da run naquele momento, o rein avisa
   `rein: <run> está ocupada (outro rein está com a trava); tente de novo` e segue com as outras.

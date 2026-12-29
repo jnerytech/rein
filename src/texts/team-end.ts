@@ -3,9 +3,16 @@
 export const teamEndEn = {
   /** What `rein team stop` ends with. */
   stopTeam: {
+    /** The whole team stopped: the lead, when it was, and the members. */
+    all: (run: string, lead: boolean, members: number): string => {
+      const who = [...(lead ? ['the lead'] : []), ...(members ? [`${members} member${members === 1 ? '' : 's'}`] : [])];
+      return who.length ? `Team ${run} is stopped: ${who.join(' and ')}.` : `Team ${run} is stopped.`;
+    },
+    /** Some of it was left running, which is said too. */
     stopped: (count: number, run: string): string => `Stopped ${count} member session${count === 1 ? '' : 's'} of team ${run}.`,
+    leadStillUp: 'The lead is still running in tmux. End it from your own terminal:',
     already: (run: string): string => `Team ${run} is already stopped.`,
-    comeBack: (run: string): string => `To come back to it, with its conversations: rein team resume ${run}`,
+    resume: 'To resume this team, with its conversations:',
     newer: (run: string): string => `run ${run} was written by a newer rein; stopped its sessions without updating the record`,
     notMarked: (why: string, run: string): string => `${why} The sessions are being stopped, but ${run} is not marked stopped.`,
   },
@@ -48,6 +55,42 @@ export const teamEndEn = {
     notChanged: 'not changed',
     keptWork: (member: string, leaving: boolean, detail: string, where: string): string => `${member}: kept ${leaving ? 'unmerged work' : 'in progress'} (${detail}) in ${where}`,
     takeWork: (base: string, branch: string): string => `to take its commits into ${base}: git merge ${branch}`,
+    /** The parts of a message of what a sweep did (ADR 0032): `rein team stop`, `remove` and `sweep`. */
+    checked: (run: string): string => `Checked the folders of team ${run}.`,
+    inBase: (names: string, base: string): string => `All the work of ${names} is already in ${base}.`,
+    removedFolders: (count: number, base: string): string =>
+      count === 1 ? `1 folder whose work is already in ${base} was removed.` : `${count} folders whose work is already in ${base} were removed.`,
+    notInBase: (count: number, base: string, unchecked: boolean): string => {
+      const who = count === 1 ? '1 member has' : `${count} members have`;
+      const or = unchecked ? ', or that rein could not check' : '';
+      return `${who} work that is not in ${base}${or}. None of it was deleted.`;
+    },
+    untouched: (count: number): string => (count === 1 ? 'rein did not change the folder of 1 member.' : `rein did not change the folders of ${count} members.`),
+    folder: (path: string): string => `Its folder is ${path}`,
+    folders: (path: string): string => `Their folders are in ${path}`,
+    merge: (base: string, others: boolean, changed: boolean): string => {
+      const also = others ? ', and the same for the others' : '';
+      const stay = changed ? ' (changed files stay in their folders)' : '';
+      return `To merge the commits into ${base}, run this while on ${base}${also}${stay}:`;
+    },
+    keep: (names: string, count: number): string =>
+      count === 1 ? `To keep the commit of ${names} even after its folder is removed:` : `To keep the commits of ${names} even after their folders are removed:`,
+    keepFirst: 'To keep such a commit even after its folder is removed, and the same for the others:',
+    goOn: (member: string): string => `To let ${member} go on:`,
+    onBranch: (commit: string, name: string): string => `commit ${commit}, on branch ${name}`,
+    inTag: (commit: string, name: string): string => `commit ${commit}, in tag ${name}`,
+    onNoBranch: (commit: string): string => `commit ${commit}, on no branch`,
+    unchecked: (commit: string | undefined, base: string): string => {
+      const which = commit === undefined ? 'another commit' : `commit ${commit}`;
+      return `${which}, rein could not check if it is in ${base}`;
+    },
+    inProgress: (work: string): string => `in progress: ${work}`,
+    resetRow: (base: string): string => `reset to ${base}: its work is merged`,
+    unchangedRow: (base: string): string => `already up to date with ${base}`,
+    removedRow: (note: string): string => `folder and branch removed; ${note}`,
+    discardedRow: (work: string | undefined): string => (work ? `folder and branch deleted, with ${work}` : 'folder and branch deleted'),
+    busyRow: 'its work is merged, but it is working: a later rein team sweep resets it',
+    stuckRow: 'its work is merged, but its process is stopped: a later rein team sweep resets it',
     reset: (member: string, base: string): string => `${member}: reset to ${base} (merged); its worktree stays`,
     unchanged: (member: string, base: string): string => `${member}: already at ${base}`,
     removed: (member: string): string => `${member}: removed its worktree and branch (merged)`,
@@ -60,15 +103,23 @@ export const teamEndEn = {
   },
   /** The lines, the picker and the question of `rein team prune`. */
   prune: {
-    staysNote:
-      "Team notes and safe copies stay: `git for-each-ref refs/rein/paused/<run>` lists a run's copies, and `git restore --source=<reference> -- <file>` brings a file back. `rein team resume` no longer works for a deleted run.",
+    /** The question of `rein team prune`, part by part (ADR 0032). */
+    toDelete: (count: number): string => (count === 1 ? '1 team to delete for good:' : `${count} teams to delete for good:`),
+    stillResumes: (version: string): string => `rein ${version} can still resume it`,
+    afterThis: (count: number): string => `After this, no version of rein can resume ${count === 1 ? 'it' : 'them'}.`,
     closes: (count: number): string => {
       const sessions = count === 1 ? 'tmux session whose program has' : 'tmux sessions whose programs have';
-      return `, and closes ${count} ${sessions} exited`;
+      return `rein also closes ${count} ${sessions} exited.`;
     },
-    worktreesToo: ' Worktrees and branches of members are deleted even with unmerged or uncommitted work.',
-    deletesAll: (closes: string): string => `Deletes rein's records and task boards${closes}. Specs and Claude Code conversations are kept.`,
-    deletes: (closes: string): string => `Deletes rein's records${closes}. Task boards are archived; specs and Claude Code conversations are kept.`,
+    whatStays: (boards: boolean): string => `Kept: specs, team notes, conversations, safe copies${boards ? ', archived task boards' : ''}.`,
+    workKept: 'A team with work that is not merged or not committed is not deleted.',
+    workDeleted: 'Work that is not merged or not committed is deleted too.',
+    deleteThem: (count: number): string => (count === 1 ? 'Delete this team?' : `Delete these ${count} teams?`),
+    /** What is said after a deletion, about the safe copies. */
+    copiesStay: 'Team notes and safe copies stay.',
+    noResume: 'rein team resume no longer works for a deleted team.',
+    seeCopies: 'To see the safe copies of a deleted team:',
+    restoreCopy: 'To bring a file back from one:',
     stopFirst: (run: string): string => `rein team stop ${run} first`,
     isUp: (hint: string): string => `running: ${hint}`,
     states: { stopped: 'stopped', resumable: 'resumable', running: 'running', older: 'older' },
@@ -98,20 +149,19 @@ export const teamEndEn = {
     holdsWork: (names: string, run: string): string => `its worktrees hold work (${names}); merge it, or run rein team prune --discard ${run}`,
     deleted: (run: string, closed: readonly string[]): string => {
       const also = closed.length ? ` and closed ${closed.join(', ')}` : '';
-      return `Deleted team run ${run}${also}.`;
+      return `Deleted team ${run}${also}.`;
     },
     busy: (run: string): string => `${run} is busy (another rein holds its lock); try again`,
     noRuns: 'No team runs.',
     noRunsHere: 'No team runs in this folder.',
     pick: 'Team runs to delete (space selects, enter confirms)',
     nothingDeleted: 'Nothing deleted.',
-    olderResumable: (runs: string, version: string): string => `Still resumable with rein ${version}, and not after this: ${runs}.`,
-    confirm: (list: string, note: string): string => `Delete these team runs?\n${list}\n${note}`,
   },
   /** What `rein team remove` says of the member and its session. */
   removeMember: {
     wasRunning: (member: string, run: string): string => `${member} had been removed from team ${run}, and its session was still running: stopped.`,
     removed: (member: string, run: string): string => `Removed ${member} from team ${run}.`,
+    alreadyRemoved: (member: string, run: string): string => `${member} had already been removed from team ${run}.`,
     notStopped: (member: string, why: string): string => `${member} was not stopped: ${why}`,
     broughtBack: (member: string): string => `${member} was brought back meanwhile, so its session was not stopped.`,
     messagesLeft: (why: string): string => `the team's messages were left as they are: ${why}`,
@@ -121,9 +171,14 @@ export const teamEndEn = {
 
 export const teamEndPt: typeof teamEndEn = {
   stopTeam: {
+    all: (run, lead, members) => {
+      const who = [...(lead ? ['a líder'] : []), ...(members ? [members === 1 ? '1 membro' : `${members} membros`] : [])];
+      return who.length ? `A equipe ${run} foi encerrada: ${who.join(' e ')}.` : `A equipe ${run} foi encerrada.`;
+    },
     stopped: (count, run) => (count === 1 ? `1 sessão de membro da equipe ${run} encerrada.` : `${count} sessões de membros da equipe ${run} encerradas.`),
+    leadStillUp: 'A líder continua rodando no tmux. Encerre-a no seu próprio terminal:',
     already: (run) => `A equipe ${run} já está parada.`,
-    comeBack: (run) => `Para voltar a ela, com as conversas: rein team resume ${run}`,
+    resume: 'Para retomar esta equipe, com as conversas:',
     newer: (run) => `a equipe ${run} foi gravada por um rein mais novo; as sessões dela foram paradas sem atualizar o registro`,
     notMarked: (why, run) => `${why} As sessões estão sendo paradas, mas ${run} não foi marcada como parada.`,
   },
@@ -164,6 +219,40 @@ export const teamEndPt: typeof teamEndEn = {
     notChanged: 'sem mudança',
     keptWork: (member, leaving, detail, where) => `${member}: mantida com ${leaving ? 'trabalho não integrado' : 'trabalho em andamento'} (${detail}) em ${where}`,
     takeWork: (base, branch) => `para levar os commits dele para ${base}: git merge ${branch}`,
+    checked: (run) => `Pastas da equipe ${run} verificadas.`,
+    inBase: (names, base) => `Todo o trabalho de ${names} já está em ${base}.`,
+    removedFolders: (count, base) => (count === 1 ? `1 pasta cujo trabalho já está em ${base} foi removida.` : `${count} pastas cujo trabalho já está em ${base} foram removidas.`),
+    notInBase: (count, base, unchecked) => {
+      const who = count === 1 ? '1 membro tem' : `${count} membros têm`;
+      const or = unchecked ? ', ou que o rein não conseguiu verificar' : '';
+      return `${who} trabalho que não está em ${base}${or}. Nada disso foi apagado.`;
+    },
+    untouched: (count) => (count === 1 ? 'O rein não mexeu na pasta de 1 membro.' : `O rein não mexeu nas pastas de ${count} membros.`),
+    folder: (path) => `A pasta fica em ${path}`,
+    folders: (path) => `As pastas deles ficam em ${path}`,
+    merge: (base, others, changed) => {
+      const also = others ? ', e o mesmo para os outros' : '';
+      const stay = changed ? ' (arquivos alterados ficam nas pastas)' : '';
+      return `Para fazer merge dos commits, rode estando em ${base}${also}${stay}:`;
+    },
+    keep: (names, count) =>
+      count === 1 ? `Para guardar o commit de ${names} mesmo que a pasta seja removida:` : `Para guardar os commits de ${names} mesmo que as pastas sejam removidas:`,
+    keepFirst: 'Para guardar um desses commits mesmo que a pasta seja removida, e o mesmo para os outros:',
+    goOn: (member) => `Para ${member} seguir:`,
+    onBranch: (commit, name) => `commit ${commit}, na branch ${name}`,
+    inTag: (commit, name) => `commit ${commit}, na tag ${name}`,
+    onNoBranch: (commit) => `commit ${commit}, em nenhuma branch`,
+    unchecked: (commit, base) => {
+      const which = commit === undefined ? 'outro commit' : `commit ${commit}`;
+      return `${which}, o rein não conseguiu verificar se está em ${base}`;
+    },
+    inProgress: (work) => `em andamento: ${work}`,
+    resetRow: (base) => `voltou para ${base}: o trabalho já foi integrado`,
+    unchangedRow: (base) => `já está em ${base}`,
+    removedRow: (note) => `pasta e branch removidas; ${note}`,
+    discardedRow: (work) => (work ? `pasta e branch apagadas, com ${work}` : 'pasta e branch apagadas'),
+    busyRow: 'o trabalho já foi integrado, mas o membro está ocupado: um rein team sweep depois volta a pasta para a base',
+    stuckRow: 'o trabalho já foi integrado, mas o processo está parado: um rein team sweep depois volta a pasta para a base',
     reset: (member, base) => `${member}: voltou para ${base} (integrada); a worktree fica`,
     unchanged: (member, base) => `${member}: já está em ${base}`,
     removed: (member) => `${member}: worktree e branch removidas (integradas)`,
@@ -175,12 +264,19 @@ export const teamEndPt: typeof teamEndEn = {
     stuck: (member, pid) => `${member}: integrada, mas travado (o processo está parado): kill -CONT ${pid} deixa seguir, e uma limpeza depois volta a worktree para a base`,
   },
   prune: {
-    staysNote:
-      'As notas da equipe e as cópias de segurança ficam: `git for-each-ref refs/rein/paused/<run>` lista as cópias de uma execução, e `git restore --source=<reference> -- <file>` traz um arquivo de volta. `rein team resume` não funciona mais para uma execução apagada.',
-    closes: (count) => (count === 1 ? ', e fecha 1 sessão tmux cujo programa saiu' : `, e fecha ${count} sessões tmux cujos programas saíram`),
-    worktreesToo: ' As worktrees e branches dos membros são apagadas mesmo com trabalho não integrado ou sem commit.',
-    deletesAll: (closes) => `Apaga os registros e os quadros de tarefas do rein${closes}. As specs e as conversas do Claude Code ficam.`,
-    deletes: (closes) => `Apaga os registros do rein${closes}. Os quadros de tarefas são arquivados; as specs e as conversas do Claude Code ficam.`,
+    toDelete: (count) => (count === 1 ? '1 equipe para apagar de vez:' : `${count} equipes para apagar de vez:`),
+    stillResumes: (version) => `o rein ${version} ainda a retoma`,
+    afterThis: (count) => `Depois disto, nenhuma versão do rein ${count === 1 ? 'a' : 'as'} retoma.`,
+    closes: (count) => (count === 1 ? 'O rein também fecha 1 sessão tmux cujo programa saiu.' : `O rein também fecha ${count} sessões tmux cujos programas saíram.`),
+    whatStays: (boards) =>
+      boards ? 'Ficam: specs, notas da equipe, conversas, cópias de segurança e quadros de tarefas arquivados.' : 'Ficam: specs, notas da equipe, conversas e cópias de segurança.',
+    workKept: 'Equipe com trabalho sem merge ou sem commit não é apagada.',
+    workDeleted: 'Trabalho sem merge ou sem commit também é apagado.',
+    deleteThem: (count) => (count === 1 ? 'Apagar esta equipe?' : `Apagar estas ${count} equipes?`),
+    copiesStay: 'As notas da equipe e as cópias de segurança ficam.',
+    noResume: 'rein team resume não funciona mais para uma equipe apagada.',
+    seeCopies: 'Para ver as cópias de segurança de uma equipe apagada:',
+    restoreCopy: 'Para trazer um arquivo de volta:',
     stopFirst: (run) => `antes, rein team stop ${run}`,
     isUp: (hint) => `rodando: ${hint}`,
     states: { stopped: 'parada', resumable: 'retomável', running: 'rodando', older: 'antiga' },
@@ -210,19 +306,18 @@ export const teamEndPt: typeof teamEndEn = {
     holdsWork: (names, run) => `as worktrees dela têm trabalho (${names}); integre o trabalho, ou rode rein team prune --discard ${run}`,
     deleted: (run, closed) => {
       const also = closed.length ? `, fechando ${closed.join(', ')}` : '';
-      return `Execução ${run} apagada${also}.`;
+      return `Equipe ${run} apagada${also}.`;
     },
     busy: (run) => `${run} está ocupada (outro rein está com a trava); tente de novo`,
     noRuns: 'Nenhuma execução de equipe.',
     noRunsHere: 'Nenhuma execução de equipe nesta pasta.',
     pick: 'Execuções a apagar (espaço marca, enter confirma)',
     nothingDeleted: 'Nada foi apagado.',
-    olderResumable: (runs, version) => `Ainda dá para retomar com o rein ${version}, e depois disto não: ${runs}.`,
-    confirm: (list, note) => `Apagar estas execuções?\n${list}\n${note}`,
   },
   removeMember: {
     wasRunning: (member, run) => `${member} já tinha sido removido da equipe ${run}, e a sessão dele ainda rodava: parada.`,
     removed: (member, run) => `${member} removido da equipe ${run}.`,
+    alreadyRemoved: (member, run) => `${member} já tinha sido removido da equipe ${run}.`,
     notStopped: (member, why) => `${member} não foi parado: ${why}`,
     broughtBack: (member) => `${member} foi trazido de volta nesse meio-tempo, então a sessão dele não foi parada.`,
     messagesLeft: (why) => `as mensagens da equipe ficaram como estavam: ${why}`,

@@ -13,9 +13,9 @@ export const teamErrorsEn = {
       if (!olderCanResume(version)) {
         return {
           mark: 'failed',
-          title: `Team ${run} was made by an older rein, and this version cannot open it.`,
-          text: [`No recent rein can resume it. (Record version ${version}.)`],
-          next: [{ say: 'Close any tmux session it left (tmux ls), then delete its record for good:', commands: [prune] }],
+          title: `This rein cannot open team ${run}: an older version made it.`,
+          text: [`Neither this version nor ${LAST_REIN_FOR_OLDER} can resume it. (Record version ${version}.)`],
+          next: [{ say: 'Close any tmux session it left (tmux ls lists them), then delete its record for good:', commands: [prune] }],
         };
       }
       return {
@@ -194,9 +194,9 @@ export const teamErrorsPt: typeof teamErrorsEn = {
       if (!olderCanResume(version)) {
         return {
           mark: 'failed',
-          title: `A equipe ${run} é de um rein mais antigo, e esta versão não a abre.`,
-          text: [`Nenhum rein recente consegue retomá-la. (Registro na versão ${version}.)`],
-          next: [{ say: 'Feche a sessão tmux que ela tiver deixado (tmux ls) e apague o registro de vez:', commands: [prune] }],
+          title: `Este rein não abre a equipe ${run}: uma versão mais antiga a criou.`,
+          text: [`Nem esta versão nem a ${LAST_REIN_FOR_OLDER} conseguem retomá-la. (Registro na versão ${version}.)`],
+          next: [{ say: 'Feche a sessão tmux que ela tiver deixado (tmux ls lista as sessões) e apague o registro de vez:', commands: [prune] }],
         };
       }
       return {
