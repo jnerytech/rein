@@ -32,13 +32,19 @@ const PLAIN = /^[\p{L}\p{N}._\-/@:#*~=+]+$/u;
 /** A line that opens or closes a block of code. */
 const FENCE = /^ {0,3}(```+|~~~+)/u;
 
-/** The words, addresses, brackets and letters of `line` that the old text did not have; `old` is it in small letters. */
-function named(line: string, old: string): Found[] {
+/** A match as it is compared: in small letters, one space between the words of an entry. */
+const compared = (match: string): string => match.toLowerCase().replaceAll(/\s+/gu, ' ');
+
+/**
+ * The words, addresses, brackets and letters of `line` that the old text did not have; `old` is it in small letters, and
+ * `words` its words of the list. A word is compared whole: "confirm" in the old text is not `rm`.
+ */
+function named(line: string, old: string, words: ReadonlySet<string>): Found[] {
   return OTHER.flatMap(([kind, form]) =>
     [...line.matchAll(form)]
       .map(([match]) => match)
       // A letter outside ASCII, Latin-1 and Latin Extended-A may be a look-alike; typographic quotes and dashes are not letters.
-      .filter((match) => (kind !== 'letter' || match.codePointAt(0)! > 0x17f) && !old.includes(match.toLowerCase()))
+      .filter((match) => (kind !== 'letter' || match.codePointAt(0)! > 0x17f) && !(kind === 'word' ? words.has(compared(match)) : old.includes(match.toLowerCase())))
       .map((token) => ({ kind, token })),
   );
 }
@@ -108,6 +114,7 @@ function inBlock(line: string, place: 'open' | 'inside', lines: ReadonlySet<stri
 /** The flags of the lines `added` (counted from 1) of the text whose lines are `lines`, against the text `previous`. */
 export function flagsOf(lines: readonly string[], added: ReadonlySet<number>, previous: string): Flag[] {
   const old = previous.toLowerCase();
+  const oldWords = new Set([...old.matchAll(WORD)].map(([match]) => compared(match)));
   const oldLines = new Set(previous.split('\n').map((line) => line.trim()));
   const { at, unclosed } = blocks(lines);
   // A block that never closes is said at the line that opens it, also when what the session took out is the line that closed it.
@@ -117,7 +124,7 @@ export function flagsOf(lines: readonly string[], added: ReadonlySet<number>, pr
     const place = at[i]!;
     const here: Found[] = open && i === unclosed ? [{ kind: 'unclosed', token: line.trim() }] : [];
     if (added.has(n)) {
-      here.push(...named(line, old));
+      here.push(...named(line, old, oldWords));
       if (place === 'text') here.push(...inPairs(line, previous, oldLines));
       else if (place !== 'close') here.push(...inBlock(line, place, oldLines));
     }

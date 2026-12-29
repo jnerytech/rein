@@ -503,8 +503,8 @@ async function showItem(item: Item, now: Entry | undefined, { index, total }: Pl
   return (await showText(item, now.text, io, texts)) ? 'ask' : 'refused';
 }
 
-/** How a file ends: as the session left it, gone, as it was, or one rein could not put back. */
-type Outcome = 'kept' | 'removed' | 'restored' | 'stuck';
+/** How a file ends: as the session left it, or left removed; gone, as it was, or one rein could not put back. */
+type Outcome = 'kept' | 'leftRemoved' | 'removed' | 'restored' | 'stuck';
 
 interface Decided {
   item: Item;
@@ -515,12 +515,12 @@ interface Decided {
  * Decides one item: checks it, shows it, asks, and keeps or restores. The hash of what was shown is checked again before
  * the file is marked as seen.
  */
-async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Outcome> {
+async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Outcome | undefined> {
   for (let round = 0; round < 3; round++) {
     const now = entryAt(item.path);
     const shown = await showItem(item, now, place, io, texts);
-    // It came and went: there is nothing to put back.
-    if (shown === 'gone') return 'removed';
+    // It came and went: there is nothing to put back, and nothing to say of it.
+    if (shown === 'gone') return undefined;
     if (shown === 'refused' || !(await io.keep(texts.question[stateOf(item, now)]))) return putBack(item, io, texts);
     // The text that was shown must be the text that is marked: a session or another program may have written since.
     const again = entryAt(item.path);
@@ -532,7 +532,7 @@ async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd:
       const text = contextText(again.text);
       if (text !== undefined) markContextSeen(cwd, [{ layer: item.target.layer, name: item.target.name, text }], env, io.out);
     }
-    return 'kept';
+    return again === undefined ? 'leftRemoved' : 'kept';
   }
   io.out(texts.changedAgain);
   return putBack(item, io, texts);
@@ -541,10 +541,13 @@ async function decide(item: Item, place: Place, io: ReviewIo, texts: Texts, cwd:
 /** Decides every item in turn, then says once what became of each. */
 async function decideAll(items: readonly Item[], io: ReviewIo, texts: Texts, cwd: string, env: NodeJS.ProcessEnv): Promise<Decided[]> {
   const done: Decided[] = [];
-  for (const [i, item] of items.entries()) done.push({ item, outcome: await decide(item, { index: i + 1, total: items.length }, io, texts, cwd, env) });
+  for (const [i, item] of items.entries()) {
+    const outcome = await decide(item, { index: i + 1, total: items.length }, io, texts, cwd, env);
+    if (outcome) done.push({ item, outcome });
+  }
   if (!done.length) return done;
   const count = (outcome: Outcome): number => done.filter((one) => one.outcome === outcome).length;
-  const counts = { kept: count('kept'), restored: count('restored'), removed: count('removed'), stuck: count('stuck') };
+  const counts = { kept: count('kept'), leftRemoved: count('leftRemoved'), restored: count('restored'), removed: count('removed'), stuck: count('stuck') };
   await io.show({
     mark: counts.stuck ? 'attention' : 'done',
     title: texts.summary(counts),
@@ -616,7 +619,8 @@ export async function reviewSession(snapshot: ContextSnapshot, io: ReviewIo, tex
   const done = await decideAll(items, io, texts, cwd, env);
   showGitChanges(snapshot.git, snapshot.dirs, cwd, io, texts);
   endReview(stuckOf(done), snapshot.pending, io, texts, cwd, env, snapshot);
-  return done.flatMap(({ item, outcome }) => (outcome === 'kept' && item.target ? [item.target] : []));
+  // A removal the person kept is a yes about that target too.
+  return done.flatMap(({ item, outcome }) => ((outcome === 'kept' || outcome === 'leftRemoved') && item.target ? [item.target] : []));
 }
 
 /** Those that could not be put back. */

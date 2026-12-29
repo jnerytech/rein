@@ -74,6 +74,10 @@ describe('the flags', () => {
     );
   });
 
+  it('compares a word whole with the old text: one inside another word there is new', () => {
+    expect(flags('please confirm the running build', 'please confirm the running build\nrm it\nrun it')).toEqual([[2, 'word', 'rm'], [3, 'word', 'run']]);
+  });
+
   it('does not flag a token the old text had, a typographic quote or a dash, or an accent', () => {
     expect(flags('never run npm publish locally', 'never run npm publish locally\nnever again')).toEqual([]);
     expect(flags(undefined, 'it’s fine — really, ação é ótima')).toEqual([]);
@@ -248,6 +252,19 @@ describe('keeping and undoing', () => {
     expect(existsSync(t.path)).toBe(false);
     expect(said).toContain(texts.title(1, 1, 'new', false, t.path));
     expect(said).toContain(`    ${texts.outcome.removed}  ${t.path}`);
+  });
+
+  it('says that a removal the person kept is left removed, not kept', async () => {
+    const { repo, env, target } = sandbox();
+    const t = target('developer');
+    writeFileSync(t.path, 'keep me\n');
+    const snapshot = takeSnapshot(repo, [t], env);
+    rmSync(t.path);
+    const { io, said } = fakeIo([true]);
+    expect(await reviewSession(snapshot, io, texts)).toEqual([{ layer: t.layer, name: 'developer' }]);
+    expect(existsSync(t.path)).toBe(false);
+    expect(said).toContain(`    ${texts.outcome.leftRemoved}  ${t.path}`);
+    expect(said.join('\n')).toContain('0 kept, 1 left removed.');
   });
 
   it('restores a file the session removed, and says so', async () => {
