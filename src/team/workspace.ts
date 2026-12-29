@@ -226,7 +226,7 @@ function warnOnce(ports: TeamPorts, lines: readonly string[]): void {
 
 /**
  * What the rules of ADR 0005, section 9.6 say of `folder`, a run's folder of worktrees: why rein makes nothing
- * there, and what to warn of. Nothing on Windows, where teams do not run.
+ * there, and what to warn of. Nothing on native Windows, whose modes and mounts these rules cannot read.
  */
 function judgeRunFolder(
   folder: string,

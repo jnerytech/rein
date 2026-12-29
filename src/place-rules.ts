@@ -1,6 +1,6 @@
 /**
  * Which folders may hold a team's worktrees (ADR 0005, section 9.6), and what rein does to one: it is asked when the user
- * chooses a place and again before a worktree is made. None of it is for native Windows, where teams do not run.
+ * chooses a place and again before a worktree is made. None of it is for native Windows, where the place cannot be chosen.
  */
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, delimiter, dirname, join, posix, resolve, sep } from 'node:path';
