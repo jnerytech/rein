@@ -280,20 +280,25 @@ function hasPolicyKey(hive: string): boolean {
 }
 
 /**
- * Whether Claude Code's warning about skipped permission checks was accepted (ADR 0012, section 5). Tried with 2.1.358:
- * `skipDangerousModePermissionPrompt: true` counts in the Claude folder's settings, in a `settings.local.json` and in the
- * managed ones, and no `false` elsewhere takes it back; in the project's shared `settings.json` it does not count. With
- * `disableBypassPermissionsMode` in any of them there is no such mode, so no warning. `project` are the project's files.
+ * Whether Claude Code's warning about skipped permission checks was accepted (ADR 0012, section 5). Only the person's
+ * own files answer it: the Claude folder's `settings.json` (the user level, where accepting the warning writes
+ * `skipDangerousModePermissionPrompt: true`) and the managed ones. A project file never does, not even a
+ * `settings.local.json`, tracked or not, so rein does not let a project answer the warning for the person. In the own
+ * files no `false` elsewhere takes the acceptance back. With `disableBypassPermissionsMode` in any of them, own or
+ * project, there is no such mode, so no warning. `project` are the project's files.
  */
 export function bypassWarning(claudeDir: string, project: readonly { path: string; local: boolean }[], policies: Policies = policiesOf(claudeDir), userSettings = true): BypassWarning {
   const { managed } = policies;
   const admin = managed === undefined ? [] : [managed, ...dropIns(`${managed.replace(/\.json$/, '')}.d`)];
   // `userSettings` false: the session does not read the user's own file (ADR 0028).
-  const own = [...(userSettings ? [join(claudeDir, 'settings.json')] : []), ...admin].map((path) => ({ path, local: true }));
+  const own = [...(userSettings ? [join(claudeDir, 'settings.json')] : []), ...admin];
+  // Accepting the warning counts only from the person's own files, never from a project file (tracked or not).
+  for (const path of own) {
+    if (settingsOf(path)?.skipDangerousModePermissionPrompt === true) return 'settled';
+  }
   let unread = managed === undefined || policies.unread.some((file) => existsSync(file));
-  for (const { path, local } of [...own, ...project]) {
+  for (const path of [...own, ...project.map((file) => file.path)]) {
     const settings = settingsOf(path);
-    if (local && settings?.skipDangerousModePermissionPrompt === true) return 'settled';
     if ((settings?.permissions as { disableBypassPermissionsMode?: unknown } | null | undefined)?.disableBypassPermissionsMode === 'disable') return 'settled';
     // A policy may come from a program that a managed file names.
     unread ||= (settings === undefined && existsSync(path)) || (admin.includes(path) && settings?.policyHelper !== undefined);
