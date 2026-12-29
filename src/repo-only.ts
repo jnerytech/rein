@@ -10,7 +10,7 @@ import { claudeConfigDir, CONVERSATION_ID, transcriptFiles } from './claude-stor
 import { anchorSettings, managedMcpFile, PATH_TOOLS } from './claude-settings.js';
 import { HARMLESS_SWITCHES, hasSecret, insideSession, isAccountVar, isModelVar, NETWORK_ENV, PROVIDER_ENV, readSettingsFile, switchedOn, userSettingsFile } from './connection.js';
 import { isUnder } from './file-place.js';
-import { type Guards, guardsOf, NO_SAY, withoutReinPlugin } from './guards.js';
+import { type Guards, guardsOf, NO_SAY, type OwnThing, withoutReinPlugin } from './guards.js';
 import { checkoutRoot, physical, reinStateDir, repositoryRoot, runGit } from './locations.js';
 import { withoutMemoryEntry } from './memory/install.js';
 import { DEFAULT_LANG } from './options.js';
@@ -545,6 +545,12 @@ export interface RepoOnlySession {
   leftOutServers: (t: MenuTexts) => string[];
   /** What the start says, in the user's language. `flag` is the `--settings` the user typed, and `typed` the other flags of theirs that add something. */
   said: (t: MenuTexts, typed: readonly string[], flag?: Json) => Message;
+}
+
+/** The person's hooks and plugins, as a session in `cwd` would find them. Throws as a start does, for a file that is not JSON or a folder where isolation cannot be. */
+export function ownThings(cwd: string, env: NodeJS.ProcessEnv): OwnThing[] {
+  const { checkout, files, repository } = sessionFiles(cwd, env);
+  return guardsOf({ files, repository, claudeDir: claudeConfigDir(env), projects: [cwd, checkout] }).things;
 }
 
 /** What a session of `--repo-only` in `cwd` gets (ADR 0028, sections 2 and 3). Stops the start when it cannot be used there. */

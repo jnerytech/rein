@@ -2,13 +2,15 @@
  * The person's guards in an isolated session (ADR 0036, section 4): the hooks of theirs that can stop or change an action, and
  * the plugins with such a hook. They pass by name with what they need, and one that cannot work there is named, never counted as on.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { isAccountVar } from './connection.js';
 import { isUnder } from './file-place.js';
-import { safeRead } from './fs-util.js';
+import { KEYS, safeRead } from './fs-util.js';
 import { physical } from './locations.js';
+import { oneLine } from './notes.js';
 import type { OwnFile } from './repo-only.js';
 
 type Json = Record<string, unknown>;
@@ -56,7 +58,25 @@ export interface BrokenGuard {
   why: BrokenWhy;
 }
 
+/** One hook or plugin of the person's as the list of `rein bring` knows it. It holds no command, address or value: a key can be in any. */
+export interface OwnThing {
+  kind: 'hook' | 'plugin';
+  /** What the list finds it by: the event and the program of a hook, `name@marketplace` of a plugin. */
+  name: string;
+  /** What a plugin says of itself. */
+  about: string;
+  /** The file or folder it is in; '' when rein cannot tell. */
+  from: string;
+  /** It can stop or change an action, or rein cannot tell. */
+  isGuard: boolean;
+  why?: BrokenWhy;
+  /** Of the hook, or of a plugin's hooks: another one is another thing to decide. */
+  hash: string;
+}
+
 export interface Guards {
+  /** Every hook and plugin that is surely the person's and on for them, guard or not. */
+  things: OwnThing[];
   /** What goes in rein's `--settings` for them. */
   settings: Json;
   /** Plugins of the person's skills folder: no settings entry turns one on, so each is given as a folder. */
@@ -75,21 +95,26 @@ export interface Guards {
 // ---- Hooks ----
 
 interface HookEntry {
+  event: string;
   label: string;
   hook: Json;
 }
 
-/** The hooks of `hooks` that are guards, each as `Event (matcher)`. */
-function guardEntries(hooks: unknown): HookEntry[] {
+const hashOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(value) ?? '').digest('hex');
+
+/** The hooks of `hooks`, each as `Event (matcher)`. */
+function hookEntries(hooks: unknown): HookEntry[] {
   if (!isRecord(hooks)) return [];
   return Object.entries(hooks)
-    .filter(([event]) => isGuardEvent(event))
     .flatMap(([event, groups]) => (Array.isArray(groups) ? (groups as unknown[]) : []).flatMap((group) => {
       if (!isRecord(group) || !Array.isArray(group.hooks)) return [];
       const label = typeof group.matcher === 'string' && group.matcher !== '' ? `${event} (${group.matcher})` : event;
-      return (group.hooks as unknown[]).filter(isRecord).map((hook) => ({ label, hook }));
+      return (group.hooks as unknown[]).filter(isRecord).map((hook) => ({ event, label, hook }));
     }));
 }
+
+/** Those that are guards. */
+const guardEntries = (hooks: unknown): HookEntry[] => hookEntries(hooks).filter(({ event }) => isGuardEvent(event));
 
 const FIRST_WORD = /^\s*(?:"([^"]+)"|'([^']+)'|([^\s;|&<>()]+))/;
 
@@ -102,6 +127,36 @@ function missingProgram({ type, command }: Json): string | undefined {
   // Git Bash writes a path of Windows as `/c/x`, which only it can look up.
   if (process.platform === 'win32' && word.startsWith('/')) return undefined;
   return existsSync(word) ? undefined : word;
+}
+
+const WORD = /"([^"]*)"|'([^']*)'|[^\s;|&<>()"']+/g;
+/** A word that names a program or a script, and holds no value set in it. */
+const NAMES_A_FILE = /^[\w@%+:,./~${}\\ -]+$/;
+const RUNS_A_SCRIPT = /^(?:sh|bash|zsh|dash|node|bun|deno|python[\d.]*|ruby|perl|php|pwsh|powershell)$/;
+
+/** What a hook runs, with none of its arguments, where a key can be: the program, or the script a known program runs. */
+function ranBy({ type, command, server, url }: Json): string {
+  if (type === 'mcp_tool') return String(server);
+  if (type === 'http') return URL.canParse(String(url)) ? new URL(String(url)).host : 'http';
+  if (type !== 'command' || typeof command !== 'string') return String(type);
+  const [first = '', second = ''] = [...command.matchAll(WORD)].slice(0, 2).map(([word, double, single]) => double ?? single ?? word);
+  const isScript = RUNS_A_SCRIPT.test(first) && /[\\/]|(?:\.\w+$)/.test(second) && !second.startsWith('-');
+  const word = isScript ? second : first;
+  return NAMES_A_FILE.test(word) && !KEYS.some((key) => key.test(word)) ? word : 'command';
+}
+
+/** The person's hooks, each with a name of its own: the second of the same name is `… #2`. */
+function hookThings(files: readonly OwnFile[]): (HookEntry & { thing: OwnThing })[] {
+  const seen = new Map<string, number>();
+  return files.flatMap(({ file, settings }) =>
+    hookEntries(settings.hooks).filter(({ event }) => event !== SCREEN_EVENT).map((entry) => {
+      const { event, label, hook } = entry;
+      const name = oneLine(`${label}: ${ranBy(hook)}`);
+      const count = (seen.get(name) ?? 0) + 1;
+      seen.set(name, count);
+      const thing: OwnThing = { kind: 'hook', name: count === 1 ? name : `${name} #${count}`, about: '', from: file, isGuard: isGuardEvent(event), hash: hashOf([label, hook]) };
+      return { ...entry, thing };
+    }));
 }
 
 /** The hooks of one file as they pass: not those with no say, nor a call to a server that stays out, which would do nothing. */
@@ -118,13 +173,16 @@ function passedHooks(hooks: Json): Json {
   return Object.fromEntries(kept);
 }
 
-/** Sorts the hooks of one file into those that work and those that do not. */
-function judgeHooks(hooks: unknown, guards: Guards): void {
-  for (const { label, hook } of guardEntries(hooks)) {
+/** Sorts the hooks into those that work and those that do not. */
+function judgeHooks(files: readonly OwnFile[], guards: Guards): void {
+  for (const { label, hook, thing } of hookThings(files)) {
     const program = missingProgram(hook);
-    if (hook.type === 'mcp_tool') guards.broken.push({ name: `${label}, ${String(hook.server)}`, why: 'server' });
-    else if (program !== undefined) guards.broken.push({ name: `${label}, ${program}`, why: 'program' });
-    else guards.on.push(label);
+    if (hook.type === 'mcp_tool') thing.why = 'server';
+    else if (program !== undefined) thing.why = 'program';
+    guards.things.push(thing);
+    if (!thing.isGuard) continue;
+    if (thing.why === undefined) guards.on.push(label);
+    else guards.broken.push({ name: `${label}, ${program ?? String(hook.server)}`, why: thing.why });
   }
 }
 
@@ -155,22 +213,30 @@ export function skillsPlugins(claudeDir: string): Map<string, string> {
     return new Map();
   }
   return new Map(folders.flatMap((folder): [string, string][] => {
-    const manifest = jsonOf(join(skills, folder, '.claude-plugin', 'plugin.json'));
+    const file = join(skills, folder, '.claude-plugin', 'plugin.json');
+    // Most skills are no plugin, and to look is quicker than to fail.
+    const manifest = existsSync(file) ? jsonOf(file) : undefined;
     if (!manifest) return [];
     const { name } = manifest;
     return [[`${typeof name === 'string' && name !== '' ? name : folder}@skills-dir`, join(skills, folder)]];
   }));
 }
 
+/** What a file of the person's says of itself, as one short line. */
+export const aboutLine = (text: unknown): string => (typeof text === 'string' ? [...oneLine(text)].slice(0, MOST_OF_A_LINE).join('') : '');
+const MOST_OF_A_LINE = 150;
+
 interface PluginHooks {
   isGuard: boolean;
   /** A guard of it calls an MCP server: a plugin's servers stay out. */
   callsServer: boolean;
   hasOptions: boolean;
+  about: string;
+  hash: string;
 }
 
 /** What rein cannot read may hold a guard. */
-const UNREADABLE: PluginHooks = { isGuard: true, callsServer: false, hasOptions: false };
+const UNREADABLE: PluginHooks = { isGuard: true, callsServer: false, hasOptions: false, about: '', hash: hashOf('unreadable') };
 
 /** The hook files and objects of a plugin, by its own manifest and by its `entries` in the marketplace; undefined when one cannot be read as what it is. */
 function hookSources(folder: string, manifests: readonly Json[]): Json[] | undefined {
@@ -195,7 +261,7 @@ function pluginHooks(folder: string, entries: readonly Json[]): PluginHooks {
   const isCode = sources.some((source) => source.modules !== undefined);
   const lists = sources.map((source) => source.hooks ?? source);
   const found = lists.flatMap(guardEntries);
-  return { isGuard: isCode || found.length > 0, callsServer: found.some(({ hook }) => hook.type === 'mcp_tool'), hasOptions };
+  return { isGuard: isCode || found.length > 0, callsServer: found.some(({ hook }) => hook.type === 'mcp_tool'), hasOptions, about: aboutLine(manifest.description), hash: hashOf(sources) };
 }
 
 /** The settings of the files that are surely the person's, the later one over the earlier, for a key that holds entries by name. */
@@ -252,23 +318,28 @@ function installedFolder(name: string, market: Json, { installed, projects }: Pl
   return typeof entry.installPath === 'string' ? entry.installPath : undefined;
 }
 
+/** A plugin rein cannot look into: it may have a guard. */
+function brokenPlugin(name: string, why: BrokenWhy, guards: Guards): void {
+  guards.broken.push({ name, why });
+  guards.things.push({ kind: 'plugin', name, about: '', from: '', isGuard: true, why, hash: UNREADABLE.hash });
+}
+
 /** Sorts one plugin, and says whether it comes in. `entries`: what the marketplace says of it; null when that cannot be read, and then it may have a guard. */
 function judgePlugin(name: string, folder: string, guards: Guards, entries: readonly Json[] | null): boolean {
   if (!existsSync(folder)) {
-    guards.broken.push({ name, why: 'missing' });
+    brokenPlugin(name, 'missing', guards);
     return false;
   }
-  const { isGuard, callsServer, hasOptions } = entries ? pluginHooks(folder, entries) : UNREADABLE;
-  if (!isGuard) {
-    guards.quiet.push(name);
-    return false;
-  }
+  const { isGuard, callsServer, hasOptions, about, hash } = entries ? pluginHooks(folder, entries) : UNREADABLE;
+  const thing: OwnThing = { kind: 'plugin', name, about, from: folder, isGuard, hash };
   // Given as a folder, a plugin has none of the options the person set for it.
-  const isLost = hasOptions && name.endsWith('@skills-dir');
-  if (callsServer) guards.broken.push({ name, why: 'server' });
-  else if (isLost) guards.broken.push({ name, why: 'options' });
-  else guards.on.push(name);
-  return true;
+  if (callsServer) thing.why = 'server';
+  else if (hasOptions && name.endsWith('@skills-dir')) thing.why = 'options';
+  guards.things.push(thing);
+  if (!isGuard) guards.quiet.push(name);
+  else if (thing.why === undefined) guards.on.push(name);
+  else guards.broken.push({ name, why: thing.why });
+  return isGuard;
 }
 
 type PluginEntries = Record<'enabledPlugins' | 'pluginConfigs' | 'extraKnownMarketplaces', Json>;
@@ -280,7 +351,7 @@ function judgeInstalled(name: string, configs: Json, world: PluginWorld, guards:
   const source = marketplaceOf(market, world);
   const folder = source && installedFolder(name, source, world);
   const entry = marketplaceEntry(name.slice(0, at), market, world);
-  if (folder === undefined) guards.broken.push({ name, why: source ? 'missing' : 'marketplace' });
+  if (folder === undefined) brokenPlugin(name, source ? 'missing' : 'marketplace', guards);
   else if (judgePlugin(name, folder, guards, entry ? [entry] : null)) {
     entries.enabledPlugins[name] = true;
     entries.extraKnownMarketplaces[market] = source;
@@ -335,16 +406,15 @@ export interface GuardWorld {
 
 /** The person's guards for one session, with no answer of theirs yet: all that are surely theirs come in. */
 export function guardsOf({ files, repository, claudeDir, projects }: GuardWorld): Guards {
-  const guards: Guards = { settings: {}, folders: [], on: [], broken: [], quiet: [], unsure: 0, repositorySets: [] };
+  const none: Guards = { things: [], settings: {}, folders: [], on: [], broken: [], quiet: [], unsure: 0, repositorySets: [] };
   const sure = files.filter(({ from }) => from !== 'doubt');
   const doubt = files.filter(({ from }) => from === 'doubt');
-  // The person turned their hooks off, those of their plugins too: there is nothing to keep on.
-  if (sure.findLast(({ settings }) => settings.disableAllHooks !== undefined)?.settings.disableAllHooks === true) return guards;
+  const guards = structuredClone(none);
   const bySkills = skillsPlugins(claudeDir);
   const plugins = pluginsOf(sure, bySkills.keys());
   guards.unsure = doubt.flatMap(({ settings }) => guardEntries(settings.hooks)).length + pluginsOf(doubt).filter((name) => !plugins.includes(name)).length;
   const hooks = sure.flatMap(({ settings }) => (isRecord(settings.hooks) ? [settings.hooks] : []));
-  for (const one of hooks) judgeHooks(one, guards);
+  judgeHooks(sure, guards);
   const passed: Json = {};
   for (const [event, groups] of hooks.flatMap((one) => Object.entries(passedHooks(one)))) passed[event] = [...((passed[event] as unknown[] | undefined) ?? []), ...(groups as unknown[])];
   if (Object.keys(passed).length > 0) guards.settings.hooks = passed;
@@ -358,6 +428,10 @@ export function guardsOf({ files, repository, claudeDir, projects }: GuardWorld)
     files: new Map(),
   };
   judgePlugins(plugins, sure, bySkills, world, guards);
+  // The person turned their hooks off, those of their plugins too: there is nothing to keep on.
+  if (sure.findLast(({ settings }) => settings.disableAllHooks !== undefined)?.settings.disableAllHooks === true) {
+    return { ...none, things: guards.things.map((thing) => ({ ...thing, isGuard: false })) };
+  }
   if (guards.on.length === 0 && guards.broken.length === 0) return guards;
   const env = guardVariables(sure, repository, guards);
   if (Object.keys(env).length > 0) guards.settings.env = env;

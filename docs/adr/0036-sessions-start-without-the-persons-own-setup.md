@@ -57,7 +57,7 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 | The repository, as in ADR 0028 | Skills, agents and commands of the person's |
 | rein's instructions, preferences and facts **of this project,** also those kept outside the repository | Plugins, hooks and MCP servers of the person's |
 | A persona of the person's that they name, or that their team names | The personal CLAUDE.md and its rules |
-| The login, address, permission rules and what else section 3 of ADR 0028 lets pass | rein's instructions and preferences for every project |
+| The login, address, permission rules and what else section 3 of ADR 0028 lets pass | rein's instructions for every project |
 | Settings that change only what the person sees (below) | The claude.ai account's skills, plugins and connectors |
 
 - The second row changes ADR 0028, section 5. rein keeps a project's files outside the repository by default (ADR 0007), so leaving them out would take away the instructions the person wrote for this very project.
@@ -76,7 +76,7 @@ On 2026-12-28 the user decided, through the lead: "it should always be repo only
 
 ### 3. The list: `rein bring`
 
-For each project rein keeps, in its private folder (mode 0600), a list of what comes in: kind, name, where it came from, for whom, when, and a hash of the original. Nothing in the repository can add to it. The file has the checks of the approvals' store (ADR 0028, section 4): the person's own, no link in its path, not under the checkout. Where one fails, the list counts as not answered.
+For each project rein keeps, in its private folder (mode 0600), a list of what comes in: kind, name, where it came from, for whom, when, and a hash of the original. Nothing in the repository can add to it. The file has the checks of the approvals' store (ADR 0028, section 4), in `src/own-file.ts`: the person's own, no link in its place, not under the checkout. A session's file tools may not write there. Where one fails, the list counts as not answered.
 
 **The list is of one project, not of a path.** A project's key follows its path, so another repository cloned later in the same place would get the old one's things. The list keeps the project's remote and the hash of its first commit, and where one of them differs, or is there and was not, it counts as not answered: guards on, nothing else, and the screen comes again. It is read at each start, so a team that is resumed gets a guard added since.
 
@@ -86,11 +86,12 @@ For each project rein keeps, in its private folder (mode 0600), a list of what c
 | Personal CLAUDE.md, or a part of it | added to the project's private instructions (`all`) | added to the repository's instructions (`all`) |
 | MCP server | **by name:** rein reads the person's own definition at each start and passes it | a definition in `.mcp.json`, each secret as `${NAME}` |
 | Plugin, hook | **by name,** read at each start; a plugin as in section 4 | not in this version |
-| rein's instructions and preferences for every project | **by name** | not in this version |
+| rein's instructions for every project (a preference is always of one project) | **by name** | not in this version |
 | A skill of the claude.ai account | **a copy,** as any skill: Claude Code keeps them on disk, in `skills/synced` of its folder | **a copy,** as any skill |
 | The account's plugins | not in this version | not possible |
 | The account's connectors | one item, all or none | not possible |
 
+- **A hook is known by its event and its program,** never by its arguments, where a key can be: `PreToolUse (Bash): ~/bin/check.sh`. A guard left out that changes afterwards is a new one, and comes in. A skill of the account is a kind of its own, `account-skill`, since the person may have one of the same name.
 - **Text is copied, programs are named.** A text often needs a cut to fit the project, and is the project's from then on. A program, its address and its secrets stay in one place, so an update or a new key is not missed, and rein holds no second copy of a secret.
 - **Before a copy is written, it can be edited** in the person's editor (`src/editor-command.ts`), and later too. rein shows what it would write, looks for a key, and refuses one for the repository. A folder is copied with its regular files only, 5 MB at most; a link inside it is left out and named.
 - **When the original changed,** the list says so, and a start says it once. rein changes nothing by itself: "bring it again" shows the difference.
@@ -133,7 +134,7 @@ rein: Sessions here start with what this project has, and not with your own setu
     skill   release-notes
     server  postgres                   (a program with your access)
   Your instructions to rein for every project, out until you bring them:
-    all.md (12 lines), developer.md (4 lines), 3 preferences
+    all.md (12 lines), developer.md (4 lines)
   Stay out: 14 skills, 3 agents, 2 servers, 5 plugins, your CLAUDE.md,
     and the skills and connectors of your claude.ai account
 
@@ -197,7 +198,7 @@ Each step has both languages, ships alone (8 and 9 go together) and changes noth
 **The next version:**
 
 1. **rein's own plugin is not named as the person's,** neither as a plugin left out nor by the settings that turn it on. `src/guards.ts`, `src/repo-only.ts`. *Verify:* it alone, and beside another plugin.
-2. **The list and what there is to bring** *(security)*. New `src/bring.ts`: the list's file with its checks, and `foundFor(cwd, env)`, which gives each thing of the person's as kind, name, where it is from, one line about it, whether it works here and why not, and whether the original changed. No definition, value or secret is in it, so that the screens and `rein setup facts` can show all of it. *Verify:* a list behind a link, under the checkout, of another user, and one of another repository at the same path; the names of 300 skills read in under 100 ms.
+2. **The list and what there is to bring** *(security)*. New `src/bring.ts`, the list's file with its checks, and `src/bring-found.ts` with `foundFor(cwd, env)`, which gives each thing of the person's as kind, name, where it is from, one line about it, whether it works here and why not, and whether the original changed. No definition, value or secret is in it, so that the screens and `rein setup facts` can show all of it. *Verify:* a list behind a link, under the checkout, of another user, and one of another repository at the same path; 300 skills add under 100 ms.
 3. **The list decides what a session gets** *(security)*. Guards, plugins, servers and rein's instructions by name; the connectors; the copies as one plugin folder, `mine`, so that a command line on Windows grows by one path however many there are. `src/repo-only.ts`, `src/guards.ts`, `src/launch.ts`, `src/context.ts`, `src/team/session-args.ts`. *Verify:* each kind reaches a lead, a member and a single session; a guard with no answer, with a yes, taken out, added later, with a variable missing, with one the repository sets too, with a `CLAUDE_*` one, with its server brought, from a file in doubt; a list changed before `/restart`; the original gone.
 4. **Copies** *(security)*. For the person and for everyone: `src/bring-copy.ts`. One check for keys, `keyLine` of `src/notes.ts`, and for everyone also the values of the project's `.env` (ADR 0037). *Verify:* a key in a copy; every value of `env` and `headers` turned into a variable; a link in a folder; over 5 MB; a file that is there already.
 5. **`rein bring` and the menu's list.** `src/bring-command.ts`, `src/args.ts`, `src/interactive.ts`, `src/texts/bring.ts`, help, docs. The list alone needs step 2; `add`, `edit` and `remove` need step 4. *Verify:* the editor closed with no change; refused inside a session; 80 and 50 columns.
