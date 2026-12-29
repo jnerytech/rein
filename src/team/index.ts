@@ -41,6 +41,7 @@ import { runTeamMenu, type MenuResult } from './menu.js';
 import { runLeadSession } from './lead-session.js';
 import type { MemberEvent } from './member.js';
 import { provideRestart, realPorts } from './ports.js';
+import { askInClaude } from './first-answers.js';
 import { requireNoQuestionsYet } from './start-checks.js';
 import { prepareProgramStart } from './start-opencode.js';
 import { showStatus } from './status-command.js';
@@ -161,6 +162,8 @@ async function start(args: StartArgs, catalog: PersonaCatalog): Promise<void> {
   // A team that would not start stops here, before anything is saved or installed; startTeam prints the warnings.
   validateTeam(def, new Set(catalog.keys()), textsFor(def.lang ?? DEFAULT_LANG).problems);
   if (!args.printCmd) {
+    const ended = await askInClaude(def, process.cwd(), menuLanguage(args.lang ?? def.lang).lang);
+    if (ended) return endLike(ended);
     requireNoQuestionsYet(def, process.cwd());
     checkAutoStart(def, { team: args.team ?? args.save ?? args.name ?? '', cwd: process.cwd(), profile: args.profile }, realPorts());
     allowRepoOnly(def, { team: args.team ?? '', file: projectFile, typed: args.repoOnly }, process.cwd(), realPorts());
@@ -268,6 +271,8 @@ export async function carryOutChoice(result: MenuResult, catalog: PersonaCatalog
     resumeTeam(result.run, catalog, { programs, ...(result.tier ? { change: { tier: result.tier } } : {}) });
   } else if (result.kind === 'start' && result.confirmed) {
     catalog = teamCatalog(result.def, catalog, result.projectFile);
+    const left = await askInClaude(result.def, process.cwd(), result.def.lang ?? lang);
+    if (left) return endLike(left);
     requireNoQuestionsYet(result.def, process.cwd());
     checkAutoStart(result.def, { team: result.name, cwd: process.cwd(), profile: result.profile }, realPorts());
     allowRepoOnly(result.def, { team: result.name, file: result.projectFile, typed: result.repoOnlyChosen }, process.cwd(), realPorts());

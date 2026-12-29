@@ -42,7 +42,7 @@ projeto de demonstração, com um modelo roteirizado; por isso os números de to
 > edita arquivos sem perguntar. Para pedidos de aprovação, use `--safe` ou `--mode <mode>`, ou o seu `--permission-mode`
 > ([Modos de permissão](usage.md#modos-de-permissão); o `auto` pergunta pouco e mantém uma checagem). Prefira o yolo em
 > repositórios em que você confia. Na primeira vez, o Claude Code pergunta se você confia na pasta e pede que aceite esse modo, e as
-> duas perguntas começam em **No, exit**. Aceite o modo numa sessão sozinha, como `rein --developer`, antes da primeira equipe, porque os membros não têm como responder a isso.
+> duas perguntas começam em **No, exit**. Os membros de uma equipe não têm como responder, então antes da primeira equipe o rein abre o Claude Code para você responder, e depois continua.
 
 ## Requisitos e atualização
 

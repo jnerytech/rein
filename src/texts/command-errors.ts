@@ -84,6 +84,12 @@ export const commandErrorsEn = {
       title: `${name} was removed from team ${run}.`,
       next: [{ say: 'To bring it back:', commands: [`rein team add ${name} --run ${run}`] }],
     }),
+    notTrustedShown: (root: string | undefined, cwd: string): Message => ({
+      mark: 'failed',
+      title: root ? `Claude Code has not trusted the repository ${root} yet.` : `Claude Code has not trusted ${cwd} yet.`,
+      text: ['Members in the background cannot answer its question about that, and only a person can.'],
+      next: [{ say: `In ${root ?? cwd}, open this once, answer the question, exit, and run the command again:`, commands: ['claude'] }],
+    }),
     bypassShown: (folder: string, claudeDir: string): Message => ({
       mark: 'failed',
       title: "Nobody has accepted Claude Code's warning about skipped permission checks yet.",
@@ -182,6 +188,12 @@ export const commandErrorsPt: typeof commandErrorsEn = {
       mark: 'failed',
       title: `${name} foi removido da equipe ${run}.`,
       next: [{ say: 'Para trazer de volta:', commands: [`rein team add ${name} --run ${run}`] }],
+    }),
+    notTrustedShown: (root, cwd) => ({
+      mark: 'failed',
+      title: root ? `O Claude Code ainda não confia no repositório ${root}.` : `O Claude Code ainda não confia em ${cwd}.`,
+      text: ['Membros em segundo plano não podem responder à pergunta dele sobre isso, e só uma pessoa pode.'],
+      next: [{ say: `Em ${root ?? cwd}, abra isto uma vez, responda à pergunta, saia e rode o comando de novo:`, commands: ['claude'] }],
     }),
     bypassShown: (folder, claudeDir) => ({
       mark: 'failed',

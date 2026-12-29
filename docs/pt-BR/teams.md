@@ -680,13 +680,18 @@ cada início: veja [A partir de uma equipe salva](repo-only.md#a-partir-de-uma-e
   caminho e não inicia nada.
 - No PowerShell, escreva uma lista entre aspas: `rein team --members 'developer,reviewer' --quota '5h=80,7d=60'`.
   Sem elas o PowerShell entrega ao rein `developer reviewer`, com espaço, que o rein lê como a mesma lista.
+- **Antes da sua primeira equipe, o rein abre o Claude Code para o que só você pode responder:** o login, se você confia
+  na pasta e o aviso do modo yolo. Ele diz o que falta e pergunta antes. As perguntas do Claude Code começam em **No,
+  exit**. Responda, digite `/exit`, e o rein continua sozinho. Essa sessão não carrega nada do projeto e não tem
+  ferramentas: ela existe só para as perguntas. O rein não responde nenhuma. Se você disser não a uma, a equipe não começa,
+  e o rein diz por quê. Num script, e dentro de uma sessão, o rein não abre nada e diz o que rodar.
 - O Claude Code já precisa confiar na pasta, porque os membros em segundo plano não conseguem responder ao pedido de confiança.
   Num repositório git, o que conta é a raiz do repositório (as worktrees e as subpastas a seguem; uma
   pasta-mãe confiável não basta); fora do git, a pasta ou uma pasta-mãe. Se ela não é confiável, rode
   `claude` nessa raiz uma vez e aceite o pedido.
 - No modo yolo, o Claude Code pede uma vez que você aceite que ele pule as checagens de permissão, e os membros em
-  segundo plano não têm como responder. Antes da primeira equipe, rode `rein --developer` uma vez no projeto, leia o
-  aviso, aceite se concordar e saia. Um aceite vale para as sessões seguintes com a mesma pasta do Claude Code. Uma
+  segundo plano não têm como responder. Leia o
+  aviso, e só aceite se concordar. Um aceite vale para as sessões seguintes com a mesma pasta do Claude Code. Uma
   equipe nova em outro modo, como com `--safe`, não precisa de nada disso. Enquanto o rein consegue ver que ninguém
   aceitou, ele não inicia nenhum membro e diz o que rodar. Nem sempre ele consegue ver: no Windows nativo, nunca,
   nem onde uma política de empresa ou um arquivo de configurações que ele não consegue ler pode ter a resposta. Aí ele
