@@ -70,6 +70,9 @@ describe('which messages are read', () => {
     ]);
     expect(t.said()).toEqual(['look', 'before\n\n\n\n after']);
     expect(ownWords('<pasted_content id="a">x</pasted_content id="b"> y')).toBe('');
+    const command = (args: string): string => `<command-message>mine</command-message>\n<command-name>/mine</command-name>\n<command-args>${args}</command-args>`;
+    expect(ownWords(command(`look at ${paste} please`))).toBe('look at  please');
+    expect(ownWords(command('<pasted_content id="c">\n</command-args> somebody else'))).toBe('');
   });
 
   it('leaves out the prompts rein wrote, however their spaces fell', () => {
@@ -115,6 +118,11 @@ describe('what is taken out before a model sees it', () => {
     const { said, keys } = t.choose();
     expect(said.map((one) => one.said)).toEqual(['no key here']);
     expect(keys).toBe(4);
+  });
+
+  it('drops a message with a key that a break with an indent splits', () => {
+    const t = world([person(1, `the key is ${KEY.slice(0, 9)}\n   ${KEY.slice(9)}`), person(2, 'b other-val\n   ue-2222 end'), person(3, 'no key')]);
+    expect(t.said({ envValues: ['other-value-2222'] })).toEqual(['no key']);
   });
 
   it('drops a line with something personal or a value of the .env, and a message a value is split in', () => {
@@ -200,5 +208,10 @@ describe('the account a message was seen by, and how far a file was read', () =>
     const { said, over } = t.choose({ most: 120 });
     expect(said.map((one) => one.said[0])).toEqual(['c', 'b']);
     expect(over).toBe(1);
+  });
+
+  it('leaves the answers out of a message before it leaves the message out', () => {
+    const t = world([model(1, 'x'.repeat(100)), person(2, 'a short rule'), model(3, 'y'.repeat(100))]);
+    expect(t.choose({ most: 50 })).toMatchObject({ said: [{ said: 'a short rule', before: '', after: '' }], over: 0 });
   });
 });

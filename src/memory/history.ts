@@ -80,15 +80,17 @@ const ADDED = /<(system-reminder|ide_[a-z_]{1,40})>[\s\S]*?(?:<\/\1>|$)/g;
 
 /** What the person wrote of a message: of a slash command, what they gave it. */
 export function ownWords(text: string): string {
-  if (/^\s*<command-(?:name|message)>/.test(text)) return /<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1]?.trim() ?? '';
-  return text.replaceAll(PASTED, '').replaceAll(ADDED, '').trim();
+  const command = /^\s*<command-(?:name|message)>/.test(text);
+  const typed = command ? (/<command-args>([\s\S]*)<\/command-args>/.exec(text)?.[1] ?? '') : text;
+  // What is pasted after a command is no more theirs than what is pasted alone.
+  return typed.replaceAll(PASTED, '').replaceAll(ADDED, '').trim();
 }
 
-/** Whether a key, or a value of the project's `.env`, is in `text`, also one that a line break splits. */
+/** Whether `text` holds a key, or a value of the project's `.env`, that no one line shows: also with the indent after a break. */
 function holdsSecret(text: string, envValues: readonly string[]): boolean {
-  if (looksLikeKey(text)) return true;
-  const joined = text.replaceAll(/[\r\n]/g, '');
-  return looksLikeKey(joined) || (holdsEnvValue(joined, envValues) && !text.split('\n').some((line) => holdsEnvValue(line, envValues)));
+  const lines = text.split(/\r?\n/);
+  const joins = [lines.join(''), lines.map((line) => line.trim()).join('')];
+  return looksLikeKey(text) || joins.some(looksLikeKey) || joins.some((joined) => holdsEnvValue(joined, envValues) && !lines.some((line) => holdsEnvValue(line, envValues)));
 }
 
 /** `text` without its lines with something personal or a value of the project's `.env`. */
@@ -195,12 +197,14 @@ export function chooseWords(conversations: readonly Conversation[], options: Cho
     choice.keys += chosen.keys;
   }
   let room = options.most ?? MAX_CHARS;
+  const length = ({ said, before, after }: Said): number => said.length + before.length + after.length;
   for (const one of all.sort((a, b) => b.at - a.at)) {
-    const length = one.said.length + one.before.length + one.after.length;
-    if (length > room) choice.over++;
+    // Its words matter more than the answers around them.
+    const fits = [one, { ...one, before: '', after: '' }].find((form) => length(form) <= room);
+    if (!fits) choice.over++;
     else {
-      room -= length;
-      choice.said.push(one);
+      room -= length(fits);
+      choice.said.push(fits);
     }
   }
   return choice;
