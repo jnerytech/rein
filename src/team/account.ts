@@ -12,7 +12,9 @@ import { LocalizedError } from '../errors.js';
 import { errorOf } from '../say.js';
 import { claudeConfigDir } from '../claude-store.js';
 import {
+  addressOrigin,
   ADDRESS_VAR,
+  cloudAddresses,
   NOT_TEXT,
   hostOf,
   insideSession,
@@ -123,26 +125,6 @@ export interface FolderAccount {
   mark: AccountMark;
 }
 
-/** `scheme://host:port` of an address: never its user, password, path or query. `?` for one that is no address. */
-function addressOrigin(address: string): string {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return '?';
-  }
-  return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'http:' ? '80' : '443')}`;
-}
-
-/** What the folder sets as the address of its cloud providers, in the order of the names; a Foundry resource by its name, and only by a name. */
-function providerAddresses(env: Record<string, string>): string {
-  return Object.keys(env)
-    .filter((name) => /^ANTHROPIC_\w+_(BASE_URL|RESOURCE)$/.test(name) && filled(env[name]))
-    .toSorted(byCode)
-    .map((name) => (name.endsWith('_RESOURCE') && /^[\w-]+$/.test(env[name]!) ? env[name]! : addressOrigin(env[name]!)))
-    .join(', ');
-}
-
 const filled = (value: string | undefined): boolean => value !== undefined && value !== '';
 
 /** Whether an `ANTHROPIC_CUSTOM_HEADERS` value sets the header that carries a key. */
@@ -206,7 +188,7 @@ export function checkFolder(folder: RunProfile, signedIn: ((dir: string) => bool
     return { host, source: 'apiKeyHelper', mark: { kind: 'gateway', origin: addressOrigin(gateway) } };
   }
   const switches = PROVIDER_SWITCHES.filter((name) => switchedOn(settings, name));
-  if (switches.length) return { host, source: 'provider', mark: { kind: switches.join(', '), origin: providerAddresses(env) } };
+  if (switches.length) return { host, source: 'provider', mark: { kind: switches.join(', '), origin: cloudAddresses(env) } };
   if (helper) return { host, source: 'apiKeyHelper', mark: { kind: 'apiKeyHelper', origin: '' } };
   // The sign-in and its token are one kind: a change between them goes on.
   const mark = { kind: 'claude.ai', origin: '' };

@@ -41,7 +41,7 @@ leem. Nenhuma outra língua tem isso ainda.
 `Esc` ou `Ctrl+C` interrompe. O que foi traduzido fica guardado.
 
 O rein pergunta antes, com a resposta em **Agora não**, quando o texto iria para um lugar novo neste projeto (um gateway,
-uma chave de API, um login que pode ser cobrado por uso, como o do Claude Console, ou outra conta do claude.ai) e quando
+um provedor de nuvem, uma chave de API, um login que pode ser cobrado por uso, como o do Claude Console ou do Claude Enterprise, ou outra conta do claude.ai) e quando
 são mais de 20.000 palavras. **Nunca neste projeto** desliga a tradução aqui. A tradução usa o seu plano ou a sua chave:
 5.500 palavras levaram menos de um minuto com o Claude Sonnet, o que no preço de tabela dá uns 20 centavos de dólar.
 

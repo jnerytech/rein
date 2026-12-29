@@ -26,6 +26,10 @@ describe('placeOf', () => {
     expect(console).toEqual({ kind: 'key', name: 'Claude Console', id: 'key Claude Console' });
     const other = place({ CLAUDE_CONFIG_DIR: folder({ ...ana, organizationType: 'api' }) });
     expect(other).toMatchObject({ kind: 'login', name: 'ana@example.com' });
+    // Some of them are billed by use, and the file does not say which.
+    const enterprise = place({ CLAUDE_CONFIG_DIR: folder({ ...ana, organizationType: 'claude_enterprise' }) });
+    expect([enterprise.kind, isNewPlace(enterprise, [])]).toEqual(['login', true]);
+    for (const organizationType of ['claude_pro', 'claude_max', 'claude_team']) expect(place({ CLAUDE_CONFIG_DIR: folder({ ...ana, organizationType }) }).kind).toBe('account');
     expect([isNewPlace(console, []), isNewPlace(other, []), isNewPlace(other, [other.id])]).toEqual([true, true, false]);
   });
 
@@ -48,6 +52,15 @@ describe('placeOf', () => {
 });
 
 describe('isNewPlace', () => {
+  it('asks again when a cloud provider goes to an address of its own, or to another one', () => {
+    const cloud = (more: NodeJS.ProcessEnv) => place({ CLAUDE_CODE_USE_BEDROCK: '1', ...more });
+    const [plain, one, other] = [cloud({}), cloud({ ANTHROPIC_BEDROCK_BASE_URL: 'http://me:secret@127.0.0.1:8004/x' }), cloud({ ANTHROPIC_BEDROCK_BASE_URL: 'http://127.0.0.1:8003' })];
+    expect([plain.name, one.name, other.name]).toEqual(['BEDROCK', 'BEDROCK (http://127.0.0.1:8004)', 'BEDROCK (http://127.0.0.1:8003)']);
+    expect([isNewPlace(one, [plain.id]), isNewPlace(other, [one.id]), isNewPlace(one, [one.id])]).toEqual([true, true, false]);
+    expect(JSON.stringify(one)).not.toContain('secret');
+    expect(place({ CLAUDE_CODE_USE_FOUNDRY: '1', ANTHROPIC_FOUNDRY_RESOURCE: 'my-models' }).name).toBe('FOUNDRY (my-models)');
+  });
+
   it('lets the first claude.ai account through, and asks about another, a login with no name, a key and a host once each', () => {
     const [one, other] = [ana, { ...ana, organizationUuid: 'p' }].map((account) => place({ CLAUDE_CONFIG_DIR: folder(account) }));
     expect(isNewPlace(one!, [])).toBe(false);

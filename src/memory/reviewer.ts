@@ -5,15 +5,14 @@
  */
 import { claudeBin, claudeProgram } from '../claude-bin.js';
 import { ADDRESS_VAR, fixedSettings, hostOf, isAccountVar, joinSettings, PROVIDER_SWITCHES, readUserSettings, resolveConnection, switchedOn, userSettingsFile } from '../connection.js';
-import { loopbackNoProxy, profileEnv, type ProfileSession } from '../profile-session.js';
+import { loopbackNoProxy, namesModel, profileEnv, type ProfileSession } from '../profile-session.js';
 import { refused } from '../say.js';
 import type { Caller } from '../claude-call.js';
 
 /** `profile`, when there is one, is already started (`withTranslator`). */
 export function reviewerFor(profile: ProfileSession | undefined, env: NodeJS.ProcessEnv = process.env): Caller {
-  // A gateway does not know a model its profile does not name, and the user's own account is never the way out.
-  const model = (profile?.forced.env as Record<string, string> | undefined)?.ANTHROPIC_DEFAULT_SONNET_MODEL;
-  if (profile && !model) throw refused((t) => t.contextErrors.reviewModel(profile.name));
+  // A gateway does not know a model its profile does not name; a dearer one of the profile and the user's own account are never the way out.
+  if (profile && !namesModel(profile, 'sonnet')) throw refused((t) => t.contextErrors.reviewModel(profile.name));
   const own = { ...env, ...profileEnv(profile, env), CLAUDE_CODE_AUTO_CONNECT_IDE: 'false' };
   const user = readUserSettings(own);
   const keepsToken = profile?.mode === 'token' || profile?.mode === 'translator';

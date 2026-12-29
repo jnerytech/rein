@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { byCode } from './by-code.js';
 import { LocalizedError } from './errors.js';
 import { claudeConfigDir } from './claude-store.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -198,6 +199,26 @@ export function hostOf(address: string): string {
   } catch {
     return '';
   }
+}
+
+/** `scheme://host:port` of an address: never its user, password, path or query. `?` for one that is no address. */
+export function addressOrigin(address: string): string {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return '?';
+  }
+  return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'http:' ? '80' : '443')}`;
+}
+
+/** What `env` sets as the address of its cloud providers, in the order of the names; a Foundry resource by its name, and only by a name. */
+export function cloudAddresses(env: NodeJS.ProcessEnv): string {
+  return Object.keys(env)
+    .filter((name) => /^ANTHROPIC_\w+_(BASE_URL|RESOURCE)$/.test(name) && env[name])
+    .toSorted(byCode)
+    .map((name) => (name.endsWith('_RESOURCE') && /^[\w-]+$/.test(env[name]!) ? env[name]! : addressOrigin(env[name]!)))
+    .join(', ');
 }
 
 function checkAddress(address: string): void {

@@ -1,4 +1,8 @@
 /** The texts of `rein read` in a terminal (ADR 0031). The page's own words are in `read/page-texts.ts`. */
+const CENTS = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+const costEn = (dollars: number): string => (dollars < 0.01 ? 'less than US$ 0.01' : `about US$ ${dollars.toLocaleString('en', CENTS)}`);
+const costPt = (dollars: number): string => (dollars < 0.01 ? 'menos de US$ 0,01' : `cerca de US$ ${dollars.toLocaleString('pt-BR', CENTS)}`);
+
 export const readEn = {
   read: {
     nothing: 'Nothing to read: rein found no spec, research, note, instruction of a session, task board or ADR of this project.',
@@ -18,7 +22,7 @@ export const readEn = {
       where: {
         account: (name: string) => `your Claude plan, ${name}`,
         login: (name: string) => (name ? `your Claude login, ${name}` : 'your Claude login'),
-        key: (name: string, dollars: number) => `the API key of ${name}, about US$ ${dollars.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        key: (name: string, dollars: number) => `the API key of ${name}, ${costEn(dollars)}`,
         host: (name: string) => name,
       } satisfies Record<string, (name: string, dollars: number) => string>,
       starts: (documents: number, words: number, where: string): string => `Translating ${documents} ${documents === 1 ? 'document' : 'documents'} to Portuguese (about ${words.toLocaleString('en')} words), with ${where}. You can read the page now; Esc stops the translation.`,
@@ -67,7 +71,7 @@ export const readPt: typeof readEn = {
       where: {
         account: (name) => `o seu plano do Claude, ${name}`,
         login: (name) => (name ? `o seu login do Claude, ${name}` : 'o seu login do Claude'),
-        key: (name, dollars) => `a chave de API de ${name}, cerca de US$ ${dollars.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        key: (name, dollars) => `a chave de API (${name}), ${costPt(dollars)}`,
         host: (name) => name,
       },
       starts: (documents, words, where) => `Traduzindo ${documents} ${documents === 1 ? 'documento' : 'documentos'} para o português (cerca de ${words.toLocaleString('pt-BR')} palavras), com ${where}. Já dá para ler a página; Esc interrompe a tradução.`,

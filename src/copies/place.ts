@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import type { Caller } from '../claude-call.js';
 import { claudeGlobalConfigPath } from '../claude-store.js';
-import { ADDRESS_VAR, hostOf, PROVIDER_SWITCHES, switchedOn } from '../connection.js';
+import { ADDRESS_VAR, cloudAddresses, hostOf, PROVIDER_SWITCHES, switchedOn } from '../connection.js';
 import { safeRead } from '../fs-util.js';
 
 export interface TextPlace {
@@ -23,6 +23,8 @@ const MAX_CONFIG_BYTES = 32 * 1024 * 1024;
 
 const ACCOUNT = 'claude.ai';
 const CONSOLE = 'Claude Console';
+/** The plans with a fixed price. Any other login may be billed by use, an Enterprise one too, and is asked about. */
+const PLANS: ReadonlySet<unknown> = new Set(['claude_pro', 'claude_max', 'claude_team']);
 
 /** The account `claude` is signed in with, by the file it keeps: a plan of claude.ai, or the Console, which bills by use. */
 function signedIn(env: NodeJS.ProcessEnv): TextPlace {
@@ -35,9 +37,7 @@ function signedIn(env: NodeJS.ProcessEnv): TextPlace {
     if (typeof emailAddress === 'string' && emailAddress !== '') {
       // The person may be in two organizations with one address, and the documents would go to the other.
       const who = createHash('sha256').update(JSON.stringify([emailAddress, accountUuid, organizationUuid])).digest('hex').slice(0, 16);
-      // `claude_max`, `claude_team` and so on are plans. Anything else may be billed by use: it is asked about.
-      const isPlan = typeof organizationType === 'string' && organizationType.startsWith('claude_');
-      return { kind: isPlan ? 'account' : 'login', name: emailAddress, id: `${ACCOUNT} ${who}` };
+      return { kind: PLANS.has(organizationType) ? 'account' : 'login', name: emailAddress, id: `${ACCOUNT} ${who}` };
     }
   } catch {
     // A file rein cannot read names nobody.
@@ -52,7 +52,12 @@ export function placeOf(caller: Caller, origin?: string): TextPlace {
   const at = (address: string): TextPlace => ({ kind: 'host', name: hostOf(address), id: `host ${new URL(address).origin}` });
   if (origin) return at(origin);
   const cloud = PROVIDER_SWITCHES.find((name) => switchedOn({ env }, name));
-  if (cloud) return { kind: 'host', name: cloud.replace('CLAUDE_CODE_USE_', ''), id: `cloud ${cloud}` };
+  if (cloud) {
+    // An address of its own can be anybody's: it is named, and a yes is to it.
+    const own = cloudAddresses(env);
+    const name = cloud.replace('CLAUDE_CODE_USE_', '');
+    return { kind: 'host', name: own ? `${name} (${own})` : name, id: ['cloud', cloud, own].filter(Boolean).join(' ') };
+  }
   const address = env[ADDRESS_VAR];
   if (address && new URL(address).origin !== 'https://api.anthropic.com') return at(address);
   const key = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'].find((name) => env[name]) ?? (settings.apiKeyHelper ? 'apiKeyHelper' : undefined);

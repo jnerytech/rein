@@ -123,6 +123,9 @@ export function profileSettings(profile: Profile, helper: string, denies: readon
   return settings;
 }
 
+/** Whether the profile itself names a model for `family`: `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` may hold the default's, which can be a dearer one. */
+export const namesModel = ({ forced }: Pick<ProfileSession, 'forced'>, family: Family): boolean => Array.isArray(forced.availableModels) && forced.availableModels.includes(family);
+
 export interface ProfileRequest {
   cwd: string;
   env: NodeJS.ProcessEnv;
