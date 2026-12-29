@@ -186,6 +186,20 @@ describe('stop', () => {
     expect(said(f.ports)).toContain(`\n    rein team resume ${f.id}`);
   });
 
+  it('does not call the team stopped but for its lead when a member was left running too', () => {
+    const f = fixture({ hosted: false });
+    f.ports.claude.live.set(f.run().lead.session, 'idle');
+    f.ports.runs.update(f.id, (r) => {
+      r.members[0]!.host = { kind: 'other' } as unknown as (typeof r.members)[number]['host'];
+    });
+    stopRun(f.run(), f.ports);
+    expect(f.ports.warnings.join('\n')).toContain('was not stopped');
+    expect(said(f.ports)).not.toContain('except for its lead');
+    expect(said(f.ports)).toContain(`Stopped 0 member sessions of team ${f.id}.`);
+    expect(said(f.ports)).toContain('The lead is still open.');
+    expect(said(f.ports)).toContain('\n    /exit');
+  });
+
   it.each([
     { lang: 'en', title: (run: string) => `Team ${run} is stopped: the lead and 1 member.`, say: 'To resume this team, with its conversations:' },
     { lang: 'pt-BR', title: (run: string) => `A equipe ${run} foi encerrada: a líder e 1 membro.`, say: 'Para retomar esta equipe, com as conversas:' },

@@ -187,7 +187,9 @@ function showStopped(run: TeamRun, { stopped, lead, left }: Stopped, entries: re
   const t = texts.stopTeam;
   const said = swept(entries, texts);
   if (lead === 'open') {
-    const open = { mark: 'attention' as const, title: t.butLead(run.run, stopped), text: [t.leadOpen(run.cwd)], next: [{ say: t.leadClose, commands: ['/exit'] }] };
+    // With a member left running, the team is not stopped but for its lead: only what was stopped is said.
+    const title = left ? t.stopped(stopped, run.run) : t.butLead(run.run, stopped);
+    const open = { mark: 'attention' as const, title, text: [t.leadOpen(run.cwd)], next: [{ say: t.leadClose, commands: ['/exit'] }] };
     showSwept(ports, open, said, resumeNext(run));
     return;
   }
