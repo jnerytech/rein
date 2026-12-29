@@ -367,7 +367,7 @@ export function terminalDevice(): number | undefined {
  */
 export function isOwnPane(env: NodeJS.ProcessEnv, device: number | undefined, platform: NodeJS.Platform = process.platform): boolean {
   if (!env.TMUX || !env.TMUX_PANE) return false;
-  if (platform === 'win32') return (env.TERM_PROGRAM || 'tmux') === 'tmux';
+  if (platform === 'win32') return !env.TERM_PROGRAM || env.TERM_PROGRAM === 'tmux';
   if (device === undefined) return false;
   try {
     const tty = execTmux(['display-message', '-p', '-t', env.TMUX_PANE, '#{pane_tty}'], undefined, env).trim();

@@ -13,7 +13,7 @@ import { quotaLine } from './quota'
 import { deliverMail, newMailroom } from './mail'
 import type { Mailroom } from './mail'
 import { writeStatus } from './status'
-import { isReins, nameOf, offerCommand } from './commands'
+import { asHint, isReins, nameOf, offerCommand } from './commands'
 import type { Offered } from './commands'
 import { leadPlace, leaveLead, offerLeave } from './leave'
 import { restartLead } from './restart'
@@ -407,7 +407,7 @@ function openTable(
           {more && <Text color="warning">{more}</Text>}
           {noTotals && <Text color="warning">{noTotals}</Text>}
           {isOutOfDate && <Text color="warning">{`${CONTEXT_MARK} ${w.contextOutOfDate} · `}</Text>}
-          <Text dimColor>{`${w.updated(fmtDuration(Math.max(0, now - s.at)))}${team ? ` · /${team}` : ''}`}</Text>
+          <Text dimColor>{`${w.updated(fmtDuration(Math.max(0, now - s.at)))}${asHint(team)}`}</Text>
         </Text>
       </Box>
       {place !== undefined && placeLine(Text, place)}
