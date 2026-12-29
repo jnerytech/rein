@@ -7,6 +7,8 @@ export interface ReviewFigures {
   added: number;
   changed: number;
   replaced: number;
+  /** The facts it replaced, by name. */
+  names?: readonly string[];
   discarded: number;
   left: number;
   undo?: string;
@@ -16,6 +18,12 @@ export interface ReviewFigures {
   /** The user took reviews back, so the line names the switch. */
   switchOff: boolean;
 }
+
+/** The names after a count, the first five. */
+const namesOf = (names: readonly string[] = []): string => {
+  const more = names.length > 5 ? ', …' : '';
+  return names.length ? ` (${names.slice(0, 5).join(', ')}${more})` : '';
+};
 
 export const memoryEn = {
   /** What a person is told and asked about the memory (ADR 0026, section 2), `rein: ` first. */
@@ -33,6 +41,7 @@ export const memoryEn = {
         older: (days: number) => `older than ${days} days`,
       },
       candidates: (candidates: number, left: number) => `${candidates} ${candidates === 1 ? 'candidate' : 'candidates'} in the inbox, ${left} left for you.`,
+      drops: (count: number) => `${count} ${count === 1 ? 'fact waits' : 'facts wait'} for you to say whether ${count === 1 ? 'it stays' : 'they stay'}: run \`rein memory\` in a terminal.`,
       holdsKey: (name: string) => `${name} (holds what looks like a key)`,
       notLoaded: (names: string) => `Not loaded until you accept them: ${names}.`,
       cost: (months: readonly (readonly [month: string, usd: number])[]) => `Cost at list price: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2), 'in', month].join(' ')).join(', ')}.`,
@@ -57,6 +66,10 @@ export const memoryEn = {
       later: 'Decide later',
       laterHint: 'it waits',
       keys: { ...commonEn.keys, back: 'leave the rest for later' },
+      keptSince: ({ day, names }: { day: string; names: readonly string[] }) => {
+        const commands = names.map((name) => `\n    rein memory undo ${name}`).join('');
+        return `On ${day}, ${names.length} ${names.length === 1 ? 'preference was' : 'preferences were'} kept. If that was not you, take ${names.length === 1 ? 'it' : 'them'} back:${commands}`;
+      },
       summary: (kept: number, discarded: number, waiting: number) =>
         `Preferences: kept ${kept}, discarded ${discarded}, waiting ${waiting}.${waiting ? ' rein asks about those again in 14 days, or at once with `rein memory`.' : ''}`,
     },
@@ -89,6 +102,7 @@ export const memoryEn = {
     /** The questions of what a review left for the person (`rein memory`), and what a start says of them. */
     judge: {
       title: (index: number, total: number) => `Fact ${index} of ${total}: keep it for later sessions of this project?`,
+      dropTitle: (index: number, total: number) => `Fact ${index} of ${total}: does it stay? The sessions of this project load it today.`,
       keyTitle: (index: number, total: number) => `Fact ${index} of ${total}: it cannot be kept. Delete it now?`,
       refusedTitle: (index: number, total: number) => `Fact ${index} of ${total}: it cannot be kept. Discard it?`,
       name: (name: string, author: string | undefined) => {
@@ -117,6 +131,8 @@ export const memoryEn = {
         change: 'The review would change a fact, and only you can allow it.',
         silent: 'The review said nothing about it.',
         said: 'The review wrote:',
+        look: 'The curator looked in the code and would discard it. It wrote:',
+        drops: 'The curator looked in the code and would take it out. It wrote:',
         unchecked: (file: string) => `rein could not check ${file}.`,
         program: (program: string) => `The file says a member on another program wrote it (${program}).`,
         unfit: 'What the review proposed did not fit, so this would be a new fact.',
@@ -140,6 +156,9 @@ export const memoryEn = {
       keepHint: 'later sessions read it; it gives no permission',
       discard: 'Discard',
       discardHint: 'no session loads it',
+      staysHint: 'it goes on loading, and no review changes it by itself',
+      takeOut: 'Take it out',
+      takeOutHint: 'no session loads it; its file goes to archive/',
       delete: 'Delete',
       deleteHint: 'the file is deleted at once',
       later: 'Decide later',
@@ -147,26 +166,26 @@ export const memoryEn = {
       keys: { ...commonEn.keys, back: 'leave the rest for later' },
       /** What is said after the questions, and by a start. */
       changed: (name: string) => `Nothing was written for ${name}: its files changed while the question was open.`,
-      changedText: 'Your answer was not applied. It stays in the inbox.',
+      changedText: 'Your answer was not applied. It stays where it was.',
       runningAtAnswer: 'A memory review is running, so your answers were not applied.',
       runningAtAnswerNext: 'When it ends, in a few minutes, answer again:',
       running: 'A memory review is running, so rein cannot ask now.',
       runningNext: 'When it ends, in a few minutes, run:',
       summary: (kept: number, discarded: number, waiting: number) => `Facts: ${kept} kept, ${discarded} discarded, ${waiting} waiting.`,
-      undo: 'To undo what you kept:',
+      undo: 'To undo what you changed:',
       gone: (folder: string) => `What you kept or discarded does not come back to this list, not even after an undo. Those proposals stay in ${folder} for 90 days.`,
       seeWaiting: 'To see the ones that wait:',
       waiting: (count: number) => `${count} ${count === 1 ? 'fact waits' : 'facts wait'} for your decision: run \`rein memory\` in a terminal.`,
       keptSince: ({ day, count, undo }: { day: string; count: number; undo: readonly string[] }) => {
         const commands = undo.map((id) => `\n    rein memory undo ${id}`).join('');
-        return `On ${day}, ${count} ${count === 1 ? 'fact was' : 'facts were'} kept through \`rein memory\`. If that was not you, undo it:${commands}`;
+        return `On ${day}, ${count} ${count === 1 ? 'fact was' : 'facts were'} kept or taken out through \`rein memory\`. If that was not you, undo it:${commands}`;
       },
     },
     /** The line the next start says of the review that ran by itself. */
-    reviewed: ({ added, changed, replaced, discarded, left, undo, usd, uncommitted, switchOff }: ReviewFigures) => {
+    reviewed: ({ added, changed, replaced, names, discarded, left, undo, usd, uncommitted, switchOff }: ReviewFigures) => {
       const parts = [
         `${added} ${added === 1 ? 'fact' : 'facts'} added`,
-        ...(replaced ? [`${replaced} replaced`] : []),
+        ...(replaced ? [`${replaced} replaced${namesOf(names)}`] : []),
         ...(changed ? [`${changed} changed`] : []),
         `${discarded} discarded`,
         `${left} left for you`,
@@ -215,6 +234,7 @@ export const memoryPt: typeof memoryEn = {
         older: (days) => `tem mais de ${days} dias`,
       },
       candidates: (candidates, left) => `${candidates} ${candidates === 1 ? 'candidata' : 'candidatas'} na caixa de entrada, ${left} para você.`,
+      drops: (count) => `${count} ${count === 1 ? 'fato espera' : 'fatos esperam'} você dizer se ${count === 1 ? 'fica' : 'ficam'}: rode \`rein memory\` num terminal.`,
       holdsKey: (name) => `${name} (guarda algo que parece uma chave)`,
       notLoaded: (names) => `Não são carregadas enquanto você não aceitar: ${names}.`,
       cost: (months) => `Custo no preço de tabela: ${months.map(([month, usd]) => ['US$', Number(usd).toFixed(2).replace('.', ','), 'em', month].join(' ')).join('; ')}.`,
@@ -242,6 +262,10 @@ export const memoryPt: typeof memoryEn = {
       later: 'Decidir depois',
       laterHint: 'ela espera',
       keys: { ...commonPt.keys, back: 'deixar o resto para depois' },
+      keptSince: ({ day, names }) => {
+        const commands = names.map((name) => `\n    rein memory undo ${name}`).join('');
+        return `Em ${day}, ${names.length} ${names.length === 1 ? 'preferência foi guardada' : 'preferências foram guardadas'}. Se não foi você, desfaça:${commands}`;
+      },
       summary: (kept, discarded, waiting) =>
         `Preferências: guardadas ${kept}, descartadas ${discarded}, esperando ${waiting}.${waiting ? ' O rein pergunta de novo sobre as que esperam em 14 dias, ou na hora com `rein memory`.' : ''}`,
     },
@@ -273,6 +297,7 @@ export const memoryPt: typeof memoryEn = {
     },
     judge: {
       title: (index, total) => `Fato ${index} de ${total}: guardar para as próximas sessões deste projeto?`,
+      dropTitle: (index, total) => `Fato ${index} de ${total}: ele fica? As sessões deste projeto o carregam hoje.`,
       keyTitle: (index, total) => `Fato ${index} de ${total}: não dá para guardar. Apagar agora?`,
       refusedTitle: (index, total) => `Fato ${index} de ${total}: não dá para guardar. Descartar?`,
       name: (name, author) => {
@@ -308,6 +333,8 @@ export const memoryPt: typeof memoryEn = {
         change: 'A revisão mudaria um fato, e só você pode permitir.',
         silent: 'A revisão não disse nada sobre ele.',
         said: 'A revisão escreveu:',
+        look: 'O curador olhou no código e descartaria este fato. Ele escreveu:',
+        drops: 'O curador olhou no código e tiraria este fato. Ele escreveu:',
         unchecked: (file) => `O rein não conseguiu conferir ${file}.`,
         program: (program) => `O arquivo diz que um membro em outro programa o escreveu (${program}).`,
         unfit: 'O que a revisão propôs não serviu, então este seria um fato novo.',
@@ -330,32 +357,35 @@ export const memoryPt: typeof memoryEn = {
       keepHint: 'as próximas sessões o leem; ele não dá permissão',
       discard: 'Descartar',
       discardHint: 'nenhuma sessão o carrega',
+      staysHint: 'ele continua carregando, e nenhuma revisão o muda sozinha',
+      takeOut: 'Tirar',
+      takeOutHint: 'nenhuma sessão o carrega; o arquivo vai para archive/',
       delete: 'Apagar',
       deleteHint: 'o arquivo é apagado na hora',
       later: 'Decidir depois',
       laterHint: 'ele espera',
       keys: { ...commonPt.keys, back: 'deixar o resto para depois' },
       changed: (name) => `Nada foi gravado sobre ${name}: os arquivos dele mudaram enquanto a pergunta estava aberta.`,
-      changedText: 'A sua resposta não foi aplicada. Ele continua na caixa de entrada.',
+      changedText: 'A sua resposta não foi aplicada. Ele continua onde estava.',
       runningAtAnswer: 'Uma revisão da memória está rodando, então as suas respostas não foram aplicadas.',
       runningAtAnswerNext: 'Quando ela terminar, em alguns minutos, responda de novo:',
       running: 'Uma revisão da memória está rodando, então o rein não pode perguntar agora.',
       runningNext: 'Quando ela terminar, em alguns minutos, rode:',
       summary: (kept, discarded, waiting) => `Fatos: ${kept} guardados, ${discarded} descartados, ${waiting} esperando.`,
-      undo: 'Para desfazer o que você guardou:',
+      undo: 'Para desfazer o que você mudou:',
       gone: (folder) => `O que você guardou ou descartou não volta a esta lista, nem depois de desfazer. Essas propostas ficam em ${folder} por 90 dias.`,
       seeWaiting: 'Para ver os que esperam:',
       waiting: (count) => `${count} ${count === 1 ? 'fato espera' : 'fatos esperam'} a sua decisão: rode \`rein memory\` num terminal.`,
       keptSince: ({ day, count, undo }) => {
         const commands = undo.map((id) => `\n    rein memory undo ${id}`).join('');
-        return `Em ${day}, ${count} ${count === 1 ? 'fato foi guardado' : 'fatos foram guardados'} pelo \`rein memory\`. Se não foi você, desfaça:${commands}`;
+        return `Em ${day}, ${count} ${count === 1 ? 'fato foi guardado ou tirado' : 'fatos foram guardados ou tirados'} pelo \`rein memory\`. Se não foi você, desfaça:${commands}`;
       },
     },
-    reviewed: ({ added, changed, replaced, discarded, left, undo, usd, uncommitted, switchOff }) => {
+    reviewed: ({ added, changed, replaced, names, discarded, left, undo, usd, uncommitted, switchOff }) => {
       const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
       const parts = [
         counted(added, 'fato adicionado', 'fatos adicionados'),
-        ...(replaced ? [counted(replaced, 'substituído', 'substituídos')] : []),
+        ...(replaced ? [`${counted(replaced, 'substituído', 'substituídos')}${namesOf(names)}`] : []),
         ...(changed ? [counted(changed, 'mudado', 'mudados')] : []),
         counted(discarded, 'descartado', 'descartados'),
         counted(left, 'deixado para você', 'deixados para você'),

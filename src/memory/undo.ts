@@ -15,6 +15,9 @@ import type { Personal } from './checks.js';
 const KEPT = 10;
 const ID = /^\d{4}-\d{2}-\d{2}(?:-\d+)?$/;
 
+/** Whether `name` is written as the name of a review is. */
+export const isReviewName = (name: string): boolean => ID.test(name);
+
 export interface Review {
   id: string;
   /** As ISO 8601. */

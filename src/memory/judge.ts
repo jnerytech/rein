@@ -18,10 +18,10 @@ import { ignoreState } from '../storage.js';
 import { clean } from '../shared/clean-text.js';
 import { factHash, factsOf, recordByHand, reviewDir } from './accepted.js';
 import { planReview, writePlan, type Change, type Decision, type Plan, type Why } from './apply.js';
-import { leftFacts, noteJudged, type Left } from './auto.js';
+import { leftDrops, leftFacts, noteJudged, waitingFacts, type Left } from './auto.js';
 import { thisMachine, toCheck, type Personal } from './checks.js';
-import type { FactFile } from './facts.js';
-import { INBOX, inboxDir, listCandidates } from './inbox.js';
+import { ARCHIVE, FACTS, type FactFile } from './facts.js';
+import { freeName, INBOX, inboxDir, listCandidates } from './inbox.js';
 import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
 import { fileAt, keepCopies, same } from './undo.js';
 
@@ -36,14 +36,16 @@ export interface Question {
   /** The candidate's name in the inbox, and the hash of its file as it was asked about. */
   id: string;
   hash: string;
-  /** `key`: nothing of it is shown and it can only be deleted. `refused`: shown, but rein cannot write it as a fact. */
-  kind: 'offer' | 'key' | 'refused';
-  /** The file that Keep writes; of `refused`, the candidate; none of `key`. */
+  /** `key`: nothing of it is shown and it can only be deleted. `refused`: shown, but rein cannot write it as a fact. `drop`: a fact that loads, which the curator would take out; `id` is its name. */
+  kind: 'offer' | 'key' | 'refused' | 'drop';
+  /** The file that Keep writes; of `refused`, the candidate; of `drop`, the fact; none of `key`. */
   file?: Shown;
-  /** What Keep writes. */
+  /** What Keep writes; of `drop`, what Discard does. */
   changes: Change[];
   outcome: 'create' | 'merge' | 'replace';
   why: Why;
+  /** Why the curator, which looked in the code, would drop it. */
+  look?: string;
   /** Of `refused`: what rein says against it, or the size of its text. */
   against?: { why: string; bytes: number };
   read: boolean;
@@ -94,6 +96,12 @@ function cleanedFact(fact: FactFile): { fact: FactFile; removed: number } {
 /** Whether the file holds what looks like a key, as it is or once what does not show is taken out, which can put one together. */
 const holdsKey = (raw: FactFile, shown: FactFile): boolean =>
   [raw.text, clean(raw.text), noteText(shown.note, shown.body)].some((text) => keyLine(text) !== undefined);
+
+/** The curator's words, as they are shown: they are steered by the text they are about. */
+function lookOf(words: string | undefined): string | undefined {
+  const shown = cleaned(words ?? '').text;
+  return shown && keyLine(shown) === undefined ? shown : undefined;
+}
 
 const shownAs = (name: string, text: string): Shown => ({ name, note: parsedNote(name, text), body: noteBody(text) });
 
@@ -166,7 +174,8 @@ export function questionsOf(cwd: string, folder: string, key: string, env: NodeJ
   }
   const refused = new Map(planned.left.map((one) => [one.id, one]));
   return left.flatMap(({ candidate, left, fact, removed }): Question[] => {
-    const base = { id: candidate.name, hash: factHash(candidate.text), changes: [], outcome: 'create' as const, why: left.why, read: left.read, removed };
+    const look = lookOf(left.look);
+    const base = { ...(look ? { look } : {}), id: candidate.name, hash: factHash(candidate.text), changes: [], outcome: 'create' as const, why: left.why, read: left.read, removed };
     const item = items.find((one) => one.id === candidate.name);
     if (!item) return [{ ...base, kind: 'key', why: { code: 'key' } }];
     const no = refused.get(item.id);
@@ -194,6 +203,33 @@ export function questionsOf(cwd: string, folder: string, key: string, env: NodeJ
   });
 }
 
+/** The questions about the facts the curator would drop. One that an answer to `others` would change waits for the next time. */
+export function dropQuestions(folder: string, key: string, env: NodeJS.ProcessEnv, others: readonly Question[]): Question[] {
+  const planned = new Set(others.flatMap((one) => one.changes.map((change) => change.path)));
+  return leftDrops(folder, key, env)
+    .filter(({ fact }) => !planned.has(`${FACTS}/${fact.name}.md`))
+    .map(({ fact: raw, reason }): Question => {
+      const { fact, removed } = cleanedFact(raw);
+      const taken = (name: string): boolean => planned.has(`${ARCHIVE}/${name}.md`) || fileAt(folder, `${ARCHIVE}/${name}.md`) !== null;
+      const look = lookOf(reason);
+      return {
+        id: raw.name,
+        hash: factHash(raw.text),
+        kind: 'drop',
+        outcome: 'create',
+        why: { code: 'silent' },
+        ...(look ? { look } : {}),
+        read: true,
+        removed,
+        file: { name: fact.name, note: fact.note, body: fact.body },
+        changes: [
+          { path: `${ARCHIVE}/${freeName(raw.name, taken)}.md`, before: null, after: raw.text },
+          { path: `${FACTS}/${raw.name}.md`, before: raw.text, after: null },
+        ],
+      };
+    });
+}
+
 /** `delete` is of a file with a key; `discard` keeps the candidate 90 days in `inbox/done/`. */
 export interface Answered {
   question: Question;
@@ -203,6 +239,8 @@ export interface Answered {
 export interface Written {
   kept: number;
   discarded: number;
+  /** Some were candidates, which stay for a while in `inbox/done/`. */
+  filed: boolean;
   /** Those whose answer was not applied: their files changed while the question was open. */
   changed: string[];
   /** The name `rein memory undo` takes for what was kept. */
@@ -231,8 +269,8 @@ export function reviewRuns(key: string, env: NodeJS.ProcessEnv): boolean {
 /** Whether `answer` can still be applied: the candidate is the one that was shown and each file is as the plan read it. */
 function stillHolds(folder: string, { question, answer }: Answered, candidates: ReadonlyMap<string, FactFile>): boolean {
   const candidate = candidates.get(question.id);
-  if (!candidate || factHash(candidate.text) !== question.hash) return false;
-  return answer !== 'keep' || question.changes.every(({ path, before }) => {
+  if (question.kind !== 'drop' && (!candidate || factHash(candidate.text) !== question.hash)) return false;
+  return (question.kind !== 'drop' && answer !== 'keep') || question.changes.every(({ path, before }) => {
     const there = fileAt(folder, path);
     return there !== undefined && same(there, before);
   });
@@ -249,32 +287,40 @@ export function writeAnswers(folder: string, key: string, env: NodeJS.ProcessEnv
     return withProjectLock(key, env, () => {
       const candidates = new Map(listCandidates(folder).map((one) => [one.name, one]));
       const applied = answers.filter((one) => stillHolds(folder, one, candidates));
-      const kept = applied.filter((one) => one.answer === 'keep');
+      const drops = applied.filter((one) => one.question.kind === 'drop');
+      const judged = applied.filter((one) => one.question.kind !== 'drop');
+      const kept = judged.filter((one) => one.answer === 'keep');
+      const dropped = drops.filter((one) => one.answer === 'discard');
       const of = (outcome: Question['outcome']): string[] => kept.filter((one) => one.question.outcome === outcome).map((one) => one.question.file!.name);
       const plan: Plan = {
-        changes: kept.flatMap((one) => one.question.changes),
+        changes: [...kept, ...dropped].flatMap((one) => one.question.changes),
         added: of('create'),
         merged: of('merge'),
         replaced: of('replace'),
         discarded: applied.filter((one) => one.answer !== 'keep').map((one) => one.question.id),
         known: [],
         left: [],
-        closed: applied.filter((one) => one.answer !== 'delete').map((one) => one.question.id),
+        closed: judged.filter((one) => one.answer !== 'delete').map((one) => one.question.id),
       };
       const undo = plan.changes.length ? keepCopies(key, plan, now, env, true) : undefined;
       writePlan(folder, plan, key, who, env);
-      recordByHand(key, new Map(plan.changes.flatMap(({ path, after }) => (after !== null && path.startsWith('facts/') ? [[path.slice('facts/'.length, -'.md'.length), factHash(after)] as const] : []))), env);
+      const written = plan.changes.flatMap(({ path, after }) => (after !== null && path.startsWith('facts/') ? [[path.slice('facts/'.length, -'.md'.length), factHash(after)] as const] : []));
+      // A fact the person wants to stay is theirs from then on: no review changes it by itself.
+      const stays = drops.filter((one) => one.answer === 'keep').map(({ question }) => [question.id, question.hash] as const);
+      recordByHand(key, new Map([...written, ...stays]), env);
       // A key stays in no copy.
       for (const one of applied) if (one.answer === 'delete') removeFile(noteFile(inboxDir(folder), one.question.id));
       noteJudged(
         key,
-        applied.map((one) => one.question.id),
-        kept.length ? { day: now.toISOString().slice(0, 10), count: kept.length, undo: undo ? [undo] : [] } : undefined,
+        judged.map((one) => one.question.id),
+        drops.map((one) => one.question.id),
+        undo ? { day: now.toISOString().slice(0, 10), count: kept.length + dropped.length, undo: [undo] } : undefined,
         env,
       );
       return {
-        kept: kept.length,
-        discarded: applied.length - kept.length,
+        kept: applied.filter((one) => one.answer === 'keep').length,
+        discarded: applied.filter((one) => one.answer !== 'keep').length,
+        filed: judged.length > 0,
         changed: answers.filter((one) => !applied.includes(one)).map((one) => one.question.id),
         ...(undo ? { undo } : {}),
       };
@@ -301,7 +347,7 @@ async function summed(io: JudgeIo, written: Written, waiting: number, folder: st
     next: [
       ...(written.undo ? [{ say: t.undo, commands: [`rein memory undo ${written.undo}`] }] : []),
       // A sentence with nothing to type, between the two that have a command.
-      ...(written.kept + written.discarded ? [{ say: t.gone(tildePath(join(folder, INBOX, 'done'), homedir())), commands: [] }] : []),
+      ...(written.filed ? [{ say: t.gone(tildePath(join(folder, INBOX, 'done'), homedir())), commands: [] }] : []),
       ...(waiting ? [{ say: t.seeWaiting, commands: ['rein memory'] }] : []),
     ],
   });
@@ -312,18 +358,19 @@ async function summed(io: JudgeIo, written: Written, waiting: number, folder: st
  * Ctrl+C too. True when they cancelled.
  */
 export async function judgeLeft(cwd: string, env: NodeJS.ProcessEnv, io: JudgeIo, now: Date = new Date()): Promise<boolean> {
-  if (!io.ask || !mayHaveNotes(cwd, env, INBOX)) return false;
+  if (!io.ask || (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS))) return false;
   const folder = notesFolder({ cwd, options: {} }, env);
   if (notesProblem(folder)) return false;
   const { root, key } = lookupProject(cwd, env);
-  if (!leftFacts(folder, key, env).length) return false;
+  if (!waitingFacts(folder, key, env)) return false;
   const t = io.texts.judge;
   if (reviewRuns(key, env)) {
     await io.show({ mark: 'attention', title: t.running, next: [{ say: t.runningNext, commands: ['rein memory'] }] });
     return false;
   }
   const who = thisMachine(root);
-  const questions = questionsOf(cwd, folder, key, env, who, now);
+  const left = questionsOf(cwd, folder, key, env, who, now);
+  const questions = [...left, ...dropQuestions(folder, key, env, left)];
   if (!questions.length) return false;
   const seen = ignoreState(root) === 'tracked' && isUnder(root, folder);
   const answers: Answered[] = [];
@@ -336,8 +383,8 @@ export async function judgeLeft(cwd: string, env: NodeJS.ProcessEnv, io: JudgeIo
     }
     if (answer !== 'later') answers.push({ question, answer });
   }
-  const written = answers.length ? writeAnswers(folder, key, env, who, answers, now) : { kept: 0, discarded: 0, changed: [] };
-  if (written) await summed(io, written, leftFacts(folder, key, env).length, folder);
+  const written = answers.length ? writeAnswers(folder, key, env, who, answers, now) : { kept: 0, discarded: 0, filed: false, changed: [] };
+  if (written) await summed(io, written, waitingFacts(folder, key, env), folder);
   else await io.show({ mark: 'attention', title: t.runningAtAnswer, next: [{ say: t.runningAtAnswerNext, commands: ['rein memory'] }] });
   return stopped === 'cancel';
 }

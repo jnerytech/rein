@@ -22,7 +22,7 @@ import { moveSubjects } from './inbox.js';
 import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
 import { installMemory, olderScript, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
-import { type Answer, askPreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesDir } from './preferences.js';
+import { type Answer, askPreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesDir, takeKept } from './preferences.js';
 
 type Texts = MenuTexts['memory'];
 
@@ -172,6 +172,17 @@ export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts
   }
 }
 
+/** How many facts wait for the person, and what they kept by hand, once; a start asks of neither. */
+function sayKept(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, io: MemoryIo, reviewed: boolean): void {
+  const kept = takeKept(preferencesDir(lookupProject(cwd, env).key, env));
+  for (const notice of [...(kept ? [texts.preference.keptSince(kept)] : []), ...judgeNotices(cwd, env, texts, reviewed)]) {
+    // A command keeps a line of its own, as it is pasted.
+    const [first, ...commands] = notice.split('\n');
+    io.out(`rein: ${first}`);
+    for (const command of commands) io.out(command);
+  }
+}
+
 /**
  * Before a session of `cwd` that reads rein's memory alone, started with `passthrough` for claude. With `account`, a
  * review that is due starts by itself; a team asks for its own once its profiles are known. True when the user cancelled
@@ -196,15 +207,7 @@ export async function startMemory(
   // What the last review did, once, to a person.
   const message = ask.person ? takeMessage(cwd, env, texts) : undefined;
   if (message) say(message);
-  // How many wait for the person, and what they kept by hand; a start asks of neither.
-  if (ask.person) {
-    for (const notice of judgeNotices(cwd, env, texts, Boolean(message))) {
-      // A command keeps a line of its own, as it is pasted.
-      const [first, ...commands] = notice.split('\n');
-      say(first!);
-      for (const command of commands) io.out(command);
-    }
-  }
+  if (ask.person) sayKept(cwd, env, texts, io, Boolean(message));
   if ((await askPreferences(cwd, env, ask.preferences)) || (await askFacts(cwd, env, ask.facts))) return true;
   // Not for a run that only prints, nor from inside a session.
   if (insideSession(env) || forwardsFlag(passthrough, '-p', '--print') || env.CI) return false;

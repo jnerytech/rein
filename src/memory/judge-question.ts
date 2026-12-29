@@ -49,6 +49,8 @@ function personal(t: Judge, { note, body }: Shown, who: Personal): { found: stri
 
 /** Why it is here, in the person's language, and the review's own words quoted. */
 function reason(t: Judge, { kind, why, against }: Question, found: readonly string[]): Part[] {
+  // Its reason is the curator's alone.
+  if (kind === 'drop') return [];
   // What rein cannot write says what rein holds against it, unless that is its size.
   if (kind === 'refused' && why.code !== 'long') return [t.why.refused(against?.why ?? why.code)];
   switch (why.code) {
@@ -108,6 +110,7 @@ function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown):
     ...changed,
     ...[
       ...reason(t, question, found),
+      ...part(t, question.kind === 'drop' ? t.why.drops : t.why.look, question.look, 'said'),
       // Whatever it was left for, that a program wrote it is said.
       ...(note.program === undefined || question.why.code === 'program' ? [] : [t.why.program(named(note.program))]),
       ...also,
@@ -124,10 +127,12 @@ function shownParts(t: Judge, { question, who, seen }: JudgeAsked, file: Shown):
 export function askJudgeTerminal(texts: Texts, asked: JudgeAsked): Promise<JudgeAnswer> {
   const t = texts.judge;
   const { question, index, total } = asked;
+  const titles = { offer: t.title, refused: t.refusedTitle, drop: t.dropTitle };
+  const drop = question.kind === 'drop';
   // All in one column, those of the other screens too.
   const all = explained([
-    { value: 'keep' as const, label: t.keep, hint: t.keepHint },
-    { value: 'discard' as const, label: t.discard, hint: t.discardHint },
+    { value: 'keep' as const, label: t.keep, hint: drop ? t.staysHint : t.keepHint },
+    { value: 'discard' as const, label: drop ? t.takeOut : t.discard, hint: drop ? t.takeOutHint : t.discardHint },
     { value: 'delete' as const, label: t.delete, hint: t.deleteHint },
     { value: 'later' as const, label: t.later, hint: t.laterHint },
   ]);
@@ -139,8 +144,8 @@ export function askJudgeTerminal(texts: Texts, asked: JudgeAsked): Promise<Judge
           options: options('delete', 'later'),
         }
       : {
-          parts: [question.kind === 'offer' ? t.title(index, total) : t.refusedTitle(index, total), '', ...shownParts(t, asked, question.file!)],
-          options: question.kind === 'offer' ? options('keep', 'discard', 'later') : options('discard', 'later'),
+          parts: [titles[question.kind](index, total), '', ...shownParts(t, asked, question.file!)],
+          options: question.kind === 'refused' ? options('discard', 'later') : options('keep', 'discard', 'later'),
         };
   return askOnScreen<'keep' | 'discard' | 'delete' | 'later'>({ about: 'judge', ...screen, initialValue: 'later', keys: t.keys });
 }

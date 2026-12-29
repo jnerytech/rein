@@ -14,14 +14,15 @@ import { REIN_DIR } from '../storage.js';
 import { factsOf, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts } from './facts.js';
 import { startAsked } from './background.js';
-import { costByMonth, countUndone, leftFacts, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
+import { costByMonth, countUndone, leftDrops, leftFacts, reviewCounts, runReview, setAutoReview, type ReviewOptions } from './auto.js';
 import { installMemory, type Left, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
 import type { Caller } from '../claude-call.js';
 import { insideSession } from '../connection.js';
 import { placeOf } from '../copies/place.js';
-import { listReviews, undoReview } from './undo.js';
+import { isReviewName, listReviews, undoReview } from './undo.js';
+import { isKept, preferencesDir, takeBack } from './preferences.js';
 
 const USAGE = 'Usage: rein memory [status | curate [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>] | install [--all-projects] | uninstall [--all-projects]]';
 
@@ -63,6 +64,7 @@ function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): s
   const { reviews, known, undone } = reviewCounts(key, env);
   const costs = costByMonth(key, env).slice(0, 3);
   const waiting = leftFacts(folder, key, env).length;
+  const drops = leftDrops(folder, key, env).length;
   const outside = leftOutside(folder, key, env, t);
   if (!facts.length && !candidates && !reviews) return [t.none(folder), ...outside].join('\n');
   const stale = toCheck(facts, factRoot(folder, cwd), now, t.why);
@@ -75,6 +77,7 @@ function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): s
   const held = factsOf(folder, key, env).waiting.map((one) => (one.why === 'key' ? t.holdsKey(one.name) : one.name));
   const more = [
     ...(candidates ? [t.candidates(candidates, waiting)] : []),
+    ...(drops ? [t.drops(drops)] : []),
     ...(held.length ? [t.notLoaded(held.join(', '))] : []),
     ...(reviews ? [t.reviews(reviews, known, undone)] : []),
     ...(costs.length ? [t.cost(costs)] : []),
@@ -83,11 +86,19 @@ function status({ cwd, env, now }: Context, t: MenuTexts['memory']['status']): s
   return [count, ...lines, ...more].join('\n');
 }
 
+/** Takes back a yes to a preference, which is the person's: from a session it would change what they decided. */
+function undoPreference(name: string, key: string, env: NodeJS.ProcessEnv): string {
+  if (insideSession(env)) throw refused((t) => t.commandErrors.preferenceBySession(name));
+  const { before } = takeBack(preferencesDir(key, env), name);
+  return `The preference ${name} is taken back, and waits for your answer again: rein memory.${before ? ' The one it replaced loads again.' : ''}`;
+}
+
 function undo(named: string | undefined, { cwd, env }: Context): string {
   const { root, key } = lookupProject(cwd, env);
   const folder = notesFolder({ cwd, options: {} }, env);
   const problem = notesProblem(folder);
   if (problem) throw refused((t) => t.contextErrors.noteWrite(folder, t.contextErrors.notesProblem[problem]));
+  if (named !== undefined && !isReviewName(named) && isKept(preferencesDir(key, env), named)) return undoPreference(named, key, env);
   const done = undoReview(folder, key, thisMachine(root), named, env);
   if (!done) {
     const ids = listReviews(key, env).filter((review) => !review.undone && review.changes.length).map((review) => review.id);

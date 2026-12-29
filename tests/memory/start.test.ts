@@ -7,6 +7,7 @@ import { claudeMemoryDir } from '../../src/claude-store.js';
 import { prepare } from '../../src/launch.js';
 import { reviewDir } from '../../src/memory/accepted.js';
 import { introduce } from '../../src/memory/auto.js';
+import { runMemory } from '../../src/memory/command.js';
 import { type Answer, LATER_DAYS, listPreferences, MAX_RULE, MAX_RULES, preferencesBlock, preferencesDir, savePreference } from '../../src/memory/preferences.js';
 import { type MemoryIo, reviewPreferences, startMemory, terminalMemoryIo } from '../../src/memory/start.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -277,4 +278,24 @@ describe('the question on a terminal', () => {
     expect((await answer('en', 'n')).drawn).toBe('Keep? [y/n] ');
     expect((await answer('pt-BR', 'n')).drawn).toBe('Keep? [s/n] ');
   });
+});
+
+it('says once that a preference was kept, and rein memory undo takes it back with what it replaced', async () => {
+  const p = project();
+  savePreference(p.dir, 'accepted', { name: 'short', rule: 'Reply in a few lines.', source: 'the user', author: 'solo_b' });
+  p.propose('short', 'Reply in one line.');
+  p.propose('tests', 'Run only the tests of the change.');
+  await startMemory(p.cwd, p.env, TEXTS, [], p.terminal('yes').io);
+  const [first, second] = [p.terminal('later'), p.terminal('later')];
+  await startMemory(p.cwd, p.env, TEXTS, [], first.io);
+  await startMemory(p.cwd, p.env, TEXTS, [], second.io);
+  expect(first.said).toEqual([expect.stringContaining('2 preferences were kept. If that was not you'), '    rein memory undo short', '    rein memory undo tests']);
+  expect(second.said).toEqual([]);
+  const undo = (name: string, more: NodeJS.ProcessEnv = {}) => runMemory(['undo', name], p.cwd, { ...p.env, ...more });
+  expect(() => undo('short', { CLAUDECODE: '1' })).toThrow('Only a person takes a preference back');
+  expect(undo('short')).toContain('The one it replaced loads again.');
+  expect(undo('tests')).toContain('waits for your answer again');
+  expect(listPreferences(p.dir, 'accepted').map((one) => one.rule)).toEqual(['Reply in a few lines.']);
+  expect(names(p.dir, 'waiting')).toEqual(['short', 'tests']);
+  expect(() => undo('../short')).toThrow();
 });

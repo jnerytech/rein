@@ -139,7 +139,8 @@ Each one is shown on its own, its exact text first and then its name, who propos
 arrows: **Keep**, **Discard** or **Decide later**, where the choice starts, so Enter alone keeps nothing. Esc or Ctrl+D
 leaves that one and the rest waiting, and Ctrl+C does too and cancels the start. A start asks again about what waits
 after 14 days, and `rein memory` asks at once. The accepted ones, 3,000 characters in all, come first in the prompt of every later Claude Code session of
-the project with a persona. A member on opencode does not get them. To remove one, delete its file in the folder `accepted`.
+the project with a persona. A member on opencode does not get them. The next start says once which
+ones were kept, with the command that takes each back: `rein memory undo <name>`, typed in your terminal.
 
 A session's file tools are denied that folder. A command it runs in a shell can still write there, as in the files of
 your instructions: the rule keeps order, it is not a wall.
@@ -236,6 +237,10 @@ All that one run keeps is one entry of `rein memory undo`. What you kept or disc
 not even after an undo. If a file changed while its question was open, or a review is running, that answer is not
 applied and rein says so.
 
+The curator can also say that a fact you load today no longer holds. After those candidates, `rein memory` shows each one
+with its reason and asks whether it stays. **Keep** leaves it as it is, and no review changes it by itself from then on.
+**Take it out** moves its file to `archive/`, and `rein memory undo` brings it back. Until you answer, it goes on loading.
+
 A start never asks about these. It says how many wait, with a review's message and then at most every 14 days, and
 once after you kept some, with the command that undoes it. rein gives no session, option or tool a way to answer, and
 refuses inside a session it recognises. A session with a shell could still open a terminal and answer, or write the
@@ -272,7 +277,7 @@ waits, one line says how many facts there are.
 | `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
 | `rein memory curate` | Looks after the memory now: the curator, then the review |
 | `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project. Only you turn it on, outside any session |
-| `rein memory undo [<review>]` | Takes back a review, the last one when none is named |
+| `rein memory undo [<review>]` | Takes back a review, the last one when none is named. With the name of a preference you kept, takes your yes back: it waits again, and what it replaced loads |
 
 rein keeps what each of the last 10 reviews changed, outside the repository. Undo puts back only the files that are
 still as the review left them; the candidates it dealt with do not return to the inbox.

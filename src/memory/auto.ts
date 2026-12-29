@@ -130,15 +130,29 @@ export function leftFacts(folder: string, key: string, env: NodeJS.ProcessEnv = 
     .map((candidate) => ({ candidate, left: leftOf(waiting![candidate.name]!) }));
 }
 
-/** Writes down that the person dealt with the candidates `names`, and what they kept, for the next start to tell. */
-export function noteJudged(key: string, names: readonly string[], kept: State['kept'], env: NodeJS.ProcessEnv = process.env): void {
+/** The facts the curator would drop that load and are still as it saw them, with its reason. */
+export function leftDrops(folder: string, key: string, env: NodeJS.ProcessEnv = process.env): { fact: FactFile; reason: string }[] {
+  const { drops = {} } = readState(stateFile(key, env));
+  if (!Object.keys(drops).length) return [];
+  return factsOf(folder, key, env).accepted.flatMap((fact) => {
+    const drop = Object.hasOwn(drops, fact.name) ? drops[fact.name] : undefined;
+    return drop?.hash === factHash(fact.text) ? [{ fact, reason: drop.reason }] : [];
+  });
+}
+
+/** How many facts wait for the person: what a review left, and what the curator would drop. */
+export const waitingFacts = (folder: string, key: string, env: NodeJS.ProcessEnv = process.env): number => leftFacts(folder, key, env).length + leftDrops(folder, key, env).length;
+
+/** Writes down that the person dealt with the candidates `names` and with the facts `dropped` was asked about, and what they changed, for the next start to tell. */
+export function noteJudged(key: string, names: readonly string[], dropped: readonly string[], kept: State['kept'], env: NodeJS.ProcessEnv = process.env): void {
   const file = stateFile(key, env);
   const state = readState(file);
   const waiting = Object.fromEntries(Object.entries(state.waiting ?? {}).filter(([name]) => !names.includes(name)));
+  const drops = Object.fromEntries(Object.entries(state.drops ?? {}).filter(([name]) => !dropped.includes(name)));
   const before = state.kept;
   // Each run has an entry of its own to undo, the last one first.
   const all = kept && { ...kept, count: kept.count + (before?.count ?? 0), undo: [...kept.undo, ...(before?.undo ?? [])] };
-  writeJsonAtomic(file, { ...state, waiting, ...(all ? { kept: all } : {}) });
+  writeJsonAtomic(file, { ...state, waiting, ...(state.drops ? { drops } : {}), ...(all ? { kept: all } : {}) });
 }
 
 /**
@@ -152,7 +166,7 @@ export function judgeNotices(cwd: string, env: NodeJS.ProcessEnv, texts: MenuTex
   const file = stateFile(key, env);
   const state = readState(file);
   const folder = notesFolder({ cwd, options: {} }, env);
-  const count = notesProblem(folder) ? 0 : leftFacts(folder, key, env).length;
+  const count = notesProblem(folder) ? 0 : waitingFacts(folder, key, env);
   // Not a number while none was said.
   const since = now.getTime() - Date.parse(state.told ?? '');
   const due = count > 0 && (reviewed || Number.isNaN(since) || since >= TRIGGER_DAYS * DAY_MS);
@@ -217,6 +231,7 @@ const figures = (plan: Plan, id: string | undefined, usd: number, shown: boolean
   added: plan.added.length,
   changed: plan.merged.length,
   replaced: plan.replaced.length,
+  ...(plan.replaced.length ? { names: plan.replaced } : {}),
   discarded: plan.discarded.length + plan.known.length,
   left: plan.left.length,
   ...(id ? { undo: id } : {}),

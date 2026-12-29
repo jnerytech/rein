@@ -140,7 +140,8 @@ Cada uma aparece sozinha, o texto exato primeiro e depois o nome, quem a propôs
 **Guardar**, **Descartar** ou **Decidir depois**, onde a escolha começa, então só Enter não guarda nada. Esc ou Ctrl+D
 deixa essa e as demais esperando, e Ctrl+C também, e cancela o início. Um início pergunta de novo sobre as que esperam
 depois de 14 dias, e `rein memory` pergunta na hora. As aceitas, 3.000 caracteres ao todo, vêm primeiro no prompt de toda
-sessão do Claude Code com persona deste projeto a partir daí. Um membro no opencode não as recebe. Para tirar uma, apague o arquivo dela na pasta `accepted`.
+sessão do Claude Code com persona deste projeto a partir daí. Um membro no opencode não as recebe. O próximo início diz uma vez
+quais foram guardadas, com o comando que desfaz cada uma: `rein memory undo <nome>`, digitado no seu terminal.
 
 As ferramentas de arquivo de uma sessão são negadas nessa pasta. Um comando que ela roda num shell ainda consegue
 escrever lá, como nos arquivos das suas instruções: a regra mantém a ordem, não é um muro.
@@ -241,6 +242,11 @@ gravado. Tudo o que uma execução guarda é uma única entrada do `rein memory 
 volta a esta lista, nem depois de desfazer. Se um arquivo mudou enquanto a pergunta dele estava aberta, ou uma revisão
 está rodando, aquela resposta não é aplicada e o rein avisa.
 
+O curador também pode dizer que um fato que você carrega hoje não vale mais. Depois dessas candidatas, o `rein memory`
+mostra cada um com o motivo e pergunta se ele fica. **Guardar** o deixa como está, e nenhuma revisão o muda sozinha dali em
+diante. **Tirar** move o arquivo dele para `archive/`, e o `rein memory undo` o traz de volta. Até você responder, ele
+continua carregando.
+
 Um início nunca pergunta sobre essas. Ele diz quantas esperam, junto da mensagem de uma revisão e depois no máximo a
 cada 14 dias, e uma vez depois que você guardou alguma, com o comando que desfaz. O rein não dá a nenhuma sessão, opção
 ou ferramenta um jeito de responder, e recusa dentro de uma sessão que ele reconhece. Uma sessão com um shell ainda
@@ -277,7 +283,7 @@ avisar" cobre. Para o que espera, uma linha diz quantos fatos são.
 | `rein memory status` | Lista os fatos para conferir, as candidatas, o que não carrega e o que as revisões fizeram |
 | `rein memory curate` | Cuida da memória agora: o curador, depois a revisão |
 | `rein memory curate --off` ou `--on` | Se isso também roda sozinho; `--all-projects` para todos os projetos. Só você liga, fora de qualquer sessão |
-| `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada |
+| `rein memory undo [<review>]` | Desfaz uma revisão, a última quando nenhuma é citada. Com o nome de uma preferência que você guardou, desfaz o seu sim: ela espera de novo, e a que ela substituiu carrega |
 
 O rein guarda o que cada uma das 10 últimas revisões mudou, fora do repositório. O undo devolve só os arquivos que
 continuam como a revisão os deixou; as candidatas que ela tratou não voltam para a inbox.
