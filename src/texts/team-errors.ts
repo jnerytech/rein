@@ -102,7 +102,7 @@ export const teamErrorsEn = {
     noProjectTeam: (name: string): string => `No project team "${name}". See rein team list.`,
     // Restarting, resuming and deleting.
     removedBringBack: (name: string, run: string): string => `${name} was removed from team ${run}: bring it back with rein team add ${name}.`,
-    leadNotRefreshed: 'refresh does not restart the lead. Its new context applies when it starts again: if it still runs, /exit in it, then rein team resume.',
+    leadNotRefreshed: 'refresh does not restart the lead. Its new context applies when it starts again: type /restart in it, or run rein team resume if it has ended.',
     openOutside: (name: string, kind: string, id: string): string => `${name} is open outside its ${kind} session ${id}: close it there first.`,
     notClosedYet: (name: string): string => `${name} was stopped, but its Claude Code has not closed yet: run rein team resume once it has.`,
     notOwnSession: (name: string, kind: string, id: string): string => `${name}'s ${kind} session ${id} is not its own (it runs another command, or none rein could read), so rein left it and did not restart over it. Close it there first.`,
@@ -283,7 +283,7 @@ export const teamErrorsPt: typeof teamErrorsEn = {
     noProjectTeam: (name) => `Nenhuma equipe de projeto "${name}". Veja rein team list.`,
     // Restarting, resuming and deleting.
     removedBringBack: (name, run) => `${name} foi removido da equipe ${run}: para trazê-lo de volta, rode rein team add ${name}.`,
-    leadNotRefreshed: 'o refresh não reinicia a líder. O contexto novo dela vale quando ela abrir de novo: se ainda estiver rodando, use /exit nela e depois rein team resume.',
+    leadNotRefreshed: 'o refresh não reinicia a líder. O contexto novo dela vale quando ela abrir de novo: digite /restart nela, ou rode rein team resume se ela já encerrou.',
     openOutside: (name, kind, id) => `${name} está aberto fora da sessão ${kind} ${id}: antes, feche-o lá.`,
     notClosedYet: (name) => `${name} foi parado, mas o Claude Code dele ainda não fechou: rode rein team resume quando fechar.`,
     notOwnSession: (name, kind, id) => `a sessão ${kind} ${id} não é de ${name} (ela roda outro comando, ou nenhum que o rein consiga ler), então o rein a deixou e não reiniciou por cima. Antes, feche-a lá.`,

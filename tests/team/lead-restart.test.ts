@@ -1,12 +1,13 @@
 /** `/restart`: the request the waiting rein finds, what it asks in the person's terminal and the lead that opens again (ADR 0033, section 5). */
-import { existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { markContextSeen, unseenContextChanges } from '../../src/context-command.js';
+import { announceContextChanges, markContextSeen, unseenContextChanges } from '../../src/context-command.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { savePlan } from '../../src/setup/plan.js';
 import { restartRequestPath, waitingDir } from '../../src/shared/restart-files.js';
 import { attachMember } from '../../src/team/commands.js';
+import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { leadSessionId } from '../../src/team/lead-place.js';
 import { leadOpensAgain, markWaiting, takeRestartRequest } from '../../src/team/lead-wait.js';
@@ -199,7 +200,7 @@ describe('a lead in tmux', () => {
     const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
     await type('\r');
     await done;
-    expect(w.said()).toContain('Nothing restarts while those files wait for your answer.');
+    expect(w.said()).toContain('No member restarts while those files wait for your answer.');
     expect(stopped).not.toHaveBeenCalled();
     expect(w.ports.host.attached).toEqual([LEAD]);
     expect(unseenContextChanges(w.cwd, new Set(['lead', 'tester']), w.ports.env)).toHaveLength(1);
@@ -232,7 +233,57 @@ describe('a lead in tmux', () => {
   });
 });
 
+describe('a context file that is gone or cannot be read', () => {
+  const personas = new Set(['lead', 'tester']);
+  const start = (w: ReturnType<typeof world>) => announceContextChanges(w.cwd, personas, w.ports.env, MENU_TEXTS.en.contextReview.announce, () => {});
+
+  it('a removed one is asked about until a start runs without it', () => {
+    const w = world();
+    changedContext(w, 'Ask first.', 'Ask first.');
+    rmSync(join(w.cwd, '.rein', 'personas', 'en', 'all.md'));
+    expect(unseenContextChanges(w.cwd, personas, w.ports.env)).toMatchObject([{ name: 'all', before: 'Ask first.' }]);
+    expect(restartWaits(RUN, 'all', w.ports)).toBe(false); // Nobody to ask yet.
+    start(w);
+    expect(unseenContextChanges(w.cwd, personas, w.ports.env)).toEqual([]);
+  });
+
+  it('one that cannot be read is not said to be removed, and a start does not forget it', async () => {
+    const w = world();
+    changedContext(w, 'Ask first.', 'Ask first.');
+    const file = join(w.cwd, '.rein', 'personas', 'en', 'all.md');
+    rmSync(file);
+    write(join(w.cwd, 'elsewhere'), 'Never ask.');
+    symlinkSync(join(w.cwd, 'elsewhere'), file);
+    start(w);
+    expect(unseenContextChanges(w.cwd, personas, w.ports.env)).toMatchObject([{ name: 'all', isUnreadable: true }]);
+    const { type, screen } = person();
+    const done = restartLead({ run: RUN, hostId: LEAD, occasion: 'asked' }, w.ports);
+    await type('\r');
+    await done;
+    expect(screen()).toContain('Cannot be read, so no session loads it: .rein/personas/en/all.md');
+    expect(screen()).not.toContain('Removed:');
+  });
+});
+
 describe('a lead in this terminal', () => {
+  it('after "Not now" to a changed file, says that the lead loads it and restarts no member', async () => {
+    const w = world({ inTerminal: true });
+    changedContext(w, 'Ask first.', 'Never ask.');
+    w.idle();
+    w.ports.sessions.isContextOutOfDate = () => true;
+    const before = w.ports.execs.length;
+    const { type, screen, input } = person();
+    const done = restartLead({ run: RUN, occasion: 'asked' }, w.ports);
+    await type('\r');
+    await vi.waitFor(() => expect(screen()).toContain('It loads the context files as they are now.'));
+    input.write('\u001b[A');
+    input.write('\r');
+    await done;
+    expect(w.ports.execs).toHaveLength(before + 1);
+    expect(w.ports.host.starts).toEqual([]);
+    expect(w.said()).not.toContain('restarted');
+  });
+
   it('its /restart ends it, and rein goes on to ask instead of ending', () => {
     const w = world({ inTerminal: true });
     person();

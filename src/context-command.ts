@@ -1,7 +1,7 @@
 /** `rein context` and what a session does with a project's context as it opens: edit, promote, show, offer the setup and tell of changes (ADR 0003; ADR 0015). */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep, toNamespacedPath } from 'node:path';
 import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
@@ -550,6 +550,14 @@ const textHash = (text: string): string => createHash('sha256').update(text).dig
 const seenCopy = (env: NodeJS.ProcessEnv, key: string, file: string): string => join(projectKeyDir(key, env), 'context-seen', file.replace('/', '-'));
 
 /** Keeps that copy. Without it the whole text is shown instead of a difference, so a folder that cannot be written stops nothing. */
+function dropSeenCopy(env: NodeJS.ProcessEnv, key: string, file: string): void {
+  try {
+    rmSync(seenCopy(env, key, file), { force: true });
+  } catch {
+    // A copy left behind is compared by its hash, and no record names it.
+  }
+}
+
 function keepSeenCopy(env: NodeJS.ProcessEnv, key: string, file: string, text: string): void {
   try {
     writeFileAtomic(seenCopy(env, key, file), text, 0o600);
@@ -572,6 +580,7 @@ export function markContextSeen(cwd: string, files: readonly { layer: ContextLay
   for (const { layer, name, text } of files) {
     if (text === undefined) {
       delete seenContext[`${layer}/${name}.md`];
+      dropSeenCopy(env, project.key, `${layer}/${name}.md`);
       continue;
     }
     const hash = textHash(text);
@@ -614,12 +623,34 @@ function besideSeen(cwd: string, personas: ReadonlySet<string>, key: string, env
   return { texts, now, seen, known };
 }
 
-/** A context file that is not as rein last saw it: `now` is missing for one removed, `before` where rein kept no copy. */
+/** The file a key of the record names, among the layers of this checkout and `personas`; undefined when it is none of them. */
+function seenFile(key: string, dirs: ReadonlyMap<ContextLayer, string>, personas: ReadonlySet<string>): { layer: ContextLayer; name: string; path: string } | undefined {
+  const [, layer, name] = /^(global|project|repo)\/([a-z0-9-]+)\.md$/.exec(key) ?? [];
+  const dir = dirs.get(layer as ContextLayer);
+  // A name that is none of rein's is not in a record rein wrote.
+  if (dir === undefined || (name !== 'all' && !personas.has(name!))) return undefined;
+  return { layer: layer as ContextLayer, name: name!, path: join(dir, `${name}.md`) };
+}
+
+/** Whether nothing is at `path`: a file that is there and cannot be used is not gone. */
+function isGone(path: string): boolean {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A context file that is not as rein last saw it: `now` is missing for one removed and for one that cannot be read,
+ * `before` where rein kept no copy.
+ */
 export interface UnseenContext {
   layer: ContextLayer;
   name: string;
   path: string;
   isNew: boolean;
+  isUnreadable?: true;
   now?: string;
   before?: string;
 }
@@ -636,14 +667,13 @@ export function unseenContextChanges(cwd: string, personas: ReadonlySet<string>,
   const dirs = new Map(contextDirs(checkoutRoot(cwd), project.key, env));
   const files = [...new Set([...Object.keys(texts).filter((file) => !known(file)), ...Object.keys(seen).filter((file) => !(file in texts))])];
   return files.toSorted(byCode).flatMap((file) => {
-    const [, layer, name] = /^(global|project|repo)\/([a-z0-9-]+)\.md$/.exec(file) ?? [];
-    const dir = dirs.get(layer as ContextLayer);
-    // A name that is none of rein's is not in a record rein wrote.
-    if (dir === undefined || (repoOnly && layer !== 'repo') || (name !== 'all' && !personas.has(name!))) return [];
+    const found = seenFile(file, dirs, personas);
+    if (!found || (repoOnly && found.layer !== 'repo')) return [];
     const copy = safeRead(seenCopy(env, project.key, file));
     // A copy that is not the text that was recorded says nothing of what was seen.
     const before = 'text' in copy && textHash(copy.text) === seen[file] ? copy.text : undefined;
-    return [{ layer: layer as ContextLayer, name: name!, path: join(dir, `${name}.md`), isNew: seen[file] === undefined, now: texts[file], before }];
+    const isUnreadable = !(file in texts) && !isGone(found.path);
+    return [{ ...found, isNew: seen[file] === undefined, ...(isUnreadable ? { isUnreadable } : {}), now: texts[file], before }];
   });
 }
 
@@ -659,10 +689,16 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
   if (project.moved) return;
   const { texts: found, now, seen, known } = besideSeen(cwd, personas, project.key, env, repoOnly);
   const keys = Object.keys(now);
-  if (!keys.length) return;
+  // A start runs without a file that was removed, so it is forgotten: an attach would ask about it for ever.
+  const dirs = new Map(contextDirs(checkoutRoot(cwd), project.key, env));
+  const gone = Object.keys(seen ?? {}).filter((key) => {
+    const file = keys.includes(key) ? undefined : seenFile(key, dirs, personas);
+    return file !== undefined && isGone(file.path);
+  });
+  if (!keys.length && !gone.length) return;
   const changed = seen ? keys.filter((key) => seen[key] !== undefined && !known(key)) : [];
   const fresh = seen ? keys.filter((key) => seen[key] === undefined && !known(key)) : [];
-  if (seen && !changed.length && !fresh.length && keys.every(known)) return;
+  if (seen && !changed.length && !fresh.length && !gone.length && keys.every(known)) return;
   const say = (list: string[], line: (files: string) => string): void => {
     const files = list.filter((key) => !told.has(key));
     if (files.length) warn(line(files.join(', ')));
@@ -671,7 +707,9 @@ export function announceContextChanges(cwd: string, personas: ReadonlySet<string
   say(changed, texts.changed);
   say(fresh, texts.notReviewed);
   for (const file of keys) keepSeenCopy(env, project.key, file, found[file]!);
-  trySave(() => writeRecord(env, project.key, { name: projectName(project.root), path: project.root, remote: originRemote(project.root), seenContext: { ...seen, ...now } }), warn);
+  for (const file of gone) dropSeenCopy(env, project.key, file);
+  const seenContext = { ...Object.fromEntries(Object.entries(seen ?? {}).filter(([key]) => !gone.includes(key))), ...now };
+  trySave(() => writeRecord(env, project.key, { name: projectName(project.root), path: project.root, remote: originRemote(project.root), seenContext }), warn);
 }
 
 /**

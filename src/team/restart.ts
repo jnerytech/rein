@@ -1,7 +1,8 @@
 /**
  * A lead that is to open again, in the person's terminal (ADR 0033, section 5): what waits for a yes is asked, the lead
  * is closed only after an answer, the idle members whose instructions changed restart, and the lead comes back with the
- * same conversation. The questions are never asked in a pane, where a member could type the answer (ADR 0027).
+ * same conversation. The questions go to the person's terminal, before rein hands it to tmux (ADR 0027); where that
+ * terminal is itself a tmux pane, a shell in tmux can type in it, as for rein's other questions.
  */
 import { markContextSeen, type UnseenContext, unseenContextChanges } from '../context-command.js';
 import { checkText } from '../context-review.js';
@@ -65,7 +66,7 @@ function fileParts(file: UnseenContext, root: string, texts: MenuTexts): Part[] 
   let title = file.isNew ? t.added(path) : t.changed(path);
   let rows: { line: string; at?: number }[];
   if (file.now === undefined) {
-    title = t.removed(path);
+    title = file.isUnreadable ? t.unreadable(path) : t.removed(path);
     rows = whole(file.before ?? '', '- ');
   } else if (file.before === undefined) rows = whole(file.now, '');
   else rows = shownOps(ops).map((op) => (op ? { line: `${op.t} ${readable(op.line)}`, ...(op.t === '-' ? {} : { at: op.at }) } : { line: '…' }));
@@ -106,7 +107,7 @@ async function askContext(asking: Asking): Promise<Answer> {
 /** What can wait for the person, asked in this order: one more is one more entry (preferences and facts, with ADR 0026). */
 const ASKERS: readonly ((asking: Asking) => Promise<Answer>)[] = [askDraft, askContext];
 
-/** The question of a `/restart` with nothing to approve. In a plain terminal the lead has closed already. */
+/** Whether to open the lead again, asked where nothing was approved. In a plain terminal the lead has closed already. */
 async function askOpenAgain({ texts }: Asking, isClosed: boolean, question: string): Promise<'restart' | 'stay' | 'cancel'> {
   const t = texts.restart;
   const answer = await askOnScreen<'open' | 'stay'>({
@@ -119,8 +120,11 @@ async function askOpenAgain({ texts }: Asking, isClosed: boolean, question: stri
   return answer === 'open' ? 'restart' : 'stay';
 }
 
+/** `lead`: the lead opens again and no member restarts. */
+type Verdict = 'restart' | 'lead' | 'stay' | 'cancel';
+
 /** Everything that waits, asked, and what that says of the lead. */
-async function askWhatWaits(asking: Asking, from: RestartFrom): Promise<'restart' | 'stay' | 'cancel'> {
+async function askWhatWaits(asking: Asking, from: RestartFrom): Promise<Verdict> {
   const answers = new Set<Answer>();
   for (const ask of ASKERS) {
     const answer = await ask(asking);
@@ -131,7 +135,10 @@ async function askWhatWaits(asking: Asking, from: RestartFrom): Promise<'restart
   const isClosed = from.hostId === undefined;
   if (answers.has('held')) {
     asking.ports.out.show(attention(t.held));
-    return isClosed && from.occasion === 'asked' ? askOpenAgain(asking, isClosed, t.again) : 'stay';
+    if (!isClosed || from.occasion !== 'asked') return 'stay';
+    // A closed lead has to come back somehow: the question says that it loads them, and no member restarts.
+    const answer = await askOpenAgain(asking, isClosed, t.again);
+    return answer === 'restart' ? 'lead' : answer;
   }
   if (answers.has('yes')) return 'restart';
   if (from.occasion !== 'asked') return 'stay';
@@ -179,7 +186,7 @@ async function restartChanged(run: TeamRun, catalog: PersonaCatalog, texts: Menu
 }
 
 /** Closes the lead, restarts who needs it, and opens the lead with the same conversation, in tmux where it was there. */
-async function reopen({ run, catalog, texts, ports }: Asking, from: RestartFrom): Promise<void> {
+async function reopen({ run, catalog, texts, ports }: Asking, from: RestartFrom, withMembers: boolean): Promise<void> {
   const t = texts.restart;
   if (from.hostId !== undefined) ports.host.stop(leadSessionId(run.run));
   if (!waitUntilClosed(run, ports)) {
@@ -189,7 +196,8 @@ async function reopen({ run, catalog, texts, ports }: Asking, from: RestartFrom)
   }
   let latest = ports.runs.read(run.run);
   if (latest.stoppedAt) return closingNotice(latest.run, latest.options.lang, ports);
-  const restarted = await restartChanged(latest, catalog, texts, ports);
+  // Asked again: a shell may have written since the answers, and no member loads what waits for one.
+  const restarted = withMembers && !unseenOf({ run: latest, ports }).length ? await restartChanged(latest, catalog, texts, ports) : [];
   latest = ports.runs.read(run.run);
   const conversation = sessionResumeId(latest, latest.lead, ports);
   if (conversation !== undefined) warnIfStalePrompt(ports);
@@ -226,7 +234,7 @@ export async function restartLead(from: RestartFrom, ports: TeamPorts): Promise<
   const catalog = catalogFor(run, projectCatalog(run.cwd, ports.env), personasOf(run));
   const asking: Asking = { run, catalog, texts, ports };
   const verdict = await askWhatWaits(asking, from);
-  if (verdict !== 'restart') return stay(run, from, verdict === 'cancel', ports);
+  if (verdict === 'stay' || verdict === 'cancel') return stay(run, from, verdict === 'cancel', ports);
   // A plan may have written a persona: read again.
-  await reopen({ ...asking, catalog: catalogFor(run, projectCatalog(run.cwd, ports.env), personasOf(run)) }, from);
+  await reopen({ ...asking, catalog: catalogFor(run, projectCatalog(run.cwd, ports.env), personasOf(run)) }, from, verdict === 'restart');
 }

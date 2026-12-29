@@ -101,7 +101,7 @@ export const contextEn = {
     restart: 'Restart the idle members now so they take it?',
     busy: (member: string): string => `rein: ${member} is busy; run rein team refresh ${member} when it is idle.`,
     notTried: (members: string): string => `rein: not restarted: ${members}. Run rein team refresh for them once the host works.`,
-    leadOpen: 'rein: the lead takes the new context when you close it (/exit) and run rein team resume in a new terminal.',
+    leadOpen: 'rein: the lead takes the new context when you type /restart in it.',
     sessionEnded: 'rein: the context session did not end well, so the team was not started.',
   },
   promptCopy: {
@@ -240,7 +240,7 @@ export const contextPt: typeof contextEn = {
     restart: 'Reiniciar agora os membros ociosos para que usem o contexto?',
     busy: (member: string): string => `rein: ${member} está ocupado; rode rein team refresh ${member} quando ele estiver ocioso.`,
     notTried: (members: string): string => `rein: não reiniciados: ${members}. Rode rein team refresh para eles quando o host funcionar.`,
-    leadOpen: 'rein: a líder usa o contexto novo quando você a fechar (/exit) e rodar rein team resume em outro terminal.',
+    leadOpen: 'rein: a líder usa o contexto novo quando você digitar /restart nela.',
     sessionEnded: 'rein: a sessão de contexto não terminou bem, então a equipe não foi iniciada.',
   },
   promptCopy: {

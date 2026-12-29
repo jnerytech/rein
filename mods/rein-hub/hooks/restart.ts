@@ -73,7 +73,10 @@ export async function restartLead($: EngineInterface, run: string, leave: string
   const isWaited = place === 'own' ? client !== undefined : pids.length > 0
   const resume = /^[\w.-]+$/.test(run) ? `rein team resume ${run}` : 'rein team resume'
   if (!isWaited) return place === 'own' ? w.restart.noRein(leave) : w.restart.noReinHere(resume)
-  await $.fs.write(restartRequestPath((await resolvePaths($)).stateDir, run), `${new Date(await $.clock.now()).toISOString()}\n`)
+  const request = restartRequestPath((await resolvePaths($)).stateDir, run)
+  // A member can leave a link there: it is removed, and `ifVersion: 0` writes through none.
+  await $.fs.remove(request).catch(() => {})
+  await $.fs.write(request, `${new Date(await $.clock.now()).toISOString()}\n`, { ifVersion: 0 })
   if (client !== undefined) return (await tmux($, ['detach-client', '-t', client])) === undefined ? w.restart.noRein(leave) : w.restart.asked
   $.clock.after(END_AFTER_MS, () => void $.command.run({ command: 'exit' }))
   return w.restart.ending

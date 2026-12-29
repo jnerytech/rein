@@ -110,7 +110,7 @@ type World = {
   /** What tmux answers each call; `undefined` is a failure. Each call is recorded in `ran`. */
   tmux?: (args: readonly string[]) => string | undefined
   ran?: string[][]
-  wrote?: { path: string; data: string }[]
+  wrote?: { path: string; data: string; ifVersion?: number; isRemoval?: true }[]
 }
 
 /** The paths the fake disk reports as symbolic links, with the kind of what each leads to. */
@@ -196,11 +196,16 @@ function world(on: On, env: Record<string, string>, opts: World = {}) {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   // Only for a test that asks: others answer `fs.write` themselves.
   const { wrote } = opts
-  if (wrote)
-    on('fs.write', (_, e) => {
-      wrote.push({ path: slashed(e.path), data: e.text })
-      return { value: { isWritten: true, version: 1 } as never }
+  if (wrote) {
+    on('fs.remove', (_, e) => {
+      wrote.push({ path: slashed(e.path), data: '', isRemoval: true })
+      return { value: { isDeleted: true, version: 0 } }
     })
+    on('fs.write', (_, e) => {
+      wrote.push({ path: slashed(e.path), data: e.text, ifVersion: e.ifVersion })
+      return { value: { isSet: true, version: 1 } }
+    })
+  }
   return clock
 }
 
@@ -2479,7 +2484,7 @@ const programs =
 
 /** A world with a rein waiting for the lead, where `place` says it runs. */
 async function waited($: Parameters<TestBody>[0], on: On, place: 'own' | 'terminal', opts: World & { waits?: boolean; env?: Record<string, string> } = {}) {
-  const got = { ran: [] as string[][], wrote: [] as { path: string; data: string }[], exits: 0 }
+  const got = { ran: [] as string[][], wrote: [] as NonNullable<World['wrote']>, exits: 0 }
   if (opts.waits !== false) FILES[WAITING] = ''
   const clock = world(on, { ...TEAM_ENV, REIN_LEAD_PLACE: place, ...opts.env }, { tmux: programs(), ...opts, ran: got.ran, wrote: got.wrote })
   on('command.run', { command: 'exit' }, () => {
@@ -2490,7 +2495,7 @@ async function waited($: Parameters<TestBody>[0], on: On, place: 'own' | 'termin
   return { ...got, got, clock }
 }
 
-const requests = (wrote: { path: string }[]) => wrote.filter(w => w.path.endsWith('/restart-request')).map(w => w.path)
+const requests = (wrote: { path: string; isRemoval?: true }[]) => wrote.filter(w => !w.isRemoval && w.path.endsWith('/restart-request')).map(w => w.path)
 
 test('/restart is the lead\'s, waits for its turn, and in rein\'s tmux writes the request and detaches the client', async ($, on) => {
   const registered: { name: string; immediate?: boolean }[] = []
@@ -2500,6 +2505,8 @@ test('/restart is the lead\'s, waits for its turn, and in rein\'s tmux writes th
     expect(registered.find(c => c.name === 'restart')?.immediate).not.toBe(true)
     expect(await restart($)).toEqual({ text: 'rein: answer in your terminal: it asks what waits, then opens the lead again.' })
     expect(requests(w.wrote)).toEqual([`${RUN_DIR}/restart-request`])
+    // Whatever was there is removed first, and nothing is written through a link.
+    expect(w.wrote.filter(one => one.path.endsWith('/restart-request')).map(one => (one.isRemoval ? 'removed' : one.ifVersion))).toEqual(['removed', 0])
     expect(w.ran.filter(call => call[1] === 'detach-client')).toEqual([['tmux', 'detach-client', '-t', '/dev/pts/7', 'cwd=/']])
   } finally {
     Reflect.deleteProperty(FILES, WAITING)
