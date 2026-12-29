@@ -688,7 +688,7 @@ asks you at each start: see [From a saved team](repo-only.md#from-a-saved-team).
   login included, and offers to open Claude Code for you. Claude Code's questions start on **No, exit**. Read the
   warning, and accept it only if you agree. Then type `/exit`, and rein goes on. That session loads nothing of the project
   and has no tools, and rein answers none of the questions. If you say no to one, the team does not start, and rein says
-  why. In a script, and inside a session, rein opens nothing and says what to run.
+  why. Where a file of the project would stop the start anyway, rein says that first and opens nothing. In a script, and inside a session, rein opens nothing and says what to run.
 - **Trust.** In a git repository it is the repository's root that counts: worktrees and subfolders follow it, and a
   trusted parent folder does not. Outside git, the folder or a parent counts. To accept it yourself, run `claude` at
   that root once.

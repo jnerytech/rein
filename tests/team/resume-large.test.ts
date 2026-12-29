@@ -6,6 +6,7 @@ import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { encodeProjectDir } from '../../src/shared/claude-paths.js';
 import { teamFromPersonas } from '../../src/team/definition.js';
 import { memberArgs, resumeTeam } from '../../src/team/launch.js';
+import { claudeKey } from '../fakes/claude-key.js';
 import { fakePorts } from '../fakes/ports.js';
 import { tmpDir } from '../fakes/tmp.js';
 import { claimNewRun } from '../fakes/claim-run.js';
@@ -38,6 +39,7 @@ describe('resume with conversations of 17 MB', () => {
       utimesSync(file, LATER, LATER);
     };
     const env = { CLAUDE_CONFIG_DIR: claudeDir };
+    writeFileSync(join(claudeDir, '.claude.json'), JSON.stringify({ projects: { [claudeKey(CWD)]: { hasTrustDialogAccepted: true } } }));
     const ports = { ...fakePorts(LATER, env), claude: fsClaudeStore(env) };
     const run = claimNewRun(teamFromPersonas(['reviewer']), 'team', CWD, { now: NOW }, ports);
     const [member] = run.members;

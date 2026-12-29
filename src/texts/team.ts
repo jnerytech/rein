@@ -56,6 +56,7 @@ export const teamEn = {
     then: 'Its questions start on "No, exit". When you have answered, type /exit: rein goes on from here.',
     open: 'Open Claude Code',
     notNow: 'Not now: the team does not start',
+    back: 'start nothing',
   },
   /** What `rein team <name>` says as it saves and starts a team, and what a resume says. */
   teamStart: {
@@ -286,6 +287,7 @@ export const teamPt: typeof teamEn = {
     then: 'As perguntas dele começam em "No, exit". Depois de responder, digite /exit: o rein continua daqui.',
     open: 'Abrir o Claude Code',
     notNow: 'Agora não: a equipe não começa',
+    back: 'não iniciar nada',
   },
   teamStart: {
     saved: (name, path) => `equipe ${name} salva em ${path}`,

@@ -1,7 +1,9 @@
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeConfigDir } from '../../src/claude-store.js';
+import { claudeKey } from '../fakes/claude-key.js';
 import { write } from '../fakes/repo.js';
+import { tmpDir } from '../fakes/tmp.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { findTeam, saveTeam, teamFromPersonas } from '../../src/team/definition.js';
 import type { TeamRun } from '../../src/team/registry.js';
@@ -32,7 +34,9 @@ vi.mock('../../src/launch.js', async (original) => ({ ...(await original<typeof 
 const { carryOutChoice, runTeam } = await import('../../src/team/index.js');
 // A machine with no claude, such as GitHub's, starts no team.
 process.env.REIN_CLAUDE_BIN = process.execPath;
-// And its members start in yolo only where Claude Code's warning about it was accepted.
+// And its members start in yolo only where Claude Code's warning about it was accepted, in a folder it trusts.
+process.env.CLAUDE_CONFIG_DIR = tmpDir('rein-guided-claude-');
+write(join(claudeConfigDir(), '.claude.json'), JSON.stringify({ projects: { [claudeKey(process.cwd())]: { hasTrustDialogAccepted: true } } }));
 write(join(claudeConfigDir(), 'settings.json'), '{"skipDangerousModePermissionPrompt":true}');
 const catalog = loadPersonas(builtinPersonaDir(), '/nonexistent');
 const run = { run: 'repo-team-01', cwd: '/work/repo', options: { lang: 'en' } } as unknown as TeamRun;
