@@ -15,7 +15,7 @@ import { envSecretValues } from './egress-secrets.js';
 import { isBelow } from './file-place.js';
 import { readRegular, SECRET_NAME, writeFileAtomic, writeNewFile } from './fs-util.js';
 import { checkoutRoot, runGit } from './locations.js';
-import { gitWouldSee, inWorkTree } from './storage.js';
+import { gitWouldSee, ignoreRule, inWorkTree } from './storage.js';
 import { personalLines, thisMachine } from './memory/checks.js';
 import { keyLine } from './notes.js';
 import { onlyTheirs, outOfTheRepository } from './own-file.js';
@@ -41,7 +41,9 @@ export type CopyRefusal =
   /** A link on the way: the copy would go elsewhere. */
   | { why: 'link'; file: string }
   /** git leaves that place out, so nobody else would get it. `not-shared`: the project's instructions, which git leaves or will leave out. */
-  | { why: 'ignored' | 'not-shared'; file: string }
+  | { why: 'ignored'; file: string }
+  /** `rule`: the ignore rule that is not rein's, as `file:line`, which no command of rein's takes away; '' where git does not say. */
+  | { why: 'not-shared'; file: string; rule?: string }
   | { why: 'not-json'; file: string }
   /** The list cannot be kept where rein's folders are. */
   | { why: 'no-store' }
@@ -203,7 +205,10 @@ function claudeTarget(thing: Thing, who: BroughtItem['for'], cwd: string, env: N
     root,
     to,
     isTaken: lstatSync(to, { throwIfNoEntry: false }) !== undefined,
-    before: textAt(root, main),
+    // Read only when it is shown: where it is does not depend on what it holds.
+    get before() {
+      return textAt(root, main);
+    },
     now: (path) => textAt(root, isFolder ? join(to, path) : to),
     put: (pieces) => {
       if (who === 'me') writeFileAtomic(join(base, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: 'mine', description: 'What you brought to this project (rein bring)' }, null, 2)}\n`, 0o600);
@@ -324,8 +329,10 @@ export function copyPath(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
  */
 function notKeptByGit({ cwd, env }: { cwd: string; env: NodeJS.ProcessEnv }, thing: Thing, root: string, to: string, leftOut: ((to: string) => boolean) | undefined): CopyRefusal | undefined {
   if (thing.kind === 'claude-md' && inWorkTree(root)) {
-    const isLeft = leftOut ? leftOut(to) : !gitWouldSee(root, to, undefined, projectStorage(cwd, env).tracking);
-    return isLeft ? { why: 'not-shared', file: to } : undefined;
+    const { tracking } = projectStorage(cwd, env);
+    if (!(leftOut ? leftOut(to) : !gitWouldSee(root, to, undefined, tracking))) return undefined;
+    // With rein's own file gone, would git see it? If not, the command that takes that file away says no.
+    return { why: 'not-shared', file: to, ...(gitWouldSee(root, to, false, tracking) ? {} : { rule: ignoreRule(root) }) };
   }
   return runGit(root, ['check-ignore', '-q', '--', relative(root, to)], { env }).ok ? { why: 'ignored', file: to } : undefined;
 }
@@ -464,17 +471,29 @@ export function takeCopy(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { f
 
 /**
  * Where sessions still get `thing`, which is not on the list: from the repository, or from the project's instructions that hold
- * its text. A server counts only while the repository's definition is the one rein would write.
+ * its text. A server counts only while the repository's definition is the one rein would write. A file rein cannot read is taken
+ * as not there, and `skipped` gets it, so that one such file never stops the list.
  */
-export function stillFrom(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { from?: string; gone?: boolean }): string | undefined {
+export function stillFrom(cwd: string, env: NodeJS.ProcessEnv, thing: Thing & { from?: string; gone?: boolean }, skipped: (file: string, error: unknown) => void): string | undefined {
+  const read = <T>(file: string, what: () => T): T | undefined => {
+    try {
+      return what();
+    } catch (err) {
+      skipped(file, err);
+      return undefined;
+    }
+  };
   if (thing.kind === 'claude-md') {
-    const text = thing.from && !thing.gone ? sourceOf(thing, thing.from, cwd, env).pieces[0]?.data.toString('utf8').trim() : undefined;
-    return text ? (['everyone', 'me'] as const).map((who) => instructionsTarget(who, cwd, env).to).find((file) => readContextFile(file)?.includes(text)) : undefined;
+    const { from, gone } = thing;
+    const text = from && !gone ? read(from, () => sourceOf(thing, from, cwd, env).pieces[0]?.data.toString('utf8').trim()) : undefined;
+    return text ? (['everyone', 'me'] as const).map((who) => instructionsTarget(who, cwd, env).to).find((file) => read(file, () => readContextFile(file))?.includes(text)) : undefined;
   }
-  if (thing.kind !== 'server') return copyPath(cwd, env, thing, 'everyone');
-  const target = serverTarget(thing.name, cwd);
-  if ('why' in target || target.before === undefined) return undefined;
-  return target.before === JSON.stringify(withoutValues(thing.name, ownServers(cwd, env).get(thing.name)).definition, null, 2) ? target.to : undefined;
+  if (thing.kind !== 'server') return read(thing.name, () => copyPath(cwd, env, thing, 'everyone'));
+  return read(thing.name, () => {
+    const target = serverTarget(thing.name, cwd);
+    if ('why' in target || target.before === undefined) return undefined;
+    return target.before === JSON.stringify(withoutValues(thing.name, ownServers(cwd, env).get(thing.name)).definition, null, 2) ? target.to : undefined;
+  });
 }
 
 /** Moves the person's own copy of `thing` out of the folder that sessions load; undefined where rein does not touch it. */

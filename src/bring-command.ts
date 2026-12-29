@@ -21,6 +21,8 @@ import { repositoryRoot } from './locations.js';
 import { refused, badLine, saidIn } from './say.js';
 import { refusal } from './secret-file.js';
 import { showMessage } from './terminal.js';
+import { ContextFileError } from './context.js';
+import { describeProblem } from './rein-path.js';
 
 type Texts = MenuTexts['bring'];
 
@@ -81,13 +83,27 @@ export interface Around {
   running?: boolean;
   /** Where sessions still get a thing that is not on the list. */
   still?: (thing: Found) => string | undefined;
+  /** What `still` could not read, a line each, as it is found. */
+  skipped?: ReadonlySet<string>;
+}
+
+/** How the list asks about what is off it. A file rein cannot read is named once, in the words of a session's start. */
+function offList(cwd: string, env: NodeJS.ProcessEnv, { problems }: MenuTexts): Around {
+  const words = problems.repoFile;
+  const skipped = new Set<string>();
+  const skip = (file: string, error: unknown): void => {
+    const why = error instanceof ContextFileError ? describeProblem(error.problem, words) : (error as Error).message;
+    skipped.add(words.skipping(plain(file), plain(why)));
+  };
+  return { skipped, still: (thing) => stillFrom(cwd, env, thing, skip) };
 }
 
 /** The list: what comes in, what stays out, and how to change it. */
 export function listMessages(found: ToBring, project: string, texts: MenuTexts, around: Around = {}): Message[] {
   const t = texts.bring;
   const list = listed(found, project, texts, around);
-  return [...(around.open ? [{ title: t.notIsolated }] : []), ...list, ...(around.running && found.things.length ? [{ title: t.running }] : [])];
+  const skipped = [...(around.skipped ?? [])].map((title): Message => ({ mark: 'attention', title }));
+  return [...(around.open ? [{ title: t.notIsolated }] : []), ...list, ...skipped, ...(around.running && found.things.length ? [{ title: t.running }] : [])];
 }
 
 /** The things, those that come in and those that stay out. */
@@ -206,7 +222,7 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
   for (;;) {
     const found = foundFor(cwd, env);
     // The commands to type are not for the menu, where the same is picked.
-    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running, still: (thing) => stillFrom(cwd, env, thing) }).map(({ next: _, ...shown }) => shown)), t.menu);
+    note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running, ...offList(cwd, env, texts) }).map(({ next: _, ...shown }) => shown)), t.menu);
     // A session reads the list, and changes nothing.
     if (found.things.length === 0 || insideSession(env)) return;
     wordKeyHints(texts, true);
@@ -222,7 +238,7 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
 export async function runBring([word, ...rest]: readonly string[], context: BringContext): Promise<void> {
   const { cwd, env, texts, terminal = false, opencode } = context;
   if (word === undefined) {
-    const around = { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running: context.running, still: (thing: Found) => stillFrom(cwd, env, thing) };
+    const around = { opencode, connectors: hasConnectors(env), open: !isProjectIsolated(cwd, env), running: context.running, ...offList(cwd, env, texts) };
     for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, around)) showMessage(message);
     return;
   }

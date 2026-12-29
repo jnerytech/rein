@@ -85,6 +85,10 @@ export const bringEn = {
         link: (file: string): string => `${file} is a link, so the copy would go elsewhere.`,
         ignored: (file: string): string => `git leaves ${file} out, so nobody else would get it.`,
         'not-shared': (file: string): string => `git would leave ${file} out, so nobody else would get it. To have git keep this project's files: rein project store repo --no-gitignore, then add it again.`,
+        otherRule: (file: string, rule: string): string => {
+          const named = rule && ` (${rule})`;
+          return `git leaves ${file} out by a rule that is not rein's${named}, so nobody else would get it. Take .rein/ out of that rule, then add it again.`;
+        },
         'not-json': (file: string): string => `${file} is not JSON that rein can write.`,
         'no-store': "rein cannot keep its list: its folder has to be yours, with no link and outside the repository.",
         kind: 'rein cannot copy this kind there in this version.',
@@ -236,6 +240,10 @@ export const bringPt: typeof bringEn = {
         link: (file) => `${file} é um link, e a cópia iria para outro lugar.`,
         ignored: (file) => `O git deixa ${file} de fora, e ninguém mais receberia.`,
         'not-shared': (file) => `O git deixaria ${file} de fora, e ninguém mais receberia. Para o git guardar os arquivos deste projeto: rein project store repo --no-gitignore, e adicione de novo.`,
+        otherRule: (file, rule) => {
+          const named = rule && ` (${rule})`;
+          return `O git deixa ${file} de fora por uma regra que não é do rein${named}, e ninguém mais receberia. Tire o .rein/ dessa regra e adicione de novo.`;
+        },
         'not-json': (file) => `${file} não é um JSON que o rein consiga escrever.`,
         'no-store': 'O rein não consegue guardar a lista: a pasta dele tem de ser sua, sem link e fora do repositório.',
         kind: 'O rein não copia esse tipo para lá nesta versão.',

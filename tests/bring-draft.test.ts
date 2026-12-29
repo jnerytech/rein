@@ -1,5 +1,5 @@
 /** Bringing a copy from the command line (ADR 0036, section 3): what is shown before the yes, what each answer does, and `edit`. */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bringDir, readBringList } from '../src/bring.js';
@@ -214,6 +214,28 @@ describe('bringing a copy', () => {
     setStorage(repo, 'repo', { activeRuns: () => [], env, gitignore: false });
     await run(['add', 'claude-md', 'CLAUDE.md', '--everyone'], UP, UP, ENTER);
     expect(readFileSync(join(repo, '.rein/personas/en/all.md'), 'utf8')).toContain('Answer briefly.');
+  });
+
+  it('names the rule, and no command, where a rule that is not rein\'s leaves the instructions out', async () => {
+    const { run, repo } = world();
+    write(join(repo, '.gitignore'), '.rein/\n');
+    const done = run(['add', 'claude-md', 'CLAUDE.md', '--everyone']);
+    await expect(done).rejects.toThrow("by a rule that is not rein's (.gitignore:1)");
+    await expect(run(['add', 'claude-md', 'CLAUDE.md', '--everyone'])).rejects.not.toThrow('rein project store');
+  });
+
+  it('shows the list whatever a file of the repository is, and names the one it cannot read', async () => {
+    const { run, repo } = world();
+    const file = join(repo, '.rein/personas/en/all.md');
+    write(file, 'x'.repeat(70_000));
+    const { said } = await run([]);
+    expect(said.replaceAll(/\s+/g, ' ')).toContain(`skipping context file ${file}: over 64 KB`);
+    expect(said).toContain('CLAUDE.md');
+    rmSync(file);
+    mkdirSync(join(repo, 'elsewhere'));
+    write(join(repo, 'elsewhere/all.md'), 'Theirs.\n');
+    symlinkSync(join(repo, 'elsewhere/all.md'), file);
+    expect((await run([])).said).toContain('is a symbolic link');
   });
 
   it('does not delete a copy of theirs that they changed, on remove: it says where it is', async () => {
