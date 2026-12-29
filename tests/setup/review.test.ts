@@ -1,5 +1,5 @@
 /** The person's yes to a setup, and what it writes (ADR 0033, section 4). */
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../src/message.js';
@@ -199,6 +199,56 @@ describe('the review of a setup', () => {
     expect(existsSync(contextPath(at, { name: 'developer', layer: 'repo' }))).toBe(false);
   });
 
+  it('shows all of a private text that the plan puts where git sees it, and a "no" to that writes nothing', async () => {
+    const at = world();
+    const own = contextPath(at, { name: 'all', layer: 'project' });
+    const text = `${Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n')}\nNever name the client ACME.\n${'more\n'.repeat(9)}`;
+    write(own, text);
+    draft(at, `${TEAM}=== all ===\n${text}one new line\n`);
+    const { got, screens, said } = await review(at, ['apply', 'no']);
+    expect(got).toEqual({ kind: 'later' });
+    const { lines } = screens[0]!;
+    expect(lines).toEqual(expect.arrayContaining([expect.stringContaining('! This text is private today.'), '>   line 0', '>!   Never name the client ACME.', '> + one new line']));
+    expect(said).toMatchObject([{ mark: 'attention', title: expect.stringContaining('Nothing was written') }]);
+    expect(read(own)).toBe(text);
+    expect(existsSync(join(at.cwd, '.rein'))).toBe(false);
+    expect(hasPlan(at)).toBe(true);
+    // The very same text is all shown too.
+    draft(at, `${TEAM}=== all ===\n${text}`);
+    expect((await review(at, ['later'])).screens[0]!.lines).toContain('>!   Never name the client ACME.');
+  });
+
+  it.each(['leave', 'cancel'])('writes nothing when the question on private files is left (%s)', async (answer) => {
+    const at = world();
+    write(contextPath(at, { name: 'developer', layer: 'project' }), 'private\n');
+    draft(at, TEAM);
+    expect((await review(at, ['apply', answer])).got).toEqual({ kind: answer === 'leave' ? 'later' : 'cancel' });
+    expect(existsSync(join(at.cwd, '.rein'))).toBe(false);
+    expect(hasPlan(at)).toBe(true);
+  });
+
+  it('asks again when the saved team it replaces changed while the person read', async () => {
+    const at = world();
+    draft(at, 'plan: 1\nfiles: repo\ngit: yes\n');
+    await review(at, ['apply']);
+    draft(at, TEAM);
+    const saved = join(at.cwd, '.rein', 'teams', 'app-build.json');
+    write(saved, '{"members":[]}\n');
+    const { screens } = await review(at, [() => (write(saved, '{"members":[{"name":"a-01","persona":"developer"}]}\n'), 'apply'), 'later']);
+    expect(screens).toHaveLength(2);
+  });
+
+  it('refuses in words a folder in the place of the draft or of the teams', async () => {
+    const at = world();
+    write(join(draftFile(at), 'x'), '');
+    await expect(review(at, ['delete'])).rejects.toThrow('rein does not read');
+    const other = world();
+    write(join(other.cwd, '.rein', 'teams'), 'a file');
+    draft(other, 'plan: 1\nkind: team\nname: app-build\nmembers: developer\npermission: plan\n');
+    const { got } = await review(other, ['later']);
+    expect(got).toEqual({ kind: 'later' });
+  });
+
   it('shows a private file the plan would replace by what it says, and writes over it once it moved', async () => {
     const at = world();
     const own = contextPath(at, { name: 'all', layer: 'project' });
@@ -256,11 +306,14 @@ describe('a write that fails', () => {
     expect(Object.keys(kept(here)).filter((key) => key !== 'schemaVersion' && key !== 'lang').sort()).toEqual(left);
   });
 
-  it('is told, with what was written, and starts nothing', async () => {
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is told, with what was written, and starts nothing', async () => {
     const at = world();
     draft(at, WHOLE);
-    write(join(at.cwd, '.rein', 'teams', 'app-build.json', 'x'), '');
+    // The folder of the teams takes no file.
+    mkdirSync(join(at.cwd, '.rein', 'teams'), { recursive: true });
+    chmodSync(join(at.cwd, '.rein', 'teams'), 0o500);
     const { got, said } = await review(at, ['apply']);
+    chmodSync(join(at.cwd, '.rein', 'teams'), 0o700);
     expect(got).toEqual({ kind: 'stopped' });
     expect(said[0]).toMatchObject({ mark: 'failed', next: [{ commands: ['rein setup'] }] });
     expect(said[0]!.text).toContain(t.rest);

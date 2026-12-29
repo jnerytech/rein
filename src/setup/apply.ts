@@ -7,7 +7,7 @@ import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { markContextSeen, prepareContextFile } from '../context-command.js';
 import { RefusedError } from '../errors.js';
-import { writeFileAtomic } from '../fs-util.js';
+import { safeRead, writeFileAtomic } from '../fs-util.js';
 import { checkoutRoot } from '../locations.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { gitWouldSee, inWorkTree, storageFile, type StorageMode } from '../storage.js';
@@ -32,6 +32,8 @@ export interface PlannedFile {
   before: string | undefined;
   /** It is not what was there when the plan was made. */
   isStale: boolean;
+  /** `before` is private today, and git would see it: whoever says yes to `text` has to read all of it. */
+  isShared: boolean;
   /** git would see it. */
   isSeen: boolean;
 }
@@ -42,7 +44,8 @@ export interface Preview {
   root: string;
   storage?: { mode: StorageMode; gitignore: boolean | undefined; moves: readonly StorageMove[]; exposed: readonly StorageMove[]; path: string; isSeen: boolean };
   files: PlannedFile[];
-  team?: { source: TeamSource; path: string; replaces: boolean; isSeen: boolean };
+  /** `before`: the saved team of that name that it replaces. */
+  team?: { source: TeamSource; path: string; before: string | undefined; isSeen: boolean };
 }
 
 export interface ApplyPorts {
@@ -75,12 +78,13 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     const { now, change, filesIn } = storageOf(plan, world, ports);
     const isSeen = (path: string): boolean => gitWouldSee(checkoutRoot(cwd), path, change?.gitignore, now.tracking);
     const coming = new Map([...(change?.moves ?? []), ...(change?.exposed ?? [])].map(({ from, to }) => [to, from]));
+    const exposed = new Set(change?.exposed.map(({ to }) => to));
     const fileOf = (name: string, layer: PlannedContext['layer'], path: string, { text, base }: PlannedText): PlannedFile => {
       const from = coming.get(path);
       const before = presentText(from ?? path);
       if (before === null) throw refused((texts) => texts.setup.notRead(from ?? path));
       const isStale = from === undefined && (before === undefined ? null : hashOf(before)) !== base;
-      return { name, isPersona: name === MAINTAINER, layer, path, text, before, isStale, isSeen: layer === 'repo' && isSeen(path) };
+      return { name, isPersona: name === MAINTAINER, layer, path, text, before, isStale, isShared: exposed.has(path), isSeen: layer === 'repo' && isSeen(path) };
     };
     const layer = layerOf(world, plan.storage);
     const files = (plan.context ?? []).map((file) => fileOf(file.name, file.layer, contextPath(world, file), file));
@@ -88,7 +92,9 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     const preview: Preview = { plan, root: now.root, ...(change ? { storage: { ...change, path: storageFile(now.root), isSeen: change.mode === 'repo' && isSeen(storageFile(now.root)) } } : {}), files };
     if (plan.team) {
       const { source, path } = teamPlace(plan.team.name, filesIn, now.root, world);
-      preview.team = { source, path, replaces: lstatSync(path, { throwIfNoEntry: false }) !== undefined, isSeen: source === 'project' && isSeen(path) };
+      const before = safeRead(path);
+      if ('unreadable' in before && before.unreadable !== 'missing') throw refused((texts) => texts.setup.notRead(path));
+      preview.team = { source, path, before: 'text' in before ? before.text : undefined, isSeen: source === 'project' && isSeen(path) };
     }
     return preview;
   } catch (err) {
@@ -111,8 +117,7 @@ function writeText(file: PlannedFile, { cwd, env }: Place): void {
   const { path, layer, before, text, name, isPersona } = file;
   prepareContextFile(cwd, { path, layer, exists: before !== undefined, notes: [] }, env);
   const now = presentText(path);
-  // One that is gone loses nothing: it is private context the person did not let git see, or somebody deleted it.
-  if (now !== undefined && now !== before) throw new ChangedMeanwhile();
+  if (now !== before) throw new ChangedMeanwhile();
   const mode = lstatSync(path, { throwIfNoEntry: false })?.mode;
   writeFileAtomic(path, text, mode === undefined ? undefined : mode & 0o777);
   const seen = isPersona ? undefined : contextText(text);

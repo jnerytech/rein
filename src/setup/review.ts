@@ -101,7 +101,7 @@ function powerLines({ plan, files, team, storage }: Preview, t: Texts, cwd: stri
   if (acts) lines.push(acts);
   if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
   if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));
-  if (team?.replaces) lines.push(t.replacesTeam(pathOf(team.path, cwd)));
+  if (team?.before !== undefined) lines.push(t.replacesTeam(pathOf(team.path, cwd)));
   if (storage?.moves.length) lines.push(t.moves(storage.moves.length));
   const seen = [...(storage ? [storage] : []), ...files, ...(team ? [team] : [])].filter((file) => file.isSeen).map((file) => pathOf(file.path, cwd));
   if (seen.length) lines.push(t.gitSees(seen.length, seen.join(', ')));
@@ -115,28 +115,32 @@ const pathOf = (path: string, cwd: string): string => shown(checkoutRoot(cwd), p
 /** A line as the screen quotes it; one with a character that does not show has it written out. */
 const readable = (line: string): string => (hardChars(line).length ? escaped(line) : line);
 
-/** A line of a change, with its number in the new text when it comes in. */
+/** A line of a change, with its number in the new text when it is in it. */
 function changeRow(op: Op | undefined): { line: string; at?: number } {
   if (!op) return { line: '…' };
   const line = `${op.t} ${readable(op.line)}`;
-  return op.t === '+' ? { line, at: op.at } : { line };
+  return op.t === '-' ? { line } : { line, at: op.at };
 }
 
 /** The text of a file, quoted: whole when it is new, else what changes, the lines that need a second look marked. */
 function fileLines(file: PlannedFile, t: Texts, texts: MenuTexts, cwd: string): { lines: string[]; isFlagged: boolean } {
   const path = pathOf(file.path, cwd);
-  const { ops, findings } = checkText(file.before, file.text);
+  const { ops } = checkText(file.before, file.text);
+  // All of a text that was private is new to who reads the repository.
+  const { findings } = checkText(file.isShared ? undefined : file.before, file.text);
   const flags = new Set(findings.flags.map((flag) => flag.n));
   const title = wrapped(file.isPersona ? t.maintainer : t.context(file.name));
-  if (file.before !== undefined && ops.every((op) => op.t === ' ')) return { lines: ['', ...title, ...wrapped(t.sameText(path))], isFlagged: false };
+  if (file.before !== undefined && !file.isShared && ops.every((op) => op.t === ' ')) return { lines: ['', ...title, ...wrapped(t.sameText(path))], isFlagged: false };
   const isNew = file.before === undefined;
-  const rows = isNew ? splitLines(file.text).map((line, i) => ({ line: readable(line), at: i + 1 })) : shownOps(ops).map((op) => changeRow(op));
+  const changes = file.isShared ? ops : shownOps(ops);
+  const rows = isNew ? splitLines(file.text).map((line, i) => ({ line: readable(line), at: i + 1 })) : changes.map((op) => changeRow(op));
   const marked = new Set(rows.flatMap(({ at }, i) => (at !== undefined && flags.has(at) ? [i + 1] : [])));
   return {
     lines: [
       '',
       ...title,
       ...wrapped(isNew ? t.newFile(path) : t.changedFile(path)),
+      ...(file.isShared ? wrapped(`! ${t.wasPrivate}`) : []),
       ...quoted(rows.map(({ line }) => line).join('\n'), t.empties, marked),
       ...(file.isStale ? wrapped(t.stale) : []),
       ...(file.isPersona ? wrapped(texts.contextReview.personaFields(fieldsOf(file.text).values.map(([name, value]) => `${name} ${escaped(value)}`).join(', '))) : []),
@@ -174,7 +178,7 @@ function applyLabel({ team, single }: SetupPlan, t: Texts, starts: boolean): str
 }
 
 /** Private files that git would see from now on: a yes of its own, for each project. */
-async function askShare({ storage }: Preview, t: Texts, cwd: string, ports: ReviewPorts): Promise<string[] | 'cancel'> {
+async function askShare({ storage, files }: Preview, t: Texts, cwd: string, ports: ReviewPorts): Promise<string[] | 'cancel' | 'later'> {
   const exposed = storage?.exposed ?? [];
   if (!exposed.length) return [];
   const names = quoted(exposed.map(({ from, to }) => `${pathOf(from, cwd)} -> ${pathOf(to, cwd)}`).join('\n'), t.empties);
@@ -185,7 +189,13 @@ async function askShare({ storage }: Preview, t: Texts, cwd: string, ports: Revi
     keys: t.keys,
   });
   if (answer === 'cancel') return 'cancel';
-  return answer === 'yes' ? exposed.map(({ from }) => from) : [];
+  if (answer === 'leave') return 'later';
+  if (answer === 'yes') return exposed.map(({ from }) => from);
+  // The new text was written from the private one, so the "no" is to it too.
+  const written = files.filter((file) => file.isShared);
+  if (!written.length) return [];
+  ports.show({ mark: 'attention', title: t.notShared(written.map((file) => pathOf(file.path, cwd)).join(', ')) });
+  return 'later';
 }
 
 /** The draft rein cannot show, or cannot apply now: it can only go, or stay. */
@@ -245,7 +255,7 @@ async function askPlan(preview: Preview, raw: string, isAgain: boolean, world: P
   if (answer === 'delete') return deleted(world, raw, ports);
   if (answer !== 'apply') return { kind: answer === 'cancel' ? 'cancel' : 'later' };
   const share = await askShare(preview, t, world.cwd, ports);
-  if (share === 'cancel') return { kind: 'cancel' };
+  if (!Array.isArray(share)) return { kind: share };
   // The yes was to what was on the screen.
   const now = previewPlan(plan, world, ports);
   if ('reason' in now || changedSince(preview, now)) return { changed: now };

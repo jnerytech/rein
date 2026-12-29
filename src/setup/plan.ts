@@ -389,6 +389,8 @@ export function deletePlan(world: Pick<PlanWorld, 'cwd' | 'env'>, raw: string | 
   const file = planFile(world);
   const now = safeRead(file, MAX_PLAN_BYTES);
   if ('text' in now ? now.text !== raw : raw !== undefined && now.unreadable !== 'missing') return false;
+  // What is no file there is no draft that `save` wrote.
+  if (raw === undefined && 'unreadable' in now && lstatSync(file, { throwIfNoEntry: false })?.isDirectory()) throw refused((t) => t.setup.notRead(file));
   if (hasPlan(world)) removeFile(file);
   return true;
 }
