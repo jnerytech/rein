@@ -151,6 +151,16 @@ export function runGit(cwd: string, args: readonly string[], opts: { env?: NodeJ
   return { ok: run.status === 0, status: run.status, out: run.stdout ?? '', err: (run.stderr || run.error?.message || '').trim() };
 }
 
+/**
+ * Whether the text of a `.gitignore` leaves out all of its folder: a line `*`, and none that takes a file back. Lines are
+ * read as git reads them: one carriage return at the end and the spaces before it are dropped and nothing else is, so a
+ * space or a tab anywhere else is part of the pattern.
+ */
+export function ignoresAll(text: string): boolean {
+  const rules = text.replace(/^\uFEFF/, '').split('\n').map((line) => line.replace(/\r$/, '').replace(/ +$/, ''));
+  return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
+}
+
 /** The output of `git <args>` run in `cwd`, trimmed, or '' when it fails (no git, or not in a repository). */
 export function git(cwd: string, ...args: string[]): string {
   const run = runGit(cwd, args);
