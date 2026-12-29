@@ -6,6 +6,7 @@
 import { basename } from 'node:path';
 import { checkText, fieldsOf } from '../context-review.js';
 import { shownOps } from '../context-view.js';
+import { UsageError } from '../errors.js';
 import type { Message } from '../message.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { LANG_LABELS } from '../menu-language.js';
@@ -13,6 +14,7 @@ import { DEFAULT_LANG, DEFAULT_TIER } from '../options.js';
 import { resolveVariant } from '../personas.js';
 import { quoted, wrapped, type Part, type Question } from '../question-screen.js';
 import { shown } from '../project.js';
+import { repoOnlySession } from '../repo-only.js';
 import { checkoutRoot } from '../locations.js';
 import { QUOTA_WINDOWS } from '../shared/quota.js';
 import { DEFAULT_DYNAMIC_MAX } from '../team/definition.js';
@@ -107,15 +109,32 @@ function repositoryPersonas({ team, single, lang = DEFAULT_LANG }: SetupPlan, ca
   });
 }
 
+/** The person's hooks and plugins that an isolated team leaves out and that could stop an action, named as the start of such a team does. */
+function guardsLeftOut({ cwd, env }: PlanWorld, texts: MenuTexts): string {
+  try {
+    const { hooks, plugins } = repoOnlySession(cwd, env).stopping(texts);
+    return [...(hooks === undefined ? [] : [texts.repoOnly.guardHooks(hooks)]), ...(plugins === undefined ? [] : [texts.repoOnly.guardPlugins(plugins)])].join('; ');
+  } catch (err) {
+    // A folder or a rule that such a team cannot start with: the start says it, and starts nothing.
+    if (!(err instanceof UsageError)) throw err;
+    return '';
+  }
+}
+
 /** What raises power or reach, whatever the model told the person before. */
-function powerLines({ plan, files, team, storage }: Preview, t: Texts, { cwd, catalog }: PlanWorld): string[] {
+function powerLines({ plan, files, team, storage }: Preview, texts: MenuTexts, world: PlanWorld): string[] {
+  const { cwd, catalog } = world;
+  const t = texts.setup;
   const lines: string[] = [];
   const mode = plan.team?.def.permission ?? plan.single?.permission;
   const acts = mode && t.power[mode]?.(plan.team !== undefined);
   if (acts) lines.push(acts);
   const theirs = repositoryPersonas(plan, catalog);
   if (theirs.length) lines.push(t.ofRepository(theirs.join(', '), theirs.length));
-  if (plan.team?.def.repoOnly) lines.push(t.leavesOut);
+  if (plan.team?.def.repoOnly) {
+    const guards = guardsLeftOut(world, texts);
+    lines.push(t.leavesOut, ...(guards === '' ? [] : [texts.repoOnly.teamFound(guards)]));
+  }
   if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
   if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));
   if (team?.before !== undefined) lines.push(t.replacesTeam(pathOf(team.path, cwd)));
@@ -178,7 +197,7 @@ function screenOf(preview: Preview, t: Texts, texts: MenuTexts, world: PlanWorld
     ...files.flatMap((file) => file.lines),
     ...(files.some((file) => file.isFlagged) ? ['', ...wrapped(t.flagged)] : []),
   ];
-  const power = powerLines(preview, t, world);
+  const power = powerLines(preview, texts, world);
   return [
     ...(isAgain ? [...wrapped(`! ${t.changed}`), ''] : []),
     { lines, above: wrapped(t.above(project, lines.length)).join('\n') },

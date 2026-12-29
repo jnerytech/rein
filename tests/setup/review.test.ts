@@ -2,6 +2,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userSettingsFile } from '../../src/connection.js';
 import type { Message } from '../../src/message.js';
 import { askOnScreen, type Part, type Question } from '../../src/question-screen.js';
 import { MENU_TEXTS } from '../../src/menu-texts.js';
@@ -24,7 +25,7 @@ function world(): PlanWorld {
   const cwd = join(base, 'shop');
   write(join(cwd, 'README.md'), 'shop\n');
   sh(cwd, 'init', '-q', '-b', 'main');
-  return { cwd, catalog, env: { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), HOME: base } };
+  return { cwd, catalog, env: { XDG_CONFIG_HOME: join(base, 'config'), XDG_STATE_HOME: join(base, 'state'), CLAUDE_CONFIG_DIR: join(base, 'claude'), HOME: base } };
 }
 
 const TEAM = 'plan: 1\nkind: team\nname: app-build\nlanguage: pt-BR\nfiles: repo\ngit: yes\nmembers: developer, reviewer\nrecruit: yes\nmax: 6\ntier: medium\npermission: yolo\nworktrees: yes\n';
@@ -317,6 +318,8 @@ describe('the review of a setup', () => {
     const at = world();
     draft(at, `${TEAM}isolated: yes\n`);
     expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).toMatch(/! Your own skills.* hook of yours that stops an action does not run/);
+    write(userSettingsFile(at.env), '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[]}]},"enabledPlugins":{"grd@mk":true}}');
+    expect((await review(at, ['later'])).screens[0]!.lines.join(' ').replaceAll(/\s+/g, ' ')).toMatch(/hooks PreToolUse \(Bash\); plugins grd@mk/);
     draft(at, `${TEAM}isolated: no\n`);
     expect((await review(at, ['later'])).screens[0]!.lines.join(' ')).not.toContain('! Your own skills');
   });

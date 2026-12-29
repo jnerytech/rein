@@ -323,10 +323,11 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
 
 - **Set up this project with Claude**: opens Claude Code here with rein's skill `/rein:setup` running. Claude looks at
   the project, asks a few questions and drafts a team or a session, with the project's instructions. It asks before it
-  runs a command. For a team it also suggests [`--repo-only`](repo-only.md), which leaves your own setup out. When you leave it with `/exit`, rein shows the plan: apply it, change it with Claude (the same
-  conversation opens again), delete it or decide later. Nothing is set up before your yes. In a project with no
-  instructions yet this row is the first one, and the menu starts on it until you choose another; elsewhere it comes
-  after **Team**. The skill is also there in the lead of a team and in a session with a persona: type `/rein:setup`.
+  runs a command. For a team it also suggests [`--repo-only`](repo-only.md), which leaves your own setup out. When you
+  leave it with `/exit`, rein shows the plan: apply it, change it with Claude (the same conversation opens again),
+  delete it or decide later. Nothing is set up before your yes. In a project with no instructions yet this row is the
+  first one, and the menu starts on it until you choose another; elsewhere it comes after **Team**. The skill is also
+  there in the lead of a team and in a session with a persona: type `/rein:setup`.
 - **Persona**: one Claude Code session. The menu then asks for the persona (or **None** for plain
   Claude Code), the language (when the persona has more than one), permissions, model, effort, the
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`
