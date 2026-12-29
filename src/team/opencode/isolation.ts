@@ -271,7 +271,7 @@ export function memberView(options: ViewOptions): View {
 }
 
 /** Why this system leaves nothing to isolate with, so the member is less protected than the design says. */
-export type Reason = 'platform' | 'unshare' | 'namespaces' | 'network' | 'sockets';
+export type Reason = 'platform' | 'unshare' | 'namespaces' | 'network' | 'sockets' | 'timeout';
 
 export const canIsolate = (reasons: readonly Reason[]): boolean => reasons.length === 0;
 
@@ -285,9 +285,11 @@ export interface IsolationPorts {
 const NOT_READ_ONLY = 'can be written';
 const NO_NETWORK = 'no network of its own';
 const NO_FILTER = 'no filter of sockets';
+const NO_ANSWER = 'the trial did not end';
+const TRIAL_MS = 15_000;
 
 /** Tries what the isolation is made of, with the programs of `path`. Undefined when all of it works. */
-export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin'): { missing: boolean; said: string } | undefined {
+export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin', limit = TRIAL_MS): { missing: boolean; said: string } | undefined {
   const filter = socketFilter();
   if (!filter) return { missing: false, said: `rein-trial: ${NO_FILTER}` };
   const dir = mkdtempSync(join(tmpdir(), 'rein-trial-'));
@@ -303,9 +305,12 @@ export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin'): { missing
       'mount -n -t proc proc "$1" && /usr/bin/unshare --user --map-user="$2" --map-group="$3" true || exit 1',
     ].join('\n');
     const args = ['--user', '--map-root-user', '--mount', '--pid', '--ipc', '--net', '--fork', '--kill-child', '--', ...filter, '/bin/sh', '-c', script, 'rein-trial', dir, String(process.getuid!()), String(process.getgid!())];
-    const done = spawnSync(UNSHARE, args, { encoding: 'utf8', timeout: 15_000, env: { PATH: path, LC_ALL: 'C' } });
+    // `unshare --fork` ignores SIGTERM while it waits. Killed, `--kill-child` ends all that runs inside.
+    const done = spawnSync(UNSHARE, args, { encoding: 'utf8', timeout: limit, killSignal: 'SIGKILL', env: { PATH: path, LC_ALL: 'C' } });
     if (done.status === 0) return undefined;
-    return { missing: (done.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT', said: (done.stderr ?? '').trim() };
+    const { code } = (done.error ?? {}) as NodeJS.ErrnoException;
+    if (code === 'ETIMEDOUT') return { missing: false, said: `rein-trial: ${NO_ANSWER}` };
+    return { missing: code === 'ENOENT', said: (done.stderr ?? '').trim() };
   } finally {
     rmdirSync(dir);
   }
@@ -313,6 +318,7 @@ export function tryNamespaces(path = '/usr/sbin:/usr/bin:/sbin:/bin'): { missing
 
 /** What a trial that failed says is missing. */
 function missed({ missing, said }: { missing: boolean; said: string }): Reason {
+  if (said.includes(NO_ANSWER)) return 'timeout';
   if (said.includes(NO_NETWORK)) return 'network';
   // Of `perl` itself too, which is what installs it.
   if (said.includes(NO_FILTER) || said.includes(PERL)) return 'sockets';

@@ -68,6 +68,7 @@ const en = {
     namespaces: 'this Linux does not let a user make namespaces',
     network: 'it cannot be given a network of its own: the `ip` command of iproute2 is missing or cannot set one up',
     sockets: 'the filter of the sockets it opens cannot be installed: it needs `perl`, on a x86-64 or ARM 64 processor',
+    timeout: 'the trial of the isolation did not end within 15 seconds',
   },
   unisolated: (why: string) => `rein cannot hide your logins from this member here (${why}). It could push or publish with them, and reach the services of this machine and of your network, if it tried. Work like that in this project?`,
   unisolatedNeedsTerminal: (why: string, command: string) =>
@@ -182,6 +183,7 @@ const ptBR: OpencodeTexts = {
     namespaces: 'este Linux não deixa um usuário criar namespaces',
     network: 'ele não pode ter uma rede própria: o comando `ip` do iproute2 falta ou não consegue montar uma',
     sockets: 'o filtro dos sockets que ele abre não pode ser instalado: precisa do `perl`, num processador x86-64 ou ARM 64',
+    timeout: 'o teste do isolamento não terminou em 15 segundos',
   },
   unisolated: (why) => `o rein não consegue esconder seus logins deste membro aqui (${why}). Ele poderia fazer push ou publicar com eles, e alcançar os serviços desta máquina e da sua rede, se tentasse. Trabalhar assim neste projeto?`,
   unisolatedNeedsTerminal: (why, command) =>
