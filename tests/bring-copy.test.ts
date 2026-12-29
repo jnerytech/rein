@@ -126,6 +126,37 @@ describe('a copy for everyone', () => {
     expect(existsSync(join(repo, '.claude/skills/mango/SKILL.md')) && readFileSync(join(repo, '.claude/skills/mango/SKILL.md'), 'utf8')).not.toBe(TEXT);
   });
 
+  it('takes the place of the private copy, which goes', () => {
+    const { draft, mine, repo, env, list } = world({ 'home/.claude/skills/kiwi/SKILL.md': 'Kiwi' });
+    draft(SKILL, 'me').write();
+    draft({ kind: 'skill', name: 'kiwi' }, 'me').write();
+    expect(draft(SKILL).write()).toBeUndefined();
+    expect(readdirSync(join(mine, 'skills'))).toEqual(['kiwi']);
+    expect(list()).toEqual([['skill', 'kiwi', 'me'], ['skill', 'mango', 'everyone']]);
+    // Not back beside it: the two would be one name with two texts.
+    expect(draft(SKILL, 'me').write()).toEqual({ why: 'there', file: join(repo, '.claude/skills/mango') });
+    expect(repoOnlySession(repo, env, '/no/such').pluginFolders).toEqual([mine]);
+  });
+
+  it('never goes over what somebody wrote while the draft was open', () => {
+    const { draft, repo, read, list } = world({ 'home/.claude/skills/mango/a.md': 'A' });
+    const place = join(repo, '.claude/skills/mango');
+    const first = draft(SKILL);
+    write(join(place, 'SKILL.md'), 'Theirs');
+    expect(first.write()).toEqual({ why: 'there', file: place });
+    expect([read('repo/.claude/skills/mango/SKILL.md'), list()]).toEqual(['Theirs', []]);
+    rmSync(place, { recursive: true });
+    draft(SKILL).write();
+    // One of rein's that somebody changed is shown, and goes only as it was shown.
+    write(join(place, 'a.md'), 'Changed');
+    const again = draft(SKILL);
+    expect(again.files).toEqual([{ path: 'SKILL.md', bytes: TEXT.length }, { path: 'a.md', bytes: 1, replaces: true }]);
+    write(join(place, 'a.md'), 'Changed again');
+    expect(again.write()).toEqual({ why: 'there', file: join(place, 'a.md') });
+    expect(draft(SKILL).write()).toBeUndefined();
+    expect(read('repo/.claude/skills/mango/a.md')).toBe('A');
+  });
+
   it('is checked again after the edit', () => {
     const { draft, list } = world();
     expect(draft(SKILL).write(`token ${TOKEN}`)).toMatchObject({ why: 'key', file: 'SKILL.md', line: 1 });
@@ -173,7 +204,8 @@ describe('a CLAUDE.md', () => {
     expect(draft(RULE, who)).toMatchObject({ to: file, text: 'Use gofmt.' });
     expect(draft(RULE, who).write()).toBeUndefined();
     expect(readFileSync(file, 'utf8')).toBe('Before.\n\nUse gofmt.\n');
-    expect(draft(RULE, who).write()).toEqual({ why: 'there', file });
+    // For nobody else either: the text would be there twice.
+    for (const other of ['me', 'everyone'] as const) expect(draft(RULE, other).write()).toEqual({ why: 'there', file });
   });
 
   it('is refused where the instructions would be too large to load', () => {
@@ -191,6 +223,18 @@ describe('a server for everyone', () => {
     expect(shown.text).not.toContain('abc');
     expect(shown.write()).toBeUndefined();
     expect(JSON.parse(read('repo/.mcp.json'))).toEqual({ note: 1, mcpServers: { a: { command: 'a' }, db: { command: 'db', env: { DB_TOKEN: '${DB_TOKEN}', MODE: '${MODE}' } } } });
+  });
+
+  it('leaves one that somebody added meanwhile, and the indent of the file', () => {
+    const { draft, repo, read } = withServer({ command: 'db' }, { 'repo/.mcp.json': '{\n\t"mcpServers": {}\n}\n' });
+    const open = draft(DB);
+    const theirs = '{\n\t"mcpServers": {\n\t\t"db": {\n\t\t\t"command": "theirs"\n\t\t}\n\t}\n}\n';
+    write(join(repo, '.mcp.json'), theirs);
+    expect(open.write()).toMatchObject({ why: 'there' });
+    expect(read('repo/.mcp.json')).toBe(theirs);
+    write(join(repo, '.mcp.json'), '{\n\t"mcpServers": {}\n}\n');
+    expect(draft(DB).write()).toBeUndefined();
+    expect(read('repo/.mcp.json')).toBe(theirs.replace('theirs', 'db'));
   });
 
   it('takes no value back by an edit, and no text that is not JSON', () => {
@@ -220,6 +264,12 @@ describe('the values of a server', () => {
     ['an address with a password', { command: 'pg', args: ['postgres://me:pw@h/db'] }, { command: 'pg', args: ['postgres://${DB_LOGIN}@h/db'] }, ['DB_LOGIN']],
     ['the path and the query of an address', { url: `https://x.dev/s/${ID}/mcp?api_key=k&v=2` }, { url: 'https://x.dev/s/${DB_TOKEN}/mcp?api_key=${DB_API_KEY}&v=2' }, ['DB_TOKEN', 'DB_API_KEY']],
     ['a value of env said again', { command: 'x', args: ['--u', 'hunter22'], env: { P: 'hunter22' } }, { command: 'x', args: ['--u', '${P}'], env: { P: '${P}' } }, ['P']],
+    ['a header in one argument with its flag', { command: 'x', args: ['--header=Authorization: Bearer hunterx', '--header=X-Api-Key: huntery'] }, { command: 'x', args: ['--header=Authorization: ${DB_AUTHORIZATION}', '--header=X-Api-Key: ${DB_X_API_KEY}'] }, ['DB_AUTHORIZATION', 'DB_X_API_KEY']],
+    ['the fields of a connection', { command: 'x', args: ['--db', 'Server=h;User=sa;Password=hunterx;'] }, { command: 'x', args: ['--db', 'Server=h;User=sa;Password=${DB_PASSWORD};'] }, ['DB_PASSWORD']],
+    ['one with a space, in quotes', { command: 'sh', args: ['-c', "PASSWORD='hunt er' run"] }, { command: 'sh', args: ['-c', 'PASSWORD=${DB_PASSWORD} run'] }, ['DB_PASSWORD']],
+    ['an argument that is JSON', { command: 'x', args: ['--config', '{"apiKey":"hunterx"}', '--more={"a":1}'] }, { command: 'x', args: ['--config', '${DB_CONFIG}', '--more=${DB_MORE}'] }, ['DB_CONFIG', 'DB_MORE']],
+    ['a token in the program', { command: ID }, { command: '${DB_TOKEN}' }, ['DB_TOKEN']],
+    ['two values, one beside a variable of that name', { command: 'x', args: ['--token', 'other1'], env: { A: '${DB_TOKEN}' } }, { command: 'x', args: ['--token', '${DB_TOKEN_2}'], env: { A: '${DB_TOKEN}' } }, ['DB_TOKEN_2', 'DB_TOKEN']],
     ['nothing to hide', { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem@2025.1.14', '/data'] }, { command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem@2025.1.14', '/data'] }, []],
   ])('become variables: %s', (_name, from, definition, variables) => {
     expect(withoutValues('db', from)).toMatchObject({ definition, variables });

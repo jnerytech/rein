@@ -31,12 +31,25 @@ const LEAST_TO_SEEK = 6;
 const isToken = (word: string): boolean => /^[\w~+=-]{20,}$/.test(word) && /[a-z]/i.test(word) && word.replaceAll(/\D/g, '').length >= 3;
 const isSecret = (word: string): boolean => isToken(word) || KEYS.some((key) => key.test(word));
 
+/** Words, a part in quotes whole, and what is between them. */
+const WORDS = new RegExp([String.raw`(?:"[^"]*"|'[^']*'|[^\s;])+`, String.raw`[\s;]+`].join('|'), 'g');
+
+const isJson = (text: string): boolean => {
+  try {
+    return /^\s*[[{]/.test(text) && typeof JSON.parse(text) === 'object';
+  } catch {
+    return false;
+  }
+};
+
 const asName = (text: string): string => text.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).join('_').replace(/^(?=\d|$)/, '_');
 
 export function withoutValues(server: string, original: unknown): WithoutValues {
   const from = isRecord(original) ? original : {};
   const names = new Map<string, string>();
   const secrets = new Set<string>();
+  /** Those the person's definition has already: another value never goes by one of them. */
+  const taken = new Set([...JSON.stringify(from).matchAll(EACH_NAME)].map(([, name]) => name!));
 
   /** `value` as a variable; the same value has one name everywhere. */
   const hide = (value: string, wanted: string): string => {
@@ -45,7 +58,7 @@ export function withoutValues(server: string, original: unknown): WithoutValues 
     const had = [...names].find(([, other]) => other === value)?.[0];
     let name = had ?? wanted;
     let next = 2;
-    while (had === undefined && names.has(name)) name = `${wanted}_${next++}`;
+    while (had === undefined && (names.has(name) || taken.has(name))) name = `${wanted}_${next++}`;
     names.set(name, value);
     if (value.length >= LEAST_TO_SEEK) secrets.add(value);
     return `\${${name}}`;
@@ -80,14 +93,19 @@ export function withoutValues(server: string, original: unknown): WithoutValues 
     return plain === text && isSecret(text) ? hide(text, nameOf('token')) : plain;
   };
   const argument = (text: string, before: string): string => {
+    const [, flag, given] = /^(--?[A-Za-z][\w.-]*)=(.+)$/s.exec(text) ?? [];
+    if (given !== undefined) return `${flag}=${SECRET_WORD.test(flag!) ? hide(given, nameOf(flag!)) : argument(given, flag!)}`;
+    // Any key of it may be one rein does not know.
+    if (isJson(text)) return hide(text, nameOf(before || 'config'));
     // A header given as an argument: `Authorization: Bearer …`.
     const [name = '', ...rest] = text.split(':');
     const value = rest.join(':').trim();
     if (value !== '' && !value.startsWith('//') && /^[a-z][\w-]*$/i.test(name) && SECRET_WORD.test(name)) return `${name}: ${hide(value, nameOf(name))}`;
-    if (!/\s/.test(text)) return word(text, before);
+    if (!/[\s;]/.test(text)) return word(text, before);
     let last = '';
-    return text.split(/(\s+)/).map((part) => {
-      if (!part.trim()) return part;
+    // Words of a shell's line, or the fields of a connection: what is in quotes stays whole.
+    return (text.match(WORDS) ?? []).map((part) => {
+      if (!/[^\s;]/.test(part)) return part;
       const shown = word(part, last);
       last = part;
       return shown;
@@ -104,7 +122,7 @@ export function withoutValues(server: string, original: unknown): WithoutValues 
   const args = Array.isArray(from.args) ? from.args.map(String) : [];
   const definition: Json = {
     ...(typeof from.type === 'string' ? { type: from.type } : {}),
-    ...(typeof from.command === 'string' ? { command: again(from.command) } : {}),
+    ...(typeof from.command === 'string' ? { command: word(again(from.command), '') } : {}),
     ...(Array.isArray(from.args) ? { args: args.map((text, at) => argument(again(text), args[at - 1] ?? '')) } : {}),
     ...env,
     ...(typeof from.url === 'string' ? { url: address(again(from.url)) } : {}),

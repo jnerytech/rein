@@ -51,7 +51,8 @@ export interface CopyDraft {
   /** The folder or file it goes to. */
   to: string;
   /** The files to write, by their path in it. */
-  files: { path: string; bytes: number }[];
+  /** `replaces`: another text is there now. */
+  files: { path: string; bytes: number; replaces?: true }[];
   /** What can be edited before: the text, a skill's `SKILL.md`, or a server's definition. */
   text: string;
   /** The text of the copy that is there from before, to show what changes. */
@@ -153,6 +154,8 @@ interface Target {
   /** The file or folder whose presence means that the place is taken. */
   isTaken: boolean;
   before?: string;
+  /** What is at `path` of the copy now; undefined for nothing. */
+  now: (path: string) => string | undefined;
   /** Why `pieces` do not fit there. */
   unfit?: (pieces: readonly Piece[]) => CopyRefusal | undefined;
   put: (pieces: readonly Piece[]) => void;
@@ -181,6 +184,10 @@ function writeOver(to: string, pieces: readonly Piece[]): void {
   for (const { path, data, runs } of pieces) writeFileAtomic(join(to, path), data, runs ? 0o755 : 0o644);
 }
 
+/** The text of a file below `root` that no link leads to. */
+const textAt = (root: string, file: string): string | undefined =>
+  linkOnTheWay(root, file) === undefined && lstatSync(file, { throwIfNoEntry: false })?.isFile() ? readRegular(file, MOST_BYTES).toString('utf8') : undefined;
+
 /** A skill, an agent or a command: in the plugin folder of the person's copies, or in the repository's `.claude/`. */
 function claudeTarget(thing: Thing, who: BroughtItem['for'], cwd: string, env: NodeJS.ProcessEnv): Target {
   const root = who === 'me' ? bringDir(cwd, env) : checkoutRoot(cwd);
@@ -192,7 +199,8 @@ function claudeTarget(thing: Thing, who: BroughtItem['for'], cwd: string, env: N
     root,
     to,
     isTaken: lstatSync(to, { throwIfNoEntry: false }) !== undefined,
-    before: linkOnTheWay(root, main) === undefined && existsSync(main) ? readRegular(main, MOST_BYTES).toString('utf8') : undefined,
+    before: textAt(root, main),
+    now: (path) => textAt(root, isFolder ? join(to, path) : to),
     put: (pieces) => {
       if (who === 'me') writeFileAtomic(join(base, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: 'mine', description: 'What you brought to this project (rein bring)' }, null, 2)}\n`, 0o600);
       if (!isFolder) writeFileAtomic(to, pieces[0]!.data, who === 'me' ? 0o600 : 0o644);
@@ -211,6 +219,8 @@ function instructionsTarget(who: BroughtItem['for'], cwd: string, env: NodeJS.Pr
     root,
     to,
     isTaken: false,
+    // Added at its end, whatever is there.
+    now: () => undefined,
     // A larger one would stop every start after it.
     unfit: (pieces) => (Buffer.byteLength(joined(pieces)) > MAX_CONTEXT_FILE_BYTES ? { why: 'too-big', most: MAX_CONTEXT_FILE_BYTES } : undefined),
     put: (pieces) => {
@@ -220,12 +230,13 @@ function instructionsTarget(who: BroughtItem['for'], cwd: string, env: NodeJS.Pr
 }
 
 /** The servers of the repository's `.mcp.json`; undefined for a file that is not one. */
-function repositoryServers(file: string): { all: Json; servers: Json } | undefined {
-  if (!existsSync(file)) return { all: {}, servers: {} };
+function repositoryServers(file: string): { all: Json; servers: Json; indent: string } | undefined {
+  if (!existsSync(file)) return { all: {}, servers: {}, indent: '  ' };
   try {
-    const all: unknown = JSON.parse(readRegular(file).toString('utf8').replace(/^\uFEFF/, ''));
+    const text = readRegular(file).toString('utf8').replace(/^\uFEFF/, '');
+    const all: unknown = JSON.parse(text);
     if (!isRecord(all) || (all.mcpServers !== undefined && !isRecord(all.mcpServers))) return undefined;
-    return { all, servers: (all.mcpServers as Json | undefined) ?? {} };
+    return { all, servers: (all.mcpServers as Json | undefined) ?? {}, indent: /^[ \t]+(?=")/m.exec(text)?.[0] ?? '  ' };
   } catch {
     return undefined;
   }
@@ -244,9 +255,10 @@ function serverTarget(name: string, cwd: string): Target | CopyRefusal {
     to,
     isTaken,
     before: isTaken ? JSON.stringify(there.servers[name], null, 2) : undefined,
+    now: () => (isTaken ? JSON.stringify(there.servers[name], null, 2) : undefined),
     put: ([piece]) => {
       const now = repositoryServers(to)!;
-      writeFileAtomic(to, `${JSON.stringify({ ...now.all, mcpServers: { ...now.servers, [name]: JSON.parse(piece!.data.toString('utf8')) as unknown } }, null, 2)}\n`, 0o644);
+      writeFileAtomic(to, `${JSON.stringify({ ...now.all, mcpServers: { ...now.servers, [name]: JSON.parse(piece!.data.toString('utf8')) as unknown } }, null, now.indent)}\n`, 0o644);
     },
   };
 }
@@ -295,13 +307,17 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
   // First, so that no name but one found on disk becomes a path.
   const found = foundFor(cwd, env).things.find((one) => isSame(one, thing));
   if (!found || found.gone) return refusedDraft({ why: 'gone' });
-  const target = targetOf(thing, who, cwd, env);
-  if ('why' in target) return refusedDraft(target);
+  const shown = targetOf(thing, who, cwd, env);
+  if ('why' in shown) return refusedDraft(shown);
   const source = sourceOf(thing, found.from, cwd, env);
   const values = who === 'everyone' ? [...envSecretValues(checkoutRoot(cwd)), ...source.values] : [];
 
-  const placeRefused = (): CopyRefusal | undefined => {
-    const { root, to } = target;
+  /** Where a copy for `whom` is. */
+  const targetFile = (whom: BroughtItem['for']): string => {
+    const target = targetOf(thing, whom, cwd, env);
+    return 'why' in target ? target.why : target.to;
+  };
+  const placeRefused = ({ root, to, isTaken }: Target): CopyRefusal | undefined => {
     if (who === 'me' && !outOfTheRepository(cwd, join(bringDir(cwd, env), 'list.json'))) return { why: 'no-store' };
     // Of a folder that is there, also below it.
     const isFolder = thing.kind === 'skill' || thing.kind === 'account-skill';
@@ -309,21 +325,25 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
     if (link !== undefined) return { why: 'link', file: link };
     if (!isBelow(root, to)) return { why: 'link', file: to };
     if (who === 'everyone' && runGit(root, ['check-ignore', '-q', '--', relative(root, to)], { env }).ok) return { why: 'ignored', file: to };
-    const isOurs = readBringList(cwd, env).items.some((item) => isSame(item, thing) && item.for === who);
+    const had = readBringList(cwd, env).items.find((item) => isSame(item, thing));
     // A second time, the text of a CLAUDE.md would be there twice: it is edited where it is.
-    if (thing.kind === 'claude-md' ? isOurs : target.isTaken && !isOurs) return { why: 'there', file: to };
+    if (thing.kind === 'claude-md') return had ? { why: 'there', file: targetFile(had.for) } : undefined;
+    if (isTaken && had?.for !== who) return { why: 'there', file: to };
+    // One in the repository is everyone's by now, and a second one beside it would be another text of the same name.
+    if (who === 'me' && had?.for === 'everyone' && existsSync(targetFile('everyone'))) return { why: 'there', file: targetFile('everyone') };
     return undefined;
   };
-  const refusalOf = (pieces: readonly Piece[]): CopyRefusal | undefined => source.refused ?? placeRefused() ?? target.unfit?.(pieces) ?? (who === 'everyone' ? secretIn(pieces, values) : undefined);
+  const refusalOf = (pieces: readonly Piece[], target: Target): CopyRefusal | undefined => source.refused ?? placeRefused(target) ?? target.unfit?.(pieces) ?? (who === 'everyone' ? secretIn(pieces, values) : undefined);
 
+  const there = new Map(source.pieces.map(({ path }) => [path, shown.now(path)]));
   const main = source.pieces.find(({ path }) => path === source.main);
   const textOf = ({ data }: Piece): string => data.toString('utf8');
   const machine = who === 'everyone' ? thisMachine(checkoutRoot(cwd)) : undefined;
   return {
-    to: target.to,
-    files: source.pieces.map(({ path, data }) => ({ path, bytes: data.length })),
+    to: shown.to,
+    files: source.pieces.map(({ path, data }) => ({ path, bytes: data.length, ...([undefined, data.toString('utf8')].includes(there.get(path)) ? {} : { replaces: true as const }) })),
     text: main ? textOf(main) : '',
-    before: target.before,
+    before: shown.before,
     left: [...source.left, ...(thing.kind === 'agent' && who === 'me' && main ? ignoredFields(textOf(main)) : [])],
     variables: source.variables,
     personal: machine ? source.pieces.flatMap((piece) => personalLines(textOf(piece), machine).map(({ line, what }) => ({ file: piece.path, line, what }))) : [],
@@ -331,16 +351,18 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
       const line = keyLine(textOf(piece));
       return line === undefined && !SECRET_NAME.test(basename(piece.path)) ? [] : [{ file: piece.path, line }];
     }),
-    refused: refusalOf(source.pieces),
+    refused: refusalOf(source.pieces, shown),
     write: (text) => {
       const pieces = text === undefined ? source.pieces : source.pieces.map((piece) => (piece === main ? { ...piece, data: Buffer.from(text) } : piece));
-      if (thing.kind === 'server' && text !== undefined) {
-        const edited = jsonOf(text);
-        if (!edited) return { why: 'not-json', file: '.mcp.json' };
-        if (hasValues(thing.name, edited)) return { why: 'key', file: '.mcp.json' };
-      }
-      const refused = refusalOf(pieces);
+      const wrong = thing.kind === 'server' && text !== undefined ? wrongServer(thing.name, text) : undefined;
+      if (wrong) return wrong;
+      // Looked at again: somebody may have written there while the person read the draft.
+      const target = targetOf(thing, who, cwd, env);
+      if ('why' in target) return target;
+      const refused = refusalOf(pieces, target);
       if (refused) return refused;
+      const changed = source.pieces.find(({ path }) => target.now(path) !== there.get(path));
+      if (changed) return { why: 'there', file: thing.kind === 'skill' || thing.kind === 'account-skill' ? join(target.to, changed.path) : target.to };
       // The list first: a copy it does not name would never be brought, nor taken away.
       const before = readBringList(cwd, env);
       if (!foundFor(cwd, env).add(thing, who)) return { why: 'no-store' };
@@ -350,15 +372,27 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
         writeBringList(cwd, env, before);
         throw err;
       }
+      // The private one would go on beside the repository's, with nothing that takes it out.
+      if (who === 'everyone' && before.items.some((item) => isSame(item, thing) && item.for === 'me')) dropPrivate(cwd, env, thing);
       return undefined;
     },
   };
 }
 
+/** Why the edited definition of a server is not written. */
+function wrongServer(name: string, text: string): CopyRefusal | undefined {
+  const edited = jsonOf(text);
+  if (!edited) return { why: 'not-json', file: '.mcp.json' };
+  return hasValues(name, edited) ? { why: 'key', file: '.mcp.json' } : undefined;
+}
+
 /** Takes the copy of `thing` away, when it is for the person alone and in a place of its own. False where it stays: in the repository, or in the project's instructions. */
 export function removeCopy(cwd: string, env: NodeJS.ProcessEnv, thing: Thing): boolean {
-  const item = readBringList(cwd, env).items.find((one) => isSame(one, thing));
-  if (item?.for !== 'me' || FOLDER_OF[thing.kind] === undefined) return false;
+  return readBringList(cwd, env).items.some((one) => isSame(one, thing) && one.for === 'me') && dropPrivate(cwd, env, thing);
+}
+
+function dropPrivate(cwd: string, env: NodeJS.ProcessEnv, thing: Thing): boolean {
+  if (FOLDER_OF[thing.kind] === undefined) return false;
   const { root, to } = claudeTarget(thing, 'me', cwd, env);
   if (!onlyTheirs(join(root, 'list.json')) || linkOnTheWay(root, to) !== undefined || !isBelow(join(root, 'mine'), to)) return false;
   rmSync(to, { recursive: true, force: true });
