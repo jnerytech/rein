@@ -33,6 +33,10 @@ export interface Bringing extends PlannedBring {
   /** Of a copy for everyone: the text as it goes into the repository, and its files. */
   text?: string;
   files?: CopyDraft['files'];
+  /** What looks personal in it. */
+  personal?: CopyDraft['personal'];
+  /** What of it stays out of the copy. */
+  left?: CopyDraft['left'];
   /** Files of a copy of the person's own that are deleted with what they changed in them. */
   dropped: string[];
 }
@@ -91,6 +95,18 @@ function problemOf(one: unknown, found: ToBring, seen: readonly PlannedBring[]):
   return seen.some((other) => isSame(other, thing)) ? `${said} is there twice.` : undefined;
 }
 
+/**
+ * Why rein would not write the copy of `one`, so that the session that wrote the plan can still correct it. Whether git leaves the
+ * project's instructions out is for the review: the plan may change that.
+ */
+function uncopiable(one: PlannedBring, found: ToBring, { cwd, env }: PlanWorld): string | undefined {
+  const thing = found.things.find((other) => isSame(other, one))!;
+  if (!isCopied(one) || thing.for === one.for) return undefined;
+  const { refused: why } = draftFor(cwd, env, thing, one.for);
+  if (!why || (why.why === 'ignored' && one.kind === 'claude-md')) return undefined;
+  return `${one.kind} ${quoted(one.name)}: ${refusedWords(why, MENU_TEXTS.en.bring)}`;
+}
+
 /** Says what of the part `bring` of a plan rein would not apply. */
 export function checkBring(value: unknown, world: PlanWorld, say: Say): void {
   if (!Array.isArray(value) || value.length > MOST_THINGS) return say('bring', `It is a list of at most ${MOST_THINGS} things.`);
@@ -105,7 +121,7 @@ export function checkBring(value: unknown, world: PlanWorld, say: Say): void {
   if (!found) return say('bring', 'This project is not isolated, so all of the person\'s setup comes in: leave the part out.');
   const seen: PlannedBring[] = [];
   for (const one of value as unknown[]) {
-    const problem = problemOf(one, found, seen);
+    const problem = problemOf(one, found, seen) ?? uncopiable(one as PlannedBring, found, world);
     if (problem) say('bring', problem);
     else seen.push(one as PlannedBring);
   }
@@ -115,16 +131,16 @@ export function checkBring(value: unknown, world: PlanWorld, say: Say): void {
 const isCopied = ({ kind, for: who }: PlannedBring): boolean => who === 'everyone' || !isNamed(kind);
 
 /** What writing the copy of `one` would do; throws where rein does not write it. */
-function copyOf(one: PlannedBring, thing: Found, { cwd, env }: PlanWorld): Pick<Bringing, 'to' | 'text' | 'files' | 'dropped'> {
+function copyOf(one: PlannedBring, thing: Found, { cwd, env }: PlanWorld, leftOut?: (to: string) => boolean): Pick<Bringing, 'to' | 'text' | 'files' | 'personal' | 'left' | 'dropped'> {
   if (!isCopied(one) || thing.for === one.for) return { dropped: [] };
-  const draft = draftFor(cwd, env, thing, one.for);
+  const draft = draftFor(cwd, env, thing, one.for, leftOut);
   const { refused: why } = draft;
   if (why) throw refused(({ bring }) => `${thing.kind} ${plain(thing.name)}: ${refusedWords(why, bring)}`);
-  return { to: draft.to, dropped: draft.dropped, ...(one.for === 'everyone' ? { text: draft.text, files: draft.files } : {}) };
+  return { to: draft.to, dropped: draft.dropped, left: draft.left, ...(one.for === 'everyone' ? { text: draft.text, files: draft.files, personal: draft.personal } : {}) };
 }
 
-/** What a yes to the plan would bring, or undefined where it changes nothing that comes in. */
-export function previewBring(planned: readonly PlannedBring[] | undefined, world: PlanWorld): BringPreview | undefined {
+/** What a yes to the plan would bring, or undefined where it changes nothing that comes in. `leftOut`: as `draftFor` takes it. */
+export function previewBring(planned: readonly PlannedBring[] | undefined, world: PlanWorld, leftOut?: (to: string) => boolean): BringPreview | undefined {
   const found = ofThePerson(world);
   if (!found) return undefined;
   const things = found.things.filter((thing) => !thing.gone);
@@ -135,7 +151,7 @@ export function previewBring(planned: readonly PlannedBring[] | undefined, world
   const asked = planned ?? guards.map(({ kind, name }): PlannedBring => ({ kind, name, for: 'me', why: '' }));
   const entries = asked.flatMap((one): Bringing[] => {
     const thing = things.find((other) => isSame(other, one));
-    return thing ? [{ ...one, thing, ...copyOf(one, thing, world) }] : [];
+    return thing ? [{ ...one, thing, ...copyOf(one, thing, world, leftOut) }] : [];
   });
   const leftGuards = isAnswer ? guards.filter((guard) => guard.for === undefined && !entries.some((one) => isSame(one, guard))) : [];
   return { entries, leftGuards, variables: found.variables, isAnswer, list: join(bringDir(world.cwd, world.env), 'list.json') };

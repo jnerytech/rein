@@ -81,6 +81,10 @@ export function filesOf({ files }: Pick<CopyDraft, 'files'>, t: Words): string[]
   return files.flatMap(({ path, bytes, replaces }) => wrapped(`  ${plain(path)}  ${size(bytes)}${replaces ? replaced : ''}`));
 }
 
+/** What looks personal in a copy, a line each with its place. */
+export const personalOf = ({ personal }: Pick<CopyDraft, 'personal'>, texts: MenuTexts): string[] =>
+  personal.flatMap(({ file, line, what }) => wrapped(`  ${plain(file)}:${line}  ${texts.memory.judge.why.what(what)}`));
+
 /** The main file of a text where the person has it: of a skill, which is a folder, its `SKILL.md`. */
 export const sourceFile = ({ kind, from }: Pick<Found, 'kind' | 'from'>): string => (kind === 'skill' || kind === 'account-skill' ? join(from, 'SKILL.md') : from);
 
@@ -103,7 +107,7 @@ function draftParts(thing: Found, who: For, draft: CopyDraft, text: string, text
   const t = texts.bring.draft;
   const everyone = who === 'everyone';
   const files = filesOf(draft, t);
-  const personal = draft.personal.flatMap(({ file, line, what }) => wrapped(`  ${plain(file)}:${line}  ${texts.memory.judge.why.what(what)}`));
+  const personal = personalOf(draft, texts);
   const keys = draft.keys.map(({ file, line }) => (line === undefined ? plain(file) : `${plain(file)}:${line}`)).join(', ');
   const before = draft.before !== undefined && draft.before !== text && thing.kind !== 'claude-md' ? changes(draft.before, text) : [];
   const parts: Part[] = [

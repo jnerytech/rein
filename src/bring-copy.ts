@@ -317,8 +317,11 @@ export function copyPath(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
   return linkOnTheWay(target.root, file) === undefined && existsSync(file) ? file : undefined;
 }
 
-/** What bringing `thing` as a copy would write, for the person alone or for everyone in the repository. */
-export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who: BroughtItem['for']): CopyDraft {
+/**
+ * What bringing `thing` as a copy would write, for the person alone or for everyone in the repository. `leftOut`: whether git will
+ * leave the project's instructions out, where something is about to change that; else git is asked as things are.
+ */
+export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who: BroughtItem['for'], leftOut?: (to: string) => boolean): CopyDraft {
   // First, so that no name but one found on disk becomes a path.
   const found = foundFor(cwd, env).things.find((one) => isSame(one, thing));
   if (!found || found.gone) return refusedDraft({ why: 'gone' });
@@ -339,7 +342,8 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
     const link = [to, ...(isFolder ? source.pieces.map(({ path }) => join(to, path)) : [])].map((path) => linkOnTheWay(root, path)).find((path) => path !== undefined);
     if (link !== undefined) return { why: 'link', file: link };
     if (!isBelow(root, to)) return { why: 'link', file: to };
-    if (who === 'everyone' && runGit(root, ['check-ignore', '-q', '--', relative(root, to)], { env }).ok) return { why: 'ignored', file: to };
+    const isLeftOut = (): boolean => (thing.kind === 'claude-md' && leftOut ? leftOut(to) : runGit(root, ['check-ignore', '-q', '--', relative(root, to)], { env }).ok);
+    if (who === 'everyone' && isLeftOut()) return { why: 'ignored', file: to };
     const had = readBringList(cwd, env).items.find((item) => isSame(item, thing));
     // A second time, the text of a CLAUDE.md would be there twice: it is edited where it is.
     if (thing.kind === 'claude-md') return had ? { why: 'there', file: targetFile(had.for) } : undefined;

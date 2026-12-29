@@ -107,7 +107,8 @@ export function previewPlan(plan: SetupPlan, world: PlanWorld, ports: ApplyPorts
     const files = (plan.context ?? []).map((file) => fileOf(file.name, file.layer, contextPath(world, file), file));
     if (plan.maintainer) files.push(fileOf(MAINTAINER, layer, maintainerPath(world, layer), plan.maintainer));
     const preview: Preview = { plan, root: now.root, ...(change ? { storage: { ...change, path: storageFile(now.root), isSeen: change.mode === 'repo' && isSeen(storageFile(now.root)) } } : {}), files };
-    preview.bring = previewBring(plan.bring, world);
+    // A copy into `.rein/` is judged by where the plan puts the project's files, not by where they are now.
+    preview.bring = previewBring(plan.bring, world, change && ((to: string) => change.mode !== 'repo' || !isSeen(to)));
     if (plan.team) {
       const { source, path, before } = teamOf(plan.team.name, filesIn, now.root, world);
       preview.team = { source, path, before, isSeen: source === 'project' && isSeen(path) };

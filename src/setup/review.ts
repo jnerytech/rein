@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { answerLanguage } from '../answer-language.js';
 import { saidOf } from '../bring-command.js';
-import { filesOf } from '../bring-draft.js';
+import { filesOf, personalOf } from '../bring-draft.js';
 import { checkText, fieldsOf } from '../context-review.js';
 import { shownOps } from '../context-view.js';
 import { UsageError } from '../errors.js';
@@ -139,6 +139,9 @@ function bringingLines(one: Bringing, t: Texts, texts: MenuTexts, cwd: string): 
   const lines = [...indented('  ', [`${thing.kind} ${plain(thing.name)}: ${saidOf(thing, texts, false)}`, ...from].join(', '))];
   if (one.for === 'everyone' && one.to !== undefined) lines.push(...indented('    ', t.bring.everyone(pathOf(one.to, cwd))));
   if (one.dropped.length) lines.push(...indented('    ', texts.bring.draft.dropped(one.dropped.map(plain).join(', '))));
+  if (one.left?.length) lines.push(...indented('    ', texts.bring.draft.left(one.left.map(plain).join(', '))));
+  const personal = personalOf({ personal: one.personal ?? [] }, texts);
+  if (personal.length) lines.push(...indented('    ', texts.bring.draft.personal), ...personal.map((line) => `  ${line}`));
   if (one.why) lines.push(...indented('    ', t.bring.claudeSays(readable(plain(one.why)))));
   // All of it: this screen prints above the question what does not fit.
   if (one.text !== undefined) lines.push(...[...filesOf({ files: one.files ?? [] }, texts.bring.draft), ...quoted(one.text, t.empties)].map((line) => `  ${line}`), ...indented('    ', texts.bring.draft.looksOnly));

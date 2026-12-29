@@ -9,7 +9,8 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import type { Part, Question } from '../../src/question-screen.js';
 import { setupFacts } from '../../src/setup/facts.js';
-import { type PlanWorld, savePlan } from '../../src/setup/plan.js';
+import { previewPlan } from '../../src/setup/apply.js';
+import { type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
 import { readPlanText } from '../../src/setup/plan-text.js';
 import { reviewPlan, type ReviewPorts } from '../../src/setup/review.js';
 import { sh, write } from '../fakes/repo.js';
@@ -129,6 +130,34 @@ describe('the part bring of a plan', () => {
     expect(existsSync(target)).toBe(false);
     await review(at, part({ ...NOTES, for: 'everyone' }), 'apply');
     expect(readFileSync(target, 'utf8')).toContain('Do it.');
+  });
+
+  it('refuses at save a copy that rein would not write, while the session can still correct the plan', () => {
+    const at = world();
+    write(join(at.claude, 'skills/notes/more.md'), `ghp_${'a'.repeat(36)}\n`);
+    expect(problemsOf(at, part({ ...NOTES, for: 'everyone' })).join()).toContain('holds a key');
+    expect(problemsOf(at, part(NOTES))).toEqual([]);
+  });
+
+  it('for everyone, points at what looks personal in the text', async () => {
+    const at = world();
+    write(join(at.claude, 'skills/notes/SKILL.md'), '---\nname: notes\ndescription: d\n---\nWrite to someone@example.org.\n');
+    const { screen } = await review(at, part({ ...NOTES, for: 'everyone' }));
+    expect(screen).toContain('SKILL.md:5');
+  });
+
+  it('judges a CLAUDE.md for everyone by where the plan puts the files of the project', async () => {
+    const claude = part({ kind: 'claude-md', name: 'CLAUDE.md', for: 'everyone', why: 'the team wants short answers' });
+    for (const [git, goes] of [['yes', true], ['no', false]] as const) {
+      const at = world();
+      write(join(at.claude, 'CLAUDE.md'), 'Answer briefly.\n');
+      // Kept outside the repository now, with rein's folder left out by git.
+      write(join(at.cwd, '.rein/.gitignore'), '# Written by rein\n*\n');
+      const read = readPlanText(`${PLAN}files: repo\ngit: ${git}\n${claude}`, at);
+      expect('problems' in read ? read.problems : [], git).toEqual([]);
+      const preview = previewPlan((read as { plan: SetupPlan }).plan, at, { activeRuns: () => [], texts: MENU_TEXTS.en });
+      expect('reason' in preview ? preview.reason : 'shown', git).toContain(goes ? 'shown' : 'git leaves');
+    }
   });
 
   it('changes nothing of an answer given before, but adds what it names', async () => {
