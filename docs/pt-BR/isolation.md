@@ -103,8 +103,8 @@ rein bring remove skill release-notes           # tirar
 | `plugin`, `hook` | Um seu | Lido das suas configurações a cada início | Não há |
 | `instructions` | Os seus arquivos de contexto do rein para todos os projetos | Lidos a cada início | Não há |
 
-- **Você vê o que o rein vai escrever antes,** e escolhe entre escrever, editar antes ou não escrever. Com `--everyone`,
-  Enter quer dizer não escrever. O `edit` e a opção de editar abrem o seu editor.
+- **Você vê o que o rein vai escrever antes,** e escolhe entre escrever, editar antes ou não escrever. Enter quer
+  dizer não escrever com `--everyone`, e quando escrever apagaria arquivos que você acrescentou à sua cópia. O `edit` e a opção de editar abrem o seu editor.
 - **Para todos,** faça commit do que o rein escreveu: um membro na própria [worktree](worktrees.md) recebe só o que está em
   commit. O rein recusa um arquivo que tenha uma chave ou um valor do seu `.env`, mas não reconhece toda senha: leia o que
   ele mostra.
@@ -301,8 +301,8 @@ Uma sessão que recebeu um arquivo desses, e não começou com `--bg`, não usa 
   `deny` e `ask` valem do mesmo jeito. Um hook de que o projeto precisa deve ficar no repositório.
 - **A própria sessão.** Ela pode ler qualquer arquivo, rodar programas e acessar a rede, conforme as permissões. O seu
   `~/.claude/CLAUDE.md` não é carregado, mas a sessão ainda consegue ler o arquivo.
-- **O repositório.** As instruções, os hooks e as configurações dele valem por inteiro. Use a opção para deixar a sua
-  configuração fora de um projeto, não para abrir um repositório em que você não confia.
+- **O repositório.** As instruções, os hooks e as configurações dele valem por inteiro. O isolamento deixa a sua
+  configuração fora de um projeto. Ele não torna seguro abrir um repositório em que você não confia.
 - **Um link para outro arquivo seu.** Um `CLAUDE.md` do repositório que é um link para um arquivo de fora dele é lido. O
   rein só [recusa](#quando-o-rein-recusa) um link para a sua própria pasta do Claude Code ou do rein, e não vê um link dentro de um
   submódulo do git, nem um acrescentado depois do início.

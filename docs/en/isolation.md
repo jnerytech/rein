@@ -102,8 +102,8 @@ rein bring remove skill release-notes           # take it out
 | `plugin`, `hook` | One of yours | Read from your settings at each start | Not offered |
 | `instructions` | Your rein context files for every project | Read at each start | Not offered |
 
-- **You see what rein writes before it writes it,** and choose **Write it**, **Edit it first** or **Do not write it**. With
-  `--everyone`, Enter means **Do not write it**. `edit` and **Edit it first** open your editor.
+- **You see what rein writes before it writes it,** and choose **Write it**, **Edit it first** or **Do not write it**. Enter means
+  **Do not write it** with `--everyone`, and when writing would delete files you added to your copy. `edit` and **Edit it first** open your editor.
 - **For everyone,** commit what rein wrote: a member in its own [worktree](worktrees.md) gets only what is committed. rein
   refuses a file that holds a key or a value of your `.env`, but it does not recognise every password: read what it shows.
 - **A copy of yours has its own name:** `/mine:<name>`. `/<name>` works too while nothing else has that name.
@@ -291,8 +291,8 @@ background with `/bg`. On native Windows that is every isolated session: start i
   apply all the same. A hook the project needs belongs in the repository.
 - **The session itself.** It can read any file, run programs and reach the network, as its permissions allow. Your
   `~/.claude/CLAUDE.md` is not loaded, but the session can still read the file.
-- **The repository.** Its instructions, hooks and settings apply in full. Use this option to keep your setup out of a
-  project, not to open a repository that you do not trust.
+- **The repository.** Its instructions, hooks and settings apply in full. Isolation keeps your setup out of a project. It does
+  not make a repository that you do not trust safe to open.
 - **A link to another file of yours.** A `CLAUDE.md` of the repository that is a link to a file outside it is read. rein
   [refuses](#when-rein-refuses) only a link into your own Claude Code or rein folder, and it does not see one inside a
   git submodule, or one added after the start.
