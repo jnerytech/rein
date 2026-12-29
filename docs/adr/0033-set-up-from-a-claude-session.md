@@ -13,7 +13,7 @@ refs: [src/context-session.ts, src/context-review.ts, src/team/context-offer.ts,
 
 ## Context
 
-The user said: "rein should come with a setup skill, and Claude Code should help me set it up; opening terminals back and forth is very annoying."
+The user said: "rein should come with a setup skill, and Claude Code should help me set it up; opening terminals back and forth is very annoying." And then: "even the installation should be guided by Claude Code at the first moment."
 
 Every moment in which rein sends the person to another terminal, or makes them leave a session:
 
@@ -39,6 +39,18 @@ So the approvals are few (3, 4, 5, 7, 8, 9). Most of the back and forth is aroun
 - The model's own question box looks the same as a plugin's.
 - A shell that edits a plugin loaded from a folder has its new code running at the end of the turn, with nobody asked.
 - Today's protection is no wall either: a shell that removes `CLAUDECODE` and opens a terminal of its own can accept a waiting preference.
+
+**What was tried** on Claude Code 2.1.358 on Linux, with a stand-in model, an empty home and `default` mode, one run each (2026-12-28):
+
+| Question | Answer |
+|---|---|
+| Does `claude --plugin-dir <folder> "/rein:setup"` start the skill? | Yes |
+| Can the skill's `allowed-tools` let `rein setup facts` and `rein setup save` run with no prompt? | Yes, with the plan as plain text in a quoted here-document. As JSON it asks: "a quote after an opening brace can't be checked" |
+| Does any other command still ask? | Yes: `touch` did |
+| Are `/restart` and `/leave` free names? | Yes: both are unknown commands without the plugin, and a plugin can register them. `/exit` is refused as built in |
+| Can a plugin end its session? | Yes: `$.command.run({ command: 'exit' })` closes it as `/exit` does, with code 0 |
+| Does a marketplace entry install from a release tag? | Yes: `git-subdir` with `ref`, from this repository at `v0.63.0`, gave that release's text |
+| Installed plugin and `--plugin-dir` with the same name? | The folder wins, so a rein that opens the skill uses its own |
 
 ## Requirements and quality attributes
 
@@ -72,30 +84,30 @@ So the approvals are few (3, 4, 5, 7, 8, 9). Most of the back and forth is aroun
 
 ### 1. The path of a first-time user
 
+**The first door, for somebody who has only Claude Code.** Two lines typed in it:
+
 ```text
-npm install -g @jnerytech/rein
-cd my-project
-rein
-  > Set up this project with Claude            (first and selected, in a project with no setup)
+/plugin install rein --marketplace jnerytech/rein
+/rein:setup
 ```
 
-1. rein opens Claude Code in this terminal with the skill already running.
-2. Claude reads the project and its history, then asks in its own question box: two screens at most.
-3. Claude shows the draft in the conversation and corrects it until the person is happy. It says: "Type /exit, and rein shows you the plan to confirm."
-4. After `/exit`, rein shows the plan on one screen. "Apply and start" applies it and the lead opens.
+1. Claude looks at what the machine has, shows one short list, and proposes what is missing (section 8).
+2. It reads the project and its history, then asks in its own question box: two screens at most.
+3. It shows the draft in the conversation and corrects it until the person is happy. It says: "Type /exit, then rein. It shows you the plan to confirm."
+4. `rein` shows the plan on one screen. "Apply and start" applies it and the lead opens.
 
-One terminal, one command, one yes. Rows 1 and 2 of the table join this path: when Claude Code must be opened for its login or its warning, rein says why, opens it, and goes on by itself after the exit. It still reads whether the warning was accepted, and never answers it.
+**The second door, for somebody who installed rein with npm.** `rein` in the project, and the first row, already selected: "Set up this project with Claude". rein opens Claude Code in this terminal with the skill running, and shows the plan by itself after `/exit`.
 
-Somebody already in a plain `claude` types `/plugin install rein --marketplace jnerytech/rein` once, then `/rein:setup`. The end is the same: `/exit`, then `rein`, which finds the plan and shows it first.
+Rows 1 and 2 of the table join this path: when Claude Code must be opened for its login or its warning, rein says why, opens it, and goes on by itself after the exit. It still reads whether the warning was accepted, and never answers it.
 
 ### 2. The skill
 
-A new plugin, `mods/rein`, with one skill, `setup`; its description starts with "rein:". A plugin's skill is named after it, so it is `/rein:setup` everywhere. rein loads the folder with `--plugin-dir` in the setup session, in single sessions and in the lead's, never in a member's. A marketplace file in the repository serves the plain `claude`.
+A new plugin, `mods/rein`, with one skill, `setup`; its description starts with "rein:". A plugin's skill is named after it, so it is `/rein:setup` everywhere. rein loads the folder with `--plugin-dir` in the setup session, in single sessions and in the lead's, never in a member's. A marketplace file in the repository serves the plain `claude`, and installs from a release tag.
 
 The skill holds the conversation, not the rules. The rules are rein's, in two commands:
 
 - **`rein setup facts`** prints as JSON what rein knows: whether this is a git repository, the system, whether tmux is there, context files that exist, saved teams, personas with a line each, languages, tiers, permission modes, where files may live, and the default and reason of each choice. It never prints a key, an address or an account. It writes nothing.
-- **`rein setup save`** reads a plan as JSON on its input, checks it, and keeps it as the project's draft. A plan with a mistake is refused with what is wrong, so Claude corrects it. It changes nothing else, and says so.
+- **`rein setup save`** reads a plan as text on its input, checks it, and keeps it as the project's draft. The text is `key: value` lines, then one `## <name>` section for each file of instructions: it runs with no prompt, and a person can read it in the conversation. A plan with a mistake is refused with what is wrong, so Claude corrects it. It changes nothing else, and says so.
 
 What Claude asks:
 
@@ -174,9 +186,8 @@ For the person: one command, one screen, and the same conversation again.
 - **Questions stay in the person's terminal, before tmux:** ADR 0027's rule holds, and no member can type the answer in a pane.
 - **The request carries no content:** a time and nothing more. A member can write one; what it gets is a restart at the person's next detach, with nothing approved.
 - **A lead in a plain terminal is a main case, not an exception:** on native Windows every lead is one. The rein that started it is still there, waiting for it to end.
-  - `/restart` writes the request and answers "Type /exit: rein asks what waits and opens the lead again." After `/exit`, that rein finds the request, asks, and opens the lead with the same conversation in the same terminal. The person types two short things instead of one, and no command of rein.
+  - `/restart` writes the request and ends the session itself, as `/exit` does (tried). The rein above it finds the request, asks what waits, and opens the lead with the same conversation in the same terminal. For the person it is the same single command as in tmux.
   - `/exit` alone, with a draft that waits, does the same: rein shows the draft before its closing notice. With "Decide later" it closes as today.
-  - If step 1 finds a way for a plugin to end its session, `/restart` does it and the second word goes.
 - **How the lead uses it.** It drafts a context change with `/rein:setup` or `rein setup save`, then tells the person "type /restart". It never edits a context file. This replaces "open another terminal and run `rein context new`" in its prompt; that command stays.
 
 ### 6. What stays in a terminal of its own
@@ -197,7 +208,47 @@ From this user's own projects. Each is tried by hand at the end, and has a test 
 | Instructions for the lead | They never give the lead work that rein's own lead persona refuses, such as committing. The skill gets that list from `rein setup facts`, which reads it from the persona. The person is told who does it instead |
 | `.rein/personas` and the instructions shared with a colleague by git | Asked as "share with who clones this repository?". The plan names each file git will see. rein commits nothing, and says which files to commit. The colleague's first `rein` finds the project set up |
 | A team already running | The plan holds only what changes. The lead is told to type `/restart`; what needs a stopped team is said apart, with its command |
-| The same, on native Windows with the lead in a plain terminal | `/restart`, `/exit`, one screen, the same conversation |
+| The same, on native Windows with the lead in a plain terminal | `/restart`, one screen, the same conversation. `/exit` alone with a draft that waits does the same |
+| A machine with only Claude Code | In a clean container: from the two lines to a team at work, counting what is typed. The aim is four things besides the answers: the two lines, `/exit` and `rein` |
+
+### 8. Installing what is missing
+
+The skill's first step needs no rein. It runs one script of its own, `check.sh`, which only reads: the system and distribution, Node and its version, npm, git, tmux, rein, Claude Code, a version manager (nvm, fnm, volta, mise, asdf, Homebrew), and whether the project pins a Node version. Claude shows it as one list:
+
+```text
+  Node 20.11     too old: rein needs 26.15 or later. This project uses 20 (.nvmrc)
+  git 2.43       ok
+  tmux           missing: a team needs it, a single session does not
+  rein           missing
+```
+
+- **The commands are rein's, not the model's.** The plugin holds a table: what is missing, by system and by manager, gives the exact command and one sentence on what it changes. The skill uses only that table. With no row for a system, it gives the page of the maker and waits. It never runs a script piped from the network.
+- **One yes for each thing,** in the question box, with the command in it. In `default` mode Claude Code asks again before running it: these commands are not in `allowed-tools`.
+- **Nothing with `sudo`.** For what needs it (tmux or git from the distribution) the person gets the line for a terminal of theirs. It is the one case left where another terminal is needed. On a machine with no tmux and no `sudo`, a single session works at once.
+- **The Node of other projects is not touched.**
+
+| Found | What it proposes | What changes |
+|---|---|---|
+| nvm, fnm, asdf | install Node 26 beside the others, and rein in it | not the default version, nor the project's. As these keep global programs per version, a small `rein` in `~/.local/bin` starts it with its own Node |
+| volta, mise | rein as a tool with its own Node 26 | nothing else |
+| Homebrew, no manager | `brew install node` when there is no Node; else as for no manager | says that it is the Node of the whole machine |
+| no manager, Linux or macOS | the official archive, checked against its published SHA-256, in `~/.local/share`, and `rein` in `~/.local/bin` | nothing outside the home folder |
+| native Windows | `winget install OpenJS.NodeJS` when there is no Node; with an older one, it says that this replaces it, and asks | the Node of the whole machine |
+
+- **rein:** `npm install -g @jnerytech/rein@<version>`. When the global folder is not the person's, `--prefix ~/.local`, never `sudo` and never a change of npm's settings.
+- **An old rein:** it proposes the update. With a team running it says which, and to stop it first.
+- **A command not on the path yet:** the last message gives the line that works in a new terminal, and in this one.
+
+**When the plugin and rein have different versions.**
+
+- The plugin's version is the release's, set by the release and checked by a test, because Claude Code updates a plugin by that number.
+- The two speak through `rein setup facts` and `save`. `facts` answers with the number of that contract, today 1, and the skill says which it knows. The same number: any two versions work together.
+- rein too old to know `setup`, or with a lower number: the skill proposes the update of rein. A higher number: it proposes `claude plugin update rein@jnerytech`. It never goes on by guessing.
+- When rein opens the skill, it is always its own.
+
+**From npm to the plugin.** The first time `rein` opens after an install, in a terminal, it offers once: "Have /rein:setup in every Claude Code session?" A yes runs `claude plugin marketplace add` and `claude plugin install`, shown first. Nothing runs in npm's install script. The answer is kept, and the same screen says how to take it back: `claude plugin uninstall rein@jnerytech`.
+
+What this protects from, said plainly: a fixed table and a checksum stop a model that makes up a command, and a page that tells it to run another. They do not stop a session in bypass mode from running anything, as in any other session.
 
 ## Alternatives considered
 
@@ -206,6 +257,9 @@ From this user's own projects. Each is tried by hand at the end, and has a test 
 - **The skill writes the files, and rein reviews them after, as today:** an unreviewed file is live until the review.
 - **`rein setup apply --yes` for the skill:** a documented way for any shell to approve its own instructions.
 - **Extend the persona-creator session instead of a skill:** it needs rein to open it, so it does not serve a plain `claude`. Its instructions on how to write context are reused in the skill.
+- **The plan as a tool of a server in the plugin** (tried, and it runs with no prompt): it needs rein installed before the session opens, which is not so for a first install.
+- **`curl … | sh` for Node or a version manager:** runs text nobody read, and changes the person's shell files.
+- **Install a version manager for the person:** one more thing in their shell for every project, to install one program.
 - **Skill files copied to `~/.claude/skills`:** they go stale at each release of rein, and rein would write in the person's own folder.
 
 ## Consequences
@@ -213,20 +267,20 @@ From this user's own projects. Each is tried by hand at the end, and has a test 
 - Easier: one path from install to a team at work; context changes without a second terminal; nothing unreviewed is ever in place.
 - Harder: two ways to write context for a while. When this one has proved itself, `rein context new` can become a door to it.
 - **Lost:** the setup session of a plain `claude` has none of the isolation of ADR 0015 (default mode, no project settings, a guard on edits). It is acceptable because it only drafts. When rein opens it, it keeps `default` mode and `--setting-sources user`.
-- The plan's format is between two parts of the same version of rein, so it is not a one-way door: another version is refused and drafted again. The names people type are harder to take back: `/rein:setup`, `/restart`, `rein setup`.
-- The marketplace entry makes the repository a place people install from: what is on `main` reaches them. The entry points to a release tag.
+- The plan's format is between two parts of the same version of rein, so it is not a one-way door: another version is refused and drafted again. The names people type and the number of the contract are harder to take back: `/rein:setup`, `/restart`, `rein setup`.
+- The repository becomes a place people install from. The entry on `main` says which tag they get, so whoever can push to `main` decides what they run, as with the npm package.
 
 ## Implementation plan
 
 Each step ships alone, with both languages and the docs. Tests use a stand-in `claude`.
 
-1. **Try first, half a day, no product code.** On Claude Code 2.1.358, with a fake model: `claude --plugin-dir <mods/rein> "/rein:setup"` starts the skill; `allowed-tools` in the skill lets the two `rein setup` commands run without a prompt in `default` mode; the same skill from a marketplace that points to a tag; `/restart` and `/leave` are free names. What fails changes the names or the first message, not the design.
+1. **Try first.** Done on 2026-12-28, see Context. Left for step 4: the small `rein` starter with each manager.
 2. **The plan.** New `src/setup/plan.ts` (read, check, keep, delete), `src/setup/facts.ts`, `src/setup/command.ts`, `src/cli-commands.ts`, texts. Tests: every refused field, a hidden character, a wrong `base`, a link in the way, a plan of another version, nothing else on disk changed by `save`.
 3. **The review and the applying.** New `src/setup/review.ts` and `apply.ts`, on `src/context-review.ts`, `src/project-storage.ts` and `saveTeam`. Tests: each answer; a file changed while reading; a failure at each write; a session and a pipe are refused; screens at 80 and 50 columns. **security-01 verifies.**
-4. **The skill and the first row.** `mods/rein/`, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes.
+4. **The skill and the first row.** `mods/rein/` with the skill, `check.sh` and the table of commands, `package.json` (files), `src/interactive.ts`, `src/launch.ts`. The menu asks nothing that the skill asks. By hand: three real projects (empty, small, large), counting questions and minutes. The table is tried in containers: Debian and Fedora with nothing, one with nvm and a project on Node 20, one with volta. **security-01 verifies the table and the script.**
 5. **Login and warning without the loop.** `src/team/start-checks.ts`: open Claude Code, then go on. Tests: accepted, refused, closed.
 6. **`/restart`.** After steps 2 and 3 of lead-background. New `mods/rein-hub/hooks/restart.ts`; `src/team/lead-open.ts`; the lead's prompt in `personas/*/lead.md` and `blocks/*/team-context.md`. Tests: a lead in its own tmux session and one in a plain terminal, the whole way each; `/exit` alone with a draft; no rein waiting; two terminals; a request with nothing to ask; a lead that is answering. The plain terminal runs on the Windows job too. **security-01 verifies.**
-7. **The marketplace file and the docs.** `.claude-plugin/marketplace.json`, "Get started" in both languages: the path of section 1 comes first.
+7. **The marketplace file, the offer after npm, and the docs.** `.claude-plugin/marketplace.json`; `.github/workflows/release.yml` and a test keep its `ref` and the plugin's version equal to the release's; the offer in `src/interactive.ts`. README and "Get started", both languages, open with the two lines; npm comes second. Last, the whole path in a clean container with a stand-in model, and once with a real one. **security-01 verifies the offer.**
 
 All seven go in one release (the lead, 2026-12-28).
 
@@ -236,3 +290,5 @@ All seven go in one release (the lead, 2026-12-28).
 - Is a limit of 80% of the five hours a good default, when today there is none? Proposed answer: yes, as a question whose first option it is; "no limit" is the next option and stands out on the plan. (Yes, by the lead.)
 - May `rein` in a project with no setup put this row first, over the last choice? Proposed answer: yes, until the project has a setup or the person declined once. (Yes, by the lead.)
 - Does the skill also load in single sessions with a persona? Proposed answer: yes, it costs one line of the context window. (Yes, by the lead.)
+- Which Node for a person with none and no manager: the official archive in their home, or the distribution's with `sudo`? Proposed answer: the archive. Distributions are usually behind the version rein needs, and it asks no password.
+- Is Homebrew's Node a surprise for other projects? Proposed answer: only when there is no Node at all, and said in the question.
