@@ -38,6 +38,7 @@ rein profile [...]          Keep your gateway profiles (see Gateway profiles)
 rein memory [...]           Answer the preferences and facts that wait for your yes (see Team notes)
 rein note [<subject>]       Inside a session: write a note of the project (see Team notes)
 rein read [--lang <lang>]   Write one page with the project's documents, to read and hear (see Read and hear)
+rein setup facts|save|show  What a Claude session runs to draft your setup: nothing changes until your yes
 ```
 
 ## Options

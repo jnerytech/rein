@@ -34,7 +34,7 @@ function sandbox() {
 }
 
 const denies = (args: string[]): string[] => (JSON.parse(args[args.indexOf('--settings') + 1]!) as { permissions?: { deny?: string[] } }).permissions?.deny ?? [];
-const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context|preferences|review|memory)\/\*\*\)$/.test(rule));
+const personaRules = (args: string[]): string[] => denies(args).filter((rule) => /\/(personas|context|preferences|review|setup|memory)\/\*\*\)$/.test(rule));
 
 /** What a session is refused of rein's config folder, for the project at `cwd`: the folders of `names`. */
 function inConfig(cwd: string, env: NodeJS.ProcessEnv, names: string[]): string[] {
@@ -48,7 +48,7 @@ const memoryOf = (cwd: string, env: NodeJS.ProcessEnv): string[] => [...new Set(
 
 /** What every session but the creator's is refused. The creator's is refused `preferencesOnly`. */
 function refused(cwd: string, env: NodeJS.ProcessEnv): string[] {
-  const folders = [join(cwd, '.rein', 'personas'), ...inConfig(cwd, env, ['personas', 'context', 'preferences', 'review']), ...memoryOf(cwd, env)];
+  const folders = [join(cwd, '.rein', 'personas'), ...inConfig(cwd, env, ['personas', 'context', 'preferences', 'review', 'setup']), ...memoryOf(cwd, env)];
   return folders.map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 }
 
@@ -115,7 +115,7 @@ describe('the persona and context files in a team', () => {
 
 /** No session can give the user's yes, the creator's included (ADR 0026). */
 const preferencesOnly = (cwd: string, env: NodeJS.ProcessEnv): string[] =>
-  [...inConfig(cwd, env, ['preferences', 'review']), ...memoryOf(cwd, env)].map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
+  [...inConfig(cwd, env, ['preferences', 'review', 'setup']), ...memoryOf(cwd, env)].map((folder) => `Edit(${absoluteRulePath(folder)}/**)`);
 
 describe('personaSettings', () => {
   it('writes a folder of Windows as Claude Code matches it, which it does whatever the letter case', () => {

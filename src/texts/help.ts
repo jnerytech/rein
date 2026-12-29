@@ -78,6 +78,10 @@ Usage:
   rein read [--lang <lang>]   Write one page with this project's specs, research, notes, task boards and ADRs,
                               to read and hear in a browser, and say where it is. It opens nothing, and
                               the file stays in rein's own folder: it holds your notes, do not share it
+  rein setup facts            What the skill /rein:setup reads in a session: the project, the machine and the choices, as JSON
+  rein setup save             Keep the plan it drafted, from standard input. It changes nothing until you say yes to it
+  rein setup show <all|persona>
+                              Print the project's present instructions, for a change to start from
   rein note [<subject>]       Inside a session of a team, or one started with a persona: write a note of the project
                               from standard input (first line: its description). Without <subject>, the session's
                               own; an empty input deletes. For a session without the write_note tool. With a
@@ -236,6 +240,10 @@ Uso:
                               do projeto, para ler e ouvir no navegador, e diz onde ela está. Não abre
                               nada, e o arquivo fica na pasta do próprio rein: tem as suas notas, não o
                               compartilhe
+  rein setup facts            O que a skill /rein:setup lê numa sessão: o projeto, a máquina e as opções, em JSON
+  rein setup save             Guarda o plano que ela rascunhou, da entrada padrão. Nada muda até você dizer sim a ele
+  rein setup show <all|persona>
+                              Mostra as instruções atuais do projeto, de onde uma mudança parte
   rein note [<subject>]       Numa sessão de uma equipe, ou aberta com uma persona: grava uma nota do projeto
                               a partir da entrada padrão (primeira linha: a descrição). Sem <subject>, a nota
                               da própria sessão; entrada vazia apaga. Para quem não tem a ferramenta write_note. Com

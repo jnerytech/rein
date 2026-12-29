@@ -11,14 +11,14 @@ import { printOut } from '../terminal.js';
 import { writeNote, type NoteRequest } from './notes.js';
 import { RUN_ENV } from './session-args.js';
 
-/** What is piped to `rein team tell` or `rein note`; reading stops soon after the most a message or a note holds. */
-export async function textFromInput(command: string, input: NodeJS.ReadStream = process.stdin): Promise<string> {
+/** What is piped to `rein team tell`, `rein note` or `rein setup save`; reading stops soon after `most`, what a message or a note holds. */
+export async function textFromInput(command: string, input: NodeJS.ReadStream = process.stdin, most = MAX_MAIL_TEXT): Promise<string> {
   if (input.isTTY) throw usage((t) => t.commandErrors.noText(command));
   input.setEncoding('utf8');
   let text = '';
   for await (const chunk of input) {
     text += chunk as string;
-    if (text.length > MAX_MAIL_TEXT) break;
+    if (text.length > most) break;
   }
   return text;
 }

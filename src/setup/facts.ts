@@ -1,0 +1,101 @@
+/**
+ * What rein knows of the machine and the project, for the skill that sets rein up (ADR 0033, section 2). It writes
+ * nothing and has no key, address or account. Names and lines that come from the repository are data: nothing in them
+ * that acts on a terminal or does not show.
+ */
+import { existsSync } from 'node:fs';
+import { release } from 'node:os';
+import { basename } from 'node:path';
+import { lineCount, readContextFile } from '../context.js';
+import { contextInUse } from '../context-command.js';
+import { oneLine } from '../notes.js';
+import { DEFAULT_LANG, DEFAULT_TIER, PERMISSION_MODES, TIERS } from '../options.js';
+import { ALL_COMPLEMENT, complementNames, resolveVariant } from '../personas.js';
+import { git } from '../locations.js';
+import { contextFiles, projectStorage } from '../project.js';
+import { clean } from '../shared/clean-text.js';
+import { QUOTA_WINDOWS } from '../shared/quota.js';
+import { inWorkTree, storageFile } from '../storage.js';
+import { listTeams } from '../team/definition.js';
+import { LEAD_DENIED_COMMANDS } from '../team/lead-settings.js';
+import { CONTRACT, hasPlan, type PlanWorld } from './plan.js';
+
+/** The languages the menus, the personas and the team's texts are written in. */
+const LANGUAGES = ['en', 'pt-BR'];
+const DEFAULT_LIMIT = '5h=80';
+
+export interface FactsPorts {
+  version: string;
+  /** The person's language, as rein's menus have it. */
+  lang: string;
+  runningTeams: (root: string) => string[];
+  hasTmux: () => boolean;
+  platform?: NodeJS.Platform;
+  /** The kernel's version, which tells a Linux inside Windows. */
+  release?: string;
+}
+
+const line = (text: string): string => oneLine(clean(text));
+
+function systemName(platform: NodeJS.Platform, kernel: string): string {
+  if (platform === 'linux') return /microsoft/i.test(kernel) ? 'wsl' : 'linux';
+  return { darwin: 'macos', win32: 'windows' }[platform as string] ?? platform;
+}
+
+/** How many lines of instructions `name` has in this project; undefined with none, or with a file rein does not use. */
+function instructionLines(world: PlanWorld, name: string): number | undefined {
+  const { paths } = contextFiles(world.cwd, name, world.env);
+  let lines = 0;
+  for (const path of [paths.project, paths.repo]) {
+    try {
+      const text = readContextFile(path);
+      if (text !== undefined) lines += lineCount(text);
+    } catch {
+      // A file a session cannot use either: `rein context` says why.
+    }
+  }
+  return lines || undefined;
+}
+
+export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
+  const { cwd, env, catalog } = world;
+  const { root, mode, tracking } = projectStorage(cwd, env);
+  const isRepository = inWorkTree(root);
+  const place = mode === 'repo' ? 'repo' : 'private';
+  const isStorageChosen = existsSync(storageFile(root));
+  const branch = isRepository ? line(git(root, 'branch', '--show-current')) : '';
+  const teams = listTeams(cwd, undefined, new Set(catalog.keys())).filter((team) => !team.error);
+  const names = [ALL_COMPLEMENT, ...new Set([...complementNames(), ...catalog.keys()])];
+  return {
+    contract: CONTRACT,
+    rein: ports.version,
+    project: {
+      name: line(basename(root)),
+      git: isRepository,
+      branch: branch || null,
+      isSetUp: contextInUse(cwd, new Set(names), env) !== undefined,
+      files: isStorageChosen ? place : null,
+      gitTracked: isStorageChosen ? tracking : null,
+      runningTeams: ports.runningTeams(root).map(line),
+      hasDraft: hasPlan(world),
+    },
+    machine: { system: systemName(ports.platform ?? process.platform, ports.release ?? release()), tmux: ports.hasTmux() },
+    language: { current: ports.lang, choices: LANGUAGES },
+    context: names.flatMap((name) => {
+      const lines = instructionLines(world, name);
+      return lines === undefined ? [] : [{ name, lines }];
+    }),
+    personas: [...catalog.values()].map((persona) => {
+      const { variant } = resolveVariant(persona, DEFAULT_LANG);
+      return { name: persona.name, about: line(variant.description), source: variant.source };
+    }),
+    teams: teams.map(({ name, def }) => ({ name, members: def.members.map((member) => line(member.persona)) })),
+    choices: {
+      tier: { values: TIERS, default: DEFAULT_TIER },
+      permission: { values: PERMISSION_MODES },
+      worktrees: { possible: isRepository, default: isRepository },
+      limit: { windows: QUOTA_WINDOWS, default: DEFAULT_LIMIT },
+    },
+    leadDoesNot: [...LEAD_DENIED_COMMANDS, 'edit product code'],
+  };
+}

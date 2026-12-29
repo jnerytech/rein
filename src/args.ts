@@ -25,6 +25,8 @@ export type ParsedArgs =
   /** `lang` is what `--lang`/`--pt` asked for, taken out of `argv`. */
   | { action: 'project'; argv: string[]; lang?: string }
   | { action: 'read'; lang?: string }
+  /** `rein setup facts`, `save` and `show` (ADR 0033): what a session runs. */
+  | { action: 'setup'; argv: string[]; lang?: string }
   /** `rein opencode login` and `rein opencode allow` (ADR 0021). `lang` is taken out of `argv`. */
   | { action: 'opencode'; argv: string[]; lang?: string }
   | { action: 'launch'; options: LaunchOptions; printCmd: boolean; last: boolean; modeTyped?: true; profile?: ProfileFlags; cut?: CutShort };
@@ -243,6 +245,14 @@ function parseRead(after: string[], lang: string | undefined): ParsedArgs | unde
 
 const READ_USAGE = 'Usage: rein read [--lang <lang>]';
 
+/** `rein setup` with one of its words, alone or with an option; `rein setup the tests` is a request, as `rein fix the tests` is. */
+function parseSetup(after: string[], lang: string | undefined): ParsedArgs | undefined {
+  if (after.includes('-h') || after.includes('--help')) return { action: 'help', topic: 'setup' };
+  const taken = takeLanguage(after, lang);
+  const [first] = taken.argv;
+  return first === undefined || first.startsWith('-') || COMMANDS.setup!.includes(first) ? { action: 'setup', ...taken } : undefined;
+}
+
 /** A command that takes the language flags after its words too, so they are taken out of what it reads. */
 function parseWords(action: 'memory' | 'context' | 'persona' | 'profile' | 'project' | 'opencode', after: string[], lang: string | undefined): ParsedArgs {
   return { action, ...takeLanguage(after, lang) };
@@ -263,6 +273,8 @@ function parseSubcommand(argv: string[], profile: ProfileFlags, personaNames: Re
       return parseTeam(after, lang);
     case 'read':
       return parseRead(after, lang);
+    case 'setup':
+      return parseSetup(after, lang);
     case 'note':
       // Its own words are the note's, and what it says is read by a session: no language.
       return after.includes('-h') || after.includes('--help') ? { action: 'help', topic: command } : { action: command, argv: after };
@@ -437,8 +449,11 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   memory: ['status', 'review', 'undo', 'install', 'uninstall'],
   note: [],
   opencode: ['login', 'logout', 'allow'],
+  setup: ['facts', 'save', 'show'],
   mcp: ['config'],
 };
+/** The commands a mistyped word may stand for. Not `setup`: a skill types it, and `rein step` is a prompt. */
+const GUESSED: readonly string[] = Object.keys(COMMANDS).filter((name) => name !== 'setup');
 
 /**
  * What claude runs as a command of its own when it is the first word, after the flag rein puts ahead of it (Claude Code
@@ -674,7 +689,7 @@ function refuseSlip(typed: Typed, personaNames: ReadonlySet<string>, builtins: R
   const teamWords = said === undefined ? [word] : words;
   if (subcommands.includes(word)) throw notCommand(word, `team ${word}`, pasted([...shownLanguageFlags(typed.flags.lang), 'team', ...teamWords]), said, typed);
   // A word of its own, not a slip of a command: `rein nots` is near `note`, which the caller tells.
-  const meant = after.length || nearCommand(word, Object.keys(COMMANDS)) !== undefined ? undefined : slippedWord(word, [...subcommands, 'menu']);
+  const meant = after.length || nearCommand(word, GUESSED) !== undefined ? undefined : slippedWord(word, [...subcommands, 'menu']);
   if (meant === 'menu') throw menu();
   if (meant !== undefined) throw command(`team ${meant}`);
 }
@@ -693,7 +708,7 @@ function refuseMistyped(typed: Typed, personaNames: ReadonlySet<string>, builtin
     const given = next === undefined ? word : `${word} ${next}`;
     throw refuse(given, given);
   }
-  const command = word === undefined ? undefined : nearCommand(word, Object.keys(COMMANDS));
+  const command = word === undefined ? undefined : nearCommand(word, GUESSED);
   if (command === undefined || (next !== undefined && !COMMANDS[command]!.includes(next))) return;
   if (next === undefined) throw refuse(word!, command);
   throw refuse(`${word} ${next}`, `${command} ${next}`);
