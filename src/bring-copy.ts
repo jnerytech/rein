@@ -53,6 +53,8 @@ export interface CopyDraft {
   /** The files to write, by their path in it. */
   /** `replaces`: another text is there now. */
   files: { path: string; bytes: number; replaces?: true }[];
+  /** For everyone: the files of the person's private copy that the original has not, or has otherwise. That copy goes, and with it what they changed. */
+  dropped: string[];
   /** What can be edited before: the text, a skill's `SKILL.md`, or a server's definition. */
   text: string;
   /** The text of the copy that is there from before, to show what changes. */
@@ -263,7 +265,7 @@ function serverTarget(name: string, cwd: string): Target | CopyRefusal {
   };
 }
 
-const NOTHING: Omit<CopyDraft, 'write'> = { to: '', files: [], text: '', left: [], variables: [], personal: [], keys: [] };
+const NOTHING: Omit<CopyDraft, 'write'> = { dropped: [], to: '', files: [], text: '', left: [], variables: [], personal: [], keys: [] };
 
 const refusedDraft = (refused: CopyRefusal): CopyDraft => ({ ...NOTHING, refused, write: () => refused });
 
@@ -342,6 +344,7 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
   return {
     to: shown.to,
     files: source.pieces.map(({ path, data }) => ({ path, bytes: data.length, ...([undefined, data.toString('utf8')].includes(there.get(path)) ? {} : { replaces: true as const }) })),
+    dropped: who === 'everyone' ? editedPrivate(cwd, env, thing, source.pieces) : [],
     text: main ? textOf(main) : '',
     before: shown.before,
     left: [...source.left, ...(thing.kind === 'agent' && who === 'me' && main ? ignoredFields(textOf(main)) : [])],
@@ -377,6 +380,26 @@ export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who:
       return undefined;
     },
   };
+}
+
+/** What is in the person's private copy of `thing` and not in `pieces`, or there with another content: also what they added, and links. */
+function editedPrivate(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, pieces: readonly Piece[]): string[] {
+  if (FOLDER_OF[thing.kind] === undefined || !readBringList(cwd, env).items.some((item) => isSame(item, thing) && item.for === 'me')) return [];
+  const { root, to } = claudeTarget(thing, 'me', cwd, env);
+  const stat = linkOnTheWay(root, to) === undefined ? lstatSync(to, { throwIfNoEntry: false }) : undefined;
+  if (!stat) return [];
+  const original = new Map(pieces.map(({ path, data }) => [path, data]));
+  const isAsWas = (file: string, data: Buffer | undefined): boolean => {
+    const now = lstatSync(file);
+    return data !== undefined && now.isFile() && now.size === data.length && readRegular(file, MOST_BYTES).equals(data);
+  };
+  if (!stat.isDirectory()) return isAsWas(to, pieces[0]?.data) ? [] : pieces.map(({ path }) => path);
+  return readdirSync(to, { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => ({ file: join(entry.parentPath, entry.name), path: relative(to, join(entry.parentPath, entry.name)).replaceAll(sep, '/') }))
+    .filter(({ file, path }) => !isAsWas(file, original.get(path)))
+    .map(({ path }) => path)
+    .toSorted(byCode);
 }
 
 /** Why the edited definition of a server is not written. */
