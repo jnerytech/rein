@@ -83,7 +83,9 @@ jobs:
             console.log('missing for the isolation:', missing.join(', ') || 'nothing');
             process.exit(missing.length ? 1 : 0);
           "
-      - run: npm test -- tests/team/opencode tests/team/add-opencode.test.ts
+      # A limit of the step, under the job's: what hangs is stopped and the log is kept, with each test that ended in it.
+      - run: npm test -- --reporter=verbose tests/team/opencode tests/team/add-opencode.test.ts
+        timeout-minutes: 8
 
   # The hub is a mod of Claude Code: its tests run in Claude Code, which also writes the types it is checked against.
   # Neither needs an account.
