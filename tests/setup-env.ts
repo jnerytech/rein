@@ -37,6 +37,11 @@ delete process.env.TMUX_PANE;
 process.env.TMUX_TMPDIR = join(process.env.HOME!, 'tmux');
 mkdirSync(process.env.TMUX_TMPDIR, { recursive: true });
 
+// No test opens the person's own editor. It would wait for keys nobody types, and no test timeout ends that wait. A test
+// that edits sets VISUAL or EDITOR itself.
+delete process.env.VISUAL;
+process.env.EDITOR = 'false';
+
 // A test that asks for the current folder gets an empty one: the repository's own `.rein/` (git ignores
 // it, so a clone has none) and the folders above it are never read. It lives in the home the config
 // makes for the run, which the config removes at the end.

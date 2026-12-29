@@ -37,7 +37,7 @@ import {
 } from './project.js';
 
 /** Opens the user's editor on `path`, chosen as git does, so it may carry arguments (`code --wait`). */
-function openEditor(path: string, env: NodeJS.ProcessEnv): void {
+export function openEditor(path: string, env: NodeJS.ProcessEnv): void {
   const editor = editorCommand(path, env);
   // Ctrl+C reaches the editor too; rein waits for it to end, to clean up.
   const ignore = (): void => {};

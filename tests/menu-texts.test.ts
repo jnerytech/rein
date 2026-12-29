@@ -66,7 +66,7 @@ const SAME = new Set([
       'read.translation.where.host',
   'repoOnly.personas',
   // hook, plugin and skill are said so in Portuguese too.
-  'bring.screen.kinds.hook', 'bring.screen.kinds.plugin', 'bring.screen.count.hook', 'bring.screen.count.plugin', 'bring.screen.count.skill',
+  'bring.screen.kinds.hook', 'bring.screen.kinds.plugin', 'bring.screen.kinds.skill', 'bring.screen.count.hook', 'bring.screen.count.plugin', 'bring.screen.count.skill',
 ]);
 
 describe('the subjects in src/texts', () => {

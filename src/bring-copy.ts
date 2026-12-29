@@ -304,6 +304,14 @@ function jsonOf(text: string): Json | undefined {
   }
 }
 
+/** The text of the copy of `thing` that `who` has, to edit; undefined where there is none. */
+export function copyPath(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who: BroughtItem['for']): string | undefined {
+  const target = targetOf(thing, who, cwd, env);
+  if ('why' in target) return undefined;
+  const file = thing.kind === 'skill' || thing.kind === 'account-skill' ? join(target.to, 'SKILL.md') : target.to;
+  return linkOnTheWay(target.root, file) === undefined && existsSync(file) ? file : undefined;
+}
+
 /** What bringing `thing` as a copy would write, for the person alone or for everyone in the repository. */
 export function draftFor(cwd: string, env: NodeJS.ProcessEnv, thing: Thing, who: BroughtItem['for']): CopyDraft {
   // First, so that no name but one found on disk becomes a path.

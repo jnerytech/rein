@@ -1,0 +1,165 @@
+/** Bringing a copy from the command line (ADR 0036, section 3): what is shown before the yes, what each answer does, and `edit`. */
+import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bringDir, readBringList } from '../src/bring.js';
+import { runBring } from '../src/bring-command.js';
+import { MenuCancelled } from '../src/errors.js';
+import { MENU_TEXTS } from '../src/menu-texts.js';
+import { stubHome } from './fakes/machine.js';
+import { sh, write } from './fakes/repo.js';
+import { terminal } from './fakes/terminal.js';
+import { tmpDir } from './fakes/tmp.js';
+
+const DOWN = '\u001b[B';
+const UP = '\u001b[A';
+const ENTER = '\r';
+const ESC = '\u001b';
+const SKILL = '---\nname: notes\ndescription: Writes the notes\n---\nDo it.\n';
+
+const ROWS = Object.getOwnPropertyDescriptor(process.stderr, 'rows');
+
+/** A repository, and a person with a skill, instructions of their own and a server with a password. */
+function world(files: Record<string, string> = {}) {
+  // The fake terminal says no height, and clack then takes another one than rein does.
+  Object.defineProperty(process.stderr, 'rows', { value: 60, configurable: true });
+  const above = tmpDir('rein-bring-draft-');
+  const [home, repo] = [join(above, 'home'), join(above, 'repo')];
+  mkdirSync(repo);
+  sh(repo, 'init', '-q');
+  sh(repo, 'commit', '-q', '--allow-empty', '-m', 'one');
+  write(join(home, '.claude/skills/notes/SKILL.md'), SKILL);
+  write(join(home, '.claude/CLAUDE.md'), 'Answer briefly.\n');
+  write(join(home, '.claude.json'), JSON.stringify({ mcpServers: { db: { command: 'db-server', args: ['-p', 'made-up-word'], env: { DB_PASSWORD: 'made-up-secret-123' } } } }));
+  for (const [path, text] of Object.entries(files)) write(join(above, path), text);
+  stubHome(home);
+  vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'));
+  vi.stubEnv('CLAUDECODE', undefined);
+  const env = process.env;
+  const printed: string[] = [];
+  const keep = (line: unknown) => void printed.push(String(line));
+  vi.spyOn(console, 'log').mockImplementation(keep);
+  vi.spyOn(console, 'error').mockImplementation(keep);
+  /** Runs `rein bring`, typing `keys` at each question it asks. */
+  const run = async (argv: string[], ...keys: string[]): Promise<{ screen: string; said: string }> => {
+    printed.length = 0;
+    const { screen, type } = terminal();
+    const done = runBring(argv, { cwd: repo, env, texts: MENU_TEXTS.en, terminal: true });
+    // Settled, or it is at a question; what it throws is for the caller.
+    done.catch(() => {});
+    if (keys.length) await type(...keys);
+    await done;
+    return { screen: screen(), said: printed.join('\n') };
+  };
+  const list = () => readBringList(repo, env).items.map((item) => [item.kind, item.name, item.for]);
+  return { above, home, repo, env, run, list, mine: join(bringDir(repo, env), 'mine'), inRepo: join(repo, '.claude/skills/notes/SKILL.md') };
+}
+
+afterEach(() => {
+  if (ROWS) Object.defineProperty(process.stderr, 'rows', ROWS);
+  else delete (process.stderr as { rows?: number }).rows;
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe('bringing a copy', () => {
+  it('for the person alone, shows the files and writes them on Enter', async () => {
+    const { run, list, mine } = world();
+    const { screen, said } = await run(['add', 'skill', 'notes'], ENTER);
+    for (const part of ['Bring the skill notes into this project, for you alone?', 'SKILL.md', `${SKILL.length} B`, 'Write it', 'Edit it first']) expect(screen).toContain(part);
+    expect(screen).not.toContain('Everyone who has the repository');
+    expect(said).toContain('The skill notes is in.');
+    expect(said).toContain('/mine:notes');
+    expect(said).toContain('rein bring edit skill notes');
+    expect(readFileSync(join(mine, 'skills/notes/SKILL.md'), 'utf8')).toBe(SKILL);
+    expect(list()).toEqual([['skill', 'notes', 'me']]);
+  });
+
+  it('for everyone, says that all see it and waits for a choice', async () => {
+    const { run, list, inRepo } = world();
+    const no = await run(['add', 'skill', 'notes', '--everyone'], ENTER);
+    expect(no.screen).toContain('Put the skill notes in the repository, for everyone?');
+    expect(no.screen).toContain('Everyone who has the repository will see it.');
+    expect(no.said).toContain('Nothing was written.');
+    expect(existsSync(inRepo)).toBe(false);
+    const yes = await run(['add', 'skill', 'notes', '--everyone'], UP, UP, ENTER);
+    expect(readFileSync(inRepo, 'utf8')).toBe(SKILL);
+    expect(yes.said).toContain('Commit');
+    expect(list()).toEqual([['skill', 'notes', 'everyone']]);
+  });
+
+  it('writes nothing on Esc, and stops on Ctrl+C', async () => {
+    const { run, list, mine } = world();
+    expect((await run(['add', 'skill', 'notes'], ESC)).said).toContain('Nothing was written.');
+    await expect(run(['add', 'skill', 'notes'], '\u0003')).rejects.toThrow(MenuCancelled);
+    expect([existsSync(mine), list()]).toEqual([false, []]);
+  });
+
+  it('writes the text as the editor left it, and leaves no file of the editor behind', async () => {
+    const { run, mine, repo, env } = world();
+    vi.stubEnv('VISUAL', 'sed -i "s/Do it./Done./"');
+    const { type } = terminal();
+    const done = runBring(['add', 'skill', 'notes'], { cwd: repo, env, texts: MENU_TEXTS.en, terminal: true });
+    // Down to "Edit it first". The question comes again after the editor and drops what is typed before it is up, so
+    // Enter, on "Write it", is pressed until the run ends.
+    await type(DOWN, ENTER);
+    const again = setInterval(() => process.stdin.push(ENTER), 100);
+    try {
+      await done;
+    } finally {
+      clearInterval(again);
+    }
+    expect(readFileSync(join(mine, 'skills/notes/SKILL.md'), 'utf8')).toContain('Done.');
+    expect(readdirSync(bringDir(repo, env)).filter((name) => name.startsWith('edit-'))).toEqual([]);
+  });
+
+  it('for everyone, names what goes with the private copy', async () => {
+    const { run, mine } = world();
+    await run(['add', 'skill', 'notes'], ENTER);
+    write(join(mine, 'skills/notes/SKILL.md'), 'Changed by me.\n');
+    const { screen } = await run(['add', 'skill', 'notes', '--everyone'], ESC);
+    expect(screen).toContain('Your own copy is deleted, and with it what you changed in: SKILL.md.');
+  });
+
+  it('shows a server for everyone as it will be written, and asks to check the arguments', async () => {
+    const { run, repo } = world();
+    const { screen, said } = await run(['add', 'server', 'db', '--everyone'], UP, UP, ENTER);
+    for (const part of ['made-up-word', '${DB_PASSWORD}', 'Each person sets these variables: DB_PASSWORD.', 'Check the arguments for passwords']) expect(screen).toContain(part);
+    expect(screen).not.toContain('made-up-secret-123');
+    expect(said).toContain('The server db is in.');
+    expect(readFileSync(join(repo, '.mcp.json'), 'utf8')).not.toContain('made-up-secret-123');
+  });
+
+  it('refuses what holds a value of the .env, with no question', async () => {
+    const { run, inRepo } = world({ 'repo/.env': 'TOKEN=made-up-token-42\n', 'home/.claude/skills/notes/notes.txt': 'use made-up-token-42\n' });
+    await expect(run(['add', 'skill', 'notes', '--everyone'])).rejects.toMatchObject({ message: expect.anything() });
+    expect(existsSync(inRepo)).toBe(false);
+  });
+
+  it('adds a CLAUDE.md once, and says where it is after that', async () => {
+    const { run, repo, env } = world();
+    const name = 'CLAUDE.md';
+    await run(['add', 'claude-md', name], ENTER);
+    expect((await run(['add', 'claude-md', name])).said).toContain('is in already');
+    await expect(run(['add', 'claude-md', name, '--everyone'])).rejects.toThrow();
+    const removed = (await run(['remove', 'claude-md', name])).said;
+    expect(removed).toContain('The copy stays in');
+    expect(bringDir(repo, env)).toBeTruthy();
+  });
+
+  it('edits the copy that a session takes', async () => {
+    const { run, mine } = world();
+    expect((await run(['edit', 'skill', 'notes'])).said).toContain('rein reads the skill from where you have it');
+    await run(['add', 'skill', 'notes'], ENTER);
+    vi.stubEnv('VISUAL', 'sed -i "s/Do it./Done./"');
+    expect((await run(['edit', 'skill', 'notes'])).said).toContain('Edited:');
+    expect(readFileSync(join(mine, 'skills/notes/SKILL.md'), 'utf8')).toContain('Done.');
+  });
+
+  it('takes a private copy away with its entry', async () => {
+    const { run, mine, list } = world();
+    await run(['add', 'skill', 'notes'], ENTER);
+    await run(['remove', 'skill', 'notes']);
+    expect([existsSync(join(mine, 'skills/notes')), list()]).toEqual([false, []]);
+  });
+});

@@ -7,6 +7,8 @@ import { readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { bringDir, isNamed, type BringKind } from './bring.js';
+import { draftFor, removeCopy } from './bring-copy.js';
+import { refusedWords } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
 import { multiselect } from './clack.js';
@@ -60,6 +62,7 @@ const namedBy = (thing: Found, t: Words, gap = ' '): string => `${t.kinds[thing.
 
 /** A thing as it is marked in the list: instructions by the persona they are for, with no file name. */
 function labelOf(thing: Found, t: Words): string {
+  if (thing.kind === 'claude-md') return t.count['claude-md'](1);
   if (thing.kind !== 'instructions') return namedBy(thing, t, '  ');
   const persona = thing.name.slice(0, -'.md'.length);
   return t.instructionsFor(persona === ALL_COMPLEMENT ? undefined : persona);
@@ -129,7 +132,7 @@ interface Sorted {
 
 function sorted(things: readonly Found[], words: string): Sorted {
   const guards = things.filter((thing) => thing.isGuard && thing.decision !== 'out');
-  const kept = things.filter((thing) => !thing.isGuard && thing.decision === 'in' && isNamed(thing.kind));
+  const kept = things.filter((thing) => !thing.isGuard && thing.decision === 'in');
   const cited = things.filter((thing) => !thing.isGuard && thing.decision !== 'in' && isNamedIn(words, thing));
   const rest = things.filter((thing) => ![...guards, ...kept, ...cited].includes(thing));
   return { guards, kept, cited, rest };
@@ -196,25 +199,25 @@ function groupsOf(what: Sorted, variables: number, { things, connectors, opencod
 
 type Answer = 'guards' | 'cited' | 'choose' | 'own';
 
-function answers({ guards, kept, cited }: Sorted, named: boolean, resume: boolean, t: Words): { value: Answer; label: string }[] {
+function answers({ guards, kept, cited }: Sorted, resume: boolean, t: Words): { value: Answer; label: string }[] {
   const names = cited.map((thing) => plain(thing.name));
   return [
     { value: 'guards', label: t.onlyGuards(guards.length, kept.length) },
     ...(cited.length ? [{ value: 'cited' as const, label: t.withCited(guards.length, names) }] : []),
-    ...(named ? [{ value: 'choose' as const, label: t.choose }] : []),
+    { value: 'choose', label: t.choose },
     ...(resume ? [] : [{ value: 'own' as const, label: t.own }]),
   ];
 }
 
-/** Every thing that goes by name, to mark: the guards first, then what the project names. `BACK` for Esc. */
+/** Every thing of theirs, to mark: the guards first, then what the project names. `BACK` for Esc. */
 async function chooseOneByOne({ guards, kept, cited, rest }: Sorted, things: readonly Found[], variables: readonly string[], opencode: boolean, texts: MenuTexts): Promise<Found[] | typeof BACK> {
   const t = texts.bring.screen;
-  const all = [...guards, ...kept, ...cited, ...rest.filter((thing) => isNamed(thing.kind))];
+  const all = [...guards, ...kept, ...cited, ...rest];
   // Once above the list: clack repeats a row's hint on every row that is marked.
   const passes = variables.length && all.some((thing) => thing.kind === 'hook' || thing.kind === 'plugin') ? t.passes(variables.map(plain).join(', ')) : '';
   const message = [t.mark, guards.length ? t.unmarking : '', passes].filter(Boolean).join('\n');
   const options = all.map((thing) => {
-    const hint = [noteOf(thing, things, texts), opencode && thing.kind === 'instructions' ? texts.bring.state.opencode : ''].filter(Boolean).join('; ');
+    const hint = [noteOf(thing, things, texts), opencode && (thing.kind === 'instructions' || thing.kind === 'claude-md') ? texts.bring.state.opencode : ''].filter(Boolean).join('; ');
     return { value: thing, label: labelOf(thing, t), ...(hint ? { hint } : {}) };
   });
   await dropTypedInput();
@@ -247,10 +250,32 @@ function saidKept(kept: boolean, { cwd, env, texts }: Due): boolean {
   return kept;
 }
 
+/** Copies `thing` for the person alone, as it is: the list they marked is the yes. What rein does not write, or leaves out, is said. */
+function copy(thing: Found, { cwd, env, texts }: Due): void {
+  const t = texts.bring;
+  const draft = draftFor(cwd, env, thing, 'me');
+  const refused = draft.refused ?? draft.write();
+  const said = (title: string): void => sayLine(`${namedBy(thing, t.screen)}: ${title}`);
+  if (refused) return said(refusedWords(refused, t));
+  if (draft.keys.length) said(t.draft.keys(draft.keys.map(({ file, line }) => (line === undefined ? plain(file) : `${plain(file)}:${line}`)).join(', ')));
+  if (draft.left.length) said(t.draft.left(draft.left.map(plain).join(', ')));
+}
+
+/** A text comes in by its copy, and one that was unmarked goes with it. */
+function copyMarked(picks: readonly Found[], kept: readonly Found[], due: Due): void {
+  const isText = (thing: Found): boolean => !isNamed(thing.kind);
+  for (const thing of picks.filter((one) => isText(one) && one.decision !== 'in')) copy(thing, due);
+  for (const thing of kept.filter((one) => isText(one) && !picks.includes(one))) {
+    removeCopy(due.cwd, due.env, thing);
+    saidKept(due.found.remove(thing), due);
+  }
+}
+
 /** Keeps what was picked. Only a list can leave a guard out, and which one is said as it happens. */
-function keep(picks: readonly Found[], { guards }: Sorted, due: Due): void {
+function keep(picks: readonly Found[], { guards, kept }: Sorted, due: Due): void {
   const t = due.texts.bring.screen;
-  if (!saidKept(due.found.answer(picks), due)) return;
+  if (!saidKept(due.found.answer(picks.filter((thing) => isNamed(thing.kind))), due)) return;
+  copyMarked(picks, kept, due);
   const unprotected = guards.filter((guard) => !picks.includes(guard));
   if (unprotected.length) sayLine(t.unprotected(unprotected.map((guard) => namedBy(guard, t)).join(', ')));
 }
@@ -267,13 +292,12 @@ async function askWhatComesIn(what: Sorted, due: Due, resume: boolean): Promise<
   const { things, variables, opencode, texts } = due;
   const t = texts.bring.screen;
   const { parts, headings } = groupsOf(what, variables.length, due, texts);
-  const named = things.some((thing) => isNamed(thing.kind));
   for (;;) {
     const answer = await askOnScreen<Answer>({
       about: 'bring',
       parts: [t.title, '', ...parts, t.question, t.later],
       headings,
-      options: answers(what, named, resume, t),
+      options: answers(what, resume, t),
       initialValue: 'guards',
       keys: { ...texts.keys, back: t.escape },
     });

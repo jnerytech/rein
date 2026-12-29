@@ -1,9 +1,10 @@
 /** The first-start screen of an isolated project (ADR 0036, section 5): when it shows, what it says, and what each answer keeps. */
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readBringList } from '../src/bring.js';
+import { bringDir, readBringList } from '../src/bring.js';
+import { draftFor } from '../src/bring-copy.js';
 import { foundFor } from '../src/bring-found.js';
 import { firstStart, type FirstStart } from '../src/bring-screen.js';
 import { contextFolder } from '../src/context.js';
@@ -157,10 +158,10 @@ describe('the first start of an isolated project', () => {
   });
 
   /** Opens "Choose one by one" and, once the list is up, types `keys` into it. */
-  async function oneByOne(start: (more?: Partial<FirstStart>) => Promise<unknown>, keys: string[]) {
+  async function oneByOne(start: (more?: Partial<FirstStart>) => Promise<unknown>, keys: string[], open = [DOWN, DOWN, ENTER]) {
     const screen = terminal();
     const asked = start();
-    await screen.type(DOWN, DOWN, ENTER);
+    await screen.type(...open);
     await vi.waitFor(() => expect(screen.screen()).toContain('Mark what comes into this project.'));
     // What was typed before the list is up is thrown away.
     await new Promise((done) => setTimeout(done, 250));
@@ -190,6 +191,27 @@ describe('the first start of an isolated project', () => {
     screen.input.write(ENTER);
     await asked;
     expect(list()).toMatchObject({ answered: true, asked: 0 });
+  });
+
+  it('copies for the person alone a text that they mark in the list, with no other question', async () => {
+    const { names, repo, env, list, start } = world({ skill: true });
+    // With no guard and nothing named, the second answer opens the list.
+    const { screen, asked } = await oneByOne(start, [' ', ENTER], [DOWN, ENTER]);
+    await asked;
+    expect(screen.screen()).toContain('skill  notes');
+    expect(names()).toEqual(['skill notes']);
+    expect(list()).toMatchObject({ answered: true, items: [{ for: 'me' }] });
+    expect(existsSync(join(bringDir(repo, env), 'mine', 'skills', 'notes', 'SKILL.md'))).toBe(true);
+  });
+
+  it('takes a copy away that is unmarked in the list', async () => {
+    const { names, repo, env, start } = world({ skill: true });
+    draftFor(repo, env, { kind: 'skill', name: 'notes' }, 'me').write();
+    const { screen, asked } = await oneByOne(start, [' ', ENTER], [DOWN, ENTER]);
+    await asked;
+    expect(screen.screen()).toContain('Comes in, since you brought it');
+    expect(names()).toEqual([]);
+    expect(existsSync(join(bringDir(repo, env), 'mine', 'skills', 'notes'))).toBe(false);
   });
 
   it('starts with the whole setup of the person when that is chosen, and keeps no answer', async () => {

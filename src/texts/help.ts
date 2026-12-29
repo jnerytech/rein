@@ -117,9 +117,12 @@ Usage:
                               those of 8 characters or more. It runs with pipes, not a terminal
   rein bring                  What of your own setup this project's isolated sessions get, and what
                               stays out
-  rein bring add|remove <kind> <name>
-                              Bring a hook, a plugin, a server or a file of your instructions to
-                              rein in by name, or take it out
+  rein bring add <kind> <name> [--everyone]
+                              Bring one in: a hook, a plugin, a server or your instructions to
+                              rein by name; a skill, an agent, a command or your CLAUDE.md as a
+                              copy. --everyone writes it in the repository
+  rein bring edit|remove <kind> <name>
+                              Edit the copy, or take it out
 ${context}
 
 Options:
@@ -306,9 +309,12 @@ Uso:
                               caracteres ou mais. Ele roda com pipes, não num terminal
   rein bring                  O que da sua própria configuração as sessões isoladas deste projeto
                               recebem, e o que fica de fora
-  rein bring add|remove <kind> <name>
-                              Traz um hook, um plugin, um servidor ou um arquivo das suas
-                              instruções ao rein pelo nome, ou tira
+  rein bring add <kind> <name> [--everyone]
+                              Traz um item: hook, plugin, servidor ou instruções ao rein pelo
+                              nome; skill, agente, comando ou o seu CLAUDE.md como cópia.
+                              --everyone escreve no repositório
+  rein bring edit|remove <kind> <name>
+                              Edita a cópia, ou tira
 ${context}
 
 Opções:

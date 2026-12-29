@@ -6,15 +6,18 @@
 import { homedir } from 'node:os';
 import { insideSession } from './connection.js';
 import { COPIED_KINDS, bringDir, isNamed, NAMED_KINDS, type BringKind } from './bring.js';
+import { copyPath, removeCopy } from './bring-copy.js';
+import { bringCopy, editCopy, FOR_EVERYONE } from './bring-draft.js';
 import { foundFor, type Found, type ToBring } from './bring-found.js';
 import { hasConnectors } from './own-servers.js';
 import { refuseContextWrite } from './context-command.js';
+import { RefusedError } from './errors.js';
 import { tildePath } from './file-place.js';
 import { plain } from './fs-util.js';
 import type { MenuTexts } from './menu-texts.js';
 import { messageLines, type Message, type Row } from './message.js';
 import { repositoryRoot } from './locations.js';
-import { badLine } from './say.js';
+import { badLine, saidIn } from './say.js';
 import { refusal } from './secret-file.js';
 import { showMessage } from './terminal.js';
 
@@ -78,7 +81,7 @@ export function listMessages({ things, variables }: ToBring, project: string, te
   if (things.length === 0) return [{ title: t.nothing(project), text: stays }];
   const [within, without] = [things.filter(isIn), things.filter((thing) => !isIn(thing))];
   const next = [
-    ...(without.length ? [{ say: t.add, commands: ['rein bring add <kind> <name>'] }] : []),
+    ...(without.length ? [{ say: t.add, commands: ['rein bring add <kind> <name>', 'rein bring add <kind> <name> --everyone'] }] : []),
     ...(within.length ? [{ say: t.remove, commands: ['rein bring remove <kind> <name>'] }] : []),
   ];
   return [
@@ -87,18 +90,38 @@ export function listMessages({ things, variables }: ToBring, project: string, te
   ];
 }
 
-/** Brings `thing` in, by its name, or takes it out, and says what that did. */
-export function change(word: 'add' | 'remove', thing: Found, found: ToBring, { cwd, env, texts }: BringContext): Message {
+/** Takes `thing` out: a copy of the person's own goes with it, and another stays where it is, which is said. */
+function takeOut(thing: Found, found: ToBring, { cwd, env, texts }: BringContext): Message {
   const t = texts.bring;
   const { kind, name } = thing;
-  // A text comes in by a copy of it, and leaves with it.
-  if (!isNamed(kind)) throw refusal(({ bring }) => ({ mark: 'failed', title: bring.copy(kind) }));
+  if (!isIn(thing)) return t.notIn(kind, name);
+  const stays = isNamed(kind) || thing.for === undefined ? undefined : copyPath(cwd, env, thing, thing.for);
+  const gone = !isNamed(kind) && removeCopy(cwd, env, thing);
+  if (!found.remove(thing)) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
+  const text = [...(thing.isGuard ? [t.unprotected] : []), ...(stays !== undefined && !gone ? [t.draft.stays(plain(tildePath(stays, homedir())))] : [])];
+  return { ...t.removed(kind, name), text };
+}
+
+/** Brings `thing` in by its name, or takes it out, and says what that did. A copy comes in by `bringCopy`. */
+export function change(word: 'add' | 'remove', thing: Found, found: ToBring, context: BringContext): Message {
+  const { cwd, env, texts } = context;
+  const t = texts.bring;
+  const { kind, name } = thing;
+  if (word === 'remove') return takeOut(thing, found, context);
   // A guard with no answer is on, and only an answer says so for good.
-  if (word === 'add' && thing.decision === 'in') return t.already(kind, name);
-  if (word === 'remove' && !isIn(thing)) return t.notIn(kind, name);
-  if (!(word === 'add' ? found.add(thing) : found.remove(thing))) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
-  if (word === 'add') return { ...t.added(kind, name), text: [...(thing.why ? [t.broken(texts.repoOnly.guardWhy[thing.why])] : []), ...passing([thing], found.variables, t)] };
-  return { ...t.removed(kind, name), text: thing.isGuard ? [t.unprotected] : [] };
+  if (thing.decision === 'in') return t.already(kind, name);
+  if (!found.add(thing)) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
+  return { ...t.added(kind, name), text: [...(thing.why ? [t.broken(texts.repoOnly.guardWhy[thing.why])] : []), ...passing([thing], found.variables, t)] };
+}
+
+/** Brings `thing` in for `who`: a server of the person's own goes by name, and what else can be brought by a copy. */
+async function add(thing: Found, who: 'me' | 'everyone', found: ToBring, context: BringContext): Promise<Message> {
+  if (who === 'me' && isNamed(thing.kind)) return change('add', thing, found, context);
+  const { kind, name } = thing;
+  if (who === 'everyone' && !FOR_EVERYONE.has(kind)) throw refusal(({ bring }) => ({ mark: 'failed', title: bring.onlyForMe(kind) }));
+  // Again where the original changed: the draft shows the difference. A CLAUDE.md is added once, and edited where it is.
+  if (thing.decision === 'in' && thing.for === who && (!thing.changed || kind === 'claude-md')) return context.texts.bring.already(kind, name);
+  return bringCopy(thing, who, context);
 }
 
 /** The thing that `add` or `remove` names; a name with blanks may stand without quotes. */
@@ -116,9 +139,41 @@ const projectOf = (cwd: string): string => plain(tildePath(repositoryRoot(cwd) ?
 /** A pick takes out what the list has in; a guard with no answer is brought in, which says so for good. */
 const picking = (thing: Found): 'add' | 'remove' => (isIn(thing) && thing.decision === 'in' ? 'remove' : 'add');
 
+type Pick = 'me' | 'everyone' | 'remove' | 'edit' | 'again';
+
+/** What can be done with a thing that was picked in the menu; with one answer, nothing more is asked. */
+export function ways(thing: Found, texts: MenuTexts): { value: Pick; label: string }[] {
+  const t = texts.bring.menuWays;
+  if (picking(thing) === 'remove') {
+    return [
+      { value: 'remove', label: t.remove },
+      ...(isNamed(thing.kind) ? [] : [{ value: 'edit' as const, label: t.edit }]),
+      ...(thing.changed && !thing.gone && thing.kind !== 'claude-md' ? [{ value: 'again' as const, label: t.again }] : []),
+    ];
+  }
+  return [{ value: 'me', label: t.me }, ...(FOR_EVERYONE.has(thing.kind) ? [{ value: 'everyone' as const, label: t.everyone }] : [])];
+}
+
+/** Does what was picked for `thing`. */
+async function carryOut(way: Pick, thing: Found, found: ToBring, context: BringContext): Promise<Message> {
+  if (way === 'remove') return change('remove', thing, found, context);
+  if (way === 'edit') return editCopy(thing, context);
+  return add(thing, way === 'again' ? thing.for! : way, found, context);
+}
+
 /** The rows of the menu's list, each saying what picking it does. */
 export const pickOptions = (things: readonly Found[], texts: MenuTexts, opencode = false): { value: Found; label: string; hint: string }[] =>
   things.map((thing) => ({ value: thing, label: `${thing.kind} ${thing.name}`, hint: [texts.bring.does[picking(thing)], said(thing, texts, opencode)].filter(Boolean).join('; ') }));
+
+/** What was done, as the menu's note says it. What rein does not write is said too, and the menu goes on. */
+async function outcome(act: () => Promise<Message>, texts: MenuTexts, lines: (messages: readonly Message[]) => string): Promise<string> {
+  try {
+    return lines([await act()]);
+  } catch (err) {
+    if (!(err instanceof RefusedError)) throw err;
+    return err.drawn ? lines([err.drawn(texts)]) : saidIn(err, texts);
+  }
+}
 
 /** The menu's screen: the list, then one thing at a time to bring in or take out, until Esc. */
 export async function bringMenu({ cwd, env, texts, terminal = true, opencode = false }: BringContext): Promise<void> {
@@ -132,24 +187,30 @@ export async function bringMenu({ cwd, env, texts, terminal = true, opencode = f
     const found = foundFor(cwd, env);
     // The commands to type are not for the menu, where the same is picked.
     note(lines(listMessages(found, projectOf(cwd), texts, { opencode, connectors: hasConnectors(env) }).map(({ next: _, ...shown }) => shown)), t.menu);
-    const named = found.things.filter((thing) => isNamed(thing.kind));
     // A session reads the list, and changes nothing.
-    if (named.length === 0 || insideSession(env)) return;
+    if (found.things.length === 0 || insideSession(env)) return;
     wordKeyHints(texts, true);
-    const picked = await askStep(select<Found>({ message: t.pick, options: pickOptions(named, texts, opencode) }), texts);
+    const picked = await askStep(select<Found>({ message: t.pick, options: pickOptions(found.things, texts, opencode) }), texts);
     if (picked === BACK) return;
-    note(lines([change(picking(picked), picked, found, context)]), t.menu);
+    const options = ways(picked, texts);
+    const way = options.length === 1 ? options[0]!.value : await askStep(select<Pick>({ message: `${picked.kind} ${plain(picked.name)}`, options }), texts);
+    if (way === BACK) continue;
+    note(await outcome(() => carryOut(way, picked, found, context), texts, lines), t.menu);
   }
 }
 
-export function runBring([word, ...rest]: readonly string[], context: BringContext): void {
+export async function runBring([word, ...rest]: readonly string[], context: BringContext): Promise<void> {
   const { cwd, env, texts, terminal = false, opencode } = context;
   if (word === undefined) {
     for (const message of listMessages(foundFor(cwd, env), projectOf(cwd), texts, { opencode, connectors: hasConnectors(env) })) showMessage(message);
     return;
   }
-  if (word !== 'add' && word !== 'remove') throw badLine(texts.bring.usage);
+  if (word !== 'add' && word !== 'remove' && word !== 'edit') throw badLine(texts.bring.usage);
   refuseContextWrite(`bring ${word}`, env, terminal);
   const found = foundFor(cwd, env);
-  showMessage(change(word, asked(found, rest, texts.bring), found, context));
+  const words = rest.filter((one) => one !== '--everyone');
+  if (word !== 'add' && words.length !== rest.length) throw badLine(texts.bring.usage);
+  const thing = asked(found, words, texts.bring);
+  if (word === 'add') showMessage(await add(thing, words.length === rest.length ? 'me' : 'everyone', found, context));
+  else showMessage(word === 'edit' ? editCopy(thing, context) : change(word, thing, found, context));
 }

@@ -507,7 +507,7 @@ export const COMMANDS: Readonly<Record<string, readonly string[]>> = {
   report: [],
   log: ['on', 'off', 'status'],
   secret: ['list', 'add', 'run', 'on', 'off'],
-  bring: ['add', 'remove'],
+  bring: ['add', 'edit', 'remove'],
   memory: ['status', 'curate', 'undo', 'install', 'uninstall'],
   note: [],
   opencode: ['login', 'logout', 'allow'],
