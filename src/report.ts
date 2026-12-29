@@ -4,7 +4,7 @@
  * Nothing is sent.
  */
 import { spawnSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { release } from 'node:os';
 import { join } from 'node:path';
 import { claudeBin } from './claude-bin.js';
@@ -51,8 +51,12 @@ function header(context: ReportContext, now: Date): string[] {
   ];
 }
 
-/** A name of the catalogue that is there: any other word in its place is dropped. */
-function known(line: Record<string, unknown>): Record<string, unknown> {
+/** Whether `at` names a line of a file rein has: beside this one, built or not. */
+const isOwnFile = (at: unknown): boolean => ['.js', '.ts'].some((ending) => existsSync(new URL(String(at).replace(/\.js:\d+$/, ending), import.meta.url)));
+
+/** A name of the catalogue that is there and files that rein has: any other word in their place is dropped. */
+function known(given: Record<string, unknown>): Record<string, unknown> {
+  const line = Array.isArray(given.at) ? { ...given, at: given.at.filter(isOwnFile) } : given;
   if (typeof line.text !== 'string') return line;
   const [group = '', entry = ''] = line.text.split('.');
   const texts = MENU_TEXTS.en as unknown as Record<string, object>;
@@ -145,7 +149,9 @@ export function runLog(word: 'on' | 'off' | 'status', context: ReportContext): v
   else {
     const dir = placeOf(context.cwd, env);
     const why = prepareLogs(dir);
-    out(why ? texts.notKept[why] : texts.on(plain(dir)));
+    // Nothing more is said of a log that is not kept. `cli.ts` leaves this line to here for `rein log`.
+    if (why) return out(texts.notKept[why]);
+    out(texts.on(plain(dir)));
     out(texts.size(Math.ceil(logFiles(dir).reduce((sum, one) => sum + one.size, 0) / 1024)));
     out(texts.holds);
     out(texts.kept(KEPT_DAYS, ALL_BYTES / (1024 * 1024)));

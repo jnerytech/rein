@@ -85,6 +85,13 @@ describe('the fields of a line', () => {
     }
   });
 
+  it('takes no words of a forger in a version or a code', () => {
+    const line = (given: object) => checkedLine({ t: '2026-12-28T12:00:00Z', e: 'start', ...given });
+    expect(line({ node: '1.2.3-SECRETSECRET', v: '1.2.3-SECRET' })).toEqual({ t: '2026-12-28T12:00:00Z', e: 'start' });
+    expect(checkedLine({ t: '2026-12-28T12:00:00Z', e: 'error', code: 'ESECRET_AKIA123' })).not.toHaveProperty('code');
+    expect(errorFields(Object.assign(new Error('x'), { code: 'ESECRET' }), false).code).toBe('ERR_OTHER');
+  });
+
   it('is no line without its event or its time', () => {
     for (const value of [null, 'text', [], {}, { e: 'start' }, { t: '2026-12-28T12:00:00Z', e: 'prompt' }]) expect(checkedLine(value)).toBeUndefined();
   });
@@ -280,7 +287,7 @@ describe("the log in a project's .rein/", () => {
     if (process.platform !== 'win32') expect(statSync(dir).mode & 0o777).toBe(0o700);
 
     const size = statSync(dayFile(env)).size;
-    for (const rules of ['', '# nothing\n', '*\n!*.jsonl\n']) {
+    for (const rules of ['', '# nothing\n', '*\n!*.jsonl\n', ' *\n']) {
       writeFileSync(join(dir, '.gitignore'), rules);
       expect(prepareLogs(dir)).toBe('rules');
       logEvent('end', GOOD.end!, env, NOW);
@@ -315,7 +322,13 @@ describe("the log in a project's .rein/", () => {
   it('takes no other folder from the environment', () => {
     const env = machine();
     const own = logsDir(env);
-    for (const told of ['logs', join(env.HOME!, 'logs'), join(env.HOME!, '.rein', 'other'), '']) expect(logsDir({ ...env, REIN_LOG_DIR: told })).toBe(own);
+    mkdirSync(join(env.HOME!, '.rein'));
+    const config = join(env.XDG_CONFIG_HOME!, 'rein');
+    mkdirSync(config, { recursive: true });
+    for (const told of ['logs', join(env.HOME!, 'logs'), join(env.HOME!, '.rein', 'other'), `${config}/../../escaped/logs`, `${env.HOME}/x/../.rein/logs`, join(env.HOME!, 'none', '.rein', 'logs'), '']) {
+      expect([told, logsDir({ ...env, REIN_LOG_DIR: told })]).toEqual([told, own]);
+    }
+    expect(logsDir({ ...env, REIN_LOG_DIR: join(env.HOME!, '.rein', 'logs') })).toBe(join(env.HOME!, '.rein', 'logs'));
   });
 });
 
@@ -334,12 +347,13 @@ describe('rein report', () => {
     const env = machine();
     logEvent('end', GOOD.end!, env, new Date('2026-12-20T12:00:00Z'));
     logEvent('start', GOOD.start!, env, NOW);
-    const forged = { t: '2026-12-28T12:00:00Z', e: 'error', text: 'ana.shop', kind: 'UsageError', note: '/home/ana/shop' };
+    const forged = { t: '2026-12-28T12:00:00Z', e: 'error', text: 'ana.shop', kind: 'UsageError', note: '/home/ana/shop', at: ['ana/shop.js:1', 'log.js:12'] };
     writeFileSync(dayFile(env), `${JSON.stringify(forged)}\nana@example.com\n{"e":"prompt"}\n`, { flag: 'a' });
     const { said, text } = report(env);
     expect(text).toMatch(/^rein report\nmade: 2026-12-28T12:00:00Z\nrein: \d/);
     expect(text).toContain('"e":"start"');
     expect(text).toContain('lines left out: 2');
+    expect(text).toContain('"at":["log.js:12"]');
     expect(text).not.toContain('"e":"end"');
     for (const value of ['ana', env.HOME!]) expect(text).not.toContain(value);
     expect(said.join('\n')).toContain('2 lines of the log: start 1, error 1');

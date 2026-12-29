@@ -37,7 +37,8 @@ async function startLog(): Promise<void> {
     } catch {
       // A folder that cannot be made has no log, and the command goes on.
     }
-    if (why) {
+    // `rein log` says it itself.
+    if (why && log.commandWords(process.argv.slice(2))[0] !== 'log') {
       const [texts, { printErr }] = await Promise.all([menuTexts(), import('./terminal.js')]);
       printErr(texts.log.notKept[why]);
     }

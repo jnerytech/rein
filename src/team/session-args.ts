@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { stateLogsDir } from '../log.js';
-import { projectLogsDir } from '../log-place.js';
+import { projectLogsPlace } from '../log-place.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { requirePassable } from './tmux-text.js';
@@ -9,6 +9,8 @@ import { SEND_ARGUMENT, TEAM_SERVER, teamToolsOf } from '../mcp/team-tools.js';
 import { reinManual } from '../manual.js';
 import { complementNames, type PersonaCatalog } from '../personas.js';
 import { contextRoot } from '../locations.js';
+import { REIN_DIR } from '../storage.js';
+import { join } from 'node:path';
 import { notesProblem } from '../notes.js';
 import { lookupProject, notesFolder, specsTracked } from '../project.js';
 import { contextInUse, pendingSetup } from '../context-command.js';
@@ -203,8 +205,10 @@ const promptSettings = (run: TeamRun): object | undefined => (refusesPrompts(run
  * runs in the session is told the project's, so a member in a worktree logs with the rest.
  */
 function logSettings(run: TeamRun, env: NodeJS.ProcessEnv): object {
-  const project = projectLogsDir(run.cwd, env);
-  const dirs = [...(project === undefined ? [] : [project]), stateLogsDir(env)];
+  // Whether or not it is there yet: a first start makes `.rein/` between one session and the next.
+  const project = projectLogsPlace(run.cwd, env);
+  // The repository's too: external mode may have left logs there.
+  const dirs = [...new Set([...(project === undefined ? [] : [project]), join(contextRoot(run.cwd), REIN_DIR, 'logs'), stateLogsDir(env)])];
   return {
     ...(project === undefined ? {} : { env: { REIN_LOG_DIR: project } }),
     permissions: { deny: dirs.flatMap((dir) => [...denyRules('Read', dir, '/**'), ...denyRules('Edit', dir, '/**')]) },

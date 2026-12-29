@@ -38,7 +38,8 @@ A default that keeps data about a person needs saying what it keeps, where, and 
 4. **Left out on purpose:** prompts, what is typed, paths, the names of projects, branches, members and personas,
    addresses, e-mail, environment values, file contents, error messages, screen contents, Claude Code's log, the hub.
 5. **Kept 14 days**, 1 MB a day (errors and failed ends go on for 250 KB more, since the day something loops is the day
-   worth sending), 5 MB in all.
+   worth sending), 5 MB in all. A run removes what is past that in the folder it logs in: a project nobody opens again
+   keeps its log, and so does a folder left behind by a change of storage mode.
 6. **Written by** `cli.ts`, and the model-call and quota guards when they refuse. Not by the status line, the hub, the
    hooks that only tell, or the lead's guard, which imports nothing but Node's own modules.
 7. **`rein log off`** turns it off for every project (`"log": false` in rein's `config.json`); `REIN_LOG=0` for one run.
@@ -49,10 +50,11 @@ A default that keeps data about a person needs saying what it keeps, where, and 
 
 ## Consequences
 
-- Each run of `rein` writes two short lines; `--version` writes none.
+- Each run of `rein` writes two short lines; `--version` writes none. Finding the project and asking git costs a short
+  command about 0.1 s on a small Linux machine.
 - A team's members in worktrees log in the main project's folder. A change of storage mode leaves the old logs where
   they are, and nothing removes them there.
-- File tools of team sessions are denied both folders. A shell gets around that, so the log proves nothing; the report
+- File tools of team sessions are denied these folders, the repository's `.rein/logs` in external mode too. A shell gets around that, so the log proves nothing; the report
   checks each line for that reason.
 - `rein project` commands that move or delete a project's files do not touch the log: the project's code stays in it for
   up to 14 days.

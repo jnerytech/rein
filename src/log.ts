@@ -5,8 +5,9 @@
  * refuse; nothing here stops, slows or changes a command, and nothing of it is ever sent.
  */
 import { createHmac, randomBytes } from 'node:crypto';
-import { closeSync, fstatSync, lstatSync, mkdirSync, readdirSync, rmdirSync, writeSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, sep } from 'node:path';
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, readdirSync, rmdirSync, writeSync } from 'node:fs';
+import { constants } from 'node:os';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { openPlain, readPlain, removeFile, writeNewFile } from './fs-util.js';
 import { findProjectRoot, reinConfigDir, reinStateDir, runGit } from './locations.js';
 import { version } from './version.js';
@@ -58,7 +59,11 @@ export const OPTION_NAMES: readonly string[] = [
 
 /** A name from rein's catalogue of texts, such as `contextErrors.link`; `say.ts` makes sure it is one. */
 const textName = match(/^[a-z][A-Za-z]{0,30}\.[a-z][A-Za-z0-9]{0,40}$/);
-const semver = match(/^\d{1,4}\.\d{1,4}\.\d{1,4}(-[0-9A-Za-z.]{1,20})?$/);
+// No free words in a suffix: a line may be forged by anything with a shell.
+const semver = match(/^\d{1,4}\.\d{1,4}\.\d{1,4}(-(alpha|beta|rc)\.\d{1,3})?$/);
+const nodeVersion = match(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/);
+/** The system's error codes, and those of Node that rein may meet. */
+const CODES = word(...Object.keys(constants.errno), 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', 'ERR_INVALID_ARG_TYPE', 'ERR_INVALID_ARG_VALUE', 'ERR_MODULE_NOT_FOUND', 'ERR_OUT_OF_RANGE', 'ERR_STREAM_DESTROYED', 'ERR_USE_AFTER_CLOSE', 'ERR_OTHER');
 const count = int(1_000_000_000);
 
 /** Every event and its fields. A field that is not here is never written. */
@@ -66,7 +71,7 @@ export const EVENTS: Readonly<Record<string, Readonly<Record<string, Check>>>> =
   start: {
     cmd: list(word(...COMMAND_WORDS), 3),
     opts: list(word(...OPTION_NAMES), 20),
-    node: semver,
+    node: nodeVersion,
     os: word('linux', 'darwin', 'win32', 'other'),
     arch: word('x64', 'arm64', 'other'),
     tmux: bool,
@@ -80,7 +85,7 @@ export const EVENTS: Readonly<Record<string, Readonly<Record<string, Check>>>> =
   error: {
     text: textName,
     kind: word('UsageError', 'RefusedError', 'FolderError', 'LocalizedError', 'StartRefused', 'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'other'),
-    code: match(/^E[A-Z0-9_]{1,30}$/),
+    code: CODES,
     at: list(match(/^[a-z0-9-]{1,40}(\/[a-z0-9-]{1,40}){0,3}\.js:\d{1,6}$/), 5),
   },
   session: {
@@ -144,7 +149,8 @@ export function useLogPlace(find: (() => string | undefined) | undefined): void 
 /** The folder a team's session was told to log in: only a `logs` of a `.rein/` or of a project's private folder. */
 function toldPlace(env: NodeJS.ProcessEnv): string | undefined {
   const dir = env.REIN_LOG_DIR;
-  if (!dir || !isAbsolute(dir) || basename(dir) !== 'logs') return undefined;
+  // As written: a `..` in it would lead out of where it seems to be.
+  if (!dir || !isAbsolute(dir) || resolve(dir) !== dir || basename(dir) !== 'logs' || !existsSync(dirname(dir))) return undefined;
   return basename(dirname(dir)) === '.rein' || dir.startsWith(`${reinConfigDir(env)}${sep}`) ? dir : undefined;
 }
 
@@ -197,7 +203,8 @@ function keptOut(dir: string): boolean {
   const rules = readPlain(file, 4096)
     .toString('utf8')
     .split('\n')
-    .map((line) => line.trim())
+    // As git reads them: a space at the start is part of the pattern.
+    .map((line) => line.trimEnd())
     .filter((line) => line && !line.startsWith('#'));
   return rules.includes('*') && !rules.some((rule) => rule.startsWith('!'));
 }
@@ -385,7 +392,7 @@ export function errorFields(err: unknown, fault: boolean): Record<string, unknow
   });
   return {
     kind: EVENTS.error!.kind!(error?.constructor.name) ?? 'other',
-    code: error?.code,
+    code: error?.code === undefined ? undefined : (CODES(error.code) ?? 'ERR_OTHER'),
     ...(fault ? { at } : {}),
   };
 }
