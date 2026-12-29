@@ -63,7 +63,7 @@ function project() {
 const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 afterEach(() => error.mockClear());
 
-const KEPT = 'rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it. To work in its .rein/, run rein project store --no-gitignore; your private context stays outside until you say yes to moving it (rein project store repo).';
+const KEPT = 'rein: this repository keeps .rein/ in git: rein keeps your context and ADRs outside it. To work in its .rein/:\n  rein project store --no-gitignore\nYour private context stays outside until you say yes to moving it:\n  rein project store repo';
 
 describe('readStorage', () => {
   it.each([
