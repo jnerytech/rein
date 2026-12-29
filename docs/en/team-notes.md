@@ -194,10 +194,35 @@ nothing: the review comes right after it and judges what it wrote.
   and rein says so: whoever writes there would direct a model that reads your memory. Your instructions for every
   persona (`all.md`) are not added to it.
 
+### What you type in a session
+
+The curator also reads what you typed in the sessions rein started in this project, with a persona or as a lead or
+member, so that a correction or a preference said in passing is not lost. It starts only after rein told you: one line
+at a start in your terminal, or at your `rein memory curate --on` there. What you said before that line is never read,
+and neither is a plain `claude`, a `claude -p` or another project.
+
+- **What is read:** your messages, each with the end of the answer before it and the start of the one after (1,500 and
+  600 characters). Not the output of tools, not the messages between sessions, not the prompts rein writes, not what you
+  paste into a long message. A short paste cannot be told apart from what you type, and reads as yours.
+- **Only with the account that saw it:** a claude.ai login, or a [gateway profile](profiles.md). With an API key, a
+  token, an `apiKeyHelper` or a cloud provider rein cannot tell the account, and reads nothing.
+- **Taken out before it is sent:** a whole message where a key is found; each line with something personal that rein
+  recognises, or with a value of your `.env`. It does not recognise a person's name in plain words.
+- **How much:** 60,000 characters in a run, the newest first.
+- **What comes of it** always waits for you, a fact and a preference, also when the code confirms it. Its screen shows
+  your words and their date. Where git tracks the memory, a yes to a fact puts it where others see it, and the screen says so.
+- **What rein keeps:** which account and folder each session had, and the words it quoted, for 90 days, in its private
+  folder. Never the conversation.
+
+To keep the curator without your conversations, or to turn it off, pick **Memory curator** in **Project settings** in the
+`rein` menu. That, or `rein memory curate --off` in your terminal, deletes what rein kept of them. A `--off` inside a
+session only stops the curator. `rein memory status` says whether conversations are read and what was left out.
+
 ### When it runs by itself
 
 A review starts in the background when there are 10 candidates, or one older than 14 days; those that a review left for
-you no longer count. It also starts when something waits for the curator. rein looks when a session
+you no longer count. It also starts when something waits for the curator, or when what you typed since the last run
+passes 3,000 characters. rein looks when a session
 with a persona or a team starts or resumes, and when a team's session writes a candidate. It runs at most once a day
 for a project, a failed attempt included, never two at once, and not with `-p` or `--print-cmd`, in CI, or for a team
 whose [quota limit](limits.md#the-quota-limit) warns or is reached. The first start of a project in your terminal says once that rein does this, and how to turn it off. Nothing waits for it, and the next start says what it did, what it cost at list price and how to undo it.
@@ -211,7 +236,7 @@ By itself it only adds a fact, discards a candidate or marks one as already know
 fact's own check no longer finds its text, the new one's does, and you did not keep the old one yourself. Any other change to a fact waits for you, and so does
 dropping one. A run you start follows the same rules: it only needs no trigger and no day. From inside a session it can be started three times a day at most; there [`/curate`](hub.md#the-memory-and-curate) starts it, and a line of the hub says how far it is. `rein memory status` adds up what the runs cost, by month.
 
-**Nobody checks what it adds:** a false candidate can become a fact with no person in between. The reviewer has no
+**Nobody checks what it adds from the code:** a false candidate can become a fact with no person in between. The reviewer has no
 tools, a fact approves nothing, and each review can be taken back. To switch it off or on again:
 
 ```bash
@@ -282,7 +307,7 @@ waits, one line says how many facts there are.
 | `rein memory` | Asks about the preferences, what a review left for you and the facts that wait |
 | `rein memory status` | Lists the facts to check, the candidates, what is not loaded and what the reviews did |
 | `rein memory curate` | Looks after the memory now: the curator, then the review |
-| `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project. Only you turn it on, outside any session |
+| `rein memory curate --off` or `--on` | Whether that also runs by itself; `--all-projects` for every project. Only you turn it on, outside any session. Your `--off` deletes what was kept of your conversations |
 | `rein memory undo [<review>]` | Takes back a review, the last one when none is named. With the name of a preference you kept, takes your yes back: it waits again, and what it replaced loads |
 
 rein keeps what each of the last 10 reviews changed, outside the repository. Undo puts back only the files that are
