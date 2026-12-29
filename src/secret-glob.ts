@@ -148,7 +148,7 @@ function* filesUnder(folder: string, join: Search['join']): Generator<string[]> 
   const waiting: string[][] = [[]];
   for (let at = 0; at < waiting.length && at < MOST_SEARCHED; at++) {
     const inside = waiting[at]!;
-    for (const entry of entriesOf(inside.reduce(join, folder))) {
+    for (const entry of entriesOf(inside.reduce((base, part) => join(base, part), folder))) {
       const path = [...inside, entry.name];
       if (entry.isFile()) yield path;
       else if (entry.isDirectory() && !SKIPPED.has(entry.name)) waiting.push(path);
@@ -168,7 +168,7 @@ export function searchedByGlob(glob: string, folder: string, { join, wanted }: S
   for (const path of filesUnder(folder, join)) {
     const name = path.at(-1)!;
     if (!reaches(list, glob.includes('/') ? path : [name])) continue;
-    if (wanted(name)) found.push(path.reduce(join, folder));
+    if (wanted(name)) found.push(path.reduce((base, part) => join(base, part), folder));
     else others = true;
   }
   return found.length > 0 || others ? found : undefined;
