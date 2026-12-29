@@ -26,7 +26,7 @@ A primeira linha pergunta se deve adicionar a origem do plugin (`y`) e onde inst
 2. lê o projeto e o histórico dele, e faz algumas perguntas, cada uma com uma sugestão;
 3. escreve com você o rascunho da configuração. Digite `/exit`, depois `rein`: ele mostra o plano, e nada muda até você confirmar.
 
-Com o npm, se preferir, rode `rein` depois de instalar. Num projeto ainda sem instruções, a primeira linha do menu faz isso:
+Com o npm, se preferir, rode `rein`: ele oferece uma vez adicionar o `/rein:setup` ao Claude Code, e num projeto ainda sem instruções a primeira linha do menu o configura.
 
 ```sh
 npm install -g @jnerytech/rein

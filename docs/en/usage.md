@@ -328,6 +328,10 @@ model writes the summary: do not paste one in a conversation. Neither part arriv
   delete it or decide later. Nothing is set up before your yes. In a project with no instructions yet this row is the
   first one, and the menu starts on it until you choose another; elsewhere it comes after **Team**. The skill is also
   there in the lead of a team and in a session with a persona: type `/rein:setup`.
+- **Add /rein:setup to Claude Code**: the first time the menu opens, rein asks once whether to add its plugin to your
+  own Claude Code, so that `/rein:setup` works in every project. A yes runs
+  `claude plugin install rein --marketplace jnerytech/rein`, which needs Claude Code 2.1.292 or later. After a no, this
+  row does it. To remove the plugin, run `claude plugin uninstall rein@jnerytech`.
 - **Persona**: one Claude Code session. The menu then asks for the persona (or **None** for plain
   Claude Code), the language (when the persona has more than one), permissions, model, effort, the
   session and, for a new persona session, its name. For model and effort, `default (persona: opus)`

@@ -25,7 +25,7 @@ The first line asks to add the source of the plugin (`y`) and where to install i
 2. reads the project and its history, and asks a few questions, each with a suggestion;
 3. drafts the setup with you. Type `/exit`, then `rein`: it shows the plan, and nothing changes until you confirm it.
 
-With npm instead, run `rein` after the install. In a project with no instructions yet, the first row of the menu does it:
+With npm instead, run `rein`: it offers once to add `/rein:setup` to Claude Code, and in a project with no instructions yet the first row of the menu sets it up.
 
 ```sh
 npm install -g @jnerytech/rein

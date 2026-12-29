@@ -65,6 +65,9 @@ function prepare(work) {
   put('etc/group', `ana:x:${process.getgid()}:\n`);
   put('etc/hosts', '127.0.0.1 localhost demo api.acme.test\n');
   put('bin/rein', '#!/bin/sh\nexec /opt/node/bin/node /opt/rein/dist/cli.js "$@"\n', 0o755);
+  // rein asks once to add its plugin to Claude Code: the pictures show the menu of who has it.
+  mkdirSync(join(work, 'home/.config/rein'), { recursive: true });
+  put('home/.config/rein/config.json', JSON.stringify({ setupPlugin: 'installed' }));
   put('home/.gitconfig', '[user]\n\tname = Ana\n\temail = ana@example.com\n[init]\n\tdefaultBranch = main\n');
   const env = { ANTHROPIC_BASE_URL: 'http://api.acme.test:8080', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' };
   put('home/.claude/settings.json', JSON.stringify({ apiKeyHelper: 'echo demo-key', env, theme: 'dark', skipDangerousModePermissionPrompt: true }));

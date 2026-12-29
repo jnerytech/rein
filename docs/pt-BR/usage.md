@@ -335,6 +335,10 @@ os hooks, no `rein --plain`, ou para um membro no opencode, que faz o próprio r
   conversa abre de novo), apagar ou decidir depois. Nada é configurado antes do seu sim. Num projeto ainda sem
   instruções esta linha é a primeira, e o menu começa nela até você escolher outra; nos demais ela vem depois de
   **Equipe**. A skill também existe na líder de uma equipe e numa sessão com persona: digite `/rein:setup`.
+- **Instalar o /rein:setup no Claude Code**: na primeira vez que o menu abre, o rein pergunta uma única vez se deve
+  instalar o plugin dele no seu Claude Code, para o `/rein:setup` funcionar em todo projeto. Um sim roda
+  `claude plugin install rein --marketplace jnerytech/rein`, que precisa do Claude Code 2.1.292 ou mais novo. Depois de
+  um não, esta linha faz isso. Para remover o plugin, rode `claude plugin uninstall rein@jnerytech`.
 - **Persona**: uma sessão do Claude Code. O menu pergunta então a persona (ou **Nenhuma** para o Claude
   Code puro), o idioma (quando a persona tem mais de um), as permissões, o modelo, o effort, a
   sessão e, para uma sessão de persona nova, o nome dela. Para modelo e effort, `padrão (persona: opus)`
