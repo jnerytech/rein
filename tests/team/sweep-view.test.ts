@@ -62,8 +62,8 @@ describe('the end of a team with work that stays', () => {
 
   Their folders are in ~/shop/.rein/worktrees/shop-review-01
 
-  To merge the commits into main, run this while on main (changed files stay
-  in their folders):
+  To merge the commits into main, run this while on main (changed files stay in
+  their folders):
     git merge rein/shop-review-01/developer-01
     git merge rein/shop-review-01/developer-02
 
@@ -112,7 +112,8 @@ describe('the end of a team with work that stays', () => {
     const [, warning] = shown(STOPPED);
     const text = piped([warning!]);
     for (const name of ['developer-01', 'developer-02', 'devops-01', 'tech-writer-01']) {
-      expect(text).toContain(`rein/${RUN}/${name}  ${join(FOLDER, name)}`);
+      // The columns are aligned, so the gap after a branch is as wide as the longest one needs.
+      expect(text).toMatch(new RegExp(`rein/${RUN}/${name} +${join(FOLDER, name)}\n`));
     }
     expect(text).toContain(`Their folders are in ${FOLDER}`);
   });

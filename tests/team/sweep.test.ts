@@ -614,7 +614,8 @@ describe('stop, prune and status', () => {
     t.ports.runs.put(t.run);
     expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
     expect(t.ports.runs.records.has(RUN)).toBe(true);
-    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} kept: its worktrees hold work (developer-01); merge it, or run rein team prune --discard ${RUN}`);
+    expect(t.ports.warnings[0]).toBe(`rein: ${RUN} kept: its worktrees hold work (developer-01); merge it, or run rein team prune --discard ${RUN}`);
+    expect(t.ports.warnings[1]).toContain(`    developer-01  1 commit not in main  ${t.branch('developer-01')}  `);
     expect(existsSync(t.wt('developer-01'))).toBe(true);
 
     sh(t.repo, 'merge', '-q', '--no-ff', '-m', 'merge', t.branch('developer-01'));
@@ -670,7 +671,8 @@ describe('stop, prune and status', () => {
     };
     expect(pruneRuns([t.ports.runs.read(RUN)], t.ports)).toEqual([]);
     expect(t.ports.runs.records.has(RUN)).toBe(true);
-    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept`);
+    // The merged folder went before the resume: that is said too.
+    expect(t.ports.warnings.at(-1)).toBe(`rein: ${RUN} was resumed meanwhile; kept\n\n  1 folder whose work is already in main was removed.`);
   });
 
   it('prune --discard deletes the work too, and --dry-run says what would be skipped without touching it', async () => {

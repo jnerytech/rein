@@ -91,7 +91,10 @@ export function fakePorts(now: Date = new Date('2026-12-10T12:00:00Z'), env: Nod
       info: (line) => info.push(line),
       warn: (line) => warnings.push(line),
       notice: (notice) => info.push(noticeText(notice, undefined, env)),
-      show: (message) => void (isProblem(message) ? warnings : info).push(messageLines(message, { width: undefined, colour: false, unicode: true }).join('\n')),
+      // Through `info` and `warn` as they are now, so a test that replaces one gets the messages too.
+      show(message) {
+        this[isProblem(message) ? 'warn' : 'info'](messageLines(message, { width: undefined, colour: false, unicode: true }).join('\n'));
+      },
     },
     requireClaude() {
       if (this.isClaudeMissing) throw new LocalizedError('"claude" not found.', (t) => t.claudeBin.notFound('claude'));

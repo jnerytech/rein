@@ -23,6 +23,7 @@ import { memberHost, realPorts, type TeamPorts } from './ports.js';
 import { resolveRunName } from './run-name.js';
 import { isLeadUp, isOlder } from './run-state.js';
 import { boardPath, LAST_REIN_FOR_OLDER, olderCanResume, RunBusyError, runDir, runWorkDir, sameProject, type ReadRun, type RunMember, type TeamRun } from './registry.js';
+import { showSwept, swept } from './sweep-view.js';
 import { confirmDiscard, keptWork, sweepRun, type SweepEntry } from './sweep.js';
 import { inOwnFolder, leftFolders, removeRunFolder, repoRootOf, worktreesDir } from './workspace.js';
 import { saidIn, usage } from '../say.js';
@@ -353,8 +354,11 @@ function resumedSinceListed(listed: TeamRun, now: TeamRun): string | undefined {
   return now.resumedAt === listed.resumedAt ? undefined : textsFor(listed.options.lang).prune.resumedMeanwhile(listed.run);
 }
 
-/** Why `run` stays, once its members' worktrees were looked at and those with nothing to keep removed; undefined when it may go. */
-function keptBecause(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): string | undefined {
+/**
+ * Why `run` stays, once its members' worktrees were looked at and those with nothing to keep removed; undefined when it
+ * may go. `entries` gets what became of each worktree, for the caller to say.
+ */
+function keptBecause(run: TeamRun, ports: TeamPorts, discard: boolean | undefined, entries: SweepEntry[]): string | undefined {
   const texts = textsFor(run.options.lang);
   const t = texts.prune;
   // Members' worktrees first, while the record that names them exists (ADR 0005, section 4): work
@@ -369,7 +373,8 @@ function keptBecause(run: TeamRun, ports: TeamPorts, discard: boolean | undefine
   const away = projectAway(run, ports, discard);
   if (away) return t.kept(run.run, away);
   const confirmed = discard ? confirmDiscard(run.run, ports) : undefined;
-  const held = keptWork(sweepRun(run.run, ports, { leaving: true, discard, confirmed, asRead: run }));
+  entries.push(...sweepRun(run.run, ports, { leaving: true, discard, confirmed, asRead: run, quiet: true }));
+  const held = keptWork(entries);
   if (!held.length) return undefined;
   const { working, reasons } = whyHeld(held);
   const holds = working.length ? t.holdsWork(working.join(', '), run.run) : '';
@@ -407,33 +412,32 @@ function removeRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined)
   return removed ? done : (kept ?? running);
 }
 
-function sayPruned(run: TeamRun, { closed, notClosed, archived }: Removal, ports: TeamPorts): void {
+function sayPruned(run: TeamRun, { closed, notClosed, archived }: Removal, entries: readonly SweepEntry[], ports: TeamPorts): void {
   const texts = textsFor(run.options.lang);
-  ports.out.show({ mark: 'done', title: texts.prune.deleted(run.run, closed) });
+  showSwept(ports, { mark: 'done', title: texts.prune.deleted(run.run, closed) }, swept(entries, texts));
   const left = isOlder(run) ? leftByOlder(run, ports) : undefined;
   if (left) ports.out.warn(`rein: ${left}`);
   if (archived !== undefined) ports.out.info(texts.storage.archivedBoard(run.run, archived));
   for (const line of notClosed) ports.out.warn(`rein: ${line}`);
 }
 
-/** Deletes one run and says what became of it; true when it went. */
+/** Deletes one run and says what became of it and of its worktrees; true when it went. */
 function pruneRun(run: TeamRun, ports: TeamPorts, discard: boolean | undefined): boolean {
   const texts = textsFor(run.options.lang);
+  const entries: SweepEntry[] = [];
   let done: Removal | string;
   try {
-    done = keptBecause(run, ports, discard) ?? removeRun(run, ports, discard);
+    done = keptBecause(run, ports, discard, entries) ?? removeRun(run, ports, discard);
   } catch (err) {
     if (err instanceof MenuCancelled) throw err; // Ctrl+D at the question about its worktrees: nothing more is deleted.
     // One bad run (busy, gone, unreadable) is reported; the others are still deleted.
-    if (err instanceof RunBusyError) ports.out.warn(`rein: ${texts.prune.busy(run.run)}`);
-    else ports.out.warn(`rein: ${texts.prune.kept(run.run, saidIn(err, texts))}`);
-    return false;
+    done = err instanceof RunBusyError ? texts.prune.busy(run.run) : texts.prune.kept(run.run, saidIn(err, texts));
   }
   if (typeof done === 'string') {
-    ports.out.warn(`rein: ${done}`);
+    showSwept(ports, { mark: 'attention', title: done }, swept(entries, texts));
     return false;
   }
-  sayPruned(run, done, ports);
+  sayPruned(run, done, entries, ports);
   return true;
 }
 
