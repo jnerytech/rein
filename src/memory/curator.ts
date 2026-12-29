@@ -5,14 +5,16 @@
  */
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callArgs, callClaude, costOf, type Caller } from '../claude-call.js';
 import { removeFile, writeFileAtomic } from '../fs-util.js';
+import { reinConfigDir } from '../locations.js';
 import { summary } from '../notes.js';
 import { holdsEnvValue } from '../secret-env.js';
 import { clean } from '../shared/clean-text.js';
 import { committedCheck, personalLines, type Personal } from './checks.js';
+import { curatorFiles } from './curator-files.js';
 import { itemId, type Item } from './curator-items.js';
 import { CURATOR_SERVER, CURATOR_TOOLS, MAX_LOOKS, readLog, type Job, type Proposal } from './curator-tools.js';
 import type { FactFile } from './facts.js';
@@ -85,8 +87,9 @@ export interface CuratorRun {
 }
 
 export interface CuratorAsk {
-  /** rein's private folder for the files of a run; one run at a time uses it. */
-  dir: string;
+  /** The project's key, by which the run and its server find the files; one run at a time uses them. */
+  key: string;
+  env: NodeJS.ProcessEnv;
   root: string;
   items: readonly Item[];
   facts: readonly FactFile[];
@@ -99,25 +102,27 @@ export interface CuratorAsk {
 }
 
 /** Runs the curator once and returns what it proposed. */
-export async function askCurator(caller: Caller, { dir, root, items, facts, who, persona, dealt, envValues }: CuratorAsk): Promise<CuratorRun> {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+export async function askCurator(caller: Caller, { key, env, root, items, facts, who, persona, dealt, envValues }: CuratorAsk): Promise<CuratorRun> {
+  const files = curatorFiles(key, env);
+  mkdirSync(files.dir, { recursive: true, mode: 0o700 });
   // Not guessable by who wrote an item or a file, so no text of theirs can close a tag.
   const tag = randomBytes(4).toString('hex');
-  const job: Job = { root, items: items.map(itemId), tag, log: join(dir, 'calls.jsonl') };
-  const files = { job: join(dir, 'job.json'), persona: join(dir, 'persona.md') };
-  writeFileAtomic(job.log, '', 0o600);
+  const job: Omit<Job, 'log'> = { root, items: items.map(itemId), tag };
+  writeFileAtomic(files.log, '', 0o600);
   writeFileAtomic(files.job, `${JSON.stringify(job)}\n`, 0o600);
   writeFileAtomic(files.persona, persona.body, 0o600);
   const server = fileURLToPath(new URL('../mcp/curator-server.js', import.meta.url));
+  // The folder of this run, said to the server: claude may give it another environment, by the person's settings or by leaving variables out.
+  const place = { XDG_CONFIG_HOME: dirname(reinConfigDir(env)) };
   const args = callArgs(caller, MODEL, [
     '--output-format', 'json',
     '--system-prompt-file', files.persona,
     ...(persona.effort ? ['--effort', persona.effort] : []),
     '--max-budget-usd', String(MAX_USD),
-    '--mcp-config', JSON.stringify({ mcpServers: { [CURATOR_SERVER]: { command: process.execPath, args: [server, files.job] } } }),
+    '--mcp-config', JSON.stringify({ mcpServers: { [CURATOR_SERVER]: { command: process.execPath, args: [server, key], env: place } } }),
     '--allowedTools', CURATOR_TOOLS.map((tool) => `mcp__${CURATOR_SERVER}__${tool.name}`).join(','),
   ]);
-  const watch = setInterval(() => dealt?.(new Set(readLog(job.log).flatMap((one) => one.proposal?.item ?? [])).size), WATCH_MS);
+  const watch = setInterval(() => dealt?.(new Set(readLog(files.log).flatMap((one) => one.proposal?.item ?? [])).size), WATCH_MS);
   let output: unknown;
   let failed: string | undefined;
   try {
@@ -128,8 +133,8 @@ export async function askCurator(caller: Caller, { dir, root, items, facts, who,
   } finally {
     clearInterval(watch);
   }
-  const logged = readLog(job.log);
+  const logged = readLog(files.log);
   const usd = costOf(output);
-  for (const file of [job.log, files.job, files.persona]) removeFile(file);
+  for (const file of [files.log, files.job, files.persona]) removeFile(file);
   return { proposals: logged.flatMap((one) => one.proposal ?? []), calls: logged.length, ...(usd === undefined ? {} : { usd }), ...(failed ? { failed } : {}) };
 }

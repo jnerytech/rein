@@ -442,7 +442,7 @@ async function lookFirst(memory: Memory, who: Personal, { caller, progress, now,
     const { curatorPass } = await import('./curator-pass.js');
     // Before the account, so that one that cannot be used is seen too.
     progress.look(items.length);
-    pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), dir: join(reviewDir(key, env), 'curator'), now, ask, dealt: progress.dealt, envValues });
+    pass = await curatorPass({ ...memory, repository }, items, who, { caller: await caller(), now, ask, dealt: progress.dealt, envValues });
   } catch (err) {
     // The review goes on with what is there.
     return { looks: new Map(), failed: (err as Error).message };
