@@ -132,16 +132,16 @@ function brokenGuards({ cwd, env }: PlanWorld, texts: MenuTexts): string | undef
   }
 }
 
-/** One thing the yes brings, as rein says it, and then the model's reason. */
+/** One thing the yes brings, as rein says it, then the model's reason and, for everyone, the text that goes. */
 function bringingLines(one: Bringing, t: Texts, texts: MenuTexts, cwd: string): string[] {
   const { thing } = one;
   const from = thing.from ? [t.bring.from(plain(tildePath(thing.from, homedir())))] : [];
   const lines = [...indented('  ', [`${thing.kind} ${plain(thing.name)}: ${saidOf(thing, texts, false)}`, ...from].join(', '))];
   if (one.for === 'everyone' && one.to !== undefined) lines.push(...indented('    ', t.bring.everyone(pathOf(one.to, cwd))));
   if (one.dropped.length) lines.push(...indented('    ', texts.bring.draft.dropped(one.dropped.map(plain).join(', '))));
-  // All of it: this screen prints above the question what does not fit.
-  if (one.text !== undefined) lines.push(...filesOf({ files: one.files ?? [] }, texts.bring.draft), ...quoted(one.text, t.empties), ...indented('    ', texts.bring.draft.looksOnly));
   if (one.why) lines.push(...indented('    ', t.bring.claudeSays(readable(plain(one.why)))));
+  // All of it: this screen prints above the question what does not fit.
+  if (one.text !== undefined) lines.push(...[...filesOf({ files: one.files ?? [] }, texts.bring.draft), ...quoted(one.text, t.empties)].map((line) => `  ${line}`), ...indented('    ', texts.bring.draft.looksOnly));
   return lines;
 }
 
