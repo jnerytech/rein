@@ -30,7 +30,7 @@ In the project-instructions mode:
    1. Type `/exit`.
    2. Answer rein's review, file by file.
    3. Only if git ignores `.rein/` and a file is in it: say once that the files are only on this machine. To share them, in the user's own terminal, one command on each line: `rein project store --no-gitignore`, `git add .rein`, `git status` (to see that only what is meant to be shared goes in), `git commit`.
-   Add that the text reaches new sessions (a running team needs `rein team refresh`), and `rein context edit <persona>` changes it by hand.
+   Add that it reaches new sessions (a running team needs `rein team refresh`), and `rein context edit <persona>` changes it by hand.
 
 ### The history
 
@@ -41,14 +41,14 @@ git log -n 300 --no-merges --shortstat --format= | grep -oE '[0-9]+ files? chang
 git log -n 300 --no-merges --format= --name-only | grep . | cut -d/ -f1-2 | sort | uniq -c | sort -rn | head -20
 git log -n 300 --no-merges --format= --name-only | grep . | sort | uniq -c | sort -rn | head -20
 git log -n 30 --name-only --format=@%s
-git log -n 300 --format=%aN | sort | uniq -c | sort -rn | cut -c1-7
+git log -n 300 --format=%aN | sort | uniq -c | sort -rn | grep -oE '^ *[0-9]+'
 git log -n 300 --format=%as | cut -c1-7 | sort | uniq -c
 git log -n 300 --format=%s | grep -ciE '^(revert|fix)'
-git log -n 300 --merges --oneline | wc -l
+git log -n 300 --format=%p | grep -c ' '
 git tag --sort=-creatordate | head -5
 ```
 
-They give the size of commits, the busy areas and files, what changes together, how many people commit and how often, what gets fixed or reverted again, the commit style and whether work goes through branches. Also see how a change reaches production (CI files, release or deploy scripts, a timer that pulls), and check with `command -v` that the check tools the project names are installed. Write counts only: no names, e-mail addresses or remote URLs. With no git, or fewer than about 20 commits, say the history is too short and ask without suggestions from it.
+They give the size of commits, the busy areas and files, what changes together, how many people commit and how often, what is fixed or reverted again, the commit style and the merges. A squash or rebase merge leaves no merge commit, so no merges does not prove there are no pull requests. Also see how a change reaches production (CI files, release or deploy scripts, a timer that pulls), and check with `command -v` that the check tools the project names are installed. Write counts only: no names, e-mail addresses or remote URLs. With no git, or fewer than about 20 commits, say the history is too short and ask without suggestions from it.
 
 For `lead`, suggest from the numbers: when most commits touch one area and few files, one member writes and the others read and review; when areas change on their own, one writer for each, with worktrees.
 

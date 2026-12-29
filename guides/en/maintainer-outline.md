@@ -8,7 +8,7 @@ The persona-creator reads this guide when the user says yes to a maintainer for 
 - The release steps, if the project has any: the tag format, the workflow that publishes, the version file.
 - The folders and languages: where the source, tests and docs are.
 - The commit style: read `git log`, and say the style in one line.
-- How it works with git: a rule in the project's own instructions; if there is none, the history (`git log -n 300 --merges --oneline`: all on one branch, or branches and pull requests). Ask only if the two contradict.
+- How it works with git: a rule in the project's own instructions; if there is none, the history (`git log -n 300 --format=%p | grep -c ' '` counts the merges among the last 300 commits: branches and pull requests, or all on one branch; a squash or rebase merge does not show there). Ask only if the two contradict.
 
 ## The file
 
