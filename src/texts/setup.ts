@@ -5,6 +5,13 @@ import { commonEn, commonPt } from './common.js';
 
 export const setupEn = {
   setup: {
+    /** The offer of rein's plugin to the person's own Claude Code. */
+    plugin: {
+      ask: (command: string): string => `Add /rein:setup to your Claude Code, so that it works in any project? It runs: ${command}`,
+      running: (command: string): string => `Running: ${command}`,
+      added: (remove: string): string => `Added: every new Claude Code session has /rein:setup. To remove it: ${remove}`,
+      failed: (command: string): string => `Claude Code could not add it (no network, or an older version). The start menu offers it again, or run: ${command}`,
+    },
     title: (project: string): string => `A Claude session left a setup for ${project}. Nothing has changed yet.`,
     /** The name of each line of the plan. */
     fields: {
@@ -100,6 +107,12 @@ export const setupEn = {
 
 export const setupPt: typeof setupEn = {
   setup: {
+    plugin: {
+      ask: (command) => `Instalar o /rein:setup no seu Claude Code, para funcionar em qualquer projeto? Vai rodar: ${command}`,
+      running: (command) => `Rodando: ${command}`,
+      added: (remove) => `Pronto: toda sessão nova do Claude Code tem o /rein:setup. Para remover: ${remove}`,
+      failed: (command) => `O Claude Code não conseguiu instalar (sem rede, ou versão antiga). O menu inicial oferece de novo, ou rode: ${command}`,
+    },
     title: (project) => `Uma sessão do Claude deixou uma configuração para ${project}. Nada mudou ainda.`,
     fields: {
       team: 'Equipe',
