@@ -74,6 +74,8 @@ not reach this team: from another folder, or with another team running here.
   Opening the lead…
 ```
 
+![rein team status, with the lead, developer-01 and reviewer-01](../images/team-status.en.svg)
+
 The lead then works for you: here it reports a change that the reviewer verified, with the [rein hub](hub.md) above
 its prompt.
 
