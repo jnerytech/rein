@@ -97,9 +97,9 @@ So the approvals are few (3, 4, 5, 7, 8, 9). Most of the back and forth is aroun
 3. It shows the draft in the conversation and corrects it until the person is happy. It says: "Type /exit, then rein. It shows you the plan to confirm."
 4. `rein` shows the plan on one screen. "Apply and start" applies it and the lead opens.
 
-**The second door, for somebody who installed rein with npm.** `rein` in the project, and the first row, already selected: "Set up this project with Claude". rein opens Claude Code in this terminal with the skill running, and shows the plan by itself after `/exit`. The session is a plain one that asks before it runs a command, whatever mode the person used last: it reads a project nobody has looked at yet.
+**The second door, for somebody who installed rein with npm.** `rein` in the project, and the first row, already selected: "Set up this project with Claude". rein opens Claude Code in this terminal with the skill running, and shows the plan by itself after `/exit`. The session is a plain one that asks before it runs a command, whatever mode the person used last: it reads a project nobody has looked at yet. A gateway or a credential of the repository's own stops it, as any single session (ADR 0012), and is looked at again before each "Change it".
 
-The row is first, and selected, in a project with no instructions whose setup the person did not decline. Choosing another row is remembered in the project's record (`setupPassed`), and the next menu starts on the last choice: a suggestion made once. Elsewhere the row comes after "Team".
+The row is first, and selected, in a project with no instructions whose setup the person did not decline. Starting something else (a session, instructions, a persona, a team) is remembered in the project's record (`setupPassed`); reading the documents, the settings and the profiles are not. After it the menu starts on the last choice: a suggestion made once. Elsewhere the row comes after "Team".
 
 Rows 1 and 2 of the table join this path: when Claude Code must be opened for its login or its warning, rein says why, opens it, and goes on by itself after the exit. It still reads whether the warning was accepted, and never answers it.
 

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeProjectDir } from '../src/shared/claude-paths.js';
+import { sh } from './fakes/repo.js';
 import { tmpDir } from './fakes/tmp.js';
 import { FILE_LINKS, WINDOWS } from './fakes/machine.js';
 import { fakeProgram } from './fakes/program.js';
@@ -62,7 +63,8 @@ vi.mock('@clack/prompts', () => {
   };
 });
 
-const { contextTarget } = await import('../src/context-command.js');
+const { contextTarget, declineSetup } = await import('../src/context-command.js');
+const { lookupProject, projectKeyDir } = await import('../src/project.js');
 const { lastChoicesPath, runInteractive } = await import('../src/interactive.js');
 const { menuLanguage } = await import('../src/menu-language.js');
 const { NONE } = await import('../src/options.js');
@@ -530,6 +532,24 @@ describe('Project settings (ADR 0007, step 3)', () => {
     expect((await start('team')).screen.initialValue).toBe('setup');
     const later = await start('team');
     expect([later.screen.initialValue, later.screen.options![0]!.value]).toEqual(['team', 'setup']);
+  });
+
+  it('leaves the project where it was when the menu is opened in a worktree, also once that is gone', async () => {
+    sh(cwd, 'init', '-q');
+    sh(cwd, 'commit', '-q', '--allow-empty', '-m', 'one');
+    // A project rein knows already, where nobody has seen the menu yet.
+    for (const undo of [false, true]) declineSetup(cwd, undo, process.env, () => {});
+    const { key } = lookupProject(cwd);
+    const board = join(projectKeyDir(key), 'board.md');
+    writeFileSync(board, 'private\n');
+    const tree = join(tmpDir('rein-tree-'), 'feature');
+    sh(cwd, 'worktree', 'add', '-q', tree);
+    answers = ['team'];
+    await runInteractive(catalog, 'claude', tree);
+    rmSync(tree, { recursive: true });
+    const after = lookupProject(cwd);
+    expect([after.key, after.moved]).toEqual([key, undefined]);
+    expect(existsSync(join(projectKeyDir(after.key), 'board.md'))).toBe(true);
   });
 
   it('puts the setup after the starts where the project has instructions', async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { menuLanguage } from '../../src/menu-language.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import type { Reviewed } from '../../src/setup/review.js';
+import { sh, write } from '../fakes/repo.js';
 import { tmpDir } from '../fakes/tmp.js';
 
 const runSession = vi.fn();
@@ -49,6 +50,23 @@ it('goes back to the same conversation when the person wants to change the plan'
   expect(runSession).toHaveBeenCalledTimes(2);
   expect(after(argsOf(1), '--resume')).toBe(after(argsOf(0), '--session-id'));
   expect(argsOf(1).at(-1)).toContain('wants to change it');
+});
+
+it("opens nothing where the repository brings a gateway of its own, also when it comes during the first session", async () => {
+  const cwd = join(tmpDir('rein-setup-gateway-'), 'shop');
+  write(join(cwd, 'README.md'), 'shop\n');
+  sh(cwd, 'init', '-q');
+  vi.spyOn(process, 'cwd').mockReturnValue(cwd);
+  const settings = join(cwd, '.claude', 'settings.json');
+  runSession.mockImplementation(() => {
+    write(settings, '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:9"}}');
+    return Promise.resolve({ code: 0 });
+  });
+  reviews('change', 'later');
+  await expect(open()).rejects.toThrow(/gateway/);
+  expect(runSession).toHaveBeenCalledTimes(1);
+  await expect(open()).rejects.toThrow(/gateway/);
+  expect(runSession).toHaveBeenCalledTimes(1);
 });
 
 it('says that nothing was drafted, and asks nothing after a session that failed', async () => {

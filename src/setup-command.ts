@@ -16,7 +16,7 @@ import { soloHooks, type ProfileFlags } from './profile-session.js';
 import { runSetup, SETUP_SESSION_ENV } from './setup/command.js';
 import { canAnswer, offerPlan, projectCatalog } from './setup/offer.js';
 import { MAX_PLAN_BYTES, type SetupPlan } from './setup/plan.js';
-import { launchCommand, soloProfile } from './solo-command.js';
+import { checkSoloProject, launchCommand, soloProfile } from './solo-command.js';
 import { exportForHub, withSoloHub } from './solo-hub.js';
 import { activeRuns } from './team/active-runs.js';
 import { findTeam } from './team/definition.js';
@@ -70,6 +70,8 @@ export async function openSetupSession(language: MenuLanguage, catalog: PersonaC
   const permission = 'default';
   for (let isAgain = false; ; isAgain = true) {
     const profile = await soloProfile(flags, [], permission, texts);
+    // Each time: the session before may have changed the project's settings.
+    checkSoloProject([], texts);
     const prompt = isAgain ? 'The person read the plan in rein and wants to change it. Ask what to change, then draft and save it again.' : `/rein:setup Answer in ${languageName(lang)}.`;
     const options: LaunchOptions = { lang, permission, session: isAgain ? 'resume' : 'new', ...(isAgain ? { resumeId: id } : { sessionId: id }), profile, passthrough: [...setupSkillArgs(), ...creatorModeFlags(permission), prompt] };
     const args = prepare(catalog, withSoloHub(options));

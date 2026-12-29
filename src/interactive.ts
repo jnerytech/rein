@@ -5,7 +5,7 @@ import { withPromptRefresh } from './claude-cli.js';
 import { buildClaudeArgs, formatCommand, terminalShell } from './command.js';
 import { withPersonaTuning } from './launch.js';
 import { saidIn } from './say.js';
-import { withSoloHub } from './solo-hub.js';
+import { withSetupSkill, withSoloHub } from './solo-hub.js';
 import { notedNames } from './solo-notes.js';
 import { writeFileAtomic } from './fs-util.js';
 import { home, reinConfigDir } from './locations.js';
@@ -359,7 +359,9 @@ function showCommand(options: LaunchOptions, { catalog, claudeBin, lang }: { cat
   const promptLabel = persona ? t.session.prompt(persona, resolveVariant(catalog.get(persona)!, lang).variant.lang) : undefined;
   // The persona's model and effort as prepare() adds them; its warnings print at launch.
   // The session's `--settings` (the address and credential rein fixes) shows as a label: it has no effect here.
-  const args = buildClaudeArgs(withPersonaTuning(catalog, withSoloHub(options)).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
+  const session = withSoloHub(options);
+  // The session that writes instructions has a guard, and gets no skill (`openGuided`).
+  const args = buildClaudeArgs(withPersonaTuning(catalog, persona === CREATOR ? session : withSetupSkill(session)).options, promptLabel ? 'persona' : undefined, undefined, undefined, '{}');
   note(formatCommand(claudeBin, args, promptLabel, 'rein settings', terminalShell()), t.session.command);
 }
 
