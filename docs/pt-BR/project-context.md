@@ -268,7 +268,7 @@ rein team refresh developer --force    # mesmo enquanto trabalha, o que o interr
 O rein não reinicia um membro no [opencode](opencode.md): para dar o contexto novo a ele, tire-o e adicione um novo.
 
 - Só reinicia um membro que está ocioso, ou cujo programa terminou. Qualquer outro é recusado
-  (`developer-01 está ocupado: tente de novo quando ele estiver livre.`) e os demais ainda reiniciam; `--force` o reinicia.
+  (`developer-01 está ocupado: tente de novo quando ele estiver ocioso.`) e os demais ainda reiniciam; `--force` o reinicia.
 - Se um membro está parado mas não consegue iniciar de novo, o `rein team resume` o traz de volta, e os membros
   depois dele não são tentados, para que um tmux quebrado não pare todos.
 - A primeira mensagem do membro reiniciado diz que o rein o reiniciou com as configurações e o contexto do

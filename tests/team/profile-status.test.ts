@@ -134,6 +134,8 @@ describe('the quota with more than one account', () => {
     vi.stubEnv('XDG_STATE_HOME', tmpDir('rein-profile-quota-'));
     const ports = fakePorts(NOW);
     expect(quotaStatus(r, ports)).toHaveProperty('piped', 'quota: 5h –/80 (not measured yet)');
+    // For a person, the missing reading is said once.
+    expect(quotaStatus(r, ports)).toHaveProperty('shown', 'Quota limit: 5h, no reading yet (limit 80%).');
   });
 });
 

@@ -406,9 +406,12 @@ const sentenceOf = (text: string): string => `${text.charAt(0).toUpperCase()}${t
 
 /** The level in words. With window limits and no reading of any, rein does not know that the team is within them. */
 function levelWords(state: QuotaState, t: MenuTexts['quota']): string {
+  return isUnmeasured(state) ? t.notMeasured : t.levels[state.level];
+}
+
+function isUnmeasured(state: QuotaState): boolean {
   const windows = QUOTA_WINDOWS.flatMap((w) => state.windows[w] ?? []);
-  const isUnknown = state.level === 'ok' && windows.length > 0 && windows.every((seen) => seen.pct === undefined);
-  return isUnknown ? t.notMeasured : t.levels[state.level];
+  return state.level === 'ok' && windows.length > 0 && windows.every((seen) => seen.pct === undefined);
 }
 
 /** The quota limit in one sentence, for `rein team status`; a pipe gets `quota: 5h 62/80 · 7d 31/60 (warning)`. Undefined without a limit. */
@@ -435,7 +438,8 @@ export function quotaStatus(run: TeamRun, ports: Pick<TeamPorts, 'env' | 'now'>)
   ].filter(Boolean);
   const level = levelWords(state, t);
   return {
-    shown: [t.statusShown(said.join(', '), level), ...more.map(sentenceOf)].join(' '),
+    // With no reading, the windows say so themselves: a level would say it twice.
+    shown: [t.statusShown(said.join(', '), isUnmeasured(state) ? undefined : level), ...more.map(sentenceOf)].join(' '),
     piped: [`quota: ${cells.join(' · ')} (${level})`, ...more].join(' · '),
   };
 }
@@ -449,7 +453,9 @@ function quotaRows(run: TeamRun, state: QuotaState): Row[] {
     if (!seen) continue;
     const now = seen.pct === undefined ? t.noReading : t.used(Math.round(seen.pct * 10) / 10);
     const resets = seen.resetsAt === undefined ? [] : [t.resets(new Date(seen.resetsAt).toLocaleString(normalizeLang(run.options.lang)))];
-    rows.push({ cells: [window, now, t.limit(`${seen.limit}%`), seen.pct === undefined && seen.level === 'ok' ? t.notMeasured : t.levels[seen.level], ...resets] });
+    // A window with no reading has no level to show: its second cell says why.
+    const level = seen.pct === undefined && seen.level === 'ok' ? '' : t.levels[seen.level];
+    rows.push({ cells: [window, now, t.limit(`${seen.limit}%`), ...(level || resets.length > 0 ? [level] : []), ...resets] });
   }
   const money = state.windows.usd;
   if (money) rows.push({ cells: [t.dollars, t.spent(`${dollars(money.spent ?? 0)}${money.partial ? '+' : ''}`), t.limit(dollars(money.ceiling)), t.levels[money.level]] });

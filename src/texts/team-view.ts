@@ -150,9 +150,9 @@ export const teamViewEn = {
     used: (pct: number): string => `${pct}% used`,
     spent: (amount: string): string => `${amount} spent`,
     limit: (limit: string): string => `limit ${limit}`,
-    windowShown: (window: string, pct: number | undefined, limit: number): string => (pct === undefined ? `${window} with no reading yet (limit ${limit}%)` : `${window} at ${pct}% (limit ${limit}%)`),
+    windowShown: (window: string, pct: number | undefined, limit: number): string => (pct === undefined ? `${window}, no reading yet (limit ${limit}%)` : `${window} at ${pct}% (limit ${limit}%)`),
     usdShown: (spent: string, ceiling: string): string => `${spent} spent (limit ${ceiling})`,
-    statusShown: (limits: string, level: string): string => `Quota limit, ${level}: ${limits}.`,
+    statusShown: (limits: string, level: string | undefined): string => (level === undefined ? `Quota limit: ${limits}.` : `Quota limit, ${level}: ${limits}.`),
     notCounted: (member: string, why: string): string => `Not in the sum: ${member}: ${why}.`,
     notCountedWhy: {
       subscription: 'on a claude.ai plan',
@@ -369,7 +369,7 @@ export const teamViewPt: typeof teamViewEn = {
     limit: (limit) => `limite ${limit}`,
     windowShown: (window, pct, limit) => (pct === undefined ? `${window} ainda sem leitura (limite ${limit}%)` : `${window} em ${pct}% (limite ${limit}%)`),
     usdShown: (spent, ceiling) => `${spent} gastos (limite ${ceiling})`,
-    statusShown: (limits, level) => `Limite de cota, ${level}: ${limits}.`,
+    statusShown: (limits, level) => (level === undefined ? `Limite de cota: ${limits}.` : `Limite de cota, ${level}: ${limits}.`),
     notCounted: (member, why) => `Fora da soma: ${member}: ${why}.`,
     notCountedWhy: {
       subscription: 'está num plano claude.ai',
