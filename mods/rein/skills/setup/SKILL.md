@@ -66,7 +66,7 @@ Ask once whether to add a maintainer: one session that takes a change from the c
 
 Leave out profiles, logins, accounts, gateways, proxies, MCP servers, hooks and every key: a key must never be in a conversation. Somebody who needs one finishes this setup first.
 
-Write the whole draft in your reply: the choices as a short list, with "acts without asking" and "no limit" standing out, then each text (for a file that exists, what changes). Only then ask, naming the files: a question box may be all the person sees. Correct it until they are happy.
+Write the whole draft in your reply: the choices as a short list, with "acts without asking" and "no limit" standing out, then each text (for a file that exists, what changes). Only then ask, naming the files: a question box may be all the person sees. For a team, when the facts have `choices.isolated`, the same call has a second question: "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook of theirs that stops an action does not run there, and what it saves: sessions start alike and with less to read. It needs `files: repo`; with `private`, leave the question out. Suggest yes, unless they or the project named something of their own that the work needs. Correct it until they are happy.
 
 ## 5. Keep it
 
@@ -83,6 +83,7 @@ recruit: no
 tier: medium
 permission: default
 worktrees: yes
+isolated: no
 limit: 5h=80
 
 === all ===
@@ -96,7 +97,8 @@ PLAN_0000
 In place of `PLAN_0000` use the `planTag` that `rein setup facts` gave, new each time, at both ends. No line of the plan may be the tag: a file of the project that held it would end the text there, and the shell would run the rest. Keep it quoted, and put nothing else in that command: no redirect, nothing after the last tag. Anything else makes Claude Code ask. Instructions do not start with `---`; only the maintainer does.
 
 - `permission` is always in a team or single plan.
-- One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees` or `limit`.
+- One session: `kind: single`, with `persona`, `language`, `permission`, `model` and `effort`; no `name`, `members`, `recruit`, `worktrees`, `isolated` or `limit`.
+- `isolated` only for a team, when the facts have `choices.isolated`: `yes` or `no`, as the person answered. `yes` goes only with `files: repo`, and with no persona of the person's own.
 - At most 30 members, and `persona-creator` is never one.
 - `files` is `repo` or `private`; `git` only with `repo`. `repo` needs a git repository: with none, use `private`, or propose `git init` first. `recruit: yes` may add `max: 8`. `limit` is `5h=80`, `7d=60`, both as `5h=80,7d=60`, or `none`.
 - For a team already running, leave out `kind`: the plan takes only `files`, `git` and sections (`language` goes only with `kind`). For its cost level, members or limit, give the person `rein team set` or `rein team add`.

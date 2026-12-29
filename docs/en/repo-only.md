@@ -23,6 +23,9 @@ rein team <name> --repo-only                           # a saved team
   member that you resume on its own, outside the team, keeps it as a single session does (below).
 - **In the team menu:** for a new team, choose **Advanced options**, **Open**, then **Only this repository**. A saved
   team's screen has the same item. Turning it on there counts as typing the option.
+- **With `/rein:setup`:** Claude suggests it for a new team whose files are in the repository. rein's plan has a line,
+  **Isolated**, and says above the answers what stays out. Applying the plan starts the team with no other question; the
+  next starts ask, as [below](#from-a-saved-team).
 - **A single session** has no menu item: type `--repo-only`. A resume keeps it: rein records, outside the repository, which
   sessions were opened with it, and `--last`, `--continue`, `--resume <id>` and the menu turn it on again and say so. A
   session that `/clear` or a fork started from one of them keeps it too. To work without it, start a new session.

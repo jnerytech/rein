@@ -47,6 +47,7 @@ const teamLines = (t: Texts, texts: MenuTexts): Lines<Omit<PlannedTeam, 'members
   tier: (tier) => tier ?? t.byDefault(DEFAULT_TIER),
   permission: (mode) => permissionLine(mode!, texts),
   worktrees: (own = true) => (own ? t.ownFolders : t.sameFolder),
+  repoOnly: (only) => (only ? t.isolated : t.notIsolated),
   quota: (quota) => QUOTA_WINDOWS.flatMap((window) => (quota?.limits?.[window] === undefined ? [] : [t.limit(window, quota.limits[window])])).join(` ${t.and} `) || t.noLimit,
 });
 
@@ -74,6 +75,7 @@ function fieldLines({ plan }: Preview, t: Texts, texts: MenuTexts): string[] {
       [fields.tier, line.tier(def.tier)],
       [fields.permission, line.permission(def.permission)],
       [fields.worktrees, line.worktrees(def.worktrees)],
+      [fields.isolated, line.repoOnly(def.repoOnly)],
       [fields.limit, line.quota(def.quota)],
     );
   }
@@ -113,6 +115,7 @@ function powerLines({ plan, files, team, storage }: Preview, t: Texts, { cwd, ca
   if (acts) lines.push(acts);
   const theirs = repositoryPersonas(plan, catalog);
   if (theirs.length) lines.push(t.ofRepository(theirs.join(', '), theirs.length));
+  if (plan.team?.def.repoOnly) lines.push(t.leavesOut);
   if (plan.team && !plan.team.def.quota) lines.push(t.unlimited);
   if (plan.team?.def.dynamic) lines.push(t.addsMembers(plan.team.def.dynamic.max ?? DEFAULT_DYNAMIC_MAX));
   if (team?.before !== undefined) lines.push(t.replacesTeam(pathOf(team.path, cwd)));

@@ -102,6 +102,7 @@ export function setupFacts(world: PlanWorld, ports: FactsPorts): object {
       tier: { values: TIERS, default: DEFAULT_TIER },
       permission: { values: PERMISSION_MODES },
       worktrees: { possible: isRepository, default: isRepository },
+      isolated: { default: false },
       limit: { windows: QUOTA_WINDOWS, default: DEFAULT_LIMIT },
     },
     leadDoesNot: [...LEAD_DENIED_COMMANDS, 'edit product code'],

@@ -23,6 +23,9 @@ rein team <name> --repo-only                           # uma equipe salva
   membro que você retoma sozinha, fora da equipe, mantém a opção como uma sessão sozinha (abaixo).
 - **No menu da equipe:** numa equipe nova, escolha **Opções avançadas**, **Abrir** e **Só este repositório**. A tela de
   uma equipe salva tem o mesmo item. Ligar ali vale como digitar a opção.
+- **Com o `/rein:setup`:** o Claude sugere a opção para uma equipe nova cujos arquivos ficam no repositório. O plano do
+  rein tem uma linha, **Isolada**, e diz acima das respostas o que fica de fora. Aplicar o plano inicia a equipe sem outra
+  pergunta; os próximos inícios perguntam, como [abaixo](#a-partir-de-uma-equipe-salva).
 - **Uma sessão sozinha** não tem item no menu: digite `--repo-only`. A retomada o mantém: o rein registra, fora do
   repositório, quais sessões foram abertas com ele, e `--last`, `--continue`, `--resume <id>` e o menu o ligam de novo e
   avisam. Uma sessão que um `/clear` ou um fork começou a partir de uma delas também o mantém. Para trabalhar sem ele,

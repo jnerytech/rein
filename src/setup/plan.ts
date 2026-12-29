@@ -16,7 +16,7 @@ import { languageName, normalizeLang } from '../lang.js';
 import { nearCommand } from '../near-command.js';
 import { keyLine } from '../notes.js';
 import { DEFAULT_LANG, EFFORT_LEVELS, isEffort, isPermissionMode, isTier, PERMISSION_MODES, type PermissionMode, TIERS } from '../options.js';
-import { ALL_COMPLEMENT, complementNames, CREATOR, hasHeader, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir } from '../personas.js';
+import { ALL_COMPLEMENT, complementNames, CREATOR, hasHeader, LEAD_PERSONA, parsePersonaFile, type PersonaCatalog, privatePersonaDir, projectPersonaDir, withoutUserPersonas } from '../personas.js';
 import { contextFiles, isProject, lookupProject, projectKeyDir } from '../project.js';
 import { configPathProblem, reinPathProblem } from '../rein-path.js';
 import { refused } from '../say.js';
@@ -47,7 +47,7 @@ export interface PlannedContext extends PlannedText {
 }
 
 /** The part of a team a plan may set. Every field of it has a line in the review; any other is refused. */
-export type PlannedTeam = Pick<TeamDef, 'members' | 'lang' | 'tier' | 'permission' | 'worktrees' | 'quota'> & { dynamic?: { max?: number } };
+export type PlannedTeam = Pick<TeamDef, 'members' | 'lang' | 'tier' | 'permission' | 'worktrees' | 'repoOnly' | 'quota'> & { dynamic?: { max?: number } };
 
 export interface PlannedSession {
   persona?: string;
@@ -272,12 +272,13 @@ function checkName(name: unknown, say: Say): void {
 const inRepository = ({ cwd, env }: PlanWorld): boolean => inWorkTree(lookupProject(cwd, env).root);
 
 function checkTeamSettings(def: Fields, lang: unknown, world: PlanWorld, say: Say): void {
-  const { tier, worktrees, dynamic } = def;
+  const { tier, worktrees, repoOnly, dynamic } = def;
   checkPermission(def.permission, say);
   if (tier !== undefined && !isTier(tier)) say('tier', oneOf(TIERS));
   if (def.lang !== lang) say('language', 'The team has another language than the plan.');
   if (worktrees !== undefined && typeof worktrees !== 'boolean') say('worktrees', YES_NO);
   else if (worktrees && !inRepository(world)) say('worktrees', 'A folder for each member needs a git repository, and this is none.');
+  if (repoOnly !== undefined && typeof repoOnly !== 'boolean') say('isolated', YES_NO);
   if (dynamic !== undefined && (!isObject(dynamic) || Object.keys(dynamic).some((field) => field !== 'max'))) say('recruit', YES_NO);
   else if (typeof dynamic?.max === 'number' && dynamic.max > MOST_MEMBERS) say('max', `At most ${MOST_MEMBERS}.`);
   checkQuota(def.quota, say);
@@ -293,7 +294,7 @@ function checkTeam(value: unknown, lang: unknown, world: PlanWorld, personas: Re
     problems++;
     say(at, text, line);
   };
-  unknownFields(def, ['members', 'dynamic', 'lang', 'tier', 'permission', 'worktrees', 'quota'], '', tell);
+  unknownFields(def, ['members', 'dynamic', 'lang', 'tier', 'permission', 'worktrees', 'repoOnly', 'quota'], '', tell);
   checkTeamSettings(def, lang, world, tell);
   // What is left is what every team file has to pass; it stops at the first, so it comes once the rest is good.
   if (!checkMembers(def.members, personas, tell) || problems) return;
@@ -313,6 +314,19 @@ function checkFiles({ storage, gitTracked }: Fields, world: PlanWorld, say: Say)
   if (typeof gitTracked !== 'boolean') say('git', YES_NO);
   else if (storage !== 'repo') say('git', 'It goes only with files: repo.');
   else if (!inRepository(world)) say('git', 'This is not a git repository.');
+}
+
+/** An isolated team has nothing of what the person keeps outside the repository: neither instructions nor personas (ADR 0028, section 5). */
+function checkIsolated(team: unknown, layer: PlannedContext['layer'], world: PlanWorld, say: Say): void {
+  const def = isObject(team) && isObject(team.def) ? team.def : {};
+  if (def.repoOnly !== true) return;
+  if (layer === 'project') {
+    say('isolated', "This project's instructions are kept only on this machine, and an isolated team would not read them: files: repo, or isolated: no.");
+  }
+  const kept = withoutUserPersonas(world.catalog);
+  const members = Array.isArray(def.members) ? (def.members as unknown[]) : [];
+  const names = new Set(members.flatMap((member) => (isObject(member) && typeof member.persona === 'string' ? [member.persona] : [])));
+  for (const name of names) if (world.catalog.has(name) && !kept.has(name)) say('isolated', `${quoted(name)} is a persona of the person's own, which an isolated team does not have.`);
 }
 
 const isLanguage = (lang: unknown): boolean => typeof lang === 'string' && normalizeLang(lang) === lang && languageName(lang) !== undefined;
@@ -335,6 +349,7 @@ export function checkPlan(value: unknown, world: PlanWorld): PlanProblem[] {
   const layer = layerOf(world, isStorageMode(storage) ? storage : undefined);
   if (team !== undefined && single !== undefined) say('kind', 'A plan starts a team or a single session, not both.');
   if (team !== undefined) checkTeam(team, lang, world, personas, say);
+  checkIsolated(team, layer, world, say);
   if (single !== undefined) checkSingle(single, personas, say);
   if (context !== undefined) checkContext(context, layer, world, say);
   if (maintainer !== undefined) checkMaintainer(maintainer, maintainerPath(world, layer), say);
