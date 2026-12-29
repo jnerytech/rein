@@ -306,8 +306,8 @@ describe('persona names', () => {
     const source = readFileSync(new URL('../src/args.ts', import.meta.url), 'utf8');
     const options = [...new Set([...source.matchAll(/'--([a-z][a-z-]*)=?'/g)].map((match) => match[1]!))];
     expect(options).toContain('print-cmd');
-    // `--only` and `--client` follow `rein mcp`, where no persona is read.
-    const others = ['only', 'client'];
+    // `--only` and `--client` follow `rein mcp`, `--days` and `--claude` follow `rein report`: no persona is read there.
+    const others = ['only', 'client', 'days', 'claude'];
     expect(options.filter((option) => !RESERVED_PERSONA_NAMES.has(option) && !others.includes(option))).toEqual([]);
   });
 
