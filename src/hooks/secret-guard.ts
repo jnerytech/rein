@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Message } from '../message.js';
-import { addressPassword, parseEnv, secretParts } from '../secret-env.js';
+import { parseEnv, passwordForms, secretParts } from '../secret-env.js';
 import { commandHits, isEnvFile, type Hit } from '../secret-reads.js';
 
 /** What a file of a command, an address or a key holds, when asked: a bigger one is not looked into. */
@@ -115,8 +115,10 @@ async function attached(prompt: string, cwd: string): Promise<string | undefined
 const SECRET_ENDS = ['pass', 'password', 'passwd', 'pwd', 'secret', 'token', 'key', 'cred', 'creds', 'credential', 'credentials', 'auth', 'salt', 'dsn', 'conn', 'connection'];
 /** A name whose last part is one of these says what its value is, not that it is secret. */
 const SAYS_WHAT = new Set('user username name email mail domain host hostname server url uri endpoint realm id issuer audience region port path file dir type mode scope prefix algorithm'.split(' '));
+/** A word such as `postgres`, also where it is a password of development: never looked for. */
+const PLAIN_WORD = /^[a-z]+$/i;
 /** A plain word, a path, an address with no password, an e-mail address or a host name: a message says these. */
-const ORDINARY = [/^[a-z]+$/i, /^(?:\.{0,2}|~)\//, /^[a-z][a-z0-9+.-]{0,20}:\/\/[^@]*$/i, /^[^\s@]+@[\w-]+(?:\.[\w-]+)+$/, /^(?:[a-z\d-]+\.)+[a-z]{2,24}(?::\d+)?$/i];
+const ORDINARY = [PLAIN_WORD, /^(?:\.{0,2}|~)\//, /^[a-z][a-z0-9+.-]{0,20}:\/\/[^@]*$/i, /^[^\s@]+@[\w-]+(?:\.[\w-]+)+$/, /^(?:[a-z\d-]+\.)+[a-z]{2,24}(?::\d+)?$/i];
 
 function saysSecret(name: string): boolean {
   const parts = name.toLowerCase().split('_');
@@ -138,10 +140,10 @@ const madeByMachine = (value: string): boolean =>
  * message is never refused for saying `development` or `localhost`.
  */
 function soughtIn(name: string, value: string, keys: readonly RegExp[]): string[] {
-  const password = addressPassword(value);
-  const known = secretParts(value).filter((part) => part === password || madeByMachine(part) || keys.some((key) => key.test(part)));
+  const inAddress = new Set(passwordForms(value));
+  const known = secretParts(value).filter((part) => inAddress.has(part) || madeByMachine(part) || keys.some((key) => key.test(part)));
   const named = saysSecret(name) && !ORDINARY.some((pattern) => pattern.test(value));
-  return [...known, ...(named ? secretParts(value) : [])].filter((part) => [...part].length >= 8);
+  return [...known, ...(named ? secretParts(value) : [])].filter((part) => [...part].length >= 8 && !PLAIN_WORD.test(part));
 }
 
 /** The name and file of the first secret of the project's files that the message holds, as it is or as an address spells it. */

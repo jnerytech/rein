@@ -100,11 +100,23 @@ export function lineNaming(text: string, name: string): number {
 export const SECRET_WORD = /pass|pwd|secret|token|key|cred|auth|private|salt|dsn|conn|(?:^|_)pw(?:_|$)/i;
 
 /** The password of an address such as `postgres://user:password@host`, as it is written there. */
-export function addressPassword(value: string): string | undefined {
+function addressPassword(value: string): string | undefined {
   const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#\s]*)/i.exec(value)?.[1] ?? '';
   const at = authority.lastIndexOf('@');
   const colon = authority.indexOf(':');
   return at < 0 || colon < 0 || colon > at ? undefined : authority.slice(colon + 1, at);
+}
+
+/** The password of an address, as the address spells it and plain; none with no password. */
+export function passwordForms(value: string): string[] {
+  const password = addressPassword(value);
+  if (!password) return [];
+  try {
+    return [password, decodeURIComponent(password)];
+  } catch {
+    // A `%` that starts no code: the password is as written.
+    return [password];
+  }
 }
 
 /**
@@ -114,14 +126,6 @@ export function addressPassword(value: string): string | undefined {
 export function secretParts(value: string): string[] {
   const parts = [value];
   if (value.includes('\n')) parts.push(...value.split('\n').map((line) => line.trim()).filter((line) => line.length >= 8 && !line.startsWith('-----')));
-  const password = addressPassword(value);
-  if (password) {
-    parts.push(password);
-    try {
-      parts.push(decodeURIComponent(password));
-    } catch {
-      // A `%` that starts no code: the password is as written.
-    }
-  }
+  parts.push(...passwordForms(value));
   return [...new Set(parts)];
 }

@@ -70,7 +70,7 @@ Write the name of a password, not its value. rein stops a message before it is s
 
 Not every value is searched for, so that a message can say `development` or `localhost`. These are, from 8 characters:
 
-- the password inside an address, such as `postgres://user:password@host`;
+- the password inside an address, such as `postgres://user:password@host`, unless it is one plain word;
 - a key of a known form, such as a GitHub, OpenAI, Anthropic or AWS key;
 - 16 or more letters and digits that look made by a machine;
 - the value of a name that says it is secret: a part of the name between `_` ends in `PASSWORD`, `PASS`, `PWD`,

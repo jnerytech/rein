@@ -187,6 +187,16 @@ describe('a message before it is sent', () => {
     }
   });
 
+  it('goes with a plain word that is the password of a development address', async () => {
+    const root = project('DATABASE_URL=postgres://postgres:postgres@localhost:5432/app\nCONNECTION=redis://default:password@cache:6379\n');
+    for (const prompt of ['why does postgres fail?', 'the password of the default user']) expect(await sent(root, prompt), prompt).toBeUndefined();
+  });
+
+  it('is refused for the password of an address, plain and as the address spells it', async () => {
+    const root = project('DATABASE_URL=postgres://u:pa%23ss-word9@db/x\n');
+    for (const prompt of ['it is pa#ss-word9', 'it is pa%23ss-word9']) expect(await sent(root, prompt), prompt).toContain('holds the value of DATABASE_URL');
+  });
+
   it('is refused for the values of names that do say secret', async () => {
     const names = ['PGPASSWORD', 'PGPASS2', 'DB_CRED', 'APIKEY', 'STRIPE_SECRET_KEY', 'NEXTAUTH_SECRET', 'BASIC_AUTH', 'GH_TOKEN', 'DB_PW', 'APP_KEY_2'];
     const root = project(names.map((name, i) => `${name}=value-of-it-${i}x`).join('\n'));

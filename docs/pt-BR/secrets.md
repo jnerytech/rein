@@ -73,7 +73,7 @@ Escreva o nome de uma senha, não o valor. O rein para uma mensagem antes de ela
 Nem todo valor é procurado, para que uma mensagem possa dizer `development` ou `localhost`. São procurados, a partir de 8
 caracteres:
 
-- a senha dentro de um endereço, como `postgres://usuario:senha@host`;
+- a senha dentro de um endereço, como `postgres://usuario:senha@host`, a não ser que seja uma palavra simples;
 - uma chave de formato conhecido, como uma do GitHub, da OpenAI, da Anthropic ou da AWS;
 - 16 ou mais letras e números com cara de gerados por máquina;
 - o valor de um nome que diz que é segredo: uma parte do nome entre `_` termina em `PASSWORD`, `PASS`, `PWD`,
