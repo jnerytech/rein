@@ -97,7 +97,7 @@ rein bring remove skill release-notes           # take it out
 |---|---|---|---|
 | `skill`, `agent`, `command` | One of yours | A copy that rein keeps | A copy in the repository's `.claude/` |
 | `account-skill` | A skill of your claude.ai account | A copy that rein keeps | A copy in `.claude/skills/` |
-| `claude-md` | Your `CLAUDE.md`, or a file of your `rules/` folder | Added to your [context file](project-context.md) for this project | Added to the repository's `.rein/personas/<lang>/all.md` |
+| `claude-md` | Your `CLAUDE.md`, or a file of your `rules/` folder | Added to your [context file](project-context.md) for this project | Added to the repository's `.rein/personas/<lang>/all.md`, only where git keeps `.rein/` |
 | `server` | An MCP server of yours | Read from your settings at each start | Written in `.mcp.json` |
 | `plugin`, `hook` | One of yours | Read from your settings at each start | Not offered |
 | `instructions` | Your rein context files for every project | Read at each start | Not offered |
@@ -106,11 +106,17 @@ rein bring remove skill release-notes           # take it out
   **Do not write it** with `--everyone`, and when writing would delete files you added to your copy. `edit` and **Edit it first** open your editor.
 - **For everyone,** commit what rein wrote: a member in its own [worktree](worktrees.md) gets only what is committed. rein
   refuses a file that holds a key or a value of your `.env`, but it does not recognise every password: read what it shows.
+- **A `CLAUDE.md` for everyone needs git to keep `.rein/`,** which it does not by default. rein then writes
+  nothing and says so. Run `rein project store repo --no-gitignore` ([Where rein keeps project files](project-files.md)),
+  then add it again.
 - **A copy of yours has its own name:** `/mine:<name>`. `/<name>` works too while nothing else has that name.
 - **rein does not update a copy.** When your original changes, the list says so. Run `add` again to see what differs, and which
   files of your copy it deletes. Edit a `claude-md` where it is.
-- **`remove` deletes the copy of a skill, an agent or a command that rein keeps for you.** A copy in the repository, or text
-  in a context file, stays: delete it in that file. Until you do, sessions still get it.
+- **`remove` takes out the copy of a skill, an agent or a command that rein keeps for you.** It deletes the copy, unless it
+  differs from your original: then rein moves it out of what sessions load and says where it is. Unmarking it on the
+  first-start screen does the same.
+- **A copy in the repository, or text in a context file, stays** after `remove`: delete it in that file. Until you do,
+  sessions still get it.
 - `add`, `edit` and `remove` work only in a terminal of yours, not from a session.
 - A change is for the sessions that start after it. In a team that runs, type `/restart` in the lead, or run
   `rein team refresh` for a member.

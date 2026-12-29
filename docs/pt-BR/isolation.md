@@ -98,7 +98,7 @@ rein bring remove skill release-notes           # tirar
 |---|---|---|---|
 | `skill`, `agent`, `command` | Um seu | Uma cópia que o rein guarda | Uma cópia no `.claude/` do repositório |
 | `account-skill` | Uma skill da sua conta do claude.ai | Uma cópia que o rein guarda | Uma cópia em `.claude/skills/` |
-| `claude-md` | O seu `CLAUDE.md`, ou um arquivo da sua pasta `rules/` | Somado ao seu [arquivo de contexto](project-context.md) deste projeto | Somado ao `.rein/personas/<lang>/all.md` do repositório |
+| `claude-md` | O seu `CLAUDE.md`, ou um arquivo da sua pasta `rules/` | Somado ao seu [arquivo de contexto](project-context.md) deste projeto | Somado ao `.rein/personas/<lang>/all.md` do repositório, só onde o git guarda o `.rein/` |
 | `server` | Um servidor MCP seu | Lido das suas configurações a cada início | Escrito no `.mcp.json` |
 | `plugin`, `hook` | Um seu | Lido das suas configurações a cada início | Não há |
 | `instructions` | Os seus arquivos de contexto do rein para todos os projetos | Lidos a cada início | Não há |
@@ -108,11 +108,17 @@ rein bring remove skill release-notes           # tirar
 - **Para todos,** faça commit do que o rein escreveu: um membro na própria [worktree](worktrees.md) recebe só o que está em
   commit. O rein recusa um arquivo que tenha uma chave ou um valor do seu `.env`, mas não reconhece toda senha: leia o que
   ele mostra.
+- **Um `CLAUDE.md` para todos precisa que o git guarde o `.rein/`,** o que por padrão ele não faz. O rein então
+  não escreve nada e avisa. Rode `rein project store repo --no-gitignore`
+  ([Onde o rein guarda os arquivos do projeto](project-files.md)) e adicione de novo.
 - **Uma cópia sua tem um nome próprio:** `/mine:<nome>`. `/<nome>` também funciona enquanto nada mais tiver esse nome.
 - **O rein não atualiza uma cópia.** Quando o seu original muda, a lista avisa. Rode o `add` de novo para ver o que difere e quais
   arquivos da sua cópia ele apaga. Um `claude-md` você edita onde está.
-- **O `remove` apaga a cópia de uma skill, um agente ou um comando que o rein guarda para você.** Uma cópia no repositório,
-  ou um texto num arquivo de contexto, fica: apague no arquivo. Até lá, as sessões continuam recebendo.
+- **O `remove` tira a cópia de uma skill, um agente ou um comando que o rein guarda para você.** Ele apaga a cópia, a não
+  ser que ela esteja diferente do seu original: aí o rein a move para fora do que as sessões carregam e diz onde ela está.
+  Desmarcá-la na tela do primeiro início faz o mesmo.
+- **Uma cópia no repositório, ou um texto num arquivo de contexto, fica** depois do `remove`: apague no arquivo. Até lá,
+  as sessões continuam recebendo.
 - `add`, `edit` e `remove` só funcionam num terminal seu, não de dentro de uma sessão.
 - A mudança vale para as sessões que começam depois dela. Numa equipe que está rodando, digite `/restart` na líder, ou rode
   `rein team refresh` para um membro.
