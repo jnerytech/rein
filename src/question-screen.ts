@@ -4,6 +4,7 @@
  * rein's own lines; what does not fit above the answers is printed first.
  */
 import { PassThrough } from 'node:stream';
+import { stripVTControlCharacters } from 'node:util';
 import { bolded, SELECT_INSTRUCTIONS, selectUnlogged } from './clack.js';
 import { logEvent } from './log.js';
 import type { MenuTexts } from './menu-texts.js';
@@ -99,21 +100,74 @@ export function quoted(text: string, empties: (count: number) => string, marked:
   return out;
 }
 
-/** The rows the question takes: rein's lines as clack wraps them, the quoted ones, the answers and clack's frame. */
-function height(parts: readonly Part[], answers: number): number {
+/** Where `word` leaves the last row, `used` columns into it, and how many rows it adds: clack breaks only one longer than a row. */
+function placed(word: string, used: number, room: number): { added: number; used: number } {
+  const wide = textWidth(word);
+  if (wide <= room) return used > 0 && wide > 0 && used + wide > room ? { added: 1, used: wide } : { added: 0, used: used + wide };
+  // It starts on a row of its own where that takes fewer.
+  const own = Math.floor((wide - 1) / room) < 1 + Math.floor((wide - (room - used) - 1) / room);
+  let added = own ? 1 : 0;
+  let at = own ? 0 : used;
+  for (const char of word) {
+    if (at + widthOf(char) > room) {
+      added++;
+      at = 0;
+    }
+    at += widthOf(char);
+  }
+  return { added, used: at };
+}
+
+/** The rows `line` takes in `room` columns as clack wraps it: at the spaces, which stay. */
+export function rowsOf(line: string, room: number): number {
+  let rows = 1;
+  let used = 0;
+  for (const [i, word] of line.split(' ').entries()) {
+    if (i > 0) {
+      if (used >= room) {
+        rows++;
+        used = 0;
+      }
+      used++;
+    }
+    const after = placed(word, used, room);
+    rows += after.added;
+    used = after.used;
+  }
+  return rows;
+}
+
+/**
+ * The rows the answers take, the marked one with its hint. clack wraps them narrower than the question: it takes the codes
+ * that colour its bar for 10 more columns of it.
+ */
+function answerRows(options: Question<unknown>['options']): number {
+  const room = Math.max(1, columns() - 13);
+  const rows = options.map(({ label, hint }) => {
+    const bare = rowsOf(`● ${label}`, room);
+    return { bare, more: hint ? rowsOf(`● ${label} (${hint})`, room) - bare : 0 };
+  });
+  return rows.reduce((sum, one) => sum + one.bare, 0) + Math.max(0, ...rows.map((one) => one.more));
+}
+
+/**
+ * The rows a terminal needs for clack to show every answer: the message, the answers, the line of the keys and clack's
+ * frame of 4. With one row less it shows `...` in place of some.
+ */
+function height(parts: readonly Part[], below: number): number {
   const room = Math.max(1, columns() - 3);
-  return parts.reduce<number>((sum, part) => sum + (typeof part === 'string' ? Math.max(1, Math.ceil(textWidth(part) / room)) : part.lines.length), answers + 3);
+  return parts.reduce<number>((sum, part) => sum + (typeof part === 'string' ? rowsOf(part, room) : part.lines.reduce((all, line) => all + rowsOf(line, room), 0)), below + 4);
 }
 
 /** `parts` with what does not fit the terminal printed above, the longest quoted part first, until the question fits. */
-function fitted(parts: readonly Part[], answers: number, headings: ReadonlySet<string>): string[] {
+function fitted(parts: readonly Part[], below: number, headings: ReadonlySet<string>): string[] {
   const rows = process.stderr.rows || 24;
   const shown = [...parts];
   const moved = new Set<readonly string[]>();
   // One of a single line would gain nothing above.
   const long = parts.flatMap((part, i) => (typeof part === 'string' || part.lines.length < 2 ? [] : [{ i, part }])).sort((a, b) => b.part.lines.length - a.part.lines.length);
   for (const { i, part } of long) {
-    if (height(shown, answers) < rows) break;
+    if (height(shown, below) <= rows) break;
     moved.add(part.lines);
     shown[i] = part.above;
   }
@@ -163,9 +217,10 @@ async function askOne<T extends string>({ parts, headings, options, initialValue
     keys.write('\u001b');
   };
   const bold = new Set(headings);
-  const message = fitted(parts, options.length, bold).join('\n');
   const hints = [...SELECT_INSTRUCTIONS];
   wordKeyHints({ keys: words }, true);
+  const keyRows = rowsOf(stripVTControlCharacters(SELECT_INSTRUCTIONS.join(' • ')), Math.max(1, columns() - 3));
+  const message = fitted(parts, answerRows(options) + keyRows, bold).join('\n');
   if (typeof input.setRawMode === 'function') input.setRawMode(true);
   input.on('data', forward).once('end', ended);
   input.resume();

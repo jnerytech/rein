@@ -39,6 +39,7 @@ interface Has {
 /** The fake terminal says no height, and clack then takes another one than rein does. */
 const ROWS = Object.getOwnPropertyDescriptor(process.stderr, 'rows');
 const tall = (rows: number): void => void Object.defineProperty(process.stderr, 'rows', { value: rows, configurable: true });
+const COLUMNS = Object.getOwnPropertyDescriptor(process.stderr, 'columns');
 
 /** A repository, and a person with what `has` names. */
 function world(has: Has = { hook: true, server: true, skill: true, instructions: true, project: 'Reads the postgres server.' }) {
@@ -93,6 +94,8 @@ function world(has: Has = { hook: true, server: true, skill: true, instructions:
 afterEach(() => {
   if (ROWS) Object.defineProperty(process.stderr, 'rows', ROWS);
   else delete (process.stderr as { rows?: number }).rows;
+  if (COLUMNS) Object.defineProperty(process.stderr, 'columns', COLUMNS);
+  else delete (process.stderr as { columns?: number }).columns;
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
@@ -275,6 +278,25 @@ describe('the first start of an isolated project', () => {
     const { screen } = await answer([ENTER]);
     // One line for all plugins, in the question as it was asked: clack draws it once more with the answer.
     expect(screen.slice(0, screen.indexOf('to navigate')).split('servers that come inside plugins')).toHaveLength(2);
+  });
+
+  // 80x24 is the most common terminal. clack shows `...` in place of answers when one row is missing.
+  it.each(['en', 'pt-BR'] as const)('shows every answer at 80 columns and any height from 23 to 26, in %s', async (lang) => {
+    const texts = MENU_TEXTS[lang];
+    const has = { hook: true, variables: true, server: true, skill: true, instructions: true, connectors: true, plugin: true, project: 'Reads the postgres server.' };
+    const words = texts.bring.screen;
+    const answers = [words.onlyGuards(1, 0), words.withCited(1, ['postgres']), words.choose, words.own];
+    for (const rows of [23, 24, 25, 26]) {
+      const { answer } = world(has);
+      tall(rows);
+      Object.defineProperty(process.stderr, 'columns', { value: 80, configurable: true });
+      const { screen } = await answer([ENTER], { texts });
+      // What clack drew as the question: from its mark on.
+      const drawn = screen.slice(screen.indexOf('◆'), screen.indexOf('Enter:'));
+      for (const one of answers) expect(drawn, `${rows} rows: ${one}`).toContain(one);
+      expect(drawn, `${rows} rows`).not.toContain('...');
+      vi.restoreAllMocks();
+    }
   });
 
   it('is in Portuguese too', async () => {
