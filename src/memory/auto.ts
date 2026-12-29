@@ -19,7 +19,7 @@ import { ignoreState } from '../storage.js';
 import type { ReviewFigures } from '../texts/memory.js';
 import { factHash, factsOf, keptByHand, reviewDir } from './accepted.js';
 import { FACTS, filesOfFacts, type FactFile } from './facts.js';
-import { planReview, writePlan, type Decision, type Plan, type PlanInput, type Why } from './apply.js';
+import { planReview, writePlan, type Decision, type Plan, type Why } from './apply.js';
 import { committedCheck, personalLine, thisMachine, toCheck, type Personal } from './checks.js';
 import type { askCurator } from './curator.js';
 import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
@@ -71,6 +71,10 @@ interface State {
   looked?: string[];
   /** The day the facts were last checked for it and none was to look at. */
   factsAt?: string;
+  /** The runs started from inside a session on a day. */
+  asked?: { day: string; count: number };
+  /** The person was told once that rein looks after the memory. */
+  introduced?: true;
   /** The facts it would drop, which wait for the person. */
   drops?: Pass['drops'];
   /** What the runs of a month cost at list prices, by `YYYY-MM`. */
@@ -153,7 +157,7 @@ export function countUndone(key: string, env: NodeJS.ProcessEnv = process.env): 
 }
 
 /**
- * `rein memory review --on` and `--off`, for the project of `cwd` or, `everywhere`, for all. A person's `--on` is also their
+ * `rein memory curate --on` and `--off`, for the project of `cwd` or, `everywhere`, for all. A person's `--on` is also their
  * yes to an account billed by use; from inside a session it only takes `--off` back.
  */
 export function setAutoReview(on: boolean, cwd: string, env: NodeJS.ProcessEnv = process.env, everywhere = false): void {
@@ -181,7 +185,7 @@ export interface ReviewOptions {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   now?: Date;
-  /** It runs by itself: the triggers, the day and the switch hold, and it only adds, discards or marks as known. */
+  /** It runs by itself: the triggers, the day, the switch and the price hold. What it may do is the same when a person starts it. */
   auto: boolean;
   /** Asked only when there is something to send. */
   reviewer: () => Caller | Promise<Caller>;
@@ -191,8 +195,6 @@ export interface ReviewOptions {
   lock: (file: string) => () => void;
   /** A team whose quota limit says stop. */
   overQuota?: boolean;
-  /** Of a review the user started: their yes to a line with something personal, before it is sent and before it is written. */
-  allowPersonal?: NonNullable<PlanInput['allowPersonal']>;
   ask?: typeof askReviewer;
   askCurator?: typeof askCurator;
 }
@@ -265,14 +267,37 @@ async function waitsForYes(memory: Memory, caller: () => Promise<Caller>, fixedP
   return true;
 }
 
+const OVER_QUOTA = 'the team is near or over its quota limit';
+
+/** The most runs a day started from inside a session: rein cannot tell a person who typed there from the model. It limits cost and accidents, and is no wall. */
+const MAX_ASKED = 3;
+
+const askedToday = ({ asked }: State, now: Date): number => (asked?.day === now.toISOString().slice(0, 10) ? asked.count : 0);
+
+/** Why a run that somebody started does not go on. */
+function refused(file: string, { overQuota }: Pick<ReviewOptions, 'overQuota'>, env: NodeJS.ProcessEnv, now: Date): string | undefined {
+  if (overQuota) return OVER_QUOTA;
+  if (insideSession(env) && askedToday(readState(file), now) >= MAX_ASKED) return `sessions started it ${MAX_ASKED} times today already. Run it in a terminal`;
+  return undefined;
+}
+
+/** What the first start of a project in a terminal says, once: that rein looks after its memory, and the switch. False where it is off. */
+export function introduce(cwd: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const file = stateFile(lookupProject(cwd, env).key, env);
+  const state = readState(file);
+  if (state.introduced || state.off || readState(everywhereFile(env)).off) return false;
+  writeJsonAtomic(file, { ...state, introduced: true });
+  return true;
+}
+
 /** Why a run by itself does not start now; undefined when it does. */
-function notDue(memory: Memory, options: Pick<ReviewOptions, 'overQuota'>, now: Date): string | undefined {
+function notDue(memory: Memory, { overQuota }: Pick<ReviewOptions, 'overQuota'>, now: Date): string | undefined {
   const { folder, key, env } = memory;
   const state = readState(stateFile(key, env));
   const everywhere = readState(everywhereFile(env));
-  if (state.off || everywhere.off) return 'the review by itself is off';
+  if (state.off || everywhere.off) return 'it is off here';
   if (env.CI) return 'this is CI';
-  if (options.overQuota) return 'the team is over its quota limit';
+  if (overQuota) return OVER_QUOTA;
   if (state.day === now.toISOString().slice(0, 10)) return 'it already ran today';
   const counts = unread(folder, state);
   const old = counts.some((candidate) => now.getTime() - Date.parse(candidate.note.modified) > TRIGGER_DAYS * DAY_MS);
@@ -359,7 +384,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
   const file = stateFile(key, env);
   const memory: Memory = { folder, key, env, repository: factRoot(folder, cwd) };
   const { repository } = memory;
-  const due = (): string | undefined => (auto ? notDue(memory, options, now) : undefined);
+  const due = (): string | undefined => (auto ? notDue(memory, options, now) : refused(file, options, env, now));
   const early = due();
   if (early) return { ran: false, why: early };
   let release: () => void;
@@ -373,6 +398,10 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     // Again under the lock: another may have just run.
     const late = due();
     if (late) return { ran: false, why: late };
+    if (!auto && insideSession(env)) {
+      const state = readState(file);
+      writeJsonAtomic(file, { ...state, asked: { day: now.toISOString().slice(0, 10), count: askedToday(state, now) + 1 } });
+    }
     moveSubjects(folder);
     const who = thisMachine(root);
     // One caller for both calls, made when the first has something to send.
@@ -383,27 +412,27 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const { looks, failed: noLook, usd: lookUsd = 0 } = await lookFirst(memory, who, callerOnce, now, options.askCurator);
     const state = readState(file);
     const left: Plan['left'] = [];
-    /** What holds a key is never sent; something personal only with the user's yes. */
+    /** What holds a key or something personal is never sent. */
     const sendable = (candidate: FactFile): boolean => {
       if (keyLine(candidate.text) !== undefined) {
         left.push({ id: candidate.name, why: 'it holds what looks like a key', code: { code: 'key' } });
         return false;
       }
       const personal = personalLine(candidate.text, who);
-      if (!personal || (!auto && options.allowPersonal?.(candidate.name, personal.line, personal.what))) return true;
+      if (!personal) return true;
       left.push({ id: candidate.name, why: `line ${personal.line} holds ${personal.what}`, code: { code: 'personal' } });
       return false;
     };
-    // One of a member on another program is never sent by itself: it waits for the person from the start.
-    const others = auto ? listCandidates(folder).filter((candidate) => candidate.note.program && !isLeft(state.waiting, candidate)) : [];
+    // One of a member on another program is never sent: it waits for the person from the start.
+    const others = listCandidates(folder).filter((candidate) => candidate.note.program && !isLeft(state.waiting, candidate));
     const candidates = listCandidates(folder)
-      .filter((candidate) => !(auto && ((isLeft(state.waiting, candidate) && !looks.has(candidate.name)) || candidate.note.program)))
+      .filter((candidate) => !(isLeft(state.waiting, candidate) && !looks.has(candidate.name)) && !candidate.note.program)
       .filter(sendable)
       // What the curator looked at is judged in the same run.
       .toSorted((a, b) => Number(looks.has(b.name)) - Number(looks.has(a.name)))
       .slice(0, BATCH);
     // The day is taken before the call: a review that dies is not tried again today.
-    // Read again: `--off` may have been given while a question waited.
+    // Read again: `--off` may have been given while the curator looked.
     writeJsonAtomic(file, { ...readState(file), day });
     const facts = factsOf(folder, key, env).accepted.filter((fact) => !personalLine(fact.text, who));
     const checks = checksOf(candidates, repository);
@@ -423,11 +452,10 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     const still = stillSent(folder, candidates, facts, decisions.map((decision) => asReplacement(decision, looks.get(decision.id))));
     const byHand = keptByHand(key, env);
     const plan = planReview({
-      folder, candidates, facts, decisions: still.decisions, now, auto, who,
+      folder, candidates, facts, decisions: still.decisions, now, auto: true, who,
       passes: (note) => !toCheck([note], repository, now).has(note.name),
       replaceable: (fact) => !byHand(fact) && repository !== undefined && fact.note.check !== undefined && committedCheck(repository, fact.note.check)?.found === false,
       unchecked: new Set([...checks].filter(([, result]) => !result).map(([name]) => name)),
-      ...(options.allowPersonal ? { allowPersonal: options.allowPersonal } : {}),
     });
     plan.left.push(...left);
     const id = plan.changes.length ? keepCopies(key, plan, now, env) : undefined;

@@ -175,7 +175,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Saved teams of the project | `rein team ... --save --project` | `.rein/teams/` | No |
 | ADRs of the architect | the architect persona | `.rein/adr/` (`repo` mode) | No |
 | [Team notes](team-notes.md) and their index | `write_note`, `rein note` | `.rein/memory/`, with its own `.gitignore` (`repo` mode) | No |
-| [Reviewed facts](team-notes.md#facts-and-their-review) and their index | a memory review | `.rein/memory/facts/`, `archive/` and `INDEX.md` (`repo` mode) | Only when you track `.rein/` |
+| [Reviewed facts](team-notes.md#facts-and-their-review) and their index | [`rein memory curate`](team-notes.md#facts-and-their-review), also by itself | `.rein/memory/facts/`, `archive/` and `INDEX.md` (`repo` mode) | Only when you track `.rein/` |
 | [Research reports](#research-reports) | a researcher session | `.rein/research/`, with its own `.gitignore` (`repo` mode) | No |
 | Specs, project board, archived boards | a team's lead, `rein team prune` | `.rein/specs/`, `.rein/board/`, `.rein/boards/`: each also has a `.gitignore` of its own | No |
 | A run's task board | `rein team` | `.rein/runs/<run>/` (`repo` mode), with its own `.gitignore` | No |

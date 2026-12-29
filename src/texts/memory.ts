@@ -173,12 +173,14 @@ export const memoryEn = {
       const held = uncommitted ? '; not committed' : '';
       const cost = usd ? ` (US$ ${usd.toFixed(2)} at list price)` : '';
       const back = undo ? `. Undo: \`rein memory undo ${undo}\`` : '';
-      const off = switchOff ? '. Turn it off: `rein memory review --off`' : '';
-      return `memory review: ${parts.join(', ')}${held}${cost}${back}${off}`;
+      const off = switchOff ? '. Turn it off: `rein memory curate --off`' : '';
+      return `memory: ${parts.join(', ')}${held}${cost}${back}${off}`;
     },
-    reviewFailed: (why: string) => `memory review failed: ${why}`,
+    reviewFailed: (why: string) => `memory: the run failed: ${why}`,
+    /** Once for a project, at its first start in a terminal. */
+    looksAfter: "looks after this project's memory by itself, once a day at most, on a Claude plan of fixed price. Turn it off: `rein memory curate --off`",
     /** In place of a run by itself, where the account may be billed by use. */
-    reviewBilled: (count: number) => `${count} ${count === 1 ? 'note of the memory waits' : 'notes of the memory wait'} for a review. Your account may be billed by use, so it does not start by itself. Run it: \`rein memory review\`. By itself from now on: \`rein memory review --on\``,
+    reviewBilled: (count: number) => `${count} ${count === 1 ? 'note of the memory waits' : 'notes of the memory wait'} for a look by rein. Your account may be billed by use, so it does not start by itself. Run it: \`rein memory curate\`. By itself from now on: \`rein memory curate --on\``,
     /** What the questions take for a yes besides `y` and `yes`, and what they show in brackets. */
     answers: { yes: ['y', 'yes'], hint: 'y/n' },
     /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
@@ -359,11 +361,12 @@ export const memoryPt: typeof memoryEn = {
       const held = uncommitted ? '; sem commit' : '';
       const cost = usd ? ` (US$ ${usd.toFixed(2).replace('.', ',')} no preço de tabela)` : '';
       const back = undo ? `. Para desfazer: \`rein memory undo ${undo}\`` : '';
-      const off = switchOff ? '. Para desligar: `rein memory review --off`' : '';
-      return `revisão da memória: ${parts.join(', ')}${held}${cost}${back}${off}`;
+      const off = switchOff ? '. Para desligar: `rein memory curate --off`' : '';
+      return `memória: ${parts.join(', ')}${held}${cost}${back}${off}`;
     },
-    reviewFailed: (why) => `a revisão da memória falhou: ${why}`,
-    reviewBilled: (count) => `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} por uma revisão. A sua conta pode ser cobrada por uso, então ela não começa sozinha. Para rodar: \`rein memory review\`. Para rodar sozinha daqui em diante: \`rein memory review --on\``,
+    reviewFailed: (why) => `memória: a execução falhou: ${why}`,
+    looksAfter: 'cuida sozinho da memória deste projeto, no máximo uma vez por dia, num plano do Claude de preço fixo. Para desligar: `rein memory curate --off`',
+    reviewBilled: (count) => `${count} ${count === 1 ? 'nota da memória espera' : 'notas da memória esperam'} o rein olhar. A sua conta pode ser cobrada por uso, então isso não começa sozinho. Para rodar: \`rein memory curate\`. Para rodar sozinha daqui em diante: \`rein memory curate --on\``,
     answers: { yes: ['s', 'sim'], hint: 's/n' },
     install: {
       done: 'instalou a memória dele neste repositório, e os arquivos ficam escondidos do git. Para desfazer: `rein memory uninstall`.',

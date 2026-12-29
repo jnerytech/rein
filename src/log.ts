@@ -38,7 +38,7 @@ const list = (item: Check, most: number): Check => (value) =>
 
 /** The words a command line of rein may be told apart by. A test keeps it in step with `COMMANDS` of args.ts. */
 export const COMMAND_WORDS: readonly string[] = [
-  'add', 'allow', 'attach', 'calls', 'config', 'context', 'copy', 'decline', 'edit', 'facts', 'help', 'import', 'install', 'key',
+  'add', 'allow', 'attach', 'calls', 'config', 'context', 'copy', 'curate', 'decline', 'edit', 'facts', 'help', 'import', 'install', 'key',
   'launch', 'link', 'list', 'log', 'login', 'logout', 'mcp', 'memory', 'new', 'note', 'off', 'on', 'opencode', 'other', 'persona',
   'profile', 'project', 'promote', 'prune', 'quota', 'read', 'refresh', 'remove', 'report', 'resume', 'review', 'save', 'set',
   'setup', 'show', 'status', 'stop', 'store', 'sweep', 'team', 'tell', 'test', 'undo', 'uninstall', 'use', 'version',

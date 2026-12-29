@@ -206,7 +206,7 @@ describe('an account that may be billed by use', () => {
     takeMessage(w.root, w.env);
     expect(await w.run(day(21), [], [], billed)).toMatchObject({ ran: false, why: expect.stringContaining('billed by use') });
     expect([w.asked, w.prompts]).toEqual([[], []]);
-    expect(takeMessage(w.root, w.env)).toMatch(/^1 note of the memory waits for a review\. .*`rein memory review`.*`rein memory review --on`$/);
+    expect(takeMessage(w.root, w.env)).toMatch(/^1 note of the memory waits for a look by rein\. .*`rein memory curate`.*`rein memory curate --on`$/);
     // One attempt a day, and no second message so soon.
     expect(reviewDue(w.root, w.env, day(21))).toBe(false);
     await w.run(day(22), [], [], billed);
@@ -224,7 +224,7 @@ describe('an account that may be billed by use', () => {
     setAutoReview(true, other.root, other.env);
     expect(await other.run(day(22), [], [], billed)).toMatchObject({ ran: true });
     setAutoReview(false, other.root, other.env);
-    expect(await other.run(day(23), [], [], billed)).toMatchObject({ ran: false, why: 'the review by itself is off' });
+    expect(await other.run(day(23), [], [], billed)).toMatchObject({ ran: false, why: 'it is off here' });
   });
 });
 

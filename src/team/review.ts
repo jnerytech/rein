@@ -7,11 +7,22 @@ import { reviewWhenDue } from '../memory/background.js';
 import { cleanState } from '../shared/quota.js';
 import { folderEnv } from './account.js';
 import type { TeamPorts } from './ports.js';
-import type { TeamRun } from './registry.js';
+import { readRun, type TeamRun } from './registry.js';
+
+const isAtLimit = (run: TeamRun): boolean => (cleanState(run.quotaState)?.level ?? 'ok') !== 'ok';
+
+/** The same of the team of the session that runs `rein memory curate`; a record that cannot be read limits nothing. */
+export function isOverQuota(id: string): boolean {
+  try {
+    return isAtLimit(readRun(id));
+  } catch {
+    return false;
+  }
+}
 
 /** `who` is the session that asks: its profile pays, the lead's when none is named. */
 export function teamReview(run: TeamRun, ports: TeamPorts, who: { gateway?: string } = run.lead): void {
   const env = run.options.profile ? { ...folderEnv(ports.env, run.options.profile), ...run.options.network } : ports.env;
-  const overQuota = (cleanState(run.quotaState)?.level ?? 'ok') !== 'ok';
+  const overQuota = isAtLimit(run);
   reviewWhenDue(run.cwd, env, { profile: who.gateway, overQuota }, ports.now(), ports.startReview);
 }

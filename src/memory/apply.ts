@@ -140,7 +140,7 @@ export function planReview(input: PlanInput): Plan {
 
   /** One piece of a fact's text, replaced by the candidate's. */
   const merge = (id: string, decision: Decision): void => {
-    if (auto) refuse('a change to a fact waits for a review you start', { code: 'change' });
+    if (auto) refuse('a change to a fact waits for the user: rein memory', { code: 'change' });
     const fact = given(decision.fact);
     const { find, with: put = '' } = decision;
     if (!find || fact.body.split(find).length !== 2) refuse('the piece to replace is not once in the fact');
@@ -153,7 +153,7 @@ export function planReview(input: PlanInput): Plan {
   const replace = (candidate: FactFile, decision: Decision): void => {
     const old = given(decision.fact);
     // That the new one passes is not enough: its writer chose both the text and the check.
-    if (auto && !(input.replaceable?.(old) && candidate.note.check && input.passes(candidate.note))) refuse('replacing a fact waits for a review you start', { code: 'change' });
+    if (auto && !(input.replaceable?.(old) && candidate.note.check && input.passes(candidate.note))) refuse('replacing a fact waits for the user: rein memory', { code: 'change' });
     const name = named(decision.name ?? old.name);
     // The old one leaves its name free for the new one.
     const taken = name === old.name ? name : free(FACTS, name);

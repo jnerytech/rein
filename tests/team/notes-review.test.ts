@@ -25,7 +25,7 @@ describe('the review a team asks for by itself', () => {
     writeNote({ description: 'd', text: 't', source: 'x' }, { ...w.inside('lead'), startReview: (_cwd, _env, args) => void w.started.push(args) });
     expect(w.started).toEqual([]);
     w.propose('developer-01', TRIGGER_COUNT);
-    expect(w.started).toEqual([['memory', 'review', '--auto', '--profile', 'work']]);
+    expect(w.started).toEqual([['memory', 'curate', '--auto', '--profile', 'work']]);
   });
 
   it('starts one for many notes written while it has not begun, and another only if it never marks its day', () => {
@@ -53,6 +53,6 @@ describe('the review a team asks for by itself', () => {
     // Long after the one the tenth note started, which here never ran.
     const later = new Date(NOW.getTime() + START_MS);
     startTeam({ ...teamFromPersonas(['developer']), lang: 'en' }, 'team', catalog, { cwd: w.cwd }, { ...w.ports, now: () => later, startReview: (_cwd, _env, args) => void w.started.push(args) });
-    expect(w.started).toEqual([['memory', 'review', '--auto', '--no-env']]);
+    expect(w.started).toEqual([['memory', 'curate', '--auto', '--no-env']]);
   });
 });

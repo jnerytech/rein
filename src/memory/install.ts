@@ -22,8 +22,11 @@ export const SCRIPT_SOURCE = 'repo/rein-memory.mjs';
 /** The skills rein writes, and where each is in `mods/rein-memory`. */
 export const SKILL_FILES: readonly (readonly [path: string, source: string])[] = [
   ['.claude/skills/remember/SKILL.md', 'skills/remember/SKILL.md'],
-  ['.claude/skills/memory-review/SKILL.md', 'skills/memory-review/SKILL.md'],
+  ['.claude/skills/memory-curate/SKILL.md', 'skills/memory-curate/SKILL.md'],
 ];
+/** A skill of 0.57.0 to 0.64.0 whose command is no more: taken out where it is still rein's text. */
+const OLD_SKILL = '.claude/skills/memory-review/SKILL.md';
+const OLD_SKILL_SOURCE = 'skills/memory-review/SKILL.md';
 /** The script's name in the project's private folder, where it stays while `.rein/` is hidden: a merge replaces a file git's exclude file names, with no word. */
 export const SCRIPT_NAME = 'rein-memory.mjs';
 /** The SHA-256 of every earlier version rein shipped of a file, so it still knows it as its own. A test compares it with every release's tag. */
@@ -32,7 +35,7 @@ export const PAST: Record<string, readonly string[]> = {
   [SCRIPT_SOURCE]: ['7faedef37944dee1e8efa176f89b15569e11d467e2f6c998c9d6ed4b072799fe'],
   // 0.57.0 to 0.64.0.
   'skills/remember/SKILL.md': ['57fb0d1ff55538561258ce7ca725fe711bc5fd59f97738da3ef55f72769593a4'],
-  'skills/memory-review/SKILL.md': ['a605a7d1dba57eacf1f0194dc48fa02eac68bd7b97d665178ab622daab675f99'],
+  [OLD_SKILL_SOURCE]: ['a605a7d1dba57eacf1f0194dc48fa02eac68bd7b97d665178ab622daab675f99'],
 };
 /** In the project's private folder: the SHA-256 of each script the user went on with here. */
 export const ACCEPTED_SCRIPTS = 'memory-scripts.json';
@@ -405,6 +408,8 @@ function write(root: string, own: string, hidden: boolean, { env, source, asked 
   } else {
     const ours = SKILL_FILES.filter(([path, from]) => place(root, path, path, ownText(source, from), from, report)).map(([path]) => path);
     writeScript(root, own, { env, source, asked, hidden }, report, ours);
+    // One of the user's own under that name is theirs, and git's copy is git's.
+    if (!isTracked(root, OLD_SKILL)) takeOut(root, OLD_SKILL, OLD_SKILL, '', OLD_SKILL_SOURCE, [], []);
     // Shown, rein has nothing to hide: only a write that failed is worth a word.
     if (writeExclude(root, hidden ? ours : []) === 'failed') report.left.push({ path: excludeFile(root), why: 'failed' });
   }
@@ -523,10 +528,11 @@ export function uninstallMemory(cwd: string, { env = process.env, source = memor
       else if (removeEntry(root, path, settings, reinConfigDir(env))) removed.push(path);
     }
     for (const [path, from] of SKILL_FILES) takeOut(root, path, path, ownText(source, from), from, removed, left);
+    takeOut(root, OLD_SKILL, OLD_SKILL, '', OLD_SKILL_SOURCE, removed, left);
     const script = ownText(source, SCRIPT_SOURCE);
     takeOut(root, SCRIPT_PATH, SCRIPT_PATH, script, SCRIPT_SOURCE, removed, left);
     takeOut(own, SCRIPT_NAME, join(own, SCRIPT_NAME), script, SCRIPT_SOURCE, removed, left);
-    for (const folder of ['.claude/skills/remember', '.claude/skills/memory-review', '.claude/skills', '.claude/hooks', '.claude']) {
+    for (const folder of ['.claude/skills/remember', '.claude/skills/memory-curate', dirname(OLD_SKILL), '.claude/skills', '.claude/hooks', '.claude']) {
       try {
         // A name inside it: the check is then of the folder and of those above it, none a link.
         if (!inTheWay(root, `${folder}/any`)) rmdirSync(join(root, folder));

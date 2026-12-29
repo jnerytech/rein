@@ -318,7 +318,7 @@ function propose(writer: Writer, folder: string, subject: string, note: Origin &
   const inbox = inboxOf(folder);
   const own = readNote(inbox, subject)?.author === writer.id;
   if (!own && listCandidates(folder).length >= MAX_NOTES) {
-    throw new NoteRefusal('too_many', `${MAX_NOTES} candidates wait for a review already. Nothing was written: tell the user, who can run \`rein memory review\`.`);
+    throw new NoteRefusal('too_many', `${MAX_NOTES} candidates wait for a review already. Nothing was written: tell the user, who can run \`rein memory curate\`.`);
   }
   const { text, ...rest } = note;
   const stored: Note = { ...rest, name: subject, author: writer.id, modified: ports.now().toISOString() };

@@ -1,6 +1,6 @@
 /**
  * `rein memory` (ADR 0026): asks the user about the preferences that wait (section 2), says how the project's memory is,
- * runs a review now or as by itself, takes one back, and puts rein's files in the repository or takes them out (section 4).
+ * looks after it now or as by itself, takes one back, and puts rein's files in the repository or takes them out (section 4).
  */
 import { join } from 'node:path';
 import { plain } from '../fs-util.js';
@@ -21,15 +21,15 @@ import { insideSession } from '../connection.js';
 import { placeOf } from '../copies/place.js';
 import { listReviews, undoReview } from './undo.js';
 
-const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>] | install [--all-projects] | uninstall [--all-projects]]';
+const USAGE = 'Usage: rein memory [status | curate [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>] | install [--all-projects] | uninstall [--all-projects]]';
 
 /** What a review needs from who runs the command: the lock, and the account and profile to ask as. */
-export interface ReviewPorts {
+export interface CuratePorts {
   lock: ReviewOptions['lock'];
   /** `origin` is the address of the profile, when there is one; `close` stops what was started for the call, such as its translator. */
   reviewer: (profile: { name?: string; noEnv?: boolean }) => Promise<{ reviewer: Caller; origin?: string; close?: () => Promise<void> }>;
-  /** A yes to a line with something personal; undefined with nobody to ask. */
-  ask?: (question: string) => boolean;
+  /** The session that asks is of a team whose quota limit warns or stops. */
+  overQuota?: boolean;
 }
 
 interface Context {
@@ -133,12 +133,12 @@ function inRepository(command: 'install' | 'uninstall', flags: readonly string[]
 
 function switchAuto(on: boolean, everywhere: boolean, { cwd, env }: Context): string {
   setAutoReview(on, cwd, env, everywhere);
-  const said = `The memory review that runs by itself is ${on ? 'on' : 'off'} ${everywhere ? 'in every project' : 'in this project'}`;
+  const said = `rein ${on ? 'looks' : 'does not look'} after the memory by itself ${everywhere ? 'in every project' : 'in this project'}`;
   if (!on) return `${said}.`;
   return insideSession(env) ? `${said}. Where the account may be billed by use, a person says so in a terminal.` : `${said}, on any account.`;
 }
 
-async function review(flags: readonly string[], context: Context, ports: ReviewPorts): Promise<string> {
+async function curate(flags: readonly string[], context: Context, ports: CuratePorts): Promise<string> {
   const { cwd, env, now } = context;
   const everywhere = flags.includes('--all-projects');
   const noEnv = flags.includes('--no-env');
@@ -155,7 +155,6 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
   let close: (() => Promise<void>) | undefined;
   let origin: string | undefined;
   try {
-    const { ask } = ports;
     const result = await runReview({
       cwd, env, now, auto,
       lock: ports.lock,
@@ -166,9 +165,9 @@ async function review(flags: readonly string[], context: Context, ports: ReviewP
         return started.reviewer;
       },
       fixedPrice: (reviewer) => placeOf(reviewer, origin).kind === 'account',
-      ...(!auto && ask ? { allowPersonal: (id: string, line: number, what: string) => ask(`${id}: line ${line} holds ${what}. Use it anyway?`) } : {}),
+      ...(ports.overQuota ? { overQuota: true } : {}),
     });
-    if (!result.ran) return `No memory review: ${result.why}.`;
+    if (!result.ran) return `Nothing was done: ${result.why}.`;
     const left = auto ? [] : (result.plan?.left ?? []).map((one) => `- ${one.id}: ${one.why}`);
     return [result.line, ...left].join('\n');
   } finally {
@@ -188,7 +187,7 @@ export function runMemory(argv: readonly string[], cwd: string = process.cwd(), 
   throw badLine(USAGE);
 }
 
-/** `rein memory review`, which waits for the call to the model. */
-export function runMemoryReview(argv: readonly string[], ports: ReviewPorts, cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): Promise<string> {
-  return review(argv, { cwd, env, now }, ports);
+/** `rein memory curate`, which waits for the call to the model. */
+export function runMemoryCurate(argv: readonly string[], ports: CuratePorts, cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env, now: Date = new Date()): Promise<string> {
+  return curate(argv, { cwd, env, now }, ports);
 }

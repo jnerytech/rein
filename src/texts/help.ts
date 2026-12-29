@@ -92,7 +92,7 @@ Usage:
                               check it: source: (needed), type:, paths:, check_file:, check_text:
   rein memory                 Say yes or no to the preferences and facts that wait, in a terminal
   rein memory status          The notes with a subject that are to check, and why
-  rein memory review          Review the candidates now; --off and --on the review that runs by itself
+  rein memory curate          Look after the memory now; --off and --on: whether it also runs by itself
   rein memory undo [<review>] Take back a review, the last one when none is named
   rein memory install         Write rein's memory files in this repository, as its first start does;
                               --all-projects: let rein do that by itself again
@@ -265,7 +265,7 @@ Uso:
                               conferir: source: (obrigatória), type:, paths:, check_file:, check_text:
   rein memory                 Num terminal, diga sim ou não às preferências e fatos que esperam
   rein memory status          As notas com assunto que estão por conferir, e por quê
-  rein memory review          Revisa agora as candidatas; --off e --on: a revisão que roda sozinha
+  rein memory curate          Cuida da memória agora; --off e --on: se isso também roda sozinho
   rein memory undo [<review>] Desfaz uma revisão, a última quando nenhuma é indicada
   rein memory install         Grava os arquivos de memória do rein neste repositório, como no primeiro uso;
                               --all-projects: o rein volta a fazer isso sozinho

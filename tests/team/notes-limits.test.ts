@@ -52,7 +52,7 @@ describe('writing a note', () => {
     const w = world();
     w.as('developer-01', { text: 'x', subject: 'mine' });
     for (let i = 1; i < MAX_NOTES; i++) write(join(w.folder, 'inbox', `n${i}.md`), noteText({ name: `n${i}`, description: 'd', modified: '' }, 't'));
-    expect(() => w.as('developer-01', { text: 'x', subject: 'one-more' })).toThrow('`rein memory review`');
+    expect(() => w.as('developer-01', { text: 'x', subject: 'one-more' })).toThrow('`rein memory curate`');
     expect(w.code('developer-01', { text: 'y', subject: 'mine' })).toMatch(/^Saved/);
   });
 });
