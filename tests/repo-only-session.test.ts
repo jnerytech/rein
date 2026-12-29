@@ -242,7 +242,7 @@ describe('what the start of a --repo-only session says', () => {
       '  These hooks of yours no longer protect you here: PreToolUse (Bash).',
       '  MCP servers of the repository left out, with no yes from you for this definition: "deeper", "tools", "odd\\u001b[2J". rein asks when you start or resume at a terminal.',
       '  Kept, as you typed them: --add-dir.',
-      expect.stringContaining('  This is not a security sandbox'),
+      expect.stringContaining('  This does not protect against malicious code'),
     ]);
     expect(said).not.toContain(KEY);
   });
@@ -273,8 +273,8 @@ describe('what the start of a --repo-only session says', () => {
     const { repo } = world(user);
     const { said } = started(repo, ['--pt']);
     expect(said).toContain('A sua configuração pessoal fica de fora (--repo-only).');
-    expect(said).toContain('Fica de fora das suas configurações: outputStyle, 1 variável de ambiente, 1 outro hook.');
-    expect(said).toContain('Estes seus hooks não protegem você aqui: PreToolUse (Bash).');
+    expect(said).toContain('Ficam de fora das suas configurações: outputStyle, 1 variável de ambiente, 1 outro hook.');
+    expect(said).toContain('Estes seus hooks deixam de proteger você aqui: PreToolUse (Bash).');
   });
 
   it('says that a company\'s file decides the servers, where there is one', () => {

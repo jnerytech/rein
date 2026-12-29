@@ -6,7 +6,7 @@
 plugins e servidores MCP ficam de fora. Use quando as sessões precisam agir igual para todos que trabalham no
 repositório, ou quando a sua própria configuração atrapalha o projeto.
 
-**Isto não é uma caixa de segurança (sandbox).** A opção muda o que o modelo recebe, não o que uma sessão consegue fazer.
+**Isto não é uma caixa de segurança (sandbox).** A opção não protege contra código malicioso: não limita o que uma sessão pode fazer.
 Leia [o que ela não protege](#o-que-ela-não-protege) antes de confiar nela.
 
 ## Iniciar uma sessão ou uma equipe
@@ -67,8 +67,8 @@ No início, e quando você retoma uma equipe, o rein diz o que fica de fora:
   These plugins of yours, with any guard they have, no longer protect you here:
   guard@market.
   MCP servers of the repository that start, as you approved them: "repo-server".
-  This is not a security sandbox: it changes what the sessions are told, not
-  what they can do.
+  This does not protect against malicious code: it does not limit what the
+  sessions can do.
 ```
 
 ## O que fica de fora

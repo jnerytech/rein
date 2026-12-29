@@ -6,7 +6,7 @@
 plugins and MCP servers stay out. Use it when sessions have to behave the same for everyone who works on the repository,
 or when your own setup gets in the way of the project.
 
-**It is not a security sandbox.** It changes what the model is told, not what a session can do. Read
+**It is not a security sandbox.** It does not protect against malicious code: it does not limit what a session can do. Read
 [what it does not protect](#what-it-does-not-protect) before you rely on it.
 
 ## Start a session or a team
@@ -66,8 +66,8 @@ At the start, and when you resume a team, rein says what stays out:
   These plugins of yours, with any guard they have, no longer protect you here:
   guard@market.
   MCP servers of the repository that start, as you approved them: "repo-server".
-  This is not a security sandbox: it changes what the sessions are told, not
-  what they can do.
+  This does not protect against malicious code: it does not limit what the
+  sessions can do.
 ```
 
 ## What stays out

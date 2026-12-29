@@ -460,7 +460,7 @@ describe('scenarios', () => {
     expect(said).toMatch(/A equipe \S+ começou, com 1 membro em segundo plano\./);
     expect(said).toMatch(/reviewer-01 +\S+-reviewer-01 +rein team attach reviewer-01/);
     expect(said).toContain('Todos os membros trabalham em ');
-    expect(said).toMatch(/Para encerrar a equipe:\n {4}rein team stop \S+/);
+    expect(said).toMatch(/Para parar a equipe:\n {4}rein team stop \S+/);
     expect(said).toContain('Abrindo a líder…');
     expect(said).not.toMatch(/started|Starting|Stop:/);
 

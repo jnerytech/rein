@@ -188,6 +188,8 @@ A saída diz o que aconteceu:
     rein team attach reviewer-01
 ```
 
+Numa equipe em português, a primeira linha sai como `reviewer-01 voltou à equipe imgx-review-01.`
+
 A primeira mensagem nova do membro é um aviso único: ele foi trazido de volta (com a hora da remoção em
 UTC), a equipe pode ter mudado, os colegas atuais dele estão no prompt de sistema, e ele não deve
 retomar sozinho o trabalho anterior. Ele se apresenta à líder e espera uma tarefa. Um
