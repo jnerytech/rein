@@ -3,9 +3,8 @@
  * the live states and the hub's status file. Nothing copies a record, so a new field of it stays inside until added here.
  * A member can write both files: a name outside its pattern is shown as such, and a figure that fails its check is left out.
  */
-import { join } from 'node:path';
-import { plain, safeRead } from '../fs-util.js';
-import { BRANCH_NAME, EFFORT_NAME, MAX_HUB_STATUS_BYTES, MEMBER_NAME, MODEL_NAME, parseHubStatus, RUN_NAME, type HubStatus, type HubStatusSession } from '../shared/hub-status.js';
+import { plain } from '../fs-util.js';
+import { BRANCH_NAME, EFFORT_NAME, MEMBER_NAME, MODEL_NAME, RUN_NAME, type HubStatus, type HubStatusSession } from '../shared/hub-status.js';
 import { effectiveTuning } from '../shared/member-state.js';
 import type { WaitingReason } from '../shared/agent-state.js';
 import { programName } from '../shared/program-row.js';
@@ -13,12 +12,10 @@ import { cleanState, type QuotaLevel } from '../shared/quota.js';
 import { programMemberRow } from '../team/member-row.js';
 import { isDown, isLeadInTmux, isRunActive, memberState, type LiveStates, shownState } from '../team/run-state.js';
 import type { TeamPorts } from '../team/ports.js';
+import { HUB_STALE_MS, readHubStatus } from '../team/hub-status-file.js';
 import { quotaOf } from '../team/quota.js';
-import { activeMembers, olderRunMessage, runDir, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
+import { activeMembers, olderRunMessage, type ReadRun, type RunMember, type TeamRun } from '../team/registry.js';
 import { projectName, shownName } from './text.js';
-
-/** The hub writes every 5 s: a file older than this is of a hub that stopped. */
-const STALE_MS = 30_000;
 
 const NO_FIGURES = 'No figures: the hub, which runs in the lead, has not written them.';
 const OLD_FIGURES = 'Old figures: the hub stopped writing them, so the lead is probably closed.';
@@ -137,15 +134,6 @@ export function listTeams(ports: TeamPorts, runs: readonly TeamRun[] = ports.run
   return runs.map((run) => teamSummary(run, ports, live));
 }
 
-/** The status file of the run's hub: none, unreadable (a link, a pipe, too big, not one of this run) or read. */
-function hubStatus(run: TeamRun, ports: TeamPorts): HubStatus | 'none' | 'bad' {
-  if (typeof run.run !== 'string' || !RUN_NAME.test(run.run)) return 'none';
-  const read = safeRead(join(runDir(run.run, ports.env), 'hub', 'status.json'), MAX_HUB_STATUS_BYTES);
-  if ('unreadable' in read) return read.unreadable === 'missing' ? 'none' : 'bad';
-  const status = attempt(() => parseHubStatus(JSON.parse(read.text)), undefined);
-  return status?.run === run.run && status.at <= ports.now().getTime() + STALE_MS ? status : 'bad';
-}
-
 /** A field of the record that a name pattern covers: absent stays absent. */
 const recorded = (value: unknown, pattern: RegExp): string | undefined => (value === undefined || value === null ? undefined : shownName(value, pattern));
 
@@ -220,10 +208,10 @@ function figuresNote(status: HubStatus | 'none' | 'bad', isFresh: boolean): stri
 }
 
 export function teamView(run: ReadRun | TeamRun, ports: TeamPorts, live: LiveStates = ports.claude.liveStates()): TeamView {
-  const status = hubStatus(run, ports);
+  const status = readHubStatus(run, ports);
   const read = typeof status === 'object' ? status : undefined;
   const at = read ? localTime(read.at) : undefined;
-  const isFresh = read !== undefined && ports.now().getTime() - read.at <= STALE_MS;
+  const isFresh = read !== undefined && ports.now().getTime() - read.at <= HUB_STALE_MS;
   const note = figuresNote(status, isFresh);
   const figuresOf = (name: unknown) => read?.sessions.find((one) => one.name === name);
   const lead = run.lead;

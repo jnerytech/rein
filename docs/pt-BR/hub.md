@@ -149,6 +149,15 @@ O rein não sabe dizer qual é a pergunta. Um membro que espera um provedor de m
 a líder fechada, ninguém é avisado, e nenhuma mensagem é enviada enquanto a [cota](limits.md#o-limite-de-cota) mantém a
 equipe parada. Os dois minutos são fixos, e a linha some junto com o hub (`REIN_HUB=off`).
 
+## Quando uma sessão roda em outro modelo
+
+O Claude Code pode passar uma sessão para outro modelo por conta própria, por exemplo depois de uma mensagem sinalizada, e
+a mantém nele até alguém digitar `/model` nessa sessão. A linha dela ganha `≠` ao lado do modelo, a linha abaixo da tabela
+diz o nome, a líder é avisada uma vez, para avisar você, e o `rein team status` diz isso com o caminho de volta. Numa sessão
+em que você mesmo digitou `/model`, aparece só o `≠`. O rein nunca troca o modelo. A comparação é com o modelo com que o rein
+abriu a sessão: um apelido como `opus` vale pela família, então dentro da família só aparece a troca que o Claude Code
+registrou. Num gateway, que dá nomes próprios aos modelos, também só aparecem as trocas registradas.
+
 ## `/pause`
 
 Na sessão da líder, o `/pause` para a equipe num ponto de onde dá para continuar depois, e o `/pause --share` também

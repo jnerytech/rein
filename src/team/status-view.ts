@@ -16,6 +16,7 @@ import { isDown, isLeadInTmux, isLeadUp, isOlder, isResumable, isRunActive, memb
 import { failedNotices } from './mail.js';
 import { textsFor as opencodeTexts } from './opencode/texts.js';
 import { quotaStatus } from './quota.js';
+import { HUB_STALE_MS, readHubStatus } from './hub-status-file.js';
 import { modelCallsText } from './model-calls.js';
 import { silentWatchers } from './quota-watch.js';
 import { realPorts, type TeamPorts } from './ports.js';
@@ -110,8 +111,14 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
   const columns = columnsOf(run, others);
   const workplace = workplaceOf(run, ports);
   const command = attachCommands(run, ports, states);
+  const models = otherModels(run, ports);
   // Only a session that is up: one that is down takes the current files when it comes back.
   const outOfDate = (session: Session, isUp: boolean): boolean => isUp && ports.sessions.isContextOutOfDate(run.run, session.session);
+  const sessionCells = (name: string, session: Session): string[] => {
+    const [tuning, ...rest] = columns(session);
+    const change = models.get(name);
+    return [change ? `${tuning}, ${t.nowOn(change.running, change.byHand)}` : tuning!, ...rest];
+  };
   const members = run.members.map((m) => {
     const other = others.get(m);
     const state = m.removedAt ? undefined : other?.state ?? shownState(memberState(m, ports, states));
@@ -123,7 +130,7 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
     };
     return {
       member: m,
-      cells: [m.name, cell(), ...columns(m)],
+      cells: [m.name, cell(), ...sessionCells(m.name, m)],
       attach: state === undefined ? undefined : openMember(m, command, ports),
       // The context a member on another program started with is not tracked.
       isOld: outOfDate(m, state !== undefined && !other && !isDown(state)),
@@ -135,25 +142,42 @@ export function statusMessage(run: TeamRun, ports: TeamPorts): Message {
   // Not a command: the member's host is not one this rein has.
   const unopened = members.filter(({ member, attach }) => attach !== undefined && attach !== command(member.name));
   const opened = members.find(({ member, attach }) => attach === command(member.name));
+  // A switch that nobody asked for, said with how to go back; what the person typed is only shown in its row.
+  const moved = [{ name: 'lead', attach: hosted ? command('lead') : undefined }, ...members.map(({ member, attach }) => ({ name: member.name, attach }))].flatMap(({ name, attach }) => {
+    const change = models.get(name);
+    return change && !change.byHand ? [{ say: t.otherModel(name, change.running, change.chosen), attach }] : [];
+  });
   return {
     title: withPath((cwd) => t.head(run.run, cwd, stopped), run.cwd),
     rows: [
-      row(run.lead, ['lead', stateCell(lead, { ...t.stateWords.states, ...t.stateWords.lead }), ...columns(run.lead)], hosted ? command('lead') : undefined),
+      row(run.lead, ['lead', stateCell(lead, { ...t.stateWords.states, ...t.stateWords.lead }), ...sessionCells('lead', run.lead)], hosted ? command('lead') : undefined),
       ...members.map(({ member, cells, attach }) => row(member, cells, attach)),
     ],
     text: [
       ...runText(run, workplaceText(run, workplace.said, ports), ports),
       ...members.flatMap(({ member, heldBack }) => (heldBack === undefined ? [] : [t.heldBack(member.name, heldBack)])),
       ...unopened.map(({ member, attach }) => ({ shown: `${member.name}: ${attach!}`, piped: '' })),
+      ...moved.filter((one) => one.attach === undefined).map((one) => one.say),
     ],
     next: [
       ...stuckNext(run, ports, states, others),
+      ...moved.flatMap(({ say, attach }) => (attach === undefined ? [] : [{ say, commands: [attach] }])),
       ...outOfDateNext(run, outOfDate(run.lead, lead !== 'not running'), members.filter((m) => m.isOld).map((m) => m.member.name)),
       ...openNext(opened?.member.name, hosted, command, t),
       ...(run.stoppedAt || isResumable(run, ports, states) ? [{ say: run.stoppedAt || !isLeadUp(run, ports, states) ? t.resumeTeam : t.resumeMembers, commands: [`rein team resume ${run.run}`] }] : []),
       ...workplace.next,
     ],
   };
+}
+
+/**
+ * The sessions that the hub saw answer with another model than chosen for them. Only figures of a hub that still writes:
+ * older ones say nothing of how a session runs now.
+ */
+function otherModels(run: TeamRun, ports: TeamPorts): Map<string, { running: string; chosen: string; byHand: boolean }> {
+  const status = readHubStatus(run, ports);
+  if (typeof status !== 'object' || ports.now().getTime() - status.at > HUB_STALE_MS) return new Map();
+  return new Map(status.sessions.flatMap((s) => (s.model && s.chosenModel ? [[s.name, { running: s.model, chosen: s.chosenModel, byHand: s.byHand === true }] as const] : [])));
 }
 
 /** How to open one session: a member's, or the lead's when it is the only one. */

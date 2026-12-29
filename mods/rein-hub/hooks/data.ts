@@ -7,6 +7,7 @@ import { agentStatePath, MAX_AGENT_STATE_BYTES, parseAgentState, type AgentState
 import { encodeProjectDir, isStoppedStat, parseProcStart } from '../shared/claude-paths.js'
 import { contextDigest, contextText, MAX_CONTEXT_FILE_BYTES, type SessionContext } from '../shared/context-digest.js'
 import { MEMBER_NAME, RUN_NAME } from '../shared/hub-status.js'
+import { modelChange } from './model-choice'
 import { effectiveTuning, probeWithoutHost } from '../shared/member-state.js'
 import { programName, programRow } from '../shared/program-row.js'
 import { memberCwd, migrateRun, olderRunMessage, sessionAccount, sessionCostKnown, type ReadRun, type TeamRun } from '../shared/run-record.js'
@@ -322,6 +323,13 @@ function addFigures(row: HubRow, tally: Tally): void {
   row.sessionStartedAt = tally.firstAt
 }
 
+/** Marks a row that answers with another model than the one rein started it with. */
+function addModelChange(row: HubRow, run: TeamRun, w: Who, tally: Tally, earlier: readonly Tally[]): void {
+  const started = { chosen: w.model, isRenamed: (w.gateway ?? run.options.gateway) !== undefined, startedAt: w.startedAt }
+  const change = modelChange(started, tally, earlier)
+  if (change) row.otherModel = change
+}
+
 /** The row of a session of Claude Code, and every transcript it wrote, its subagents' too. */
 async function claudeRow($: EngineInterface, hub: Hub, reading: Reading, w: Who): Promise<{ row: HubRow; tallies: Tally[] }> {
   const { run, now, selfId, sessions } = reading
@@ -363,7 +371,10 @@ async function claudeRow($: EngineInterface, hub: Hub, reading: Reading, w: Who)
   const subagents = tally ? await subagentTallies($, hub, projectDir, sessionId!) : []
   const tallies = [...(tally ? [tally] : []), ...earlier, ...subagents]
   addCost(row, run, w.gateway, tallies)
-  if (tally) addFigures(row, tally)
+  if (tally) {
+    addFigures(row, tally)
+    addModelChange(row, run, w, tally, earlier)
+  }
   return { row, tallies }
 }
 

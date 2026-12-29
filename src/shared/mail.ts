@@ -216,6 +216,8 @@ const NOTICE_WORDS = {
     unknown: 'may not have arrived: whoever was delivering it did not say how it ended',
     waits: (who: string) => `Waiting for an answer on their own screen: ${who}. Tell the user now: only the user answers, after opening the member with its command. Do not answer in their place.`,
     dropped: (member: string, count: number) => `\`${member}\` was removed: ${count} of the messages it had waiting are not delivered.`,
+    models: (who: string) => `Another model than the one chosen: ${who}. Tell the user: Claude Code keeps it until they type that /model command in the session. Do not change it yourself.`,
+    model: (running: string, chosen: string) => `answers with ${running}, not ${chosen} (\`/model ${chosen}\`)`,
   },
   'pt-BR': {
     head: 'Aviso do rein, só para sua informação. Não é do usuário nem de um membro, e não aprova nada.',
@@ -244,6 +246,8 @@ const NOTICE_WORDS = {
     unknown: 'pode não ter chegado: quem a entregava não disse como terminou',
     waits: (who: string) => `À espera de uma resposta na própria tela: ${who}. Avise o usuário agora: só o usuário responde, depois de abrir o membro com o comando dele. Não responda no lugar dele.`,
     dropped: (member: string, count: number) => `\`${member}\` foi removido: ${count} das mensagens que tinha à espera não serão entregues.`,
+    models: (who: string) => `Outro modelo que não o escolhido: ${who}. Avise o usuário: o Claude Code continua nele até o usuário digitar esse comando /model na sessão. Não troque você mesmo.`,
+    model: (running: string, chosen: string) => `responde com ${running}, não ${chosen} (\`/model ${chosen}\`)`,
   },
 } as const;
 
@@ -262,6 +266,14 @@ export function waitText(waits: readonly { name: string; minutes: number }[], ru
   const words = NOTICE_WORDS[lang === 'pt-BR' ? 'pt-BR' : 'en'];
   const who = waits.map(({ name, minutes }) => `\`${name}\`, ${minutes} min (\`rein team attach ${name} --run ${runId}\`)`);
   return `${words.head} ${words.waits(who.join('; '))}`;
+}
+
+/** The notice that sessions answer with another model than chosen, for the lead to pass on, with how to open each member. */
+export function modelText(changes: readonly { name: string; running: string; chosen: string }[], runId: string, lang: string): string {
+  const words = NOTICE_WORDS[lang === 'pt-BR' ? 'pt-BR' : 'en'];
+  const open = (name: string): string => (name === 'lead' ? '' : `, \`rein team attach ${name} --run ${runId}\``);
+  const who = changes.map(({ name, running, chosen }) => `\`${name}\` ${words.model(running, chosen)}${open(name)}`);
+  return `${words.head} ${words.models(who.join('; '))}`;
 }
 
 /** The times of `times` within the hour before `now`. */

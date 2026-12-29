@@ -1906,7 +1906,8 @@ test("the table totals the whole team per model: the lead, subagents, a removed 
       'haiku-5-5   1.0k   500         0         0  $0.00',
       'sum         3.0k  5.0k      3.1k    207.0k  $0.15',
     ])
-    expect(lines.at(-1)).toMatch(/^updated /)
+    // The lead last answered with haiku, and the team's model is opus.
+    expect(lines.at(-1)).toMatch(/^≠ not the chosen model: lead \(\/model there\) · updated /)
   })
 })
 

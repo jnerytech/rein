@@ -2,8 +2,12 @@
 /** `waiting` and `error` are only said of a member on another program (ADR 0021). */
 export type MemberState = 'busy' | 'idle' | 'waiting' | 'error' | 'stuck' | 'starting' | 'exited' | 'stopped' | 'removed' | 'unknown'
 
+/** A session answers with `running` and was to run `chosen`; `byHand` is a `/model` of the person's. */
+export type ModelChange = { chosen: string; running: string; byHand?: true }
+
 /** One row of the hub: a member, or the lead (`isLead`). */
 export type HubRow = {
+  otherModel?: ModelChange
   name: string
   persona: string
   session: string
@@ -191,6 +195,8 @@ declare module 'claude-code' {
       isLead: boolean
       /** The members that wait for a person's answer: since when, and whether the lead was told. */
       waits: Shaped<HubWaits>
+      /** The changes of model the lead was told of, as `name:model`. */
+      toldModels: Shaped<string[]>
       /** While the solo readings fail: when the last good one was, and when this failure was. */
       soloLost: { since: number; at: number } | null
     }
