@@ -109,11 +109,13 @@ function takeOut(thing: Found, found: ToBring, { cwd, env, texts }: BringContext
   const t = texts.bring;
   const { kind, name } = thing;
   if (!isIn(thing)) return t.notIn(kind, name);
-  const stays = isNamed(kind) || thing.for === undefined ? undefined : copyPath(cwd, env, thing, thing.for);
+  // A copy, or a server written into the repository: what sessions read it from, and may go on reading.
+  const copied = !isNamed(kind) || thing.for === 'everyone';
+  const file = copied && thing.for !== undefined ? copyPath(cwd, env, thing, thing.for) : undefined;
   const gone = !isNamed(kind) && removeCopy(cwd, env, thing);
   if (!found.remove(thing)) throw refusal(({ bring }) => bring.notKept(plain(tildePath(bringDir(cwd, env), homedir()))));
-  const text = [...(thing.isGuard ? [t.unprotected] : []), ...(stays !== undefined && !gone ? [t.draft.stays(plain(tildePath(stays, homedir())))] : [])];
-  return { ...t.removed(kind, name), text };
+  const said = file === undefined || gone ? t.removed(kind, name) : t.stillThere(kind, name, plain(tildePath(file, homedir())));
+  return { ...said, text: thing.isGuard ? [t.unprotected] : [] };
 }
 
 /** Brings `thing` in by its name, or takes it out, and says what that did. A copy comes in by `bringCopy`. */

@@ -143,8 +143,15 @@ describe('bringing a copy', () => {
     expect((await run(['add', 'claude-md', name])).said).toContain('is in already');
     await expect(run(['add', 'claude-md', name, '--everyone'])).rejects.toThrow();
     const removed = (await run(['remove', 'claude-md', name])).said;
-    expect(removed).toContain('The copy stays in');
+    expect(removed).toContain('is off the list, and sessions still get it from');
+    expect(removed).not.toContain('do not have it');
     expect(bringDir(repo, env)).toBeTruthy();
+  });
+
+  it('says that sessions still get what stays in the repository', async () => {
+    const { run } = world();
+    await run(['add', 'server', 'db', '--everyone'], UP, UP, ENTER);
+    expect((await run(['remove', 'server', 'db'])).said).toMatch(/sessions still get it from .*\.mcp\.json/);
   });
 
   it('edits the copy that a session takes', async () => {
