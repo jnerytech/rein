@@ -212,10 +212,17 @@ export function addressOrigin(address: string): string {
   return `${url.protocol}//${url.hostname}:${url.port || (url.protocol === 'http:' ? '80' : '443')}`;
 }
 
-/** What `env` sets as the address of its cloud providers, in the order of the names; a Foundry resource by its name, and only by a name. */
+/** The providers Claude Code reaches through Amazon's own library, which takes an address from `AWS_ENDPOINT_URL` too. */
+const ON_AWS = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_MANTLE'];
+
+/**
+ * What `env` sets as the address of its cloud providers, in the order of the names; a Foundry resource by its name, and only by a name.
+ * Claude Code 2.1.358 was seen to follow `AWS_ENDPOINT_URL` for Bedrock; the names for one service are here to be safe.
+ */
 export function cloudAddresses(env: NodeJS.ProcessEnv): string {
+  const names = ON_AWS.some((name) => switchedOn({ env }, name)) ? /^(ANTHROPIC_\w+_(BASE_URL|RESOURCE)|AWS_ENDPOINT_URL(_BEDROCK(_RUNTIME)?)?)$/ : /^ANTHROPIC_\w+_(BASE_URL|RESOURCE)$/;
   return Object.keys(env)
-    .filter((name) => /^ANTHROPIC_\w+_(BASE_URL|RESOURCE)$/.test(name) && env[name])
+    .filter((name) => names.test(name) && env[name])
     .toSorted(byCode)
     .map((name) => (name.endsWith('_RESOURCE') && /^[\w-]+$/.test(env[name]!) ? env[name]! : addressOrigin(env[name]!)))
     .join(', ');
