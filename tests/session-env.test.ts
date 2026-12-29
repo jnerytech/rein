@@ -80,7 +80,8 @@ describe('the advisor', () => {
 
   it('is off in the call that reviews the notes', () => {
     const { env } = world();
-    expect((reviewerFor(undefined, env).settings as Settings).env).toMatchObject(off);
+    // The call looks for `claude` and starts nothing: any program stands in, so none has to be installed.
+    expect((reviewerFor(undefined, { ...env, REIN_CLAUDE_BIN: process.execPath }).settings as Settings).env).toMatchObject(off);
   });
 });
 
