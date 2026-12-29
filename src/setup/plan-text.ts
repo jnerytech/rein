@@ -38,7 +38,7 @@ interface PlanText {
 
 const SECTION = /^=== (.+) ===$/;
 const FIELD = /^([a-z]+):(.*)$/;
-const COMMON = ['plan', 'kind', 'language', 'files', 'git'];
+const COMMON = ['plan', 'kind', 'language', 'conversation', 'files', 'git'];
 const KINDS: Record<string, readonly string[]> = {
   team: [...COMMON, 'name', 'members', 'recruit', 'max', 'tier', 'permission', 'worktrees', 'isolated', 'limit'],
   single: [...COMMON, 'persona', 'permission', 'model', 'effort'],
@@ -177,6 +177,7 @@ export function readPlanText(text: string, world: PlanWorld): { plan: SetupPlan 
   const plan = written({
     schemaVersion: version !== undefined && /^\d+$/.test(version) ? Number(version) : version,
     lang,
+    conversation: get('conversation') === undefined ? undefined : normalizeLang(get('conversation')!),
     storage,
     gitTracked: yesNo(get('git')),
     team: kind === 'team' ? teamOf(get, lang, say) : undefined,

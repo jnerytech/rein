@@ -101,6 +101,14 @@ describe('the text of a plan', () => {
     expect(plan.context).toEqual([{ name: 'all', layer: 'project', text: 'after\n', base: hashOf('before\n') }]);
   });
 
+  it('takes the language of the conversation, which alone changes nothing', () => {
+    const at = world();
+    expect(planOf(`${TEAM.replace('plan: 1\n', 'plan: 1\nconversation: pt_BR\n')}=== all ===\ntext\n`, at).conversation).toBe('pt-BR');
+    expect(problemsOf('plan: 1\nconversation: pt-BR\nfiles: private\n', at)).toEqual([]);
+    expect(problemsOf('plan: 1\nconversation: pt-BR\n', at)).toEqual([expect.stringContaining('It changes nothing.')]);
+    expect(problemsOf('plan: 1\nconversation: elvish\nfiles: private\n', at)).toEqual([expect.stringContaining('is not a language')]);
+  });
+
   it.each<[string, string, string]>([
     ['no version', 'kind: single\npermission: default\n', 'plan: It is missing. The first line is: plan: 1'],
     ['another version', 'plan: 2\nkind: single\npermission: default\n', 'line 1, plan: This rein reads version 1, not 2.'],

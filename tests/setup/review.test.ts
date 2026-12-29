@@ -9,6 +9,7 @@ import { MENU_TEXTS } from '../../src/menu-texts.js';
 import { builtinPersonaDir, loadPersonas } from '../../src/personas.js';
 import { lookupProject, projectKeyDir, readRecord, recordFile } from '../../src/project.js';
 import { applyPlan, type Preview, previewPlan } from '../../src/setup/apply.js';
+import { toldLang, waitingTexts } from '../../src/setup/offer.js';
 import { contextPath, hasPlan, type PlanWorld, savePlan, type SetupPlan } from '../../src/setup/plan.js';
 import { readPlanText } from '../../src/setup/plan-text.js';
 import { type Reviewed, reviewPlan, type ReviewPorts } from '../../src/setup/review.js';
@@ -66,6 +67,30 @@ const review = async (at: PlanWorld, answers: (string | (() => string))[], more:
   return { got: await reviewPlan(at, ports), screens, said };
 };
 const read = (path: string): string => readFileSync(path, 'utf8');
+
+describe('the language rein shows the draft in', () => {
+  it('is the one of the conversation that wrote it, unless rein was told one', async () => {
+    const at = world();
+    expect(savePlan({ schemaVersion: 1, conversation: 'pt-BR', storage: 'external' }, at)).toBe(true);
+    const shownIn = async (keepTexts: boolean): Promise<string> => (await review(at, ['later'], { keepTexts })).screens[0]!.lines.join('\n');
+    const spoken = await shownIn(false);
+    const told = await shownIn(true);
+    expect(spoken).not.toBe(told);
+    expect((await review(at, ['later'], { texts: MENU_TEXTS['pt-BR'], keepTexts: true })).screens[0]!.lines.join('\n')).toBe(spoken);
+  });
+
+  it('is also that of what is asked before the draft, and English with no draft', () => {
+    const at = world();
+    const asked = () => waitingTexts(at.cwd, at.catalog, MENU_TEXTS.en, at.env);
+    expect(asked()).toBe(MENU_TEXTS.en);
+    savePlan({ schemaVersion: 1, conversation: 'pt-BR', storage: 'external' }, at);
+    expect(asked()).toBe(MENU_TEXTS['pt-BR']);
+  });
+
+  it("keeps a team's language when rein was told it, English too", () => {
+    expect([toldLang({ lang: 'en' }), toldLang({ lang: 'en', langChosen: true }), toldLang({ lang: 'pt-BR' })]).toEqual([false, true, true]);
+  });
+});
 
 describe('the review of a setup', () => {
   it('shows every part, says last what gives power or reach, and starts on "later"', async () => {

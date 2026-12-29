@@ -14,7 +14,7 @@ import { type MenuTexts, textsFor } from '../menu-texts.js';
 import { attention } from '../message.js';
 import type { PersonaCatalog } from '../personas.js';
 import { saidIn } from '../say.js';
-import { canAnswer, offerPlan, projectCatalog } from '../setup/offer.js';
+import { canAnswer, offerPlan, projectCatalog, toldLang } from '../setup/offer.js';
 import { hasPlan } from '../setup/plan.js';
 import { escaped, hardChars, splitLines } from '../text-lines.js';
 import { shownPath } from '../terminal.js';
@@ -45,7 +45,7 @@ type Answer = 'none' | 'yes' | 'later' | 'held' | 'cancel';
 
 /** The draft of a setup a session left (section 4). */
 async function askDraft({ run, catalog, texts }: Asking): Promise<Answer> {
-  const reviewed = await offerPlan({ cwd: run.cwd, catalog, texts, starts: false });
+  const reviewed = await offerPlan({ cwd: run.cwd, catalog, texts, keepTexts: toldLang(run.options), starts: false });
   if (reviewed.kind === 'none' || reviewed.kind === 'cancel') return reviewed.kind;
   if (reviewed.kind === 'applied') return 'yes';
   return reviewed.kind === 'stopped' ? 'held' : 'later';

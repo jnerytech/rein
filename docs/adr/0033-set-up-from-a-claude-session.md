@@ -141,6 +141,7 @@ A part that is absent is not changed. So the same plan is a first setup, or one 
 
 ```text
 plan: 1
+conversation: pt-BR
 kind: team
 name: app-build
 language: pt-BR
@@ -161,7 +162,7 @@ The whole new text of the file.
 The whole persona file.
 ```
 
-A section does not start with `##`, because a persona file has headings of its own. `permission` is always there: its default is to act without asking. `language` goes only with a `kind`, because it is the language of the sessions the plan opens. Without `kind` a plan has only the place of the files and texts: the tier, the members and the limit of a team that runs keep their own commands.
+A section does not start with `##`, because a persona file has headings of its own. `permission` is always there: its default is to act without asking. `language` goes only with a `kind`, because it is the language of the sessions the plan opens. `conversation` is another thing: the language the person and the session spoke, which rein's screens use to show the draft when nobody told rein a language (`--lang`, `REIN_LANG`). Without `kind` a plan has only the place of the files and texts: the tier, the members and the limit of a team that runs keep their own commands.
 
 A second `save` replaces the draft. A draft is never read by a session as instructions, never committed, and is deleted once applied or refused.
 
