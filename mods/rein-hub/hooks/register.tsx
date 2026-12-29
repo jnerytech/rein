@@ -315,7 +315,7 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const place = await leadPlaceLine($, s, ctx.leaveWay)
     const team = nameOf(offered, 'team')
-    const memory = await memoryRow($, wordsFor(s.lang))
+    const memory = await memoryRow($, wordsFor(s.lang), offered.get('restart'))
 
     if (!isOpen) {
       const now = await $.clock.now()

@@ -85,7 +85,7 @@ export interface TeamPorts {
   exec(bin: string, args: string[], hooks?: LaunchHooks): void;
   /** Asks what waits and opens the lead again as the answers say. It goes on after the command's own work. */
   restart(from: RestartFrom): void;
-  /** Whether a draft, or with `all` also a context file changed outside a review, waits for a person who can answer here. */
+  /** Whether a draft, or with `all` also a context file changed outside a review or a preference, waits for a person who can answer here. */
   waits(run: string, what: 'draft' | 'all'): boolean;
   /** Moves this process to the folder the lead runs in. */
   chdir(dir: string): void;

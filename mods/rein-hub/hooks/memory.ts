@@ -51,8 +51,8 @@ function elapsed(ms: number): string {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
 }
 
-/** The line of a run, while it goes on and for some minutes after. */
-export function memoryLine(p: MemoryProgress, now: number, w: Words): Segment[] {
+/** The line of a run, while it goes on and for some minutes after. `restart` is the name of `/restart` where it is there: it asks what waits. */
+export function memoryLine(p: MemoryProgress, now: number, w: Words, restart?: string): Segment[] {
   const cost = p.usd >= 0.005 ? ` · ${fmtUsd(p.usd)}` : ''
   if (p.stage !== 'done') {
     const what = p.stage === 'look' ? w.memory.looking(p.dealt, p.items) : w.memory.reviewing
@@ -60,18 +60,19 @@ export function memoryLine(p: MemoryProgress, now: number, w: Words): Segment[] 
   }
   if (!p.result) return [{ text: `${w.memory.name}: `, dim: true }, { text: w.memory.failed, color: 'warning' }, { text: cost, dim: true }]
   const { left } = p.result
+  const command = restart ? `/${restart}` : 'rein memory'
   return [
     { text: `${w.memory.name}: `, dim: true },
     { text: w.memory.done(p.result.facts, p.result.discarded) },
-    ...(left ? [{ text: `, ${w.memory.left(left)}`, color: 'warning' }] : []),
+    ...(left ? [{ text: `, ${w.memory.left(left, command)}`, color: 'warning' }] : []),
     { text: cost, dim: true },
   ]
 }
 
 /** The line above the prompt, when there is a run to tell of. */
-export async function memoryRow($: EngineInterface, w: Words): Promise<Segment[] | undefined> {
+export async function memoryRow($: EngineInterface, w: Words, restart?: string): Promise<Segment[] | undefined> {
   const p = await read($, progress)
-  return p ? memoryLine(p.run, p.at, w) : undefined
+  return p ? memoryLine(p.run, p.at, w, restart) : undefined
 }
 
 export async function offerCurate($: EngineInterface, offered: Offered, w: Words): Promise<void> {

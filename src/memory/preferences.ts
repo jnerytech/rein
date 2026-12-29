@@ -120,6 +120,9 @@ function postpone(dir: string, asked: Preference, now: Date): void {
 
 const isDue = ({ later }: Preference, now: Date): boolean => !later || !(now.getTime() - Date.parse(later) < LATER_DAYS * 24 * 60 * 60 * 1000);
 
+/** The preferences that wait and were not put off in the last days. */
+export const duePreferences = (dir: string, now: Date = new Date()): Preference[] => listPreferences(dir, 'waiting').filter((one) => isDue(one, now));
+
 export interface AskPreferences {
   texts: MenuTexts['memory'];
   say(line: string): void;
@@ -155,6 +158,8 @@ export async function askPreferences(cwd: string, env: NodeJS.ProcessEnv, io: As
       left = got;
       break;
     }
+    // Said once, not at each start and attach until there is room.
+    if (got === 'full' && !io.all) postpone(dir, preference, now);
     count[got]++;
   }
   // Nothing to sum up where none was asked.

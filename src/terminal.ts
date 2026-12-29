@@ -158,8 +158,15 @@ export function drawsUnicode(env: NodeJS.ProcessEnv, platform: NodeJS.Platform =
  * would take the colour out.
  */
 export function showMessage(message: Message, env: NodeJS.ProcessEnv = process.env): void {
-  const stream = isProblem(message) ? process.stderr : process.stdout;
-  const print = isProblem(message) ? console.error : console.log;
+  showOn(isProblem(message), message, env);
+}
+
+/** The same for what rein says as it starts a session, always on stderr: with a pipe on stdout, Claude Code answers there and leaves. */
+export const showAside = (message: Message): void => showOn(true, message, process.env);
+
+function showOn(isStderr: boolean, message: Message, env: NodeJS.ProcessEnv): void {
+  const stream = isStderr ? process.stderr : process.stdout;
+  const print = isStderr ? console.error : console.log;
   const width = terminalWidth(stream, env);
   // Off with NO_COLOR or TERM=dumb, which `styleText` knows when it is given the stream.
   const colour = width !== undefined && styleText('red', 'x', { stream }) !== 'x';

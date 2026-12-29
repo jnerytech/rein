@@ -115,12 +115,15 @@ A líder lê o contexto do projeto, e a configuração da equipe, quando começa
 novo com o que mudou, quando o turno da líder termina. O seu terminal sai da líder e pergunta o que está esperando:
 
 - **Uma configuração que uma sessão rascunhou** com `/rein:setup` ou `rein setup save`, como o `rein team resume` mostra.
+- **Preferências e fatos da memória do projeto**, uma tela para cada, como o
+  [`rein memory`](team-notes.md#o-que-uma-revisão-deixa-para-você) mostra. Os fatos que vieram com o git não entram aí.
 - **Arquivos de contexto e personas do projeto alterados fora de uma revisão**, cada um com a diferença. Um sim os carrega.
   Sem ele, nada reinicia.
 
 Depois o rein fecha a líder, reinicia os membros ociosos cujo contexto mudou (e nomeia um ocupado, com o comando para
 depois) e abre a líder na mesma conversa. Quando nada espera, ele pergunta se abre a líder de novo ou segue como está. O
-`rein team attach` pergunta o mesmo antes de tomar o terminal, quando algo espera. Outro terminal ligado à mesma líder diz
+`rein team attach` pergunta o mesmo antes de tomar o terminal, quando algo espera; da memória, só as preferências que
+você não adiou nos últimos 14 dias. Um membro lê o que você guardou quando começar de novo. Outro terminal ligado à mesma líder diz
 que ela foi aberta de novo, e como voltar.
 
 Onde a líder roda num terminal comum, o `/restart` encerra a sessão e o `rein` que roda ali a abre de novo. Lá, um `/exit`
@@ -139,9 +142,10 @@ no preço de tabela:
 
 - `memória: curando, 3 de 6 · 1m20s`
 - `memória: revisando · 1m35s · $0.34`
-- `memória: 2 fatos adicionados, 1 descartado, 1 espera por você: rein memory · $0.40`
+- `memória: 2 fatos adicionados, 1 descartado, 1 espera por você: /restart · $0.40`; numa sessão avulsa ela diz `rein memory`
 
-A última fica por dez minutos. É o rein que escreve esses números num arquivo privado; nenhum modelo os escreve.
+A última fica por dez minutos, e conta as preferências e os fatos que esperam por você, também os de execuções
+anteriores. É o rein que escreve esses números num arquivo privado; nenhum modelo os escreve.
 
 O `/curate`, na líder ou numa sessão avulsa com persona, inicia uma execução como o `rein memory curate` faria. Ele não
 gasta um turno da sessão, e diz na hora quando nada espera, quando uma execução já está em curso, quando a equipe está

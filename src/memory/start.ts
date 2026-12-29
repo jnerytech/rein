@@ -8,21 +8,24 @@ import { forwardsFlag } from '../command.js';
 import { insideSession } from '../connection.js';
 import { plain } from '../fs-util.js';
 import type { Message } from '../message.js';
-import { printErr, showMessage, visible, withPath } from '../terminal.js';
+import { printErr, showAside, showMessage, visible, withPath } from '../terminal.js';
 import { atTerminal, dropTypedInput, stopReading } from '../typed-input.js';
 import type { MenuTexts } from '../menu-texts.js';
 import { listFacts, notesProblem } from '../notes.js';
 import { ignoreReinDir, lookupProject, mayHaveNotes, notesFolder } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
 import { prepareSelfIgnored, REIN_DIR } from '../storage.js';
-import { introduce, judgeNotices, takeMessage, wording } from './auto.js';
+import { factsOf } from './accepted.js';
+import { introduce, judgeNotices, takeMessage, waitingFacts, waitingForPerson, wording } from './auto.js';
 import { type ReviewAccount, reviewWhenDue, type StartReview } from './background.js';
+import { FACTS } from './facts.js';
 import { askFacts, type FactsAnswer, type FactsAsked, offerAsking } from './fact-question.js';
-import { moveSubjects } from './inbox.js';
+import { INBOX, moveSubjects } from './inbox.js';
 import type { JudgeAnswer, JudgeAsked } from './judge-question.js';
 import { installMemory, olderScript, unknownScript } from './install.js';
 import { sayNativeMemory } from './native.js';
-import { type Answer, askPreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesDir, takeKept } from './preferences.js';
+import { type Answer, askPreferences, duePreferences, listPreferences, type PreferenceAnswer, type PreferenceAsked, preferencesBlock, preferencesDir, takeKept } from './preferences.js';
+import { noteStillWaiting } from './progress.js';
 
 type Texts = MenuTexts['memory'];
 
@@ -75,7 +78,7 @@ async function askTerminal<T extends Answer>(question: string, hint: string, wor
   }
 }
 
-export function terminalMemoryIo(texts: Texts): MemoryIo {
+export function terminalMemoryIo(texts: Texts, print: MemoryIo['show'] = showMessage): MemoryIo {
   const { yes, hint } = texts.answers;
   const yesNo: Record<string, 'yes' | 'no'> = { ...Object.fromEntries(['y', 'yes', ...yes].map((word) => [word, 'yes' as const])), n: 'no', no: 'no' };
   // A question leaves no line after it, and a message right after one is set apart from it.
@@ -99,7 +102,7 @@ export function terminalMemoryIo(texts: Texts): MemoryIo {
     show: (message) => {
       if (asked) process.stderr.write('\n');
       asked = false;
-      showMessage(message);
+      print(message);
     },
   };
 }
@@ -166,7 +169,7 @@ async function stopAtUnknownScript(cwd: string, env: NodeJS.ProcessEnv, { texts,
  * 0026, section 4): with no question, also where nobody can answer, once for a project on this machine. Never for a run
  * that only prints, nor in CI. Whatever fails here, one line says so and the start goes on.
  */
-export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], show: MemoryIo['show'] = (message) => showMessage(message)): void {
+export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, passthrough: string[] = [], show: MemoryIo['show'] = showAside): void {
   if (env.CI || forwardsFlag(passthrough, '-p', '--print')) return;
   try {
     const done = installMemory(cwd, { env });
@@ -205,7 +208,7 @@ export async function startMemory(
   env: NodeJS.ProcessEnv,
   texts: Texts,
   passthrough: string[] = [],
-  io: MemoryIo = terminalMemoryIo(texts),
+  io: MemoryIo = terminalMemoryIo(texts, showAside),
   account?: ReviewAccount,
   start?: StartReview,
 ): Promise<boolean> {
@@ -241,5 +244,49 @@ export async function reviewPreferences(cwd: string, env: NodeJS.ProcessEnv, tex
   else ask.show(texts.none(listPreferences(dir, 'accepted').length, dir));
   // Loaded by this command alone: no start asks of what a review left.
   const { judgeLeft } = await import('./judge.js');
-  return cancelled || (await judgeLeft(cwd, env, ask.judge)) || (await offerAsking(cwd, env, ask.again)) || askFacts(cwd, env, { ...ask.facts, all: true });
+  cancelled ||= await judgeLeft(cwd, env, ask.judge);
+  sayStillWaiting(cwd, env);
+  return cancelled || (await offerAsking(cwd, env, ask.again)) || askFacts(cwd, env, { ...ask.facts, all: true });
+}
+
+/** The project's notes folder, where it has candidates or facts and rein may read them. */
+function readableNotes(cwd: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (!mayHaveNotes(cwd, env, INBOX) && !mayHaveNotes(cwd, env, FACTS)) return undefined;
+  const folder = notesFolder({ cwd, options: {} }, env);
+  return notesProblem(folder) ? undefined : folder;
+}
+
+/** The panel's line, after the answers. */
+function sayStillWaiting(cwd: string, env: NodeJS.ProcessEnv): void {
+  const folder = readableNotes(cwd, env);
+  const { key } = lookupProject(cwd, env);
+  noteStillWaiting(key, env, folder === undefined ? listPreferences(preferencesDir(key, env), 'waiting').length : waitingForPerson(folder, key, env));
+}
+
+/** What the next session here loads of the preferences and the facts, to tell whether the answers changed it. */
+function loadedNow(folder: string | undefined, key: string, env: NodeJS.ProcessEnv): string {
+  const facts = folder === undefined ? [] : factsOf(folder, key, env).accepted;
+  return JSON.stringify([preferencesBlock(key, env), facts.map((fact) => [fact.name, fact.text])]);
+}
+
+/** Whether a preference is to be asked about before a terminal goes to a lead. One put off waits its days, and a fact a review left waits for `/restart`. */
+export const hasDuePreference = (cwd: string, env: NodeJS.ProcessEnv): boolean => duePreferences(preferencesDir(lookupProject(cwd, env).key, env)).length > 0;
+
+/**
+ * What a lead that is to open again asks of the memory (ADR 0033, section 5): with `all`, as `/restart` does, each
+ * preference and each fact a review left; else the preferences that are due. Facts that came with git are asked about by
+ * `rein memory` and by a start alone. `yes` when a session that starts now loads something else than before.
+ */
+export async function askWaiting(cwd: string, env: NodeJS.ProcessEnv, texts: Texts, all: boolean, io: MemoryIo = terminalMemoryIo(texts)): Promise<'none' | 'yes' | 'later' | 'cancel'> {
+  const { key } = lookupProject(cwd, env);
+  const folder = readableNotes(cwd, env);
+  const preferences = all ? listPreferences(preferencesDir(key, env), 'waiting').length > 0 : hasDuePreference(cwd, env);
+  const facts = all && folder !== undefined && waitingFacts(folder, key, env) > 0;
+  if (!preferences && !facts) return 'none';
+  const ask = asking(env, texts, io, []);
+  const before = loadedNow(folder, key, env);
+  const cancelled = (preferences && (await askPreferences(cwd, env, { ...ask.preferences, all }))) || (facts && (await (await import('./judge.js')).judgeLeft(cwd, env, ask.judge)));
+  sayStillWaiting(cwd, env);
+  if (cancelled) return 'cancel';
+  return loadedNow(folder, key, env) === before ? 'later' : 'yes';
 }

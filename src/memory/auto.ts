@@ -27,6 +27,7 @@ import type { askCurator } from './curator.js';
 import { factItems, leftItems, MAX_PROPOSALS, type Memory } from './curator-items.js';
 import type { Pass } from './curator-pass.js';
 import { INBOX, listCandidates, moveSubjects, purgeDone } from './inbox.js';
+import { listPreferences, preferencesDir } from './preferences.js';
 import { progressOf, type Progress } from './progress.js';
 import { askReviewer, checksOf, reviewPrompt, type Look, type Reviewed } from './review.js';
 import { keepCopies } from './undo.js';
@@ -146,6 +147,9 @@ export function leftDrops(folder: string, key: string, env: NodeJS.ProcessEnv = 
 
 /** How many facts wait for the person: what a review left, and what the curator would drop. */
 export const waitingFacts = (folder: string, key: string, env: NodeJS.ProcessEnv = process.env): number => leftFacts(folder, key, env).length + leftDrops(folder, key, env).length;
+
+/** What the panel says waits for the person: what `/restart` asks about, whichever run left it. */
+export const waitingForPerson = (folder: string, key: string, env: NodeJS.ProcessEnv): number => waitingFacts(folder, key, env) + listPreferences(preferencesDir(key, env), 'waiting').length;
 
 /** Writes down that the person dealt with the candidates `names` and with the facts `dropped` was asked about, and what they changed, for the next start to tell. */
 export function noteJudged(key: string, names: readonly string[], dropped: readonly string[], kept: State['kept'], env: NodeJS.ProcessEnv = process.env): void {
@@ -571,7 +575,7 @@ export async function runReview(options: ReviewOptions): Promise<ReviewResult> {
     // The user's own review says it as it ends.
     const after = readState(file);
     writeJsonAtomic(file, { ...after, waiting, reviews: (after.reviews ?? 0) + 1, known: (after.known ?? 0) + plan.known.length, ...(auto && tells(said) ? { say: said } : {}) });
-    progress.end({ facts: said.added + said.replaced, discarded: said.discarded, left: said.left });
+    progress.end({ facts: said.added + said.replaced, discarded: said.discarded, left: waitingForPerson(folder, key, env) });
     return { ran: true, said, plan };
   } finally {
     // Said already where the run came to its end.

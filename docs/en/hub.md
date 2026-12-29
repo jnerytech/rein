@@ -115,12 +115,15 @@ A lead reads the project's context, and the setup of the team, when it starts. I
 it again with what changed, once the lead's turn is over. Your terminal leaves the lead and asks what waits:
 
 - **A setup a session drafted** with `/rein:setup` or `rein setup save`, as `rein team resume` shows it.
+- **Preferences and facts of the project's memory**, one screen each, as [`rein memory`](team-notes.md#what-a-review-leaves-for-you) shows
+  them. Facts that came with git are not among them.
 - **Context files and project personas changed outside a review**, each with its difference. A yes loads them. Without one,
   nothing restarts.
 
 Then rein closes the lead, restarts the idle members whose context changed (it names a busy one, with the command for
 later) and opens the lead with the same conversation. When nothing waits, it asks whether to open the lead again or to go
-on as it is. `rein team attach` asks the same before it takes the terminal, when something waits. Another terminal
+on as it is. `rein team attach` asks the same before it takes the terminal, when something waits; of the memory, only the
+preferences you did not put off in the last 14 days. A member reads what you kept when it next starts. Another terminal
 attached to the same lead says that it was opened again, and how to come back to it.
 
 Where the lead runs in a plain terminal, `/restart` ends the session and the `rein` that runs there opens it again. There
@@ -137,9 +140,10 @@ the line of a single session, says how far it is, with its time and what its fin
 
 - `memory: curating, 3 of 6 · 1m20s`
 - `memory: reviewing · 1m35s · $0.34`
-- `memory: 2 facts added, 1 discarded, 1 waits for you: rein memory · $0.40`
+- `memory: 2 facts added, 1 discarded, 1 waits for you: /restart · $0.40`; in a single session it names `rein memory`
 
-The last one stays for ten minutes. rein writes these figures in a private file; no model does.
+The last one stays for ten minutes, and counts the preferences and facts that wait for you, those of earlier runs too.
+rein writes these figures in a private file; no model does.
 
 `/curate`, in the lead or in a single session with a persona, starts a run as `rein memory curate` would. It takes no
 turn of the session, and says at once when nothing waits, when a run is going on, when the team is near its quota limit,

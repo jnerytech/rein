@@ -137,7 +137,7 @@ const EN = {
       const word = facts === 1 ? 'fact' : 'facts'
       return facts || discarded ? `${facts} ${word} added, ${discarded} discarded` : 'nothing changed'
     },
-    left: (n: number): string => `${n} ${n === 1 ? 'waits' : 'wait'} for you: rein memory`,
+    left: (n: number, command: string): string => `${n} ${n === 1 ? 'waits' : 'wait'} for you: ${command}`,
     notStarted: 'rein: the look at the memory did not start. In a terminal: rein memory curate.',
     answers: {
       started: 'rein: looking after the memory. The line above the prompt says how far it is.',
@@ -281,7 +281,7 @@ const PT: Words = {
       const gone = discarded === 1 ? 'descartado' : 'descartados'
       return facts || discarded ? `${facts} ${added}, ${discarded} ${gone}` : 'nada mudou'
     },
-    left: n => `${n} ${n === 1 ? 'espera' : 'esperam'} por você: rein memory`,
+    left: (n, command) => `${n} ${n === 1 ? 'espera' : 'esperam'} por você: ${command}`,
     notStarted: 'rein: o cuidado da memória não começou. Num terminal: rein memory curate.',
     answers: {
       started: 'rein: cuidando da memória. A linha acima do prompt diz em que ponto está.',

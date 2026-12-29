@@ -16,6 +16,8 @@ test('the line says how far a run is, and then what it did and cost', () => {
   expect(text(RUN)).toBe('memory: curating, 3 of 6 · 1m20s')
   expect(text({ ...RUN, stage: 'review', usd: 0.34 })).toBe('memory: reviewing · 1m20s · $0.34')
   expect(text(DONE)).toBe('memory: 2 facts added, 1 discarded, 1 waits for you: rein memory · $0.40')
+  // In a lead, by the name its `/restart` got.
+  expect(memoryLine(DONE, NOW, wordsFor('en'), 'rein-restart').map(s => s.text).join('')).toBe('memory: 2 facts added, 1 discarded, 1 waits for you: /rein-restart · $0.40')
   expect(text({ ...DONE, result: { facts: 0, discarded: 0, left: 0 } })).toBe('memory: nothing changed · $0.40')
   expect(text({ ...DONE, result: undefined, usd: 0 })).toBe('memory: the run failed')
   expect(text(DONE, 'pt-BR')).toBe('memória: 2 fatos adicionados, 1 descartado, 1 espera por você: rein memory · $0.40')
