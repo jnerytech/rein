@@ -2,16 +2,16 @@
  * rein's memory files in a repository (ADR 0026, section 4): the two skills, the script a `claude` opened without rein runs
  * at its start, and its `SessionStart` entry. rein only writes files, never adds or commits them, and writes over nothing
  * that is not a version it wrote. Where `.rein/` is hidden from git nothing shows there either: the skills and the settings
- * file are named in git's own exclude file, and the script stays in rein's private folder. Nor does it write where `.claude/`
- * is the user's own.
+ * file are named in git's own exclude file, and the script stays in rein's private folder. Where git would see them, only
+ * `rein memory install` writes them. Nor does it write where `.claude/` is the user's own.
  */
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, rmdirSync, statSync } from 'node:fs';
-import { basename, dirname, join, normalize, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { claudeConfigDir } from '../claude-store.js';
-import { removeFile, safeRead, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
+import { removeFile, safeRead, shellQuote, writeFileAtomic, writeJsonAtomic } from '../fs-util.js';
 import { checkoutRoot, git, type GitResult, home, realRoot, reinConfigDir, runGit, sameFolder } from '../locations.js';
 import { lookupProject, projectKeyDir, projectStorage } from '../project.js';
 import { withProjectLock } from '../project-storage.js';
@@ -40,14 +40,21 @@ export const ACCEPTED_SCRIPTS = 'memory-scripts.json';
 const SHARED = '.claude/settings.json';
 const LOCAL = '.claude/settings.local.json';
 const SHOWN_ARGUMENT = `\${CLAUDE_PROJECT_DIR}/${SCRIPT_PATH}`;
-/** No shell, so the same line works on Windows. */
-const entryFor = (script: string): object => ({ hooks: [{ type: 'command', command: 'node', args: [script] }] });
+/** With no shell, which on Windows may not be there; without `node`, Claude Code shows an error at each start. */
+const plainEntry = (script: string): object => ({ hooks: [{ type: 'command', command: 'node', args: [script] }] });
+/** Silent on a machine without `node` (tried with Claude Code 2.1.358). `script` is quoted already. */
+const quietEntry = (script: string): object => ({ hooks: [{ type: 'command', command: `command -v node >/dev/null 2>&1 && node ${script} || true` }] });
+/** The entry for the script in the project, which goes to whoever clones, or for the one in a private folder of this machine. */
+const entryFor = (script: string): object => {
+  if (script === SHOWN_ARGUMENT) return quietEntry(`"${script}"`);
+  return process.platform === 'win32' ? plainEntry(script) : quietEntry(shellQuote(script));
+};
 const EXCLUDE_BEGIN = '# >>> rein: its memory in this repository. `rein memory uninstall` takes these lines out';
 const EXCLUDE_END = '# <<< rein';
 const RECORD = 'memory-install.json';
 
 /** Why rein writes nothing at all. */
-export type MemorySkip = 'off' | 'installed-before' | 'not-git' | 'user-folder' | 'external' | 'removed-in-git';
+export type MemorySkip = 'off' | 'installed-before' | 'not-git' | 'user-folder' | 'external' | 'removed-in-git' | 'git-sees';
 /** Why one file stays as it is. */
 export type LeftWhy = 'changed' | 'link' | 'unreadable' | 'tracked' | 'failed';
 export interface Left {
@@ -168,14 +175,17 @@ function readSettings(root: string, path: string): { data: Json; text?: string }
 }
 
 const sessionStart = (data: Json): unknown[] => ((data.hooks as Json | undefined)?.SessionStart as unknown[] | undefined) ?? [];
-const runsScript = (hook: unknown): boolean => JSON.stringify(hook ?? null).includes(SCRIPT_NAME);
+const runsScript = (hook: unknown, script = SCRIPT_NAME): boolean => JSON.stringify(hook ?? null).includes(JSON.stringify(script).slice(1, -1));
 
 /** Whether `entry` is one rein writes: for the script in the project, or for one in a private folder under `config`. */
 function isOwnEntry(entry: unknown, config: string): boolean {
-  const script = (entry as { hooks?: { args?: unknown[] }[] } | null)?.hooks?.[0]?.args?.[0];
-  if (typeof script !== 'string' || JSON.stringify(entry) !== JSON.stringify(entryFor(script))) return false;
+  const hook = (entry as { hooks?: { command?: unknown; args?: unknown[] }[] } | null)?.hooks?.[0];
+  const said = hook?.args?.[0] ?? hook?.command;
+  if (typeof said !== 'string') return false;
   // Exactly one project's folder under `config`: a path with `..` in it could end anywhere.
-  return script === SHOWN_ARGUMENT || (script === normalize(script) && dirname(dirname(script)) === join(config, 'projects') && basename(script) === SCRIPT_NAME);
+  const project = new RegExp(String.raw`([^/\\]+)[/\\]${RegExp.escape(SCRIPT_NAME)}`).exec(said)?.[1];
+  const scripts = [SHOWN_ARGUMENT, ...(project === undefined || project === '..' ? [] : [join(config, 'projects', project, SCRIPT_NAME)])];
+  return scripts.flatMap((script) => [entryFor(script), plainEntry(script)]).some((own) => isDeepStrictEqual(own, entry));
 }
 
 /** `settings` without the entry rein wrote to run its memory script; undefined when there is none. */
@@ -346,6 +356,19 @@ function nothingToInstall(own: string, env: NodeJS.ProcessEnv): 'off' | 'install
   }
 }
 
+/** Why a start writes nothing in the repository, past what the records say; an older script in the private folder is brought up to date. */
+function skippedByItself(root: string, own: string, hidden: boolean, source: string): MemorySkip | undefined {
+  if (readRecord(own).installed) {
+    updateScript(own, source);
+    return 'installed-before';
+  }
+  // rein's sessions need none of it, and whoever clones would have a hook nobody asked for.
+  if (!hidden) return 'git-sees';
+  // A new clone: a colleague may have taken it out.
+  const isRemoved = !existsSync(join(root, SCRIPT_PATH)) && runGit(root, ['log', '-1', '--format=%H', '--no-renames', '--diff-filter=D', '--', SCRIPT_PATH], { timeout: 5000 }).out.trim() !== '';
+  return isRemoved ? 'removed-in-git' : undefined;
+}
+
 /**
  * Writes rein's memory files in the repository of `cwd`. By itself, at a start, once for a project on this machine: what
  * is gone afterwards stays gone, and only the script in the private folder is brought up to date. `asked` is `rein memory install`: it writes whatever the records say, and moves the files
@@ -363,24 +386,16 @@ export function installMemory(
   if (holdsUserSettings(root, env)) return { skipped: 'user-folder' };
   if (mode === 'external') return { skipped: 'external' };
   const own = projectKeyDir(key, env);
-  if (!asked) {
-    const record = readRecord(own);
-    if (record.off || readRecord(reinConfigDir(env)).off) return { skipped: 'off' };
-    if (record.installed) {
-      updateScript(own, source);
-      return { skipped: 'installed-before' };
-    }
-    // A new clone: a colleague may have taken it out.
-    if (!existsSync(join(root, SCRIPT_PATH)) && runGit(root, ['log', '-1', '--format=%H', '--no-renames', '--diff-filter=D', '--', SCRIPT_PATH], { timeout: 5000 }).out.trim()) return { skipped: 'removed-in-git' };
-  }
+  // As rein decides it for `.rein/`: with no `.gitignore` of its own yet, the one it is about to write hides the folder.
+  const hidden = ignoreState(root) !== 'tracked' || (!tracking && ignoreFileOf(root) === 'none');
+  const skipped = asked ? undefined : skippedByItself(root, own, hidden, source);
+  if (skipped) return { skipped };
   // Two sessions may start at once.
-  return withProjectLock(key, env, () => write(root, own, tracking, { env, source, asked }));
+  return withProjectLock(key, env, () => write(root, own, hidden, { env, source, asked }));
 }
 
 /** The writing itself, under the project's lock. */
-function write(root: string, own: string, tracking: boolean, { env, source, asked }: Required<Options> & { asked: boolean }): { hidden: boolean; written: string[]; left: Left[] } {
-  // As rein decides it for `.rein/`: with no `.gitignore` of its own yet, the one it is about to write hides the folder.
-  const hidden = ignoreState(root) !== 'tracked' || (!tracking && ignoreFileOf(root) === 'none');
+function write(root: string, own: string, hidden: boolean, { env, source, asked }: Required<Options> & { asked: boolean }): { hidden: boolean; written: string[]; left: Left[] } {
   const report: Report = { written: [], left: [] };
   // Named before any is written, so none ever shows; the call at the end takes out what was not.
   const unhidden = hidden ? writeExclude(root, [...SKILL_FILES.map(([path]) => path), LOCAL]) : undefined;
@@ -417,7 +432,7 @@ function writeScript(root: string, own: string, { env, source, asked, hidden }: 
 const stillRuns = (root: string, script: string): boolean =>
   [SHARED, LOCAL].some((path) => {
     const settings = readSettings(root, path);
-    return typeof settings !== 'string' && sessionStart(settings.data).some((entry) => JSON.stringify(entry).includes(JSON.stringify(script)));
+    return typeof settings !== 'string' && sessionStart(settings.data).some((entry) => runsScript(entry, script));
   });
 
 /**
@@ -431,9 +446,9 @@ function nameForeign(root: string, config: string, script: string, left: Left[])
   for (const path of [SHARED, LOCAL]) {
     const settings = readSettings(root, path);
     if (typeof settings === 'string') continue;
-    for (const entry of sessionStart(settings.data).filter(runsScript)) {
+    for (const entry of sessionStart(settings.data).filter((entry) => runsScript(entry))) {
       if (!isOwnEntry(entry, config)) name(path, 'changed');
-      else if (JSON.stringify(entry).includes(JSON.stringify(SHOWN_ARGUMENT))) {
+      else if (runsScript(entry, SHOWN_ARGUMENT)) {
         const state = fileState(root, SCRIPT_PATH, script, SCRIPT_SOURCE);
         if (state !== 'missing' && state !== 'current' && state !== 'old') name(SCRIPT_PATH, state);
       }
@@ -447,7 +462,7 @@ function nameForeign(root: string, config: string, script: string, left: Left[])
  */
 function staysIn(root: string, config: string, other: string, move: boolean, ours: string[]): boolean {
   const settings = readSettings(root, other);
-  if (typeof settings === 'string' || !sessionStart(settings.data).some(runsScript)) return false;
+  if (typeof settings === 'string' || !sessionStart(settings.data).some((entry) => runsScript(entry))) return false;
   if (move && !isTracked(root, other) && removeEntry(root, other, settings, config)) return false;
   if (other === LOCAL && !isTracked(root, other)) ours.push(other);
   return true;
@@ -466,7 +481,7 @@ function writeEntry(root: string, config: string, { hidden, move, script }: { hi
   const wanted = entryFor(script);
   // rein's own entry with another path, as after the project moved, is rein's to set right.
   const kept = move ? list.filter((entry) => !isOwnEntry(entry, config) || JSON.stringify(entry) === JSON.stringify(wanted)) : list;
-  if (!kept.some(runsScript)) {
+  if (!kept.some((entry) => runsScript(entry))) {
     if (target === LOCAL && isTracked(root, target)) {
       left.push({ path: target, why: 'tracked' });
       return;
@@ -504,7 +519,7 @@ export function uninstallMemory(cwd: string, { env = process.env, source = memor
     for (const path of [SHARED, LOCAL]) {
       const settings = readSettings(root, path);
       if (typeof settings === 'string') left.push({ path, why: settings });
-      else if (path === LOCAL && sessionStart(settings.data).some(runsScript) && isTracked(root, path)) left.push({ path, why: 'tracked' });
+      else if (path === LOCAL && sessionStart(settings.data).some((entry) => runsScript(entry)) && isTracked(root, path)) left.push({ path, why: 'tracked' });
       else if (removeEntry(root, path, settings, reinConfigDir(env))) removed.push(path);
     }
     for (const [path, from] of SKILL_FILES) takeOut(root, path, path, ownText(source, from), from, removed, left);

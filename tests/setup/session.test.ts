@@ -43,6 +43,8 @@ it('opens Claude Code with the skill running, in the language of the menu, askin
   expect(args.some((arg, i) => args[i - 1] === '--plugin-dir' && /mods[\\/]rein$/.test(arg))).toBe(true);
   expect(after(args, '--permission-mode')).toBe('default');
   expect(args).not.toContain('--dangerously-skip-permissions');
+  // For the whole session, and in one argument: apart, the flag would take the prompt too.
+  expect(args).toContain('--allowedTools=Bash(rein setup save:*)');
   expect(runSession.mock.calls[0]![2].env).toMatchObject({ REIN_SETUP_SESSION: '1' });
   expect(offerPlan).toHaveBeenCalledWith(expect.objectContaining({ starts: true, changes: true }));
 });

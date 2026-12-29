@@ -165,7 +165,7 @@ export function installAtStart(cwd: string, env: NodeJS.ProcessEnv, texts: Texts
   try {
     const done = installMemory(cwd, { env });
     if ('skipped' in done) return;
-    if (done.written.length) say(texts.install.done(done.hidden));
+    if (done.written.length) say(texts.install.done);
     if (done.left.length) say(texts.install.left(done.left.map(({ path, why }) => `${plain(path)} (${texts.install.why[why]})`).join(', ')));
   } catch (err) {
     say(texts.install.failed(plain(err instanceof Error ? err.message : String(err))));

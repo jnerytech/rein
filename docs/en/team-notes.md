@@ -262,8 +262,9 @@ who has no rein, whether accepted here or not. With rein's files outside the rep
 
 ## The memory files in your repository
 
-The first time a session with a persona, or a team, starts or resumes in a git repository, rein writes a few files of its
-memory there. It asks nothing, also where nobody can answer, and says so in one line with the command that undoes it. It
+The first time a session with a persona, or a team, starts or resumes in a git repository where `.rein/` is hidden from
+git, rein writes a few files of its memory there. Where git would see them, it writes none until you run
+`rein memory install`. It asks nothing, also where nobody can answer, and says so in one line with the command that undoes it. It
 does this once for each project on a machine. rein only writes files: it never stages, commits or pushes them.
 
 The files are for `claude` opened without rein. rein's own sessions have the same from rein and need none of them.
@@ -275,13 +276,13 @@ The files are for `claude` opened without rein. rein's own sessions have the sam
 | Its `SessionStart` entry | `.claude/settings.local.json` | `.claude/settings.json` |
 | What `git status` shows | Nothing: rein names its files in `.git/info/exclude` | The files, for you to commit |
 
-So nothing of rein's enters a repository unless you chose to show `.rein/` with
-[`rein project store --no-gitignore`](project-files.md#sharing-rein-through-git). After you change that choice, run
-`rein memory install` to move the files to where they then belong.
+So nothing of rein's enters `.claude/` for others to get unless you showed `.rein/` with
+[`rein project store --no-gitignore`](project-files.md#sharing-rein-through-git) and then ran `rein memory install`. Run it
+also after you change that choice, to move the files to where they then belong.
 
 With rein installed, the script asks rein for the facts you accepted on this machine. Without rein, it prints the
-committed index of the facts as information. In a session that rein opened it prints nothing. It needs Node: a machine
-without it shows a hook error and goes on.
+committed index of the facts as information. In a session that rein opened it prints nothing. It needs Node: on a
+machine without it, it does nothing and says nothing.
 
 The script finds rein installed with npm, asdf, mise, Volta or pnpm. When a `rein` is in your `PATH` and its package is
 not found, one line in the session says that the facts were not loaded.

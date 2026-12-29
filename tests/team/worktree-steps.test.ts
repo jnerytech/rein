@@ -208,7 +208,7 @@ describe('start', () => {
     write(join(f.repo, '.rein', '.gitignore'), '# mine\n');
     sh(f.repo, 'add', '.rein');
     sh(f.repo, 'commit', '-q', '-m', 'show');
-    installMemory(f.repo, { env: f.env });
+    installMemory(f.repo, { env: f.env, asked: true });
     expect(sh(f.repo, 'status', '--porcelain')).toContain('.claude/');
     start(f, teamFromPersonas(['developer']));
     expect(f.ports.warnings.filter((w) => w.includes('uncommitted'))).toEqual([]);

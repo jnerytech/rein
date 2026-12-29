@@ -178,7 +178,7 @@ export const memoryEn = {
     answers: { yes: ['y', 'yes'], hint: 'y/n' },
     /** What rein says about the files it writes in a repository (ADR 0026, section 4). */
     install: {
-      done: (hidden: boolean) => `installed its memory in this repository, ${hidden ? 'and its files are hidden from git' : 'not committed'}. Undo: \`rein memory uninstall\`.`,
+      done: 'installed its memory in this repository, and its files are hidden from git. Undo: `rein memory uninstall`.',
       left: (files: string) => `left these as they are, so its memory in this repository is not complete: ${files}. Once they are right, run \`rein memory install\`.`,
       why: { changed: 'not a version rein wrote', link: 'a link', unreadable: 'rein cannot read it', tracked: 'git tracks it', failed: 'rein could not write it' },
       failed: (problem: string) => `could not install its memory in this repository: ${problem}. The start goes on.`,
@@ -359,7 +359,7 @@ export const memoryPt: typeof memoryEn = {
     reviewFailed: (why) => `a revisão da memória falhou: ${why}`,
     answers: { yes: ['s', 'sim'], hint: 's/n' },
     install: {
-      done: (hidden: boolean) => `instalou a memória dele neste repositório, ${hidden ? 'e os arquivos ficam escondidos do git' : 'sem commit'}. Para desfazer: \`rein memory uninstall\`.`,
+      done: 'instalou a memória dele neste repositório, e os arquivos ficam escondidos do git. Para desfazer: `rein memory uninstall`.',
       left: (files: string) => `deixou estes como estavam, então a memória dele neste repositório não está completa: ${files}. Quando estiverem certos, rode \`rein memory install\`.`,
       why: { changed: 'não é uma versão que o rein escreveu', link: 'é um link', unreadable: 'o rein não consegue ler', tracked: 'o git o rastreia', failed: 'o rein não conseguiu escrever' },
       failed: (problem: string) => `não conseguiu instalar a memória dele neste repositório: ${problem}. O início continua.`,

@@ -122,6 +122,25 @@ describe.skipIf(process.platform === 'win32')('check.sh', () => {
     expect(existsSync(ran)).toBe(false);
   });
 
+  it.each([
+    ['nothing', '', ['user.name "THEIR NAME"', 'user.email THEIR@EMAIL']],
+    ['a name', '[user]\n\tname = Somebody Real\n', ['user.email THEIR@EMAIL']],
+    ['both', '[user]\n\tname = Somebody Real\n\temail = real@example.com\n', []],
+  ])('with %s for git to write in a commit, gives the commands for the rest and never a value', (_what, config, commands) => {
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    const at = machine({ git: `exec ${real} "$@"` });
+    writeFileSync(join(at.home, '.gitconfig'), config);
+    const row = at.things()['git-identity'];
+    expect(row?.slice(0, 2)).toEqual(commands.length ? ['missing', '-'] : undefined);
+    for (const command of commands) expect(row![2]).toContain(`git config --global ${command}`);
+    expect((row?.[2] ?? '').match(/git config/g) ?? []).toHaveLength(commands.length);
+    expect(at.run('check.sh').out).not.toMatch(/Somebody|real@/);
+    // The project's own settings count, and need no global ones.
+    execFileSync(real, ['init', '-q', at.project]);
+    for (const [key, value] of [['user.name', 'x'], ['user.email', 'x@example.com']]) execFileSync(real, ['-C', at.project, 'config', key!, value!]);
+    expect(at.things()['git-identity']).toBeUndefined();
+  });
+
   it('finds the rein that npm put in ~/.local, in the path or not, and updates it with npm', () => {
     const at = machine({ node: 'echo v26.15.0', npm: 'echo /usr' });
     at.put(join(at.home, '.local/lib/node_modules/@jnerytech/rein/dist/cli.js'), `echo ${packageJson.version}`);

@@ -42,7 +42,7 @@ describe('a start', () => {
   it('installs once, with no question, and says how to undo it', () => {
     const t = sandbox();
     t.start();
-    expect(t.said).toEqual([`rein: ${TEXTS.install.done(true)}`]);
+    expect(t.said).toEqual([`rein: ${TEXTS.install.done}`]);
     expect(t.said[0]).toContain('`rein memory uninstall`');
     expect(t.has(LOCAL)).toBe(true);
     expect(t.has(SKILL)).toBe(true);
@@ -59,15 +59,11 @@ describe('a start', () => {
     expect([LOCAL, SKILL].map((path) => [readFileSync(join(t.root, path), 'utf8'), statSync(join(t.root, path)).mtimeMs])).toEqual(before);
   });
 
-  it('says where git sees the files that nothing was committed', () => {
+  it('writes nothing where git would see it, and says nothing', () => {
     const t = sandbox({ shown: true });
-    const head = sh(t.root, 'rev-parse', 'HEAD');
     t.start();
-    expect(t.said).toEqual([`rein: ${TEXTS.install.done(false)}`]);
-    expect(t.has(SCRIPT_PATH)).toBe(true);
-    expect(sh(t.root, 'status', '--porcelain')).toContain('.claude/');
-    expect(sh(t.root, 'diff', '--cached', '--name-only')).toBe('');
-    expect(sh(t.root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(t.said).toEqual([]);
+    expect(t.has('.claude')).toBe(false);
   });
 
   it.each([
@@ -85,7 +81,7 @@ describe('a start', () => {
     const t = sandbox();
     write(join(t.root, SKILL), 'mine\n');
     t.start();
-    expect(t.said).toEqual([`rein: ${TEXTS.install.done(true)}`, `rein: ${TEXTS.install.left(`${SKILL} (${TEXTS.install.why.changed})`)}`]);
+    expect(t.said).toEqual([`rein: ${TEXTS.install.done}`, `rein: ${TEXTS.install.left(`${SKILL} (${TEXTS.install.why.changed})`)}`]);
     expect(readFileSync(join(t.root, SKILL), 'utf8')).toBe('mine\n');
   });
 
@@ -145,7 +141,7 @@ describe('a session that opens from a terminal', () => {
     expect(t.has('.claude')).toBe(false);
     await open(t);
     expect(t.has(LOCAL)).toBe(true);
-    expect(said.mock.calls.flat()).toContain(`rein: ${TEXTS.install.done(true)}`);
+    expect(said.mock.calls.flat()).toContain(`rein: ${TEXTS.install.done}`);
   });
 
   it('writes nothing when claude is not installed: the session cannot start', async () => {

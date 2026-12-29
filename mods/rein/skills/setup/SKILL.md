@@ -10,6 +10,8 @@ Take the person from what the machine and the project are now to a setup they co
 
 Nothing is set up until the person confirms rein's plan in their terminal. Until then say "drafted", never "done". You change no file of the project: `rein setup save` keeps the draft apart, where no session reads it.
 
+Ask with `AskUserQuestion`, never with a question in your text, also to wait for something they do in a terminal: once the person types a message, Claude Code asks them to allow your commands again.
+
 ## 1. The machine
 
 Run `bash "${CLAUDE_SKILL_DIR}/scripts/check.sh"`. It only reads, and prints one line for each thing, between tabs: name, `ok`, `old` or `missing`, version, a remark, and the row that fixes it. Show one short list, with what each thing is for: Node runs rein, git keeps the history, tmux lets a team run in the background (one session works without it), rein. When all is `ok`, say so in one line and go on.
@@ -21,6 +23,7 @@ For what is `old` or `missing`, one thing at a time:
 - When it says the command needs `sudo`, give the person the line for a terminal of theirs.
 - To update a rein that is there, look at `runningTeams` first, or run `rein team list` where that rein has no `rein setup`: with one running, say which, and that the person stops it before (`rein team stop`).
 - With `-` as the row, tell them what the remark says and wait.
+- `git-identity` is the name and e-mail that git writes in each commit. Give the person the commands to run in a terminal of theirs. Ask for neither value here, and go on with the setup meanwhile.
 - Never write an install command yourself, and run nothing piped from the network.
 
 Then run the check again.
@@ -52,8 +55,16 @@ Look also at how a change reaches production (CI, release or deploy scripts) and
 
 Two `AskUserQuestion` calls at most, up to four questions each. Put your suggestion first, marked "(Recommended)", with its reason in half a line, such as "one writer: most commits touch one folder". Skip what the project or the person already answered.
 
-1. One session or a team; the language; where rein's files live ("in the repository, shared with whoever clones it" or "only on this machine"); whether sessions may act without asking. Always ask the last one, and say what a yes allows: a yes is `permission: yolo`, a no is a mode that asks, such as `default`.
+1. One session or a team; the language; where rein's files live ("in the repository, shared with whoever clones it" or "only on this machine"); what sessions may do without asking. Always ask the last one.
 2. For a team: the roles that start, and whether the lead may add more; the cost level; where members work (a git worktree for each one that writes code, or all in this folder); the limit on the use of their plan (the default first, "no limit" next). For one session: the role, model and effort.
+
+For what sessions may do without asking, give these three, each with what it does:
+
+- `auto`, your suggestion for a team: a second model checks each action and refuses what looks unsafe, and the rest runs. A member that is refused does not wait: it tells the lead. It needs an account and a model that have it, and behind a gateway it may not work.
+- `default`: a session asks before what needs approval. A member of a team then stands still until somebody answers in its terminal, which nobody watches.
+- `yolo`: everything runs with no check, deleting and publishing too. Offer it, never suggest it.
+
+For one session the person is at the terminal: suggest `auto` or `default`. Where the person or the project says `auto` is not to be had, put the other two side by side and suggest neither for a team.
 
 ## 4. The draft
 
@@ -62,13 +73,18 @@ Write instructions for every session (`all`), and for one of rein's own roles on
 - Never have the lead do what `leadDoesNot` lists; say who does it instead.
 - A member cannot ask the person; it asks the lead. A session alone works in the person's checkout.
 
-Ask once whether to add a maintainer: one session that takes a change from the code to a green CI. Its text is a whole persona file: between two `---` lines `name: maintainer`, `description:`, `model: opus`, `effort: medium`, `workspace: worktree`; then the job, the check commands the project has, numbered steps from `git status` to delivering the way the project uses git, and what done means. Ask which of push, release, deploy, delete, migrate and CI permissions it may do without asking; list each other one under `## Ask the user before`.
+Then ask what is left, in one `AskUserQuestion` call:
+
+- Whether to add a maintainer: one session that takes a change from the code to a green CI.
+- For a team whose files go in the repository, when the facts have `choices.isolated` and no chosen role is a persona of their own (`source` `user` or `private` in the facts): "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook or plugin of theirs that can stop an action stays on, and what it saves: sessions start alike and with less to read. Suggest yes, unless they or the project named something of their own that the work needs.
+
+On a yes to the maintainer, ask which of push, release, deploy, delete, migrate and CI permissions it may do without asking. Its text is a whole persona file: between two `---` lines `name: maintainer`, `description:`, `model: opus`, `effort: medium`, `workspace: worktree`; then the job, the check commands the project has, numbered steps from `git status` to delivering the way the project uses git, and what done means. List each thing it may not do on its own under `## Ask the user before`.
 
 Leave out profiles, logins, accounts, gateways, proxies, MCP servers, hooks and every key: a key must never be in a conversation. Somebody who needs one finishes this setup first.
 
-Write the whole draft in your reply: the choices as a short list, with "acts without asking" and "no limit" standing out, then each text (for a file that exists, what changes). Only then ask, naming the files: a question box may be all the person sees. For a team, when the facts have `choices.isolated`, the same call has a second question: "Isolated: only what this repository gives?" Say what a yes leaves out (their own skills, plugins, hooks, MCP servers and CLAUDE.md), that a hook or plugin of theirs that can stop an action stays on, and what it saves: sessions start alike and with less to read. It needs `files: repo`; with `private`, leave the question out. Suggest yes, unless they or the project named something of their own that the work needs. Correct it until they are happy.
+## 5. Keep it, then show it
 
-## 5. Keep it
+Save as soon as the draft is written, with no question before: saving changes nothing, and the person approves on rein's screen, which shows every text. Write none of the draft before the command, because text that a command follows may never reach the screen.
 
 ```sh
 rein setup save <<'PLAN_0000'
@@ -81,9 +97,9 @@ git: yes
 members: developer, reviewer
 recruit: no
 tier: medium
-permission: default
+permission: auto
 worktrees: yes
-isolated: no
+isolated: yes
 limit: 5h=80
 
 === all ===
@@ -105,4 +121,4 @@ In place of `PLAN_0000` use the `planTag` that `rein setup facts` gave, new each
 - A section is the whole file, never a difference.
 - On a refusal, correct what each line names and save again; ask the person only when it needs their choice.
 
-End with one line: the next step that `rein setup save` printed, and that nothing changes until they confirm. When a command you installed is not in this terminal's path yet, give the line that works here.
+Then write your last message, with no tool call after it. It begins with the draft itself: the choices as a short list in plain words, not the plan's keys, with "acts without asking" and "no limit" standing out, then each whole text (for a file that exists, what changes). After the draft, say the next step that `rein setup save` printed, and that nothing changes until they confirm there. Say too that they can ask you for a change, and that Claude Code may then ask them to allow `rein setup save`, which only keeps the draft. After a change, save again and show what changed the same way. When a command you installed is not in this terminal's path yet, give the line that works here.

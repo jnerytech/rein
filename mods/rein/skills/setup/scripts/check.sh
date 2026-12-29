@@ -9,6 +9,12 @@ pin=
 if [ -f .nvmrc ] && [ ! -L .nvmrc ]; then
   pin=$(head -c 200 .nvmrc | head -n 1 | tr -cd '0-9A-Za-z.*/-' | cut -c1-40)
 fi
+# A commit needs both, from the project's own settings too. What they are is never printed.
+lacks_name=
+if has git && ! is_git_stub; then
+  [ -n "${GIT_AUTHOR_NAME:-$(git config user.name 2>/dev/null)}" ] || lacks_name='git config --global user.name "THEIR NAME"'
+  [ -n "${GIT_AUTHOR_EMAIL:-$(git config user.email 2>/dev/null)}" ] || lacks_name="${lacks_name:+$lacks_name and }git config --global user.email THEIR@EMAIL"
+fi
 # Managers of versions read files of the folder they run in.
 cd "$HOME" || exit 1
 
@@ -62,6 +68,7 @@ if [ "$rein_place" = rein-own-node ] && ! is_own_starter && lacks_libatomic; the
   line libatomic missing - "a small library that Node needs; put it in place before Node" "$(if [ -n "$(packager)" ]; then echo libatomic; else echo -; fi)"
 fi
 packaged git "it keeps the history, and gives each member a folder of its own"
+if [ -n "$lacks_name" ]; then line git-identity missing - "a commit fails without it; the person runs, with their own values: $lacks_name"; fi
 if [ "$os" = windows ]; then
   line tmux missing - "not on Windows: rein runs a team there without it"
 else

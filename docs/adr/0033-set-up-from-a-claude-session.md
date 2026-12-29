@@ -119,10 +119,10 @@ What Claude asks:
 
 | Screen | Questions | Default |
 |---|---|---|
-| 1 | One session or a team; the language; where files live (in the repository, or only on this machine); may sessions act without asking | what the project suggests; permission is always asked |
+| 1 | One session or a team; the language; where files live (in the repository, or only on this machine); may sessions act without asking, with what a mode that asks means for a team | what the project suggests; permission is always asked |
 | 2, for a team | which roles start; cost level; where members work; a limit on the plan's use | from what the project is; `medium`; own folders in a git repository; 80% of the five hours |
 
-With the draft, one more question for a team: whether it is isolated, with what only this repository gives (`--repo-only`, ADR 0036). It says that only what can stop an action stays on of the person's own, and suggests yes. With the files only on this machine it is not asked, and `save` refuses it, because such a team would not read the instructions just written (until ADR 0036, step 2).
+Just before the draft, one more question for a team: whether it is isolated, with what only this repository gives (`--repo-only`, ADR 0036). It says that only what can stop an action stays on of the person's own, and suggests yes. With the files only on this machine it is not asked, and `save` refuses it, because such a team would not read the instructions just written (until ADR 0036, step 2).
 
 After that, the draft of the project's instructions (`all`, and one per persona only where there is something to say) and, as today, the offer of a maintainer. The reading of the history follows `setup-history`; this ADR does not define it.
 
@@ -215,6 +215,8 @@ rein: A Claude session left a setup for my-project. Nothing has changed yet.
 
 This is stronger than today in one point: now an unreviewed file is already in its place while the person reads, and a closed terminal leaves it there.
 
+**Every file git will see is on the screen.** A trial found four more after the first start: the memory's files in `.claude/`, with a hook that runs `node`, so a plain `claude` showed an error on each machine without it. This changes ADR 0026, section 4: where git would see them, rein writes those files only on `rein memory install`, since its own sessions need none; hidden from git, as before. The hook says and does nothing where there is no `node`.
+
 ### 5. A running lead: `/restart`
 
 Rows 4, 5 and 6 need the lead to start again. The process that can do it already exists: the rein that waits in the person's terminal while they are attached (`openLead`).
@@ -269,6 +271,7 @@ The skill's first step needs no rein. It runs one script of its own, `check.sh`,
 ```
 
 - **`check.sh` opens nothing.** On a Mac without the developer tools `git` is a stand-in that opens a window, so the script asks `xcode-select -p` first.
+- **git's name and e-mail,** without which the first commit fails. The check says only that one is missing, never what is there, and gives the two commands with the values left for the person.
 - **`check.sh` starts from the home folder,** because version managers read files of the project they are in. The project's pin (`.nvmrc`) is read as text: only `[0-9A-Za-z.*/-]`, at most 40 characters.
 - **The commands are rein's, not the model's.** A second script, `install.sh`, holds the table: what is missing, by system and by manager. `install.sh --show <row>` prints the exact command and one sentence on what it changes, and `install.sh <row>` prints the command again, then runs it, from the home folder. The prompt of Claude Code shows only the name of the row, and the question before it comes through the model, so this line is what the person can trust. A row that is not in the table is refused. So the model gives the name of a row and never writes the command. With no row for a system, it gives the page of the maker and waits. No row runs a script piped from the network.
 - **One yes for each thing,** in the question box, with the command in it. In `default` mode Claude Code asks again before running it: these commands are not in `allowed-tools`.
