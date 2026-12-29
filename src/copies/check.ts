@@ -4,7 +4,7 @@
  * compared is what the person will see. It finds a broken text, not a wrong meaning.
  */
 import { Lexer, type Token, type Tokens } from '../read/marked.js';
-import { TOO_DEEP } from '../read/markdown.js';
+import { FRONTMATTER, TOO_DEEP } from '../read/markdown.js';
 import { textLang } from '../read/text-lang.js';
 import { copyHardChars } from '../text-lines.js';
 import { MARKER } from './pieces.js';
@@ -98,6 +98,9 @@ function sameBag(one: readonly string[], other: readonly string[]): boolean {
 /** Every token of a block, those inside others too. */
 const everyToken = (tokens: readonly Token[]): Token[] => tokens.flatMap((token) => [token, ...everyToken(inside(token))]);
 
+/** Struck out, a sentence says that it does not hold. */
+const struck = ({ tokens }: Block): number => everyToken(tokens).filter((token) => token.type === 'del').length;
+
 const found = (pattern: RegExp, text: string): string[] => Array.from(text.matchAll(pattern), (match) => match[0]);
 
 const codeOf = ({ tokens }: Block): string[] =>
@@ -176,6 +179,7 @@ function lostDenial(source: Block, back: Block): boolean {
 const isUnchanged = (source: Block, back: Block): boolean => source.raw.trim() === back.raw.trim() && textLang(source.raw) === 'en';
 
 const BY_BLOCK: [Fault, (source: Block, back: Block) => boolean][] = [
+  ['structure', (source, back) => struck(source) !== struck(back)],
   ['code', (source, back) => !sameBag(codeOf(source), codeOf(back))],
   ['addresses', (source, back) => !sameBag(addressesOf(source), addressesOf(back))],
   ['numbers', (source, back) => !sameNumbers(source, back)],
@@ -221,4 +225,15 @@ export function faultsOf(sent: string, back: string, tags: readonly string[] = [
   if (!source || !read || !sameShape(source, read)) return ['structure', ...whole];
   const byBlock = BY_BLOCK.filter(([, is]) => source.blocks.some((block, at) => is(block, read.blocks[at]!))).map(([fault]) => fault);
   return [...new Set([...whole, ...byBlock])];
+}
+
+/** What a block of the whole document has to keep: its code, and where its links lead with the definitions of every piece. */
+const keptOf = (block: Block): string[] => [...block.tokens.flatMap((token) => (token.type === 'code' ? [(token as Tokens.Code).text] : [])), ...addressesOf(block)];
+
+/** Whether `copy` is the document `source` in another language: the same shape, the same code, the same links, as the page reads both. */
+export function sameDocument(source: string, copy: string): boolean {
+  if (source === copy) return true;
+  const [one, other] = [source, copy].map((text) => readText(text.replace(FRONTMATTER, '')));
+  if (!one || !other || !sameShape(one, other)) return false;
+  return one.blocks.every((block, at) => sameBag(keptOf(block), keptOf(other.blocks[at]!)));
 }

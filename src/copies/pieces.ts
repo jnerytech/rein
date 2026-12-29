@@ -52,7 +52,9 @@ export function piecesOf(text: string): Piece[] {
   const [frontmatter = ''] = FRONTMATTER.exec(whole) ?? [];
   const chapters = cutAt(whole.slice(frontmatter.length), (line) => line.startsWith('## '));
   const sections = cutLong(chapters, (line) => line.startsWith('### '));
-  const parts = cutLong(sections, (line, before) => line.trim() !== '' && before.trim() === '');
+  // Outside a list first: a piece that starts inside one means little alone.
+  const blocks = cutLong(sections, (line, before) => /^\S/.test(line) && before.trim() === '');
+  const parts = cutLong(blocks, (line, before) => line.trim() !== '' && before.trim() === '');
   const pieces = parts.filter((part) => part !== '').map((part) => ({ text: part, kept: onlyCode(part) }));
   return frontmatter === '' ? pieces : [{ text: frontmatter, kept: true }, ...pieces];
 }
@@ -111,9 +113,9 @@ export const putCode = (text: string, blocks: Taken['blocks']): string =>
     .map((line) => blocks.get(line.trim()) ?? line)
     .join('\n');
 
-/** A piece without the empty lines around it, which a model drops, and those lines. */
+/** A piece without what a model drops around it, the empty lines and the spaces before the first word, and those. */
 export function bordersOf(piece: string): { head: string; body: string; tail: string } {
-  const [head = ''] = /^(?:[ \t]*\n)*/.exec(piece) ?? [];
+  const [head = ''] = /^\s*/.exec(piece) ?? [];
   const body = piece.slice(head.length).trimEnd();
   return { head, body, tail: piece.slice(head.length + body.length) };
 }

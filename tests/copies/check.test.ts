@@ -64,6 +64,10 @@ describe('faultsOf', () => {
     expect(faultsOf(EN, PT.replace(from, to), ['document-1234'])).toContain(fault);
   });
 
+  it('sees a sentence that came back struck out', () => {
+    expect(faultsOf('Do not delete it.', '~~Não apague isso.~~')).toEqual(['structure']);
+  });
+
   // The bag of a whole piece would not see it, which is why each block has its own.
   it('sees two numbers that changed places between two items', () => {
     expect(faultsOf('- 5 tries\n- 30 seconds', '- 30 tentativas\n- 5 segundos')).toEqual(['numbers']);

@@ -17,6 +17,17 @@ describe('piecesOf', () => {
     expect(texts(`## A\n${one}### A1\n${two}\n${three}`)).toEqual([`## A\n${one}`, `### A1\n${two}\n`, three]);
   });
 
+  it('starts a piece inside a list only where nothing else is short enough', () => {
+    const item = `- one\n\n  ${long('more')}\n`;
+    expect(texts(`## A\n\n${item}${long('x')}\n${item}`)).toEqual(['## A\n\n', item, `${long('x')}\n`, item]);
+    const [big] = [long('more').repeat(2)];
+    expect(texts(`- one\n\n  ${big}\n  ${big}`)).toEqual(['- one\n\n', `  ${big}\n`, `  ${big}`]);
+  });
+
+  it('gives the first line its spaces back', () => {
+    expect(bordersOf('\n   more\n   words\n\n')).toEqual({ head: '\n   ', body: 'more\n   words', tail: '\n\n' });
+  });
+
   it('takes no line of a code block for a heading or an empty line', () => {
     const code = `\`\`\`\`md\n## not one\n\`\`\`\n\n### nor this\n${long('x')}\n${long('y')}\`\`\`\`\n`;
     expect(texts(`## A\n${code}## B\n`)).toEqual([`## A\n${code}`, '## B\n']);
