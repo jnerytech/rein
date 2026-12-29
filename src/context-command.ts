@@ -805,7 +805,8 @@ export async function openProject(cwd: string, opts: OpenProjectOptions): Promis
     try {
       announceContextChanges(cwd, personas, env, texts.contextReview.announce, warn, new Set(Object.keys(news).map((file) => `repo/${basename(file)}`)), repoOnly);
     } catch (err) {
-      warn(`rein: ${saidIn(err, texts)}`);
+      // With no record to compare with, `recordProject` has already said why.
+      if (record !== undefined) warn(`rein: ${saidIn(err, texts)}`);
     }
   };
   if (moved) {
