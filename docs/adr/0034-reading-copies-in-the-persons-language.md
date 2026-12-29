@@ -38,7 +38,7 @@ That agents work better from English is the user's premise and ADR 0016's. Nobod
 - **Never a silent wrong:** what is not translated, or no longer matches its source, says so, and the original is one click away.
 - **Exact:** code, paths, commands, links and numbers are checked by rein, not trusted to the model.
 - **No waiting to read:** the page opens at once with what there is.
-- **Cost seen before it is spent,** and none when nothing needs translating.
+- **Cost said before it is spent,** and none when nothing needs translating.
 - **One mechanism** for every kind of copy.
 
 ## Options
@@ -61,7 +61,7 @@ That agents work better from English is the user's premise and ADR 0016's. Nobod
 
 ### 2. Where
 
-`projects/<key>/copies/<lang>/<group>/<path>.md`, in both storage modes, where `<group>` is `specs`, `research`, `notes`, `facts` or `context`, and later `boards` and `adr`. Context copies already live there, and personas keep their `copies/<lang>/personas/`.
+`projects/<key>/copies/<lang>/<group>/<path>.md`, in both storage modes, where `<group>` is `specs`, `research`, `notes`, `facts`, `context` or `persona`, and later `boards` and `adr`. Context copies already live there, and personas keep their `copies/<lang>/personas/`.
 
 - Outside the repository, so no agent's search, index or `git status` shows them. Where a project keeps its documents in the private folder, `copies/` is beside them and not inside: no index lists it, and the sessions of a team get a deny rule to read it. That stops a mistake, not a shell.
 - Never in git. Somebody who wants to share a translation copies it.
@@ -72,9 +72,11 @@ That agents work better from English is the user's premise and ADR 0016's. Nobod
 `rein read`, for a person whose language is not English:
 
 1. It writes the page at once: copies that match, and the English text of the rest, marked "English: not translated yet" or "English: changed since the translation".
-2. The first time in a project it asks once: "Translate 14 documents to Portuguese (about 37,000 words)? It uses your Claude plan. You can read now in English." The answer is kept for the project; `rein read --translate` and `--no-translate` change it. On an API key it says the estimate in dollars.
-3. With a yes, it translates in this terminal, newest file first, one line of progress, and writes the page again at the end: "Reload the page". Ctrl+C stops it and keeps what is done.
-4. The next time only what changed is translated, with no question while it is under 20,000 words.
+2. It says in one line what it translates and what that uses, and starts: "Translating 6 documents to Portuguese (about 9,000 words, with your Claude plan). You can read now; Esc stops." On an API key it says the estimate in dollars.
+3. It translates in this terminal, newest file first, one line of progress, and writes the page again at the end: "Reload the page". Esc or Ctrl+C stops it and keeps what is done.
+4. The next time only what changed is translated.
+
+**On by default** for a person whose language is not English: the user said that by default the documents "should be duplicated". Choosing the language in the setup (ADR 0033) says in the same line that documents are translated for reading, with some of the plan. It asks only above 20,000 words at once, with the number, starting on "not now". `rein read --no-translate` turns it off for the project and `--translate` on again; the project settings of the menu have the same switch.
 
 In the page, each translated document says "Translated by a model" and has a switch to the original. A section that stayed in English says so in its place. Voice and language marks follow the text shown.
 
@@ -111,13 +113,19 @@ One that fails is asked again once. If it fails again, that piece stays in Engli
 
 ### 7. What language agents write in
 
-- **In a team whose person has translation on, specs, research, notes and ADRs are written in English,** whatever the team's language. The team's text (`blocks/<lang>/`) says it, and the person still gets every answer in their language.
+- **In a team whose person has translation on, specs, research, notes and ADRs are written in English,** whatever the team's language. The team's text (`blocks/<lang>/`) says it and gives the reason that is known: one source, translated for the person. It does not claim that agents work better. The person still gets every answer in their language.
 - With it off, as today: a person with no copy must be able to read what the team writes.
 - A file that exists keeps its language: nobody translates a source.
 
 ### 8. The first version
 
-pt-BR only; specs, research, notes, facts and context. Later, each on its own: boards (a table is cut by rows, or one changed cell pays for all), ADRs (offered apart, with their size), personas in the page, other languages.
+pt-BR only, for specs, research, notes, facts, and the project's own context and personas.
+
+- **Context and personas are new in the page.** ADR 0031 leaves `personas/` out because nobody had asked to read it there. The page gets a group "Instructions of the sessions", with the context files and the personas that this project has, from the repository and from the private folder. rein's built-in personas stay out: they are the same in every project, and `rein persona copy` makes their copies.
+- **Today's copies are opened the same way.** A context copy that rein marked and that matches its source is shown, not made again. A copy of a project's own persona has no place today: it gets `copies/<lang>/persona/<name>.md`.
+- A persona that has a file in the person's language in the project (`.rein/personas/pt-BR/`) is shown from it: a person wrote that one.
+
+Later, each on its own: boards (a table is cut by rows, or one changed cell pays for all), ADRs (offered apart, with their size), other languages.
 
 Context and persona copies then come from the same call, after the review kept the English file. The creator's session no longer writes them, so its edit guard loses those paths.
 
@@ -144,7 +152,7 @@ Context and persona copies then come from the same call, after the review kept t
 1. **Try the rest of the prompt, no product code (tester-01).** Code blocks out and back; pieces of at most 6,000 characters; three calls at a time; the checks of section 6 on 10 files, counting pieces refused in error. Limit: over 1 in 20 and the checks are relaxed before step 2.
 2. **The pieces and the checks.** New `src/copies/pieces.ts` and `check.ts`, pure. Tests: borders, code with headings inside, each check with a text that breaks only it, and source equal to source after cutting and joining.
 3. **The call and the store.** New `src/copies/translate.ts` and `store.ts`; the process part of `src/memory/review.ts` moves to a shared file. Tests with a stand-in `claude`: a good answer, two failures, a stop in the middle, a changed piece, an edited copy, a link in the way. **security-01 verifies.**
-4. **`rein read`.** `src/read/collect.ts` (the context group), `command.ts`, `page.ts`, `render.ts`, `player/`, texts, docs. Tests: no terminal, a no, Ctrl+C, a project in Portuguese makes no call, the switch to the original with the keyboard. By hand: this project, with the time and usage it took.
+4. **`rein read`.** `src/read/collect.ts` (the group of context and personas), `command.ts`, `page.ts`, `render.ts`, `player/`, texts, docs. The switch in the project settings (`src/interactive.ts`) and the language line of ADR 0033's setup. Tests: no terminal, turned off, over 20,000 words, Esc and Ctrl+C, a context copy that is there already, a project in Portuguese makes no call, the switch to the original with the keyboard. By hand: this project, with the time and usage it took.
 5. **The language agents write in.** `blocks/en`, `blocks/pt-BR` and the templates.
 6. **One mechanism.** Context and persona copies use the call; the paths leave the guard of the creator's session. **security-01 verifies.**
 
@@ -152,7 +160,7 @@ Steps 1 to 5 are the first version. The deny rule and the marker test go with st
 
 ## Open questions
 
-- Ask once per project, or on by default? Proposed answer: ask once. It is the first time rein spends the person's plan on something they did not start as a session.
+- Ask once per project, or on by default? Answered by the user's words, through the lead, 2026-12-28: on by default (section 3).
 - Should the ADRs be in the first version? Proposed answer: no. They are three quarters of the words, mostly history, and the person can ask for them later.
 - Should what a team already wrote in Portuguese be turned into English? Proposed answer: no; new files only.
 - Does the user want the copies inside the repository after all, for people who read on GitHub? Proposed answer: not now, for the reasons under option B.
