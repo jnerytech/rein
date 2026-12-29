@@ -79,8 +79,7 @@ You tell the lead what you want. It sends the task to a member, has another one 
 
 In a git repository, a devops member merges the work into your branch. Without one, as in the team above, a change stays on the member's
 branch until you run `git merge rein/<run>/<member>` (or add one with `rein team add devops`). A member starts from
-the files git tracks: no `.env` and no installed dependencies. List the ignored files it needs in `.worktreeinclude`
-(see [Worktrees](docs/en/worktrees.md)).
+the files git tracks: no `.env` and no installed dependencies. List the ignored files it needs in [`.worktreeinclude`](docs/en/worktrees.md).
 
 ![Animation: the team starts, you ask for a discount code, the lead delegates, and reports the verified change](https://raw.githubusercontent.com/jnerytech/rein/main/docs/images/team-session.en.svg)
 
@@ -135,6 +134,7 @@ Models, efforts, your own personas and the method behind them are in [Personas](
 | [Team lifecycle](docs/en/team-lifecycle.md) | Dynamic teams, add, remove, bring back, resume and delete runs; [move an old team](docs/en/migrate-team.md) to this version |
 | [Team notes](docs/en/team-notes.md) | What one session learns reaches the others and stays after the team ends |
 | [The rein hub](docs/en/hub.md) | The table above the prompt with each session's state, context and cost |
+| [Logs and bug reports](docs/en/logs.md) | The two logs rein keeps, how to turn them off, and `rein report` |
 | [Development](docs/en/development.md) | Clone, check, CI and release |
 | [Persona method](docs/persona-methodology.md) | How the built-in personas are written (English only) |
 | [Decisions](docs/adr) | Architecture decision records (English only) |

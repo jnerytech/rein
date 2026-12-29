@@ -91,6 +91,7 @@ copy and only then deletes the original. It refuses and moves nothing when a fil
 destination (merging two files is a hand edit), and while another team of the project is running (`rein team
 stop <run>` first). The lead may ask for a switch from inside its own team: the specs, the team notes, the research reports and the project's board
 then stay until you run the command again with the team stopped. A team started before a switch keeps its own board and specs where they were.
+The [logs](logs.md) do not move.
 rein also refuses to write through a symbolic link under `.rein/`, and never reads a
 context file, persona or team of `.rein/` through one (it skips the file and says why), because a repository
 can commit a link that points at a private file.
@@ -181,6 +182,7 @@ of these in a new git repository and checks that `git status` is empty and that 
 | Board and spec templates | you | `.rein/templates/` in both modes | No |
 | The members' worktrees, [unless they go elsewhere](worktrees.md#the-default-place) | `rein team` | `.rein/worktrees/`, with its own `.gitignore` | No |
 | The storage choice | `rein project store` | `.rein/config.json` | No, unless your repository tracks it |
+| [Logs](logs.md) | `rein` commands and sessions | `.rein/logs/` (`repo` mode), with its own `.gitignore` | No |
 
 In `external` mode the templates and teams of the project stay in `.rein/`, so rein still writes
 `.rein/.gitignore` when a session starts in a project that has a `.rein/`. Outside git there is
