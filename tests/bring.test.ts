@@ -3,7 +3,8 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, wr
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bringDir, readBringList, writeBringList } from '../src/bring.js';
-import { foundFor, ownServers } from '../src/bring-found.js';
+import { foundFor } from '../src/bring-found.js';
+import { ownServers } from '../src/own-servers.js';
 import { contextFolder } from '../src/context.js';
 import { reinConfigDir } from '../src/locations.js';
 import { POSIX_MODES, stubHome } from './fakes/machine.js';
@@ -34,7 +35,7 @@ function world(files: Record<string, string | object> = {}) {
 }
 
 const skill = (description: string) => `---\nname: x\ndescription: ${description}\n---\nDo it.\n`;
-const LIST = { answered: true, asked: 1, items: [], left: [] };
+const LIST = { answered: true, asked: 1, items: [], left: [], variables: [] };
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -110,7 +111,7 @@ describe('what there is to bring', () => {
       'CLAUDE.md': 'one\ntwo\n',
       'rules/ts.md': 'x',
     });
-    put('../.claude.json', { mcpServers: { db: { command: 'psql', env: { PASSWORD: KEY } }, docs: { url: `https://x.example/?key=${KEY}` }, 'rein-team-1': { command: 'x' } }, claudeAiMcpEverConnected: ['a', 'b'] });
+    put('../.claude.json', { mcpServers: { db: { command: 'psql', env: { PASSWORD: KEY } }, docs: { url: `https://x.example/?key=${KEY}` }, 'rein-team-1': { command: 'x' } } });
     write(join(contextFolder(reinConfigDir(env)), 'all.md'), 'Be brief\n');
     const { things } = found();
     expect(things.map(({ kind, name, about, isGuard, runs, count }) => [kind, name, about, isGuard, runs ?? count])).toEqual([
@@ -127,7 +128,6 @@ describe('what there is to bring', () => {
       ['claude-md', 'CLAUDE.md', '', false, 2],
       ['claude-md', 'rules/ts.md', '', false, 1],
       ['account-skill', 'pdf', 'Reads PDF', false, 5],
-      ['connectors', 'claude.ai', '', false, 2],
     ]);
     // Neither a value, nor a hash of what holds one.
     expect(JSON.stringify(things)).not.toMatch(/sk-fake|token|hash|[0-9a-f]{64}/);
@@ -171,6 +171,7 @@ describe('what there is to bring', () => {
     const { found, above, put } = world();
     const there = join(above, 'My App', 'srv');
     write(there, '');
+    chmodSync(there, 0o755);
     put('../.claude.json', { mcpServers: { a: { command: there }, b: { command: join(above, 'My App', 'gone') }, c: { command: 'npx' } } });
     expect(found().things.map(({ name, why }) => [name, why])).toEqual([['a', undefined], ['b', 'program'], ['c', undefined]]);
   });

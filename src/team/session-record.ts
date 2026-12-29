@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { globalInstructions } from '../bring.js';
 import { contextPaths, projectPersonaFiles, readContextFile, readPersonaText } from '../context.js';
 import { checkoutRoot } from '../locations.js';
 import { writeJsonAtomic } from '../fs-util.js';
@@ -21,13 +22,13 @@ function digestNow(files: string[]): string {
   return contextDigest(taken);
 }
 
-/** The project context a session of `persona` in `cwd` takes if it starts now; with `repoOnly`, the repository's files alone. */
+/** The project context a session of `persona` in `cwd` takes if it starts now; with `repoOnly`, of the user's for every project only what they brought. */
 export function sessionContext(cwd: string, persona: string, env: NodeJS.ProcessEnv = process.env, repoOnly = false): SessionContext {
   const checkout = checkoutRoot(cwd);
   const { key } = lookupProject(cwd, env);
   // A project's own persona is part of what its session is told: a change to its file is a change too.
   const own = projectPersonaFiles(checkout, key, env).filter((file) => file.name === persona);
-  const files = [...contextPaths(checkout, key, persona, env, repoOnly).map(([, path]) => path), ...own.map((file) => file.path)];
+  const files = [...contextPaths(checkout, key, persona, env, globalInstructions(repoOnly, cwd, env)).map(([, path]) => path), ...own.map((file) => file.path)];
   return { files, digest: digestNow(files) };
 }
 

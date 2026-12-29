@@ -20,7 +20,8 @@ export function pathFolders(env: NodeJS.ProcessEnv, full: (path: string) => bool
   return entries.map((entry) => entry.replaceAll('"', '')).filter(full);
 }
 
-const runs = (file: string): boolean => {
+/** Whether `file` is there and can be started. */
+export const runs = (file: string): boolean => {
   try {
     accessSync(file, constants.X_OK);
     return statSync(file).isFile();

@@ -7,6 +7,7 @@ import { insideSession } from './connection.js';
 import { editorCommand } from './editor-command.js';
 import { unknownPersona } from './args.js';
 import { type ContextLayer, CONTEXT_SEGMENTS, contextBase, contextDirs, contextFolder, lineCount, MAX_CONTEXT_LINES, projectName, readContextFile, projectPersonaFiles, readPersonaText } from './context.js';
+import { globalInstructions } from './bring.js';
 import { byCode } from './by-code.js';
 import { configPathProblem } from './rein-path.js';
 import { checkoutRoot, git, projectReinDir } from './locations.js';
@@ -426,13 +427,14 @@ export function pendingSetup(cwd: string, personas: ReadonlySet<string>, env: No
 /**
  * The folder of the user's context for this project, when sessions here already take some context
  * (from any layer); undefined while they take none, or while the project looks moved (a file written
- * under the new key would be left behind). With `repoOnly`, the user's for every project do not count (ADR 0036).
+ * under the new key would be left behind). With `repoOnly`, the user's for every project count when they brought one (ADR 0036).
  */
 export function contextInUse(cwd: string, personas: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env, repoOnly = false): string | undefined {
   const { key, moved } = lookupProject(cwd, env);
   if (moved) return undefined;
   const dirs = contextDirs(checkoutRoot(cwd), key, env);
-  if (!dirs.some(([layer, dir]) => (!repoOnly || layer !== 'global') && isUsed(dir, personas))) return undefined;
+  const brought = globalInstructions(repoOnly, cwd, env);
+  if (!dirs.some(([layer, dir]) => (layer !== 'global' || !brought || brought.size > 0) && isUsed(dir, personas))) return undefined;
   return `${dirs.find(([layer]) => layer === 'project')![1]}${sep}`;
 }
 

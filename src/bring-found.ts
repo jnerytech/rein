@@ -5,17 +5,17 @@
  */
 import { createHash } from 'node:crypto';
 import { type Dirent, existsSync, readdirSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, relative, sep, win32 } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { type BringKind, type BringList, type BroughtItem, guardDecision, isNamed, isSame, readBringList, type Thing, withItem, writeBringList } from './bring.js';
 import { byCode } from './by-code.js';
 import { claudeConfigDir, claudeGlobalConfigPath } from './claude-store.js';
-import { RESERVED_SERVER } from './command.js';
 import { contextFolder, lineCount } from './context.js';
 import { HIDDEN, readRegular, safeRead } from './fs-util.js';
 import { aboutLine, type BrokenWhy } from './guards.js';
-import { checkoutRoot, reinConfigDir, repositoryRoot } from './locations.js';
+import { reinConfigDir } from './locations.js';
 import { ALL_COMPLEMENT, complementNames } from './personas.js';
-import { ownThings } from './repo-only.js';
+import { globalConfig, ownServers, whyNoStart } from './own-servers.js';
+import { ownThings, ownVariables } from './repo-only.js';
 
 type Json = Record<string, unknown>;
 
@@ -32,7 +32,7 @@ export interface Found extends Thing {
   why?: BrokenWhy;
   /** What a server is: a program with the person's access, or an address the session talks to. */
   runs?: 'program' | 'address';
-  /** The lines of a text, or how many connectors there are. */
+  /** The lines of a text. */
   count?: number;
   /** `in` and `out` by the list. A guard with no answer, or one that came after it, comes in: `unanswered`, `new`. */
   decision: 'in' | 'out' | 'new' | 'unanswered';
@@ -49,6 +49,8 @@ export interface ToBring {
   /** How many times the first-start screen was left with no answer. */
   asked: number;
   things: Found[];
+  /** The person's variables that pass while a hook or a plugin of theirs is in, by name: a screen names them before an answer. */
+  variables: string[];
   /**
    * The person's answer for this project: `picks`, of the kinds that go by name, come in for them alone, and every guard of `things`
    * that is not among them is left out. What was copied before stays. Each of these three gives false when the list cannot be kept.
@@ -147,44 +149,13 @@ const textsIn = (kind: BringKind, folder: string, named = (path: string): string
     return text(kind, named(relative(folder, file).replaceAll(sep, '/')), file);
   });
 
-function globalConfig(env: NodeJS.ProcessEnv): Json {
-  try {
-    const value: unknown = JSON.parse(readRegular(claudeGlobalConfigPath(env)).toString('utf8'));
-    return isRecord(value) ? value : {};
-  } catch {
-    return {};
-  }
-}
-
-/**
- * The person's own MCP servers by name, each with its definition: those of every project, and those they added for this one, which
- * stand over the others. A definition may hold a key, so none is shown.
- */
-export function ownServers(cwd: string, env: NodeJS.ProcessEnv, config: Json = globalConfig(env)): Map<string, unknown> {
-  const projects = isRecord(config.projects) ? config.projects : {};
-  const checkout = checkoutRoot(cwd);
-  // Claude Code writes a path of Windows with `/` there.
-  const folders = [repositoryRoot(cwd) ?? checkout, checkout, cwd].flatMap((folder) => [folder, folder.replaceAll(win32.sep, '/')]);
-  const places = [config, ...folders.map((folder) => projects[folder])].filter(isRecord);
-  const servers = places.flatMap(({ mcpServers }) => (isRecord(mcpServers) ? Object.entries(mcpServers) : []));
-  return new Map(servers.filter(([name]) => !RESERVED_SERVER.test(name)));
-}
-
 function serversFound(cwd: string, env: NodeJS.ProcessEnv, config: Json): Original[] {
   return [...ownServers(cwd, env, config)].filter(([, definition]) => isRecord(definition)).map(([name, definition]): Original => {
     const { command, url } = definition as Json;
     const isProgram = typeof command === 'string' || url === undefined;
-    // One path, spaces and all, and no line of a shell as a hook's is.
-    const why = typeof command === 'string' && isAbsolute(command) && !existsSync(command) ? 'program' : undefined;
+    const why = whyNoStart(name, definition, cwd, env, { config });
     return { kind: 'server', name, from: claudeGlobalConfigPath(env), about: '', isGuard: false, runs: isProgram ? 'program' : 'address', why, hash: () => hashOf(JSON.stringify(definition)) };
   });
-}
-
-/** The connectors of the claude.ai account come all or none: one item, with how many Claude Code has connected to. */
-function connectors(config: Json): Original[] {
-  const list = config.claudeAiMcpEverConnected;
-  if (!Array.isArray(list) || list.length === 0) return [];
-  return [{ kind: 'connectors', name: 'claude.ai', from: '', about: '', isGuard: false, count: list.length, hash: () => hashOf('connectors') }];
 }
 
 /** What the person wrote in rein for every project: one file for all personas and one for each of rein's own. */
@@ -205,7 +176,6 @@ function originals(cwd: string, env: NodeJS.ProcessEnv): Original[] {
     ...text('claude-md', 'CLAUDE.md', join(claudeDir, 'CLAUDE.md')),
     ...textsIn('claude-md', join(claudeDir, 'rules'), (path) => `rules/${path}`),
     ...entriesOf(synced).flatMap(({ name }) => skillsIn('account-skill', join(synced, name))),
-    ...connectors(config),
   ];
   // A name with a line break or an invisible character is not one a person types or can tell from another.
   const shown = all.filter(({ name }) => !HIDDEN.test(name));
@@ -234,6 +204,7 @@ const goneFrom = (list: BringList, there: readonly Original[]): Found[] =>
 export function foundFor(cwd: string, env: NodeJS.ProcessEnv): ToBring {
   const there = originals(cwd, env);
   const list = readBringList(cwd, env);
+  const variables = ownVariables(cwd, env);
   const itemOf = (thing: Thing, who: BroughtItem['for']): BroughtItem => {
     const one = there.find((other) => isSame(other, thing));
     if (!one) throw new Error(`there is no ${thing.kind} ${thing.name} to bring`);
@@ -245,13 +216,14 @@ export function foundFor(cwd: string, env: NodeJS.ProcessEnv): ToBring {
   return {
     answered: list.answered,
     asked: list.asked,
+    variables,
     things: [...there.map((one) => asFound(one, list)), ...goneFrom(list, there)],
     answer: (picks) => {
       if (!picks.every(({ kind }) => isNamed(kind))) throw new Error('a text comes in by its copy');
       const left = there.filter((one) => one.isGuard && !picks.some((pick) => isSame(pick, one))).map(leftOut);
-      return change((now) => picks.reduce<BringList>((all, pick) => withItem(all, itemOf(pick, 'me')), { ...now, answered: true, items: now.items.filter(({ kind }) => !isNamed(kind)), left }));
+      return change((now) => picks.reduce<BringList>((all, pick) => withItem(all, itemOf(pick, 'me')), { ...now, answered: true, variables, items: now.items.filter(({ kind }) => !isNamed(kind)), left }));
     },
-    add: (thing, who = 'me') => change((now) => withItem(now, itemOf(thing, who))),
+    add: (thing, who = 'me') => change((now) => ({ ...withItem(now, itemOf(thing, who)), ...(thing.kind === 'hook' || thing.kind === 'plugin' ? { variables } : {}) })),
     remove: (thing) => change((now) => {
       const guard = there.find((one) => one.isGuard && isSame(one, thing));
       return { ...now, items: now.items.filter((one) => !isSame(one, thing)), left: [...now.left.filter((one) => !isSame(one, thing)), ...(guard ? [leftOut(guard)] : [])] };
