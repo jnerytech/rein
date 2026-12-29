@@ -46,7 +46,7 @@ export const COMMAND_WORDS: readonly string[] = [
 
 /** The options of rein whose names are kept, never their values. A test keeps it in step with the files that read them. */
 export const OPTION_NAMES: readonly string[] = [
-  '--all', '--allow', '--append-system-prompt', '--autocompact', '--claude', '--client', '--context', '--continue', '--days',
+  '--all', '--allow', '--append-system-prompt', '--autocompact', '--claude', '--client', '--context', '--continue', '--dangerously-skip-permissions', '--days',
   '--delete', '--discard', '--dry-run', '--dynamic', '--effort', '--files', '--first', '--for', '--force', '--fresh', '--help',
   '--interactive', '--json', '--lang', '--last', '--limit', '--list', '--margins', '--max', '--max-model-calls',
   '--max-resumes', '--max-wait-hours', '--members', '--mode', '--model', '--name', '--new', '--no-env',
