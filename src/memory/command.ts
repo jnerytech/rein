@@ -16,7 +16,7 @@ import { countUndone, leftFacts, reviewCounts, runReview, setAutoReview, type Re
 import { installMemory, type Left, type MemorySkip, olderScript, setMemoryEverywhere, uninstallMemory } from './install.js';
 import { thisMachine, toCheck } from './checks.js';
 import { listCandidates } from './inbox.js';
-import type { Reviewer } from './review.js';
+import type { Caller } from '../claude-call.js';
 import { listReviews, undoReview } from './undo.js';
 
 const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--all-projects] [--profile <name> | --no-env] | undo [<review>] | install [--all-projects] | uninstall [--all-projects]]';
@@ -25,7 +25,7 @@ const USAGE = 'Usage: rein memory [status | review [--auto | --off | --on] [--al
 export interface ReviewPorts {
   lock: ReviewOptions['lock'];
   /** `close` stops what was started for the call, such as a profile's translator. */
-  reviewer: (profile: { name?: string; noEnv?: boolean }) => Promise<{ reviewer: Reviewer; close?: () => Promise<void> }>;
+  reviewer: (profile: { name?: string; noEnv?: boolean }) => Promise<{ reviewer: Caller; close?: () => Promise<void> }>;
   /** A yes to a line with something personal; undefined with nobody to ask. */
   ask?: (question: string) => boolean;
 }
