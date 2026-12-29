@@ -559,3 +559,117 @@ export function fsClaudeStore(env: NodeJS.ProcessEnv = process.env, options: FsC
     },
   };
 }
+
+/** An entry of a conversation with words in it: the person's, or the model's. */
+export interface Turn {
+  by: 'person' | 'model';
+  text: string;
+  at: number;
+  /** Where its line starts, in bytes. */
+  start: number;
+}
+
+export interface Turns {
+  turns: Turn[];
+  /** The byte after the last whole line: one still being written is not read. */
+  end: number;
+  size: number;
+  /** Some entry says who wrote it. Without that nobody's words are told apart. */
+  marked: boolean;
+}
+
+const CHUNK = 1024 * 1024;
+/** A longer line is an image or the output of a tool. */
+const MAX_LINE = 8 * CHUNK;
+/** What a line holds to be read at all: the rest is tool output and the like. */
+const TURN_MARKS = ['"type":"user"', '"type":"assistant"', '"queued_command"'];
+
+/** The whole lines of the open file from byte `from`, which may be inside one: that one is passed over. */
+function* wholeLines(fd: number, from: number): Generator<{ line: Buffer; start: number; end: number }> {
+  const chunk = Buffer.alloc(CHUNK);
+  let held: Buffer[] = [];
+  let length = 0;
+  let start = from;
+  let passing = from > 0;
+  for (let pos = from, read = 0; (read = readSync(fd, chunk, 0, CHUNK, pos)) > 0; pos += read) {
+    const bytes = chunk.subarray(0, read);
+    let at = 0;
+    for (let newline = bytes.indexOf(0x0a); newline !== -1; newline = bytes.indexOf(0x0a, at)) {
+      const end = pos + newline + 1;
+      // One that is passed over is given as empty, so that what was read still counts.
+      yield { line: passing ? Buffer.alloc(0) : Buffer.concat([...held, bytes.subarray(at, newline)]), start, end };
+      held = [];
+      length = 0;
+      passing = false;
+      start = end;
+      at = newline + 1;
+    }
+    length += read - at;
+    if (length > MAX_LINE) passing = true;
+    // Copied: the chunk is read into again.
+    if (passing) held = [];
+    else held.push(Buffer.from(bytes.subarray(at)));
+  }
+}
+
+interface Entry {
+  type?: unknown;
+  timestamp?: unknown;
+  isMeta?: unknown;
+  isSidechain?: unknown;
+  isCompactSummary?: unknown;
+  origin?: { kind?: unknown };
+  message?: { content?: unknown };
+  attachment?: { type?: unknown; commandMode?: unknown; prompt?: unknown; origin?: { kind?: unknown } };
+}
+
+/** The text of a content that is a string or a list of blocks; images, thinking and tool blocks hold none. */
+function textOf(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.flatMap((block: { type?: unknown; text?: unknown } | null) => (block?.type === 'text' && typeof block.text === 'string' ? [block.text] : [])).join('\n');
+}
+
+/**
+ * Who said what in an entry, or nothing. The person's words are a `user` line marked as a person's, or, for a message typed
+ * while a tool ran, an attachment with the same mark (2.1.358).
+ */
+function wordsOf(entry: Entry): { by: Turn['by']; text: string } | undefined {
+  if (entry.isSidechain || entry.isMeta || entry.isCompactSummary) return undefined;
+  if (entry.type === 'assistant') return { by: 'model', text: textOf(entry.message?.content) };
+  if (entry.type === 'user') return entry.origin?.kind === 'human' ? { by: 'person', text: textOf(entry.message?.content) } : undefined;
+  const { type, commandMode, prompt, origin } = entry.attachment ?? {};
+  return type === 'queued_command' && commandMode === 'prompt' && origin?.kind === 'human' ? { by: 'person', text: textOf(prompt) } : undefined;
+}
+
+/** The words of the conversation in `file` from byte `from` on; undefined for what is not a regular file of rein's to read. */
+export function conversationTurns(file: string, from = 0): Turns | undefined {
+  let fd: number;
+  try {
+    fd = openPlain(file, 'read');
+  } catch {
+    return undefined;
+  }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return undefined;
+    const found: Turns = { turns: [], end: from, size: stat.size, marked: false };
+    for (const { line, start, end } of wholeLines(fd, from)) {
+      found.end = end;
+      if (!TURN_MARKS.some((mark) => line.includes(mark))) continue;
+      let entry: Entry;
+      try {
+        entry = JSON.parse(line.toString('utf8')) as Entry;
+      } catch {
+        continue;
+      }
+      found.marked ||= typeof (entry.origin ?? entry.attachment?.origin)?.kind === 'string';
+      const words = wordsOf(entry);
+      const at = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) : Number.NaN;
+      if (words?.text && !Number.isNaN(at)) found.turns.push({ ...words, at, start });
+    }
+    return found;
+  } finally {
+    closeSync(fd);
+  }
+}
